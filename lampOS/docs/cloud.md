@@ -3155,8 +3155,11 @@ lists `quiet.set`.
 - **What follows it:** one window for the whole lamp. While it is on and the
   local time is inside it, the night ceilings hold (volume 35, light 24, the
   ring's too); Bedtime's evening glow may come in the two hours from its
-  start and Morning's hum in the five hours from its end. Off lifts the
-  ceilings; the glow and the hum keep their times. A set takes hold within
+  start and Morning's hum in the five hours from its end, when the window is
+  a night (a start from 18:00 to 02:59 and an end from 04:00 to 11:59). Any
+  other window, a nap from 13:00 to 15:00 say, holds the ceilings only; the
+  glow and the hum keep 21:00 and 06:00. Off lifts the ceilings; the glow
+  and the hum keep their times. A set takes hold within
   about 1 s, inside the window too, and a ceiling the old window held is
   lifted as soon as the new one leaves it.
 - **Kept:** by `lamp-actions` in its caps folder (`quiet-window`), written and
@@ -3172,9 +3175,13 @@ lists `quiet.set`.
   ops, `{"op":"quiet_get"}` and `{"op":"quiet_put","on","start","end"}`,
   not as calls; an Actions from before them is said as "this lamp's actions
   can't keep quiet hours yet".
-- **Off is the switch's:** `LAMP_QUIET_HOURS` is off unless `on` exactly. An
-  app that reads no `can`, or a lamp without the switch, keeps today's
-  fixed 21:00–06:00.
+- **Off is the switch's:** `LAMP_QUIET_HOURS` is off unless `on` exactly,
+  read by lamp-cloud and by lamp-actions, set in both together. An app that
+  reads no `can`, or a lamp without the switch, keeps today's fixed
+  21:00–06:00: with it off in lamp-actions, a window set before is ignored
+  (its file kept, neither read nor written), the window said is 21:00–06:00,
+  on, and the ops answer `unavailable`, so turning the switch off is the
+  lamp as before and on again brings back the window kept.
 - **Later:** "Hey Lamp, be quiet from 10 pm" sets the same window, as its
   own piece.
 

@@ -447,6 +447,13 @@ it ([bedtime-morning.md](bedtime-morning.md), "Quiet hours"). With the caps
 off the two ops answer `unavailable`, as the caps' do; an Actions from
 before #8866 answers them as a call it can't do.
 
+All of it only with `LAMP_QUIET_HOURS=on` exactly in Actions' own
+environment, the switch lamp-cloud reads for the app's kinds. Off, the kept
+file is neither read nor written, the window said on `quiet/window` is on,
+21:00 to 06:00, whatever was set, and both ops answer `unavailable` (`quiet
+hours are not on in this lamp's actions`): turning the switch off puts the
+lamp back on its old night, and on again brings back the window kept.
+
 ## Not shown
 
 The 2026-10-14 Mac x86_64 checks passed 33 Actions tests, including 14 new

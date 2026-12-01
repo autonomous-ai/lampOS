@@ -7,7 +7,9 @@
 //! the lamp's fixed night before #8866) only until it hears one. Skills
 //! reads it: Bedtime's night ceilings hold while it is on and the local
 //! time is inside it, and the evening glow and the morning hum keep their
-//! hours from its start and its end, on or off.
+//! hours from its start and its end, on or off, when it is a night
+//! (`lamp_skills::quiet::night_like`). Actions says the default whatever
+//! was set while its `LAMP_QUIET_HOURS` switch is off.
 use crate::Invalid;
 use lamp_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,8 @@ pub const MINUTES_A_DAY: u16 = 1440;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuietWindow {
     /// Whether the night ceilings hold in it. Off, the glow and the hum
-    /// still keep their hours from `start` and `end`.
+    /// still keep their hours from `start` and `end` (when the window is a
+    /// night).
     pub on: bool,
     pub start: u16,
     pub end: u16,

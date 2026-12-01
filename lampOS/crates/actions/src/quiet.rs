@@ -20,16 +20,35 @@
 //! looked at, and at once after a put, for Skills, which holds the night
 //! ceilings to it and anchors the evening glow and the morning hum to its
 //! start and end. Actions itself caps nothing by it: Skills' caps do.
+//!
+//! All of it only with `LAMP_QUIET_HOURS=on` exactly in Actions' own
+//! environment ([`ENVIRONMENT`]), the switch lamp-cloud reads for the app's
+//! kinds. Off, the kept file is neither read nor written, the window said
+//! is the default whatever was set before, and both ops answer
+//! `unavailable`: turning the switch off puts the lamp back on its old
+//! fixed night, and on again brings back the window kept.
 
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{QuietWindow, quiet_minute, quiet_time};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    ffi::OsStr,
     fs, io,
     io::Write,
     path::{Path, PathBuf},
 };
+
+/// The switch, the same one lamp-cloud reads: `on` exactly.
+pub const ENVIRONMENT: &str = "LAMP_QUIET_HOURS";
+
+/// Whether the switch's `value` is `on` exactly.
+pub fn switched_on(value: Option<&OsStr>) -> bool {
+    value == Some(OsStr::new("on"))
+}
+
+/// Why both ops are refused with the switch off.
+pub const OFF: &str = "quiet hours are not on in this lamp's actions";
 
 /// The file in the caps folder: `{"on":true,"start":"21:00","end":"06:00"}`.
 pub const FILE: &str = "quiet-window";
@@ -115,14 +134,18 @@ enum Request {
 /// The kept window, and the publisher that says it.
 pub struct Quiet {
     directory: PathBuf,
+    /// `LAMP_QUIET_HOURS=on`: off, the window is the default and the ops
+    /// are refused.
+    switched: bool,
     window: QuietWindow,
     publisher: Publisher,
     published: Option<bool>,
 }
 
 impl Quiet {
-    /// Reads the kept window and declares `quiet/window` on `bus`.
-    pub fn open(directory: &Path, bus: &Bus) -> io::Result<Self> {
+    /// Reads the kept window, only when `switched` on, and declares
+    /// `quiet/window` on `bus`. Off, the window is the default.
+    pub fn open(directory: &Path, bus: &Bus, switched: bool) -> io::Result<Self> {
         let publisher = bus.publisher_declared(
             QuietWindow::TOPIC,
             &QuietWindow::declaration(),
@@ -130,7 +153,12 @@ impl Quiet {
         )?;
         Ok(Self {
             directory: directory.into(),
-            window: read(directory),
+            switched,
+            window: if switched {
+                read(directory)
+            } else {
+                QuietWindow::default()
+            },
             publisher,
             published: None,
         })
@@ -165,6 +193,9 @@ impl Quiet {
     /// and said; a refusal leaves both as they were.
     pub fn answer(&mut self, line: &[u8], at_us: u64) -> Value {
         let refused = |code: &str, error: &str| json!({"ok":false,"code":code,"error":error});
+        if !self.switched {
+            return refused("unavailable", OFF);
+        }
         let request = match serde_json::from_slice::<Request>(line) {
             Ok(request) => request,
             Err(_) => return refused("bad_arguments", SHAPE),
@@ -219,7 +250,7 @@ mod tests {
     #[test]
     fn with_no_file_or_an_unreadable_one_the_window_is_the_old_night() {
         let (_root, caps, bus) = folder();
-        let mut quiet = Quiet::open(&caps, &bus).unwrap();
+        let mut quiet = Quiet::open(&caps, &bus, true).unwrap();
         assert_eq!(quiet.window(), QuietWindow::default());
         assert_eq!(
             quiet.answer(br#"{"op":"quiet_get"}"#, 1),
@@ -247,7 +278,7 @@ mod tests {
     #[test]
     fn a_put_is_kept_said_and_read_again_after_a_restart() {
         let (_root, caps, bus) = folder();
-        let mut quiet = Quiet::open(&caps, &bus).unwrap();
+        let mut quiet = Quiet::open(&caps, &bus, true).unwrap();
         let answer = quiet.answer(
             br#"{"op":"quiet_put","on":true,"start":"22:00","end":"07:00"}"#,
             5,
@@ -264,7 +295,7 @@ mod tests {
         assert!(!caps.join(NEW).exists());
         drop(quiet);
         // A new service, as after a restart or an update.
-        let mut again = Quiet::open(&caps, &bus).unwrap();
+        let mut again = Quiet::open(&caps, &bus, true).unwrap();
         assert_eq!(again.window(), NIGHT);
         assert_eq!(again.answer(br#"{"op":"quiet_get"}"#, 9), answer);
         let off = again.answer(
@@ -278,7 +309,7 @@ mod tests {
     #[test]
     fn a_bad_put_is_refused_and_changes_nothing() {
         let (_root, caps, bus) = folder();
-        let mut quiet = Quiet::open(&caps, &bus).unwrap();
+        let mut quiet = Quiet::open(&caps, &bus, true).unwrap();
         quiet.answer(
             br#"{"op":"quiet_put","on":true,"start":"22:00","end":"07:00"}"#,
             1,
@@ -337,7 +368,7 @@ mod tests {
     fn each_publish_carries_the_window_kept() {
         let (_root, caps, bus) = folder();
         write(&caps, &NIGHT).unwrap();
-        let mut quiet = Quiet::open(&caps, &bus).unwrap();
+        let mut quiet = Quiet::open(&caps, &bus, true).unwrap();
         assert_eq!(said(&bus), None, "nothing said before the first look");
         quiet.publish(1);
         let message = bus.latest(QuietWindow::TOPIC).unwrap().unwrap();
@@ -353,5 +384,39 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// Off, a window kept before is neither used nor touched: the default
+    /// is said, both ops are refused, and on again brings it back.
+    #[test]
+    fn off_the_window_kept_is_ignored_and_the_default_said() {
+        let (_root, caps, bus) = folder();
+        write(&caps, &NIGHT).unwrap();
+        let mut quiet = Quiet::open(&caps, &bus, false).unwrap();
+        assert_eq!(quiet.window(), QuietWindow::default());
+        quiet.publish(1);
+        assert_eq!(said(&bus), Some(QuietWindow::default()));
+        for line in [
+            &br#"{"op":"quiet_get"}"#[..],
+            br#"{"op":"quiet_put","on":false,"start":"20:00","end":"05:00"}"#,
+        ] {
+            assert_eq!(
+                quiet.answer(line, 2),
+                json!({"ok":false,"code":"unavailable","error":OFF})
+            );
+        }
+        assert_eq!(read(&caps), NIGHT, "the file is left as it was");
+        assert_eq!(said(&bus), Some(QuietWindow::default()));
+        drop(quiet);
+        let quiet = Quiet::open(&caps, &bus, true).unwrap();
+        assert_eq!(quiet.window(), NIGHT);
+    }
+
+    #[test]
+    fn the_switch_is_on_exactly() {
+        assert!(switched_on(Some(OsStr::new("on"))));
+        for value in [None, Some(""), Some("ON"), Some("1"), Some("on ")] {
+            assert!(!switched_on(value.map(OsStr::new)), "{value:?}");
+        }
     }
 }

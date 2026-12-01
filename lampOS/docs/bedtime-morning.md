@@ -104,8 +104,8 @@ excluding its end.
 | Part | Eligibility | Authored result |
 |---|---|---|
 | Night ceilings | The person's quiet hours while they are on (21:00–06:00 until set; none while off), independently of presentation or presence | Maximum ordinary ring channel value 24 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
-| Evening | The two hours from the quiet hours' start, on or off (21:00–23:00 until set); a nearby person for 30 seconds | One step warmer and one step dimmer than the person's own light as the ring shows it (`light/state`): the light breathes from their level down one step and back, 10 s a breath, for 20 s, then is given back. Always a level under their light, never over, in their colour when it is already warm. At level 1, off or not known, nothing is shown and the journal says why. |
-| Morning | The five hours from the quiet hours' end, on or off (06:00–11:00 until set); a nearby person for three seconds and nothing heard on `voice/heard` since that window opened | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
+| Evening | The two hours from the quiet hours' start when they are a night, on or off (21:00–23:00 until set, or when they are not a night); a nearby person for 30 seconds | One step warmer and one step dimmer than the person's own light as the ring shows it (`light/state`): the light breathes from their level down one step and back, 10 s a breath, for 20 s, then is given back. Always a level under their light, never over, in their colour when it is already warm. At level 1, off or not known, nothing is shown and the journal says why. |
+| Morning | The five hours from the quiet hours' end when they are a night, on or off (06:00–11:00 until set, or when they are not a night); a nearby person for three seconds and nothing heard on `voice/heard` since that window opened | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
 ### Quiet hours (#8866)
 
@@ -119,12 +119,19 @@ it rather than fixed hours:
   the local time is inside it, and not at all while it is off.
 - `during = { after = "quiet_start", for = "2h" }` (the evening) and
   `during = { after = "quiet_end", for = "5h" }` (the morning): from the
-  window's start or end, for that long, whether it is on or off.
+  window's start or end, for that long, whether it is on or off, but only
+  when the window is a night: a start from 18:00 to 02:59 and an end from
+  04:00 to 11:59 (`lamp_skills::quiet::night_like`). Any other window, a
+  nap from 13:00 to 15:00 or an evening that ends at 23:00, would put the
+  glow at noon or the hum at night, so the glow and the hum keep the
+  default window's start and end, 21:00 and 06:00; the ceilings still
+  follow it.
 
 Skills reads the latest `quiet/window` once a second (`lamp_skills::quiet`)
 and keeps the last one it heard while Actions is down. Until it hears one,
 every reader uses the old night, on, 21:00 to 06:00, so a lamp nobody set
-behaves as before. A new window takes hold within about a second, inside it
+behaves as before. With `LAMP_QUIET_HOURS` off in Actions, Actions says that
+old night whatever was set, so every reader is back on it. A new window takes hold within about a second, inside it
 too: the limits client's next reconcile lifts a cap the old window held
 once the new one has left the current minute, or replaces it with one that
 ends at the new end (a quiet cap's token names the window it was put for,

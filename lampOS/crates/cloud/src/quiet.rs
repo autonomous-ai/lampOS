@@ -12,7 +12,8 @@
 //!
 //! Off unless `LAMP_QUIET_HOURS=on` exactly, with `LAMP_CLOUD=on`: then the
 //! two kinds are in `can`; without it they are "not on this lamp", and the
-//! lamp keeps its fixed 21:00 to 06:00.
+//! lamp keeps its fixed 21:00 to 06:00. lamp-actions reads the same switch
+//! and, off, ignores a window kept before, so off is a true rollback.
 use lamp_msgs::{QuietWindow, quiet_minute, quiet_time};
 use serde_json::{Map, Value, json};
 

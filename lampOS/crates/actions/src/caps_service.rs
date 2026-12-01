@@ -28,6 +28,9 @@ pub const EVERY_US: u64 = 1_000_000;
 pub struct Config {
     pub directory: PathBuf,
     pub bus_root: PathBuf,
+    /// `LAMP_QUIET_HOURS=on` (#8866, `crate::quiet`): off, the person's
+    /// quiet hours are the default and their ops refused.
+    pub quiet_hours: bool,
 }
 
 impl Config {
@@ -54,6 +57,7 @@ impl Config {
         Ok(Some(Self {
             directory: directory.into(),
             bus_root: bus_root.into(),
+            quiet_hours: false,
         }))
     }
 }
@@ -223,7 +227,7 @@ impl Service {
             &OutputCaps::declaration(),
             OutputCaps::SOURCE,
         )?;
-        let quiet = crate::quiet::Quiet::open(&config.directory, &bus)?;
+        let quiet = crate::quiet::Quiet::open(&config.directory, &bus, config.quiet_hours)?;
         Ok(Self {
             controller,
             held_back,
@@ -643,6 +647,7 @@ mod tests {
         let config = Config {
             directory: root.path().join("caps"),
             bus_root: root.path().join("bus"),
+            quiet_hours: false,
         };
         drop(caps::Controller::open(&config.directory, Some(WALL)).unwrap());
         let later = b"{\"schema\":2,\"entirely_new_state\":true}";
@@ -701,6 +706,7 @@ mod tests {
         let config = Config {
             directory: root.path().join("caps"),
             bus_root: root.path().join("bus"),
+            quiet_hours: false,
         };
         drop(caps::Controller::open(&config.directory, Some(WALL)).unwrap());
         let clock = || Moment {
@@ -732,6 +738,7 @@ mod tests {
             let config = Config {
                 directory: root.path().join("caps"),
                 bus_root: root.path().join("bus"),
+                quiet_hours: false,
             };
             if restored {
                 let mut controller = caps::Controller::open(&config.directory, Some(WALL)).unwrap();
