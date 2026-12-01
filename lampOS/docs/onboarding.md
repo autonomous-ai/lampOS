@@ -892,7 +892,8 @@ nothing: the body gives way to a hand by its own rule (`--give-way`,
 ## The walk Lamp leads by voice (#8971, `LAMP_ONBOARDING_WALK_V2`)
 
 This is the one existing, default-off walk from Mobile's #8911 and #8929,
-reconciled to the owner's 29 November script and decisions. Enable only with
+reconciled to the owner's 29 November required-face decisions and 30 November
+line updates. Enable only with
 `LAMP_ONBOARDING_WALK_V2=on` and `LAMP_ONBOARDING=on`. There is no second setup
 switch or walkthrough. The installed legacy skill file is unchanged; Voice
 snapshots the approved definition in memory. Switch-off behavior remains the
@@ -920,23 +921,21 @@ a later "yes" requires a fresh start/redo request.
 If an old face capture still needs cancellation, its ring hold survives this
 idle gate until cleanup is checked; it does not authorize a new face attempt.
 
-The public order always contains these six IDs, including on hardware where a
-non-face step ends `not_available`:
+The public order always contains these six IDs, including when hardware is
+unavailable. Each step records its own truthful incomplete outcome:
 
 | Public step | Approved behavior |
 |---|---|
 | `where_you_sit` | Ask the person to sit at their usual desk position and look at Lamp. Actual framing ends the step. |
 | `who_you_are` | Optional name and readback, then required face learning; these are local phases of one public step. Declining a name continues anonymously. |
 | `touch` | Ask for a pet on the head. Only Controls' actual head-touch event completes it. |
-| `how_you_sound` | Teach strict product `Hey Lamp`: the first accepted call completes it; at most three attempts, then a truthful incomplete exit. |
+| `how_you_sound` | Teach strict product `Hey Lamp`: the first accepted call completes it; three completed misses or the three-minute opportunity end `later`. Incomplete playback retries, never `not_available`. |
 | `try_skill` | The requested blue light must actually succeed in the person's current request. A tool name or a model's `done` is insufficient. |
 | `make_skill` | The skill must actually be installed and ready under its original attributed request, including any required approval, activation and dependency checks. |
 
 Update is a prelude, not a numbered step: “Just a moment, I'm getting my
-latest update.” then “All set!” The opener is “Hi! I'm your lamp. Let's get
-to know each other. It takes about five minutes. First, sit where you usually
-sit, and look at me.” Success is “There you are. I can see you.” Lamp never
-speaks step counts. There is no privacy or room-sounds lesson in this walk;
+latest update.” then “My software update is finished.” The opener names
+completed Wi-Fi: “Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.” Success is “There you are. I can see you.” The following asks have no spoken step counters. There is no privacy or room-sounds lesson in this walk;
 existing permissions, calibration and physical privacy controls remain authoritative.
 
 ### Required face phase
@@ -1070,13 +1069,29 @@ atomic replacement and directory fsync; an uncertain acknowledgement reconciles
 the same original operation. No vectors cross IPC. See [eyes.md](eyes.md) and
 [msgs.md](msgs.md) for the storage, validation and erasure boundaries.
 
+### Benchmark carry-over, 1 December 2026
+
+The [carry-over record](setup-benchmark-carryover.md) maps Mobile's ten items
+to this required-face walk. The product owner's 28 November rule, reaffirmed
+by the first builder on 1 December, keeps face enrollment required: no
+name-only close or two-ask escape. The optional-face policy in item 5 is
+deliberately not carried.
+
+The app receives `asked` only after the current ask reaches accepted speaker
+playback. Queueing or binding the ask is insufficient; closed steps and stale
+playback cannot move the phone. A cut or dropped fixed first ask is repeated
+in full within its existing retry cap, even when the person spoke. Trusted
+walk lines bypass reply substitution; model replies cannot re-ask closed
+steps, add step numbers, announce an unproved face save, or claim setup done.
+No legacy face-save acknowledgement cache exists in the reply worker.
+
 ### Calls, skills and cancellation
 
-Touch says “Now, pet the top of my head.” then “Mmm, that feels nice.” The call
+Touch says “Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.” then “Mmm, that feels nice.” The call
 step says “Whenever you want me, start with 'Hey Lamp'. Give it a try when I
 stop talking.” A second prompt is “Almost! Say 'Hey Lamp' one more time, a little
 louder.” First accepted call: “That's me! Say 'Hey Lamp' whenever you need me.”
-After three misses: “No worries. Just say 'Hey Lamp' whenever you need me.”
+After three completed misses or the three-minute opportunity: “No worries. Just say 'Hey Lamp' whenever you need me.” Cut, gapped or unheard prompts return their reservation and retry after one second, then five seconds after repeated incomplete delivery. They never end `not_available`. The original wall-clock start is persisted across restart; a local monotonic bound also prevents a stalled wall clock extending the opportunity. A backwards persisted clock or an unusable fresh zero clock ends `later`, never success; restart cannot renew an unknown opportunity. Missing call-source availability waits for that bound. Only whole playback opens an answer window; retries do not retune or manufacture accepted calls.
 Detector-only events, echo, cut invitations and old acoustic samples cannot
 supply acceptance. This step does not retune the product's call/window decision.
 
@@ -1084,8 +1099,7 @@ Try says “Want to see something fun? Say 'Hey Lamp, turn blue.'” Actual succ
 says “Ta-da! That's a skill. I can learn lots of them.” Make says “Now let's make
 one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink
 water every 30 minutes.'” The completed skill is read back as “I made {skill}.
-You can change it any time in the app.” The closing is “All done, {Name}! Try
-asking me anything. There are more skills in the Store, in the app.” Missing
+You can change it any time in the app.” An actual refused make changes subsequent examples to “tell me to stand up every hour”; pending approval or links are not refusal. The closing is “All done, {Name}! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!” Missing
 names use the nameless form. The five existing translations preserve these
 lines and their dynamic slots.
 
@@ -1098,7 +1112,7 @@ refusals, background staging and unrelated light colors do not complete a step.
 A long make activates only after its own news plays wholly; Voice keeps current
 authority until the worker's acknowledgement or a ten-second timeout. The worker
 acknowledgement itself is not success; only a validated completion row is. Privacy,
-interruption, redo and changed attribution still revoke immediately. A current
+redo and changed attribution still revoke immediately. A native make success proved at its original current owner boundary may still report that completed action after its spoken reply is cut: the receipt binds the exact ready package, face, walk and generation, which are checked again at publication. Cancellation before that boundary cannot produce this receipt; an unproved late `on:true` remains refused. This never authorizes new work after cancellation. A current
 visible face cannot invent a speaker for an unattributed request.
 
 Only a whole current invitation opens the bounded 20-second answer window. Its

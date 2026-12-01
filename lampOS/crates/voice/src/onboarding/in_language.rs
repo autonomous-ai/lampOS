@@ -1189,14 +1189,21 @@ type Line = (&'static str, [&'static str; 5]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
+    ("Let's try another one, like: tell me to stand up every hour.", [
+        "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
+        "別のことを試しましょう。たとえば、1時間ごとに立ち上がるように教えて、と言ってください。",
+        "我们试试别的吧，比如：每小时提醒我站起来。",
+        "다른 걸 해 봐요. 예를 들어, 한 시간마다 일어서라고 알려 달라고 해 보세요.",
+        "Essayons autre chose, par exemple : rappelle-moi de me lever toutes les heures.",
+    ]),
     // Approved required-face walk, #8971. Keep older entries unchanged for the
     // switch-off walk; these exact sentences and slots introduce no new cues.
-    ("Hi! I'm your lamp. Let's get to know each other. It takes about five minutes. First, sit where you usually sit, and look at me.", [
-        "Chào bạn! Mình là chiếc đèn của bạn. Mình làm quen với nhau nhé, mất khoảng năm phút thôi. Trước tiên, bạn ngồi ở chỗ quen thuộc và nhìn mình nhé.",
-        "こんにちは！あなたのLampです。お互いのことを知りましょう。5分ほどかかります。まず、いつもの席に座って、私を見てください。",
-        "你好！我是你的灯。我们来互相认识一下，大约需要五分钟。首先，坐在你平时坐的地方，看着我。",
-        "안녕하세요! 저는 당신의 조명이에요. 서로 알아가 봐요. 약 5분 정도 걸려요. 먼저 평소 앉는 자리에 앉아서 저를 봐 주세요.",
-        "Bonjour ! Je suis votre lampe. Faisons connaissance. Cela prend environ cinq minutes. D'abord, asseyez-vous à votre place habituelle et regardez-moi.",
+    ("Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.", [
+        "Chào bạn! Mình là đèn của bạn. Mình làm quen nhé. Bước một, Wi-Fi, đã xong rồi. Mất khoảng năm phút thôi. Bạn ngồi chỗ quen thuộc và nhìn mình nhé.",
+        "こんにちは！あなたのLampです。お互いを知りましょう。最初のWi-Fi接続はもう完了しています。約5分かかります。いつもの場所に座って、私を見てください。",
+        "你好！我是你的台灯。我们互相认识一下吧。第一步Wi-Fi已经完成了。大约需要五分钟。坐在你平时坐的地方，看着我。",
+        "안녕하세요! 저는 당신의 램프예요. 서로 알아가 봐요. 첫 단계인 Wi-Fi는 이미 끝났어요. 5분 정도 걸려요. 평소 앉는 자리에 앉아 저를 봐 주세요.",
+        "Bonjour ! Je suis votre lampe. Faisons connaissance. La première étape, le Wi-Fi, est déjà faite. Cela prend environ cinq minutes. Asseyez-vous à votre place habituelle et regardez-moi.",
     ]),
     ("I'll learn your face so I know you and keep your memories yours.", [
         "Mình sẽ học khuôn mặt bạn để nhận ra bạn và giữ những ký ức của bạn đúng là của bạn.",
@@ -1254,12 +1261,12 @@ pub(super) const LINES: &[Line] = &[
         "{name}님, 제가 제대로 들었나요?",
         "{name}, j'ai bien compris ?",
     ]),
-    ("Now, pet the top of my head.", [
-        "Giờ bạn vuốt nhẹ đỉnh đầu mình nhé.",
-        "では、私の頭のてっぺんをなでてください。",
-        "现在，摸摸我的头顶吧。",
-        "이제 제 머리 맨 위를 쓰다듬어 주세요.",
-        "Maintenant, caressez le haut de ma tête.",
+    ("Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.", [
+        "Vuốt đầu mình nhé. Chạm nhẹ là mình thức dậy hoặc chú ý tới bạn, còn chạm khi mình đang nói là mình im.",
+        "頭をなでてください。軽くたたくと目を覚ましたり気づいたりします。話している最中に触れると静かになります。",
+        "摸摸我的头。轻拍一下我就会醒来或注意到你，我说话时摸一下我就会安静。",
+        "제 머리를 쓰다듬어 주세요. 톡 치면 깨어나거나 집중하고, 말하는 중에 만지면 조용해져요.",
+        "Caressez-moi la tête. Une petite tape me réveille ou attire mon attention, et une caresse pendant que je parle me fait taire.",
     ]),
     ("Whenever you want me, start with 'Hey Lamp'. Give it a try when I stop talking.", [
         "Khi nào cần mình, bạn bắt đầu bằng 'Hey Lamp' nhé. Thử nói khi mình ngừng nói nha.",
@@ -1324,15 +1331,22 @@ pub(super) const LINES: &[Line] = &[
         "잠깐만 기다려 주세요. 최신 업데이트를 받고 있어요.",
         "Un instant, je récupère ma dernière mise à jour.",
     ]),
+    ("My software update is finished.", [
+        "Mình đã cập nhật phần mềm xong rồi.",
+        "ソフトウェアの更新が終わりました。",
+        "我的软件更新完成了。",
+        "소프트웨어 업데이트가 끝났어요.",
+        "La mise à jour de mon logiciel est terminée.",
+    ]),
     ("All set!", [
         "Xong rồi!", "準備できました！", "准备好了！", "준비됐어요!", "Tout est prêt !",
     ]),
-    ("Try asking me anything. There are more skills in the Store, in the app.", [
-        "Bạn cứ thử hỏi mình bất cứ điều gì nhé. Có thêm nhiều kỹ năng trong Store, ở trong app.",
-        "何でも聞いてみてください。アプリのStoreには、もっとスキルがあります。",
-        "试着问我任何问题吧。App 里的 Store 还有更多技能。",
-        "무엇이든 물어보세요. 앱의 Store에 더 많은 스킬이 있어요.",
-        "Essayez de me demander ce que vous voulez. Vous trouverez d'autres compétences dans le Store, dans l'application.",
+    ("Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!", [
+        "Cảm ơn bạn đã kiên nhẫn. Có nhiều kỹ năng trong Store ở trong app. Giờ đến lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chúc bạn vui!",
+        "お付き合いありがとうございました。アプリのStoreにはたくさんのスキルがあります。今度はあなたの番です。「Hey Lamp」と呼んで何でも聞いてください。たくさん話しかけてくださいね。話すほど、あなたのことがわかってきます。楽しんでください！",
+        "谢谢你的耐心。App 的 Store 里有很多技能。现在轮到你了：说“Hey Lamp”，问我任何问题。常和我聊天吧，聊得越多，我就越了解你。玩得开心！",
+        "기다려 줘서 고마워요. 앱의 Store에는 많은 스킬이 있어요. 이제 당신 차례예요. 'Hey Lamp'라고 말하고 무엇이든 물어보세요. 자주 이야기해 주세요. 대화할수록 당신을 더 잘 알게 돼요. 즐겁게 지내요!",
+        "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous maintenant : dites « Hey Lamp » et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !",
     ]),
     // The walk Lamp leads by voice (#8871, `onboarding::walk_v2`).
     ("Sit where you usually do and look at me, so I always know where to find you.", [

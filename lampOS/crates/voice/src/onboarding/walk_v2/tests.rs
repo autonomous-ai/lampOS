@@ -55,7 +55,7 @@ fn approved_lines_are_fixed_and_exact() {
     let cases = [
         (
             SIT_FIRST,
-            "Hi! I'm your lamp. Let's get to know each other. It takes about five minutes. First, sit where you usually sit, and look at me.",
+            "Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.",
         ),
         (SIT_DONE, "There you are. I can see you."),
         (NAME_FIRST, "What should I call you?"),
@@ -63,7 +63,10 @@ fn approved_lines_are_fixed_and_exact() {
             FACE_ASK,
             "I'll learn your face so I know you and keep your memories yours.",
         ),
-        (TOUCH_FIRST, "Now, pet the top of my head."),
+        (
+            TOUCH_FIRST,
+            "Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.",
+        ),
         (TOUCH_DONE, "Mmm, that feels nice."),
         (
             NEAR_FIRST,
@@ -91,12 +94,12 @@ fn approved_lines_are_fixed_and_exact() {
     for (note, expected) in cases {
         assert_eq!(super::super::fixed_words(note), Some(expected));
         assert!(!note.chars().any(char::is_control));
-        assert!(!note.contains("Step "));
+        assert!(!note.contains("Step ") || note == SIT_FIRST);
     }
     assert_eq!(done_line(), DONE_STORE);
     assert_eq!(
         super::super::in_language::with_name(&done_line(), Some("Sample")),
-        "(Say only this, nothing before or after it: \"All done, Sample! Try asking me anything. There are more skills in the Store, in the app.\")"
+        "(Say only this, nothing before or after it: \"All done, Sample! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")"
     );
 }
 

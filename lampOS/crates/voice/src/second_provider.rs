@@ -12631,6 +12631,21 @@ async fn spoken(
     } else {
         own_echo::Echo::Answered(None)
     };
+    // The walk's "try a skill": the person's "turn blue" is the try even
+    // when the lamp's ask ended with the same words, so it is never taken
+    // out or held as the lamp's echo (#8871, run 17 on lamp-9adf: "Hang
+    // on. Turn blue." sent as "Hang on." and answered "Okay, I'll stop.").
+    let echo = match echo {
+        own_echo::Echo::Held(_) | own_echo::Echo::Stripped(..)
+            if crate::onboarding::walk_v2::try_words(&text) =>
+        {
+            eprintln!(
+                "lamp-voice second: request {request}: holds the walk's try words: kept whole, not taken as the lamp's echo"
+            );
+            own_echo::Echo::Answered(None)
+        }
+        echo => echo,
+    };
     let (echoed, stripped) = match echo {
         own_echo::Echo::Answered(line) => {
             if let Some(line) = line {
@@ -14026,7 +14041,10 @@ async fn spoken(
         // The walk Lamp leads by voice not finished (#8871 phase 2): its
         // answer to anything else brings the person back to the step, told
         // only that, never a step list.
-        .chain(crate::onboarding::walk_v2::steer_note())
+        .chain(
+            crate::onboarding::walk_v2::steer_note()
+                .map(crate::onboarding::walk_v2::make_refused_note),
+        )
         // An app's live context lines (`LAMP_APP_MEMORY`, #7415), each a
         // quoted note with its source, by #7900's short-lived note: told
         // for this turn only, never kept; nothing while Lamp is private.
@@ -20283,6 +20301,8 @@ async fn answer(
         choice_held: None,
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
+        after_its_step: false,
+        own_words: false,
     };
     let began = Instant::now();
     // The bounds below are on the runtime's clock, which a test can step.
@@ -20742,6 +20762,7 @@ async fn answer(
                 "lamp-voice second: request {request} is {whose}; its words are said, no chat asked"
             );
             shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+            queue.own_words = true;
             queue.push(words).await?;
             return Ok(());
         }
@@ -26148,6 +26169,41 @@ fn start_speech(
     queued
 }
 
+/// The new bypass belongs only to the enabled walk. Direct skill speech
+/// keeps its preexisting guards and rewriting when that switch is off.
+fn walk_owns_reply(line: &str, text: &str, own: bool) -> bool {
+    crate::onboarding::walk_v2::on()
+        && (own || crate::onboarding::walk_v2::walk_quote_holds(line, text))
+}
+
+/// Apply setup guards to model pieces only. Judge the original text before
+/// model_words removes step prefixes, and never rewrite an exact own ask.
+fn walk_reply_piece(
+    text: String,
+    line: &str,
+    own: bool,
+    closed_reply: &mut bool,
+) -> Option<String> {
+    if walk_owns_reply(line, &text, own) {
+        return Some(text);
+    }
+    if crate::onboarding::walk_v2::on() && *closed_reply {
+        return None;
+    }
+    if let Some(instead) = crate::onboarding::walk_v2::after_its_step(&text) {
+        *closed_reply = true;
+        return instead;
+    }
+    if crate::onboarding::walk_v2::face_announced(&text) {
+        return None;
+    }
+    Some(crate::onboarding::model_words(
+        text,
+        line,
+        crate::onboarding::under_way_now(),
+    ))
+}
+
 /// Sentences on their way to being said, each with its speech started.
 struct Queue<'a> {
     shared: &'a Shared,
@@ -26188,6 +26244,11 @@ struct Queue<'a> {
     /// runs: nothing is watched (the Reviewer-lead's must-fix 2 on #8674).
     heard_line: Option<String>,
     claimed_stop: crate::seen_yes::ClaimWatch,
+    /// Once a closed setup step or premature completion is suppressed, its
+    /// remaining streamed pieces cannot reintroduce the same claim.
+    after_its_step: bool,
+    /// Code-owned walk and skill lines bypass model-only reply guards.
+    own_words: bool,
 }
 impl Drop for Queue<'_> {
     /// The reply's end: its last piece judged for a claimed stop, and its
@@ -26230,19 +26291,24 @@ impl Queue<'_> {
     async fn push_ending(&mut self, text: String, ends: bool) -> Result<(), Stop> {
         // `LAMP_MADE_SKILL_OFF_SAID` (#7562): a round after a turn's
         // candidates waits for its end, when its calls say whether it chose.
-        if let Some(held) = self.choice_held.as_mut() {
+        let walks_own = walk_owns_reply(&self.line, &text, self.own_words);
+        if !walks_own && let Some(held) = self.choice_held.as_mut() {
             held.push(text);
             return Ok(());
         }
         // `LAMP_MADE_NOT_ON_TOLD` (#7270): a claim that a made skill not on
         // is on, and the rest of its round, wait for the round's end.
-        if let Some(guard) = self.made_not_on.as_mut()
+        if !walks_own
+            && let Some(guard) = self.made_not_on.as_mut()
             && guard.judge(&text, Instant::now()) == crate::made_not_on::Judged::Held
         {
             return Ok(());
         }
-        let text =
-            crate::onboarding::model_words(text, &self.line, crate::onboarding::under_way_now());
+        let Some(text) =
+            walk_reply_piece(text, &self.line, self.own_words, &mut self.after_its_step)
+        else {
+            return Ok(());
+        };
         // With tags (`LAMP_SECOND_SPEECH_TAGS`), the voice is given `spoken`
         // and everything else the lamp's words, which carry none.
         let (spoken, text) = match &mut self.tags {
@@ -26989,5 +27055,110 @@ mod requested_audio_tests {
         engine.shared.out.try_send(event()).unwrap();
         engine.retire_through(7);
         assert!(engine.try_output().is_none());
+    }
+}
+
+#[cfg(test)]
+mod carryover_reply_tests {
+    use super::walk_reply_piece;
+    use crate::onboarding::{
+        Step,
+        walk_v2::{self, StateLines},
+    };
+
+    #[test]
+    fn default_off_own_speech_keeps_existing_guards_and_model_rewriting() {
+        walk_v2::set_on_for_test(false);
+        crate::onboarding::set_under_way(true);
+        let text = "Lovely, Walter. Step three: I'd like to remember your face.";
+        let line = "Walter.";
+        assert!(!super::walk_owns_reply(line, text, true));
+        let expected = crate::onboarding::model_words(text.into(), line, true);
+        assert_ne!(expected, text, "the existing rewrite is exercised");
+        let mut closed = false;
+        assert_eq!(
+            walk_reply_piece(text.into(), line, true, &mut closed),
+            Some(expected.clone())
+        );
+        // The disabled path also ignores any residual new suppression flag.
+        closed = true;
+        assert_eq!(
+            walk_reply_piece(text.into(), line, true, &mut closed),
+            Some(expected)
+        );
+        crate::onboarding::set_under_way(false);
+        assert_eq!(
+            walk_reply_piece(text.into(), line, true, &mut closed),
+            Some(text.into())
+        );
+    }
+
+    #[test]
+    fn run_11_closed_number_stops_remaining_reply_but_own_ask_is_unchanged() {
+        walk_v2::set_on_for_test(true);
+        walk_v2::set_state(Some(StateLines {
+            step: Step::TrySkill.name().into(),
+            step_closed: true,
+            ..Default::default()
+        }));
+        let mut closed = false;
+        assert_eq!(
+            walk_reply_piece(
+                "Step 6 of 7: try a skill — say 'Hey Lamp, turn blue.'".into(),
+                "Turn blue.",
+                false,
+                &mut closed
+            ),
+            None
+        );
+        assert!(closed);
+        assert_eq!(
+            walk_reply_piece("Blue, as asked.".into(), "Turn blue.", false, &mut closed),
+            None
+        );
+        let own = "Want to see something fun? Say 'Hey Lamp, turn blue.'";
+        assert_eq!(
+            walk_reply_piece(own.into(), "", true, &mut closed),
+            Some(own.into())
+        );
+        assert_eq!(
+            walk_reply_piece(own.into(), walk_v2::TRY_FIRST, false, &mut closed),
+            Some(own.into())
+        );
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
+    }
+
+    #[test]
+    fn runs_21_22_required_face_own_success_never_substitutes_next_ask() {
+        walk_v2::set_on_for_test(true);
+        let mut closed = false;
+        walk_v2::set_state(Some(StateLines {
+            step: Step::WhoYouAre.name().into(),
+            ..Default::default()
+        }));
+        let ack = "Got it, I'll know you now.";
+        assert_eq!(
+            walk_reply_piece(ack.into(), "", true, &mut closed),
+            Some(ack.into())
+        );
+        for (step, note) in [
+            (Step::Touch, walk_v2::TOUCH_FIRST),
+            (Step::HowYouSound, walk_v2::NEAR_FIRST),
+            (Step::TrySkill, walk_v2::TRY_FIRST),
+        ] {
+            walk_v2::set_state(Some(StateLines {
+                step: step.name().into(),
+                ..Default::default()
+            }));
+            let marked = crate::onboarding::own_line(note.to_owned());
+            let own = crate::onboarding::own_words(&marked).unwrap();
+            assert_eq!(
+                walk_reply_piece(own.into(), note, false, &mut closed),
+                Some(own.into())
+            );
+        }
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
     }
 }
