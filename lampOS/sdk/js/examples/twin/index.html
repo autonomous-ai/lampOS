@@ -61,6 +61,24 @@
   #sees img { width: 100%; border-radius: 4px; background: #000; display: block; margin-top: 6px; }
   #sees .sub { margin: 6px 0 0; }
   #log { font-size: 12px; color: var(--soft); margin-top: 12px; white-space: pre-wrap; }
+  /* Loading: the lamp is 22 MB, so the page says it is waking the lamp with a bar, in the middle of the view, until the scene is built. */
+  #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; pointer-events: none; color: var(--soft); font-size: 13px; z-index: 5; transition: opacity .4s; }
+  /* A lamp folded at its base reads as broken to someone who has never seen it: it says it is resting. */
+  #resting { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 800; background: var(--panel); color: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 6px 14px; font: 13px system-ui, sans-serif; pointer-events: none; }
+  body.nodev #resting { bottom: 40px; }
+  #loading.done { opacity: 0; }
+  #loading .bar { width: min(260px, 60%); height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  #loading .bar > i { display: block; height: 100%; width: 0; background: var(--accent, #e0902f); transition: width .2s; }
+  /* The developer panel (every control of the page, drawn from the SDK's table) can be put away: the lamp alone fills the window. */
+  #devtoggle { position: fixed; left: 10px; top: 10px; z-index: 900; background: var(--panel); color: var(--soft); border: 1px solid var(--line); border-radius: 8px; font: 12px system-ui, sans-serif; padding: 6px 10px; cursor: pointer; opacity: .75; }
+  #devtoggle:hover, #devtoggle:focus-visible { opacity: 1; color: inherit; }
+  body.nodev aside { display: none !important; }
+  /* A real lamp's banner (who it is, where it is, what it may do) stays whatever the panel toggle says: it is the page's one sign that it drives a real lamp. */
+  body.nodev.real, body.nodev.real.try { grid-template-rows: auto minmax(0, 1fr) !important; }
+  body.nodev.real #view { height: auto; }
+  body.real #devtoggle { top: auto; bottom: 44px; }
+  body.nodev, body.try.nodev { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+  body.nodev #view { height: 100vh; }
   @media (max-width: 720px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; } aside { border-left: 0; border-top: 1px solid var(--line); } }
   /* The try-it page (body.try, set when panel.js loads): three columns, the view's width the ONE variable --view-w, the other two
      sharing the rest; the columns scroll alone, so the view stays in sight; long text wraps, never widens a column. */
@@ -94,7 +112,9 @@
 </head>
 <body>
 <div id="stopbar"><span id="stopsaid" role="alert" aria-live="assertive"><span id="stoptext"></span><button id="resumebtn" type="button" hidden>Resume sliders</button><button id="givebtn" type="button" hidden>Let go (arm eases back to the stand)</button></span><button id="stopbtn" type="button" aria-label="STOP: send nothing more to the lamp and hold the arm where it is (Esc); letting go is a second press">STOP</button></div>
-<div id="view"><div id="status">loading the lamp…</div></div>
+<div id="view"><div id="status">loading the lamp…</div><div id="loading" role="status"><span id="loadingtext">waking the lamp…</span><div class="bar"><i id="loadingbar"></i></div></div></div>
+<div id="resting" hidden>resting · it stands up at its first gesture</div>
+<button id="devtoggle" type="button" aria-pressed="false" title="Show or hide the developer panel (controls, sliders, log)">Developer panel: off</button>
 <aside id="side">
   <h1>Lamp twin</h1>
   <div id="reachbox" hidden>
@@ -131,10 +151,18 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const lost = (what, error) => { const line = document.getElementById('status'); if (line) { line.textContent = `${what} ${refusedText(error) ?? 'could not load: reload the page'}`; line.style.color = '#d9534f'; } };
 const model = await retrying((n) => fetched(withToken('/model.json') + (n ? `&again=${n}` : ''), (r) => r.json()), { wait, said: (error) => lost("the lamp's description", error) });
 const view = document.getElementById('view');
+// The lamp's file is about 22 MB: show how much of it has come (a server that does not say its length gets the usual size).
+const loadingProgress = (event) => {
+  const share = Math.min(0.97, event.loaded / (event.lengthComputable && event.total ? event.total : 22_500_000));
+  document.getElementById('loadingbar').style.width = `${Math.round(share * 100)}%`;
+  document.getElementById('loadingtext').textContent = `waking the lamp… ${Math.round(share * 100)}%`;
+};
 const status = document.getElementById('status');
-const log = (text) => {
+const log = (text, again = false) => {
   const el = document.getElementById('log');
-  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${el.textContent}`.slice(0, 2000);
+  // `again`: the same line with a new count ("x 5"): replaces the newest line, so a repeated refusal is one line that counts.
+  const rest = again ? el.textContent.split('\n').slice(1).join('\n') : el.textContent;
+  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${rest}`.slice(0, 2000);
 };
 
 // Calibration: kept in this browser only, and starting from the model's.
@@ -143,14 +171,32 @@ const log = (text) => {
 const modelSig = JSON.stringify(model.joints.map((j) => [j.name, j.sign, j.zero_deg, j.axis]));
 const saved = (() => { try { const kept = JSON.parse(localStorage.getItem('twin-cal') || '{}'); return kept.sig === modelSig ? kept.cal ?? {} : {}; } catch { return {}; } })();
 const cal = Object.fromEntries(model.joints.map((j) => [j.name, { zero_deg: saved[j.name]?.zero_deg ?? j.zero_deg, sign: saved[j.name]?.sign ?? j.sign }]));
-const keep = () => { try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal })); } catch { /* private window */ } };
+// A zero is kept only when the person set it: the others follow the lamp's own stand (drawnZero in reach.js), so a kept one never pins them.
+const handZero = new Set(model.joints.filter((j) => saved[j.name]?.zero_deg !== undefined).map((j) => j.name));
+const keep = () => {
+  const kept = Object.fromEntries(Object.entries(cal).map(([name, c]) => [name, handZero.has(name) ? c : { sign: c.sign }]));
+  try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal: kept })); } catch { /* private window */ }
+};
 
-const { renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
+const { setVoice, lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
+  ...(await import(withToken('/pick.js'))),
   view,
   model,
-  loadLamp: () => retrying((n) => new GLTFLoader().loadAsync(withToken('/lamp.glb') + (n ? `&again=${n}` : '')), { wait, said: (error) => lost('the lamp model', error) }),
+  loadLamp: () => retrying((n) => new GLTFLoader().loadAsync(withToken('/lamp.glb') + (n ? `&again=${n}` : ''), loadingProgress), { wait, said: (error) => lost('the lamp model', error) }),
   loadGhost: () => new GLTFLoader().loadAsync(withToken('/lamp.glb')).catch(() => null),
 });
+{
+  const loading = document.getElementById('loading');
+  document.getElementById('loadingbar').style.width = '100%';
+  loading.classList.add('done');
+  setTimeout(() => loading.remove(), 600);
+}
+// The page's audio says what it is doing on window.twinEvents (audio.js: listening, muted, denied, speaking, off); the scene shows it (a mark
+// on the shade, rings from the speaker). Made here if not there yet, so audio.js, started later, shares it.
+window.twinEvents ??= new EventTarget();
+for (const name of ['listening', 'muted', 'denied', 'speaking', 'off']) window.twinEvents.addEventListener(name, () => setVoice(name));
+// ('idle' is the speech ending: back to what the microphone is, which audio.js says.)
+window.twinEvents.addEventListener('idle', () => setVoice(window.twinAudio?.state?.() ?? 'off'));
 status.textContent = `the lamp: ${model.hardware}, ${model.chain.join(' → ')}; origins ${model.measured.origins}`;
 // Each joint turns its bone about its axis by sign × (deg − zero), after rest.
 const shown = Object.fromEntries(model.joints.map((j) => [j.name, 0]));
@@ -252,7 +298,7 @@ for (const name of model.chain) {
   const label = document.createElement('label');
   label.innerHTML = `<span>${name}</span><input type="number" step="0.5" value="${cal[name].zero_deg}" aria-label="${name} zero"><button>${cal[name].sign > 0 ? '+1' : '−1'}</button>`;
   const [zero, flip] = [label.querySelector('input'), label.querySelector('button')];
-  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; keep(); });
+  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; handZero.add(name); keep(); });
   flip.addEventListener('click', () => { cal[name].sign *= -1; flip.textContent = cal[name].sign > 0 ? '+1' : '−1'; keep(); });
   calPanel.append(label);
 }
@@ -284,23 +330,56 @@ document.getElementById('copy').addEventListener('click', async () => {
   });
 }
 
+// The lamp's corner on the lamp-only view (corner.js, the try-it page only: its table says what the lamp may show): a slim log of what the lamp
+// heard, said and was touched by (and what an agent asked: `twin-agent` events, `window.twinCorner.add`), and, started with the camera, a tile with
+// the lamp's own newest picture, asked only while the person has it open.
+{
+  let n = 0;
+  const ask = async () => {
+    window.twinSend?.({ type: 'camera_on' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+    return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
+  };
+  fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then(async (table) => {
+      if (!table) return;
+      (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
+      // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
+      if (table.world) {
+        const { createWorld, connectWorld, roomFraming } = await import(withToken('/world.js'));
+        const room = createWorld({ THREE, scene });
+        // When a person first comes into the room the camera steps back to take them in, once, and not after the viewer has moved it.
+        let framed = false; let moved = false;
+        controls.addEventListener('start', () => { moved = true; });
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          room.apply(frame);
+          if (frame.person && !framed && !moved) {
+            framed = true;
+            const to = roomFraming({ lampAt: [controls.target.x, controls.target.y, controls.target.z], now: camera.position.distanceTo(controls.target), person: frame.person });
+            controls.target.set(...to.target);
+            camera.position.copy(controls.target).add(new THREE.Vector3(...to.away).multiplyScalar(to.distance));
+            controls.update();
+          }
+          if (!frame.person) framed = false;
+        });
+      }
+    })
+    .catch(() => {});
+}
+
 // Touching the lamp's head in the picture (the try-it app, where the server has stimuli): a click or tap on it is a
 // tap, a hold of 0.6 s without moving is a pet, sent as the room's `touch` stimulus (the head's sensor is the lamp's,
 // not the page's). A drag turns the view as before.
 {
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
+  let headPoint = null; // where the last ray met the lamp (the head, when onHead said yes)
+  let hoverAt = 0;
   const onHead = (event) => {
     const box = renderer.domElement.getBoundingClientRect();
-    pointer.set(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1);
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(gltf.scene, true)[0]?.object;
-    // The meshes sit under CAD groups named like the bones ('5_wrist_pitch' for 'wrist_pitch'): the head is the
-    // last two joints of the chain (the roll and the pitch of the wrist).
-    const names = model.chain.slice(-2).map((name) => model.joints.find((j) => j.name === name).bone);
-    for (let node = hit; node; node = node.parent) if (names.some((bone) => node.name === bone || node.name.endsWith(`_${bone}`))) return true;
-    return false;
+    headPoint = pickHead(event.clientX - box.left, event.clientY - box.top, box.width, box.height);
+    return headPoint !== null;
   };
+  window.twinHeadAt = (x, y) => onHead({ clientX: x, clientY: y }); // for the page's own tests and the hotspots' visuals
   // One touch per press: `latched` from the press on the head until the pointer is up or cancelled (a browser that
   // repeats a press, or a long-press menu, adds no second touch), and never two touches within 0.8 s.
   let down = null;
@@ -316,7 +395,7 @@ document.getElementById('copy').addEventListener('click', async () => {
   };
   const finish = () => {
     clearTimeout(pet);
-    if (down && Date.now() - down.at < 600) touch('tap');
+    if (down && Date.now() - down.at < 600) { if (down.point) ripple(down.point, 'tap'); touch('tap'); }
     down = null;
     latched = false;
   };
@@ -327,11 +406,15 @@ document.getElementById('copy').addEventListener('click', async () => {
     // The pointer stays this canvas's until it is up, even if it leaves the canvas first: the release is
     // always seen, so the hold never stays latched (a lost release would block every later touch).
     try { renderer.domElement.setPointerCapture(event.pointerId); } catch { /* a pointer that is already gone */ }
-    down = { x: event.clientX, y: event.clientY, at: Date.now() };
-    pet = setTimeout(() => { if (down) { down = null; touch('pet'); } }, 600);
+    down = { x: event.clientX, y: event.clientY, at: Date.now(), point: headPoint?.clone() };
+    if (down.point) ripple(down.point, 'press'); // the finger is felt at once, whatever the lamp answers
+    const where = down.point;
+    pet = setTimeout(() => { if (down) { down = null; if (where) ripple(where, 'pet'); touch('pet'); } }, 600);
   });
   renderer.domElement.addEventListener('pointermove', (event) => {
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) { down = null; clearTimeout(pet); }
+    // The pointer turns to a hand over the head (at most every 60 ms: a ray costs).
+    if (!down && event.timeStamp - hoverAt > 60) { hoverAt = event.timeStamp; const overHead = onHead(event); renderer.domElement.style.cursor = overHead ? 'pointer' : ''; lightSpot(overHead && pickSpot(event.clientX - view.getBoundingClientRect().left, event.clientY - view.getBoundingClientRect().top, view.clientWidth, view.clientHeight)); }
   });
   renderer.domElement.addEventListener('pointerup', (event) => { if (event.pointerId === pressedId) finish(); });
   renderer.domElement.addEventListener('pointercancel', (event) => { if (event.pointerId === pressedId) { down = null; finish(); } });
@@ -340,6 +423,26 @@ document.getElementById('copy').addEventListener('click', async () => {
   window.addEventListener('pointerup', (event) => { if (latched && event.pointerId === pressedId) finish(); });
   window.addEventListener('blur', () => { down = null; finish(); });
   renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
+}
+
+// The developer panel: off unless the person turned it on (kept in this browser): the lamp alone fills the window, as a lamp on a desk. The
+// real-lamp banner stays either way.
+{
+  const button = document.getElementById('devtoggle');
+  const apply = (on) => {
+    document.body.classList.toggle('nodev', !on);
+    button.textContent = `Developer panel: ${on ? 'on' : 'off'}`;
+    button.setAttribute('aria-pressed', String(on));
+    dispatchEvent(new Event('resize'));
+  };
+  let on = false;
+  try { on = localStorage.getItem('twin-dev') === 'on'; } catch { /* private window */ }
+  apply(on);
+  button.addEventListener('click', () => {
+    on = !on;
+    try { localStorage.setItem('twin-dev', on ? 'on' : 'off'); } catch { /* private window */ }
+    apply(on);
+  });
 }
 
 // The live link.
@@ -480,13 +583,20 @@ function connect() {
         clearTimeout(row.heldTimer);
         row.heldTimer = setTimeout(() => { row.reach.classList.remove('held'); showReach(held[1]); }, 6000);
       }
-      return log(data.text);
+      return log(data.text, data.again === true);
     }
     if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];
       Object.assign(limits, data.joints);
+      // The CAD's upright pose is this lamp's own stand (unless the person set a zero by hand): the page draws what `get body` says.
+      for (const joint of model.joints) {
+        if (handZero.has(joint.name) || !bodyReach) continue;
+        cal[joint.name].zero_deg = bodyReach.drawnZero(limits[joint.name], joint.zero_deg, undefined);
+        const input = document.querySelector(`#cal input[aria-label="${joint.name} zero"]`);
+        if (input) input.value = Math.round(cal[joint.name].zero_deg * 10) / 10;
+      }
       for (const name of Object.keys(rows)) showServoReach(name);
       return;
     }
@@ -537,6 +647,16 @@ function connect() {
       const share = typeof joint.load === 'number' ? Math.max(0, Math.min(1, joint.load)) : 0;
       row.load.firstElementChild.style.width = `${Math.round(share * 100)}%`;
       row.load.classList.toggle('high', share >= 0.8);
+    }
+    {
+      // Folded: the shoulder AND the elbow are each within a third of the way to their stand (degrees from the fold, as the body's limits count them).
+      // The shoulder alone said "resting" over a lamp whose elbow was raised.
+      const nearFold = (name) => {
+        const stand = limits[name]?.pose?.stand;
+        const deg = joints[name]?.deg;
+        return typeof stand === 'number' && Math.abs(stand) > 5 && typeof deg === 'number' && Math.abs(deg) < Math.abs(stand) / 3;
+      };
+      document.getElementById('resting').hidden = !(nearFold('shoulder') && nearFold('elbow'));
     }
     const light = lamp.light ?? {};
     const on = light.on === true && TINTS[light.colour];

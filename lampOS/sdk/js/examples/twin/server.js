@@ -24,10 +24,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { createWorldBridge } from './worldbridge.js';
 import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos';
 import { FakeLamp } from 'lampos/testing';
 import { limitsOf } from './reach.js';
 import { linked } from './link.js';
+import { LEASE_GONE, createRefusals, leaseQuiet } from './refusal.js';
 import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, findControl, findStimulus, logIt, stopRainbow } from './controls.js';
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
@@ -171,8 +173,12 @@ function reconnected() {
   // A STOP's hold is the old connection's lease: with it gone the body is the lamp's again (its arm eases back to the stand), said at once.
   if (halted && heldBefore) announce('the lamp\'s connection was made again while STOPPED: the hold ended with the old connection, the body is the lamp\'s now');
 }
+// A refusal is said once per kind, then as one counting line (refusal.js); after the lamp says the lease is gone the drag's steps ask for no new one.
+const refused = createRefusals(tell);
+let leaseGoneAt = 0;
 async function drag(joint, deg, final = false) {
   if (halted || !NAMES.includes(joint) || !Number.isFinite(deg)) return;
+  if (leaseQuiet({ goneAt: leaseGoneAt, final, at: Date.now() })) return;
   try {
     if (!lease) {
       lease = lamp.lease('body');
@@ -199,14 +205,15 @@ async function drag(joint, deg, final = false) {
     const mine = (asks[joint] = (asks[joint] ?? 0) + 1);
     const pending = lamp.joints(lease, 300, { [joint]: Number(target.toFixed(1)) }, { wait: final });
     sim?.aim(joint, target);
+    leaseGoneAt = 0;
     const done = await (final ? Promise.race([pending, new Promise((resolve) => setTimeout(resolve, 6_000).unref())]) : pending);
     if (final && done?.how && mine === asks[joint]) {
       tell({ type: 'joint_done', joint, how: done.how, why: done.why, clamped: done.clamped === true, ...(typeof done[joint] === 'number' ? { [joint]: done[joint] } : {}) });
     }
   } catch (error) {
     if (!(error instanceof LampError)) throw error;
-    tell({ type: 'said', text: `refused: ${error.code}: ${error.message}` });
-    if (error.code === 'no_lease') lease = null;
+    refused(`refused: ${error.code}: ${error.message}`);
+    if (LEASE_GONE.has(error.code)) { lease = null; leaseGoneAt = Date.now(); }
   }
 }
 const asks = {};
@@ -355,14 +362,18 @@ const files = {
   '/model.json': ['application/json', () => JSON.stringify(model)],
   '/reach.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./reach.js'))],
   '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
+  '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
+  ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
     ...describe(mode, { grants: lamp.grants, flags: runFlags }),
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
+    world: Boolean(stimDir),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
+  ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
   ...(tryPanel ? { '/panel.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./panel.js'))] } : {}),
   ...(tryPanel ? { '/checklist.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./checklist.js'))] } : {}),
 };
@@ -459,12 +470,27 @@ server.on('clientError', dropBadClient);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 server.on('upgrade', (request, socket, head) => {
   const path = parseUrl(request.url)?.pathname;
-  if (path !== '/live' || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
+  if ((path !== '/live' && !(path === '/world.ws' && stimDir)) || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (path === '/world.ws') {
+    // The room from a MuJoCo body: frames only go out, nothing the page says is read. The newest one is sent at once.
+    worldWss.handleUpgrade(request, socket, head, (page) => {
+      worldPages.add(page);
+      page.on('error', () => page.terminate());
+      page.on('close', () => worldPages.delete(page));
+      page.on('message', () => {});
+      const newest = worldBridge?.newest();
+      if (newest) page.send(newest);
+    });
     return;
   }
   wss.handleUpgrade(request, socket, head, (page) => wss.emit('connection', page, request));
 });
+const worldWss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const worldPages = new Set();
+const worldBridge = stimDir ? createWorldBridge({ path: `${stimDir}/world-stream.sock`, send: (line) => { for (const page of worldPages) if (page.readyState === 1) page.send(line); } }) : null;
 wss.on('connection', (page) => {
   pages.add(page);
   readLimits();
