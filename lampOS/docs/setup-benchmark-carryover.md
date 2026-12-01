@@ -82,15 +82,31 @@ app acknowledgement. A transient marker binds crash recovery to exact setup
 versions; storage conflicts stay held. Names, timeouts and old mailbox messages
 are never proof. Confirmed redo durably starts a fresh, non-identifying
 checkpoint state before accepting a new name; restart cannot resume the old
-erasure against that new setup. The owner association is refreshed only by a
-current authenticated presence result, and final mailbox validation shares
-the cleanup lock. Owner-link/rename producers capture the original setup before
+erasure against that new setup. Each reply process refreshes its own read-only
+owner cache. Bound v2 setup needs authenticated exact-target presence and a
+matching checkpoint. Unbound older setup, including missing/legacy checkpoints,
+uses the legacy list for presence only; it never writes setup or proves erasure.
+Face-owner consumers retain name and stable ID together. Cold/conflicting bound
+IDs and unknown owner state cannot authorize anonymous attachment fallback;
+independent typed-name identity keeps its existing rules. Legacy alias reuse
+between polls remains indistinguishable on the unbound path.
+Presence runs first on the existing background thread: 500 ms authenticated
+or 3 s legacy RPC, then up to two existing auxiliary 3 s list calls and a 10 s
+sleep. Socket-only cycle spacing can reach 16.5 s bound or 19 s unbound; disk
+stalls are not wall-time bounded. Reply reads use memory only.
+Final mailbox validation shares the cleanup lock. Owner-link/rename producers capture the original setup before
 work and cannot attach a delayed name to a later target or receipt. Cleanup
 preserves rows explicitly bound to another target even when names match;
 all unbound identity rows (including earlier aliases and receipt-only rows),
 or malformed rows, keep cleanup held. A different current name or anonymous
 setup cannot establish that a legacy row belongs to someone else. Pending-marker recovery repeats
 attributed cleanup and rejects delayed producers before progress is replaced.
+Query failures retry on the maintenance cadence. A scrub, activation or final
+acknowledgement failure holds setup until Voice restarts; restart retries
+recovery and cannot bypass a persistent storage conflict.
+Mailbox lock contention has a 500 ms acquisition budget. A timeout refuses
+work; it never appends without the lock. Filesystem open/fsync stalls are
+outside that contention budget and stay off the interaction loop.
 **Switch-on remains blocked pending this separate correction's
 two exact-head privacy reads.** The existing receipt guard stays intact. The operator kit runs on the lamp
 and applies temporary `/run` unit drop-ins, removed on restore. A forward
@@ -99,7 +115,11 @@ wall-clock jump can end Call Lamp early as `later`; it cannot prove success.
 The scoped face erasure does not include the pre-trial unconfirmed-photo
 store, independent owner voice print or external trial copies. Those remain
 part of the approved broader erasure procedure. Finish a pending v2 erasure
-before rollback: the legacy reader does not honour its journal.
+before rollback: the legacy reader does not honour its journal. If legacy
+setup writes an owner while a final erased marker is retained, re-enabling v2
+holds with an erased-marker setup conflict on every restart. Do not delete the
+marker or restore erased identity to bypass it; keep v2 off until that conflict
+has an explicitly reviewed recovery procedure.
 
 Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/lampOS/pull/9013)
 provides the exact commands, pass/fail counts, source manifest and current CI

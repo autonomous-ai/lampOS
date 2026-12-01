@@ -45,7 +45,7 @@ fn a_photo_goes_with_the_owners_next_line_within_120_s_and_only_once() {
     arrive(&mut inbox, attach(&path, "photo"), t0);
     let bea = bea();
     let owners = Line {
-        owner: Some("Bea"),
+        owner: Owner::Person(&bea),
         person: Some(&bea),
         faces: Some(1),
     };
@@ -91,7 +91,7 @@ fn a_guests_line_two_faces_or_an_unknown_face_get_nothing() {
     for (line, why) in [
         (
             Line {
-                owner: Some("Bea"),
+                owner: Owner::Person(&bea),
                 person: Some(&ivo),
                 faces: Some(1),
             },
@@ -99,7 +99,7 @@ fn a_guests_line_two_faces_or_an_unknown_face_get_nothing() {
         ),
         (
             Line {
-                owner: Some("Bea"),
+                owner: Owner::Person(&bea),
                 person: None,
                 faces: Some(1),
             },
@@ -107,7 +107,7 @@ fn a_guests_line_two_faces_or_an_unknown_face_get_nothing() {
         ),
         (
             Line {
-                owner: Some("Bea"),
+                owner: Owner::Person(&bea),
                 person: Some(&bea),
                 faces: Some(2),
             },
@@ -115,7 +115,7 @@ fn a_guests_line_two_faces_or_an_unknown_face_get_nothing() {
         ),
         (
             Line {
-                owner: Some("Bea"),
+                owner: Owner::Person(&bea),
                 person: Some(&bea),
                 faces: None,
             },
@@ -130,7 +130,7 @@ fn a_guests_line_two_faces_or_an_unknown_face_get_nothing() {
     }
     // Still the owner's own next line's.
     let owners = Line {
-        owner: Some("Bea"),
+        owner: Owner::Person(&bea),
         person: Some(&bea),
         faces: Some(1),
     };
@@ -147,7 +147,7 @@ fn an_owner_with_no_kept_face_gets_it_only_in_the_conversation_open_as_it_arrive
     let t0 = Instant::now();
     let ivo = ivo();
     let room = Line {
-        owner: None,
+        owner: Owner::NoFace,
         person: None,
         faces: Some(1),
     };

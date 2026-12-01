@@ -25,6 +25,7 @@ use std::{
 
 const EVERY_US: u64 = 10_000_000;
 const MAX_PROGRESS: usize = 16 * 1024;
+const MAILBOX_LOCK_WITHIN: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub(super) fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
@@ -412,6 +413,7 @@ impl Maintenance {
                                 let _ = crate::known_faces::publish_owner_present(
                                     ticket.progress.owner.as_deref(),
                                     ticket.owner_revision,
+                                    Some(ticket.target),
                                 );
                             } else {
                                 self.begin(
@@ -636,6 +638,7 @@ impl Maintenance {
 
 /// The v2 producer and the scrub transaction share this append/replace lock.
 /// It is held only on existing blocking I/O workers, never on the voice loop.
+/// Contention has a finite budget; a timeout never permits an unlocked append.
 pub(super) fn mailbox_guard(progress: &Path) -> io::Result<std::fs::File> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let path = progress.with_extension("mailbox-lock");
@@ -654,7 +657,26 @@ pub(super) fn mailbox_guard(progress: &Path) -> io::Result<std::fs::File> {
     {
         return Err(io::Error::other("mailbox lock invalid"));
     }
-    rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)?;
+    let deadline = std::time::Instant::now() + MAILBOX_LOCK_WITHIN;
+    loop {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "mailbox lock deadline",
+            ));
+        }
+        match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => break,
+            Err(error) => {
+                let error = io::Error::from(error);
+                if error.kind() != io::ErrorKind::WouldBlock {
+                    return Err(error);
+                }
+                std::thread::park_timeout(remaining.min(std::time::Duration::from_millis(5)));
+            }
+        }
+    }
     Ok(file)
 }
 
@@ -785,4 +807,67 @@ fn require_no_unattributed_row(row: &serde_json::Value) -> io::Result<()> {
         return Err(io::Error::other("unattributed mailbox identity"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod mailbox_deadline_tests {
+    use super::*;
+    use std::os::unix::fs::DirBuilderExt;
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn mailbox_lock_contention_has_a_half_second_deadline() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("mailbox-deadline-{}-{suffix}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .unwrap();
+        let progress = root.join("progress.json");
+        let mut samples = Vec::new();
+        for _ in 0..25 {
+            let begin = Instant::now();
+            drop(mailbox_guard(&progress).unwrap());
+            samples.push(begin.elapsed().as_micros());
+        }
+        let first = samples[0];
+        samples.sort_unstable();
+        eprintln!(
+            "mailbox lock uncontended samples=25 first_us={first} p95_us={} max_us={}",
+            samples[23], samples[24]
+        );
+        let held = mailbox_guard(&progress).unwrap();
+        let path = progress.clone();
+        let (send, receive) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let begin = Instant::now();
+            let result = mailbox_guard(&path).map(drop).map_err(|e| e.kind());
+            send.send((begin.elapsed(), result)).unwrap();
+        });
+        // Always release and join, including against the old indefinitely
+        // blocking implementation, so the red regression cannot hang the suite.
+        let observed = receive.recv_timeout(Duration::from_secs(2));
+        drop(held);
+        worker.join().unwrap();
+        drop(mailbox_guard(&progress).unwrap());
+        std::fs::remove_dir_all(root).unwrap();
+        let (elapsed, result) =
+            observed.expect("mailbox acquisition remained blocked beyond its deadline");
+        assert_eq!(result, Err(io::ErrorKind::TimedOut));
+        eprintln!(
+            "mailbox lock contention configured_ms=500 elapsed_us={}",
+            elapsed.as_micros()
+        );
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "timeout was not bounded: {elapsed:?}"
+        );
+    }
 }
