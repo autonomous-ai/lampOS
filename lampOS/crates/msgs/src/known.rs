@@ -94,8 +94,9 @@ pub fn person_id(name: &str) -> String {
 }
 
 /// The `speakers` row a guest's room line carries (#8639, the voice's
-/// `LAMP_MEMORY_GUEST_MARKED`): an unknown face in view, no known face seen
-/// in the last two minutes and no session person. Never a [`person_id`]
+/// `LAMP_MEMORY_GUEST_MARKED`): judged at the line's end, the known
+/// person's own face in the eyes' looks through the line and a face not
+/// theirs seen speaking it (the voice's `second_provider::guest_seen`). Never a [`person_id`]
 /// ([`is_person_id`] refuses it), so it never mixes with a known speaker,
 /// and `forget_said` never takes it.
 pub const GUEST_SPEAKER: &str = "guest";
