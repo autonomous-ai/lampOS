@@ -100,11 +100,12 @@ on:
   # onto it gets its run on open and on each push (19 Oct 21:1x). Back to
   # lamp-voice alone once #1712 lands.
   pull_request:
-    branches: ['lamp-voice', 'first/voice-cascade-gemini']
+    branches: ['lamp-voice', 'first/voice-cascade-gemini', 'first/architecture-1201']
     paths:
       - 'lampOS/**'
       - '!lampOS/docs/**/*.md'
       - '!lampOS/builders/**'
+      - 'lampOS/docs/architecture.md'
       - 'lampOS/docs/attention.md'
       - 'lampOS/docs/brain-build.md'
       - 'lampOS/docs/control.md'
@@ -512,6 +513,9 @@ jobs:
             exit 1
           fi
           python3 -I .github/scripts/lampos-source-times.py
+      - name: architecture inventory (product units and crates)
+        working-directory: lampOS
+        run: cargo test --locked -p lamp-msgs --test architecture
       - name: build (release, the lamps' binaries)
         working-directory: lampOS
         # Keep Cargo's current-target records outside the restored target cache.

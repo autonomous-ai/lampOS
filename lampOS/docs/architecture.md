@@ -46,7 +46,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 
 ## The programs
 
-**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec the product installs 60 systemd units from `deploy/product/`. The table groups them by what they do.
+**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec the product declares 64 systemd units from `deploy/product/`. The table groups them by what they do.
 
 **Senses**
 
@@ -213,6 +213,29 @@ No step is waived ([joining.md](joining.md)).
 - **A PR that adds, removes or renames a program, a product unit, a topic family or a direct call updates this document in the same PR.** A reader of that PR checks it.
 - **The first builder re-reads it against the lamp** (the unit list, `lamp-bus topics`) at least once a week and after each promote that adds a part. The date at the top says when.
 - [Topics on the bus](#topics-on-the-bus) is generated from `lamp-bus topics` and `lamp-bus info` on a lamp, never written by hand.
+
+
+### Checked source inventory
+
+The `lamp-msgs` architecture integration test requires each product unit filename
+and crate directory below as an exact code span. Adding or renaming a part must
+update this map in the same PR. ARM64 and clippy CI both run the check, including
+when only this document changes. This inventory records source coverage, not
+which optional services are active on a lamp.
+
+Path units: `lamp-region.path`, `lampos-setup-done.path`.
+
+Service units: `lamp-actions.service`, `lamp-addons.service`, `lamp-air-clock.service`, `lamp-air.service`, `lamp-app-net@.service`, `lamp-app@.service`, `lamp-apps-folders.service`, `lamp-apps-manage@.service`, `lamp-apps-start.service`, `lamp-body-port.service`, `lamp-body.service`, `lamp-cloud.service`, `lamp-control.service`, `lamp-controls.service`, `lamp-ears.service`, `lamp-expression.service`, `lamp-eyes-camera@.service`, `lamp-eyes.service`, `lamp-health.service`, `lamp-keeper-restart@.service`, `lamp-memory.service`, `lamp-mood.service`, `lamp-name.service`, `lamp-npu.service`, `lamp-peek.service`, `lamp-play.service`, `lamp-policy.service`, `lamp-records.service`, `lamp-region.service`, `lamp-schedule.service`, `lamp-seen.service`, `lamp-selftest.service`, `lamp-services.service`, `lamp-setup-change@.service`, `lamp-setup-keys@.service`, `lamp-setup-recover.service`, `lamp-setup-reset.service`, `lamp-setup-wifi-restore.service`, `lamp-setup-wifi@.service`, `lamp-setup.service`, `lamp-skills-manage@.service`, `lamp-skills.service`, `lamp-tasks.service`, `lamp-update-apply.service`, `lamp-update-back.service`, `lamp-update.service`, `lamp-voice.service`, `lamp-waking.service`.
+
+Slice units: `lampos-parts.slice`, `lampos-voice.slice`, `lampos.slice`.
+
+Socket units: `lamp-apps-manage.socket`, `lamp-eyes-camera.socket`, `lamp-keeper-restart.socket`, `lamp-setup-change.socket`, `lamp-setup-keys.socket`, `lamp-setup-wifi.socket`, `lamp-skills-manage.socket`.
+
+Target units: `lampos.target`.
+
+Timer units: `lamp-records.timer`, `lamp-selftest.timer`, `lamp-update-back.timer`.
+
+Crate directories: `crates/actions`, `crates/addons`, `crates/agent-gateway`, `crates/air`, `crates/apps`, `crates/audio`, `crates/body`, `crates/bus`, `crates/camera`, `crates/checked-replace`, `crates/cloud`, `crates/control`, `crates/controls`, `crates/ears`, `crates/environment`, `crates/expression`, `crates/eyes`, `crates/gemini`, `crates/health`, `crates/ipc`, `crates/keeper`, `crates/lean`, `crates/local-time`, `crates/memory`, `crates/memory-bench`, `crates/memory-tiers`, `crates/mood`, `crates/msgs`, `crates/name`, `crates/near-call`, `crates/npu`, `crates/observer`, `crates/peek`, `crates/phonon`, `crates/play`, `crates/policy`, `crates/records`, `crates/ring`, `crates/same-voice`, `crates/schedule`, `crates/seen`, `crates/selftest`, `crates/services`, `crates/settings`, `crates/setup`, `crates/sim`, `crates/skills`, `crates/sound-fixtures`, `crates/station`, `crates/surround`, `crates/tasks`, `crates/turn-end`, `crates/turn-end-wire`, `crates/turn-owner`, `crates/update`, `crates/voice`, `crates/voice-eval`, `crates/voice-processes`.
 
 ## Topics on the bus
 
