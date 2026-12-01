@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# An identity recording session on this lamp (docs/vision-eval.md, "Running a
+# session on a lamp"; scholes-P1). Run it on the lamp, as root:
+#
+#   lampOS/tools/vision-session.sh start /opt/lampOS/eyes/<sha256>/lamp-eyes
+#   lampOS/tools/vision-session.sh status
+#   lampOS/tools/vision-session.sh stop
+#
+# start points lamp-eyes.service at a test build with a drop-in that keeps the
+# unit's own command line and environment and changes three things: --record on
+# is added; --people and --who-socket become the session's own
+# (/var/lib/lampos-eyes/eval-people.json, /run/lampos-eyes/eval-who.sock), so a
+# participant never enters the lamp's people; --known-file is left out, so the
+# voice is told no participant's name. It restarts the eyes and waits for the
+# journal to say they are recording. stop removes the drop-in and restarts the
+# eyes on the product's build. status says which is running and the newest
+# recording's counts. The recordings themselves are copied off and deleted from
+# the Mac (vision-eval.md, step 5).
+#
+# SYSTEMCTL, JOURNALCTL and DROPIN_DIR name stand-ins for a test
+# (vision-session-test.sh).
+set -euo pipefail
+
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+JOURNALCTL=${JOURNALCTL:-journalctl}
+DROPIN_DIR=${DROPIN_DIR:-/etc/systemd/system/lamp-eyes.service.d}
+DROPIN=$DROPIN_DIR/zz-vision-record.conf
+RECORDS=${RECORDS:-/var/lib/lampos-eyes/record}
+EVAL_PEOPLE=/var/lib/lampos-eyes/eval-people.json
+EVAL_WHO=/run/lampos-eyes/eval-who.sock
+
+# The unit's own command line: its last non-empty ExecStart=.
+unit_command() {
+  $SYSTEMCTL cat lamp-eyes.service | sed -n 's/^ExecStart=\(..*\)$/\1/p' | tail -n 1
+}
+
+# The session's command line, made from the unit's on stdin and the test build.
+session_command() { # session_command BINARY
+  local binary=$1 line
+  read -r line
+  # shellcheck disable=SC2001 # one substitution per option, kept readable
+  line=$(echo "$line" | sed -E \
+    -e "s#^[^ ]+#$binary#" \
+    -e "s#--people [^ ]+#--people $EVAL_PEOPLE#" \
+    -e "s#--who-socket [^ ]+#--who-socket $EVAL_WHO#" \
+    -e 's#[ ]--known-file [^ ]+##')
+  case " $line " in
+    *" --people $EVAL_PEOPLE "*) ;;
+    *) echo "the unit has no --people: nobody can be recognised" >&2; return 2 ;;
+  esac
+  echo "$line --record on"
+}
+
+case ${1:-} in
+  start)
+    binary=${2:?start needs the test build of lamp-eyes}
+    [[ -x $binary ]] || { echo "$binary is not an executable" >&2; exit 2; }
+    [[ ! -e $DROPIN ]] || { echo "a session is set up already: stop it first" >&2; exit 2; }
+    command=$(unit_command | session_command "$binary")
+    mkdir -p "$DROPIN_DIR"
+    printf '[Service]\nExecStart=\nExecStart=%s\n' "$command" >"$DROPIN"
+    $SYSTEMCTL daemon-reload
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    $SYSTEMCTL restart lamp-eyes.service
+    for _ in $(seq 1 20); do
+      if $JOURNALCTL -u lamp-eyes.service --since "$since" --no-pager -q | grep -q 'lamp-eyes: recording each look in'; then
+        $JOURNALCTL -u lamp-eyes.service --since "$since" --no-pager -q | grep 'recording each look in' | tail -n 1
+        exit 0
+      fi
+      sleep 0.5
+    done
+    echo "the eyes did not say they are recording: see journalctl -u lamp-eyes" >&2
+    exit 1
+    ;;
+  stop)
+    rm -f "$DROPIN"
+    $SYSTEMCTL daemon-reload
+    $SYSTEMCTL restart lamp-eyes.service
+    echo "the product's eyes: $($SYSTEMCTL is-active lamp-eyes.service)"
+    ;;
+  status)
+    if [[ -e $DROPIN ]]; then echo "session: set up ($DROPIN)"; else echo "session: none, the product's eyes"; fi
+    newest=$(find "$RECORDS" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; 2>/dev/null | sort -n | tail -n 1 || true)
+    if [[ -n $newest ]]; then
+      frames=$(find "$RECORDS/$newest/frames" -type f | wc -l | tr -d " ")
+      looks=$(wc -l <"$RECORDS/$newest/looks.jsonl" | tr -d " ")
+      timeline=$([[ -f $RECORDS/$newest/timeline.jsonl ]] && wc -l <"$RECORDS/$newest/timeline.jsonl" | tr -d " " || echo 0)
+      echo "newest recording: $RECORDS/$newest: $frames frames, $looks looks, $timeline timeline lines"
+    else
+      echo "no recording"
+    fi
+    ;;
+  *)
+    sed -n '2,20p' "$0" >&2
+    exit 2
+    ;;
+esac
