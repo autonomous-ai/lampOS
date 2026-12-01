@@ -6,6 +6,9 @@
 // Events that say nothing a person reads (or arrive many times a second): not shown.
 const QUIET = new Set(['body.state', 'time', 'lease', 'done', 'light.shows.pixels', 'light.shows', 'speaker.stream']);
 
+/** The pairing line of the app templates (docs/develop.md, sdk/GUIDE.md): the code and the lamp's pin are the ones the lamp shows. */
+export const PAIR_LINE = 'lamp pair 12345678 --pin 3f9a… --host lamp-xxxx.local';
+
 const clip = (text, size = 90) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
 
 /** A message from the twin's link (`twin-message`) in a plain line: `{ kind, text }`, or null when it is not for the strip. */
@@ -45,6 +48,8 @@ const STYLE = `
   #lampcorner .line.said { color: #ffd9a8; } #lampcorner .line.heard { color: #bfe6ff; } #lampcorner .line.agent { color: #c9f0b8; } #lampcorner .line.no { color: #ff9a8a; }
   #lampcorner [hidden] { display: none !important; }
   #lampcorner.shut .lines, #lampcorner.shut img { display: none; }
+  #lampcorner .pair { width: 100%; font-size: 11px; color: #b9b2a6; background: rgba(14,16,24,.55); border-radius: 8px; padding: 4px 8px; }
+  #lampcorner .pair code { display: block; margin-top: 2px; color: #ffe2b8; font: 11px ui-monospace, monospace; white-space: normal; word-break: break-all; user-select: all; }
   #lampcorner .note { font-size: 11px; color: #b9b2a6; }
 `;
 
@@ -58,18 +63,22 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
   const img = Object.assign(doc.createElement('img'), { alt: "what the lamp's camera sees", hidden: true }); // (put in the corner only with the camera)
   const note = Object.assign(doc.createElement('div'), { className: 'note', hidden: true });
   const list = Object.assign(doc.createElement('div'), { className: 'lines', role: 'log', ariaLive: 'polite' });
+  const pair = Object.assign(doc.createElement('div'), { className: 'pair' });
+  pair.append('No app paired yet? In its folder, with the code and pin the lamp shows:', Object.assign(doc.createElement('code'), { textContent: PAIR_LINE }));
   const bar = Object.assign(doc.createElement('div'), { className: 'bar' });
   const shut = Object.assign(doc.createElement('button'), { type: 'button', textContent: 'log ▾', title: 'Fold the corner away or open it' });
   const cam = table.camera ? Object.assign(doc.createElement('button'), { type: 'button', textContent: 'camera', title: "Show the lamp's own newest picture (asking lights the lamp's camera mark)" }) : null;
   bar.append(...(cam ? [cam] : []), shut);
-  root.append(...(cam ? [img] : []), note, list, bar);
+  root.append(...(cam ? [img] : []), note, pair, list, bar);
   view.append(root);
 
   const lines = [];
+  list.hidden = true;
   const draw = () => {
     const shown = visible(lines, now());
     list.replaceChildren(...shown.map((line) => Object.assign(doc.createElement('div'), { className: `line ${line.kind}`, textContent: line.text, style: `opacity:${line.opacity.toFixed(2)}` })));
-    list.hidden = false;
+    list.hidden = shown.length === 0;
+    pair.hidden = lines.length > 0;   // the pairing line shows until the lamp has anything to log (nothing has talked to it)
   };
   const add = (kind, text) => { lines.push({ kind, text, at: now() }); if (lines.length > 40) lines.splice(0, lines.length - 40); draw(); };
   const heard = (event) => { const words = wordsOf(event.detail); if (words) add(words.kind, words.text); };

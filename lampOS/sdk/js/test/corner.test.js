@@ -1,7 +1,7 @@
 // The lamp's corner (examples/twin/corner.js): the words of what the lamp heard, said and was touched by, and how a few lines fade.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { visible, wordsOf } from '../examples/twin/corner.js';
+import { PAIR_LINE, visible, wordsOf } from '../examples/twin/corner.js';
 
 test('the lamp\'s messages are worded plainly, and the chatty ones are left out', () => {
   assert.deepEqual(wordsOf({ type: 'event', event: 'lamp.said', frame: { text: 'Good morning' } }), { kind: 'said', text: 'said: Good morning' });
@@ -29,4 +29,8 @@ test('a few lines show newest first, the old ones fade and go', () => {
   assert.ok(later[0].opacity < 1 && later[0].opacity > 0, 'a line past ten seconds is fading');
   assert.ok(later[0].opacity > later[later.length - 1].opacity || later.length === 1, 'older fades more');
   assert.deepEqual(visible(lines, t0 + 60_000), [], 'after thirty seconds none is left');
+});
+
+test('the pairing line is the app templates\' own', () => {
+  assert.match(PAIR_LINE, /^lamp pair \d+ --pin \S+ --host \S+$/);
 });

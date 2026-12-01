@@ -158,9 +158,11 @@ const loadingProgress = (event) => {
   document.getElementById('loadingtext').textContent = `waking the lamp… ${Math.round(share * 100)}%`;
 };
 const status = document.getElementById('status');
-const log = (text) => {
+const log = (text, again = false) => {
   const el = document.getElementById('log');
-  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${el.textContent}`.slice(0, 2000);
+  // `again`: the same line with a new count ("x 5"): replaces the newest line, so a repeated refusal is one line that counts.
+  const rest = again ? el.textContent.split('\n').slice(1).join('\n') : el.textContent;
+  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${rest}`.slice(0, 2000);
 };
 
 // Calibration: kept in this browser only, and starting from the model's.
@@ -559,7 +561,7 @@ function connect() {
         clearTimeout(row.heldTimer);
         row.heldTimer = setTimeout(() => { row.reach.classList.remove('held'); showReach(held[1]); }, 6000);
       }
-      return log(data.text);
+      return log(data.text, data.again === true);
     }
     if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
