@@ -18,7 +18,7 @@
 //                   voice run on it unchanged. --mujoco-python PATH (default python3: needs tools/mujoco/requirements.txt), --mujoco-body
 //                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
 //                   --screen-camera DEV: the room's front wall shows the laptop camera (a v4l2 device such as /dev/video0; `lavfi:SOURCE` is an ffmpeg test pattern). Off by
-//                   default and PRIVATE: the body keeps only its newest picture in the lamp's private folder (DIR/screen-feed.jpg), the page draws it, nothing is stored.
+//                   default and PRIVATE: the body keeps only its newest picture in memory and hands it to the page over DIR/screen-out.sock; nothing is written to disk.
 //                   Without it the wall takes pictures a page sends (a Mac's browser camera, on a click and a grant) on DIR/screen-feed.sock, and is a plain wall until then.
 // --try             the try-it app (see try.js): the page on the LAN too, with a control panel, stimuli and
 //                   an event log; no camera or microphone unless --camera / --microphone is given
@@ -155,7 +155,7 @@ export async function start(options, log = console.log) {
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
     let mujoco = [];
-    let screenFile;
+    let screenSock;
     let bodyEnded = new Promise(() => {});
     if (options.body === 'mujoco') {
       const bodyPy = options['mujoco-body'] ?? fileURLToPath(new URL('../../../../tools/mujoco/world/mujoco_body.py', import.meta.url));
@@ -163,11 +163,11 @@ export async function start(options, log = console.log) {
       for (const [what, path] of [['the MuJoCo body', bodyPy], ['the lamp model (tools/mujoco/lamp/build_assets.py builds it)', xml]]) {
         if (!existsSync(path)) throw new Error(`--body mujoco: ${what} is not at ${path}`);
       }
-      // --screen-camera DEV: the wall shows the laptop's camera (PRIVATE, off by default): the body textures it for the lamp's own eyes and keeps its newest picture in the lamp's private folder for the page.
+      // --screen-camera DEV: the wall shows the laptop's camera (PRIVATE, off by default): the body textures it for the lamp's own eyes and hands its newest picture to the page from memory (DIR/screen-out.sock).
       const screen = options['screen-camera'];
-      screenFile = screen ? join(dir, 'screen-feed.jpg') : undefined;
+      screenSock = screen ? join(dir, 'screen-out.sock') : undefined;
       const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed'])], {
-        env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl', ...(screen ? { SCREEN_FILE: screenFile } : {}) }, stdio: ['ignore', 'pipe', 'inherit'],
+        env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl' }, stdio: ['ignore', 'pipe', 'inherit'],
       });
       children.push(body);
       bodyEnded = new Promise((_, reject) => body.on('close', (code) => reject(new Error(`the MuJoCo body ended (${code})`))));
@@ -194,7 +194,7 @@ export async function start(options, log = console.log) {
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
-      ...(screenFile ? ['--screen-camera', 'on', '--screen-file', screenFile] : []),
+      ...(screenSock ? ['--screen-camera', 'on', '--screen-sock', screenSock] : []),
       ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
