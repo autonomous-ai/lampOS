@@ -328,6 +328,22 @@ document.getElementById('copy').addEventListener('click', async () => {
   });
 }
 
+// The lamp's corner on the lamp-only view (corner.js, the try-it page only: its table says what the lamp may show): a slim log of what the lamp
+// heard, said and was touched by (and what an agent asked: `twin-agent` events, `window.twinCorner.add`), and, started with the camera, a tile with
+// the lamp's own newest picture, asked only while the person has it open.
+{
+  let n = 0;
+  const ask = async () => {
+    window.twinSend?.({ type: 'camera_on' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+    return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
+  };
+  fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then(async (table) => { if (table) (await import(withToken('/corner.js'))).createCorner({ view, table, ask }); })
+    .catch(() => {});
+}
+
 // Touching the lamp's head in the picture (the try-it app, where the server has stimuli): a click or tap on it is a
 // tap, a hold of 0.6 s without moving is a pet, sent as the room's `touch` stimulus (the head's sensor is the lamp's,
 // not the page's). A drag turns the view as before.
