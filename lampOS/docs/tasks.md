@@ -5757,10 +5757,13 @@ file:
   warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
   with no line). **The RPC read first (`gateway::RpcFirst`):** each read
   asks the Gateway's own RPC first (`exec.approvals.get` on a loopback
-  session kept for the next look), bounded at 3 s
-  (`gateway::RPC_READ_WITHIN`), its connect included (the session's own
-  30 s connect floor is off for this read, so a Gateway that takes the
-  connection and never says hello holds a look 3 s, not 30); it answers in
+  session kept for the next look), bounded at 15 s and never past the
+  look's end (`gateway::RPC_READ_WITHIN`), its connect included (the
+  session's own 30 s connect floor is off for this read, so a Gateway that
+  takes the connection and never says hello holds a look 15 s, not 30, and
+  the CLI read has the rest). 15 s, not 3: the first connect after a start
+  is slow on the capped Gateway, and 3 s timed out twice on lamp-ee17 (1 Dec,
+  stock cap), sending the first task to the CLI read (held ~70 s); it answers in
   milliseconds once the Gateway serves. The read session asks for no
   approval prompts: the task's own session answers them. A read it serves writes one line "tasks: the OpenClaw Gateway's
   approvals read over RPC: served in 206 ms" (lamp-ee17, 30 Nov; 2505 ms

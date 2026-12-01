@@ -2405,10 +2405,14 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   gateway đã ấm thì im lặng (lamp-ee17, 30/11: một lần giao việc bị giữ
   chờ 67 s mà không có dòng nào). **Đọc qua RPC trước (`gateway::RpcFirst`):**
   mỗi lần đọc hỏi RPC của chính Gateway trước (`exec.approvals.get` trên một
-  phiên loopback được giữ cho lần xem sau), giới hạn 3 s
-  (`gateway::RPC_READ_WITHIN`), tính cả lúc kết nối (mức sàn 30 s cho một
-  lần kết nối của phiên bị tắt cho lần đọc này, nên một Gateway nhận kết
-  nối mà không bao giờ chào chỉ giữ một lần xem 3 s chứ không phải 30 s);
+  phiên loopback được giữ cho lần xem sau), giới hạn 15 s và không bao giờ
+  quá hạn của lần xem (`gateway::RPC_READ_WITHIN`), tính cả lúc kết nối (mức
+  sàn 30 s cho một lần kết nối của phiên bị tắt cho lần đọc này, nên một
+  Gateway nhận kết nối mà không bao giờ chào chỉ giữ một lần xem 15 s chứ
+  không phải 30 s, phần còn lại dành cho lần đọc qua CLI). 15 s chứ không
+  phải 3 s: lần kết nối đầu sau khi khởi động chậm trên Gateway bị giới hạn
+  CPU, và 3 s đã hết giờ hai lần trên lamp-ee17 (1/12, giới hạn CPU mặc
+  định), đẩy task đầu tiên sang lần đọc qua CLI (giữ ~70 s);
   khi Gateway đã phục vụ thì nó trả lời trong vài mili giây. Phiên đọc này
   không nhận lời hỏi phê duyệt: phiên của chính task trả lời chúng. Một lần đọc nó phục vụ được ghi một dòng "tasks: the
   OpenClaw Gateway's approvals read over RPC: served in 206 ms" (lamp-ee17,
