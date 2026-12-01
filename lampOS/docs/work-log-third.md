@@ -1,3 +1,52 @@
+## 2026-12-02 — setup landed; action stack refreshed after train conflict
+
+- Setup #9013 landed by train on `lamp-voice`, ending at `f9221642ae`.
+  All 19 commits are present; the final owner-fence patch matches the
+  qualified authored patch. GitHub shows Closed for this rebase landing.
+  This is integration, not stable promotion or activation; the switch stays off.
+- Parent #9168 is now `33a33069d3`, based on that integration. Two conflicts
+  retain both IPC dependency additions and both reuse-document sections.
+  The resolved merge tree matches exactly; the other four patches are equal.
+  All 13 fresh local gates pass, including strict workspace/all-target
+  Clippy and a standalone workspace build. Scoped passes: receipts 67,
+  Body intake 9, Bus 131, Msgs 364, export 17 and switch census 2; ignores
+  and the Mac setgid exclusion remain recorded. Sixth c7327133207 and
+  Reviewer-three c7327154027 independently READ-OK this exact head, with
+  no row needed for default-off landing. Linux Clippy 46754693902 passes.
+  ARM64 46754694121 has passed release; its test gate remains pending.
+  Parent is draft until that gate passes.
+- Child #9218 is now `ae86618b76`, stacked on the parent. All four patches
+  are equal, and reversing the original child patch restores the new parent
+  exactly. All 16 fresh local gates pass: Msgs/IPC 462, Actions 179,
+  Controls 552, focused Voice 251, Tasks 11, export 17, census 2 and both
+  explicit IPC timing probes. Twelve nested Controls invocations are
+  recorded separately; ordinary ignores are not called passes. Strict
+  workspace Clippy and standalone build pass. An initial stale shared-cache
+  failure and a frozen-copy retry missing an upstream fixture outside
+  lampOS are retained. Complete-checkout timestamp refresh resolved them
+  without source changes. READ ASK c7327856517 requests fresh restates;
+  ARM64 46759733708 and Linux Clippy 46759739288 are pending.
+- Fresh host p99: Actions bookkeeping 5.714 us, Controls enabled 0.889 us,
+  Voice evidence 0.454 us, idle cut helper off/on 0.424/0.447 us, source
+  loss/recovery pair 0.169 us, stalled/disconnected enqueue 0.397/0.394 us.
+  The 20 ms diagnostic timeout measured 21.227 ms including spawn/reap.
+  These exclude device/acoustic latency and active cancellation I/O;
+  saturated queues mostly measure drops. No speedup or lamp result claimed.
+- Immutable local archives: parent `actions9168-train-refresh-20261202-33a33069d3`
+  (manifest `983043d34a9f5abaf14a1c264f2e2451fcbf695ace6eb8b5520d2e767832aefd`)
+  and child `actions9218-train-refresh-20261202-ae86618b76`
+  (manifest `0498653166e1d991f99d41d8d641989f246a419e25784f69453b2271ca85383a`)
+  retain frozen sources, exact commands, failures and raw results under
+  the local lamp-research directory. Both PRs remain draft/default-off.
+  Parent lands first; the child then needs its final rebase/retarget onto
+  lamp-voice before train eligibility. Holder content/CPU/latency work and
+  approval before switch-on remain separate. No device or direct merge.
+- Reminder #9097 preparation also preserves its original public branch:
+  candidate `99008e7da9` rebases the already checked `0d81e7400d` patch onto
+  `f9221642ae`, conflict-free with an equal patch and exact merge tree.
+  Fresh gates are running; it is unpublished and does not satisfy the
+  outstanding spoken ROW/owner-approval gate. #9136 is unchanged.
+
 ## 2026-12-02 — setup and receipt parent ready; owner child refreshed
 
 - Setup #9013 at `2a0610bb6c` has both exact-head privacy reads and green
