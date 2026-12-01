@@ -1,0 +1,32 @@
+A0	Hey Lamp, what is two plus two?
+A1	Hey Lamp, what is the capital of France?
+A2	Hey Lamp, how many days are in a week?
+A3	Hey Lamp, what color is a banana?
+A4	Hey Lamp, how many legs does a spider have?
+A5	Hey Lamp, what is ten minus three?
+A6	Hey Lamp, what is the opposite of hot?
+A7	Hey Lamp, how many minutes are in an hour?
+A8	Hey Lamp, what is the largest planet?
+A9	Hey Lamp, what do bees make?
+A10	Hi Lamp, what is five times six?
+A11	Hi Lamp, what language is spoken in Brazil?
+A12	Hi Lamp, how many sides does a triangle have?
+A13	Hello Lamp, at what temperature does water freeze in Celsius?
+A14	Hello Lamp, which animal says moo?
+A15	Hey Lamp, what is half of twenty?
+A16	Hey Lamp, which ocean is the largest?
+A17	Hey Lamp, what is the first letter of the alphabet?
+A18	Hey Lamp, how many hours are in a day?
+A19	Hey Lamp, what is nine plus one?
+C0.seed	Hey Lamp, what is six plus one?
+C0.0	And what is six plus two?
+C0.1	And six plus three?
+C0.2	What about six plus four?
+C0.3	And six plus five?
+C0.4	And six plus six?
+C1.seed	Hey Lamp, what is the capital of Spain?
+C1.0	And of Portugal?
+C1.1	And of Germany?
+C1.2	What about Japan?
+C1.3	And Canada?
+C1.4	And Australia?

@@ -769,6 +769,13 @@ fn run() -> Result<()> {
             let boots = lamp_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
             lamp_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
         }
+        [command, provider, second, output] if command == "probe-speech-pairs" => {
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                lamp_voice::second_provider::probe::speech_pairs::run(
+                    Path::new(provider), Path::new(second), Path::new(output),
+                ),
+            )?;
+        }
         // probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cache" => {
             let usage = || io::Error::other("usage: probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20]");
