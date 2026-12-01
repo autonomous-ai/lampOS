@@ -815,6 +815,48 @@ fn program_bus(root: &tempfile::TempDir) -> Bus {
 }
 
 #[test]
+fn the_program_preserves_unknown_versus_observed_empty_in_world_state_json() {
+    let root = root();
+    let bus = program_bus(&root);
+    let mut states = bus
+        .subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)
+        .unwrap();
+    let mut child = Running::start(root.path(), Some("on"), Some("on"));
+    let (missing, state) = next_world(&mut child, &mut states, |_| true);
+    unknown(&state);
+    assert_eq!(missing.json().unwrap()["attention"], "unknown");
+
+    let mut eyes = eyes(&bus);
+    let captured = monotonic_us();
+    eyes.publish_json(captured, &observed(vec![])).unwrap();
+    let (empty, state) = next_world(&mut child, &mut states, |state| {
+        state.attention == Some(AttentionState::Observed) && state.at_ms >= captured / 1_000
+    });
+    assert_eq!(empty.json().unwrap()["attention"], "observed");
+    assert_eq!(
+        (state.people_in_view, state.known_in_view, state.facing_lamp),
+        (0, 0, 0)
+    );
+
+    let captured = monotonic_us();
+    eyes.publish_json(captured, &HumanAttention::default())
+        .unwrap();
+    let (unavailable, state) = next_world(&mut child, &mut states, |state| {
+        state.attention == Some(AttentionState::Unknown) && state.at_ms >= captured / 1_000
+    });
+    unknown(&state);
+    let value = unavailable.json().unwrap();
+    assert_eq!(value["attention"], "unknown");
+    assert_eq!(value["talking_to"], "unknown");
+    // Zero counts alone cannot distinguish unavailable vision from an empty room.
+    // The explicit closed availability field must survive actual bus publication.
+    for key in ["people_in_view", "known_in_view", "facing_lamp"] {
+        assert_eq!(value[key], empty.json().unwrap()[key]);
+    }
+    child.kill();
+}
+
+#[test]
 fn attention_cannot_start_the_program_when_world_itself_is_off() {
     for setting in [None, Some("off")] {
         let root = root();

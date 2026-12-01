@@ -2485,4 +2485,3 @@ cannot prove that no retirement was missed, so its next complete capture
 supplies counts but requires a new heard line. These checks retain time
 barriers rather than face IDs or words; rejected timestamps cannot poison
 recovery.
-

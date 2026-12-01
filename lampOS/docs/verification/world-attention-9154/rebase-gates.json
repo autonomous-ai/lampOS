@@ -1,0 +1,110 @@
+{
+  "platform": "Mac Intel, Rust 1.96.0",
+  "base": "fac4fc006bb127c56e03635c08a611d3ff9f1640",
+  "previous_consumer_head": "9df49ddf3f253ce8f376adeedf9628fa6d465877",
+  "rebase_tip_before_added_test": "19024ef39f0897a028effc1520acaae0df00993f",
+  "world_parent_carry_tip": "ccbe208e88b076a9a1a3b60278c21bc0f16cac6e",
+  "unchanged_world_parent_patches": 11,
+  "producer_stable_patch_id": "389363afd9a7bf57bf5d135d0dc0c0ae0e9e9d00",
+  "runtime_and_world_contract_unchanged": true,
+  "checks": [
+    {
+      "stage": "format",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 30.614
+    },
+    {
+      "stage": "unknown-json",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-world",
+        "--test",
+        "attention",
+        "the_program_preserves_unknown_versus_observed_empty_in_world_state_json"
+      ],
+      "exit_code": 0,
+      "seconds": 21.827
+    },
+    {
+      "stage": "affected-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-world",
+        "-p",
+        "lamp-msgs",
+        "-p",
+        "lamp-voice-eval"
+      ],
+      "exit_code": 0,
+      "seconds": 357.468
+    },
+    {
+      "stage": "workspace-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 414.342
+    }
+  ],
+  "affected_tests": {
+    "passed": 1001,
+    "failed": 0,
+    "ignored": 0,
+    "attention_bus_executable_tests": 19,
+    "dedicated_unknown_test_included_in_total": true
+  },
+  "docs": {
+    "documents": 205,
+    "local_links": 2337,
+    "broken": 0
+  },
+  "sha256": {
+    "lampOS/crates/world/examples/world_attention_cost.rs": "16fedef6e774a3064d53dd1891975b270c40b10ad812f564db74cdc5ef80abec",
+    "lampOS/crates/world/src/attention/tests.rs": "6f0922b4a7895b39d535953f7b6e0737a43c4e3ac5fbdcd485a89568198b9a93",
+    "lampOS/crates/world/src/attention.rs": "63c8a263113b739cf8047784ddc0504936f7041c08ce2a2be67cd07c3bc67605",
+    "lampOS/crates/world/src/lib.rs": "45ab5d2693519a63b7737ac50cbd4392a17fdacdf4cdd71567216512900deed1",
+    "lampOS/crates/world/src/main.rs": "4f4bf12860ea31805bcaf60eb77e001a3d3cf76eb2f967bf0237bc4e578622a7",
+    "lampOS/crates/world/src/read.rs": "6b78be9c7e18d822a06cf005f5894d7f1bde58021c0aad0a35d1fe54bdb70617",
+    "lampOS/crates/world/src/tests.rs": "f4087ad4d5305fd7b087a5275d71560593ee89e45884c3cdaa01c2eafbf8127a",
+    "lampOS/crates/world/tests/attention.rs": "264f2474d6ecbad97d43d71ef97bc6af027caa53120e4c167900deaec6f5764a",
+    "lampOS/crates/world/tests/program.rs": "3c8302d79fc55dfd199d6a630b67521bd17f58da5004efbd0540448b14085203",
+    "lampOS/crates/msgs/src/world.rs": "5d14afc26f598bb2541774d9a77844e5cfef35796bae22cd90479a1f09b51890",
+    "lampOS/crates/msgs/src/attention.rs": "323c411d9b26660504f424d4f0a2a66f50604f2a2be193c4255f98ba74898800",
+    "lampOS/crates/eyes/src/attention.rs": "b408d63133d9c5f7b3f181d910a9beecf93379e9364eb057e0f726b9e30b357b",
+    "lampOS/Cargo.toml": "d934be788a49da43bea001405bce4722d2a3e97cb5784fef8ef95c758d040b09",
+    "lampOS/Cargo.lock": "33033ded2b0e1ad26ad434d89c187a828e68267db2868daead711fc1b0f831a1"
+  },
+  "not_claimed": [
+    "new-head Linux/ARM64 CI before push",
+    "new-head full native workspace tests/build",
+    "new-head timing measurement",
+    "hardware or personal recordings",
+    "activation permission"
+  ]
+}

@@ -99,3 +99,16 @@ SIGTERM hoặc SIGINT (cách systemd dừng nó), nó báo rằng nó dừng có
 thoát thành công.
 
 Kiểm tra trên đèn bằng `lamp-bus tap world/state`.
+
+## Dữ liệu chú ý chưa biết khác với phòng trống
+
+`LAMP_WORLD_ATTENTION=on` dùng quan sát hiện tại từ `humans/attention`; công
+tắc này vẫn tắt trong sản phẩm. `world/state` mang `attention: unknown` khi
+không có quan sát dùng được, kể cả khi nguồn hết hạn hoặc ngừng hoạt động.
+Các số đếm bằng 0 khi đó chỉ là giá trị giữ chỗ, không có nghĩa phòng trống.
+Quan sát hợp lệ không thấy người mang `attention: observed` cùng các số đếm
+bằng 0. Bên đọc phải xét trường trạng thái này trước khi diễn giải số đếm.
+Khi tắt công tắc, trường tùy chọn này vắng mặt và giữ cách đọc cũ. Bài kiểm
+tra chương trình thật qua bus xác nhận hai trạng thái được giữ nguyên trong
+JSON. Việc chuẩn bị bản đọc lại không cho phép bật trên đèn; vẫn cần thử
+nghiệm thực tế trước khi bật.

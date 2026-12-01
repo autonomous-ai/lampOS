@@ -4,23 +4,41 @@ Fourth, 1 December 2026. Code-only work; no lamp, camera, microphone,
 provider, model or personal recording was used. All scene inputs are
 authored numeric tracks or synthetic lines. Both switches remain off.
 
-## Stack and review boundary
+## Current stack and review boundary (10:20 task)
 
-- World parent #9161: `799deda6e2b2b4dc89041de6427c3dd21cb96ddd`, branch
-  `first/world-state-9154`; its two existing READ-OKs are for that parent.
-- Attention parent #9172: `bf99ca7d929e7196aaf98eba65ee746e8ad03132`,
-  branch `fourth/eyes-attention-9157`, carried unchanged as
-  `43f68accf27e1847bb3858076003792625b363ef` on the world parent. This carry is not a new read of #9172.
-- Consumer branch: `fourth/world-attention-9154`. The consumer-only diff
-  starts after the attention carry; the draft PR targets the world parent.
-  Once both parents land, rebase and retarget onto `lamp-voice`.
+First requested ready-for-review dark landing on 1 December at 10:20.
+The branch now starts at #9214 `fac4fc006bb127c56e03635c08a611d3ff9f1640`,
+including its unchanged #9172 attention producer `95795c4e17`. The duplicate
+producer carry `43f68accf2` was dropped: both have stable patch ID
+`389363afd9a7bf57bf5d135d0dc0c0ae0e9e9d00`. The eleven #9161 world commits
+are carried after that base, ending at `ccbe208e88`, followed by the three
+consumer commits. The consumer-only review begins after `ccbe208e88`.
 
-TWO READS: Reviewer-three and Reviewer-four must read the consumer's exact
-head. The task and First's 03:06 clarification on 1 December agree that
-two away-facing tracks cannot mean EachOther. No relation is inferred
-until a separately reviewed signal can establish it. No policy, reply
-permission, core-loop override or product unit is changed by the consumer.
-This stack does not include #9134's separate identity repair.
+The old consumer head was `9df49ddf3f`; the rebase tip before new validation
+was `19024ef39f`. All world runtime and WorldState contract bytes are unchanged.
+The sole rebase resolution retains both independent reuse-decision notes.
+One added actual-program bus regression checks serialized `attention:unknown`
+at startup and after an unavailable observation, versus `attention:observed`
+for an observed empty room with the same zero counts. Existing stale-source,
+retirement and no-legacy-fallback tests remain required.
+
+TWO READS: Seventh and Reviewer-three, on the new head. Previous approvals
+and artifact hashes below describe the old head, not this combined stack.
+The PR targets `lamp-voice`; #9214 and #9161 dependencies/order remain explicit.
+After those parents land, remove their unchanged carries by rebase. All product
+switches remain off; ready-for-review does not authorize activation. The
+physical ROWs still gate any switch-on. No policy, reply permission, core-loop
+override or product unit is changed by this consumer. Two away-facing tracks
+still cannot establish EachOther. #9134's identity repair is not in this stack.
+
+The native measurements and fingerprints below are retained historical
+receipts for the old head. New-head gates and fingerprints are recorded
+separately in `rebase-gates.json`; hardware latency is not remeasured here.
+Formatting and strict all-target workspace Clippy passed. The three affected
+crates passed 1,001 tests with zero failures or ignores, including 19 attention
+bus/executable tests and the new JSON distinction regression (also run alone).
+Documentation: 205 documents, 2,337 local links, zero broken. Full native
+workspace tests/build were not rerun; new-head Linux/ARM64 CI follows on the PR.
 
 ## What the tests establish
 
@@ -93,9 +111,10 @@ rename changed no runtime or test body. The original and renamed-probe
 measurements remain in the JSON receipt as history. The later retirement
 fixes change runtime code and require new measurements and binary hashes.
 
-Exact source hashes accompany this record in `source-sha256.json`.
+Historical source hashes accompany the old record in `source-sha256.json`.
+New-head source hashes accompany the rebase results in `rebase-gates.json`.
 
-## Native check receipt
+## Historical native check receipt (before this rebase)
 
 Mac 2, Darwin x86_64, Rust `1.96.0 (ac68faa20 2026-05-25)`, two Cargo
 jobs, existing SSD target cache. The standalone tree contains source and
