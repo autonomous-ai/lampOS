@@ -1,0 +1,2044 @@
+name.onnx (heylamp-7), the lampOS name model, 1 Dec 2026. Ours: trained for lampOS.
+
+It was trained on, and credits:
+- LibriTTS (Zen et al., 2019), CC BY 4.0, through Piper's en_US-libritts-high voice
+- LibriSpeech (Panayotov, Chen, Povey and Khudanpur, 2015), CC BY 4.0
+- Speech Commands v0.02 (Warden, 2018), CC BY 4.0
+- VoxPopuli (Wang et al., 2021), CC0
+- MUSAN (Snyder, Chen and Povey, 2015, arXiv:1510.08484): 976 recordings used as noise and music under the training sound, each in the public domain or under CC BY: 836 in the public domain or CC0, 140 under CC BY.
+
+The 140 MUSAN recordings under CC BY that the training used, with the licence MUSAN gives for each:
+  music/fma: 25
+  music/fma-western-art: 8
+  music/jamendo: 6
+  music/rfm: 38
+  noise/sound-bible: 63
+
+musan/music/fma-western-art/music-fma-wa-0056.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0058.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0061.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0062.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0063.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0066.wav	Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+musan/music/fma-western-art/music-fma-wa-0086.wav	Stabat Mater - Domenico Scarlatti by The Tudor Consort is licensed under a Attribution 3.0 International License.
+musan/music/fma-western-art/music-fma-wa-0089.wav	Stabat Mater - Domenico Scarlatti by The Tudor Consort is licensed under a Attribution 3.0 International License.
+musan/music/fma/music-fma-0001.wav	Memory Bank by Airglow is licensed under a Attribution License.
+musan/music/fma/music-fma-0012.wav	Seeing Things by BrokeMC is licensed under a Attribution 3.0 United States License.
+musan/music/fma/music-fma-0018.wav	Wild Heart by Bryan Mathys is licensed under a Attribution License.
+musan/music/fma/music-fma-0030.wav	Emotion Music by Fabian Measures is licensed under a Attribution License.
+musan/music/fma/music-fma-0038.wav	baby boys' summer by Factory Sounds is licensed under a Attribution License.
+musan/music/fma/music-fma-0043.wav	Lost Time by Hi-Rez is licensed under a Attribution License.
+musan/music/fma/music-fma-0044.wav	Lost Time by Hi-Rez is licensed under a Attribution License.
+musan/music/fma/music-fma-0046.wav	Lost Time by Hi-Rez is licensed under a Attribution License.
+musan/music/fma/music-fma-0047.wav	Lost Time by Hi-Rez is licensed under a Attribution License.
+musan/music/fma/music-fma-0058.wav	Audionautix: Acoustic by Jason Shaw is licensed under a Attribution 3.0 United States License. Permissions beyond the scope of this license may be available at http://audionautix.com/index.
+musan/music/fma/music-fma-0059.wav	Audionautix: Acoustic by Jason Shaw is licensed under a Attribution 3.0 United States License. Permissions beyond the scope of this license may be available at http://audionautix.com/index.
+musan/music/fma/music-fma-0067.wav	Crawford Street by Josh Woodward is licensed under a Attribution License. Permissions beyond the scope of this license may be available at http://www.joshwoodward.com/sharing/ or contact artist via email.
+musan/music/fma/music-fma-0068.wav	Crawford Street by Josh Woodward is licensed under a Attribution License. Permissions beyond the scope of this license may be available at http://www.joshwoodward.com/sharing/ or contact artist via email.
+musan/music/fma/music-fma-0071.wav	Crawford Street by Josh Woodward is licensed under a Attribution License. Permissions beyond the scope of this license may be available at http://www.joshwoodward.com/sharing/ or contact artist via email.
+musan/music/fma/music-fma-0074.wav	The Remixes by Kellee Maize is licensed under a Attribution License.
+musan/music/fma/music-fma-0078.wav	The Remixes by Kellee Maize is licensed under a Attribution License.
+musan/music/fma/music-fma-0079.wav	The Remixes by Kellee Maize is licensed under a Attribution License.
+musan/music/fma/music-fma-0081.wav	Prelude by Kelly Latimore is licensed under a Attribution License.
+musan/music/fma/music-fma-0085.wav	Prelude by Kelly Latimore is licensed under a Attribution License.
+musan/music/fma/music-fma-0087.wav	Prelude by Kelly Latimore is licensed under a Attribution License.
+musan/music/fma/music-fma-0098.wav	CC BY 4.0
+musan/music/fma/music-fma-0100.wav	CC BY 4.0
+musan/music/fma/music-fma-0101.wav	Pop Singles Compilation 2014 by Rolemusic is licensed under a Attribution License.
+musan/music/fma/music-fma-0102.wav	Pop Singles Compilation 2014 by Rolemusic is licensed under a Attribution License.
+musan/music/fma/music-fma-0103.wav	Pop Singles Compilation 2014 by Rolemusic is licensed under a Attribution License.
+musan/music/jamendo/music-jamendo-0045.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/jamendo/music-jamendo-0046.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/jamendo/music-jamendo-0101.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/jamendo/music-jamendo-0105.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/jamendo/music-jamendo-0106.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/jamendo/music-jamendo-0138.wav	Attribution 3.0 Unported (CC BY 3.0)
+musan/music/rfm/music-rfm-0002.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0004.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0005.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0006.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0009.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0016.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0019.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0021.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0032.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0034.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0035.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0036.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0039.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0042.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0051.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0053.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0055.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0056.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0061.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0063.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0069.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0073.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0077.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0085.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0089.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0093.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0099.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0100.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0107.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0110.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0111.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0115.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0126.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0128.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0129.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0131.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0138.wav	CC BY 3.0
+musan/music/rfm/music-rfm-0139.wav	CC BY 3.0
+musan/noise/sound-bible/noise-sound-bible-0001.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0002.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0003.wav	License: Attribution 3.0 License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0005.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0007.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0008.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0009.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0010.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0011.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0012.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0013.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0014.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0016.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0018.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0019.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0020.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0022.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0023.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0024.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0027.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0028.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0030.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0031.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0033.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0034.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0036.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0037.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0038.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0040.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0041.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0042.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0047.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0048.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0050.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0051.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0053.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0054.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0055.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0056.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0057.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0058.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0060.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0061.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0062.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0063.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0064.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0065.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0066.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0067.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0068.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0069.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0070.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0071.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0073.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0076.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0077.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0078.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0079.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0080.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0081.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0082.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0083.wav	License: Attribution 3.0
+musan/noise/sound-bible/noise-sound-bible-0085.wav	License: Attribution 3.0
+
+Each recording's title, its author and its source are in MUSAN's own LICENSE file for its folder, which follows verbatim for every folder above.
+
+==============================================================================
+MUSAN music/fma/LICENSE (verbatim)
+==============================================================================
+music-fma-0027
+“No Home” (by Cullah)
+music-fma-0026
+“Where You Do Belong” (by Cullah)
+CC BY-SA 4.0
+http://freemusicarchive.org/music/MC_Cullah_1450/Cullah_The_Wild/
+==============================================================================
+music-fma-0097
+"Tiny Robot Armies” (by Quiet Music for Tiny Robots)
+music-fma-0099
+“You Were My Robot Lover” (by Quiet Music for Tiny Robots)
+music-fma-0098
+“No Tears, No Rust” (by Quiet Music for Tiny Robots)
+music-fma-0100
+“Quiet” (by Quiet Music for Tiny Robots)
+CC BY 4.0
+http://freemusicarchive.org/music/Quiet_Music_for_Tiny_Robots/The_February_Album
+==============================================================================
+music-fma-0062
+“Showtime” (by J Mano)
+music-fma-0064
+“Be Yourself” (by J Mano)	
+music-fma-0066
+“Goals” (by J Mano)
+music-fma-0063
+“Riding Music” (by J Mano)
+music-fma-0065 
+“Winners” (by J Mano)
+CC BY-SA 4.0
+http://freemusicarchive.org/music/J_Mano/Life_Rhymes_Showtime_EP
+==============================================================================
+music-fma-0092
+“The Skies Don't Lie! (But I Does)” 
+music-fma-0093
+“1024^8” (by Cullah)
+music-fma-0094
+“Straight to Heaven” (by Cullah)
+CC BY-SA 4.0
+http://freemusicarchive.org/music/MC_Cullah_1450/E-MC_Cullah
+==============================================================================
+music-fma-0010
+Stormy Blues by Arne Huseby is licensed under a Attribution 3.0 International License.
+music-fma-0011
+Warm Duck Shuffle by Arne Huseby is licensed under a Attribution 3.0 International License.
+http://freemusicarchive.org/music/arnebhus/arnebhus_-_Singles/
+==============================================================================
+music-fma-0118
+music-fma-0121
+music-fma-0124
+music-fma-0119
+music-fma-0122          
+music-fma-0120
+music-fma-0123
+Live At Blues Alley by U.S. Army Blues is licensed under a Public Domain Mark 1.0 License.
+http://freemusicarchive.org/music/US_Army_Blues/Live_At_Blues_Alley/
+==============================================================================
+“Flying” (by Jahzzar)
+music-fma-0048
+“Notre-Dame” (by Jahzzar)
+music-fma-0052
+“Pigalle” (by Jahzzar)
+music-fma-0056
+“Rossio” (by Jahzzar)
+music-fma-0049
+“Jardins du Luxembourg” (by Jahzzar)
+music-fma-0053
+“Alfama” (by Jahzzar)
+music-fma-0057
+“Montmartre” (by Jahzzar)
+music-fma-0050
+“Boulevard St Germain” (by Jahzzar)
+music-fma-0054   
+“Chiado” (by Jahzzar)
+music-fma-0051
+“Pontes” (by Jahzzar)
+music-fma-0055
+Paris, Lisboa by Jahzzar is licensed under a Attribution-ShareAlike 3.0 International License.
+http://freemusicarchive.org/music/Jahzzar/Paris_Lisboa/Jardins_du_Luxembourg
+==============================================================================
+“You Got To Feel It Tonight” (by Lorenzo's Music)
+music-fma-0088
+“We All Fall Down” (by Lorenzo's Music)
+music-fma-0090
+“Just Had To Let You Know” (by Lorenzo's Music)
+music-fma-0089
+“Roulette” (by Lorenzo's Music)
+Just Had To Let You Know by Lorenzo's Music is licensed under a Attribution-ShareAlike 3.0 International License.
+http://freemusicarchive.org/music/Lorenzos_Music/Just_Had_To_Let_You_Know/
+music-fma-0091
+==============================================================================
+“12 MORNINGS” (by Jason Shaw)
+music-fma-0058
+“ACOUSTIC BLUES” (by Jason Shaw)
+music-fma-0059
+“HOEDOWN” (by Jason Shaw)
+music-fma-0060
+“WORDS” (by Jason Shaw)
+music-fma-0061
+Audionautix: Acoustic by Jason Shaw is licensed under a Attribution 3.0 United States License. 
+Permissions beyond the scope of this license may be available at http://audionautix.com/index.
+==============================================================================
+“Memory Bank” (by Airglow)
+music-fma-0000
+“Electrifying Landscape” (by Airglow)
+music-fma-0002
+“Far Apart” (by Airglow)
+music-fma-0004
+“Cepheid Disk” (by Airglow)
+music-fma-0001
+“Blueshift” (by Airglow)
+music-fma-0003
+“Lisa” (by Airglow)
+music-fma-0005
+Memory Bank by Airglow is licensed under a Attribution License.
+http://freemusicarchive.org/music/Airglow/Memory_Bank
+==============================================================================
+“Fight the Sea” (by Josh Woodward)
+music-fma-0067
+“The Pawnbroker's Stepdaughter” (by Josh Woodward)
+music-fma-0071
+“Cherry” (by Josh Woodward)
+music-fma-0068
+“Shower Scene (Instrumental Version)” (by Josh Woodward)
+music-fma-0072
+“Can't Take Our Love Away” (by Josh Woodward)
+music-fma-0069
+“Thanks For Coming” (by Josh Woodward)
+music-fma-0073
+“Big Disco Ball (Instrumental Version)” (by Josh Woodward)
+music-fma-0070 
+Crawford Street by Josh Woodward is licensed under a Attribution License. 
+Based on a work at http://www.joshwoodward.com/
+Permissions beyond the scope of this license may be available at http://www.joshwoodward.com/sharing/ or contact artist via email.
+http://freemusicarchive.org/music/Josh_Woodward/Crawford_Street
+==============================================================================
+“Lovers Like Neon” (by The Copycuts)
+music-fma-0104
+“Next Life” (by The Copycuts)
+music-fma-0105
+“Soul Rising” (by The Copycuts)
+music-fma-0106
+Sketches by The Copycuts is licensed under a Attribution-ShareAlike License
+http://freemusicarchive.org/music/The_Copycuts/Sketches_1599
+==============================================================================
+“Feels Like Home” (by Fabian Measures)
+music-fma-0029
+“Higekitekina (悲劇的な)” (by Fabian Measures)
+music-fma-0031
+“Subtle Library” (by Fabian Measures)
+music-fma-0033
+“Hanami (花見)” (by Fabian Measures)
+music-fma-0030
+“Melody of The Strings” (by Fabian Measures)
+music-fma-0032
+Emotion Music by Fabian Measures is licensed under a Attribution License.
+http://freemusicarchive.org/music/Fabian_Measures/Emotion_Music
+==============================================================================
+“I Don't Think” (by Alec's Band)
+music-fma-0006
+“A Young Griffin Boyle In Drag” (by Alec's Band)
+music-fma-0008
+“Well Water” (by Alec's Band)
+music-fma-0007
+“Young Adult Friction” (by Alec's Band)
+music-fma-0009
+Alec's band by Alec's Band is licensed under a Attribution License.
+http://freemusicarchive.org/music/Alecs_Band/none_given_1794
+==============================================================================
+“Bacterial Love” (by Rolemusic)
+music-fma-0101
+“Ants” (by Rolemusic)
+music-fma-0102
+“Python” (by Rolemusic)
+music-fma-0103
+Pop Singles Compilation 2014 by Rolemusic is licensed under a Attribution License.
+http://freemusicarchive.org/music/Rolemusic/Pop_Singles_Compilation_2014
+==============================================================================
+“Go On” (by Morgan Sadler)
+music-fma-0095
+“Going Nowhere” (by Morgan Sadler)
+music-fma-0096
+Go On by Morgan Sadler is licensed under a Attribution-NoDerivatives 3.0 International License.
+http://freemusicarchive.org/music/Morgan_Sadler/Go_On
+==============================================================================
+“Arrepio” (by bueno.sair.es)
+music-fma-0021
+“Osso” (by bueno.sair.es)
+music-fma-0023
+“Seguro” (by bueno.sair.es)
+music-fma-0025
+“Buenos Aires... y tu a qué sab” 
+music-fma-0022
+“Pouca Roupa” (by bueno.sair.es)
+music-fma-0024
+Singles by bueno.sair.es is licensed under a Attribution-ShareAlike 2.5 Portugal License.
+http://freemusicarchive.org/music/buenosaires/Singles_1973
+==============================================================================
+“Daydreaming of The South” (by Bryan Mathys)
+music-fma-0017
+“It's Not Hard to Get Lost” (by Bryan Mathys)
+music-fma-0019  
+“Hard Miles” (by Bryan Mathys)
+music-fma-0018
+“Wild Heart” (by Bryan Mathys)
+music-fma-0020    
+Wild Heart by Bryan Mathys is licensed under a Attribution License.
+http://freemusicarchive.org/music/Bryan_Mathys/Wild_Heart
+==============================================================================
+“In Tune (J. Glaze Remix)” (by Kellee Maize & J. Glaze Productions)
+music-fma-0074
+“I Insist (J. Glaze Remix)” (by Kellee Maize & J. Glaze Productions)
+music-fma-0075
+“Mad Humans (J. Glaze Remix)” (by Kellee Maize & J. Glaze Productions)
+music-fma-0076
+“Big Plans (J. Glaze Remix)” (by Kellee Maize & J. Glaze Productions)
+music-fma-0077
+“Catch Me (J. Glaze Remix)” (by Kellee Maize & J. Glaze Productions)
+music-fma-0078
+“Owl Time (J. Glaze and Udachi Remix)” (by Kellee Maize & J. Glaze & Udachi)
+music-fma-0079
+“Fact Is Remix (J. Glaze and Udachi Remix)” (by Kellee Maize & J. Glaze & Udachi)
+music-fma-0080
+The Remixes by Kellee Maize is licensed under a Attribution License.
+http://freemusicarchive.org/music/Kellee_Maize/The_Remixes
+==============================================================================
+“Prelude” (by Kelly Latimore)
+music-fma-0081
+“Fields of Phosphene” (by Kelly Latimore)
+music-fma-0084
+“Tuning” (by Kelly Latimore)
+music-fma-0087
+“Snacilep Gnivid ot Edo” (by Kelly Latimore)
+music-fma-0082
+“Armitage” (by Kelly Latimore)
+music-fma-0085                
+“Useful and Useless” (by Kelly Latimore)
+music-fma-0083
+“No More Solos” (by Kelly Latimore)
+music-fma-0086 
+Prelude by Kelly Latimore is licensed under a Attribution License.
+http://freemusicarchive.org/music/Kelly_Latimore/Prelude
+==============================================================================
+“Xenophones” (by Factory Sounds)
+music-fma-0038
+“Spiderman works for US postal” (by Factory Sounds)
+music-fma-0034
+“The Titular Jam” (by Factory Sounds)
+music-fma-0039
+“Dookage Storm” (by Factory Sounds)
+music-fma-0035
+“.May Again” (by Factory Sounds)
+music-fma-0040
+“Brush the sCrufF off” (by Factory Sounds)
+music-fma-0036
+“Modulative” (by Factory Sounds)
+music-fma-0041
+“Fox News Encounters logistics” (by Factory Sounds)
+music-fma-0037 
+baby boys' summer by Factory Sounds is licensed under a Attribution License.
+http://freemusicarchive.org/music/Factory_Sounds/baby_boys_summer_1411
+==============================================================================
+“Mundo Caníbal” (by The Freak Fandango Orchestra)
+music-fma-0107
+“El Mariachi” (by The Freak Fandango Orchestra)
+music-fma-0110
+“The Gypsy Song” (by The Freak Fandango Orchestra)
+music-fma-0108
+“Santa Alegría” (by The Freak Fandango Orchestra)
+music-fma-0111
+“We'll Save The World” (by The Freak Fandango Orchestra)
+music-fma-0109  
+Wild Goats and Useless Heroes by The Freak Fandango Orchestra is licensed under a Attribution-ShareAlike 3.0 International License.
+http://freemusicarchive.org/music/The_Freak_Fandango_Orchestra/Wild_Goats_and_Useless_Heroes
+==============================================================================
+Don't Fuck Witcha Ft. Young Scolla (Prod. Joel Johnston)” (by Hi-Rez)
+music-fma-0042
+“Dark Thoughts (Prod. Joel Johnston)” (by Hi-Rez)
+music-fma-0045
+“Race With Time (Prod. Joel Johnston)” (by Hi-Rez)
+music-fma-0043
+“Throw It Up Ft. BDG (Prod. Joel Johnston)” (by Hi-Rez)
+music-fma-0046
+“Better Place (Prod. by Instinctz Beats)” (by Hi-Rez)
+music-fma-0044
+“The Remedy (Prod. Joel Johnston)” (by Hi-Rez)
+music-fma-0047
+Lost Time by Hi-Rez is licensed under a Attribution License.
+http://freemusicarchive.org/music/Hi-Rez/Lost_Time
+==============================================================================
+“Holly And The Ivy” (by Three Jolly Rogues)
+music-fma-0112
+Holly And The Ivy by Three Jolly Rogues is licensed under a Attribution 3.0 United States License.
+==============================================================================
+“Don't You Worry” (by Tricky Diesel)
+music-fma-0113
+“Yup” (by Tricky Diesel)
+music-fma-0115
+“My Love” (by Tricky Diesel)
+music-fma-0117
+“Heat” (by Tricky Diesel)
+music-fma-0114
+“Freestyle Joint” (by Tricky Diesel)
+music-fma-0116  
+Give Me a Beat by Tricky Diesel is licensed under a Creative Commons Attribution License.
+http://freemusicarchive.org/music/Tricky_Diesel/Give_Me_a_Beat
+==============================================================================
+“Doom Days” (by BrokeMC)
+music-fma-0012
+“Every Damn Day People” (by BrokeMC)
+music-fma-0014
+“Follow That” (by BrokeMC)
+music-fma-0016
+“Dust In my Attic” (by BrokeMC)
+music-fma-0013
+“The Discovery” (by BrokeMC)
+music-fma-0015 
+Seeing Things by BrokeMC is licensed under a Attribution 3.0 United States License.
+http://freemusicarchive.org/music/BrokeMC/Seeing_Things
+==============================================================================
+
+==============================================================================
+MUSAN music/fma-western-art/LICENSE (verbatim)
+==============================================================================
+music-fma-wa-0003
+music-fma-wa-0006
+music-fma-wa-0009
+music-fma-wa-0012
+music-fma-wa-0015
+Selections from the November 2006 Concert by Advent Chamber Orchestra is licensed under a Attribution-Share Alike 3.0 United States License.
+http://freemusicarchive.org/music/Advent_Chamber_Orchestra/Selections_from_the_November_2006_Concert/
+==============================================================================
+music-fma-wa-0004
+music-fma-wa-0008
+music-fma-wa-0011
+music-fma-wa-0013
+music-fma-wa-0016
+music-fma-wa-0017
+music-fma-wa-0019
+music-fma-wa-0021
+music-fma-wa-0023
+Selections from the 2005-2006 Season by Advent Chamber Orchestra is licensed under a Attribution-Share Alike 3.0 United States License.
+http://freemusicarchive.org/music/Advent_Chamber_Orchestra/Selections_from_the_2005-2006_Season/
+==============================================================================
+music-fma-wa-0005
+music-fma-wa-0007
+music-fma-wa-0010
+music-fma-wa-0014
+music-fma-wa-0018
+music-fma-wa-0020
+music-fma-wa-0022
+music-fma-wa-0024
+music-fma-wa-0025
+music-fma-wa-0026
+music-fma-wa-0027
+music-fma-wa-0028
+Selections from the December 2006 Concert by Advent Chamber Orchestra is licensed under a Attribution-Share Alike 3.0 United States License
+http://freemusicarchive.org/music/Advent_Chamber_Orchestra/Selections_from_the_December_2006_Concert/
+==============================================================================
+music-fma-wa-0047
+music-fma-wa-0048
+music-fma-wa-0049
+music-fma-wa-0050
+music-fma-wa-0051
+music-fma-wa-0052
+music-fma-wa-0053
+music-fma-wa-0054
+John Harrison with the Wichita State University Chamber Players: The Four Seasons (Vivaldi)
+http://freemusicarchive.org/music/John_Harrison_with_the_Wichita_State_University_Chamber_Players/The_Four_Seasons_Vivaldi/
+==============================================================================
+kidmore_College_Orchestra_-_01_-_Promenade_Allegro_giusto_nel_modo_russico_senza_allegrezza_ma.mp3
+music-fma-wa-0072
+music-fma-wa-0073
+music-fma-wa-0074
+music-fma-wa-0075
+music-fma-wa-0076
+music-fma-wa-0077
+music-fma-wa-0078
+music-fma-wa-0079
+music-fma-wa-0080
+music-fma-wa-0081
+music-fma-wa-0082
+Mussorgsky's Pictures at an Exhibition by Skidmore College Orchestra is licensed under a Public Domain License.
+http://freemusicarchive.org/music/Skidmore_College_Orchestra/Mussorgskys_Pictures_at_an_Exhibition/
+==============================================================================
+music-fma-wa-0044
+music-fma-wa-0045
+music-fma-wa-0046
+wcfsymphony In Concert by Jason Weinberger & wcfsymphony is licensed under a Creative Commons Attribution License.
+http://freemusicarchive.org/music/Jason_Weinberger__the_WCFSO/Jason_Weinberger__the_Waterloo-Cedar_Falls_Symphony_Orchestra/
+==============================================================================
+music-fma-wa-0056
+music-fma-wa-0063
+music-fma-wa-0055
+music-fma-wa-0064
+music-fma-wa-0057
+music-fma-wa-0065
+music-fma-wa-0058
+music-fma-wa-0066
+music-fma-wa-0059
+music-fma-wa-0067
+music-fma-wa-0060
+music-fma-wa-0068
+music-fma-wa-0061
+music-fma-wa-0070
+music-fma-wa-0062
+music-fma-wa-0069
+Classical Sampler by Kevin MacLeod is licensed under a Creative Commons Attribution License.
+http://freemusicarchive.org/music/Kevin_MacLeod/Classical_Sampler
+==============================================================================
+music-fma-wa-0033
+music-fma-wa-0035
+music-fma-wa-0037
+music-fma-wa-0039
+Beethoven's Sonata No. 1 In F Minor by Daniel Veesey is licensed under a Public Domain License.
+music-fma-wa-0032
+music-fma-wa-0034
+music-fma-wa-0036
+music-fma-wa-0038
+Beethoven's Sonata No. 11 in B Flat Major by Daniel Veesey is licensed under a Public Domain License.
+music-fma-wa-0042
+music-fma-wa-0041
+music-fma-wa-0043
+music-fma-wa-0040
+Beethoven's Sonata No. 13 in E Flat Major by Daniel Veesey is licensed under a Public Domain License.
+http://freemusicarchive.org/music/Daniel_Veesey/
+==============================================================================
+music-fma-wa-0002
+music-fma-wa-0000
+music-fma-wa-0001  
+Muzio Clementi's Sonatina No. 1 in C Major by Aaron Dunn is licensed under a Public Domain License.
+http://freemusicarchive.org/music/Aaron_Dunn/Muzio_Clementis_Sonatina_No_1_in_C_Major
+==============================================================================
+music-fma-wa-0029
+Mozart's Piano Sonata in B-flat Major by Brendan Kinsella is licensed under a Public Domain License.
+http://freemusicarchive.org/music/Brendan_Kinsella/Mozarts_Piano_Sonata_in_B-flat_Major/
+music-fma-wa-0031
+music-fma-wa-0030
+Mozart's Sonata No. 13 in B-flat Major by Brendan Kinsella is licensed under a Public Domain License.
+http://freemusicarchive.org/music/Brendan_Kinsella/Mozarts_Sonata_No_13_in_B-flat_Major/
+==============================================================================
+music-fma-wa-0083
+music-fma-wa-0088
+music-fma-wa-0084
+music-fma-wa-0089
+music-fma-wa-0085
+music-fma-wa-0090
+music-fma-wa-0086
+music-fma-wa-0091
+music-fma-wa-0087
+music-fma-wa-0092
+Stabat Mater - Domenico Scarlatti by The Tudor Consort is licensed under a Attribution 3.0 International License.
+http://freemusicarchive.org/music/The_Tudor_Consort/Stabat_Mater_-_Domenico_Scarlatti
+==============================================================================
+
+==============================================================================
+MUSAN music/jamendo/LICENSE (verbatim)
+==============================================================================
+Corre, vuela, vé y cógela (Hossuth-Rac29)
+music-jamendo-0210
+Labios (Rac29)
+music-jamendo-0214
+Qué se vaya tú madre al cuerno! (Hossuth&Rac29)
+music-jamendo-0211
+Klan de Baviera (Ramón-Rac29)
+music-jamendo-0215
+Beber de Malta (Rac29)
+music-jamendo-0212
+Ángela (Rac29)
+music-jamendo-0216
+Luna soñando en el sol (Rac29)
+music-jamendo-0213   
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a143840/invasiones-de-marte
+=============================================================================
+Dio Onnipotente
+music-jamendo-0021
+Adoro Te
+music-jamendo-0018
+Alleluia
+music-jamendo-0019
+Non temere (Isaia 43-1)
+music-jamendo-0020
+Santo
+music-jamendo-0022
+Un cuore puro
+music-jamendo-0023
+Album Adoro Te by Angelo Mele
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a140511/adoro-te
+=============================================================================
+polvere
+music-jamendo-0071
+tiportovia
+music-jamendo-0072    
+amordipietra
+music-jamendo-0070
+Solo Strumentale
+by ANTONELLO FORTINO
+Attribution-ShareAlike 4.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a139630/solo-strumentale
+==============================================================================
+DIRECTO AL SOL
+music-jamendo-0101
+EN SILENCO
+music-jamendo-0103
+MACANUDO
+music-jamendo-0105   
+EL HOMBRE FELIZ
+music-jamendo-0102
+ESPERAR
+music-jamendo-0104
+COMO UN ARBOL VIEJO
+music-jamendo-0106  
+Directo al Sol
+album by José Carrillo
+Attribution 3.0 Unported (CC BY 3.0)
+https://www.jamendo.com/en/list/a137608/directo-al-sol
+==============================================================================
+Un secondo
+music-jamendo-0135
+by Mau
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/track/1205089/truth-and-illusion
+truth and illusion
+music-jamendo-0134
+by Mau
+Attribution-NoDerivs 3.0 Unported (CC BY-ND 3.0)
+https://www.jamendo.com/en/track/1134737/un-secondo
+==============================================================================
+Ara x ara
+music-jamendo-0061
+Interludi
+music-jamendo-0063
+la brisa y las estrellas
+music-jamendo-0064
+pocs cops
+music-jamendo-0067
+Siento q si te
+music-jamendo-0069     
+that aroma
+music-jamendo-0062
+l'artista
+music-jamendo-0066
+la cuca
+music-jamendo-0065
+Rèquiem per un amor
+music-jamendo-0068
+Qué hem de fer?
+by Carnal
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a50533/que-hem-de-fer
+==============================================================================
+Empty Spaces
+music-jamendo-0031 
+Flicker
+music-jamendo-0033
+King of the Radio
+music-jamendo-0035
+Start Again
+music-jamendo-0037    
+The Feel
+music-jamendo-0032
+Heed The Flashes
+music-jamendo-0034
+Slip Away
+music-jamendo-0036
+Venice
+music-jamendo-0038 
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a126867/music-for-the-modern-monkey
+==============================================================================
+audelad'unregard
+music-jamendo-0180
+lamourenterre
+music-jamendo-0182
+prometsmoi
+music-jamendo-0184
+tumavaisdit
+music-jamendo-0186       
+gourmandise
+music-jamendo-0181
+nuitsblanches
+music-jamendo-0183
+completementsoulfinal
+music-jamendo-0185
+uncridanstavie
+music-jamendo-0187 
+complètement soul
+by s-and-y
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a49698/completement-soul
+==============================================================================
+LatashanLee
+music-jamendo-0119
+Attribution 3.0 Unported (CC BY 3.0)
+https://www.jamendo.com/en/list/a77214/latashanlee
+==============================================================================
+infradrums
+music-jamendo-0042
+komodovegan
+music-jamendo-0043
+lensflares
+music-jamendo-0044
+morphium drill
+music-jamendo-0045
+optical spasm
+music-jamendo-0046   
+male magnetics
+by Bod
+Attribution 3.0 Unported (CC BY 3.0)
+https://www.jamendo.com/en/list/a85814/male-magnetics
+==============================================================================
+Flash Back
+music-jamendo-0130
+Good Day With My Friend
+music-jamendo-0132  
+For You
+music-jamendo-0131
+Wake-Up The City
+music-jamendo-0133
+from Phoenix by MattMigma
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/artist/351545/mattmigma
+==============================================================================
+Sea Anemone 2
+music-jamendo-0201
+Starfish 1
+music-jamendo-0202
+Into the Deep 1
+music-jamendo-0200
+Flowing with the Waves 1
+music-jamendo-0199
+from SeaStars 2007 by Starfish Stories :: The Band
+==============================================================================
+Deeper For You
+music-jamendo-0136 
+Lets Start Again
+music-jamendo-0137
+One Day
+music-jamendo-0139
+What Is Love
+music-jamendo-0141
+Madly, Deeply
+music-jamendo-0138
+Open
+music-jamendo-0140
+Attribution 3.0 Unported (CC BY 3.0)
+https://www.jamendo.com/en/list/a144705/what-is-love
+==============================================================================
+I want out
+music-jamendo-0128
+Waiting for you
+music-jamendo-0129  
+from The Kala Sessions - Folk Pop UK male singer songwriter acoustic
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a87796/the-kala-sessions-folk-pop-uk-male-singer-songwriter-acoustic
+==============================================================================
+Chitananda Jay
+music-jamendo-0056
+Mountain High
+music-jamendo-0057
+Otthon
+music-jamendo-0058
+Rain
+music-jamendo-0059
+Winter
+music-jamendo-0060
+from Cantus by Cantus
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a119765/cantus
+==============================================================================
+Don't you go away (featuring Dr Llynx)
+music-jamendo-0124
+I want you (pop rock remix)
+music-jamendo-0125
+Oh baby (featuring Blunty)
+music-jamendo-0126
+Sexy jouet
+music-jamendo-0127     
+Lollita
+by Lollita
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a119554/lollita
+==============================================================================
+Bring Me Closer
+music-jamendo-0142
+One
+music-jamendo-0143
+Parachute
+music-jamendo-0144
+I Am The Sun
+music-jamendo-0145
+This Is How We Stand
+music-jamendo-0146       
+One
+by Mirva
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a138739/one
+==============================================================================
+SMOOTHY
+music-jamendo-0109               
+BASTRINGUE wav
+JPMOUNIER_smooth_jazz_-_BASTRINGUE_wav.mp3
+GALEJADE !!!!!!!!!!!
+music-jamendo-0108
+VOL DE NUIT wav
+JPMOUNIER_smooth_jazz_-_VOL_DE_NUIT_wav.mp3 
+from JPMOUNIER smooth by JPMOUNIER smooth jazz
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a76685/jpmounier-smooth
+==============================================================================
+saxo feel jazzFUNK
+music-jamendo-0041
+guitare feel THE GROOVE
+music-jamendo-0040
+bossa nova -reverie
+music-jamendo-0039
+from reverie musicale by Bellanger Jacques jbabebel
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a49438/reverie-musicale
+==============================================================================
+09
+music-jamendo-0154
+BLUES MACHINE
+music-jamendo-0155
+GET UP
+music-jamendo-0156
+LATIN GROOVE
+music-jamendo-0157
+RELAXING
+music-jamendo-0158
+SONG FOR MILA
+music-jamendo-0159   
+from JAZZY by MOUNIER
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+music-jamendo-0040
+==============================================================================
+Intro
+music-jamendo-0003
+Turn Over
+music-jamendo-0008
+Dear Simo
+music-jamendo-0000
+Notturno
+music-jamendo-0007  
+Men at Work
+music-jamendo-0005
+Minor Major
+music-jamendo-0006
+Mack The Knife
+music-jamendo-0004
+Giù
+music-jamendo-0002
+Cerniology
+music-jamendo-0001
+from AFTER WORK by AFTER WORK
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a66506/after-work
+==============================================================================
+music-jamendo-0164
+Without A Reason - Noam Bonatti
+music-jamendo-0163
+Love Me In The Rain - Noam Bonatti
+music-jamendo-0161
+Angel Of My Night - Noam Bonatti
+music-jamendo-0160 
+Troubles - Noam Bonatti
+music-jamendo-0162
+Life Should Be So Wonderful - Noam Bonatti
+from Last Glance At The Past by Noam Bonatti
+Attribution-NoDerivs 3.0 Unported (CC BY-ND 3.0)
+https://www.jamendo.com/en/list/a138799/last-glance-at-the-past
+==============================================================================
+A-Blues
+music-jamendo-0188
+A-Moll
+music-jamendo-0189
+Capo
+music-jamendo-0190
+C-Blues
+music-jamendo-0191
+C-Moll
+music-jamendo-0192
+from 4 Weeks At Home by Sim Band
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a73905/4-weeks-at-home
+==============================================================================
+Canadian Spring
+music-jamendo-0120
+Evolution
+music-jamendo-0122
+Viagem no Brasil
+music-jamendo-0123
+Eiskrokodil Blues
+music-jamendo-0121
+from Blackbox by Lobo Loco
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a47977/blackbox
+==============================================================================
+GAMBLING WOMAN
+music-jamendo-0074
+GONE TRAIN BLUES	
+music-jamendo-0075
+FEELS LIKE RAIN
+music-jamendo-0073
+MONKEY CAGE
+music-jamendo-0078  
+JELLYROLL LOVING
+music-jamendo-0077  
+IN THE MOOD
+music-jamendo-0076
+ONCE
+music-jamendo-0079
+from Double Feature by Freeky Cleen & Dickey F
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a92288/double-feature
+==============================================================================
+Blues 4 Diana
+music-jamendo-0203
+In America
+music-jamendo-0206
+X Istenstial Cowboy
+music-jamendo-0209
+Headin 4 Armegedon
+music-jamendo-0204
+Mombasa Memory
+music-jamendo-0207       
+Heard of Ellephants
+music-jamendo-0205
+The Infidel
+music-jamendo-0208 
+from Market Music by The Down and Outs
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a43269/market-music
+==============================================================================
+La France Sur Ecoute
+music-jamendo-0165
+La Menace
+music-jamendo-0166
+Ma Vile, Ma Vie
+music-jamendo-0167
+Mon Bled
+music-jamendo-0169
+Faites Bouger Ca
+music-jamendo-0168
+Leves Toi Du Milieu
+music-jamendo-0170  
+Avoue
+music-jamendo-0171
+from La France sur écoute by N'OR
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a10059/la-france-sur-ecoute
+==============================================================================
+RAP1
+music-jamendo-0081
+RAP2
+music-jamendo-0082
+RAP3
+music-jamendo-0083
+RAP4
+music-jamendo-0084
+RAP5
+music-jamendo-0085
+energia hermos
+music-jamendo-0080
+RAP7
+music-jamendo-0086
+from the rap is my life by Good kit
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a125551/the-rap-is-my-life
+==============================================================================
+Album Intro
+music-jamendo-0147
+All About Race
+music-jamendo-0148
+So Sorry
+music-jamendo-0152 
+Lookin 4 Trouble
+music-jamendo-0150
+Interlude
+music-jamendo-0149
+Two Sides Of Me
+music-jamendo-0153
+Outro
+music-jamendo-0151
+from Genuine (special release) by Moe2Smoke
+Attribution-NoDerivs 3.0 Unported (CC BY-ND 3.0)
+https://www.jamendo.com/en/list/a6604/genuine-special-release
+==============================================================================
+Karina- Wskazówki- Intro (prod. Mic-E)
+music-jamendo-0111
+Karina- Bierz Dawaj Uważaj
+music-jamendo-0112
+Karina- Za marzeniem feat. Nalef
+music-jamendo-0113
+Karina- Pozornie Niepozorna
+music-jamendo-0114
+Karina- Znowu wracam
+music-jamendo-0115
+Karina- Domówka feat. Were, Kozi, Zając 
+music-jamendo-0116
+Karina- I jakoś to będzie- Outro (Pan Tadeu.)
+music-jamendo-0118
+Karina- Walcz feat. Dudziak (prod. Pneum.)
+music-jamendo-0117
+from Karina- Pozornie Niepozorna by Karina
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a144804/karina-pozornie-niepozorna
+==============================================================================
+leur kiffe nous manipuler
+music-jamendo-0197
+p'tit geek SRA & TREZ
+music-jamendo-0198
+avec le coeur
+music-jamendo-0193
+conviction rapologique SRA & MESSAOUD & K
+music-jamendo-0194
+l'espoir SRA & DEEWAI
+music-jamendo-0196
+le regard des autres
+music-jamendo-0195
+from avec le coeur by SRA
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a121748/avec-le-coeur
+==============================================================================
+Everflow
+music-jamendo-0025
+Goodluck, You'll Need It
+music-jamendo-0026
+Just Another Sadistic
+music-jamendo-0027
+Santa Muerta
+music-jamendo-0029  
+Wendy Drop The Fucking Bat
+music-jamendo-0030
+Beginnings
+music-jamendo-0024
+The Last Chapter
+Samhain
+music-jamendo-0028                     
+from Good Luck, You'll Need It by A Tragedy At Hand
+Attribution-NoDerivfff.0 Unported (CC BY-ND 3.0)
+https://www.jamendo.com/en/list/a146910/good-luck-you-ll-need-it
+==============================================================================
+Il Bello Che Scorre In Me
+music-jamendo-0009
+Fuck 'Em All
+music-jamendo-0011
+Linea
+music-jamendo-0013
+Alle Spalle (Moonspell Cover)
+music-jamendo-0015
+Ti Riesci A Ritrovare?
+music-jamendo-0017
+Il Rischio Di Farsi Male
+music-jamendo-0010
+Grazie
+music-jamendo-0012
+Lontano
+music-jamendo-0014
+Io Resto Vivo
+music-jamendo-0016  
+from Airoinsidia - Fuck 'Em All by Airoinsidia
+Attribution-NoDerivs 3.0 Unported (CC BY-ND 3.0)
+https://www.jamendo.com/en/list/a145508/airoinsidia-fuck-em-all
+==============================================================================
+Ice & Vedova nera - Take me with you
+music-jamendo-0100
+Ice&Vedova nera - La sesta porta
+music-jamendo-0097
+Ice&Vedova nera - Innocence
+music-jamendo-0096
+Ice & Vedova nera -Marilyn Manson (prod Ice.)
+music-jamendo-0098
+Ice & Vedova nera Personal Jesus (prod Ice)
+music-jamendo-0099
+Ice & Vedova nera - Demon inside
+music-jamendo-0095
+by Ice & Vedova Nera
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/artist/464127/ice-vedova-nera
+==============================================================================
+Release Yourself
+music-jamendo-0093
+Soul Fever
+music-jamendo-0094
+Nothing
+music-jamendo-0091
+Move your Feet
+music-jamendo-0090
+Coming Home
+music-jamendo-0087
+Let it Move
+music-jamendo-0089
+Jump to Blues Tonight
+music-jamendo-0088
+Put your Hands Up
+music-jamendo-0092
+Our Sound is Raw
+Underground
+from Angie Brown by Hasenchat
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a119829/angie-brown
+==============================================================================
+Sciences [ Exclu ]
+music-jamendo-0054          
+The dark side of the light
+music-jamendo-0055 
+Landscape
+music-jamendo-0052
+Interference
+music-jamendo-0051
+Give me the peace
+music-jamendo-0049
+Night fly
+music-jamendo-0053                   
+Elastique [ Exclu ]
+music-jamendo-0048
+Haze [ Exclu ]
+music-jamendo-0050
+Air [ BS - Remix ]
+music-jamendo-0047
+from Zero Gravity -2010 mix- by BS
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a73592/zero-gravity-2010-mix
+==============================================================================
+Dizor
+music-jamendo-0173
+Lets go back to the rock
+music-jamendo-0175
+Free
+music-jamendo-0174
+Now
+music-jamendo-0176
+Something like this
+music-jamendo-0178
+Together	
+music-jamendo-0179
+Run
+music-jamendo-0177            
+Chill
+music-jamendo-0172
+from 3 by Outsider
+Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://www.jamendo.com/en/list/a17613/3
+==============================================================================
+
+==============================================================================
+MUSAN music/rfm/LICENSE (verbatim)
+==============================================================================
+CC BY 3.0
+http://incompetech.com/music/royalty-free/index.html?genre=Blues
+==============================================================================
+music-rfm-0058
+"Hustle" (by Kevin MacLeod)
+music-rfm-0144
+"Whiskey on the Mississippi" (by Kevin MacLeod)
+music-rfm-0089
+"Nile's Blues" (by Kevin MacLeod)
+music-rfm-0120
+"Slow Burn" (by Kevin MacLeod)
+music-rfm-0035
+"Dirt Rhodes" (by Kevin MacLeod)
+music-rfm-0032
+"DD Groove" (by Kevin MacLeod)
+music-rfm-0078
+"Matt's Blues" (by Kevin MacLeod)
+music-rfm-0099
+"Porch Blues" (by Kevin MacLeod)
+music-rfm-0001
+"Airport Lounge" (by Kevin MacLeod)
+music-rfm-0004
+"As I Figure" (by Kevin MacLeod)
+music-rfm-0006
+"Backed Vibes" (by Kevin MacLeod)
+music-rfm-0008
+"Bass Vibes" (by Kevin MacLeod)
+music-rfm-0009
+"Bass Walker" (by Kevin MacLeod)
+music-rfm-0022
+"Cool Blast" (by Kevin MacLeod)
+music-rfm-0024
+"Cool Vibes" (by Kevin MacLeod)
+music-rfm-0025
+"Corncob" (by Kevin MacLeod)
+music-rfm-0026
+"Covert Affair" (by Kevin MacLeod)
+music-rfm-0031
+"Dances and Dames" (by Kevin MacLeod)
+music-rfm-0036
+"Dispersion Relation" (by Kevin MacLeod)
+music-rfm-0045
+"Faster Does It" (by Kevin MacLeod)
+music-rfm-0049
+"George Street Shuffle" (by Kevin MacLeod)
+music-rfm-0051
+"Groove Grove" (by Kevin MacLeod)
+music-rfm-0054
+"Hep Cats" (by Kevin MacLeod)
+music-rfm-0056
+"Hot Swing" (by Kevin MacLeod)
+music-rfm-0062
+"I Knew a Guy" (by Kevin MacLeod)
+music-rfm-0069
+"Kool Kats" (by Kevin MacLeod)
+music-rfm-0074
+"Local Forecast" (by Kevin MacLeod)
+music-rfm-0075
+"Long Stroll" (by Kevin MacLeod)
+music-rfm-0080
+"Mining by Moonlight" (by Kevin MacLeod)
+music-rfm-0090
+"No Good Layabout" (by Kevin MacLeod)
+music-rfm-0092
+"On the Ground" (by Kevin MacLeod)
+music-rfm-0093
+"Opportunity Walks" (by Kevin MacLeod)
+music-rfm-0112
+"Rollin at 5" (by Kevin MacLeod)
+music-rfm-0118
+"Sidewalk Shade" (by Kevin MacLeod)
+music-rfm-0128
+"Sweeter Vermouth" (by Kevin MacLeod)
+music-rfm-0137
+"Ultralounge" (by Kevin MacLeod)
+music-rfm-0139
+"Vegas Glitz" (by Kevin MacLeod)
+music-rfm-0140
+"Vibe Ace" (by Kevin MacLeod)
+music-rfm-0000
+"8bit Dungeon Boss" (by Kevin MacLeod)
+music-rfm-0003
+"Ambler" (by Kevin MacLeod)
+music-rfm-0005
+"Babylon" (by Kevin MacLeod)
+music-rfm-0007
+"Basement Floor" (by Kevin MacLeod)
+music-rfm-0013
+"Blipotron" (by Kevin MacLeod)
+music-rfm-0014
+"Blue Scorpion" (by Kevin MacLeod)
+music-rfm-0017
+"Cephalopod" (by Kevin MacLeod)
+music-rfm-0018
+"Chipper Doodle" (by Kevin MacLeod)
+music-rfm-0019
+"Cipher2" (by Kevin MacLeod)
+music-rfm-0020
+"Club Diver" (by Kevin MacLeod)
+music-rfm-0029
+"Cut Trance" (by Kevin MacLeod)
+music-rfm-0027
+"Cut and Dry" (by Kevin MacLeod)
+music-rfm-0028
+"Cut and Run" (by Kevin MacLeod)
+music-rfm-0030
+"Dance Monster" (by Kevin MacLeod)
+music-rfm-0034
+"Deliberate Thought" (by Kevin MacLeod)
+music-rfm-0037
+"Double O" (by Kevin MacLeod)
+music-rfm-0038
+"EDM Detection Mode" (by Kevin MacLeod)
+music-rfm-0041
+"Electro Sketch" (by Kevin MacLeod)
+music-rfm-0040
+"Electrodoodle" (by Kevin MacLeod)
+music-rfm-0044
+"Exit the Premises" (by Kevin MacLeod)
+music-rfm-0047
+"Future Cha Cha" (by Kevin MacLeod)
+music-rfm-0050
+"Go Cart" (by Kevin MacLeod)
+music-rfm-0052
+"Half Bit" (by Kevin MacLeod)
+music-rfm-0057
+"How it Begins" (by Kevin MacLeod)
+music-rfm-0059
+"Hypnothis" (by Kevin MacLeod)
+music-rfm-0060
+"Ice Flow" (by Kevin MacLeod)
+music-rfm-0064
+"Itty Bitty 8 Bit" (by Kevin MacLeod)
+music-rfm-0065
+"Jaunty Gumption" (by Kevin MacLeod)
+music-rfm-0066
+"Kick Shock" (by Kevin MacLeod)
+music-rfm-0067
+"Killing Time" (by Kevin MacLeod)
+music-rfm-0068
+"Klockworx" (by Kevin MacLeod)
+music-rfm-0071
+"Latin Industries" (by Kevin MacLeod)
+music-rfm-0072
+"Level Up" (by Kevin MacLeod)
+music-rfm-0073
+"Lightless Dawn" (by Kevin MacLeod)
+music-rfm-0076
+"Long Time Coming" (by Kevin MacLeod)
+music-rfm-0085
+"MTA" (by Kevin MacLeod)
+music-rfm-0079
+"Mellowtron" (by Kevin MacLeod)
+music-rfm-0081
+"Misuse" (by Kevin MacLeod)
+music-rfm-0084
+"Move Forward" (by Kevin MacLeod)
+music-rfm-0088
+"New Friendly" (by Kevin MacLeod)
+music-rfm-0091
+"One Sly Move" (by Kevin MacLeod)
+music-rfm-0094
+"Ouroboros" (by Kevin MacLeod)
+music-rfm-0095
+"Pamgaea" (by Kevin MacLeod)
+music-rfm-0096
+"Phat Sketch" (by Kevin MacLeod)
+music-rfm-0098
+"Pinball Spring" (by Kevin MacLeod)
+music-rfm-0100
+"Presenterator" (by Kevin MacLeod)
+music-rfm-0102
+"Pure Attitude" (by Kevin MacLeod)
+music-rfm-0105
+"Reformat" (by Kevin MacLeod)
+music-rfm-0107
+"Rhinoceros" (by Kevin MacLeod)
+music-rfm-0109
+"Rocket" (by Kevin MacLeod)
+music-rfm-0114
+"Secrets of the Schoolyard" (by Kevin MacLeod)
+music-rfm-0115
+"Severe Tire Damage" (by Kevin MacLeod)
+music-rfm-0116
+"Shiny Tech2" (by Kevin MacLeod)
+music-rfm-0117
+"Show Your Moves" (by Kevin MacLeod)
+music-rfm-0119
+"Silly Fun" (by Kevin MacLeod)
+music-rfm-0122
+"Space Fighter Loop" (by Kevin MacLeod)
+music-rfm-0123
+"Spacial Harvest" (by Kevin MacLeod)
+music-rfm-0125
+"Sunflower Dance Party" (by Kevin MacLeod)
+music-rfm-0126
+"Super Friendly" (by Kevin MacLeod)
+music-rfm-0132
+"The Way Out" (by Kevin MacLeod)
+music-rfm-0131
+"Theme for Harold var 3" (by Kevin MacLeod)
+music-rfm-0133
+"Thinking Out Loud" (by Kevin MacLeod)
+music-rfm-0134
+"Tranquility" (by Kevin MacLeod)
+music-rfm-0135
+"Trips It" (by Kevin MacLeod)
+music-rfm-0138
+"Unwritten Return" (by Kevin MacLeod)
+music-rfm-0141
+"Video Dungeon Crawl" (by Kevin MacLeod)
+music-rfm-0145
+"Winter Reflections" (by Kevin MacLeod)
+music-rfm-0002
+"Aitech" (by Kevin MacLeod)
+music-rfm-0010
+"Beach Bum" (by Kevin MacLeod)
+music-rfm-0011
+"Bet You Can ver 2" (by Kevin MacLeod)
+music-rfm-0012
+"Big Rock" (by Kevin MacLeod)
+music-rfm-0015
+"Breakdown" (by Kevin MacLeod)
+music-rfm-0016
+"Broken Reality" (by Kevin MacLeod)
+music-rfm-0021
+"Cold Funk" (by Kevin MacLeod)
+music-rfm-0023
+"Cool Hard Facts" (by Kevin MacLeod)
+music-rfm-0033
+"Dead Drop" (by Kevin MacLeod)
+music-rfm-0039
+"Eighties Action" (by Kevin MacLeod)
+music-rfm-0042
+"El Magicia" (by Kevin MacLeod)
+music-rfm-0043
+"Exhilarate" (by Kevin MacLeod)
+music-rfm-0046
+"Feelin Good" (by Kevin MacLeod)
+music-rfm-0048
+"Gearhead" (by Kevin MacLeod)
+music-rfm-0053
+"Happy Bee" (by Kevin MacLeod)
+music-rfm-0055
+"Highlight Reel" (by Kevin MacLeod)
+music-rfm-0061
+"I Feel You" (by Kevin MacLeod)
+music-rfm-0063
+"Iron Bacon" (by Kevin MacLeod)
+music-rfm-0070
+"Last Kiss Goodnight" (by Kevin MacLeod)
+music-rfm-0077
+"Malt Shop Bop" (by Kevin MacLeod)
+music-rfm-0082
+"Motherlode" (by Kevin MacLeod)
+music-rfm-0083
+"Motivator" (by Kevin MacLeod)
+music-rfm-0087
+"Neo Western" (by Kevin MacLeod)
+music-rfm-0086
+"Neolith" (by Kevin MacLeod)
+music-rfm-0097
+"Pilot Error" (by Kevin MacLeod)
+music-rfm-0101
+"Pump Sting" (by Kevin MacLeod)
+music-rfm-0103
+"Raw" (by Kevin MacLeod)
+music-rfm-0104
+"Ready Aim Fire" (by Kevin MacLeod)
+music-rfm-0106
+"RetroFuture Clean" (by Kevin MacLeod)
+music-rfm-0108
+"Riptide" (by Kevin MacLeod)
+music-rfm-0111
+"Rock Over London" (by Kevin MacLeod)
+music-rfm-0110
+"Rock on Chicago" (by Kevin MacLeod)
+music-rfm-0113
+"Sax Rock and Roll" (by Kevin MacLeod)
+music-rfm-0121
+"Sock Hop" (by Kevin MacLeod)
+music-rfm-0124
+"Summon the Rawk" (by Kevin MacLeod)
+music-rfm-0127
+"Surf Inspector" (by Kevin MacLeod)
+music-rfm-0129
+"Take the Lead" (by Kevin MacLeod)
+music-rfm-0130
+"Tech Talk" (by Kevin MacLeod)
+music-rfm-0136
+"Twisted" (by Kevin MacLeod)
+music-rfm-0142
+"Wah Game Loop" (by Kevin MacLeod)
+music-rfm-0143
+"Welcome to the Show" (by Kevin MacLeod)
+music-rfm-0146
+"Zap Beat" (by Kevin MacLeod)
+
+==============================================================================
+MUSAN noise/sound-bible/LICENSE (verbatim)
+==============================================================================
+noise-sound-bible-0046
+Title: MP5 SMG 9mm
+License: Attribution 3.0
+Recorded by gunguru
+http://soundbible.com/2091-MP5-SMG-9mm.html
+========================================================================
+noise-sound-bible-0071
+Title: Silly Farts
+Recorded by Joe
+License: Attribution 3.0 
+http://soundbible.com/2088-Silly-Farts.html
+========================================================================
+noise-sound-bible-0003
+Title: Audience Applause
+License: Attribution 3.0
+Recorded by Matthiew11 
+License: Attribution 3.0 
+http://soundbible.com/2087-Audience-Applause.html
+========================================================================
+noise-sound-bible-0057
+Title: Piano Breaking
+License: Attribution 3.0
+Recorded by Brandondorf 
+http://soundbible.com/2086-Piano-Breaking.html
+========================================================================
+noise-sound-bible-0045
+Title: Annoying Speaker Pulsing
+License: Public Domain
+Recorded by Ethan Buck 
+http://soundbible.com/2085-Annoying-Speaker-Pulsing.html
+========================================================================
+noise-sound-bible-0049
+Title: Crickets Chirping At Night
+License: Public Domain
+Recorded by Lisa Redfern
+http://soundbible.com/2083-Crickets-Chirping-At-Night.html
+========================================================================
+noise-sound-bible-0035
+Title: Hammering
+License: Public Domain
+Recorded by Lisa Redfern 
+http://soundbible.com/2082-Hammering.html
+========================================================================
+noise-sound-bible-0017
+Title: Coin Drop
+License: Public Domain
+Recorded by Willem Hunt
+http://soundbible.com/2081-Coin-Drop.html
+========================================================================
+noise-sound-bible-0034
+Title: Gun Battle Sound
+About: Guns bullet flybysricochets distant artillery explosions
+License: Attribution 3.0
+Recorded by ReamProductions
+http://soundbible.com/2078-Gun-Battle-Sound.html
+========================================================================
+noise-sound-bible-0065
+Title: RPG Plus Shrapnel
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/2075-RPG-Plus-Shrapnel.html
+========================================================================
+noise-sound-bible-0036
+Title: Helicopter Approach
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/2074-Helicopter-Approach.html
+========================================================================
+noise-sound-bible-0083
+Title: Winchester 1873 Single Shots
+License: Attribution 3.0
+Recorded by Grant Evans 
+http://soundbible.com/2071-Winchester-1873-Single-Shots.html
+========================================================================
+noise-sound-bible-0060
+Title: Railroad Crossing Bell
+License: Attribution 3.0
+Recorded by Brylon Terry
+http://soundbible.com/2070-Railroad-Crossing-Bell.html
+========================================================================
+noise-sound-bible-0086
+Title: Woosh
+License: Attribution 3.0
+Recorded by Mark DiAngelo
+http://soundbible.com/2068-Woosh.html
+========================================================================
+noise-sound-bible-0061
+Title: Rain Inside House
+License: Attribution 3.0
+Recorded by Mark DiAngelo 
+http://soundbible.com/2065-Rain-Inside-House.html
+========================================================================
+noise-sound-bible-0018
+Title: UFO Landing
+License: Attribution 3.0
+Recorded by Sonidor
+http://soundbible.com/2063-UFO-Landing.html
+========================================================================
+noise-sound-bible-0042
+Title: Metal Gong 1
+License: Attribution 3.0
+Recorded by Dianakc 
+http://soundbible.com/2062-Metal-Gong-1.html
+========================================================================
+noise-sound-bible-0048
+Title: Night Rain In Russian City
+License: Attribution 3.0
+Recorded by Alexander Tram
+http://soundbible.com/2059-Night-Rain-In-Russian-City.html
+========================================================================
+noise-sound-bible-0032
+Title: Footsteps On Cement
+License: Public Domain
+Recorded by Tim Fryer
+http://soundbible.com/2057-Footsteps-On-Cement.html
+========================================================================
+noise-sound-bible-0007
+Title: Missile Alert
+License: Attribution 3.0
+Recorded by BOMB SIREN
+http://soundbible.com/2056-Missile-Alert.html
+========================================================================
+noise-sound-bible-0078
+Title: Thunder Sound FX
+License: Attribution 3.0
+Recorded by Grant Evans
+http://soundbible.com/2053-Thunder-Sound-FX.html
+========================================================================
+noise-sound-bible-0026
+Title: Eye Poke
+License: Attribution 3.0
+Recorded by Klocko 
+http://soundbible.com/2048-Eye-Poke.html
+========================================================================
+noise-sound-bible-0006
+Title: Banana Slap
+License: Public Domain
+Recorded by AngryFlash
+http://soundbible.com/2047-Banana-Slap.html
+========================================================================
+noise-sound-bible-0056
+Title: Phone Vibrating
+License: Attribution 3.0
+Recorded by Sound Explorer
+http://soundbible.com/1994-Phone-Vibrating.html
+========================================================================
+noise-sound-bible-0054
+Title: Phone Ringing 8x
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1869-Phone-Ringing-8x.html
+========================================================================
+noise-sound-bible-0025
+Title: Electrical Sweep
+License: Public Domain
+Recorded by Sweeper
+http://soundbible.com/1795-Electrical-Sweep.html
+========================================================================
+noise-sound-bible-0043
+Title: Modem
+About: A modem or fax machine noise.
+License: Public Domain
+Recorded by KP
+http://soundbible.com/1701-Modem.html
+========================================================================
+noise-sound-bible-0044
+Title: Mosquito Ringtone
+License: Public Domain
+Recorded by KevanGC 
+http://soundbible.com/1591-Mosquito-Ringtone.html
+========================================================================
+noise-sound-bible-0039
+Title: DTMF Tones
+License: Public Domain
+Recorded by KevanGC
+http://soundbible.com/1573-DTMF-Tones.html
+========================================================================
+noise-sound-bible-0052
+Title: Phone Dialing With Dialtone
+License: Public Domain
+Recorded by KevanGC
+http://soundbible.com/1560-Phone-Dialing-With-Dialtone.html
+========================================================================
+noise-sound-bible-0055
+Title: Phone Ringing
+License: Attribution 3.0
+Recorded by acclivity
+http://soundbible.com/1518-Phone-Ringing.html
+========================================================================
+noise-sound-bible-0076
+Title: Telephone Ring
+License: Attribution 3.0
+Recorded by transitking 
+http://soundbible.com/1411-Telephone-Ring.html
+========================================================================
+noise-sound-bible-0072
+Title: Skype Feedback
+License: Public Domain
+Recorded by ezwa
+http://soundbible.com/1349-Skype-Feedback.html
+========================================================================
+noise-sound-bible-0070
+Title: Short Dial Tone
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1118-Short-Dial-Tone.html
+========================================================================
+noise-sound-bible-0053
+Title: Phone Off Hook
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1091-Phone-Off-Hook.html
+========================================================================
+noise-sound-bible-0008
+Title: Busy Signal
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1072-Busy-Signal.html
+========================================================================
+noise-sound-bible-0020
+Title: Dial Tone
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1070-Dial-Tone.html
+========================================================================
+noise-sound-bible-0019
+Title: Dialing Phone Number
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/418-Dialing-Phone-Number.html
+========================================================================
+noise-sound-bible-0038
+Title: Home Phone Ringing
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/315-Home-Phone-Ringing.html
+========================================================================
+noise-sound-bible-0001
+Title: Answering Machine Beep
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/5-Answering-Machine-Beep.html
+========================================================================
+noise-sound-bible-0077
+Title: Temple Bell
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1531-Temple-Bell.html
+========================================================================
+noise-sound-bible-0080
+Title: Triangle Dinner Bell
+License: Attribution 3.0
+Recorded by CowBoyTyrone
+http://soundbible.com/1525-Triangle-Dinner-Bell.html
+========================================================================
+noise-sound-bible-0075
+Title: Sunday Church Ambiance
+License: Public Domain
+Recorded by lezer
+http://soundbible.com/1264-Sunday-Church-Ambiance.html
+========================================================================
+noise-sound-bible-0009
+Title: Buzz Fade Out
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1198-Buzz-Fade-Out.html
+========================================================================
+noise-sound-bible-0062
+Title: Rain
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1158-Rain.html
+========================================================================
+noise-sound-bible-0030
+Title: Fire Truck Siren
+License: Attribution 3.0
+Recorded by FiremanSam
+http://soundbible.com/1511-Fire-Truck-Siren.html
+========================================================================
+noise-sound-bible-0059
+Title: Police
+License: Public Domain
+Recorded by TheCristi95
+http://soundbible.com/1819-Police.html
+========================================================================
+noise-sound-bible-0015
+Title: City Ambiance
+License: Public Domain
+Recorded by lezer 
+http://soundbible.com/1266-City-Ambiance.html
+========================================================================
+noise-sound-bible-0085
+Title: Woop Woop
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1377-Woop-Woop.html
+========================================================================
+Alarm-SoundBible.com-1446113505.mp3
+Title: Vehicle Alarm
+License: Public Domain
+Recorded by nps.gov 
+http://soundbible.com/888-Vehicle-Alarm.html
+========================================================================
+Ambulance-SoundBible.com-1013640058.wav
+Title: Ambulance
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/558-Ambulance.html
+========================================================================
+noise-sound-bible-0027
+Title: Falcon
+License: Attribution 3.0
+Recorded by Mark Mattingly 
+http://soundbible.com/1974-Falcon.html
+========================================================================
+noise-sound-bible-0011
+Title: Canadian Geese Migration
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1861-Canadian-Geese-Migration.html
+========================================================================
+noise-sound-bible-0041
+Title: Mallard Duck Quacking
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1862-Mallard-Duck-Quacking.html
+========================================================================
+noise-sound-bible-0022
+Title: Dove
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1850-Dove.html
+========================================================================
+noise-sound-bible-0082
+Title: Warbling Vireo
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1846-Warbling-Vireo.html
+========================================================================
+noise-sound-bible-0012
+Title: Best Cardinal Bird
+License: Attribution 3.0
+Recorded by PsychoBird
+http://soundbible.com/1515-Best-Cardinal-Bird.html
+========================================================================
+noise-sound-bible-0047
+Title: Neighborhood Dogs Barking
+License: Attribution 3.0
+Recorded by Ca9
+http://soundbible.com/1514-Neighborhood-Dogs-Barking.html
+========================================================================
+noise-sound-bible-0033
+Title: Frying Chicken
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1482-Frying-Chicken.html
+========================================================================
+noise-sound-bible-0084
+Title: Wind
+License: Public Domain
+Recorded by Stilgar 
+http://soundbible.com/1247-Wind.html
+========================================================================
+noise-sound-bible-0014
+Title: Cicada
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/920-Cicada.html
+========================================================================
+noise-sound-bible-0040
+Title: Large Chains
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1101-Large-Chains.html
+========================================================================
+noise-sound-bible-0051
+Title: Pen Clicking
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/835-Pen-Clicking.html
+========================================================================
+noise-sound-bible-0028
+Title: Fax Machine
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/851-Fax-Machine.html
+========================================================================
+noise-sound-bible-0064
+Title: Rockslide Small
+License: Attribution 3.0
+Recorded by Sound Explorer
+http://soundbible.com/1987-Rockslide-Small.html
+========================================================================
+noise-sound-bible-0050
+Title: Page Turn
+License: Attribution 3.0
+Recorded by Mark DiAngelo
+http://soundbible.com/2066-Page-Turn.html
+========================================================================
+noise-sound-bible-0037
+Title: Hole Punch
+License: Attribution 3.0
+Recorded by Simon Craggs
+http://soundbible.com/1969-Hole-Punch.html
+========================================================================
+noise-sound-bible-0074
+Title: Stapling Paper
+License: Public Domain
+Recorded by earthcalling
+http://soundbible.com/1537-Stapling-Paper.html
+========================================================================
+noise-sound-bible-0066
+Title: Rustle
+License: Attribution 3.0
+Recorded by Caroline Ford
+http://soundbible.com/895-Rustle.html
+========================================================================
+noise-sound-bible-0005
+Title: Background Noise
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/531-Background-Noise.html
+========================================================================
+noise-sound-bible-0010
+Title: Buzz
+License: Attribution 3.0
+Recorded by KP 
+http://soundbible.com/1581-Buzz.html
+========================================================================
+noise-sound-bible-0024
+Title: Eating
+License: Attribution 3.0
+Recorded by Caroline Ford
+http://soundbible.com/976-Eating.html
+========================================================================
+noise-sound-bible-0023
+Title: Eat Chips
+License: Attribution 3.0
+Recorded by Caroline Ford
+http://soundbible.com/912-Eat-Chips.html
+========================================================================
+noise-sound-bible-0081
+Title: Truck Idle And Pull Off
+License: Attribution 3.0
+Recorded by Mike Koenig 
+http://soundbible.com/1116-Truck-Idle-And-Pull-Off.html
+========================================================================
+noise-sound-bible-0068
+Title: Sharpen Knife
+License: Attribution 3.0
+Recorded by J Bravo 
+http://soundbible.com/2025-Sharpen-Knife.html
+========================================================================
+noise-sound-bible-0067
+Title: School Fire Alarm
+License: Attribution 3.0
+Recorded by Cullen Card
+http://soundbible.com/2022-School-Fire-Alarm.html
+========================================================================
+noise-sound-bible-0079
+Title: Thunder Strike 1
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/2015-Thunder-Strike-1.html
+========================================================================
+noise-sound-bible-0016
+Title: City Centre
+License: Attribution 3.0
+Recorded by Hopeinawe
+http://soundbible.com/2000-City-Centre.html
+========================================================================
+noise-sound-bible-0058
+Title: Pin Dropping
+License: Attribution 3.0
+Recorded by Brian Rocca
+http://soundbible.com/1992-Pin-Dropping.html
+========================================================================
+noise-sound-bible-0029
+Title: Finger Snapping
+License: Public Domain
+Recorded by Maddie Fix 
+http://soundbible.com/1978-Finger-Snapping.html
+========================================================================
+noise-sound-bible-0002
+Apple Bite
+License: Attribution 3.0
+Recorded by Simon Craggs
+http://soundbible.com/1968-Apple-Bite.html
+========================================================================
+noise-sound-bible-0013
+Title: Cat Meow 2
+License: Attribution 3.0
+Recorded by Cat Stevens 
+http://soundbible.com/1954-Cat-Meow-2.html
+========================================================================
+noise-sound-bible-0031
+Title: Football Crowd
+License: Attribution 3.0
+Recorded by GoGo 
+http://soundbible.com/1882-Football-Crowd.html
+========================================================================
+noise-sound-bible-0073
+Title: Sqeaking Door
+License: Attribution 3.0
+Recorded by Sarasprella
+http://soundbible.com/1870-Sqeaking-Door.html
+========================================================================
+noise-sound-bible-0004
+Title: Babbling Brook
+License: Public Domain
+Recorded by stephan
+http://soundbible.com/1776-Babbling-Brook.html
+========================================================================
+noise-sound-bible-0069
+Title: Shooting Star
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1744-Shooting-Star.html
+========================================================================
+noise-sound-bible-0063
+Title: Record Player Static
+License: Attribution 3.0
+Recorded by Mike Koenig
+http://soundbible.com/1674-Record-Player-Static.html
+========================================================================
+noise-sound-bible-0021
+Title: Dishwasher
+License: Public Domain
+Recorded by stephan
+http://soundbible.com/1667-Dishwasher.html
+========================================================================

@@ -1,6 +1,6 @@
 # heylamp-7: a name model candidate for a test (#8907)
 
-A test file for the A/B on a second lamp, not a release: it has not shipped, and this branch is never merged. heylamp-4 and heylamp-5 are beside it in `../heylamp-candidates-1130/`. The bar on the lamp is `--least 0.9`. The MUSAN recordings under CC BY that the training used are credited in `CREDITS-MUSAN-CC-BY.tsv`.
+A test file for the A/B on a second lamp, not a release: it has not shipped, and this branch is never merged. heylamp-4 and heylamp-5 are beside it in `../heylamp-candidates-1130/`. The bar on the lamp is `--least 0.9`. Its attribution and credit lines are in `NOTICE.txt`; the shipping copy is the release `models-2026-12-01`.
 
 
 Made on 30 Nov 2026 for the "Hey Lamp" retrain (#8907). It has not shipped.
@@ -21,12 +21,10 @@ distance, a microphone's response, noise and a floor, an AGC; 75 % of examples).
 - LibriSpeech (Panayotov, Chen, Povey and Khudanpur, 2015), CC BY 4.0
 - Speech Commands v0.02 (Warden, 2018), CC BY 4.0
 - VoxPopuli (Wang et al., 2021), CC0
-- MUSAN (Snyder, Chen and Povey, 2015): only its files under CC0, public domain or CC BY were used (976 clips, 12.2 h:
-  796 Freesound recordings marked public domain, 20 SoundBible recordings in the public domain, 62 SoundBible
-  recordings under CC BY 3.0, and 97 music tracks under CC BY or in the public domain, among them Kevin MacLeod's
-  under CC BY 3.0). Each file, its licence and its credit line are listed in
-  `CREDITS-MUSAN-CC-BY.tsv` here (the CC BY ones); the CC BY ones need their credit lines
-  with the model.
+- MUSAN (Snyder, Chen and Povey, 2015): 976 recordings used as noise and music under the training sound, each in the public domain or under CC BY:
+  796 Freesound recordings in the public domain; 83 SoundBible recordings (20 in the public domain, 63 under CC BY 3.0);
+  97 music tracks (20 in the public domain, 77 under CC BY). Each CC BY recording, its licence and, from MUSAN's own
+  LICENSE files, its title, author and source are in `NOTICE.txt`.
 
 ## What it was trained on
 
