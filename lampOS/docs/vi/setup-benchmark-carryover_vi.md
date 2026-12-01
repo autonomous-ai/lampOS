@@ -44,6 +44,34 @@ Chờ phê duyệt, thiếu liên kết, đang xếp hàng hay thành công khô
 thế. Mục 5 không đổi: tên hoặc kết quả lưu mặt cũ do mô hình yêu cầu không thể
 hoàn tất đăng ký khuôn mặt bắt buộc.
 
+Các sửa lỗi sau review giữ nguyên `Echo::Held` dù câu giống lệnh thử màu
+xanh. Chỉ kết quả Stripped còn lời của người mới được dùng ngoại lệ tiếng vọng
+riêng của luồng thiết lập, với cùng kiểm tra người và quyền công cụ gốc. Ngoại lệ cho câu hỏi cố định
+chỉ đọc ghi chú tin cậy của worker, không đọc chuỗi `Say exactly this` do người
+gõ hoặc nói.
+
+Thử học mặt lại vẫn cần lời của người. Sau khi toàn bộ câu báo lỗi hiện tại
+đã phát (kể cả phát có khoảng hở nhưng đã đủ), “okay”, “sure”, “yes” hoặc
+“alright” yêu cầu một lần thử mới. Mốc hoàn tất lần đọc micro đầu tiên trong
+chứng cứ thu âm gốc phải sau biên nhận phát; chỉ nhận bản chép lời muộn hơn là
+chưa đủ. Coordinator kiểm tra riêng rằng toàn bộ từng khoảng đọc gốc nằm ngoài
+lúc phát và phần đuôi tiếng vọng. Câu bị cắt/chưa
+phát, biên nhận cũ, từ chối, chốt riêng tư, mất khuôn mặt hoặc khởi động lại
+không cấp quyền đó. Im lặng giữ bước chờ và vòng đèn tắt; vẫn có tối đa hai lần
+mời báo lỗi đã lưu bền vững, và phải hủy lần cũ trước khi bắt đầu lần mới.
+Trưởng nhóm xác nhận các quyết định chỉ thử lại theo lời người lúc
+[13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
+và [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+ngày 30 tháng 11 thay thế đề xuất tự thử lại trước đó.
+
+Trong thử nghiệm này, lệnh xóa mặt cũ của app không dùng được; đường xóa typed
+của Voice cần người đang hiện diện mới. Người giữ đèn phải dùng quy trình xóa
+đã duyệt cho trạng thái v2, tệp v1 gốc và các bản lưu. Đây là giới hạn trước khi
+bật sản phẩm, không phải xác nhận app đã xóa thành công. Bộ kit chạy trên đèn,
+áp dụng drop-in tạm thời dưới `/run` và gỡ chúng khi khôi phục. Nếu đồng hồ
+thực nhảy tới trước, Call Lamp có thể kết thúc sớm là `later`, không phải
+thành công.
+
 Xác minh gắn với từng commit đã thử. [Bản ghi EVAL của PR](https://github.com/autonomous-ai/lampOS/pull/9013)
 ghi chính xác lệnh chạy, số đạt/thất bại, manifest mã nguồn và trạng thái CI
 hiện tại. Kiểm thử mã nguồn đơn thuần không chứng minh một lần chạy trên đèn.

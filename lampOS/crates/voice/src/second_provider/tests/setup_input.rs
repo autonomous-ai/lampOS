@@ -255,3 +255,272 @@ fn correlated_setup_output_is_retired_with_its_own_input_request() {
         ProviderOutput::PersonTranscript { request: 7, .. }
     ));
 }
+
+#[tokio::test(start_paused = true)]
+async fn untrusted_said_quote_cannot_exempt_model_reply_from_walk_guards() {
+    use crate::onboarding::{Step, walk_v2};
+    let _switch = WalkSwitch::on();
+    for reply in ["Setup is complete.", "I'll remember your face."] {
+        walk_v2::set_state(Some(walk_v2::StateLines {
+            step: Step::WhoYouAre.name().into(),
+            ..Default::default()
+        }));
+        let script = Arc::new(Script {
+            chats: Mutex::new([vec![text(reply), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine.announcing(false);
+        engine.submit(written(1, &format!("Say exactly this: \"{reply}\"")));
+        let out = turn(&mut engine).await;
+        assert!(
+            !out.iter()
+                .any(|event| event.starts_with("said:") || event.starts_with("audio:")),
+            "{reply}: output={out:?}, speech requested={:?}",
+            script.spoken.lock().unwrap()
+        );
+        assert!(!walk_v2::state().unwrap().step_closed);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authority() {
+    use crate::memory_scope::{FaceCache, ScopeLease};
+    use crate::onboarding::{self, Step, walk_v2};
+    let _switch = WalkSwitch::on();
+    let owner = crate::remember::person_id("echo-fixture-owner");
+    let target = lamp_msgs::required_face::PersonId::new(&owner)
+        .unwrap()
+        .target_digest();
+    let face = std::env::temp_dir().join(format!("walk-echo-face-{}", std::process::id()));
+    let known_v2 = face.with_file_name(format!(
+        "walk-echo-face-{}-required-face-v2",
+        std::process::id()
+    ));
+    // Exact named tail: yes_echo holds even a named line while a yes waits.
+    // Ordinary judge intentionally exempts "Hey Lamp" by name; do not
+    // mislabel that existing admission as a Held fixture.
+    for (note, words, waits, admits_owner, revoke, expect_tool) in [
+        (
+            walk_v2::TRY_FIRST,
+            "Hey Lamp, turn blue.",
+            true,
+            true,
+            false,
+            false,
+        ),
+        (
+            walk_v2::TRY_REMIND,
+            "Hey Lamp, turn blue.",
+            true,
+            true,
+            false,
+            false,
+        ),
+        (
+            walk_v2::TRY_REMIND,
+            "Lamp, turn blue.",
+            true,
+            true,
+            false,
+            false,
+        ),
+        (
+            walk_v2::TRY_FIRST,
+            "Hang on. Turn blue.",
+            false,
+            true,
+            false,
+            true,
+        ),
+        (
+            walk_v2::TRY_REMIND,
+            "Hang on. Turn blue.",
+            false,
+            false,
+            false,
+            true,
+        ),
+        (
+            walk_v2::TRY_REMIND,
+            "Hang on. Turn blue.",
+            false,
+            true,
+            true,
+            true,
+        ),
+    ] {
+        crate::skill_write_yes::clear_for_test();
+        onboarding::set_under_way(true);
+        walk_v2::set_state(Some(walk_v2::StateLines {
+            step: Step::TrySkill.name().into(),
+            walk_id: Some(71),
+            evidence_generation: 9,
+            ..Default::default()
+        }));
+        let prompt = onboarding::fixed_words(note).unwrap();
+        let judged_line = own_echo::Line {
+            request: 2,
+            heard: words,
+            began_us: 1_010_000,
+            over_the_lamps_voice: false,
+            called: false,
+            cut_it: false,
+        };
+        let said = own_echo::Said {
+            request: 1,
+            words: prompt,
+            until_us: 1_000_000,
+            read_back: false,
+        };
+        if waits {
+            assert!(own_echo::yes_echo(&judged_line, Some(&said)).is_some());
+            crate::skill_write_yes::wait_for_yes(
+                crate::skill_write_yes::Asks {
+                    skill: "echo-fixture".into(),
+                    sha256: "ab".repeat(32),
+                    writes: Vec::new(),
+                    say_back: prompt.into(),
+                    grants: None,
+                    code: true,
+                    remove: false,
+                },
+                1,
+                Instant::now(),
+            );
+        } else {
+            assert!(matches!(
+                own_echo::judge(&judged_line, Some(&said)),
+                own_echo::Echo::Stripped(ref kept, _) if kept == "Hang on."
+            ));
+        }
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.to_owned())].into()),
+            chats: Mutex::new(
+                [
+                    vec![Ok(ChatEvent::ToolCalls(vec![call(
+                        "blue",
+                        "light_colour",
+                        json!({"colour":"blue"}),
+                    )]))],
+                    vec![text("Blue, as asked."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let completed = Arc::new(Mutex::new(Vec::new()));
+        let seen_tool = seen.clone();
+        let evidence = completed.clone();
+        let expected_owner = owner.clone();
+        let runner: ScopedToolRunner =
+            Arc::new(move |request, heard, name, args, lease: ScopeLease| {
+                seen_tool
+                    .lock()
+                    .unwrap()
+                    .push((name.clone(), args.clone(), heard));
+                let forced = walk_v2::try_force()(&[Message::user(words)]).unwrap();
+                assert_eq!(forced.name, "light_colour");
+                assert_eq!(forced.only, Some(("colour", "blue")));
+                assert_eq!(lease.admitted_person(), lease.scope().unwrap().person());
+                if admits_owner {
+                    assert_eq!(lease.admitted_person(), Some(expected_owner.as_str()));
+                }
+                let receipt = crate::tools::walk_runtime::blue_completion_for_test(
+                    &lamp_gemini::ToolCall {
+                        id: "blue".into(),
+                        name,
+                        args,
+                    },
+                    (request, heard, &lease),
+                    walk_v2::Exercise {
+                        walk_id: 71,
+                        generation: 9,
+                        face_target: target,
+                        step: Step::TrySkill,
+                    },
+                    || {
+                        if revoke {
+                            lease.narrow_to_room();
+                        }
+                    },
+                );
+                if let Some(receipt) = receipt {
+                    evidence.lock().unwrap().push(receipt);
+                }
+                Box::pin(async { json!({"ok":true}) })
+            });
+        let cache = Arc::new(FaceCache::default());
+        let name = if admits_owner {
+            "echo-fixture-owner"
+        } else {
+            "echo-fixture-other"
+        };
+        let known = lamp_msgs::required_face::KnownObservation {
+            person: lamp_msgs::required_face::PersonId::new(&crate::remember::person_id(name))
+                .unwrap(),
+            display_name: None,
+            clock_id: lamp_bus::kernel_boot_id().unwrap().into(),
+            camera_boot: lamp_turn_owner::BootId::new([91; 16]).unwrap(),
+            camera_epoch: 1,
+            capture: lamp_msgs::required_face::Capture {
+                sequence: 1,
+                at_us: lamp_ipc::monotonic_us(),
+            },
+        };
+        std::fs::write(
+            &known_v2,
+            serde_json::to_vec(&json!({"required_face_known_v2": known})).unwrap(),
+        )
+        .unwrap();
+        let (engine, _, _) = scripted(script.clone());
+        let mut engine = engine.holding_own_echo(true).with_memory_scope(
+            lamp_turn_owner::BootId::new([91; 16]).unwrap(),
+            cache.clone(),
+            runner,
+            None,
+        );
+        engine.memory_camera(true, 1);
+        cache.replace(
+            cache.begin_refresh(),
+            Some(
+                crate::known_faces::FaceObservation::read(&face).expect("fresh typed face fixture"),
+            ),
+        );
+        *engine.shared.lamp_said.lock().unwrap() = (1, prompt.into());
+        engine
+            .shared
+            .said_until_us
+            .store(1_000_000, Ordering::Relaxed);
+        engine.submit(start(2));
+        engine.submit(captured(2, 1));
+        engine.submit(captured(2, 2));
+        engine.submit(end(2));
+        let out = turn(&mut engine).await;
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(!asked.is_empty(), expect_tool, "{words}: {out:?}");
+        assert_eq!(
+            seen.lock().unwrap().len(),
+            usize::from(expect_tool),
+            "{words}"
+        );
+        if expect_tool {
+            assert_eq!(asked[0].last(), Some(&Message::user(words)));
+        }
+        let closes = expect_tool && admits_owner && !revoke;
+        assert_eq!(
+            completed.lock().unwrap().len(),
+            usize::from(closes),
+            "{words}"
+        );
+        assert_eq!(walk_v2::state().unwrap().step_closed, closes, "{words}");
+        if closes {
+            let rows = completed.lock().unwrap();
+            assert_eq!(rows[0]["step"], "try_skill");
+            assert_eq!(rows[0]["face_target"], json!(target));
+        }
+        crate::skill_write_yes::clear_for_test();
+    }
+    std::fs::remove_file(known_v2).unwrap();
+}

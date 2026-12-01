@@ -1014,8 +1014,21 @@ quietly. The second allowance and pause are saved together before its offer;
 only that process's reserved final sentence may finish. Only a new proved person
 retry or confirmed redo resets that allowance.
 The person can say "try again", "let's try again" or "retry", with the same
-bounded "Hey Lamp" and politeness wrappers as other walk commands. These words
-must come from the current correlated input, with its original capture intervals
+bounded "Hey Lamp" and politeness wrappers as other walk commands. After the
+current fault line has played whole (including a completed gapped delivery),
+"okay", "sure", "yes" and "alright" also request one fresh attempt. Their
+first microphone-read completion in the original capture proof must follow
+that playback receipt; later transcript delivery alone is insufficient. The receipt is local to this process and the
+current walk generation, face attempt and spent allowance. Cut/unsaid playback,
+a new fault offer, restart, decline, privacy or face-loss fencing revoke it.
+Silence leaves the required step waiting with its ring held; the lamp never
+treats its own promised retry as person input. This follows the first builder's
+[13:43 ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
+and [16:20 reaffirmation](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+on 30 November, confirmed on 1 December; they replace the earlier automatic
+retry proposal. Every accepted retry still waits for the durable allowance
+reset and cancellation of the old attempt. These words must come from the
+current correlated input, with its original capture intervals
 entirely outside lamp playback and the echo tail. Raw, delayed, carried or mixed
 transcripts cannot authorize setup or retry. The Second route supplies this
 proof after its echo/admission checks under `--turn-taking duplex` or
@@ -1091,7 +1104,7 @@ Touch says “Pet my head. A tap wakes me up or gets my attention, and a touch w
 step says “Whenever you want me, start with 'Hey Lamp'. Give it a try when I
 stop talking.” A second prompt is “Almost! Say 'Hey Lamp' one more time, a little
 louder.” First accepted call: “That's me! Say 'Hey Lamp' whenever you need me.”
-After three completed misses or the three-minute opportunity: “No worries. Just say 'Hey Lamp' whenever you need me.” Cut, gapped or unheard prompts return their reservation and retry after one second, then five seconds after repeated incomplete delivery. They never end `not_available`. The original wall-clock start is persisted across restart; a local monotonic bound also prevents a stalled wall clock extending the opportunity. A backwards persisted clock or an unusable fresh zero clock ends `later`, never success; restart cannot renew an unknown opportunity. Missing call-source availability waits for that bound. Only whole playback opens an answer window; retries do not retune or manufacture accepted calls.
+After three completed misses or the three-minute opportunity: “No worries. Just say 'Hey Lamp' whenever you need me.” Cut, gapped or unheard prompts return their reservation and retry after one second, then five seconds after repeated incomplete delivery. They never end `not_available`. The original wall-clock start is persisted across restart; a local monotonic bound also prevents a stalled wall clock extending the opportunity. A backwards persisted clock or an unusable fresh zero clock ends `later`, never success; restart cannot renew an unknown opportunity. A forward wall-clock jump may conservatively end the opportunity early as `later`, never as success. Missing call-source availability waits for that bound. Only whole playback opens an answer window; retries do not retune or manufacture accepted calls.
 Detector-only events, echo, cut invitations and old acoustic samples cannot
 supply acceptance. This step does not retune the product's call/window decision.
 
