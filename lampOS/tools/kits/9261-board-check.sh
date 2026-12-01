@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run on lamp-dbda under its board lease, after 1374 (17233) is installed.
-# sudo bash 9261-board-check.sh install ./lamp-voice "$(date -d '2026-12-01 11:00 UTC' +%s)"
+# sudo bash 9261-board-check.sh install ./lamp-voice "$(date -d '2026-12-01 12:00 UTC' +%s)"
 # sudo bash 9261-board-check.sh collect >9261-row.txt
 # sudo bash 9261-board-check.sh restore
 # The third install argument is the absolute UTC restore deadline, in Unix seconds.
@@ -9,7 +9,8 @@ set -euo pipefail
 export LC_ALL=C
 umask 077
 unit=lamp-voice.service
-work=/run/lamp-voice-9261
+work=/run/lamp-voice-9261-rerun
+stage=/var/lib/lamp-voice-9261
 drop=/run/systemd/system/lamp-voice.service.d/92-9261-mic2.conf
 timer=lamp-voice-9261-restore
 current=/opt/lampOS/voice/current/lamp-voice
@@ -25,8 +26,8 @@ confirm_voice() {
         [[ $(sha "/proc/$pid/exe") == "$1" ]]
 }
 voice_status() {
-    python3 - "$(prop MainPID)" <<'PY'
-import json, os, pathlib, re, sys
+    python3 - "$(prop MainPID)" "$(prop ExecMainStartTimestampMonotonic)" <<'PY'
+import json, os, pathlib, re, subprocess, sys, time
 pid = int(sys.argv[1])
 args = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
 mic2 = any(a == b"--microphone" and b == b"mic2" for a, b in zip(args, args[1:]))
@@ -45,11 +46,36 @@ while pending:
                 pass
     except (FileNotFoundError, ProcessLookupError):
         continue
-try:
-    mute = json.loads(pathlib.Path("/var/lib/lampOS/voice/mute/record.json").read_text())["muted"]
-except (OSError, ValueError, KeyError):
-    mute = None
-print(json.dumps(dict(voice_pid=pid, mic2_configured=mic2, capture_devices=sorted(capture), software_muted=mute)))
+# lamp-bus latest prints a JSON header followed by its JSON payload. Check the
+# voice publisher, this boot, this service start and VoiceMute's three-second lease.
+mute, age = None, None
+for bus in ("/usr/local/bin/lamp-bus", "/opt/lampOS/bus/current/lamp-bus"):
+    if not os.access(bus, os.X_OK):
+        continue
+    try:
+        line = subprocess.check_output([bus, "latest", "voice/mute"], text=True,
+                                       stderr=subprocess.DEVNULL, timeout=2).strip()
+        header, offset = json.JSONDecoder().raw_decode(line)
+        payload = json.loads(line[offset:])
+        boot = pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        at = header["at_us"]
+        elapsed = time.monotonic_ns() // 1000 - at
+        # Some Voice publishers omit the optional kernel-boot field. Their bus
+        # header uses wall-clock expiry, while voice still sends monotonic at_us.
+        same_boot = header.get("clock") == boot
+        if header.get("clock") is None:
+            wall_age = time.time_ns() // 1_000_000 - header["at_unix_ms"]
+            same_boot = 0 <= wall_age < 3_000
+        if (header["topic"] == "voice/mute" and header["type"] == "lamp_msgs/VoiceMute"
+                and header["source"] == "voice" and same_boot
+                and 0 < int(sys.argv[2]) <= at and 0 <= elapsed < 3_000_000
+                and isinstance(payload["muted"], bool)):
+            mute, age = payload["muted"], elapsed // 1000
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    break
+print(json.dumps(dict(voice_pid=pid, mic2_configured=mic2, capture_devices=sorted(capture),
+                      software_muted=mute, voice_mute_age_ms=age)))
 if not mic2:
     sys.exit("live voice argv does not select mic2")
 PY
@@ -359,14 +385,14 @@ restore() {
     local status
     for _ in {1..15}; do
         status=$(voice_status) || return 1
-        if [[ $status == *'"software_muted": true'* || $status == *'"capture_devices": ["/dev/snd/'* ]]; then
+        if [[ $status == *'"software_muted": true'* || ( $status == *'"software_muted": false'* && $status == *'"capture_devices": ["/dev/snd/'* ) ]]; then
             printf '%s\n' "$status"
             return 0
         fi
         sleep 1
     done
     printf '%s\n' "$status"
-    echo "Stable voice is running. Capture FD unobserved. Check the physical mute position and mic2 health" >&2
+    echo "Stable voice is running. Live mute and mic2 health could not both be confirmed; inspect the observations above" >&2
 }
 install_candidate() {
     local binary=$1 end=$2 now invocation deadline path
@@ -378,7 +404,7 @@ install_candidate() {
     [[ ! -e /var/lib/lampos-update/journal.json ]] || die "An update is in progress"
     [[ $end =~ ^[0-9]{10}$ ]] || die "Supply the slot end as Unix seconds"
     now=$(date +%s)
-    (( end > now && end - now <= 3600 )) || die "Start within one hour of the restore deadline"
+    (( end > now && end - now <= 4500 )) || die "Start within 75 minutes of the restore deadline"
     [[ $(sha "$binary") == "$candidate" && $(sha "$current") == "$stable" ]] || die "Candidate or stable voice digest mismatch"
     python3 -c 'import json; assert json.load(open("/var/lib/lampos-update/state.json"))["installed"]["sequence"] == 17233, "dbda must have build 17233"'
     confirm_voice "$stable" || die "Stable voice must already be running"
@@ -388,12 +414,25 @@ install_candidate() {
     capture_health baseline "$(prop InvocationID)" "$(prop MainPID)"
     printf '%s\n' "$path" > "$work/stable.path"
     printf '%s\n' "$stable" > "$work/stable.sha256"
-    install -m 0755 -- "$binary" "$work/lamp-voice"
-    [[ $(sha "$work/lamp-voice") == "$candidate" ]] || die "Staged binary digest mismatch"
-    install -m 0700 -- "$0" "$work/kit.sh"
-    printf '[Service]\nBindReadOnlyPaths=%s:%s\n' "$work/lamp-voice" "$path" > "$work/override"
+    [[ ! -L $stage ]] || die "Stage directory is a symlink"
+    install -d -m 0755 -o root -g root -- "$stage"
+    local staged
+    staged=$(mktemp "$stage/.voice.XXXXXX")
+    install -m 0755 -o root -g root -- "$binary" "$staged"
+    [[ $(sha "$staged") == "$candidate" ]] || die "Staged binary digest mismatch"
+    mv -fT -- "$staged" "$stage/lamp-voice"
+    staged=$(mktemp "$stage/.kit.XXXXXX")
+    install -m 0700 -o root -g root -- "$0" "$staged"
+    mv -fT -- "$staged" "$stage/kit.sh"
+    # Exercise the actual systemd bind and ELF exec while stable voice is still serving.
+    # turn-times on an empty directory reads no session data and opens no PCM.
+    local empty
+    empty=$(mktemp -d "$work/preflight.XXXXXX")
+    systemd-run --quiet --wait --pipe --collect --property="BindReadOnlyPaths=$stage/lamp-voice:$path" \
+        "$path" turn-times "$empty" | python3 -c 'import json,sys; r=json.load(sys.stdin); sys.exit(r.get("source_timed_turns") != 0)'
+    printf '[Service]\nBindReadOnlyPaths=%s:%s\n' "$stage/lamp-voice" "$path" > "$work/override"
     deadline=$(date -u -d "@$end" '+%Y-%m-%d %H:%M:%S UTC')
-    systemd-run --quiet --collect --unit="$timer" --on-calendar="$deadline" --timer-property=AccuracySec=1s /bin/bash "$work/kit.sh" restore
+    systemd-run --quiet --collect --unit="$timer" --on-calendar="$deadline" --timer-property=AccuracySec=1s /bin/bash "$stage/kit.sh" restore
     systemctl is-active --quiet "$timer.timer" || die "Rollback timer inactive"
     trap 'trap - ERR; restore' ERR
     mkdir -p -- "${drop%/*}"
@@ -407,7 +446,7 @@ install_candidate() {
     printf '%s\n' "$invocation" > "$work/invocation"
     prop MainPID > "$work/trial-pid"
     systemd-run --quiet --collect --unit=lamp-voice-9261-watch --property=Type=exec \
-        --property=OnFailure="$timer.service" /bin/bash "$work/kit.sh" _watch
+        --property=OnFailure="$timer.service" /bin/bash "$stage/kit.sh" _watch
     sleep 3
     systemctl is-active --quiet lamp-voice-9261-watch.service
     confirm_voice "$candidate" && [[ $(prop InvocationID) == "$invocation" ]] || { restore; die "Voice restarted during startup"; }
@@ -429,11 +468,11 @@ collect() {
     done
     if [[ -s $work/watch-error ]]; then cat "$work/watch-error"; fi
     sessions=/var/lib/lampOS/voice/sessions/$id
-    [[ $(sha "$work/lamp-voice") == "$candidate" ]] || die "Wrong turn-times executable"
+    [[ $(sha "$stage/lamp-voice") == "$candidate" ]] || die "Wrong turn-times executable"
     local evidence
     evidence=$(mktemp -d "$work/collect.XXXXXX")
     if [[ -d $sessions ]]; then
-        "$work/lamp-voice" turn-times "$sessions" > "$evidence/turns"
+        "$stage/lamp-voice" turn-times "$sessions" > "$evidence/turns"
     else
         echo "No session directory for $id. Reporting journal coverage only" >&2
         : > "$evidence/turns"
@@ -480,7 +519,7 @@ for label, sample in (("all", rows), ("paired", [r for r in rows if r["source_to
         upper_p50_p90_ms=quantiles([v[1] for v in ranges]), logged_audio_p50_p90_ms=quantiles(logged))))
 PY
     if [[ -e $drop ]] && { ! confirm_voice "$candidate" || [[ $(prop InvocationID) != "$id" ]]; }; then
-        bash "$work/kit.sh" restore
+        bash "$stage/kit.sh" restore
         die "Trial voice changed invocation. Restored stable. Counts above cover only the recorded invocation"
     fi
 }
@@ -495,7 +534,7 @@ case "${1:-}" in
     _watch)
         if ! capture_health watch "$(cat "$work/invocation")" "$(cat "$work/trial-pid")"; then
             echo 'The on-board capture guard requested stable restore. See trial.json and the guard journal.' > "$work/watch-error"
-            exec /bin/bash "$work/kit.sh" restore
+            exec /bin/bash "$stage/kit.sh" restore
         fi ;;
     collect) [[ $# == 1 ]] || die "collect takes no arguments"; collect ;;
     restore) [[ $# == 1 && -s $work/stable.path ]] || die "No saved trial"; restore ;;

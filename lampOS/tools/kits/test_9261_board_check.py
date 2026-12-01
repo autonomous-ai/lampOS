@@ -1,13 +1,49 @@
 """Host regression tests for the exact monitor embedded in the single-file dbda kit."""
+import contextlib
+import io
 import json
 import pathlib
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 kit = pathlib.Path(__file__).with_name("9261-board-check.sh").read_text()
 monitor = types.ModuleType("capture_health")
 exec(compile(kit.split("<<'HEALTH_PY'\n")[1].split("\nHEALTH_PY\n")[0], "capture_health", "exec"), monitor.__dict__)
+
+
+class LiveMuteTest(unittest.TestCase):
+    def test_live_bool_requires_a_fresh_voice_message_from_the_running_service(self):
+        # Exercise the kit's status reader with the actual two-JSON CLI wire format.
+        status = kit.split("voice_status() {", 1)[1].split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = pathlib.Path(tmp) / "proc"
+            (proc / "17/task/17").mkdir(parents=True)
+            (proc / "17/task/17/children").write_text("")
+            (proc / "17/fd").mkdir()
+            (proc / "17/cmdline").write_bytes(b"lamp-voice\0serve\0--microphone\0mic2\0")
+            (proc / "sys/kernel/random").mkdir(parents=True)
+            (proc / "sys/kernel/random/boot_id").write_text("current")
+            source = compile(status.replace("/proc", str(proc)), "voice_status", "exec")
+            header = dict(topic="voice/mute", type="lamp_msgs/VoiceMute", source="voice",
+                          at_us=5_000_000, at_unix_ms=5_000)
+            for fields, muted, expected in [
+                    ({}, False, False), ({"clock": "current"}, True, True),
+                    ({"at_us": 1_000_000}, True, None), ({"at_us": 6_000_000}, True, None),
+                    ({"at_unix_ms": 1_000}, True, None), ({"clock": "other"}, True, None),
+                    ({"source": "other"}, False, None), ({}, "false", None)]:
+                with self.subTest(fields=fields, muted=muted):
+                    wire = json.dumps(dict(header, **fields)) + " " + json.dumps({"muted": muted})
+                    out = io.StringIO()
+                    with (mock.patch("sys.argv", ["kit", "17", "4000000"]),
+                          mock.patch("os.access", return_value=True),
+                          mock.patch("subprocess.check_output", return_value=wire),
+                          mock.patch("time.monotonic_ns", return_value=5_300_000_000),
+                          mock.patch("time.time_ns", return_value=5_300_000_000),
+                          contextlib.redirect_stdout(out)):
+                        exec(source, {})
+                    self.assertIs(json.loads(out.getvalue())["software_muted"], expected)
 
 
 class CaptureHealthTest(unittest.TestCase):
