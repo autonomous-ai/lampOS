@@ -1,3 +1,7 @@
+## 2026-12-02 — #9291 installed adapter READ-OK
+
+Tests [READ-OK 56a0dfa440](https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-7319328192) verified against the unchanged PR head. All 25 tests pass; untouched real-method fixture yields two pairs / zero excluded; independent probe refuses 12 missing/mismatched/ordered proofs and synthetic_fixture true/false/null at live import. PR description updated. Linux clippy run 46702432461 passed; ARM64 run 46702432447 remains in progress. Draft stays pending actual report import and visual verification. No code change or redundant test rerun; no device/model/data action. Prior log bytes preserved.
+
 ## 2026-12-02 — #9291 installed-release R0/R adapter
 
 Ready for lamp-voice: no; draft [#9291](https://github.com/autonomous-ai/lampOS/pull/9291) updated to `56a0dfa440` on `fourth/core-loop-scoreboard`. Tests requested compatibility with installed_pair receipts. The adapter now checks the exact capability/build schema, four attested hashes plus the initial name binary, ordered transition/playback/diagnostic/block proof, five-process/show agreement, pinned show script, initial-state restoration and explicit successful cleanup. Integration behavior remains supported. Preserved endpoint/name-model and producer hashes distinguish installed cohorts; page labels describe experimental installed R0/R settings accurately. All synthetic marker variants are refused by the live importer.
