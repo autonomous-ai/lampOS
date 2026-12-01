@@ -1,5 +1,11 @@
 # Reviewer work log
 
+## 2026-12-01 - macOS stream peer read
+
+- [#9228 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9228#issuecomment-7301009824) at `58657cfb1f442937db666dccee1a8a613e4ef2cc`, signed Reviewer:. Full two-file change and all stream-caller consumers read. Failed UID lookup remains no caller; PID fallback cannot authorize a lease. Explicit simulator extra UID works without fabricating a service identity. Task/app/skill/frame-link unit checks remain closed on macOS; eyes tap keeps its existing root allowance. Linux and macOS datagram paths unchanged.
+- Native independent Python ctypes syscall probe passes on macOS 26.6.2 x86_64: same-process accepted stream, separate-child connector identity, invalid descriptor. This did not compile the PR or run its Rust test. No Cargo build during the reported sound slot. Native Rust test and end-to-end simulator look remain outstanding; ARM64 test/build was in progress at read, Linux Clippy/release/SDK checks green. No simulator PASS or ROW waiver claimed.
+- Exact comment independently read back. Pinned source/probe/output/receipts retained with README and SHA256SUMS in `/private/tmp/reviewer-9228-20261201/`. No product edit, merge, train or device action.
+
 ## 2026-12-01 - cancellation fix re-read and computer-task review
 
 - [#9197 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9197#issuecomment-7300515232) at `0537a719eeee18f6f1a4ebcd43cc499d74e1647c` lifts my P2 at 0ab92dc15. Complete source/EN/VI amendment read; the same real-Session silent-socket fixture now returns 15 ms after cancellation (122 ms total), versus 14,894 ms previously, false with no CLI read. Ten exact extracted RPC tests pass, including late replies and worker drop. Worker owns one session, uses absolute deadlines and numbered replies; waiting caller polls stop every 20 ms. No full local tasks gate. First's lamp stop leg and then-unfinished ARM64 tests remain separate; no ROW waiver. Evidence in `/private/tmp/reviewer-9197-reread-20261201/`; earlier archive unchanged.
