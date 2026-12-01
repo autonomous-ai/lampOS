@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { parse } from './args.js';
 import { createScreenFeed, createWorldBridge } from './worldbridge.js';
 import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos';
 import { FakeLamp } from 'lampos/testing';
@@ -372,7 +373,8 @@ const files = {
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
-    // The room's screen wall shows the camera's picture only when the twin was started with --screen-camera (and the lamp has the camera).
+    // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
+    // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
     screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-sock'])),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
@@ -624,16 +626,6 @@ function screenPicture(path) {
       else resolve(all.subarray(4, 4 + length));
     });
   });
-}
-
-function parse(args) {
-  const out = {};
-  for (let i = 0; i < args.length; i++) {
-    const key = args[i].replace(/^--/, '');
-    if (['fake', 'lan', 'real', 'camera', 'microphone'].includes(key)) out[key] = true;
-    else out[key] = args[++i];
-  }
-  return out;
 }
 
 // A fake lamp with every grant, paired in a keyring of its own, and a body
