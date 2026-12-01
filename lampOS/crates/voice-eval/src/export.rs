@@ -752,6 +752,7 @@ const BUS_TOPICS: &[&str] = &[
     "memory/forgot",
     "messages/out",
     "mic2/audio",
+    "mic2/playback_wake",
     "mic2/sleep_audio",
     "mood/nudge",
     "mood/state",
@@ -2105,6 +2106,19 @@ mod tests {
             let file = file.unwrap();
             assert!(!file.file_name().to_string_lossy().contains("unplug"));
         }
+    }
+
+    #[test]
+    fn playback_wake_audio_counts_as_an_omission() {
+        let topic = "mic2/playback_wake";
+        let pcm = json!({"audio_boot":"private-boot", "sequence":7,
+                         "halves":[vec![312i16;160],null]});
+        let row = json!({"header":{"topic":topic,"at_us":4,"at_unix_ms":8},
+                         "payload_b64":base64(pcm.to_string().as_bytes())});
+        let mut left = LeftOut::default();
+        let kept = bus_messages(&row.to_string(), 7, 9, &mut BTreeMap::new(), &mut left);
+        assert!(kept.is_empty());
+        assert_eq!(left.bus_messages.get(topic), Some(&1));
     }
 
     /// Every topic `crates/msgs` names is one a left-out message may be
