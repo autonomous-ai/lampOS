@@ -46,7 +46,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 
 ## The programs
 
-**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec the product installs 60 systemd units from `deploy/product/`. The table groups them by what they do.
+**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec `deploy/product/` declares 64 systemd unit files: 48 services, 7 sockets, 3 timers, 2 paths, 1 target and 3 slices. The table groups them by what they do.
 
 **Senses**
 
