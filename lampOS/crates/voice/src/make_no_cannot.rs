@@ -2338,6 +2338,102 @@ mod tests {
         all(None);
     }
 
+    /// [`SCRIPT`]'s text before #8079 changed it, as lamp-voice had it from
+    /// #7234 to c6e59f704a (`git show c6e59f704a:lampOS/crates/voice/src/make_no_cannot.rs`).
+    const SCRIPT_AT_C6E59F704A: &str = "print(\"This skill's task is for the lamp's agent to do itself, with its \
+own tools and only the skill's grants; then tell the owner in a sentence or two what it found or \
+did.\")\n";
+
+    /// Reviewer-four's P2 on #8706: a task for the lamp's agent kept before
+    /// #8079 (a daily task granted `net`, its `scripts/agent.py` that
+    /// build's text, in a package the voice still keeps, to put on or put
+    /// back) goes on after the update. The manage helper's check
+    /// (`put_on_cap`, `put_on_scripts`, as lamp-skills' `install_made` runs
+    /// them, on a thread of its own with its unit's switches) lets it on on
+    /// the net-only path (`LAMP_TASK_NET` and what it needs on,
+    /// `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET_GATEWAY` off), never refused
+    /// as code of its own, and with both on as before. A script one byte off
+    /// either text is the model's own code there: refused `net`.
+    #[test]
+    fn a_task_for_the_agent_kept_before_8079_still_goes_on_with_net() {
+        let all = |on: Option<bool>| {
+            crate::skill_task_yes::set_net_here(on);
+            made_skill::set_scripts_here(on);
+            crate::skill_task_yes::set_on_here(on);
+            crate::upload_agent::set_on_here(on);
+            set_on_here(on.map(|_| false));
+        };
+        all(Some(true));
+        let block = EXAMPLE.split_once("```skill.toml\n").unwrap().1;
+        let block = block_kept(block.trim_end_matches("```")).unwrap();
+        let words = task_words("check the Bitcoin price every day at nine and tell me");
+        let kept = covered(&grants(&["net", "speak"]), false).unwrap();
+        // The package as the build before #8079 kept it: today's form, its
+        // script that build's.
+        let today = skill_text("bitcoin-daily", &kept, &block, &words);
+        let before = today.replace(SCRIPT, SCRIPT_AT_C6E59F704A);
+        assert_ne!(before, today);
+        let files = made_skill::files(&before).unwrap();
+        assert_eq!(
+            files.scripts,
+            [(RUN.to_owned(), SCRIPT_AT_C6E59F704A.to_owned())]
+        );
+        all(None);
+        // The manage helper puts `script` on with `files`' skill.toml and
+        // card, on its own thread with its unit's switches.
+        let put_on = |script: &str, no_cannot: bool, gateway: bool| {
+            let package = [
+                ("skill.toml".to_owned(), files.toml.clone()),
+                ("SKILL.md".to_owned(), files.card.clone()),
+                (RUN.to_owned(), script.to_owned()),
+            ];
+            std::thread::spawn(move || {
+                crate::skill_task_yes::set_net_here(Some(true));
+                made_skill::set_scripts_here(Some(true));
+                crate::skill_task_yes::set_on_here(Some(true));
+                crate::upload_agent::set_on_here(Some(true));
+                set_on_here(Some(no_cannot));
+                crate::skill_task_yes::set_gateway_net_here(Some(gateway));
+                let toml = &package[0].1;
+                made_skill::put_on_cap(toml)
+                    .and_then(|(_, uses)| {
+                        assert_eq!(uses.grants, ["net"]);
+                        made_skill::put_on_scripts(
+                            toml,
+                            &uses,
+                            package
+                                .iter()
+                                .map(|(path, text)| (path.as_str(), text.as_bytes())),
+                        )
+                    })
+                    .map_err(|refused| refused.1.unwrap_or(refused.0))
+            })
+            .join()
+            .unwrap()
+        };
+        // The net-only path: on, never code of its own.
+        assert_eq!(put_on(SCRIPT_AT_C6E59F704A, false, false), Ok(()));
+        // Both switches on: as before.
+        assert_eq!(put_on(SCRIPT_AT_C6E59F704A, true, true), Ok(()));
+        // Today's text, as before.
+        assert_eq!(put_on(SCRIPT, false, false), Ok(()));
+        // One byte off either text: the model's own code, never `net`.
+        for one_off in [
+            SCRIPT_AT_C6E59F704A.replace("did.", "did!"),
+            SCRIPT_AT_C6E59F704A.trim_end().to_owned(),
+            SCRIPT.replace("never words.", "never words!"),
+            format!("{SCRIPT} "),
+        ] {
+            assert_ne!(one_off, SCRIPT);
+            assert_ne!(one_off, SCRIPT_AT_C6E59F704A);
+            let refused = put_on(&one_off, false, false).unwrap_err();
+            assert!(
+                refused.contains("the internet for code of its own"),
+                "{one_off:?}: {refused}"
+            );
+        }
+    }
+
     /// The owner's Bitcoin price (lamp-9adf, 17 Nov): the model's word that
     /// a request needs the internet is one line, no blocks, in any case;
     /// the lamp asks for it only with `LAMP_TASK_NET` and what its task
