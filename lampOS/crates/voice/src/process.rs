@@ -2080,6 +2080,10 @@ fn worker_command(
             role,
             var(crate::privacy_gap::STALL_SWITCH).as_deref(),
         ))
+        .envs(late_told_worker_environment(
+            role,
+            var(crate::privacy_gap::LATE_TOLD_SWITCH).as_deref(),
+        ))
         .envs(noticing_by_default_worker_environment(
             role,
             var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -2129,6 +2133,17 @@ fn rides_stall_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "privacy" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
+}
+
+// Telling a privacy reading only late (#9142, `LAMP_PRIVACY_LATE_TOLD`): the
+// exact `on`, to the privacy worker alone, which reads it itself; no other
+// gets it.
+fn late_told_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "privacy" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::privacy_gap::LATE_TOLD_SWITCH, "on"))
 }
 
 // Each worker's own scheduling (#1608, `LAMP_WORKER_SCHEDULING`): the exact
@@ -4374,6 +4389,43 @@ mod tests {
                     } else {
                         ""
                     };
+                assert_eq!(
+                    output.stdout,
+                    expected.as_bytes(),
+                    "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    /// #9142: telling a late reading reaches the privacy worker only, and
+    /// only as the exact `on`, in a real child's cleared environment.
+    #[test]
+    fn the_late_told_switch_reaches_only_the_privacy_worker() {
+        use std::ffi::OsStr;
+        for role in [
+            "privacy", "second", "provider", "capture", "speaker", "ring", "camera", "unknown",
+        ] {
+            for value in [
+                None,
+                Some(OsStr::new("on")),
+                Some(OsStr::new("ON")),
+                Some(OsStr::new("on ")),
+                Some(OsStr::new("1")),
+                Some(OsStr::new("")),
+            ] {
+                let output = Command::new("/usr/bin/env")
+                    .env("LAMP_TEST_UNRELATED", "synthetic")
+                    .env_clear()
+                    .envs(late_told_worker_environment(role, value))
+                    .output()
+                    .unwrap();
+                assert!(output.status.success());
+                let expected = if role == "privacy" && value == Some(OsStr::new("on")) {
+                    "LAMP_PRIVACY_LATE_TOLD=on\n"
+                } else {
+                    ""
+                };
                 assert_eq!(
                     output.stdout,
                     expected.as_bytes(),
