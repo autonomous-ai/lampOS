@@ -268,33 +268,6 @@ const BLINK_LOW: f32 = 0.25;
 const COUNTDOWN_FROM_US: f32 = 1_000_000.0;
 const COUNTDOWN_TO_US: f32 = 3_000_000.0;
 const COUNTDOWN_LOW: f32 = 0.15;
-/// The primary button's sleep hold (#9036, #9208): released from two
-/// seconds to five, it puts the lamp to sleep. At two the face blinks once,
-/// slowly, a dip of [`BLINK_LOW`] over this long, as heavy eyes do: the
-/// moment a person may let go. Then it dims to [`COUNTDOWN_LOW`] of itself
-/// by five on the head's countdown curve, so the button and the head fall
-/// asleep the same way. Past five the hold no longer sleeps: the face is
-/// back at once.
-const BUTTON_SLEEP_FROM_US: u64 = 2_000_000;
-const BUTTON_SLEEP_TO_US: u64 = 5_000_000;
-const BUTTON_BLINK_US: u64 = 300_000;
-/// The face's share while the primary button is held `held` (#9208): 1
-/// outside the sleep hold's window; in it, one slow blink from its start,
-/// then down on the head's countdown curve to [`COUNTDOWN_LOW`] at its end.
-fn button_sleep(held: u64) -> f32 {
-    if !(BUTTON_SLEEP_FROM_US..BUTTON_SLEEP_TO_US).contains(&held) {
-        return 1.0;
-    }
-    let into = held - BUTTON_SLEEP_FROM_US;
-    let blink = if into < BUTTON_BLINK_US {
-        1.0 - (1.0 - BLINK_LOW) * (PI * into as f32 / BUTTON_BLINK_US as f32).sin()
-    } else {
-        1.0
-    };
-    let dim = into as f32 / (BUTTON_SLEEP_TO_US - BUTTON_SLEEP_FROM_US) as f32;
-    blink * (1.0 - (1.0 - COUNTDOWN_LOW) * dim)
-}
-
 /// A hand on the head, from its first qualified touch (#8635): the ring
 /// warms and brightens by this share of the ceiling in [`OFFLINE_TINT`]'s
 /// amber, so a tap is seen at once and a kept hand glows while it stays.
@@ -362,8 +335,6 @@ pub struct Face {
     blinks: u64,
     /// How long a hand has been kept on the head ([`Face::hand`]).
     held_us: Option<u64>,
-    /// How long the primary button has been held ([`Face::button`]).
-    button_us: Option<u64>,
     /// The hand's warm glow as shown, from 0 to 1 ([`HAND_GLOW`]).
     hand_glow: f32,
     /// Until when a tap on the head is listened for at rest, and the turn
@@ -425,7 +396,6 @@ impl Face {
             next_blink_us: None,
             blinks: 0,
             held_us: None,
-            button_us: None,
             hand_glow: 0.0,
             tapped_until_us: None,
             hum_turn: None,
@@ -451,13 +421,6 @@ impl Face {
     /// brighten again, eased like any other change, and its glow fades.
     pub fn hand(&mut self, held_us: Option<u64>) {
         self.held_us = held_us;
-    }
-
-    /// How long the primary button has been held, as Controls counts it, or
-    /// `None` (#9208): from two seconds to five, the sleep hold's window,
-    /// one slow blink and then a dim toward sleep ([`button_sleep`]).
-    pub fn button(&mut self, held_us: Option<u64>) {
-        self.button_us = held_us;
     }
 
     /// A frame of the head tap's "hm?" (#711), of the turn `turn`, shown at
@@ -816,10 +779,7 @@ impl Face {
             ((held as f32 - COUNTDOWN_FROM_US) / (COUNTDOWN_TO_US - COUNTDOWN_FROM_US))
                 .clamp(0.0, 1.0)
         });
-        let open = open
-            * blink
-            * (1.0 - (1.0 - COUNTDOWN_LOW) * countdown)
-            * self.button_us.map_or(1.0, button_sleep);
+        let open = open * blink * (1.0 - (1.0 - COUNTDOWN_LOW) * countdown);
         // A hand on the head warms the face (#8635): fast in, slow out.
         let (wanted_glow, glow_pace) = if self.held_us.is_some() {
             (1.0, HAND_GLOW_RISE_US)
@@ -1211,63 +1171,6 @@ mod tests {
         assert!(low > 0.0, "never dark: the face still shows it hears");
         // Let go: back to the light.
         assert!((ratio(None, 3.0) - 1.0).abs() < 0.02);
-    }
-
-    /// #9208: the primary button's sleep hold has no effect under 2 s and
-    /// from 5 s; at 2 s one slow blink, down and back within 300 ms; then
-    /// the head's countdown curve down to its low glow at 5 s.
-    #[test]
-    fn the_button_sleep_share_blinks_at_two_seconds_then_dims_to_five() {
-        assert_eq!(button_sleep(0), 1.0);
-        assert_eq!(button_sleep(1_999_999), 1.0);
-        assert_eq!(button_sleep(5_000_000), 1.0, "past 5 s the hold no longer sleeps");
-        assert_eq!(button_sleep(9_000_000), 1.0);
-        // The blink: at its middle, down to about BLINK_LOW; over by 300 ms.
-        let dip = button_sleep(2_150_000);
-        assert!((BLINK_LOW - 0.02..BLINK_LOW + 0.02).contains(&dip), "{dip}");
-        let after = button_sleep(2_300_000);
-        assert!(after > 0.9, "{after}");
-        // Then down on the head's curve: never back up, low glow at the end.
-        let mut last = after;
-        for held in (2_300_000..5_000_000).step_by(100_000) {
-            let share = button_sleep(held);
-            assert!(share <= last + 1e-6, "{held}: {share} > {last}");
-            last = share;
-        }
-        let end = button_sleep(4_999_999);
-        assert!((COUNTDOWN_LOW - 0.01..COUNTDOWN_LOW + 0.01).contains(&end), "{end}");
-    }
-
-    /// #9208 on the face, frame by frame at 50 a second, against the same
-    /// face with no button: the blink at 2 s is seen within the first frames
-    /// (latency: the cue marks the moment), the face never grows brighter
-    /// than it was, it is low by 5 s, and past 5 s it is back at once.
-    #[test]
-    fn a_button_held_two_to_five_seconds_blinks_then_dims_the_face_and_past_five_it_is_back() {
-        let at = |ms: u64| 4_000_000_000 + ms * 1_000;
-        let mut plain = Face::new();
-        plain.light(Lit::of(true, "warm", 3).unwrap());
-        play(&mut plain, Mood::Resting, 0, at(0), 100);
-        let mut held = plain.clone();
-        let mut ratios = Vec::new();
-        // Held from 1.8 s to 6 s, one frame each 20 ms.
-        for ms in (1_800..6_000).step_by(20) {
-            held.button(Some(ms * 1_000));
-            let a = held.render(Mood::Resting, 0, at(2_000 + ms), 48);
-            let b = plain.render(Mood::Resting, 0, at(2_000 + ms), 48);
-            ratios.push((ms, brightness(&a) as f32 / brightness(&b) as f32));
-        }
-        let ratio = |from: u64, to: u64| ratios.iter().filter(move |(ms, _)| (from..to).contains(ms)).map(|(_, r)| *r);
-        assert!(ratio(1_800, 2_000).all(|r| (r - 1.0).abs() < 0.02), "no cue under 2 s");
-        let blink = ratio(2_000, 2_300).fold(1.0, f32::min);
-        assert!(blink < 0.6, "the blink is plainly seen: {blink}");
-        let first_dip = ratios.iter().find(|(_, r)| *r < 0.9).map(|(ms, _)| *ms).unwrap();
-        assert!(first_dip <= 2_060, "the blink starts within 60 ms of 2 s: {first_dip}");
-        assert!(ratios.iter().all(|(_, r)| *r <= 1.02), "never brighter than the face");
-        let late = ratio(4_800, 5_000).fold(0.0, f32::max);
-        assert!(late < 0.3, "low by 5 s: {late}");
-        let back = ratio(5_300, 6_000).fold(1.0, f32::min);
-        assert!(back > 0.9, "past 5 s the face is back: {back}");
     }
 
     fn reds_and_blues(frame: &[Rgb; PIXEL_COUNT]) -> (u32, u32) {
