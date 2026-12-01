@@ -488,6 +488,19 @@ impl RoundtripFixture {
     pub(crate) fn received(&self) -> &[ToWorker] {
         &self.received
     }
+    /// lamp-schedule's due lines for what became due in its engine since
+    /// the last call, as its service journals them (#9199), with
+    /// `published_unix_ms`.
+    pub(crate) fn due_lines(&self, published_unix_ms: i64) -> Vec<String> {
+        let schedule = self.schedule.as_ref().unwrap();
+        let mut engine = schedule.engine.lock().unwrap();
+        let store = engine.store_id().to_owned();
+        engine
+            .take_became_due()
+            .iter()
+            .map(|due| lamp_schedule::engine::due_line(&store, due, published_unix_ms))
+            .collect()
+    }
     pub(crate) fn offered_count(&self) -> usize {
         self.offered
     }

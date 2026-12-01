@@ -1,6 +1,6 @@
 use lamp_msgs::{ClockStamp, ScheduleDue};
 use lamp_schedule::{
-    engine::{Engine, MAX_ITEMS, Persistence},
+    engine::{BecameDue, Engine, MAX_ITEMS, Persistence, due_line},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
     time::{ClockSample, When},
 };
@@ -133,6 +133,56 @@ fn create_reopen_and_new_ids_preserve_the_committed_timer() {
     let mut e = open(disk, &now(1000));
     assert_eq!(get(&mut e, &now(1000), 1)["remaining_ms"], 599_000);
     assert_eq!(set(&mut e, &now(1000), 20)["id"], 2);
+}
+/// #9199: an occurrence that becomes due is taken once for the journal's due
+/// line, with the time it was due: not again on a later scan, nor after a
+/// start that finds it pending still. Its line has ids and times only.
+#[test]
+fn each_occurrence_that_becomes_due_is_taken_once() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 1);
+    e.tick(&now(999)).unwrap();
+    assert_eq!(e.take_became_due(), [], "not yet due");
+    e.tick(&now(1_250)).unwrap();
+    let due_now = BecameDue {
+        id: 1,
+        delivery: 1,
+        due_unix_ms: WALL + 1_000,
+    };
+    assert_eq!(e.take_became_due(), [due_now]);
+    e.tick(&now(1_500)).unwrap();
+    assert_eq!(e.take_became_due(), [], "taken once");
+    drop(e);
+    let mut e = open(disk, &now(2_000));
+    e.tick(&now(2_000)).unwrap();
+    assert_eq!(e.take_became_due(), [], "pending already at the start");
+    let pending = due(&e, &now(2_000)).oldest.unwrap();
+    assert_eq!((pending.id, pending.delivery), (1, 1));
+    assert_eq!(
+        due_line(STORE, &due_now, WALL + 1_260),
+        format!(
+            "schedule: reminder due store={STORE} id=1 delivery=1 due_unix_ms={} \
+             published_unix_ms={}",
+            WALL + 1_000,
+            WALL + 1_260
+        )
+    );
+}
+/// #9199: one dropped too late as it comes due (here a timer found eleven
+/// minutes late at a start) is never offered, so it has its own dropped
+/// line and no due line.
+#[test]
+fn an_occurrence_dropped_too_late_as_it_comes_due_is_not_taken() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 1);
+    drop(e);
+    let back = now(661_000);
+    let mut e = open(disk, &back);
+    e.tick(&back).unwrap();
+    assert_eq!(e.take_became_due(), []);
+    assert_eq!(due(&e, &back).oldest, None);
 }
 #[test]
 fn even_a_one_millisecond_overdue_restart_is_marked_late() {

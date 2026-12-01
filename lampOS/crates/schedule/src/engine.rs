@@ -303,6 +303,30 @@ fn remember_said(record: &mut Vec<Said>, said: Said, now: &ClockSample) {
     }
 }
 
+/// An occurrence that became due, for the journal's due line (#9199): which
+/// one, and when it was due, never its words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BecameDue {
+    pub id: u64,
+    pub delivery: u64,
+    /// The occurrence it stands for, in Unix milliseconds, as `schedule/due`
+    /// says it: after time off, a repeat's newest missed one.
+    pub due_unix_ms: i64,
+}
+
+/// The journal's line for an occurrence that became due (#9199): its store,
+/// id and delivery, when it was due, and when `schedule/due` first said so
+/// (`published_unix_ms`), in Unix milliseconds. Ids and times only, never its
+/// words. lamp-voice's `reminder turn` line names the same store, id and
+/// delivery, so the two join.
+pub fn due_line(store_id: &str, due: &BecameDue, published_unix_ms: i64) -> String {
+    format!(
+        "schedule: reminder due store={store_id} id={} delivery={} due_unix_ms={} \
+         published_unix_ms={published_unix_ms}",
+        due.id, due.delivery, due.due_unix_ms
+    )
+}
+
 /// The journal's line for an occurrence dropped too late (#5258, #5219):
 /// which, and how late, never its words.
 fn dropped_late_line(timer: bool, id: u64, delivery: u64, late_by_ms: u64) -> String {
@@ -621,6 +645,11 @@ pub struct Engine<P: Persistence> {
     /// their delivery and when, on the boot clock ([`OFFERED_HOLD_MS`]).
     /// In memory only: a restart forgets them.
     offered: BTreeMap<u64, (u64, u64)>,
+    /// Occurrences that became due since [`Self::take_became_due`] last took
+    /// them, oldest first, at most [`MAX_ITEMS`]. In memory only:
+    /// one pending already at a start became due before it, and is not said
+    /// again.
+    became_due: Vec<BecameDue>,
     failed: bool,
 }
 
@@ -862,6 +891,7 @@ impl<P: Persistence> Engine<P> {
             last_clock: now.clone(),
             recovered,
             offered: BTreeMap::new(),
+            became_due: Vec::new(),
             failed: false,
         })
     }
@@ -939,6 +969,8 @@ impl<P: Persistence> Engine<P> {
         self.observe(now)?;
         let mut next = self.state.clone();
         let mut changed = false;
+        // Which became due in this scan, by id and delivery.
+        let mut fresh = Vec::new();
         for item in &mut next.items {
             if item.pending.is_some() {
                 continue;
@@ -951,6 +983,7 @@ impl<P: Persistence> Engine<P> {
                         recovered_late: recovered && remaining < 0,
                     });
                     changed = true;
+                    fresh.push((item.id, item.delivery));
                 }
             }
         }
@@ -1004,7 +1037,32 @@ impl<P: Persistence> Engine<P> {
                 .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
             self.save(next)?;
         }
+        // Kept, each that became due and is pending still, so offered: one
+        // dropped too late in the same scan has its own line above.
+        for (id, delivery) in fresh {
+            let Some(item) =
+                self.state.items.iter().find(|item| {
+                    item.id == id && item.delivery == delivery && item.pending.is_some()
+                })
+            else {
+                continue;
+            };
+            if self.became_due.len() >= MAX_ITEMS {
+                self.became_due.remove(0);
+            }
+            self.became_due.push(BecameDue {
+                id,
+                delivery,
+                due_unix_ms: Self::shown(item, now).unix_ms,
+            });
+        }
         Ok(changed)
+    }
+
+    /// The occurrences that became due since the last call, oldest first,
+    /// each once (#9199).
+    pub fn take_became_due(&mut self) -> Vec<BecameDue> {
+        std::mem::take(&mut self.became_due)
     }
 
     /// The occurrence a pending repeat stands for: after time off its newest

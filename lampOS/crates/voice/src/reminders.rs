@@ -632,9 +632,39 @@ struct Progress {
     /// Rung offline from the generic line ([`Receipt::untold`]): played
     /// whole, it is [`ToWorker::RungOffline`], not a completion.
     untold: bool,
+    /// The others said with it in one line ([`Offer::also`]), each settled
+    /// by the consumer with it: each has its own journal line.
+    also: Vec<PreparedToken>,
+    /// When its first audio came for the speaker ([`Receipt::audio`]), in
+    /// Unix milliseconds: where its journal line says its turn began.
+    audio_unix_ms: Option<u64>,
+    /// When it settled, in Unix milliseconds: where its journal line says
+    /// its turn ended.
+    ended_unix_ms: Option<u64>,
     settlement: Option<ToWorker>,
 }
 impl Progress {
+    /// Settles this attempt, which is done once (each caller checks there
+    /// is no settlement yet), and keeps when. Nothing is written here: the
+    /// journal's lines go with the settlement ([`Self::turn_lines`]).
+    fn settle(&mut self, settlement: ToWorker) {
+        self.ended_unix_ms = Some(wall_ms());
+        self.settlement = Some(settlement);
+    }
+
+    /// The journal's lines for this settled attempt (#9199), one for it and
+    /// one for each said with it ([`turn_line`]); none before it settles.
+    fn turn_lines(&self) -> Vec<String> {
+        let (Some(settlement), Some(ended_unix_ms)) = (&self.settlement, self.ended_unix_ms) else {
+            return Vec::new();
+        };
+        let outcome = outcome(settlement);
+        std::iter::once(&self.token)
+            .chain(&self.also)
+            .map(|token| turn_line(token, self.audio_unix_ms, ended_unix_ms, outcome))
+            .collect()
+    }
+
     /// The caller has established that this exact owner cannot produce
     /// more sound. This does not assert that none of it was heard.
     fn retire_owner_fenced(&mut self) {
@@ -650,7 +680,7 @@ impl Progress {
                 microphone_generation: self.privacy,
             },
         };
-        self.settlement = Some(ToWorker::Retire {
+        self.settle(ToWorker::Retire {
             token: self.token.clone(),
             proof,
             heard_some: self.had_audio && self.heard_share,
@@ -667,6 +697,78 @@ impl Progress {
     }
 }
 
+/// What became of an attempt, for its journal line (#9199):
+/// - `said`: completed, or most of it heard before a line cut it;
+/// - `rung`: the generic offline ring played and its words untold
+///   (`LAMP_OFFLINE_RINGS`), to be told once the link is back;
+/// - `replaced`: a person's line cut it in, or it was given up before any
+///   audio for one: offered again;
+/// - `dropped`: it ended with neither, the consumer offering it again or
+///   holding it.
+fn outcome(settlement: &ToWorker) -> &'static str {
+    match settlement {
+        ToWorker::Complete { .. } => "said",
+        ToWorker::RungOffline { .. } => "rung",
+        ToWorker::Retire { .. } => "replaced",
+        // Only an attempt's own settlements come here.
+        ToWorker::Abandon { .. }
+        | ToWorker::Noticed {}
+        | ToWorker::RingStopped { .. }
+        | ToWorker::LinkBack {} => "dropped",
+    }
+}
+
+/// The journal's line for one reminder said in an attempt (#9199): its
+/// store, id, delivery and attempt, when its turn began (its first audio for
+/// the speaker; `none` with none) and ended, in Unix milliseconds, and what
+/// became of it ([`outcome`]). Ids and times only, never its words.
+/// lamp-schedule's `reminder due` line names the same store, id and
+/// delivery, so the two join.
+fn turn_line(
+    token: &PreparedToken,
+    started_unix_ms: Option<u64>,
+    ended_unix_ms: u64,
+    outcome: &str,
+) -> String {
+    format!(
+        "lamp-voice: reminder turn store={} id={} delivery={} attempt={} \
+         started_unix_ms={} ended_unix_ms={ended_unix_ms} outcome={outcome}",
+        token.key.store_id,
+        token.key.id,
+        token.key.delivery,
+        token.attempt,
+        started_unix_ms.map_or_else(|| "none".to_owned(), |ms| ms.to_string()),
+    )
+}
+
+/// Writes a reminder turn's journal line, as its settlement is sent; a test
+/// reads its own thread's back ([`take_turn_lines`]).
+fn journal_turn(line: String) {
+    eprintln!("{line}");
+    #[cfg(test)]
+    TURN_LINES.with(|lines| lines.borrow_mut().push(line));
+}
+
+#[cfg(test)]
+thread_local! {
+    static TURN_LINES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The reminder turn lines this thread journaled since it last asked.
+#[cfg(test)]
+pub(crate) fn take_turn_lines() -> Vec<String> {
+    TURN_LINES.with(|lines| std::mem::take(&mut *lines.borrow_mut()))
+}
+
+/// The wall clock, in milliseconds since 1970.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 /// Lives on the actual coordinator Reply. The owning consumer keeps only the
 /// shared, bounded settlement slot, so a dropped Reply cannot silently become
 /// completed speech. No destructor performs I/O or asserts cancellation.
@@ -676,7 +778,9 @@ impl Receipt {
         self.0.borrow_mut().qualified = false;
     }
     pub fn audio(&mut self) {
-        self.0.borrow_mut().had_audio = true;
+        let mut state = self.0.borrow_mut();
+        state.had_audio = true;
+        state.audio_unix_ms.get_or_insert_with(wall_ms);
     }
     /// The person stopped this reply over its ring (a spoken stop, the head
     /// or the button). Counts only once some of its audio came; the drop
@@ -706,9 +810,8 @@ impl Receipt {
             return;
         };
         if state.untold {
-            state.settlement = Some(ToWorker::RungOffline {
-                token: state.token.clone(),
-            });
+            let token = state.token.clone();
+            state.settle(ToWorker::RungOffline { token });
             return;
         }
         let proof = QualifiedCompletion {
@@ -722,10 +825,8 @@ impl Receipt {
             final_frame,
             retired_generations: state.retired,
         };
-        state.settlement = Some(ToWorker::Complete {
-            token: state.token.clone(),
-            proof,
-        });
+        let token = state.token.clone();
+        state.settle(ToWorker::Complete { token, proof });
     }
     /// The result already recorded by `completed`, read after the whole-reply
     /// join. A skill's say must not infer success from playback after a reset
@@ -787,9 +888,8 @@ impl Receipt {
             return false;
         }
         if state.untold {
-            state.settlement = Some(ToWorker::RungOffline {
-                token: state.token.clone(),
-            });
+            let token = state.token.clone();
+            state.settle(ToWorker::RungOffline { token });
             return true;
         }
         let proof = QualifiedCompletion {
@@ -803,10 +903,8 @@ impl Receipt {
             final_frame: frames,
             retired_generations: state.retired.saturating_add(1),
         };
-        state.settlement = Some(ToWorker::Complete {
-            token: state.token.clone(),
-            proof,
-        });
+        let token = state.token.clone();
+        state.settle(ToWorker::Complete { token, proof });
         true
     }
 
@@ -832,11 +930,12 @@ impl Drop for Receipt {
         let mut state = self.0.borrow_mut();
         state.live = false;
         if state.settlement.is_none() {
-            state.settlement = Some(ToWorker::Abandon {
+            let settlement = ToWorker::Abandon {
                 token: state.token.clone(),
                 no_audio: !state.had_audio,
                 stopped: state.stopped,
-            });
+            };
+            state.settle(settlement);
         }
     }
 }
@@ -847,6 +946,10 @@ pub(crate) struct Probe(Rc<RefCell<Progress>>);
 impl Probe {
     pub fn settlement(&self) -> Option<ToWorker> {
         self.0.borrow().settlement.clone()
+    }
+    /// The journal lines its settlement goes with ([`Progress::turn_lines`]).
+    pub fn turn_lines(&self) -> Vec<String> {
+        self.0.borrow().turn_lines()
     }
 }
 #[cfg(test)]
@@ -877,6 +980,9 @@ pub(crate) fn receipt_for_test(owner: TurnOwner, privacy: u64, session: u64) -> 
         cut_by: None,
         heard_share: false,
         untold: false,
+        also: Vec::new(),
+        audio_unix_ms: None,
+        ended_unix_ms: None,
         settlement: None,
     }));
     (Receipt(Rc::clone(&state)), Probe(state))
@@ -1088,6 +1194,13 @@ impl Reminders {
                 && let Some(settlement) = &state.settlement
             {
                 self.sent = self.transport.send(settlement)?;
+                // Its turn's journal lines, once, as its settlement goes
+                // (#9199).
+                if self.sent {
+                    for line in state.turn_lines() {
+                        journal_turn(line);
+                    }
+                }
                 if self.sent && matches!(settlement, ToWorker::RungOffline { .. }) {
                     self.link_waits = true;
                 }
@@ -1207,6 +1320,13 @@ impl Reminders {
     ) -> Receipt {
         let state = Rc::new(RefCell::new(Progress {
             joined: !offer.also.is_empty(),
+            also: offer
+                .also
+                .iter()
+                .map(|joined| joined.token.clone())
+                .collect(),
+            audio_unix_ms: None,
+            ended_unix_ms: None,
             token: offer.token,
             owner,
             privacy,

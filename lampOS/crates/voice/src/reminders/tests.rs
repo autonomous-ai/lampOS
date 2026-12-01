@@ -933,3 +933,138 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
 }
+
+/// A reminder turn line's fields, by name, after its fixed start.
+fn turn_fields(line: &str) -> std::collections::BTreeMap<String, String> {
+    let rest = line
+        .strip_prefix("lamp-voice: reminder turn ")
+        .unwrap_or_else(|| panic!("not a turn line: {line}"));
+    rest.split(' ')
+        .map(|field| {
+            let (name, value) = field.split_once('=').unwrap();
+            (name.to_owned(), value.to_owned())
+        })
+        .collect()
+}
+
+/// #9199: each attempt journals one line as its settlement is sent: its
+/// store, id, delivery and attempt, as lamp-schedule's due line names them,
+/// when its turn began and ended, and what became of it. Polled again, it
+/// journals nothing more; one with no audio began `none`. Its drop writes
+/// nothing itself.
+#[test]
+fn each_reminder_attempt_journals_one_turn_line_as_it_settles() {
+    // An attempt of `offer()` settled by `settle`, sent, and its lines.
+    let attempt = |settle: &dyn Fn(&mut Receipt)| -> Vec<String> {
+        let mut test = Test::new();
+        let first = offer();
+        test.offer(first.clone(), AT);
+        let (turn, privacy) = owner(1);
+        take_turn_lines();
+        let mut receipt = test.parent.admitted(first, turn, privacy, 7);
+        settle(&mut receipt);
+        drop(receipt);
+        assert_eq!(take_turn_lines(), Vec::<String>::new(), "not before sent");
+        test.parent.poll(AT);
+        assert!(test.command().is_some(), "its settlement is sent");
+        let lines = take_turn_lines();
+        test.parent.poll(AT);
+        assert_eq!(take_turn_lines(), Vec::<String>::new(), "once");
+        lines
+    };
+    // Said: its first audio, a retirement and the whole-reply join.
+    let said = attempt(&|receipt| {
+        receipt.audio();
+        receipt.retired(1, 1, 1);
+        receipt.completed();
+    });
+    assert_eq!(said.len(), 1, "{said:?}");
+    let fields = turn_fields(&said[0]);
+    assert_eq!(
+        fields.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "attempt",
+            "delivery",
+            "ended_unix_ms",
+            "id",
+            "outcome",
+            "started_unix_ms",
+            "store"
+        ]
+    );
+    assert_eq!(fields["store"], "0123456789abcdef0123456789abcdef");
+    assert_eq!(
+        [&fields["id"], &fields["delivery"], &fields["attempt"]],
+        ["3", "2", "1"]
+    );
+    assert_eq!(fields["outcome"], "said");
+    let started: u64 = fields["started_unix_ms"].parse().unwrap();
+    let ended: u64 = fields["ended_unix_ms"].parse().unwrap();
+    assert!(started > 0 && started <= ended, "{}", said[0]);
+    assert!(!said[0].contains("kettle"), "never its words");
+
+    // Replaced: a person's line cut it in after some of its audio.
+    let replaced = attempt(&|receipt| {
+        receipt.audio();
+        receipt.interrupted_after_owner_fenced(Some(2));
+    });
+    assert_eq!(replaced.len(), 1, "{replaced:?}");
+    assert_eq!(turn_fields(&replaced[0])["outcome"], "replaced");
+
+    // Dropped with no audio: its turn never began.
+    let dropped = attempt(&|_| {});
+    assert_eq!(dropped.len(), 1, "{dropped:?}");
+    let fields = turn_fields(&dropped[0]);
+    assert_eq!(
+        [&fields["started_unix_ms"], &fields["outcome"]],
+        ["none", "dropped"]
+    );
+}
+
+/// #9199: a line said with others late (`Offer::also`) journals one line for
+/// each, under its own attempt, with the same times and outcome. The words
+/// are never in it.
+#[test]
+fn a_joined_reminder_line_journals_a_turn_line_for_each() {
+    let mut test = Test::new();
+    let mut joined = offer();
+    joined.token.key.id = 4;
+    joined.token.key.delivery = 7;
+    joined.token.attempt = 3;
+    let mut first = offer();
+    first.also = vec![Joined {
+        token: joined.token,
+        text: "The oven timer is due.".into(),
+    }];
+    test.offer(first.clone(), AT);
+    take_turn_lines();
+    let (turn, privacy) = owner(4);
+    let mut receipt = test.parent.admitted(first, turn, privacy, 1);
+    receipt.audio();
+    receipt.retired(1, 1, 1);
+    receipt.completed();
+    drop(receipt);
+    test.parent.poll(AT);
+    assert!(test.command().is_some(), "its settlement is sent");
+    let lines = take_turn_lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let (one, two) = (turn_fields(&lines[0]), turn_fields(&lines[1]));
+    assert_eq!(
+        [&one["id"], &one["delivery"], &one["attempt"]],
+        ["3", "2", "1"]
+    );
+    assert_eq!(
+        [&two["id"], &two["delivery"], &two["attempt"]],
+        ["4", "7", "3"]
+    );
+    for field in ["store", "started_unix_ms", "ended_unix_ms", "outcome"] {
+        assert_eq!(one[field], two[field], "{field}");
+    }
+    assert_eq!(one["outcome"], "said");
+    assert!(lines.iter().all(|line| !line.contains("timer is due")));
+    assert_eq!(
+        turn_line(&offer().token, Some(5), 9, "said"),
+        "lamp-voice: reminder turn store=0123456789abcdef0123456789abcdef id=3 \
+         delivery=2 attempt=1 started_unix_ms=5 ended_unix_ms=9 outcome=said"
+    );
+}

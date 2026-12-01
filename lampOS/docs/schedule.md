@@ -732,6 +732,72 @@ readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
 is no bus acknowledgement topic: completion is a guarded private `ack` request.
 
+### Reminder timing in the journal (#9199)
+
+Two journal lines, always written, let a reminder's timing be measured by its
+id: from when it was due to when it was said. They hold ids and times only,
+never a reminder's words, and change nothing the lamp does. Every time is in
+Unix milliseconds on the lamp's wall clock.
+
+- **lamp-schedule**, once for each occurrence as it becomes due:
+
+  ```
+  schedule: reminder due store=<store_id> id=<id> delivery=<delivery> due_unix_ms=<ms> published_unix_ms=<ms>
+  ```
+
+  `due_unix_ms` is the occurrence it stands for, as `schedule/due` says it
+  (after time off, a repeat's newest missed one). `published_unix_ms` is the
+  wall clock of the scan whose `schedule/due` first said it was due; that
+  topic is published at once on the scan's new revision.
+  - The engine records it as the scan marks it pending
+    (`Engine::take_became_due`). The service writes it at the first ready
+    `schedule/due` after.
+  - A start that finds it pending still writes no second line.
+  - An occurrence dropped too late in the scan that found it due is never
+    offered. It has the existing `dropped, too late to mean anything` line
+    instead.
+- **lamp-voice**, once for each attempt as it settles, for the reminder and
+  for each one said with it in one line (`Offer::also`):
+
+  ```
+  lamp-voice: reminder turn store=<store_id> id=<id> delivery=<delivery> attempt=<attempt> started_unix_ms=<ms|none> ended_unix_ms=<ms> outcome=<said|rung|replaced|dropped>
+  ```
+
+  `started_unix_ms` is when its first audio came for the speaker
+  (`Receipt::audio`), a moment before it is heard, or `none` if no audio
+  came. `ended_unix_ms` is when it settled. `outcome` is what became of the
+  attempt (`reminders::outcome`):
+  - `said`: completed, or most of it heard before a line cut it.
+  - `rung`: with `LAMP_OFFLINE_RINGS`, the generic offline ring played and its
+    words are told once the link is back.
+  - `replaced`: a person's line cut it in, or it was given up before any of
+    its audio came. It is offered again.
+  - `dropped`: it ended with neither, and the consumer offers it again or
+    holds it.
+
+  The receipt keeps the times as the attempt settles (`Progress::settle`).
+  The line is written once, as the settlement is sent to the consumer
+  (`Reminders::poll`), so the receipt's destructor still writes nothing.
+  Every path that says a reminder settles there: the voice's own turn
+  (`commit_reminder_turn`), a skill's say on it (`LAMP_SCHEDULE_SPEAK=skill`),
+  an offline ring, and a reminder held for the Policy before its turn.
+
+A reminder joins by `store`, `id` and `delivery`: one `due` line, then one
+`turn` line for each attempt, in order of `attempt`. `store` is the store's
+identity (`schedule/due`'s `store_id`), which is new only when the store is
+made anew. Tests:
+- `engine::each_occurrence_that_becomes_due_is_taken_once`
+- `engine::an_occurrence_dropped_too_late_as_it_comes_due_is_not_taken`
+- `runtime::the_journal_says_each_reminder_that_becomes_due_once`, the
+  service's own journal
+- lamp-voice's `reminders::tests::each_reminder_attempt_journals_one_turn_line_as_it_settles`
+- `reminders::tests::a_joined_reminder_line_journals_a_turn_line_for_each`
+- `coordinator::tests::reminder_roundtrip::actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_completion`,
+  where the real engine's `due` line and the coordinator's `turn` line name
+  the same key
+- `coordinator::tests::reminders::a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof`,
+  a skill's say
+
 ## Proposed model tools
 
 The six proposals, and `move_reminder` (#8840), are now implemented in Actions' optional adapter and Voice's

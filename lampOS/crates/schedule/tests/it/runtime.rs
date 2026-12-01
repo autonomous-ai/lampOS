@@ -708,6 +708,93 @@ fn wait_cli(config: &Config, child: &mut ChildGuard) {
         thread::sleep(Duration::from_millis(10));
     }
 }
+/// The service as the lamp runs it, for `ms`, and what it wrote to its
+/// journal (stderr); with `set`, a reminder due in a second is set as it
+/// opens.
+fn journal_of(config: &Config, ms: u64, set: bool) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-schedule"));
+    command
+        .args([
+            "serve",
+            "--enable",
+            "--trust-clock",
+            "--boot-id",
+            "journal-test",
+            "--zone",
+            "Etc/UTC",
+            "--run-for-ms",
+        ])
+        .arg(ms.to_string())
+        .arg("--dir")
+        .arg(&config.dir)
+        .arg("--socket")
+        .arg(&config.socket)
+        .arg("--bus-root")
+        .arg(&config.bus_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let child = spawned(&mut command);
+    let start = Instant::now();
+    let status = loop {
+        if let Ok(status) = ask(&config.socket, &json!({"op":"status"}))
+            && status["ok"] == true
+        {
+            break status;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "the service did not open"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    if set {
+        let request = json!({"op":"set","guard":{"store_id":status["store_id"],"revision":status["revision"],"request_id":"journal-set"},"text":"Private reminder words","when":{"kind":"after","seconds":1}});
+        assert_eq!(ask(&config.socket, &request).unwrap()["ok"], true);
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stderr).unwrap()
+}
+/// #9199: the journal says each reminder that becomes due once, from the
+/// service as the lamp runs it: its store, id and delivery, when it was due
+/// and when `schedule/due` first said so, never its words. A start that
+/// finds it pending still says it no more.
+#[test]
+fn the_journal_says_each_reminder_that_becomes_due_once() {
+    const DUE: &str = "schedule: reminder due ";
+    let mut s = Running::new();
+    let store = s.ask(json!({"op":"status"}))["store_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.stop();
+    let first = journal_of(&s.config, 3_000, true);
+    let lines: Vec<&str> = first.lines().filter(|line| line.starts_with(DUE)).collect();
+    assert_eq!(lines.len(), 1, "{first}");
+    let fields: std::collections::BTreeMap<&str, &str> = lines[0][DUE.len()..]
+        .split(' ')
+        .map(|field| field.split_once('=').unwrap())
+        .collect();
+    assert_eq!(
+        fields.keys().copied().collect::<Vec<_>>(),
+        [
+            "delivery",
+            "due_unix_ms",
+            "id",
+            "published_unix_ms",
+            "store"
+        ]
+    );
+    assert_eq!(fields["store"], store);
+    assert_eq!((fields["id"], fields["delivery"]), ("1", "1"));
+    let due: i64 = fields["due_unix_ms"].parse().unwrap();
+    let published: i64 = fields["published_unix_ms"].parse().unwrap();
+    assert!((0..2_000).contains(&(published - due)), "{}", lines[0]);
+    assert!(!first.contains("Private reminder words"), "{first}");
+    let again = journal_of(&s.config, 600, false);
+    assert!(!again.contains(DUE), "{again}");
+}
 #[test]
 fn killed_process_reopens_the_same_store_and_recovers_its_stale_socket() {
     let mut s = Running::new();
