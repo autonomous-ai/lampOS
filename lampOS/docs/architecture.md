@@ -45,7 +45,7 @@ flowchart LR
     W -.-> D
     D --> A
     A -- "voice, light, movement" --> P
-    A -. "actions/done, the lamp's own score,<br/>the person's goals: merged, off" .-> W
+    A -. "actions/done and the person's goals: merged, off;<br/>the lamp's own score: in review" .-> W
     classDef planned stroke-dasharray: 5 5
     class W planned
 ```
