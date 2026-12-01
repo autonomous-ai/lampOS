@@ -345,10 +345,16 @@ mod tests {
         let mut line = String::new();
         assert!(read_answer(&mut reader, &mut line, by()).is_ok());
         assert_eq!(line, "{\"a\":1}\n");
-        world.write_all(&[b'x'; 100_000]).unwrap_or(());
+        // From a thread of its own: a socket pair's buffer (smaller on a Mac) would block a writer that is also the
+        // reader. The read stops at the bound, then the reader is closed so the writer's rest fails and it ends.
+        let writer = std::thread::spawn(move || {
+            let _ = world.write_all(&[b'x'; 100_000]);
+        });
         let mut line = String::new();
         assert!(read_answer(&mut reader, &mut line, by()).is_err());
         assert!(line.is_empty(), "{} bytes kept", line.len());
+        drop(reader);
+        writer.join().unwrap();
         assert_eq!(change(false, true), Some(Change::Following));
         assert_eq!(change(true, false), Some(Change::Fallback));
         assert_eq!(change(true, true), None);
