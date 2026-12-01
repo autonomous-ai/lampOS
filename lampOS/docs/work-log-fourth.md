@@ -1,3 +1,17 @@
+## 2026-12-01 10:10 ICT — World/context switch-on prepared as draft #9219
+
+Ready for lamp-voice: no (draft, no reads requested; blind and isolated matched trials pending)
+
+First's 09:29 piece is [#9219](https://github.com/autonomous-ai/lampOS/pull/9219), `20f6a00a66193e03141b180c212f20e699ca919b`, on `fourth/world-context-switch-on`. It carries #9161 `799deda6e2` and #9164 `cdb4768758` unchanged (all 21 stable patch IDs match), then changes only the product settings `LAMP_WORLD=on` and `LAMP_VOICE_WORLD_CONTEXT=on`, with EN/VI documentation and a committed aggregate evidence/ROW receipt. Runtime source is unchanged. Native format and strict workspace all-target Clippy pass; 16 world, 11 context, 111 product install and one environment census test pass. An initial census filter selected zero; the corrected exact test ran one and both are recorded. Docs: 204 documents, 2,330 links, zero broken. Full native workspace tests were not rerun; candidate CI has just started. PR confirmed draft, no requested reviewers and mergeable against the newer `dad6b82ea` base.
+
+The saved A/B journals exclude lamp-world, and B3 has no isolated RSS or successful bus capture. Historical later rows measured 1.2–1.3% of one core, 2.9 MiB sampled RSS and 0.99–1.02 outgoing world/state per second. Their raw running-inode SHA was unavailable. The draft explicitly labels them **measured with other trial switches on**, with saved-file hashes and limitations. First's 09:47 clarification is incorporated: current product versus product plus just these two switches, all else frozen at product values (no voice policy, goals or skills ask), interleaved after tonight's run. Isolated numbers replace historical ones. Exact per-turn rendered counts/states, omitted fields, off path, artifact/running-executable pins, blind scenes, proposed latency bounds and put-back are documented. No reads requested and no lamp accessed, installed or activated. Both parent landings and the owner's blind plus isolated matched evidence remain gates. The read-only cost helper was closed; no helper remains open. Prior log bytes preserved.
+
+## 2026-12-01 10:10 ICT — Attention-window CI and assigned reads complete
+
+Ready for lamp-voice: no (still requested draft/default-off; producer landing and clean rebase remain)
+
+[#9214](https://github.com/autonomous-ai/lampOS/pull/9214) stays at `fac4fc006bb127c56e03635c08a611d3ff9f1640`. Seventh and Reviewer-three signed READ-OK; Reviewer-four supplied an additional privacy read. [Exact-head CI result](https://github.com/autonomous-ai/lampOS/pull/9214#issuecomment-7299370840): ARM64 build/test/release, strict Linux Clippy, virtual lamp and docs all pass; watcher completed exit 0, expected promotion/publish jobs skipped. Seventh's turned-away caller follow-up within the window is recorded as a physical trial case, not silently changed after approval. No runtime latency or bad-moments/hour improvement is claimed, and the earlier native timing failures / incomplete optional batch remain in the receipt. No deployment, merge or activation. Prior log bytes preserved.
+
 ## 2026-12-01 09:29 ICT — Window attention candidate is draft #9214
 
 Ready for lamp-voice: no (draft/off; CI, assigned reads, parent landing and a physical comparison remain)
