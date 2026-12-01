@@ -131,11 +131,11 @@ pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]>
 /// a clear blue, steady, plainly seen in room light (Leo and V2, 1 Dec:
 /// a dimmed face under the ambient ceiling of 30 was not seen): let go now
 /// and the lamp sleeps. It is drawn under the ring's hard cap only (120 on
-/// lamp-52e6), past the ambient ceiling: V2's (20, 60, 160) scaled to that
-/// cap. Blue is no colour of the reset's red or the shutdown's amber. Past
+/// lamp-52e6), past the ambient ceiling (30 there). Leo saw (15, 45, 120)
+/// and found it too bright, so it is half that. Blue is no colour of the reset's red or the shutdown's amber. Past
 /// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
 /// switch, from 5 s).
-pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(15, 45, 120);
+pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(8, 24, 64);
 const SLEEP_CUE_FROM_US: u64 = 2_000_000;
 const SLEEP_CUE_TO_US: u64 = 5_000_000;
 
@@ -1797,7 +1797,7 @@ mod reset_warning_tests {
         assert_eq!(sleep_cue(5_000_000), None, "past 5 s the hold no longer sleeps");
         let blue = SLEEP_CUE;
         assert!(blue.blue > blue.red && blue.blue > blue.green, "blue");
-        assert_eq!(blue.blue, 120, "at the ring's hard cap, past the ambient ceiling");
+        assert!(blue.blue > 30, "above the ambient ceiling of 30, so it is seen");
         // As the loop takes them: the reset's red first, then the sleep cue.
         let reset = warning(None, Some(5_000_000));
         assert_eq!(
