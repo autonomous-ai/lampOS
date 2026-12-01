@@ -1,3 +1,11 @@
+## 2026-12-01 — Paired core-loop scoreboard and words-window CI receipt
+
+Ready for lamp-voice: no; [#9291](https://github.com/autonomous-ai/lampOS/pull/9291) is draft at `122de2fbff`, branch `fourth/core-loop-scoreboard`. Local page at http://127.0.0.1:8766/core-loop.html is installed additively beside the existing Inside tab. Offline importer verifies report hashes/build receipts/arm states, excludes incomplete and unmatched pairs, separates lamp/build-manifest cohorts, pools underlying timing samples, and emits no personal content. Night/all-night rows preserve missingness and Tests review provenance. Tests confirmed D held outcomes and person-over-lamp overlap are absent in interleave/1, so both rows remain unmeasured; the pilot comparison remains not yet sure. R0 is the instrumented integration with loop off, not installed stable. No report numbers invented.
+
+Validation: 13 new Node tests and 11 existing UI checks pass; HTTP/MIME verified. Host 100 summaries of 100 nights: 85.8 ms; actual-page DOM-double startup/load/filter: 7.2 ms, excluding paint. Live-copy repeat also passes 13. Browser host unavailable; visual layout remains unverified. Tonight's #9199 source report/import check is pending arrival. EN/VI docs provide the manual local-folder importer; no collector, device or model call added. Navigation backup preserved in local site.
+
+Separately, the owned artifact-v2 helper completed [#9279 new-head receipt](https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7310297151): all four workflows pass, ARM64 22,584 passed / 128 skipped, both fresh reads present and privacy HOLD lifted, artifact digest/voice checksum/CI tree verified for `b6efb39586`. Helper closed. First informed. #9279 remains draft/off/train-hold; no lamp action. Prior log bytes preserved.
+
 ## 2026-12-01 — #9279 privacy HOLD and ARM64 census failure corrected
 
 Ready for lamp-voice: no; draft/off/train-hold, fresh reads and CI required. New head `b6efb39586458ccb36c69573438bf121bf15d955` on `fourth/window-words`; [reread request](https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7309428410).
