@@ -226,13 +226,17 @@ fn command(argv: &[String]) -> bool {
         && argv.iter().all(|arg| !arg.is_empty() && arg.len() <= 256)
 }
 
+/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until lamp-peek's kept
+/// turns (#9211) made the product plan's 65th; 96 leaves room without letting a plan run away.
+pub const MOST_WIPES: usize = 96;
+
 impl Plan {
     pub fn check(&self) -> Result<(), String> {
         if !plain(&self.marker) || !plain(&self.journal) {
             return Err("the marker and the journal are absolute, plain paths".into());
         }
-        if self.wipe.is_empty() || self.wipe.len() > 64 {
-            return Err("a plan wipes 1 to 64 paths".into());
+        if self.wipe.is_empty() || self.wipe.len() > MOST_WIPES {
+            return Err(format!("a plan wipes 1 to {MOST_WIPES} paths"));
         }
         for path in &self.wipe {
             if !plain(path) || path.components().count() < 4 {
