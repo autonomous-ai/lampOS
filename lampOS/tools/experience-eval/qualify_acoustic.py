@@ -36,6 +36,12 @@ ASKS = (
     "Can you see the second chair?",
     "How much time do I have before the call?",
     "Is the light behind me on?",
+    "Hey Lamp, how many people are sitting here?",
+    "When is my next appointment today?",
+    "Can you tell me the date?",
+    "Did I leave a reminder about the book?",
+    "What is the temperature in the room?",
+    "How long until my next break?",
 )
 ANSWERS = (
     "It is four o'clock.",
@@ -56,6 +62,12 @@ ANSWERS = (
     "There are two chairs by the table.",
     "Your call starts in ten minutes.",
     "The light is on.",
+    "I see one person at the desk.",
+    "Your next appointment starts at noon.",
+    "Today is the first of December.",
+    "You asked to bring the book tomorrow.",
+    "It is twenty degrees here.",
+    "Your break is in twelve minutes.",
 )
 VOICES = (
     "Samantha",
@@ -67,6 +79,9 @@ VOICES = (
     "Fred",
     "Moira",
     "Ralph",
+    "Samantha",
+    "Rishi",
+    "Daniel",
 )
 
 
@@ -189,8 +204,39 @@ def summary(rows):
             item[key + "_abs_p50_p90"] = (
                 list(np.percentile(errors, [50, 90])) if errors else None
             )
+        if not label.endswith("_only"):
+            absolute = [abs(r["latency_error_ms"]) for r in valid]
+            item["interval_within_100_ms"] = sum(err <= 100 for err in absolute)
+            item["max_abs_interval_error_ms"] = max(absolute, default=None)
         result[label] = item
     return result
+
+
+def failed_targets(results):
+    failures = []
+    for condition in (
+        "quiet",
+        "echo",
+        "overlap",
+        "ask_echo_only",
+        "lamp_echo_only",
+        "lamp_reflection_only",
+    ):
+        counts = results.get(condition)
+        if not counts or not counts["attempts"]:
+            failures.append(f"{condition}: missing fixtures")
+            continue
+        if condition.endswith("_only"):
+            if counts["measured"]:
+                failures.append(f"{condition}: false answer")
+            continue
+        if counts["measured"] < 0.8 * counts["attempts"]:
+            failures.append(f"{condition}: coverage below 80%")
+        for boundary in ("ask_end", "answer_onset"):
+            errors = counts[f"{boundary}_error_ms_abs_p50_p90"]
+            if not errors or not np.isfinite(errors[1]) or errors[1] > 100:
+                failures.append(f"{condition}: {boundary} p90 outside 100 ms")
+    return failures
 
 
 def main():
@@ -198,19 +244,28 @@ def main():
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--per-condition", type=int, default=24)
     p.add_argument(
-        "--split", choices=["development", "challenge", "held-out"], required=True
+        "--split",
+        choices=["development", "challenge", "held-out", "requalification"],
+        required=True,
     )
     p.add_argument(
         "--cache", type=Path, help="optional cache of synthetic dry TTS only"
     )
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
+    if args.per_condition <= 0:
+        p.error("--per-condition must be positive")
     rng = np.random.default_rng(args.seed)
     rows = []
     with tempfile.TemporaryDirectory() as temp:
         directory = args.cache or Path(temp)
         directory.mkdir(exist_ok=True, parents=True)
-        offset = {"development": 0, "challenge": 6, "held-out": 12}[args.split]
+        offset = {
+            "development": 0,
+            "challenge": 6,
+            "held-out": 12,
+            "requalification": 18,
+        }[args.split]
         for cond in (
             "quiet",
             "echo",
@@ -255,8 +310,11 @@ def main():
         "summary": summary(rows),
         "rows": rows,
     }
+    result["failed_targets"] = failed_targets(result["summary"])
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result["summary"], indent=2))
+    if result["failed_targets"]:
+        raise SystemExit(", ".join(result["failed_targets"]))
 
 
 if __name__ == "__main__":
