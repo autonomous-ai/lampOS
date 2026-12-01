@@ -1,0 +1,38 @@
+{
+  "name": "lamp-school",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Teach the Autonomous Lamp a move by talking to it.",
+  "scripts": {
+    "dev": "node scripts/model.mjs && node scripts/dev.mjs",
+    "dev:web": "vite",
+    "dev:server": "node --watch server/index.ts",
+    "build": "node scripts/model.mjs && tsc --noEmit && vite build",
+    "start": "node server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "test:e2e": "node scripts/model.mjs && playwright test",
+    "model": "node scripts/model.mjs",
+    "import:clips": "node scripts/import-clips.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "5.3.0",
+    "@fontsource-variable/unbounded": "5.3.0",
+    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.19.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "~0.187.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  }
+}
