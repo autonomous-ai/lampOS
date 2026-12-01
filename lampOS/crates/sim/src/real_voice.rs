@@ -19,7 +19,7 @@ use std::{
     io::{self, Write},
     os::unix::{
         ffi::OsStrExt,
-        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
         process::CommandExt,
     },
     path::{Path, PathBuf},
@@ -295,6 +295,45 @@ fn model_name_ok(model: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
+/// Whether `name` in the voice's folder belongs to its software mute record (`mute.json`, the markers a cut save leaves, and
+/// the `.recovered` names those are set aside to; see `MuteRecord` in lamp-controls). That is the lamp's privacy state.
+fn mute_state(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name == "mute.json" || name.starts_with(".mute.json.")
+}
+
+/// `DIR/voice` made new for an attempt: the old attempt's files go (its session, thread and language), the folder is private
+/// (0700), and the lamp's software mute stays. A retry or a restart must never bring the voice back unmuted: only the person's
+/// own request lifts a mute (`docs/control.md`), and removing the record with the folder was a forgotten mute.
+fn fresh_voice_folder(voice: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(voice) {
+        Ok(found) if found.is_dir() => {
+            for entry in fs::read_dir(voice)? {
+                let entry = entry?;
+                if mute_state(&entry.file_name()) {
+                    continue;
+                }
+                let path = entry.path();
+                if entry.file_type()?.is_dir() {
+                    fs::remove_dir_all(&path)?;
+                } else {
+                    fs::remove_file(&path)?;
+                }
+            }
+            fs::set_permissions(voice, fs::Permissions::from_mode(0o700))
+        }
+        // A link or a file where the folder belongs is not kept.
+        Ok(_) => {
+            fs::remove_file(voice)?;
+            fs::DirBuilder::new().mode(0o700).create(voice)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            fs::DirBuilder::new().mode(0o700).create(voice)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// The voice's folder `DIR/voice`, its files, and what to start. `key` is written to `gemini.key` and
 /// nowhere else; `model` and `speaker` are the choices (see [`DEFAULT_MODEL`], [`SPEAKER_ENVIRONMENT`]).
 pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
@@ -326,8 +365,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     let voice = dir.join("voice");
     // A stale copy from a killed run goes first, then the folders are made private.
     remove_key_home(&home.path);
-    let _ = fs::remove_dir_all(&voice);
-    fs::DirBuilder::new().mode(0o700).create(&voice)?;
+    fresh_voice_folder(&voice)?;
     fs::DirBuilder::new().mode(0o700).create(&home.path)?;
     // From here the copy exists: any early return below removes it again.
     let guard = KeyGuard::new(&home.path);
@@ -600,8 +638,7 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
     }
     let voice = dir.join("voice");
     remove_key_home(&home.path);
-    let _ = fs::remove_dir_all(&voice);
-    fs::DirBuilder::new().mode(0o700).create(&voice)?;
+    fresh_voice_folder(&voice)?;
     fs::DirBuilder::new().mode(0o700).create(&home.path)?;
     let guard = KeyGuard::new(&home.path);
     let deepseek = write_private(&home.path, OWN_DEEPSEEK_KEY, keys.deepseek.expose())?;
@@ -762,8 +799,7 @@ pub fn prepare_second_relay(setup: &Setup, relay: &Relay) -> io::Result<Launch> 
     }
     let voice = dir.join("voice");
     remove_key_home(&home.path);
-    let _ = fs::remove_dir_all(&voice);
-    fs::DirBuilder::new().mode(0o700).create(&voice)?;
+    fresh_voice_folder(&voice)?;
     fs::DirBuilder::new().mode(0o700).create(&home.path)?;
     let guard = KeyGuard::new(&home.path);
     let key = write_private(&home.path, "relay.key", relay.key.expose())?;
@@ -883,6 +919,28 @@ pub(crate) fn end_owned(child: &mut std::process::Child) {
     }
 }
 
+/// `child`'s process group when it leads one of its own (the watcher does: `watched_command`); a group is never named by a pid that
+/// does not lead it.
+fn owned_group(child: &std::process::Child) -> Option<rustix::process::Pid> {
+    use rustix::process::{Pid, getpgid};
+    Pid::from_raw(child.id() as i32).filter(|pid| getpgid(Some(*pid)).ok() == Some(*pid))
+}
+
+/// Ends every process still in `group`: TERM, a short wait for them to go, then KILL for what ignored it. The group's leader may
+/// be reaped already: a process group lives as long as any member does.
+fn end_group(group: rustix::process::Pid) {
+    use rustix::process::{Signal, kill_process_group, test_kill_process_group};
+    if test_kill_process_group(group).is_err() {
+        return;
+    }
+    let _ = kill_process_group(group, Signal::TERM);
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(300);
+    while test_kill_process_group(group).is_ok() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let _ = kill_process_group(group, Signal::KILL);
+}
+
 /// How many times the real voice is started in all when it ends right after its start.
 pub const TRIES: u32 = 3;
 /// An end this soon after the start is a failed start (the voice's own start race on a desktop, see below).
@@ -911,6 +969,9 @@ pub struct Voice<'a> {
     last: std::sync::Arc<std::sync::Mutex<String>>,
     /// This attempt's stderr reader.
     reader: Option<std::thread::JoinHandle<()>>,
+    /// This attempt's process group (the watcher shell's own, with the real voice as its background child), kept past the
+    /// shell's reaping: what the watcher left running is ended through it before another attempt starts.
+    group: Option<rustix::process::Pid>,
     /// When a voice that ended late is started again.
     restart_at: Option<std::time::Instant>,
     /// Late ends in a row that were not steady runs: the wait doubles with each.
@@ -965,6 +1026,7 @@ impl<'a> Voice<'a> {
             tries: 1,
             last: Default::default(),
             reader: None,
+            group: None,
             spawn: Box::new(spawn),
         };
         voice.launch()?;
@@ -1003,8 +1065,17 @@ impl<'a> Voice<'a> {
         self.last = last;
         self.reader = reader;
         self.started = std::time::Instant::now();
+        self.group = owned_group(&child);
         self.child = Some(child);
         Ok(())
+    }
+
+    /// Ends what the attempt that has just ended left running in its group: the watcher is gone (killed, or ended by itself) and the
+    /// real voice, its background child, may not be. Nothing of an old attempt runs when another begins, or when none does.
+    fn end_group(&mut self) {
+        if let Some(group) = self.group.take() {
+            end_group(group);
+        }
     }
 
     /// The child, for a caller that ends the lamp (to end its process group).
@@ -1051,6 +1122,7 @@ impl<'a> Voice<'a> {
             return Poll::Running;
         };
         self.child = None;
+        self.end_group();
         let fault = self.fault();
         let said = if fault.is_empty() {
             "no fault line".to_owned()
@@ -2634,5 +2706,188 @@ mod tests {
             !alive(background),
             "the background process was left running"
         );
+    }
+
+    /// What the voice's mute record leaves in its folder (`MuteRecord` in lamp-controls): the record, its two save markers, and
+    /// the `.recovered` names a cut save's markers are set aside to. All of it is the privacy state of the lamp.
+    const MUTE_FILES: [(&str, &str); 4] = [
+        ("mute.json", "{\"version\":1,\"muted\":true}"),
+        (".mute.json.pending", "pending"),
+        (".mute.json.replacement", "replacement"),
+        (".mute.json.pending.recovered-1", "evidence"),
+    ];
+
+    /// Puts a muted lamp's record (and a stale attempt's own files) in `DIR/voice`.
+    fn mute_the_lamp(dir: &Path) {
+        let voice = dir.join("voice");
+        fs::create_dir_all(voice.join("session-1")).unwrap();
+        fs::write(voice.join("session-1/output"), "old").unwrap();
+        fs::write(voice.join("thread.json"), "old").unwrap();
+        for (name, text) in MUTE_FILES {
+            fs::write(voice.join(name), text).unwrap();
+        }
+    }
+
+    /// After a retry's preparation the lamp is as muted as before, and the old attempt's own files are gone.
+    fn assert_still_muted(dir: &Path) {
+        let voice = dir.join("voice");
+        for (name, text) in MUTE_FILES {
+            assert_eq!(
+                fs::read_to_string(voice.join(name)).ok().as_deref(),
+                Some(text),
+                "{name} did not survive the retry"
+            );
+        }
+        assert!(!voice.join("session-1").exists(), "the old session stays");
+        assert!(!voice.join("thread.json").exists(), "the old thread stays");
+        assert_eq!(fs::metadata(&voice).unwrap().mode() & 0o777, 0o700);
+    }
+
+    #[test]
+    fn a_retry_on_the_own_gemini_route_keeps_the_lamps_software_mute() {
+        let dir = folder("retry-mute-live");
+        let run = runtime("retry-mute-live-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+        mute_the_lamp(&dir);
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_retry_on_the_own_second_route_keeps_the_lamps_software_mute() {
+        let dir = folder("retry-mute-own");
+        let run = runtime("retry-mute-own-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        prep_second(&dir, &home, &OWN).unwrap();
+        mute_the_lamp(&dir);
+        prep_second(&dir, &home, &OWN).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_retry_on_the_relay_route_keeps_the_lamps_software_mute() {
+        let dir = folder("retry-mute-relay");
+        let run = runtime("retry-mute-relay-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let set = [("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY)];
+        relay_launch(&dir, &home, &set).unwrap();
+        mute_the_lamp(&dir);
+        relay_launch(&dir, &home, &set).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    /// Whether `pid` is a process that still runs (a zombie waiting to be reaped is gone).
+    fn runs(pid: i32) -> bool {
+        match fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => stat
+                .rsplit_once(')')
+                .and_then(|(_, rest)| rest.trim_start().chars().next())
+                .is_some_and(|state| state != 'Z'),
+            Err(_) => false,
+        }
+    }
+
+    #[test]
+    fn a_watcher_that_is_killed_leaves_nothing_of_its_attempt_running_when_the_retry_starts() {
+        // As `watched_command`: a shell in its own group with the real voice as its background child. The watcher dies
+        // (killed, as the voice's own failure can do); the old voice, its background child, outlives it until poll ends the group.
+        let dir = folder("retry-group");
+        let pidfile = dir.join("pid");
+        let background = std::cell::Cell::new(0i32);
+        let alive_at_retry = std::cell::Cell::new(None);
+        let starts = std::cell::Cell::new(0);
+        let mut voice = Voice::start(|| {
+            starts.set(starts.get() + 1);
+            if starts.get() == 2 {
+                // The retry begins here: nothing of the first attempt may still run.
+                alive_at_retry.set(Some(runs(background.get())));
+                return fake("sleep 60");
+            }
+            let mut shell = std::process::Command::new("sh");
+            shell
+                .args(["-c", "sleep 60 & echo $! > \"$1\"; wait", "lamp-part"])
+                .arg(&pidfile)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .process_group(0);
+            shell.spawn()
+        })
+        .unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !pidfile.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        background.set(
+            fs::read_to_string(&pidfile)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap(),
+        );
+        assert!(runs(background.get()), "the old voice runs before");
+        // Kill only the watcher shell, as the failure does.
+        let watcher = voice.child.as_ref().unwrap().id() as i32;
+        rustix::process::kill_process(
+            rustix::process::Pid::from_raw(watcher).unwrap(),
+            rustix::process::Signal::KILL,
+        )
+        .unwrap();
+        assert!(matches!(until_poll(&mut voice), Poll::Again(_)));
+        assert_eq!(starts.get(), 2);
+        assert_eq!(
+            alive_at_retry.get(),
+            Some(false),
+            "the old attempt's background voice was still running when the retry began"
+        );
+        if let Some(mut child) = voice.take_child() {
+            end_owned(&mut child);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_watcher_that_ends_late_leaves_nothing_of_its_attempt_running_either() {
+        // A voice that ran past EARLY and ended is started again later, not at once: its group is ended when it ends.
+        let dir = folder("late-group");
+        let pidfile = dir.join("pid");
+        let mut voice = Voice::start(|| {
+            let mut shell = std::process::Command::new("sh");
+            shell
+                .args(["-c", "sleep 60 & echo $! > \"$1\"; wait", "lamp-part"])
+                .arg(&pidfile)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .process_group(0);
+            shell.spawn()
+        })
+        .unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !pidfile.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let background: i32 = fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        voice.started -= EARLY + std::time::Duration::from_secs(1);
+        let watcher = voice.child.as_ref().unwrap().id() as i32;
+        rustix::process::kill_process(
+            rustix::process::Pid::from_raw(watcher).unwrap(),
+            rustix::process::Signal::KILL,
+        )
+        .unwrap();
+        assert!(matches!(until_poll(&mut voice), Poll::Again(_)));
+        assert!(!runs(background), "the old voice outlived its watcher");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
