@@ -1,3 +1,7 @@
+## 2026-12-01 — #9291 Tests READ-OK, actual report still pending
+
+Tests [READ-OK 7802c9404d](https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-7311696746) lifts all three adapter findings. Independently replayed untouched producer fixture: 2 pairs / 0 excluded; seven bad-restoration controls exclude; missing R0 remains unknown; unavailable metric reviews remain unapplied. All 17 focused tests pass. PR head verified unchanged and still draft/open. No further implementation or test rerun: the remaining checks are the actual nightly report's path/digest/import and visual layout. No field report exists yet; no synthetic evidence promoted to live data. First informed; prior log bytes preserved.
+
 ## 2026-12-01 — #9291 producer compatibility HOLD fixes
 
 Ready for lamp-voice: no; Tests reread requested on draft #9291 at `7802c9404d`, [fix receipt](https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-7311642308). Tests found three gaps that the original 13 fixtures missed: successful installed restoration has no manifest_sha256, missing R0 clocks were unconditional N/A, and an exact-hash review could call zero-sample timing better. Restoration now has a required separate receipt check with installed binary proof; explicit off/not-applicable clock evidence is preserved; per-metric evidence gates applied verdicts while unapplied review provenance stays visible.
