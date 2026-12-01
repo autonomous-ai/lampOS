@@ -1,0 +1,53 @@
+{
+  "per_model": {
+    "seven": "post-or-linear-0.950-post45",
+    "installed": "post-or-linear-0.950-post45"
+  },
+  "setting": "post-or-linear-0.950-post45",
+  "seven": {
+    "model": "seven",
+    "setting": "post-or-linear-0.950-post45",
+    "overlap_hits": 130,
+    "overlap_gain": 46,
+    "overlap_loss": 0,
+    "original_gains_retained": 46,
+    "quote_overlap_hits": 9,
+    "quote_overlap_gain": 0,
+    "quote_overlap_loss": 0,
+    "clear_hits": 48,
+    "clear_gain": 0,
+    "clear_loss": 0,
+    "lamp_twin_events": 0,
+    "lamp_reply_events": 0,
+    "lamp_quotes_name_events": 0,
+    "quote_twin_events": 0,
+    "desk_talk_events": 1,
+    "media_events": 0,
+    "lamp_only_events": 0
+  },
+  "installed": {
+    "model": "installed",
+    "setting": "post-or-linear-0.950-post45",
+    "overlap_hits": 88,
+    "overlap_gain": 11,
+    "overlap_loss": 2,
+    "original_gains_retained": 11,
+    "quote_overlap_hits": 5,
+    "quote_overlap_gain": 0,
+    "quote_overlap_loss": 0,
+    "clear_hits": 40,
+    "clear_gain": 0,
+    "clear_loss": 0,
+    "lamp_twin_events": 0,
+    "lamp_reply_events": 0,
+    "lamp_quotes_name_events": 0,
+    "quote_twin_events": 0,
+    "desk_talk_events": 0,
+    "media_events": 1,
+    "lamp_only_events": 0
+  },
+  "prior_playback_events": {
+    "seven": 0,
+    "installed": 0
+  }
+}

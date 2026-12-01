@@ -1,0 +1,13 @@
+model	setting	overlap_hits	overlap_gain	overlap_loss	original_gains_retained	quote_overlap_hits	quote_overlap_gain	quote_overlap_loss	clear_hits	clear_gain	clear_loss	lamp_twin_events	lamp_reply_events	lamp_quotes_name_events	quote_twin_events	desk_talk_events	media_events	lamp_only_events
+seven	bar-0.900	130	53	7	53	9	0	0	48	0	0	3	0	0	0	0	2	3
+seven	current	84	0	0	0	9	0	0	48	0	0	0	0	0	0	1	0	0
+seven	history-0.950-post45	119	46	11	46	9	0	0	48	0	0	0	0	0	0	0	0	0
+seven	history-0.980-post48	106	41	19	41	9	0	0	48	0	0	0	0	0	0	0	0	0
+seven	history-post55	128	51	7	51	9	0	0	48	0	0	0	0	0	0	0	2	0
+seven	post-or-linear-0.950-post45	130	46	0	46	9	0	0	48	0	0	0	0	0	0	1	0	0
+installed	bar-0.900	68	15	26	15	5	0	0	40	0	0	6	1	0	0	0	1	7
+installed	current	79	0	0	0	5	0	0	40	0	0	2	0	0	0	0	1	2
+installed	history-0.950-post45	58	11	32	11	5	0	0	40	0	0	0	0	0	0	0	1	0
+installed	history-0.980-post48	56	8	31	8	5	0	0	40	0	0	0	0	0	0	0	1	0
+installed	history-post55	68	15	26	15	5	0	0	40	0	0	0	0	0	0	0	1	0
+installed	post-or-linear-0.950-post45	88	11	2	11	5	0	0	40	0	0	0	0	0	0	0	1	0

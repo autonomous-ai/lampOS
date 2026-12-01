@@ -1,0 +1,49 @@
+{
+  "per_model": {
+    "seven": "bar-0.900-post--55",
+    "installed": "bar-0.900-post--55"
+  },
+  "setting": "bar-0.900-post--55",
+  "seven": {
+    "model": "seven",
+    "setting": "bar-0.900-post--55",
+    "overlap_hits": 128,
+    "overlap_gain": 51,
+    "overlap_loss": 7,
+    "original_gains_retained": 51,
+    "quote_overlap_hits": 9,
+    "quote_overlap_gain": 0,
+    "quote_overlap_loss": 0,
+    "clear_hits": 48,
+    "clear_gain": 0,
+    "clear_loss": 0,
+    "lamp_twin_events": 0,
+    "lamp_reply_events": 0,
+    "lamp_quotes_name_events": 0,
+    "quote_twin_events": 0,
+    "desk_talk_events": 0,
+    "media_events": 2,
+    "lamp_only_events": 0
+  },
+  "installed": {
+    "model": "installed",
+    "setting": "bar-0.900-post--55",
+    "overlap_hits": 68,
+    "overlap_gain": 15,
+    "overlap_loss": 26,
+    "original_gains_retained": 15,
+    "quote_overlap_hits": 5,
+    "quote_overlap_gain": 0,
+    "quote_overlap_loss": 0,
+    "clear_hits": 40,
+    "clear_gain": 0,
+    "clear_loss": 0,
+    "lamp_twin_events": 0,
+    "lamp_reply_events": 0,
+    "lamp_quotes_name_events": 0,
+    "quote_twin_events": 0,
+    "desk_talk_events": 0,
+    "media_events": 1,
+    "lamp_only_events": 0
+  }
+}

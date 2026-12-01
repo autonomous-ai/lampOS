@@ -1,0 +1,13 @@
+model	setting	preselected	preselected_per_model	seconds	reply_seconds	linear_seconds	events	per_wall_hour
+seven	bar-0.900	0	0	7200	6244.108	6010.64	52	26.0
+seven	current	0	0	7200	6244.108	6010.64	0	0.0
+seven	history-0.950-post45	0	0	7200	6244.108	6010.64	0	0.0
+seven	history-0.980-post48	0	0	7200	6244.108	6010.64	0	0.0
+seven	history-post55	0	0	7200	6244.108	6010.64	1	0.5
+seven	post-or-linear-0.950-post45	1	1	7200	6244.108	6010.64	0	0.0
+installed	bar-0.900	0	0	7200	6244.108	6010.64	33	16.5
+installed	current	0	0	7200	6244.108	6010.64	5	2.5
+installed	history-0.950-post45	0	0	7200	6244.108	6010.64	0	0.0
+installed	history-0.980-post48	0	0	7200	6244.108	6010.64	0	0.0
+installed	history-post55	0	0	7200	6244.108	6010.64	1	0.5
+installed	post-or-linear-0.950-post45	1	1	7200	6244.108	6010.64	0	0.0

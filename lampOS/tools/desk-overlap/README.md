@@ -51,3 +51,38 @@ python3 tools/desk-overlap/report_guard.py "$RUN" "$RUN/report"
 ```
 
 The 0.90 run scores all three streams afresh for installed and seven. Seven's lower bars reuse a previous score only when the model, bar, PCM digest, scene, duration and call window agree with the original bench. The report checks original mix, post, linear and per-scene score receipts before exporting the comparisons. In `pairs.tsv`, `post` means current final AEC, `trial` means unguarded linear during playback, and `wake` means guarded linear. A twin-censored hit requires the same arm to stay quiet in the matched no-caller window.
+
+## Stricter admission during linear playback
+
+This file-only experiment adds a one-byte route record per 10 ms from the actual AEC selector. It uses the same 0.90 product wake grids and 0.03 grid-wake threshold throughout. For each score, a second admission check can raise the bar only if its 80 ms sound step contains a linear-routed block. A late score uses its original sound time. Outside this interval the 0.90 decision stands. Each option has an independent instance of the product hearing grouper, including its hold-off. The release unit has no setting for these experimental options.
+
+The sweep evaluates 0.90, 0.95, 0.97, 0.98, 0.99, 0.995, 0.997 and 0.999. At 0.90, 0.95 and 0.98 it also tests two kinds of supporting evidence:
+
+- The microphone score must exceed the render's own wake score by 0.03 or 0.10. The known accepted render is resampled to 16 kHz and delayed by the nominal 48 ms queue plus pipeline delay. Its score is the maximum in the last 480 ms through the target sound time, among scores emitted by decision time. This version would require running another wake detector.
+- At least eight 10 ms blocks within the last 800 ms must have final-AEC RMS at or above −55 or −50 dBFS. They need not be consecutive. This uses the existing fully processed microphone samples. It tests whether enough energy survived residual suppression to corroborate the name score. It does not identify who spoke.
+
+To reproduce, first generate the previous 392-scene guard run. Use its source directory as `GUARD_RUN`. With the same model paths and release target directory as above, in a fresh directory `BAR_RUN`:
+
+```sh
+cargo build --release --locked -p lamp-name --example desk_playback_bars
+cargo build --release --locked -p lamp-audio --example desk_overlap_aec
+python3 tools/desk-overlap/playback_prepare.py "$GUARD_RUN" "$BAR_RUN/dev" "$BIN/desk_overlap_aec" --frozen
+python3 tools/desk-overlap/playback_score.py "$BAR_RUN/dev" "$BAR_RUN/dev-scores" "$BIN/desk_playback_bars" "$INSTALLED" "$SEVEN"
+python3 tools/desk-overlap/playback_report.py choose "$BAR_RUN/dev" "$BAR_RUN/dev-scores" "$BAR_RUN/report"
+python3 tools/desk-overlap/playback_holdout.py "$BAR_RUN/ordinary"
+python3 tools/desk-overlap/playback_prepare.py "$BAR_RUN/ordinary" "$BAR_RUN/eval" "$BIN/desk_overlap_aec"
+python3 tools/desk-overlap/playback_score.py "$BAR_RUN/eval" "$BAR_RUN/eval-scores" "$BIN/desk_playback_bars" "$INSTALLED" "$SEVEN"
+python3 tools/desk-overlap/playback_report.py qualify "$BAR_RUN/eval" "$BAR_RUN/eval-scores" "$BAR_RUN/report"
+```
+
+The selector first minimizes lamp-only development events across both heads. It next maximizes the number of seven's 53 original recoveries still heard, then net overlap hits for seven and for installed. The report also locks one setting per head using the same event and recovery priorities. The independent test contains 48 continuous 150 s scenes of ordinary lamp replies, six synthetic voices and 96 voice/text combinations, with different room responses, volumes, noise levels and speaker distortion. There are no foreground callers in these files. The report distinguishes playing time, scripted reply time and wall time. A zero count is an observation on these synthetic files.
+
+The transition test (`playback_score.py --continuous`) maintains two independent continuous model histories. When a sound step has linear input, the mixed-stream vote must cross 0.90 with the −55 dBFS check above. Otherwise only the uninterrupted final-AEC detector supplies a vote at 0.90. Each detector's score is joined to its own sound time. If a late grid step and a current step both have eligible votes on one arrival, the higher eligible score goes to the same hearing grouper. This prevents old linear samples in the model's approximately two-second input window from affecting a decision attributed to final AEC. It costs an additional continuous detector; this host experiment has no lamp CPU measurement.
+
+Use the same development and evaluation inputs with `--continuous` to reproduce that comparison. A second independently generated set uses `playback_holdout.py --replication` with a new output directory. It changes all 16 reply templates and the random seed while keeping the same six voices and acoustic ranges. Select using the development results, copy the resulting `selected.json` into each evaluation report directory, and run `playback_report.py qualify` separately on each. The first evaluation set was used to diagnose the transition failure. The second set checked that revision on previously unscored audio.
+
+The −55 dBFS continuous fallback had one self-wake on each head in the second set. The final comparison adds playback-only bars of 0.95 with −45 dBFS support and 0.98 with −48 dBFS support, plus the corroborated current-path vote described below. The frozen positives and both previously examined playback sets determine which option advances. For this selection, pass the two sets' score directories to `playback_report.py choose --diagnostics`. Generate the third set using `playback_holdout.py --confirmation` in a fresh directory. It has 16 further reply templates and an independent seed. Run `playback_prepare.py`, `playback_score.py --continuous` and `playback_report.py qualify` as above, with the selection already fixed. Each negative scene remains continuous for the full 150 seconds, including silences.
+
+The 0.95 / −45 dBFS comparison also tests retaining a corroborated current-path hearing during playback. The fully processed head may still contribute at its usual 0.90 if its own sound window passes the same −45 dBFS energy test. If it and the linear head both qualify at the same decision, the stronger eligible vote enters the hearing grouper. This adds no third detector. It addresses the installed head's loss of ordinary-path hits.
+
+The current `playback_score.py --continuous` runs all these variants directly, as used on the final confirmation. To extend an earlier score directory, `playback_restore.py RUN PREVIOUS_SCORES OUT desk_playback_bars INSTALLED SEVEN` checks every possible 80 ms sound step. If a file contains no linear step that can meet the additional vote's energy requirement, its event list is exactly the existing 0.95 / −45 dBFS result. All other files go through both heads again. For a full direct replay of this option, pass the model directory, `--restore-current-hits` and the scene directories to the Rust example.

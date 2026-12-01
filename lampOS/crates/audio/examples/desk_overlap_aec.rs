@@ -89,6 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut base = io::BufWriter::new(fs::File::create(dir.join("post.pcm"))?);
         let mut trial = io::BufWriter::new(fs::File::create(dir.join("trial.pcm"))?);
         let mut wake = io::BufWriter::new(fs::File::create(dir.join("wake.pcm"))?);
+        let mut route = io::BufWriter::new(fs::File::create(dir.join("linear-route.u8"))?);
         let replies: Vec<Reply> = fs::read(dir.join("render-text.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -119,22 +120,22 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             tail = tail.saturating_sub(1);
             active += usize::from(use_linear);
             let mut selected = clean;
+            let mut has_linear = false;
             if let Some(linear) = echo.linear() {
                 if use_linear && usable_history {
                     selected[..64].copy_from_slice(&delayed);
                     selected[64..].copy_from_slice(&linear[..CAPTURE_SAMPLES - 64]);
                     substituted += 1;
+                    has_linear = true;
                 }
                 delayed.copy_from_slice(&linear[CAPTURE_SAMPLES - 64..]);
                 usable_history = true;
             } else {
                 usable_history = false;
             }
-            let guarded = if enabled && guard.allows(index, playing) {
-                selected
-            } else {
-                clean
-            };
+            let linear_block = enabled && guard.allows(index, playing) && has_linear;
+            route.write_all(&[u8::from(linear_block)])?;
+            let guarded = if linear_block { selected } else { clean };
             for sample in guarded {
                 wake.write_all(&sample.to_le_bytes())?;
             }
@@ -145,6 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 trial.write_all(&sample.to_le_bytes())?;
             }
         }
+        route.flush()?;
         wake.flush()?;
         base.flush()?;
         trial.flush()?;
