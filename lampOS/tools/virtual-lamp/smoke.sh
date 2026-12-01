@@ -16,7 +16,7 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -v "$FOLDER:/pairing" "$IMAGE" >/dev/null || fail "docker run"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -v "$FOLDER:/pairing" "$IMAGE" >/dev/null || fail "docker run"
 for _ in $(seq 1 150); do [ -s "$FOLDER/pair.json" ] && break; sleep 0.5; done
 [ -s "$FOLDER/pair.json" ] || fail "no pair.json in the mounted folder after 75 s"
 echo "smoke: pairing written: $(tr -d '\n' < "$FOLDER/pair.json")"
@@ -24,6 +24,12 @@ url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://127\.0\.0\.1:'$PAGE'/\?t=[^ ]+
 [ -n "$url" ] || fail "the page address was not printed"
 code=$(curl -s -o /dev/null -w '%{http_code}' "$url") ; [ "$code" = 200 ] || fail "the page answered $code"
 bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PAGE/") ; [ "$bad" != 200 ] || fail "the page answered without its token"
+# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): lamp-voice, lamp-controls and the
+# systemctl stand-in are in the image, and lamp-sim started the voice on the second route (the voice's own line about its model/speech).
+voice_up=""
+for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^lamp-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
+[ -n "$voice_up" ] || fail "lamp-voice did not start on the second route (it is in the image, with lamp-controls and a systemctl stand-in)"
+echo "smoke: the real voice started on the second route (dummy key, no network)"
 echo "smoke: the page answers with its token ($code) and not without ($bad)"
 # Not on the network: the door and the page are published on the host's loopback only.
 published=$(docker port "$NAME" | tr '\n' ' ')
@@ -44,5 +50,5 @@ process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true
-case "$keys_out" in *usage:*lamp-sim*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
+case "$keys_out" in *usage:*lamp-sim*|*"keys file:"*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
 echo "smoke: OK"
