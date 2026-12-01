@@ -389,6 +389,9 @@ struct Duplex {
     /// Blocks in a row heard as a person over the lamp while it speaks,
     /// whether or not it may yield.
     over_run: u16,
+    /// The `Over` run at the block that made the yield in force, or the
+    /// last one, for its journal line (#9247).
+    yield_over_run: u16,
     /// `LAMP_CUT_IN_COUNTS_REAL=on`: see [`YieldEvidence`].
     counts_real: bool,
     /// The onset run so far, while no yield is in force.
@@ -528,6 +531,7 @@ impl PlaybackMask {
                 yield_clear_db: Vec::new(),
                 under_asker_db: None,
                 over_run: 0,
+                yield_over_run: 0,
                 counts_real: false,
                 onset: YieldEvidence::default(),
                 window: YieldEvidence::default(),
@@ -927,7 +931,7 @@ impl PlaybackMask {
         // The talk in the clear in a yield against the asker (#3967).
         if !was_yielded {
             duplex.yield_clear_db.clear();
-        } else if (duplex.near_asker || duplex.addressed_only) && heard == Heard::Clear {
+        } else if heard == Heard::Clear {
             duplex
                 .yield_clear_db
                 .push(f32::from(evidence.capture_level.tenths_of_db()) / 10.0);
@@ -974,6 +978,7 @@ impl PlaybackMask {
         );
         if step == Step::Yield {
             duplex.under_asker_db = None;
+            duplex.yield_over_run = duplex.over_run;
         }
         if !duplex.interruption.yielded() && !duplex.interruption.force_pending() {
             duplex.addressed = false;
@@ -1121,6 +1126,25 @@ impl PlaybackMask {
     /// both have been heard. See `lamp_audio::duplex::Margin`.
     pub fn hearing_margin_db(&self) -> Option<f32> {
         self.duplex.as_ref().and_then(|duplex| duplex.margin.db())
+    }
+    /// What the yield in force, or the last one, was made of, for its
+    /// journal line (#9247): the `Over` run at the block that made it, and
+    /// the blocks heard in the clear in it with their middle level before
+    /// cancellation, in dBFS (none: no talk in the clear).
+    pub fn yield_heard(&self) -> (u16, usize, Option<f32>) {
+        self.duplex.as_ref().map_or((0, 0, None), |duplex| {
+            let clear = &duplex.yield_clear_db;
+            (
+                duplex.yield_over_run,
+                clear.len(),
+                (!clear.is_empty()).then(|| middle_db(clear)),
+            )
+        })
+    }
+    /// The level of the person the reply in hand answers, as last set
+    /// ([`Self::asker_level_db`]).
+    pub fn asker_db(&self) -> Option<f32> {
+        self.duplex.as_ref().and_then(|duplex| duplex.asker_db)
     }
     /// The two levels the margin is the difference of, before cancellation,
     /// in dBFS: a person heard with the lamp silent, and the lamp's own voice

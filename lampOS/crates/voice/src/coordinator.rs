@@ -16620,6 +16620,20 @@ fn hear_capture_block(
             },
             if late { ", a late yield" } else { "" }
         );
+        // What the yield was made of, so a room voice can be told from a
+        // person cutting in from the journal alone (#9247): the run heard
+        // over the lamp that made it, the talk heard in the clear in it
+        // against the asker's level, both before cancellation, and the
+        // hearing margin. Numbers only.
+        let (over_run, clear_blocks, clear_db) = mask.yield_heard();
+        let db = |level: Option<f32>| level.map_or("none".to_owned(), |db| format!("{db:.1}"));
+        eprintln!(
+            "lamp-voice: request {}: its yield was made by {over_run} blocks over the lamp; {clear_blocks} in the clear after it, at {} dBFS, the asker at {} dBFS; margin {} dB",
+            owner.map_or(0, |owner| owner.turn()),
+            db(clear_db),
+            db(mask.asker_db()),
+            db(mask.hearing_margin_db()),
+        );
     }
     match listened.step {
         DuplexStep::Commit => finish_duplex_yield(

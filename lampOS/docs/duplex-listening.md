@@ -968,6 +968,7 @@ yield's end is now said in the journal, beside events.jsonl's
 
 - `lamp-voice: request N: the reply went on after a sound over it: nobody cut in, M ms after it yielded`
 - `lamp-voice: request N: the reply was cut: someone cut in, M ms after it yielded`, with `, a late yield` after it when the yield was made late in a person's speech (`LAMP_CUT_IN_LATE_YIELD`), which commits as before under `LAMP_CUT_IN_ADDRESSED`
+- and after either, `lamp-voice: request N: its yield was made by R blocks over the lamp; C in the clear after it, at L dBFS, the asker at A dBFS; margin G dB`: the `Over` run at the block that made the yield, the blocks heard in the clear in it and their middle level before cancellation, the asker's level (`LAMP_ASKER_FIRST`), and the hearing margin, numbers only (`none` where not known), so a room voice can be told from a person cutting in from the journal alone (#9247)
 
 ## Stopping the speaker
 
