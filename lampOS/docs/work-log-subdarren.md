@@ -1,7 +1,7 @@
 # SubDarren work log
 
 Kept as history. This builder's team is off (#7570, 1 Dec): its role file
-is removed, and its open items are with Leo's team (split 2 Dec).
+is removed, and its open items are with the lead's team (split 2 Dec).
 
 ## 2026-11-02 — Builder registration
 

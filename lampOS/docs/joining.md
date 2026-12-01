@@ -835,7 +835,7 @@ lead's office; the lead's agent moves it between builds). 4ace: the first
 builder only. c0a4: skill-builder's person's (retired by its first person
 on 23 Nov, set up again through the app on stable on 26 Nov). 75c9: the
 SDK's local leader. fc4b: Heron's person's. a63e: Migrate. 9adf, 06c1,
-ee17, 0c4e and 0c89: unheld until Leo's 2 Dec split. 29e7, 3e83,
+ee17, 0c4e and 0c89: unheld until the lead's 2 Dec split. 29e7, 3e83,
 0529, e82d and 220c are testers' and customers' lamps, read only through
 Migrate's field watch unless the lead says otherwise.
 
@@ -1071,7 +1071,7 @@ request body has a **"Lamp check" section**, and a tester runs it.
   at `file:line`.
 - **Testers are a pool.** Fifth, Sixth or Seventh on the lead's Mac (Fifth
   keeps scheduling lamp-52e6), or the holder of the lamp the change fits
-  (9adf, 06c1, ee17 and 0c89 are unheld until Leo's 2 Dec split, #7570).
+  (9adf, 06c1, ee17 and 0c89 are unheld until the lead's 2 Dec split, #7570).
 - **Labels.** The PM sets `tester:<name>` on the pull request, by who is
   free and which lamp fits, and `needs:lamp-check`. `status:taken` stays
   with the coder.
