@@ -685,7 +685,11 @@ impl TurnDetector {
                 }
             }
             let mut decision = match self.confirmation.as_mut().filter(|_| !self.abandoned) {
-                Some(confirmation) => confirmation.observe(&frame.samples, speech),
+                Some(confirmation) => confirmation.observe(
+                    &frame.samples,
+                    speech,
+                    !self.waiting && self.unfinished.is_none() && self.held_end.is_none(),
+                ),
                 None => (self.silence_count >= self.end_silence_blocks)
                     .then(|| EndpointDecision::silence(self.silence_count)),
             };
@@ -1070,6 +1074,10 @@ pub struct ConfirmPolicy {
     /// at 07:16: of 23 uncertain Ends on lamp-4ace, 12 were 0.745 to 0.888,
     /// and none was followed by speech within 1 s).
     pub recheck_uncertain: bool,
+    /// Revisit an uncertain verdict once, after sustained quiet. Both the
+    /// ordinary unsure deadline and the name/unfinished holds stay in force.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub late_recheck: bool,
     /// The utterance's start counts toward `least_speech_blocks`: the
     /// confirmation's count begins at the speech blocks the detector already
     /// heard to start the line (its [`START_BLOCKS`] run), not at 0
@@ -1133,6 +1141,7 @@ impl Default for ConfirmPolicy {
             least_speech_blocks: 0,
             short_verdict_blocks: 0,
             recheck_uncertain: false,
+            late_recheck: false,
             count_start: false,
             uncertain_blocks: 0,
         }
@@ -1186,6 +1195,22 @@ impl ConfirmPolicy {
     /// window, as before.
     pub fn uncertain_wait_blocks(&self) -> u16 {
         self.uncertain_blocks.max(self.fallback_blocks)
+    }
+
+    fn should_recheck(&self, probability: f32, pause: u16, speech: u16, may_shorten: bool) -> bool {
+        if !(self.incomplete_probability..self.complete_probability).contains(&probability) {
+            return false;
+        }
+        if !self.late_recheck {
+            return self.recheck_uncertain;
+        }
+        // One further model call, only after 900 ms of quiet on a line
+        // long enough to commit. A shorter configured unsure window opts out.
+        may_shorten
+            && speech >= self.least_speech_blocks.max(50)
+            && pause >= self.commit_blocks.max(90)
+            && pause < self.uncertain_wait_blocks()
+            && self.uncertain_wait_blocks() >= 120
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {
@@ -1479,16 +1504,29 @@ impl Confirmation {
     /// the baseline silence window, so the fallback without a usable verdict is
     /// the baseline itself. Any speech-scored block ends the pause and makes
     /// every verdict about it obsolete; the turn never ends on such a block.
-    fn observe(&mut self, samples: &CaptureBlock, speech: bool) -> Option<EndpointDecision> {
+    fn observe(
+        &mut self,
+        samples: &CaptureBlock,
+        speech: bool,
+        may_shorten: bool,
+    ) -> Option<EndpointDecision> {
         self.retain(samples);
         if let Some(outcome) = self.classifier.poll() {
             self.accept(outcome);
         }
         // A second verdict's answer: a complete one stands; anything else
         // gives the first back, so the line ends no later than it would have.
+        let policy = self.policy;
         if let Some(first) = self.first {
             match self.pause {
-                Pause::Heard(heard) if heard.probability >= self.policy.complete_probability => {
+                Pause::Heard(heard)
+                    if heard.probability >= policy.complete_probability
+                        && (!policy.late_recheck
+                            || (may_shorten
+                                && heard.probability >= 0.98
+                                && self.pause_blocks
+                                    < policy.uncertain_wait_blocks().saturating_sub(1))) =>
+                {
                     self.first = None;
                     self.rechecked_from = Some(first.probability);
                 }
@@ -1510,7 +1548,6 @@ impl Confirmation {
             return None;
         }
         self.pause_blocks = self.pause_blocks.saturating_add(1);
-        let policy = self.policy;
         let pause = self.pause_blocks;
         match self.pause {
             // An utterance too short for an early verdict to count is not
@@ -1529,18 +1566,22 @@ impl Confirmation {
             Pause::Waiting { submitted, .. }
                 if pause.saturating_sub(submitted) >= policy.result_timeout_blocks =>
             {
-                self.pause = Pause::Unavailable("timeout");
+                self.pause = if policy.late_recheck
+                    && let Some(first) = self.first.take()
+                {
+                    Pause::Heard(first)
+                } else {
+                    Pause::Unavailable("timeout")
+                };
             }
             _ => {}
         }
-        // An uncertain verdict, asked again at once with the pause so far
+        // An uncertain verdict, asked once more with the pause so far
         // (`ConfirmPolicy::recheck_uncertain`). Not taken by the worker: the
         // first stands.
-        if policy.recheck_uncertain
-            && !self.rechecked
+        if !self.rechecked
             && let Pause::Heard(heard) = self.pause
-            && heard.probability >= policy.incomplete_probability
-            && heard.probability < policy.complete_probability
+            && policy.should_recheck(heard.probability, pause, self.speech_blocks, may_shorten)
         {
             self.rechecked = true;
             self.first = Some(heard);

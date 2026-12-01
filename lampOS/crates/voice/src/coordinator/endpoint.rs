@@ -312,6 +312,7 @@ impl EndpointRig {
             std::env::var(UNFINISHED_BELOW_SWITCH).ok().as_deref(),
             std::env::var(UNSURE_MS_SWITCH).ok().as_deref(),
         );
+        policy.late_recheck = std::env::var("LAMP_ENDPOINT_LATE_RECHECK").as_deref() == Ok("on");
         for line in said {
             eprintln!("{line}");
         }

@@ -6,7 +6,7 @@
 //!  MODEL CLIPS.json [--end-silence-ms 600] [--verdict-ms 130]
 //!  [--speech-level-db DB] [--faint-floor-db DB [--faint-hold-ms MS]]
 //!  [--unfinished-below P] [--unsure-ms MS] [--pause-join on]
-//!  --profile NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck][:short][:start] ...`
+//!  --profile NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck|late-recheck][:short][:start] ...`
 //!
 //! `CLIPS.json` is `[{"id": "...", "wav": "/path.wav"}, ...]`, each a 16 kHz
 //! mono 16-bit WAV. Each clip gets 600 ms of lead-in and 2.5 s of tail at a
@@ -184,7 +184,7 @@ fn profile(text: &str) -> Result<Profile, Error> {
     let parts: Vec<&str> = text.split(':').collect();
     let [name, commit, complete, least, ref flags @ ..] = parts[..] else {
         return Err(format!(
-            "profile {text}: NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck][:short][:start]"
+            "profile {text}: NAME:COMMIT_MS:COMPLETE_P:LEAST_SPEECH_MS[:recheck|late-recheck][:short][:start]"
         )
         .into());
     };
@@ -203,6 +203,7 @@ fn profile(text: &str) -> Result<Profile, Error> {
     for flag in flags {
         match *flag {
             "recheck" => policy.recheck_uncertain = true,
+            "late-recheck" => policy.late_recheck = true,
             "short" => policy.short_verdict_blocks = 20,
             "start" => policy.count_start = true,
             other => return Err(format!("profile {text}: unknown flag {other}").into()),

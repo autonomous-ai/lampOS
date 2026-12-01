@@ -1155,3 +1155,158 @@ fn invalid_policies_are_rejected() {
         );
     }
 }
+
+fn late_recheck_rig(enabled: bool, speech: usize, first: f32) -> Rig {
+    let policy = ConfirmPolicy {
+        late_recheck: enabled,
+        ..ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1200))
+    };
+    let mut rig = Rig::with_window(policy, Some(60));
+    rig.speak(speech);
+    rig.quiet(20);
+    rig.script.reply(rig.script.submissions()[0], first);
+    rig
+}
+
+#[test]
+fn late_recheck_needs_a_new_confident_verdict_on_the_longer_pause() {
+    let mut rig = late_recheck_rig(true, 90, 0.85);
+    rig.quiet(69);
+    assert_eq!(rig.script.submissions().len(), 1);
+    rig.quiet(1);
+    let second = rig.script.submissions()[1];
+    assert_eq!(second.check, 1);
+    rig.quiet(12);
+    rig.script.reply(second, 0.998);
+    assert_eq!(rig.quiet_until_end(1), Some(1));
+    let decision = rig.decision();
+    assert_eq!(
+        (decision.basis, decision.silence_ms),
+        ("model_complete", 1030)
+    );
+    assert_eq!(decision.rechecked_from, Some(0.85));
+}
+
+#[test]
+fn late_recheck_keeps_the_unsure_deadline_without_fresh_agreement() {
+    for (enabled, p, second) in [
+        (false, 0.85, None),
+        (true, 0.51, None),
+        (true, 0.85, None),
+        (true, 0.85, Some(0.60)),
+        (true, 0.85, Some(0.979)),
+    ] {
+        let mut rig = late_recheck_rig(enabled, 90, p);
+        rig.quiet(70);
+        let tokens = rig.script.submissions();
+        assert_eq!(tokens.len(), if enabled { 2 } else { 1 });
+        if let Some(probability) = second {
+            rig.script.reply(tokens[1], probability);
+        }
+        assert_eq!(rig.quiet_until_end(31), Some(30));
+        assert_eq!(rig.decision().basis, "model_uncertain");
+    }
+}
+
+#[test]
+fn late_recheck_discards_the_verdict_when_speech_resumes_or_words_end_unfinished() {
+    let mut rig = late_recheck_rig(true, 90, 0.85);
+    rig.quiet(70);
+    let second = rig.script.submissions()[1];
+    rig.script.reply(second, 0.999);
+    rig.speak(40);
+    rig.quiet(20);
+    assert_ne!(rig.script.submissions()[2].generation, second.generation);
+    rig.script.reply(second, 0.999);
+    rig.quiet(10);
+    let current = rig.script.submissions()[2];
+    rig.script.reply(current, 0.3);
+    assert_eq!(rig.quiet_until_end(130), Some(120));
+    assert_eq!(rig.decision().basis, "model_incomplete");
+
+    let mut rig = late_recheck_rig(true, 90, 0.85);
+    rig.quiet(70);
+    rig.detector
+        .words_end(Some(lamp_voice::unfinished_words::Trailing::Filler));
+    rig.script.reply(rig.script.submissions()[1], 0.999);
+    rig.quiet(29);
+    assert!(rig.detector.last_endpoint().is_none());
+    rig.speak(20);
+}
+
+#[test]
+fn a_failed_or_late_recheck_keeps_the_original_uncertain_decision() {
+    for case in ["busy", "failed", "deadline"] {
+        let mut rig = late_recheck_rig(true, 90, 0.82);
+        rig.quiet(69);
+        if case == "busy" {
+            rig.script.refuse(&[Submit::Busy]);
+        }
+        rig.quiet(1);
+        if case == "failed" {
+            rig.script.fail(rig.script.submissions()[1]);
+        }
+        rig.quiet(29);
+        if case == "deadline" {
+            rig.script.reply(rig.script.submissions()[1], 1.0);
+        }
+        assert_eq!(rig.quiet_until_end(1), Some(1));
+        assert_eq!(rig.decision().basis, "model_uncertain");
+        assert_eq!(rig.decision().probability, Some(0.82));
+    }
+}
+
+#[test]
+fn a_recheck_timeout_cannot_shorten_a_longer_unsure_window() {
+    let policy = ConfirmPolicy {
+        late_recheck: true,
+        ..ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1500))
+    };
+    let mut rig = Rig::with_window(policy, Some(60));
+    rig.speak(90);
+    rig.quiet(20);
+    rig.script.reply(rig.script.submissions()[0], 0.83);
+    assert_eq!(rig.quiet_until_end(140), Some(130));
+    assert_eq!(rig.decision().basis, "model_uncertain");
+    assert_eq!(rig.script.submissions().len(), 2);
+}
+
+#[test]
+fn a_short_line_or_shorter_unsure_window_never_schedules_the_extra_check() {
+    for (speech_blocks, unsure_ms) in [(30, 1200), (80, 900)] {
+        let policy = ConfirmPolicy {
+            late_recheck: true,
+            short_verdict_blocks: 20,
+            ..ConfirmPolicy::responsive()
+                .with_floor_ms(500)
+                .with_dials(Some(0.5), Some(unsure_ms))
+        };
+        let mut rig = Rig::with_window(policy, Some(60));
+        rig.speak(speech_blocks);
+        rig.quiet(20);
+        rig.script.reply(rig.script.submissions()[0], 0.83);
+        assert_eq!(rig.quiet_until_end(150), Some(unsure_ms / 10 - 20));
+        assert_eq!(rig.script.submissions().len(), 1);
+    }
+}
+
+#[test]
+fn name_only_and_trailing_join_or_filler_keep_the_line_open() {
+    use lamp_voice::unfinished_words::Trailing;
+    for trailing in [None, Some(Trailing::Joining), Some(Trailing::Filler)] {
+        let mut rig = late_recheck_rig(true, 60, 0.85);
+        if trailing.is_none() {
+            rig.detector = rig.detector.with_call_wait(200).unwrap();
+            assert!(rig.detector.name_heard(1_000_000));
+        } else {
+            rig.detector.words_end(trailing);
+        }
+        rig.quiet(110);
+        assert_eq!(rig.script.submissions().len(), 1);
+        rig.speak(30);
+    }
+}
