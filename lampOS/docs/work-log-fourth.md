@@ -1,3 +1,9 @@
+## 2026-12-01 — Options for room speech cutting the lamp off
+
+No code or switch change; owner choice pending. [Four-option table on #9154](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7308520011) answers First's 17:36 request using Seventh's 52e6 / 17244 row: product 10/10 cuts, 8/10 later room answers; stale-onset off 10/10 and 10/10; product repeat 9/10 and 9/10. The 2–3 s is measured from reply start, not room-speech onset. All intended stop/wait trials were pre-empted, so genuine interruption success/latency is unmeasured.
+
+Compared original-asker face evidence, relative capture level, stop-only interruption and holding the commit for words. The existing relative-level guard requires a measured margin strictly above 6 dB; a 0.5 playback knob is not that measurement. Existing word waits have long-speech bypasses and cannot be treated as the proposed addressedness rule. No option alone proves the original speaker. Recommended (d) for the owner's choice, retaining independent explicit-stop priority, and measuring (b)'s level margins before selecting a veto. Table separates permanent cuts, audible pauses/ducks, later room answers and genuine-cut misses; conditional effects are not measured recovery counts. Reviewed source and authoritative row; no new experiment or lamp access. Prior log bytes preserved.
+
 ## 2026-12-01 — Bounded words-window candidate and lamp comparison kit
 
 Ready for lamp-voice: **no**; [#9279](https://github.com/autonomous-ai/lampOS/pull/9279) is draft/off, train-hold requested, two reads and Linux CI outstanding. Branch `fourth/window-words`, head `e9e16ba4f984fd9306cb12735f941133d5730520`.
