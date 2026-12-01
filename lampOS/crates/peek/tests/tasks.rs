@@ -275,3 +275,55 @@ fn a_skills_answer_held_at_its_gate_shows_why_then_told_or_dropped() {
     let html = page::tasks_with(None, &once.skill_runs(), NOW);
     assert!(html.contains("· told</div>"), "{html}");
 }
+
+/// #9211: a task's card links to its turns in the Timeline, the cards whose
+/// decision names it (prepared, started, its result told), oldest first,
+/// by each card's own id; a task no turn names has none.
+#[test]
+fn a_tasks_card_links_to_its_turns_in_the_timeline() {
+    use lamp_msgs::{HandStage, VoiceDecision};
+    use lamp_peek::timeline::{Entry, Step};
+    let turn = |request: u64, at: u64, task: u64, stage| Entry {
+        request,
+        steps: vec![
+            (at, Step::Heard(None)),
+            (
+                at + 100,
+                Step::Decided(VoiceDecision::handed(
+                    request,
+                    task,
+                    Some("openclaw"),
+                    stage,
+                )),
+            ),
+        ],
+        ended_at: None,
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let entries = [
+        turn(37, 9_000, 1, HandStage::Started),
+        turn(40, 5_000, 2, HandStage::Started),
+        turn(32, 1_000, 1, HandStage::Prepared),
+    ];
+    let html = page::tasks_in(Some(&sample()), &[], &entries, NOW);
+    assert!(
+        html.contains(&format!(
+            "<div class=\"small\">turns: <a href=\"#{}\">request 32</a>, \
+             <a href=\"#{}\">request 37</a></div>",
+            entries[2].id(),
+            entries[0].id()
+        )),
+        "{html}"
+    );
+    assert_eq!(entries[2].id(), "turn-32-1000");
+    // The settled task 2: its one turn; the unread task 3: none.
+    assert!(
+        html.contains(&format!("<a href=\"#{}\">request 40</a>", entries[1].id())),
+        "{html}"
+    );
+    assert_eq!(html.matches("turns: ").count(), 2, "{html}");
+    // With no Timeline, no links.
+    assert!(!page::tasks(Some(&sample()), NOW).contains("turns: "));
+}
