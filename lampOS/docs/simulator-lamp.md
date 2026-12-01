@@ -162,8 +162,9 @@ your computer is the microphone and the speaker (the page asks its own permissio
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
 `$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers; `LAMP_VOICE=off` starts the
 lamp without the voice. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
-unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; on the
-smoke the voice process starts and reads its configuration, but this run did not reach a spoken turn (see the PR).
+unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; the smoke
+starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
+spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
