@@ -52,11 +52,13 @@ export const connectWorld = (url, onFrame, { WebSocketImpl = globalThis.WebSocke
 // The room. The stream is in the lamp-base frame (x to the lamp's right, y up, z to its front, desk top y = 0); the twin's lamp faces +x of its own
 // scene (the rigged CAD's front), so a stream point (x, y, z) is drawn at (z, y, x): a mirror, as the stream's axes are left-handed. A frame's yaw turns the other way.
 export const toScene = ({ x = 0, y = 0, z = 0, yaw = 0 }) => ({ x: z, y, z: x, yaw: -yaw });
-const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75; const FRONT = 3.0;
+const FLOOR = -0.75; const CEILING = 2.35; const SIDE = 3.0; const BACK = -3.75; const FRONT = 3.0; // the back wall 3 m behind the desk (the person asked for a larger room)
 
 // Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
 // scene's lamp faces +x). A person who walks in is out of that picture, to the lamp's right: orbit to see them.
-export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.15, 0.15, -0.25], fov: 32 };
+export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.2, 0.15, -0.1], fov: 36 };
+// When a person walks in the camera steps back to take them in with the lamp (and goes back when they leave).
+export const CAMERA_WIDE = { from: [-1.1, 1.05, -1.15], at: [0.9, 0.25, 0.15], fov: 56 };
 
 // The wall plane faces the lamp and is seen from inside the room: a picture put on it unturned reads the right way round (checked with a text card), which is
 // what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path, /camera.jpg) arrives upside down (sim-2's test card: a vertical
@@ -94,7 +96,7 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
   const wall = new THREE.MeshStandardMaterial({ color: '#2b3668', roughness: 0.96, emissive: '#0d1326', emissiveIntensity: 1 });
   // The page's own desk round is put away: the table is the room's. Its dim sun gives way to the night's moon.
   scene.traverse((o) => { if (o.name === 'desk-disc') o.visible = false; if (o.isDirectionalLight && o.castShadow) { o.color.set('#c3ccff'); o.intensity = 0.45; } });
-  scene.background = new THREE.Color('#080b16'); scene.fog = new THREE.FogExp2('#080b16', 0.2);
+  scene.background = new THREE.Color('#080b16'); scene.fog = new THREE.FogExp2('#080b16', 0.08);
   if (renderer) renderer.toneMappingExposure = 1.12;
   const night = [new THREE.HemisphereLight('#b4bde0', '#14121c', 0.5), new THREE.DirectionalLight('#d9dcee', 0.24)];
   night[1].position.set(2, 0.8, -0.9);
@@ -170,8 +172,19 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
       last = frame;
     },
     // The camera, once: where the film has it. Not after the viewer moved it.
-    frame(camera, controls) {
-      controls.target.set(...CAMERA.at); camera.position.set(...CAMERA.from); camera.fov = CAMERA.fov; camera.updateProjectionMatrix(); controls.update();
+    frame(camera, controls, shot = CAMERA) {
+      controls.target.set(...shot.at); camera.position.set(...shot.from); camera.fov = shot.fov; camera.updateProjectionMatrix(); controls.update();
+    },
+    // The same, eased over `seconds`: one step per call to the returned function (given the time since the last), true when it has arrived.
+    glide(camera, controls, shot, seconds = 1.6) {
+      const from = { pos: camera.position.clone(), at: controls.target.clone(), fov: camera.fov }; let t = 0;
+      const to = { pos: new THREE.Vector3(...shot.from), at: new THREE.Vector3(...shot.at) };
+      return (dt) => {
+        t = Math.min(1, t + dt / seconds); const k = t * t * (3 - 2 * t);
+        camera.position.lerpVectors(from.pos, to.pos, k); controls.target.lerpVectors(from.at, to.at, k);
+        camera.fov = from.fov + (shot.fov - from.fov) * k; camera.updateProjectionMatrix(); controls.update();
+        return t >= 1;
+      };
     },
     // One picture of the laptop's camera on the screen wall. Drawn, never kept.
     show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; setScreen(true); },
