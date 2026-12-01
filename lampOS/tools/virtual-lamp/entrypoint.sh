@@ -26,8 +26,12 @@ IP="$(hostname -i | awk '{print $1}')"
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
 SIM=/opt/lampos/lampOS/sdk/js/examples/twin
+# `--body mujoco` (virtual-lamp-docker.sh --body mujoco): the MuJoCo body, with the python the image keeps for it.
+body=()
+prev=""
+for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoco-python /opt/mujoco-venv/bin/python); prev="$arg"; done
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --lan-address "$IP" "$@" \
+  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --lan-address "$IP" ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
 stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; exit 0; }

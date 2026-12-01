@@ -16,6 +16,19 @@ WORKDIR /sdk
 COPY lampOS/sdk/js/ ./
 RUN npm install --omit=dev --omit=optional --no-audit --no-fund
 
+# The MuJoCo body's lamp model (`--body mujoco`, tools/mujoco): built from the CAD once here, with the build-only packages (trimesh, scipy ...) left behind.
+FROM debian:bookworm-slim AS mujoco-model
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY lampOS/tools/mujoco/ ./lampOS/tools/mujoco/
+COPY lampOS/docs/lamp.model.json ./lampOS/docs/lamp.model.json
+COPY robots/lamp/hardware/cad/glb/lamp.glb ./robots/lamp/hardware/cad/glb/lamp.glb
+RUN python3 -m venv /venv-build \
+ && /venv-build/bin/pip install --no-cache-dir -r lampOS/tools/mujoco/requirements-build.txt \
+ && /venv-build/bin/python lampOS/tools/mujoco/lamp/build_assets.py --out /model
+
 FROM rust:${RUST_VERSION}-bookworm AS builder
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
@@ -33,8 +46,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
+# python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates python3 python3-venv libosmesa6 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
@@ -43,12 +57,17 @@ COPY --from=builder /out/ /usr/local/bin/
 # The SDK and the try-it page; the rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
 COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb
+# The MuJoCo body (tools/mujoco: the world and the lamp model) with its python (the run set of packages only) and the model built above.
+COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
+RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
+COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
+COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair-host.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair-host.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).
-ENV LAMPOS_CONTAINER=1 HOME=/home/lamp
+ENV LAMPOS_CONTAINER=1 HOME=/home/lamp MUJOCO_GL=osmesa
 # The door (the SDK, lamp-mcp, OpenClaw) and the page. Publish them on 127.0.0.1 only: -p 127.0.0.1:7731:7731.
 EXPOSE 7731 8737
 ENTRYPOINT ["/usr/local/bin/lamp-container"]
