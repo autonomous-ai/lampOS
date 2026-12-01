@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Operator-only, local Linux trial. Never contacts a lamp or installs a unit.
+# Run by the lamp holder on Linux; applies temporary /run unit drop-ins.
 set -euo pipefail
 umask 077
 export LC_ALL=C

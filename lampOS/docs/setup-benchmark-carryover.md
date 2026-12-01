@@ -45,6 +45,30 @@ metadata alone cannot. A pending approval, missing link, queued make or success
 does not choose the fallback. None of this changes item 5: a name or a model's
 legacy face-save answer cannot complete required-face enrollment.
 
+Review corrections keep an `Echo::Held` line held even when it resembles the
+blue exercise. Only a stripped result with residual person words may use the walk-specific
+echo exemption; it retains the original person and tool checks. Fixed-ask exemptions inspect
+trusted worker notes only, never a typed or spoken `Say exactly this` string.
+
+Face recovery remains person-only. After the current whole fault line,
+“okay”, “sure”, “yes” or “alright” can request a fresh attempt using the original
+capture proof: its first microphone-read completion must follow the playback
+receipt. The coordinator separately proves every original read interval outside
+playback and its tail. Cut/unsaid or stale
+playback, decline, privacy, face loss and restart cannot supply that receipt.
+Silence waits with the ring held; the two durable fault-offer ceiling and old
+attempt cancellation remain. The first builder confirmed the later 30 November
+[13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
+and [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+person-only rulings supersede the earlier automatic-retry proposal.
+
+The trial cannot remove a face through the app's legacy command; Voice's typed
+forget needs the person freshly in view, and the holder's reviewed erasure
+procedure covers active v2, canonical v1 and retained copies. This is a product
+switch-on limit, not an app-forget success. The operator kit runs on the lamp
+and applies temporary `/run` unit drop-ins, removed on restore. A forward
+wall-clock jump can end Call Lamp early as `later`; it cannot prove success.
+
 Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/lampOS/pull/9013)
 provides the exact commands, pass/fail counts, source manifest and current CI
 status. Source tests alone do not qualify a lamp run.

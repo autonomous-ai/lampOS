@@ -200,6 +200,13 @@ for names, IDs, receipts, logs and additive metadata as well as descriptors.
 The product operation preserves opaque root additive metadata and never writes
 or erases the canonical v1 file or searches external copies.
 
+The app's legacy face-removal command is unavailable while this trial is on:
+Eyes refuses legacy mutations, and the app has no typed-v2 forget bridge yet.
+Voice's typed forget path requires the person freshly in view. The holder must
+stop the trial and follow the reviewed erasure procedure for any request that
+cannot use that path; app removal must not be reported as successful. Product
+switch-on remains blocked on a complete app-forget and v1/v2 erasure flow.
+
 The corrected sidecar retains only an aggregate forgotten-import count and
 the original source hash. It refuses a count/surviving-row mismatch, reused
 original-source ID or changed source; it never repopulates erased rows.
