@@ -1794,10 +1794,17 @@ mod reset_warning_tests {
         assert_eq!(sleep_cue(1_999_999), None);
         assert_eq!(sleep_cue(2_000_000), Some([SLEEP_CUE; PIXEL_COUNT]));
         assert_eq!(sleep_cue(4_999_999), Some([SLEEP_CUE; PIXEL_COUNT]));
-        assert_eq!(sleep_cue(5_000_000), None, "past 5 s the hold no longer sleeps");
+        assert_eq!(
+            sleep_cue(5_000_000),
+            None,
+            "past 5 s the hold no longer sleeps"
+        );
         let blue = SLEEP_CUE;
         assert!(blue.blue > blue.red && blue.blue > blue.green, "blue");
-        assert!(blue.blue > 30, "above the ambient ceiling of 30, so it is seen");
+        assert!(
+            blue.blue > 30,
+            "above the ambient ceiling of 30, so it is seen"
+        );
         // As the loop takes them: the reset's red first, then the sleep cue.
         let reset = warning(None, Some(5_000_000));
         assert_eq!(
@@ -1824,7 +1831,10 @@ mod reset_warning_tests {
         assert!(end.contains("ends, held 5020 ms"), "{end}");
         assert_eq!(button_cue_line(&mut said, Some(9_000_000)), None);
         assert_eq!(button_cue_line(&mut said, None), None);
-        assert!(button_cue_line(&mut said, Some(2_000_000)).is_some(), "a new hold");
+        assert!(
+            button_cue_line(&mut said, Some(2_000_000)).is_some(),
+            "a new hold"
+        );
     }
     use lamp_controls::{input::Level, touch::*};
     use lamp_msgs::{ClockStamp, TouchSource, TouchState};
