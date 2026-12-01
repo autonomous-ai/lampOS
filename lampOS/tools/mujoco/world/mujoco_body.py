@@ -42,6 +42,10 @@ DESK_TOP = 0.75
 # lamp's own +x front by -90 degrees about z).
 LAMP_AT = (0.0, 0.45, DESK_TOP)
 STREAM_HZ = 25.0
+# The stand-in's head (world_xml's sphere) and the head camera's picture (lamp_model's head_cam, 4:3).
+PERSON_HEAD_Z, PERSON_HEAD_R, HEAD_CAM_ASPECT = 1.45, 0.11, 4 / 3
+# Faces to lamp-body's gaze socket (DIR/gaze.sock, `lamp-sim run`) this often, as lamp-eyes looks.
+GAZE_HZ = 5.0
 # The longest line lamp-sim's link may send (its own lines are about 100 bytes); longer is not lamp-sim's.
 MOST_LINE = 4096
 CARD = ("Simulated: masses, servo response, friction and camera mount are estimates; "
@@ -201,6 +205,29 @@ class World:
     def person_in_room(self):
         x, _ = self.person_path(self.t)
         return x < 2.2
+
+    def face(self):
+        """Where the person stand-in's head is in the head camera's picture, as lamp-eyes says a face on a lamp
+        (docs/eyes.md): {"x", "y"} from -1 (left, top) to 1 (right, bottom), "size" its height as a share of the
+        picture's, "turned" 0 (it always faces the lamp); None while it is out of the room or out of the picture.
+        From the world's own geometry, not a picture: nothing is detected."""
+        if not self.person_in_room():
+            return None
+        cam = self.model.camera("head_cam").id
+        x, y = self.person_path(self.t)
+        head = np.array([x, y, PERSON_HEAD_Z]) - self.data.cam_xpos[cam]
+        rot = self.data.cam_xmat[cam].reshape(3, 3)
+        right, up, back = rot.T @ head  # the camera's own frame: x right, y up, looking down -z
+        if back >= -0.05:
+            return None
+        depth = -back
+        half_h = math.tan(math.radians(self.model.cam_fovy[cam]) / 2)
+        half_w = half_h * HEAD_CAM_ASPECT
+        fx, fy = right / depth / half_w, -up / depth / half_h
+        if abs(fx) > 1 or abs(fy) > 1:
+            return None
+        size = 2 * PERSON_HEAD_R / depth / (2 * half_h)
+        return {"x": round(float(fx), 3), "y": round(float(fy), 3), "size": round(float(size), 3), "turned": 0.0}
 
     def frame(self):
         """One world-stream frame (the twin page's /world.ws shape, v 1)."""
@@ -399,6 +426,22 @@ class Feed:
             pass
 
 
+class Gaze:
+    """lamp-body's gaze socket (a datagram socket lamp-body binds when `lamp-sim run` starts it): one
+    {"face": {...}} or {"face": null} a look, as lamp-eyes sends on a lamp. Nothing when no body listens."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.setblocking(False)
+
+    def send(self, face):
+        try:
+            self.sock.sendto(json.dumps({"face": face}, separators=(",", ":")).encode(), self.path)
+        except OSError:
+            pass  # no body there yet, or it is busy: the next look goes
+
+
 class Stream:
     """DIR/world-stream.sock: every client gets the newest frame at once, then each new one. Never blocks the physics."""
 
@@ -569,7 +612,8 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
     # The room is there before lamp-sim links: the page gets a frame at once on connect, whatever lamp-sim does.
     stream.publish(world.frame())
     people.say(world.person_in_room())
-    lines, next_frame = 0, 0.0
+    lines, next_frame, next_gaze = 0, 0.0, 0.0
+    gaze = Gaze(Path(dir_) / "gaze.sock")
     while True:
         conn, _ = srv.accept()
         reader = conn.makefile("r")
@@ -600,6 +644,9 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 break
             lines += 1
             eyes.offer(bool(asked.get("camera")))
+            if world.t >= next_gaze:
+                next_gaze = world.t + 1.0 / GAZE_HZ
+                gaze.send(world.face())
             if world.t >= next_frame:
                 next_frame = world.t + 1.0 / STREAM_HZ
                 stream.publish(world.frame())

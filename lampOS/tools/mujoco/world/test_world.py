@@ -119,6 +119,36 @@ class WorldTest(unittest.TestCase):
             lamp_sim.sendall(b"x" * (mb.MOST_LINE + 10))
             self.assertEqual(lamp_sim.recv(100), b"")  # closed, unanswered
 
+    def test_the_stand_ins_head_is_a_face_where_the_head_camera_sees_it_and_gaze_turns_it_to_the_middle(self):
+        # The stand-in still, 1.6 m in front of the lamp and 0.3 m to its right (the lamp faces -y; its right is -x).
+        world = mb.World(self.xml, lambda t: (-0.3, -1.15))
+        world.ask(STAND)
+        world.step(2.0)
+        face = world.face()
+        self.assertIsNotNone(face)
+        self.assertGreater(face["x"], 0.05, face)  # on the right of the picture
+        self.assertTrue(0.03 < face["size"] < 0.3, face)
+        # lamp-sim's --gaze 428,341: that many counts of yaw bring a face from the right edge to the middle, so a
+        # turn of 0.5 x 428 moves it about half a picture left; pitch likewise moves it up.
+        turned = list(STAND)
+        turned[0] += 214  # base yaw: more counts turn right
+        world.ask(turned)
+        world.step(2.0)
+        after = world.face()
+        self.assertAlmostEqual(face["x"] - after["x"], 0.5, delta=0.15)
+        # The head is above the middle (it stands taller than the lamp): fewer pitch counts tip the head up, and half
+        # of 341 brings the face half a picture down.
+        self.assertLess(after["y"], 0, after)
+        tipped = list(turned)
+        tipped[4] -= 170
+        world.ask(tipped)
+        world.step(2.0)
+        lower = world.face()
+        self.assertAlmostEqual(lower["y"] - after["y"], 0.5, delta=0.2)
+        # Out of the room: no face.
+        gone = mb.World(self.xml, lambda t: (2.6, -2.5))
+        self.assertIsNone(gone.face())
+
     def limp_arm(self):
         """The lamp stood, then its shoulder and elbow asked torque off for 1 s: (world, stood, limp answer)."""
         world = self.world()

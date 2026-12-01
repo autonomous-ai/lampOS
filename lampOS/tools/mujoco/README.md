@@ -51,6 +51,11 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   again holds it where it is then, never a snap to a goal from before. Under overload the room never jumps more than
   0.12 s at once: a longer stall (or the time between two links) is not caught up, so the room then runs behind the
   wall clock by that much. Both sockets are mode 0600, and a line over 4096 bytes drops the link.
+- **Faces for the gaze** (`DIR/gaze.sock`, five times a second): where the person stand-in's head is in the head
+  camera's picture, from the world's own geometry (no detector), in lamp-eyes' shape (`{"face":{"x","y","size",
+  "turned"}}` or `{"face":null}`), to the lamp-body `lamp-sim run` starts with `--gaze-socket` and `--gaze 428,341`
+  (this camera's turn, checked by a test). The body turns to it in small corrections, and only while the lamp
+  listens or speaks.
 - **The room:** a desk with a mug and a book, walls, and a person stand-in (a capsule and a head) that walks in at
   `--walk FROM,STOP` simulated seconds and stops 1.6 m in front of the lamp, 0.55 m to its right. `DIR/people` says 1
   while it is in the room (lamp-sim's eyes' stand-in reads it).
