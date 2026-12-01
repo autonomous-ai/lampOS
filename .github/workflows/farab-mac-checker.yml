@@ -1,0 +1,33 @@
+# One host-only artifact for the #8907 team-side replay. No models or recordings.
+name: Far-call Mac checker
+on:
+  push:
+    branches: [second/8907-farab-measure]
+    paths: [.github/workflows/farab-mac-checker.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the pinned arm64 Mac host checker
+        working-directory: lampOS
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          cargo build --locked --release -p lamp-name
+          mkdir -p "$RUNNER_TEMP/farab-kit"
+          cp target/release/lamp-name "$RUNNER_TEMP/farab-kit"
+          cd "$RUNNER_TEMP/farab-kit"
+          ./lamp-name --help >/dev/null
+          shasum -a 256 lamp-name > SHA256SUMS
+          echo "$GITHUB_SHA" > SOURCE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: farab-macos-arm64-checker
+          path: ${{ runner.temp }}/farab-kit/
+          retention-days: 7
