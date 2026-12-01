@@ -6217,8 +6217,8 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   trong `deploy/product/lamp-tasks.service` để ở dạng comment). Không có cả
   hai thì không đọc gì, phần lưu trữ không chuyển danh sách việc đang theo
   dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
-  để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo lúc
-  khởi động trong mọi trường hợp.
+  để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo ở bước
+  đầu tiên, nên đèn không bao giờ đọc bước thì không bao giờ tạo topic.
 - **Transcript ở đâu:** OpenClaw 2026.11 lưu transcript trong SQLite, không
   phải trong file (đã đọc trên 52e6 ngày 16/11).
   - Database là `<state>/agents/<agent>/agent/openclaw-agent.sqlite`.
