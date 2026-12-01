@@ -28,14 +28,14 @@ lampOS is the software of a desk lamp that moves, listens, sees and talks. The l
 | 14 | [Health, crash reports and the self-test](#health-crash-reports-and-the-self-test) | how the lamp tells how it is |
 | — | [Glossary](#glossary) | every word a newcomer meets |
 
-In the diagrams, a solid line or box is how the product runs on `lamp-voice` today. A dashed one is in review or planned, and says so.
+In the diagrams, a solid line or box is how the product runs on `lamp-voice` today. A dashed one is in review, or merged with its switch off or planned, and says so.
 
 ## The lamp in one picture
 
 ```mermaid
 flowchart LR
     S["SENSES<br/>mic2 → lamp-voice: wake, words<br/>mic1 → lamp-ears: sound classes<br/>camera → lamp-eyes: faces, look<br/>touch → lamp-controls<br/>air → lamp-air<br/>activity → lamp-seen"]
-    W["WORLD<br/>lamp-world: world/state<br/>in review"]
+    W["WORLD<br/>lamp-world: world/state<br/>merged, off"]
     D["DECIDING, in three places today<br/>reflexes, instant: wake word,<br/>privacy cut, perk-up, light<br/>each program's own rules,<br/>the voice's call rules among them<br/>lamp-policy: the hello by rule<br/>trial: asks, goals"]
     A["ACTING<br/>voice: speech-to-text → chat (DeepSeek)<br/>→ speech, and the ring<br/>actions: volume, light, timers, apps<br/>body + expression: pose, glances, nods<br/>skills · apps · tasks<br/>agents: OpenClaw, Hermes, Claude Code"]
     P(("the person"))
@@ -45,7 +45,7 @@ flowchart LR
     W -.-> D
     D --> A
     A -- "voice, light, movement" --> P
-    A -. "actions/done, the lamp's own score,<br/>the person's goals: in review" .-> W
+    A -. "actions/done, the lamp's own score,<br/>the person's goals: merged, off" .-> W
     classDef planned stroke-dasharray: 5 5
     class W planned
 ```
@@ -126,7 +126,7 @@ flowchart TB
     subgraph LAMP["On the lamp"]
         senses["SENSES<br/>lamp-name · lamp-ears · lamp-eyes<br/>lamp-controls · lamp-seen · lamp-air<br/>lamp-npu · lamp-voice's capture half"]
         bus{{"THE BUS<br/>/run/lampos-bus"}}
-        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world, in review"]
+        deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world, merged, off"]
         acting["ACTING<br/>lamp-voice · lamp-actions · lamp-body<br/>lamp-expression · lamp-waking · lamp-play<br/>lamp-schedule · lamp-skills · apps (lamp-app@, one per app)<br/>lamp-addons · lamp-tasks · lamp-services"]
         memory["MEMORY AND IDENTITY<br/>lamp-memory<br/>known faces, in lamp-eyes<br/>voice prints, in lamp-voice"]
         life["THE LAMP'S OWN LIFE<br/>lamp-setup · lamp-cloud · lamp-update<br/>lamp-health · lamp-selftest · lamp-records<br/>lamp-control · lamp-peek<br/>systemd keeps them all: lampos.target"]
@@ -336,7 +336,7 @@ sequenceDiagram
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), so it decides in parallel or in shadow;
   - the world's picture, once a second, isn't on the voice path.
   - The real cost comes from #9199's interleaved A/B: the first answer audio with the loop on against off.
-- **The say service:** other parts (skills, schedule, tasks) ask the voice to say something. A due reminder waits up to 10 s for its skill to ask. With `LAMP_REMINDER_WAITS_FOR_POLICY` (#9186, in review, not in the product's code yet) it would wait for the Policy's say at a pause.
+- **The say service:** other parts (skills, schedule, tasks) ask the voice to say something. A due reminder waits up to 10 s for its skill to ask. With `LAMP_REMINDER_WAITS_FOR_POLICY` (#9186, merged 2 Dec with its switch off) it would wait for the Policy's say at a pause.
 - **The first route** (Gemini Live, `crates/gemini`) stays in the code and is off in the product.
 
 ## Privacy and data

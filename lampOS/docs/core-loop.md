@@ -243,12 +243,12 @@ live with?
 
 | # | Step | Issue, PR | Owner | Status (1 Dec) |
 |---|---|---|---|---|
-| 1 | Every direct call publishes `actions/done` (no content) | #9145 | Builder #3 | in progress |
-| 2 | `lamp-world` publishes `world/state` (`LAMP_WORLD`, off); lamp-voice adds a short "what I know now" to DeepSeek's turn (`LAMP_VOICE_WORLD_CONTEXT`, off) | #9154; PRs #9161 and #9164 | first builder | in review |
-| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | in review |
-| 4 | The voice proposes "answer this" with today's exact rules moved into the Policy (under 10 ms added), then Jev if it wins. First as a shadow: each verdict goes beside the Policy's and is never waited on (`LAMP_VOICE_ASK_POLICY`, off) | #9146; PR #9164 (shadow) | first builder | shadow in review |
+| 1 | Every direct call publishes `actions/done` (no content) | #9145; PR #9168 (#9218 follows) | Builder #3 | merged 2 Dec, off |
+| 2 | `lamp-world` publishes `world/state` (`LAMP_WORLD`, off); lamp-voice adds a short "what I know now" to DeepSeek's turn (`LAMP_VOICE_WORLD_CONTEXT`, off) | #9154; PRs #9161 and #9164 | first builder | merged 1–2 Dec, off |
+| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
+| 4 | The voice proposes "answer this" with today's exact rules moved into the Policy (under 10 ms added), then Jev if it wins. First as a shadow: each verdict goes beside the Policy's and is never waited on (`LAMP_VOICE_ASK_POLICY`, off) | #9146; PR #9164 (shadow) | first builder | shadow merged 2 Dec, off |
 | 5 | Feedback as a topic: each lamp judges its own actions from what happens next, with no one asked (the product owner's re-scope on #9147, 1 Dec: no thumbs in the app). Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | first builder; Tests (the implicit rows) | implicit rows in review |
-| 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`LAMP_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | in review |
+| 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`LAMP_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | merged 2 Dec, off |
 
 **Measures, kept on the scorecard:**
 - interruptions an hour;
