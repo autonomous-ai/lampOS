@@ -113,13 +113,12 @@ field = "state"
 equals = "resting"
 for = "5s"
 
-# No `[budget]`: never the wellbeing group's hour (the owner, 27 Nov:
-# posture is neither held back by it nor spends it), and no limit across
-# its regions but each trigger's cooldown.
+# No `[budget]`. Since #9053 it is held by the wellbeing lines' `apart`
+# below: one line an hour shared by all of them, its own included, and 6 a
+# day; each region's cooldown holds within that.
 
 # The wellbeing skills' one function (#1685), shared by its `group` with
-# the wellbeing `[budget]` group's skills though Posture is not in their
-# hour (#8377): it stops the one that came last, or with all, every one;
+# the wellbeing `[budget]` group's skills (#8377): it stops the one that came last, or with all, every one;
 # with the kind `posture`, this one alone.
 # Its `about` is A sip of water's and Rest your eyes', word for word, and
 # its `when` every wellbeing skill's: of the product's live wellbeing skills

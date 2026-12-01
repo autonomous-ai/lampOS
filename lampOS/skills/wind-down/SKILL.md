@@ -27,9 +27,9 @@ What it says and when:
 - With Bedtime and Morning on the lamp, the night is Bedtime and Morning's:
   Wind down never starts from bedtime on, and gives its light back as you
   leave the desk, when Bedtime and Morning's night begins.
-- No shared limit with the other wellbeing nudges, but never within an hour
-  of another wellbeing line, whichever kind (a seen remark and posture too),
-  at most 6 wellbeing lines a day between them, and never within a minute
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a seen remark and posture too), at
+  most 6 wellbeing lines a day between them, and never within a minute
   after you talk with the lamp: it waits, then speaks.
 - "Not tonight" or "stop the wind-down" to the lamp (one function for the
   wellbeing nudges: the one that came last, or all of them) snoozes it until

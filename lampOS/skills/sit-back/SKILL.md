@@ -23,11 +23,12 @@ What it says and when:
   while you are still leaned in, or lets it go.
 - A shift of under 20 seconds does not count as sitting back; a minute
   leaned in starts again after you sit back.
-- Not again within 30 minutes, at any hour, with no daily most and no shared
-  limit with the other wellbeing nudges, but never within an hour of
-  another wellbeing line, whichever kind (a seen remark too), at
-  most 6 wellbeing lines a day between them, and never within a minute after
-  you talk with the lamp: it waits, then speaks.
+- Not again within 30 minutes, at any hour, and at most one wellbeing line
+  an hour, shared with the others and its own last one included, whichever
+  kind (a seen remark too), at most 6 wellbeing lines a day between them,
+  and never within a minute after you talk with the lamp: it waits, then
+  speaks. The warm word after you sit back is part of its line, not
+  another.
 - No warm word for coming back after a break: only for sitting back.
 - "Not today" or "stop the sit-back reminders" to the lamp snoozes it until
   tomorrow morning or turns it off until you ask for it again. The
