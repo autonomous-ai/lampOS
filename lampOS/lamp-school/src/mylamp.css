@@ -1,0 +1,51 @@
+/* The person's own lamp (mylamp.tsx), in the page's own look: its round button among the world's controls at the top
+   right, a dot on it once a lamp is connected, and under it a small panel on dark glass (no blur over the live world,
+   as the rest of the page: the glass is thick instead); and "Send to my lamp" where a skill is, drawn as its
+   neighbours there are (the skill list's actions, a line of the chat). */
+
+.mylamp { position: relative; flex: none; }
+.mylamp-button { position: relative; }
+.mylamp-button[aria-expanded="true"] { border-color: rgba(255, 255, 255, .34); background: var(--c3d-control-up); }
+.mylamp-button i { position: absolute; top: 3px; right: 3px; width: 11px; height: 11px; border-radius: 50%; background: var(--good); border: 2px solid var(--bg); }
+
+.mylamp-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 22; display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  width: min(320px, calc(100vw - 32px)); padding: 14px; border-radius: 18px; border: 1px solid var(--line-strong); background: var(--bg-2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45); animation: rise .14s; }
+/* (solid, not glass: it opens over the chat's pane, and what is said there must not show through its fields) */
+.mylamp-panel .button { align-self: flex-start; }
+.mylamp-form { display: flex; flex-direction: column; gap: 10px; }
+.mylamp-form .button { align-self: stretch; }
+.mylamp-says { font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.mylamp-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.mylamp-form input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .05);
+  color: var(--ink); font-size: 14.5px; font-weight: 400; }
+.mylamp-form input::placeholder { color: var(--muted); }
+.mylamp-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mylamp-at { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.mylamp-at b { min-width: 0; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.mylamp-ok { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--good); white-space: nowrap; }
+.mylamp-ok i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.mylamp-now { font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.mylamp-bad { font-size: 12.5px; line-height: 1.4; color: var(--bad); }
+
+/* Send to my lamp: among the skill list's actions, as one of them, in the page's one orange since it is the thing to do
+   with a skill there. */
+.mylamp-send { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 100%; }
+.mylamp-send-button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600;
+  white-space: nowrap; transition: border-color .14s, background .14s; }
+.mylamp-send-button:hover:not(:disabled), .mylamp-send-button.mylamp-playing { border-color: var(--accent); }
+.mylamp-send-button:disabled { opacity: .6; cursor: progress; }
+.mylamp-send .mylamp-bad { max-width: 34ch; }
+/* (in the chat, under the line that says a skill was kept: a pill, as a try's Play is, at the indent the line's own
+   words have; a line of the chat has no room for it beside a name of eleven letters and its slot) */
+.mylamp-send-quiet { align-self: flex-start; margin: 2px 0 2px 19px; }
+.mylamp-send-quiet .mylamp-send-button { gap: 6px; min-height: 36px; padding: 0 13px; border-radius: 999px; border-color: var(--line-strong); background: none; color: var(--ink-2); font-size: 13px; }
+.mylamp-send-quiet .mylamp-send-button:hover:not(:disabled), .mylamp-send-quiet .mylamp-send-button:focus-visible { color: var(--ink); border-color: var(--accent); }
+.mylamp-send-quiet .mylamp-send-button.mylamp-playing { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+
+/* A phone: the panel is as wide as the screen lets it be, under the top's controls. */
+@media (max-width: 480px) {
+  .mylamp-panel { position: fixed; top: calc(68px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .mylamp-panel { animation: none; } }
