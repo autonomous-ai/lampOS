@@ -71,11 +71,43 @@ def score_batch(batch, *, rows, binary, models, bar):
     return reports
 
 
+def frozen_seven_scores(rows):
+    """Lower-bar anchors from the pinned bench, keyed by scene, window and actual PCM hash."""
+    root = Path(__file__).resolve().parent / "results/2026-12-01"
+    known = {
+        r["id"]: r
+        for r in map(json.loads, (root / "scenes.jsonl").read_text().splitlines())
+    }
+    cached = defaultdict(dict)
+    with (root / "scores.tsv").open() as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["model"] != "seven":
+                continue
+            bar = round(float(r["bar"]) * 100)
+            key = r["id"]
+            if any(
+                rows[key][k] != known[key][k] for k in ("onset_ms", "end_ms", "seconds")
+            ):
+                continue
+            for a in ("post", "trial"):
+                cached[bar][key, known[key][a + "_sha256"]] = (
+                    float(r[a + "_window_peak"]),
+                    int(r[a + "_window_events"]),
+                    int(r[a + "_all_events"]),
+                )
+    return cached
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("root", "binary", "installed", "seven"):
         p.add_argument(key, type=Path)
     p.add_argument("--jobs", type=int, default=4)
+    p.add_argument(
+        "--guard",
+        action="store_true",
+        help="score the guarded wake stream and quote-interruption extension",
+    )
     p.add_argument(
         "--bars", nargs="+", type=int, default=[90, 50, 55, 60, 65, 70, 75, 80, 85]
     )
@@ -83,22 +115,37 @@ def main():
     root = args.root.resolve()
     manifest = json.loads((root / "manifest.json").read_text())
     rows = {r["id"]: r for r in manifest}
-    assert len(rows) == 344
+    arms = ("post", "trial", "wake") if args.guard else ("post", "trial")
+    assert len(rows) == (392 if args.guard else 344)
     aliases = defaultdict(list)
     for row in manifest:
-        for arm in ("post", "trial"):
+        for arm in arms:
             path = root / row["id"] / (arm + ".pcm")
             assert path.stat().st_size == row["seconds"] * 32000
             aliases[sha(path)].append(path)
     for model, head in HEADS.items():
         for file, digest in {**FRONT, "name.onnx": head}.items():
             assert sha(getattr(args, model) / file) == digest
+    frozen = frozen_seven_scores(rows) if args.guard else {}
     for bar in args.bars:
         for model in ["seven", "installed"] if bar == 90 else ["seven"]:
             dest = root / f"{model}-{bar}.tsv"
             if dest.exists():
                 raise FileExistsError(dest)
-            groups = list(aliases.values())
+            # Fresh three-arm replay at the product bar. In the extra sweep,
+            # skip only streams whose exact PCM *and window* already have a
+            # receipt at this bar on the same pinned head/front and scorer.
+            cached = frozen.get(bar, {}) if bar != 90 else {}
+            groups = []
+            receipts = []
+            for digest, paths in aliases.items():
+                if all((path.parent.name, digest) in cached for path in paths):
+                    receipts.extend(
+                        (p.parent.name, p.stem, *cached[p.parent.name, digest])
+                        for p in paths
+                    )
+                else:
+                    groups.append(paths)
 
             with ThreadPoolExecutor(args.jobs) as pool:
                 batches = list(
@@ -113,8 +160,8 @@ def main():
                         [groups[i :: args.jobs] for i in range(args.jobs)],
                     )
                 )
-            results = sorted(item for batch in batches for item in batch)
-            assert len(results) == len(rows) * 2 and len(
+            results = sorted(receipts + [item for batch in batches for item in batch])
+            assert len(results) == len(rows) * len(arms) and len(
                 {(r[0], r[1]) for r in results}
             ) == len(results)
             tmp = dest.with_suffix(".tmp")
@@ -127,7 +174,9 @@ def main():
                 model,
                 bar,
                 len(groups),
-                "unique streams",
+                "fresh unique streams",
+                len(receipts),
+                "matched rows",
                 len(results),
                 "rows",
                 flush=True,

@@ -32,3 +32,22 @@ python3 tools/desk-overlap/summarize.py "$RUN" "$RUN/report" "$PLAYLIST"
 - The wake head uses 10 ms grid spacing, wake gate 0.03 and the product hearing grouper, rerun separately at each threshold. A call counts once when a grouped hearing starts between 80 ms before and 1.8 s after the annotated caller onset. Peak is the largest model score whose sound time lies in the same window (values below 0.00001 are reported as zero). Margin is peak minus bar. Event attribution is by time.
 - A gain is a call heard only on the trial, a loss a call heard only on baseline. If a matched no-caller twin also fires in the same window on that arm, the twin-censored counts remove that arm's hit before pairing. Controls count every grouped event anywhere in each file. Their hourly rates are events divided by the exact replay duration. Scripts and voices repeat across these short exposures.
 - `results/2026-12-01/` includes individual scores and margins, paired splits, peak quantiles, full-file control events and exposure, reference coverage, and input/output digests. `opening-levels.tsv` measures the output change when the caller is added to its twin. Because AEC is nonlinear, that difference includes changes in how the filter suppresses the lamp.
+
+## Reply-text guard
+
+The host replay emits a third wake-listener stream, `wake.pcm`. With `LAMP_NAME_LINEAR_PLAYBACK` unset it uses the product's final AEC stream. Set it to `on` **for the host AEC example** to enable linear playback with the guard. The unguarded `trial.pcm` is retained as a numerical comparator. A lamp deployment would need to carry trusted text ownership for the audio actually accepted for playout.
+
+The generator records the start, end and complete synthesized text of each render utterance when it places it on the render track. The guard has no access to caller audio, scene labels, model scores or call windows. It uses final AEC whenever a playing 10 ms block lacks a single trusted reply covering the whole block. It does the same for an utterance containing “Hey Lamp”, “Hi Lamp” or “Hello Lamp”, ignoring case and punctuation. A trailing greeting or leading “Lamp” also falls back to cover a phrase split between texts. The fallback holds for 160 ms including the last unsafe playback block. The wake model still receives every sample and can hear a genuine caller on final AEC throughout this interval.
+
+Use the same inputs and release binaries as above, with a fresh `RUN`. The extra 48 scenes pair 24 callers with 24 caller-removed twins. Each begins with an ordinary lamp reply, then the lamp and caller start their phrases together. There are 12 normal/soft caller recordings at two caller/lamp ratios, −10 and 0 dB, at one virtual metre. These rows are reported separately from the original 144 overlaps.
+
+```sh
+python3 tools/desk-overlap/generate.py "$CALL_ARCHIVE" "$PLAYLIST" "$RUN" --quote-interruptions
+for scene in "$RUN"/*/mix.pcm; do
+    LAMP_NAME_LINEAR_PLAYBACK=on "$BIN/desk_overlap_aec" "${scene%/mix.pcm}"
+done > "$RUN/aec-counts.tsv"
+python3 tools/desk-overlap/score.py "$RUN" "$BIN/desk_overlap_scores" "$INSTALLED" "$SEVEN" --guard
+python3 tools/desk-overlap/report_guard.py "$RUN" "$RUN/report"
+```
+
+The 0.90 run scores all three streams afresh for installed and seven. Seven's lower bars reuse a previous score only when the model, bar, PCM digest, scene, duration and call window agree with the original bench. The report checks original mix, post, linear and per-scene score receipts before exporting the comparisons. In `pairs.tsv`, `post` means current final AEC, `trial` means unguarded linear during playback, and `wake` means guarded linear. A twin-censored hit requires the same arm to stay quiet in the matched no-caller window.

@@ -174,6 +174,7 @@ def main():
     p.add_argument("archive", type=Path)
     p.add_argument("playlist", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--quote-interruptions", action="store_true")
     a = p.parse_args()
     a.out.mkdir(exist_ok=True, parents=True)
     if (a.out / "manifest.json").exists():
@@ -186,7 +187,11 @@ def main():
     rows = []
     rng = np.random.default_rng(20261202)
 
-    def save(key, render, mic, meta):
+    def reply(start, waveform, text):
+        # Accepted render ownership in 16 kHz source samples, before resampling.
+        return {"start": start, "end": start + len(waveform), "text": text}
+
+    def save(key, render, mic, meta, replies):
         folder = a.out / key
         folder.mkdir(exist_ok=True)
         r24 = signal.resample_poly(render, 3, 2)
@@ -199,6 +204,8 @@ def main():
 
         blocks = np.column_stack((pcm(r24).reshape(-1, 240), pcm(mic).reshape(-1, 160)))
         blocks.tofile(folder / "mix.pcm")
+        spans = [dict(r, end=min(r["end"], len(mic))) for r in replies]
+        (folder / "render-text.json").write_text(json.dumps(spans))
         rows.append(dict(id=key, seconds=len(mic) / RATE, **meta))
 
     for voice, normal, soft in CALLS:
@@ -217,8 +224,11 @@ def main():
                 put(near, caller, at)
                 noise = rng.normal(0, 0.00042, n)
                 render = np.zeros(n)
-                u = utterances[int(rng.integers(len(utterances)))]
-                put(render, u, round(RATE * rng.uniform(0.10, 0.35)))
+                line = int(rng.integers(len(utterances)))
+                u = utterances[line]
+                pos = round(RATE * rng.uniform(0.10, 0.35))
+                put(render, u, pos)
+                replies = [reply(pos, u, ANSWERS[line])]
                 base_echo = echo_path(render)
                 echo_level = rms(base_echo[at : at + 10400])
                 assert echo_level > 0.08
@@ -238,6 +248,7 @@ def main():
                     np.zeros(n),
                     near + noise,
                     dict(**common, kind="clear", ratio=None, scale=1.0),
+                    [],
                 )
                 for ratio in (-10, 0, 10):
                     gain = rms(caller[:10400]) / echo_level * 10 ** (-ratio / 20)
@@ -261,6 +272,7 @@ def main():
                             scale * far,
                             scale * (fg + noise + mic_echo),
                             dict(**base, kind=kind),
+                            replies,
                         )
     # Long matched negative exposures: synthetic desk conversations, broadcasts,
     # and actual speak-to-the-lamp examples spoken by the simulated lamp alone.
@@ -277,9 +289,13 @@ def main():
             pos = RATE
             talk = far if kind.startswith("lamp_") else ambient
             j = 0
+            replies = []
             while pos < n - RATE:
                 v = ["Samantha", "Karen", "Daniel", "Moira"][(j + index) % 4]
-                x = say(lines[(j + index) % len(lines)], v) * rng.uniform(0.022, 0.065)
+                text = lines[(j + index) % len(lines)]
+                x = say(text, v) * rng.uniform(0.022, 0.065)
+                if talk is far:
+                    replies.append(reply(pos, x, text))
                 put(talk, x, pos)
                 pos += len(x) + round(RATE * rng.uniform(0.35, 1.4))
                 j += 1
@@ -287,7 +303,9 @@ def main():
             if kind in ("desk_talk", "media") and index:
                 pos = RATE // 4
                 while pos < n - 2 * RATE:
-                    x = utterances[int(rng.integers(len(utterances)))] * 0.037
+                    line = int(rng.integers(len(utterances)))
+                    x = utterances[line] * 0.037
+                    replies.append(reply(pos, x, ANSWERS[line]))
                     put(far, x, pos)
                     pos += len(x) + round(2.5 * RATE)
             mic = echo_path(far) + ambient + rng.normal(0, 0.00042, n)
@@ -306,7 +324,60 @@ def main():
                     "onset_ms": None,
                     "end_ms": None,
                 },
+                replies,
             )
+
+    if a.quote_interruptions:
+        # Force caller and lamp to start their wake phrases together. The
+        # preceding neutral reply exercises the transition in the same stream.
+        first = "The timer is set."
+        lead = say(first, "Samantha")
+        for i, (voice, normal, soft) in enumerate(CALLS):
+            for idx, style in ((normal, "normal"), (soft, "soft")):
+                side = "left" if i % 2 == 0 else "right"
+                near = np.zeros(8 * RATE)
+                at = 3 * RATE
+                caller = caller_path(dry[idx], side, 1)
+                caller *= 10 ** ((-36 if style == "normal" else -42) / 20) / rms(
+                    caller[:10400]
+                )
+                put(near, caller, at)
+                text = ("Hey Lamp", "Hi Lamp", "Hello Lamp")[
+                    i % 3
+                ] + ", that's the phrase you can use to ask me for the time."
+                phrase = say(text, "Karen")
+                playback = np.zeros_like(near)
+                put(playback, lead, RATE // 4)
+                put(playback, phrase, at)
+                replies = [reply(RATE // 4, lead, first), reply(at, phrase, text)]
+                echo = echo_path(playback)
+                noise = rng.normal(0, 0.00042, len(near))
+                for ratio in (-10, 0):
+                    gain = (
+                        rms(near[at : at + 10400])
+                        / rms(echo[at : at + 10400])
+                        * 10 ** (-ratio / 20)
+                    )
+                    group = f"quote-{idx}"
+                    for kind, fg in (("quote_overlap", near), ("quote_twin", 0)):
+                        save(
+                            f"{group}-{ratio}-{kind}",
+                            playback * gain,
+                            fg + echo * gain + noise,
+                            {
+                                "kind": kind,
+                                "group": group,
+                                "source_id": idx,
+                                "meters": 1.0,
+                                "side": side,
+                                "voice": voice,
+                                "style": style,
+                                "ratio": ratio,
+                                "onset_ms": 3000,
+                                "end_ms": 4800,
+                            },
+                            replies,
+                        )
     (a.out / "manifest.json").write_text(json.dumps(rows, indent=2))
     print(len(rows), "scenes", sum(r["seconds"] for r in rows), "seconds")
 
