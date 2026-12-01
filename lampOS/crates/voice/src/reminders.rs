@@ -603,6 +603,12 @@ pub(crate) enum FromWorker {
     },
     Withdraw {
         token: PreparedToken,
+        /// The others said with it in one line ([`Offer::also`]), which the
+        /// consumer settles with it: the voice journals each, whether or not
+        /// it kept the offer (Reviewer-four on #9207). Sent only when there
+        /// are some, so the common packet is the same as before.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<PreparedToken>,
     },
     Settled {
         token: PreparedToken,
@@ -739,6 +745,21 @@ fn turn_line(
         token.attempt,
         started_unix_ms.map_or_else(|| "none".to_owned(), |ms| ms.to_string()),
     )
+}
+
+/// `also`, the attempts a withdrawal names as said with `token` in one line,
+/// as an offer's are checked ([`Offer::fresh`]): valid, of its store, never
+/// it, at most [`MAX_JOINED`]. They only name its journal lines.
+fn joined_to(token: &PreparedToken, also: Vec<PreparedToken>) -> Vec<PreparedToken> {
+    also.into_iter()
+        .filter(|joined| {
+            joined.key.validate().is_ok()
+                && joined.attempt > 0
+                && joined.key.store_id == token.key.store_id
+                && joined.key != token.key
+        })
+        .take(MAX_JOINED)
+        .collect()
 }
 
 /// The attempts said with `offer` in one line ([`Offer::also`]).
@@ -1150,14 +1171,16 @@ impl Reminders {
                     }
                 }
                 FromWorker::Offer { .. } => self.offer = None,
-                FromWorker::Withdraw { token } => {
-                    let also = self
+                FromWorker::Withdraw { token, also } => {
+                    if self
                         .offer
-                        .take_if(|offer| offer.token == token)
-                        .map(|offer| also_tokens(&offer))
-                        .unwrap_or_default();
+                        .as_ref()
+                        .is_some_and(|offer| offer.token == token)
+                    {
+                        self.offer = None;
+                    }
                     if self.active.is_none() && self.unadmitted.is_none() {
-                        self.unadmitted_also = also;
+                        self.unadmitted_also = joined_to(&token, also);
                         self.unadmitted = Some(ToWorker::Retire {
                             proof: QualifiedRetirement {
                                 correlation: token.correlation.clone(),

@@ -184,6 +184,7 @@ fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() 
     test.send(
         FromWorker::Withdraw {
             token: first.token.clone(),
+            also: Vec::new(),
         },
         AT,
     );
@@ -246,7 +247,13 @@ fn active_lease_is_exact_and_does_not_revoke_an_unrelated_person_turn() {
     test.offer(later.clone(), AT + 200);
     assert!(!test.parent.active_valid(turn, AT + LEASE_US + 100));
     assert!(test.parent.active_valid(owner(2).0, AT + LEASE_US + 100));
-    test.send(FromWorker::Withdraw { token: later.token }, AT + 200);
+    test.send(
+        FromWorker::Withdraw {
+            token: later.token,
+            also: Vec::new(),
+        },
+        AT + 200,
+    );
     assert!(
         test.parent.active_valid(turn, AT + 200),
         "unrelated withdrawal has no authority"
@@ -254,6 +261,7 @@ fn active_lease_is_exact_and_does_not_revoke_an_unrelated_person_turn() {
     test.send(
         FromWorker::Withdraw {
             token: first.token.clone(),
+            also: Vec::new(),
         },
         AT + 200,
     );
@@ -1084,5 +1092,85 @@ fn a_joined_reminder_line_journals_a_turn_line_for_each() {
         turn_line(&offer().token, Some(5), 9, "said"),
         "lamp-voice: reminder turn store=0123456789abcdef0123456789abcdef id=3 \
          delivery=2 attempt=1 started_unix_ms=5 ended_unix_ms=9 outcome=said"
+    );
+}
+
+/// Reviewer-four on #9207: a withdrawal names the others in its line, so each
+/// has its own turn line whether the voice kept the offer, dropped it as
+/// expired, or never had it (the consumer's notice aged while its ledger was
+/// written). The consumer retires every one of them.
+#[test]
+fn a_joined_withdrawal_journals_each_reminder_whatever_offer_was_kept() {
+    let mut joined = offer();
+    joined.token.key.id = 4;
+    joined.token.key.delivery = 7;
+    joined.token.attempt = 3;
+    let mut line = offer();
+    line.also = vec![Joined {
+        token: joined.token.clone(),
+        text: "The oven timer is due.".into(),
+    }];
+    for kept in ["fresh", "expired", "never sent"] {
+        let mut test = Test::new();
+        let mut at = AT;
+        match kept {
+            "fresh" => test.offer(line.clone(), at),
+            "expired" => {
+                // Read past its lease: the voice keeps none of it.
+                at = line.expires_at_us + 1;
+                test.offer(line.clone(), at);
+                assert!(test.parent.offer.is_none(), "{kept}");
+            }
+            _ => {}
+        }
+        take_turn_lines();
+        test.send(
+            FromWorker::Withdraw {
+                token: line.token.clone(),
+                also: vec![joined.token.clone()],
+            },
+            at,
+        );
+        assert!(
+            matches!(test.command(), Some(ToWorker::Retire { token, .. }) if token == line.token),
+            "{kept}"
+        );
+        let lines = take_turn_lines();
+        assert_eq!(lines.len(), 2, "{kept}: {lines:?}");
+        let keys: Vec<_> = lines
+            .iter()
+            .map(|line| {
+                let fields = turn_fields(line);
+                assert_eq!(
+                    [&fields["started_unix_ms"], &fields["outcome"]],
+                    ["none", "replaced"],
+                    "{kept}"
+                );
+                (
+                    fields["id"].clone(),
+                    fields["delivery"].clone(),
+                    fields["attempt"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("3".into(), "2".into(), "1".into()),
+                ("4".into(), "7".into(), "3".into())
+            ],
+            "{kept}"
+        );
+    }
+    // A named other that is not one of its line's (another store, or the
+    // withdrawn one itself) names no line.
+    let mut stranger = joined.token.clone();
+    stranger.key.store_id = "fedcba9876543210fedcba9876543210".into();
+    assert_eq!(
+        joined_to(
+            &line.token,
+            vec![stranger, line.token.clone(), joined.token.clone()]
+        ),
+        [joined.token]
     );
 }

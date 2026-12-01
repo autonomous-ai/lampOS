@@ -754,7 +754,10 @@ Unix milliseconds on the lamp's wall clock.
     is the one offered from then on, so its lateness counts from it, not from
     the line before (Reviewer-four on #9207).
   - `start`: it was pending already when the service started. The line
-    repeats one written before the stop, or stands in for one the stop lost.
+    carries the occurrence shown at that start. That is the one written
+    before the stop, or one the stop lost. For a repeat whose next due time
+    passed while the service was stopped, it is that newer occurrence, with
+    no `next` line before it (Reviewer-four on #9207).
 
   The engine writes the line at the scan that commits the occurrence pending,
   after the commit and before `schedule/due` can offer it
@@ -781,7 +784,9 @@ Unix milliseconds on the lamp's wall clock.
   - `replaced`: it is offered again. A person's line cut it in, or it was
     given up before any of its audio came. That includes an offer withdrawn
     before its turn began, or one sent back to wait for the link, which have
-    `started_unix_ms=none`.
+    `started_unix_ms=none`. A withdrawal names the others in its line
+    (`FromWorker::Withdraw`'s `also`), so each has its line even when the
+    voice kept no offer (Reviewer-four on #9207).
   - `dropped`: it ended with neither, and the consumer offers it again or
     holds it.
 
@@ -797,9 +802,11 @@ Unix milliseconds on the lamp's wall clock.
 
 A reminder joins by `store`, `id` and `delivery`. A `turn` line's occurrence
 is the one in the newest `due` line for that key at or before the turn's
-start: one `new` line, any `next` lines, and `start` lines from restarts,
-which repeat the same `due_unix_ms` unless a `next` moved it on. Its attempts
-come in order of `attempt`. `store` is the store's identity
+start, or its end when it has no start. That key has one `new` line, any
+`next` lines, and `start` lines from restarts. A `start` line repeats the
+`due_unix_ms` before it, or names a newer occurrence when a repeat's next due
+time passed while the service was stopped. Its attempts come in order of
+`attempt`. `store` is the store's identity
 (`schedule/due`'s `store_id`), which is new only when the store is made anew.
 
 The journal times stand in for the moments a person hears. A `turn` line's
@@ -816,6 +823,9 @@ Tests:
 - lamp-voice's `reminders::tests::each_reminder_attempt_journals_one_turn_line_as_it_settles`
 - `reminders::tests::a_joined_reminder_line_journals_a_turn_line_for_each`
 - `reminders::tests::withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement`
+- `reminders::tests::a_joined_withdrawal_journals_each_reminder_whatever_offer_was_kept`,
+  with the offer kept, expired, or never sent
+- `reminders::consumer::tests::a_withdrawn_late_line_names_its_joined_attempts`
 - `reminders::consumer::roundtrip_tests::a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_link`
 - `coordinator::tests::reminder_roundtrip::actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_completion`,
   where the real engine's `due` line and the coordinator's `turn` line name
