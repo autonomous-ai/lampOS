@@ -1,9 +1,14 @@
 # Lamp hackathon · 4 December 2026
 
+**First-release kit:** bridge, Mirror, lampos-kit **0.1.32**, laptop programs,
+topics/services, moves/light, think fast and think slow. **Coming later:** deploy,
+the skills framework, the simulator and generated reference. No team needs those
+components for this track.
+
 ## Organisers · preparation card
 
 **Fill each handout before doors open:** network/password · lamp's `.local` name ·
-kit release/commit · start-guide install command · starter ZIP · help-desk contact.
+core kit release/commit · start-guide install command · starter ZIP · help-desk contact.
 Take the tested kit version from [#9418](https://github.com/autonomous-ai/lampOS/issues/9418),
 then freeze the downloads. This draft does not designate a release.
 
@@ -14,8 +19,8 @@ then freeze the downloads. This draft does not designate a release.
 - [ ] **Update every assigned lamp and spare to the kit release** using its normal
   update procedure. Record and verify the running version.
 - [ ] **Enable the kit's own switch on each lamp (#9438).** On the lamp,
-  the authorised organiser runs `lamp-setup kit on` as root, then
-  `lamp-setup kit check` to check the flag. The switch is `/etc/lampOS/kit/on`;
+  the authorised organiser runs `sudo lamp-setup kit on`, then
+  `sudo lamp-setup kit check` to check the flag. The switch is `/etc/lampOS/kit/on`;
   it is separate from the app's **Connect SDK**, which does not enable this kit.
   Use the setup command to manage the switch. A successful `kit check` checks
   the flag; confirm the running bridge with Mirror and the connection check below.
@@ -30,9 +35,10 @@ then freeze the downloads. This draft does not designate a release.
   extracts as `examples/` in the team's folder. Use the start guide’s install line below;
   PyPI’s unrelated `lamp` is not this client. Freeze the tested download for the event. Rehearse on a
   clean laptop and pre-download if installation cannot fit the ten-minute track.
-- [ ] **Check optional services.** Test actual results: fast needs `think.sock`,
-  slow needs matching bridge/client integration, and `memory/call` is not open
-  in this cut. The first track needs no model service.
+- [ ] **Check fast and slow availability.** Test actual fast and slow answers with the core bridge/client.
+  Fast needs the configured `think.sock`; slow needs the configured agent and a
+  final answer, not just a task ID. A quick slow task need not emit progress.
+  `memory/call` is not part of this track. The first program needs no model service.
 
 **Spare plan:** reserve one checked spare and power supply at the help desk.
 On failure, stop the team's programs, record the lamp name/symptom, and swap
@@ -42,13 +48,14 @@ close programs before reassignment. Do not reset another team's lamp.
 
 ## Tonight's lamp · reported RC1 developer run, 3 December
 
-These are the lead's reported observations from the release-candidate lamp,
-not guarantees for every lamp or a fresh measurement by this guide's author.
+Motion and rates below are the lead's reported observations from the release-candidate
+lamp, not guarantees for every lamp or a fresh measurement by this guide's author.
+The program row reflects the first-release scope; the gesture list can vary by build.
 
 | Item | What to plan for |
 | --- | --- |
-| Deployed Python | Python 3.11, launched in isolated mode (`python -I`). The lamp has no `numpy`, `requests`, `PIL` or `cv2`; laptop packages are not copied by deploy. Use `lamp.thumbnail(jpeg)` for camera thumbnails. |
-| Named gestures | `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`. |
+| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.32. Deployment onto the lamp is coming later. Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
+| Named gestures | Familiar examples are `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`; check `body/limits.gestures` for the current lamp's list. |
 | Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
 | Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
 | Unavailable topic | `ears/body` is off/not advertised on this lamp. Do not depend on it for the first-program track; inspect `lm ls` for the current topic set. |
@@ -82,13 +89,11 @@ pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-h
 export LAMP=lamp-xxxx.local
 ```
 
-No-lamp preparation fallback (internet required):
-
-```sh
-pip install --upgrade 'https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python'
-```
-
-Use the sim guide and `LAMP=localhost`; this does not qualify the venue lamp.
+Check `lm --version`: this track uses `lm 0.1.32 (lampos-kit)`. If the lamp serves
+another version, ask the organiser to reconcile the handout and shelf.
+Without a lamp, prepare Python and read the [tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/tutorials/README.md);
+use an assigned lamp or the organiser's spare for the connection check. The
+simulator is coming later and is not the fallback for this release.
 
 **5–7 minutes:** connect and read one value; this program finishes by itself.
 
@@ -119,12 +124,19 @@ rerunning; do not automatically retry or disable the guard.
 
 On that lamp the base turns about ±22° from home (250 encoder counts each way),
 the head pitches about 13° up to 1° down from standing, and roll is fixed.
-The body refuses yaw beyond 250 counts; `body/limits` does not yet report that
-admission cap. These are the observed lamp's limits, not a promise for every
-lamp. Reuse the move name like a file name, and run one copy at a time.
+The body refuses yaw beyond 250 counts. In RC2, `body/limits` reports each
+joint's `reach: {low, high}` in counts; check your assigned lamp's values.
+These are the observed lamp's limits, not a promise for every lamp. Reuse the move name like a file name, and run one copy at a time.
 Change one small pose value and
 explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/examples/README.md)
-has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
+has seven more programs. SDK 0.1.32's `lamp.move` waits by default and reports the
+body's refusal reason; `lamp.gesture("nod")` also waits. For temporary colour use
+`lamp.light("blue", 3, seconds=2)` inside a connection; `light/drawn` shows the
+ring, while `light/state` is the lasting setting. For your own topic,
+`lamp.publish("demo/score", {"points": 1}, latest=True)` keeps its newest value
+for later listeners. Tutorials 01–09 teach the core calls without a deploy step.
+
+Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.
 
 | Symptom | Next step |
