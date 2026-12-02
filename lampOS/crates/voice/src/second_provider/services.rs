@@ -629,6 +629,35 @@ impl Net {
         self.chat.clone()
     }
 
+    /// What a one-hop line needs of these services (`LAMP_VOICE_ONE_HOP`,
+    /// [`super::one_hop`]): the listening's address, key and configuration,
+    /// the chat whose bodies the relay is given, and the voice's id and
+    /// model. `None` when a part the relay can't stand in for speaks or
+    /// chats: Gemini's voice, the person's own Gemini voice, Phonon, the
+    /// person's own model with the relay behind it, Deepgram with its own
+    /// key, or a voice that isn't ElevenLabs through the relay in the lamp's
+    /// own voice.
+    pub(crate) fn one_hop_parts(&self) -> Option<super::one_hop::Parts> {
+        if self.gemini_tts.is_some()
+            || self.own_gemini.is_some()
+            || self.phonon.is_some()
+            || self.refused_to.is_some()
+        {
+            return None;
+        }
+        let Stt::Autonomous { base_url, key } = &self.config.stt else {
+            return None;
+        };
+        let voice = self.tts.one_hop_voice()?;
+        Some(super::one_hop::Parts {
+            base_url: base_url.clone(),
+            key: key.expose().to_owned(),
+            config: self.config.clone(),
+            chat: self.chat.clone(),
+            voice,
+        })
+    }
+
     /// The chat's requests are given only the tools `narrow` keeps
     /// ([`net::Chat::narrowing`]). Called after the chat is chosen: one
     /// chosen later is given every tool.
@@ -1485,7 +1514,10 @@ impl Net {
 /// `config` as a line of a computer's turn hears with it: the turn's
 /// language in place of the lamp's, on Nova-3 (Flux hears English only),
 /// every other part of the query as it is. With none, `config` itself.
-fn heard_in(config: &Arc<SecondConfig>, language: Option<TurnLanguage>) -> Arc<SecondConfig> {
+pub(crate) fn heard_in(
+    config: &Arc<SecondConfig>,
+    language: Option<TurnLanguage>,
+) -> Arc<SecondConfig> {
     let Some(language) = language else {
         return config.clone();
     };

@@ -769,6 +769,26 @@ impl Tts {
         self.lamps.is_some() && !self.lost.lost.load(Ordering::Acquire)
     }
 
+    /// The voice's id and model a piece asked over HTTP now would be said in,
+    /// when the relay could say it with its own key (`LAMP_VOICE_ONE_HOP`,
+    /// [`super::one_hop`]): ElevenLabs through the relay, in the lamp's own
+    /// voice. `None` for OpenAI, ElevenLabs' own API, or the person's own
+    /// voice (#8367), which go as before.
+    pub(crate) fn one_hop_voice(&self) -> Option<(String, String)> {
+        if self.provider != TtsProvider::ElevenLabs
+            || on_elevenlabs(&self.base_url)
+            || self.lamps.is_some()
+        {
+            return None;
+        }
+        let voice = elevenlabs_voice(self.voice.as_deref()).ok()?.to_owned();
+        let model = self
+            .model
+            .clone()
+            .unwrap_or_else(|| default_model(self.provider).to_owned());
+        Some((voice, model))
+    }
+
     /// #8394's P2: the person's own voice failed a piece on its second
     /// asking too, for any reason, `why` (a 400 or 422, a 429, a 5xx, a
     /// first sound too slow): it gives way to the lamp's own, as a refusal
@@ -1395,14 +1415,28 @@ pub struct TtsStream {
     lease: Option<Lease>,
 }
 
-/// Where a piece's audio comes from: its HTTP answer's body, or the speech
-/// socket's messages.
+/// Where a piece's audio comes from: its HTTP answer's body, the speech
+/// socket's messages, or the 24 kHz audio the one-hop socket carried for it
+/// ([`super::one_hop`]).
 enum Source {
     Http(reqwest::Response),
     Socket(Box<Socket>),
+    Carried(futures_util::stream::BoxStream<'static, Result<Vec<u8>>>),
 }
 
 impl TtsStream {
+    /// A piece whose 24 kHz mono 16-bit audio another socket carries
+    /// (`LAMP_VOICE_ONE_HOP`): cut into packets and made louder as every
+    /// piece is. Each wait for more is bounded as an HTTP body's is
+    /// ([`STALL`]).
+    pub(crate) fn carried(
+        audio: futures_util::stream::BoxStream<'static, Result<Vec<u8>>>,
+    ) -> Self {
+        Self {
+            source: Some(Source::Carried(audio)),
+            ..Self::default()
+        }
+    }
     /// The next packet of at most [`PACKET_SAMPLES`]; `None` at the end.
     pub async fn next(&mut self) -> Result<Option<Vec<i16>>> {
         loop {
@@ -1438,6 +1472,10 @@ impl TtsStream {
                 Err(Error::Status(_)) if self.piece.is_none() => None,
                 other => other?,
             },
+            Some(Source::Carried(audio)) => tokio::time::timeout(STALL, audio.next())
+                .await
+                .map_err(|_| Error::Timeout("response"))?
+                .transpose()?,
         };
         match bytes {
             Some(bytes) => {

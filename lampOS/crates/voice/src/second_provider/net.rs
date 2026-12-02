@@ -9,6 +9,7 @@ mod chat;
 mod gemini_tts;
 pub mod history;
 pub mod key_terms;
+pub(crate) mod one_hop;
 mod phonon_tts;
 mod public;
 pub mod routes;
@@ -19,6 +20,7 @@ mod tts;
 mod watch;
 pub mod weather;
 
+pub(crate) use chat::Carried;
 pub use chat::{
     Chat, ChatEvent, ChatStream, Declare, Force, Forced, GEMINI_REASONING, MOST_CALLS, Message,
     Narrow, ToolCall, cache_counts,
@@ -27,6 +29,7 @@ pub use gemini_tts::{GeminiSpeech, GeminiTts};
 pub use phonon_tts::{FIRST_WITHIN as PHONON_FIRST_WITHIN, PhononTts, Turn as PhononTurn};
 pub(crate) use public::{DOH_ENVIRONMENT, get_public_json_within};
 pub use sentences::Sentences;
+pub(crate) use stt::listening;
 pub use stt::{
     Early, QUIET_HELD_ENVIRONMENT, Replies, SttStream, check as stt_check, sent_floor_arguments,
     take_sent_floor,
@@ -47,6 +50,8 @@ pub(crate) use tts::{
     socket_answer, socket_piece, socket_request,
 };
 pub use watch::{Opening, OpeningTold, Reach, Watch};
+/// `LAMP_VOICE_ONE_HOP`: one socket per line to the relay ([`one_hop`]).
+pub const ONE_HOP_ENVIRONMENT: &str = one_hop::ENVIRONMENT;
 
 /// To open a connection, TLS included.
 pub(crate) const CONNECT: Duration = Duration::from_secs(10);
@@ -276,45 +281,59 @@ pub(crate) async fn post_reading_the_key(
     );
     if !response.status().is_success() {
         let status = response.status().as_u16();
-        // Why it refused, as the service's codes alone (#1712: Gemini's chat
-        // answered HTTP 400 ten times out of ten on 21 Oct, and nothing said
-        // whether for the key, the model or the request).
         let retry_after = response
             .headers()
             .get("retry-after")
             .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.trim().parse::<u64>().ok());
+            .and_then(retry_after_seconds);
         let head = refusal_head(response).await;
-        let codes = refusal_codes(&head);
-        if codes.is_empty() {
-            eprintln!("lamp-voice second: a service answered HTTP {status}, naming no code");
-        } else {
-            eprintln!(
-                "lamp-voice second: a service answered HTTP {status} ({})",
-                codes.join(", ")
-            );
-        }
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs() as i64);
-        if let Some(reset) = usage_limit(status, &head, retry_after, now) {
-            match reset {
-                Some(reset) => eprintln!(
-                    "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit) resets at {reset} (in {} s)",
-                    reset - now
-                ),
-                None => eprintln!(
-                    "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit), no reset said"
-                ),
-            }
-            return Err(Error::UsageLimit(reset));
-        }
-        if key_400 && status == 400 && gemini_key_invalid(&head) {
-            return Err(Error::KeyInvalid);
-        }
-        return Err(Error::Status(status));
+        return Err(refused(status, retry_after, &head, key_400));
     }
     Ok(response)
+}
+
+/// A `retry-after` header's seconds, when it gives them as a number.
+pub(crate) fn retry_after_seconds(value: &str) -> Option<u64> {
+    value.trim().parse::<u64>().ok()
+}
+
+/// A service's refusal (any status but 2xx) as the caller reads it, from its
+/// `status`, its `retry-after` seconds and the head of its answer (at most
+/// [`REFUSAL_BYTES`]): its usage limit, Gemini's 400 for the key when
+/// `key_400`, or the status. Journaled by its codes alone, never its words
+/// (#1712: Gemini's chat answered HTTP 400 ten times out of ten on 21 Oct,
+/// and nothing said whether for the key, the model or the request). The one
+/// reading of a refusal, whether it came over HTTP or on the one-hop socket
+/// ([`one_hop`]).
+pub(crate) fn refused(status: u16, retry_after: Option<u64>, head: &[u8], key_400: bool) -> Error {
+    let codes = refusal_codes(head);
+    if codes.is_empty() {
+        eprintln!("lamp-voice second: a service answered HTTP {status}, naming no code");
+    } else {
+        eprintln!(
+            "lamp-voice second: a service answered HTTP {status} ({})",
+            codes.join(", ")
+        );
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    if let Some(reset) = usage_limit(status, head, retry_after, now) {
+        match reset {
+            Some(reset) => eprintln!(
+                "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit) resets at {reset} (in {} s)",
+                reset - now
+            ),
+            None => eprintln!(
+                "lamp-voice second: the service's usage limit (HTTP {status}, usage_limit), no reset said"
+            ),
+        }
+        return Error::UsageLimit(reset);
+    }
+    if key_400 && status == 400 && gemini_key_invalid(head) {
+        return Error::KeyInvalid;
+    }
+    Error::Status(status)
 }
 
 /// An RFC 3339 time (`2026-11-17T00:00:00Z`, `…+07:00`, with or without
@@ -424,7 +443,7 @@ fn usage_limit(
 }
 
 /// The most of a refusal's body [`refusal_head`] reads, and how long it waits.
-const REFUSAL_BYTES: usize = 4 << 10;
+pub(crate) const REFUSAL_BYTES: usize = 4 << 10;
 const REFUSAL_WAIT: Duration = Duration::from_secs(1);
 /// The most codes, and the longest, [`refusal_codes`] keeps.
 const MOST_CODES: usize = 4;

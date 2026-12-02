@@ -644,6 +644,35 @@ impl SttStream {
     async fn open(url: reqwest::Url, key: &str) -> Result<Self> {
         Ok(Self::start(socket(url, key).await?))
     }
+
+    /// A line on `socket`, which another socket carries (`LAMP_VOICE_ONE_HOP`,
+    /// [`super::one_hop`]): the same stream and end of the line as on the
+    /// service's own socket, Flux's when `on_flux`.
+    pub(crate) fn over<S>(socket: tokio_tungstenite::WebSocketStream<S>, on_flux: bool) -> Self
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
+    {
+        Self::start_on(socket, on_flux)
+    }
+}
+
+/// The query [`SttStream::connect_hearing_fillers`] would ask the service's
+/// socket with for `config`, and whether it is Flux's: what a one-hop line
+/// tells the relay to ask Deepgram with ([`super::one_hop`]), so both hear a
+/// line alike.
+pub(crate) fn listening(config: &SecondConfig, fillers: bool) -> Result<(String, bool)> {
+    let proxy = match &config.stt {
+        Stt::Deepgram { .. } => None,
+        Stt::Autonomous { base_url, .. } => Some(base_url.as_str()),
+    };
+    let key_terms = super::key_terms::listening(&config.stt_key_terms);
+    let on_flux = flux::chosen(config);
+    let url = if on_flux {
+        flux::url(proxy, &key_terms, flux::eager())?
+    } else {
+        url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?
+    };
+    Ok((url.query().unwrap_or_default().to_owned(), on_flux))
 }
 
 /// The service's websocket at `url`, signed with `key`.
