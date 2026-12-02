@@ -50,8 +50,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done \
+ && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.

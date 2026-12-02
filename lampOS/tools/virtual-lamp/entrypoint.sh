@@ -92,7 +92,10 @@ if [ "${#agent[@]}" -gt 0 ]; then
     [ -e "$OC/state/openclaw.json" ] || ( umask 077; printf '{"gateway":{"mode":"local","bind":"loopback","port":18789,"auth":{"mode":"token","token":"%s"}}}\n' "$(cat "$OC/gateway-token")" > "$OC/state/openclaw.json" )
     # An earlier run's token is in a kept state folder's config: it is this run's token that the file and the config must agree on.
     sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
-    env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 &
+    # The forwarder keeps its local token in /var/lib/lampos-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as LAMP_HERMES_TOKEN.
+    for _ in $(seq 1 100); do [ -s /var/lib/lampos-cloud/hermes-token ] && break; sleep 0.2; done
+    ( cd "$OC/state" && exec env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" \
+      "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 ) &
     AGENTPIDS+=($!)
     mkdir -p "$dir/tasks" /var/lib/lampos-tasks/store
     LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
