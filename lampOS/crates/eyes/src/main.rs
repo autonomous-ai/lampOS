@@ -3460,6 +3460,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // and place across, never a name. The largest
                             // face is the near one the print was read
                             // from whenever there is a likeness.
+                            let mut told = None;
                             if who.taking.is_none()
                                 && let Some(tallest) =
                                     faces.iter().max_by(|a, b| a.height.total_cmp(&b.height))
@@ -3495,8 +3496,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     turned_deg: near_face.and_then(|face| lamp_eyes::facing::yaw_deg(&face.marks)),
                                     score: near_face.map(|face| face.score),
                                     print_ms,
+                                    path: None,
                                 };
-                                eprintln!("{}", lamp_eyes::who::recognition_told(&measures));
+                                // Said once the check has decided, with its path.
+                                told = Some(measures);
                             }
                             let near_face = near_id
                                 .as_ref()
@@ -3548,6 +3551,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     },
                                 );
                                 lamp_eyes::record::took(&mut look_record, decision.path().as_str());
+                                // The recognition line, with the way the check
+                                // went: numbers and the path, never a name.
+                                if let Some(mut measures) = told.take() {
+                                    measures.path = Some(decision.path().as_str());
+                                    eprintln!("{}", lamp_eyes::who::recognition_told(&measures));
+                                }
                                 match decision {
                                     lamp_eyes::identity::Decision::Printed(printed) => {
                                         if let Some(path) = &arguments.known_file {
