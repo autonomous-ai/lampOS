@@ -5,13 +5,15 @@ Pick a recipe, run it, then change one thing. These eight small Python programs
 use the same `lamp` calls you can use in your own project.
 
 These are **laptop programs for the first-release core kit**: bridge, Mirror,
-lampos-kit 0.1.33 and fast/slow thinking. Deploy, the skills framework, the
-simulator and generated reference are **coming later**.
+lampos-kit 0.1.33 and fast/slow thinking. Deploy also ships in v1; these recipes
+run on your laptop. The skills framework, simulator and generated reference
+are **coming later**.
 
 ## Before you start
 
-Use an awake lamp whose holder has enabled the kit with `sudo lamp-setup kit on`,
-with room to move. The kit switch is separate from the app's Connect SDK. Run one
+Use an awake lamp with room to move. Turn on **Connect SDK** in the app;
+in v1 it also enables the kit. The organiser can use `sudo lamp-setup kit on`
+on the lamp only as a fallback. Run one
 recipe at a time. Python **3.10+** is required. Install the first-release **lampos-kit 0.1.33** wheel from GitHub
 with the command below.
 `import lamp` and `lm` are unchanged. The PyPI package named `lamp` is
