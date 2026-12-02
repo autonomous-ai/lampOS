@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import threading
 import time
 
 import pytest
@@ -217,3 +218,51 @@ def test_an_earlier_moves_over_never_ends_the_wait_for_this_one(bridge, conn):
     body.drop = False  # and played: its own began, then its over
     assert conn.move(LOOK, name="look", wait=True) == {"name": "look", "state": "over"}
 
+
+
+def test_what_came_before_the_request_went_out_is_not_its_word(bridge, conn, monkeypatch):
+    # The Reviewer's P2 on #9427 at f57c8bf0e6: the request still queued (here: held as it goes
+    # out, the bridge with no call yet), an earlier send's began and over came; then the body
+    # dropped this one. The wait took the old over as this one's.
+    FakeBody(bridge, drop=True, why="dropped: busy, skill").known_to(conn)
+    holding, release = threading.Event(), threading.Event()
+    send = conn._ws.send
+
+    def held(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x02":  # a service call: not on the wire yet
+            holding.set()
+            release.wait(3)
+        return send(message, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", held)
+    outcome: list[BaseException | None] = []
+
+    def wait() -> None:
+        try:
+            conn.move(LOOK, name="look", wait=True, timeout=5)
+            outcome.append(None)
+        except BaseException as error:  # noqa: BLE001 - what it raised is the test's
+            outcome.append(error)
+
+    waiting = threading.Thread(target=wait)
+    waiting.start()
+    assert holding.wait(3)
+    assert [service for service, _ in bridge.calls] == []  # nothing called yet
+    bridge.emit("body/gesture", {"name": "look", "state": "began"})  # an earlier send's, told now
+    bridge.emit("body/gesture", {"name": "look", "state": "over"})
+    time.sleep(0.2)  # come, while the request waits to go out
+    release.set()
+    waiting.join(5)
+    assert isinstance(outcome[0], lamp.ServiceError) and str(outcome[0]) == "the body dropped look: busy, skill"
+
+
+def test_a_wait_whose_events_overflowed_is_never_played(bridge, conn, monkeypatch):
+    # Builder #3's regression (#9429 c7352449539): 101 events before they were read, the first this
+    # move's drop; the inbox of 100 lost it, and the wait said "over".
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 100, raising=False)  # 0.1.17 had 100 fixed
+    FakeBody(bridge, flood=101).known_to(conn)
+    with pytest.raises(lamp.ServiceError, match=r"^not sure whether look played: 1 of the body's messages were lost"):
+        conn.move(LOOK, name="look", wait=True)
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 1000)  # room for them all: the drop is read
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: held by a hand$"):
+        conn.move(LOOK, name="look", wait=True)

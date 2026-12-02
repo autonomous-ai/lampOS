@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 167 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 169 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -89,7 +89,11 @@ reference are Builder #3's.
   its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
   `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
   nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
-  for `lm`), never anew each run: the body keeps 64 names until it restarts.
+  for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
+  carry no request id, so the wait counts only what comes after its request has gone out on the
+  wire (the writer clears the inbox then), an `over` only after a `began` since, and fails ("not
+  sure whether NAME played") if its inbox lost any message; the reach reads share the move's
+  timeout.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
