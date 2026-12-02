@@ -14,7 +14,7 @@ When you stand up to leave after half an hour or more at the desk, the lamp turn
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py      (or python main.py --now)
+python main.py  # Or: python main.py --now
 ```
 
 ## The code
@@ -57,7 +57,7 @@ for left in departures:                              # someone at the desk stood
 
 1. `room/stood_up` tells once when someone at the desk stands up and leaves: how long they sat, which side they went.
 2. Think fast writes one line from the hour, the minutes and the air's feel; without it, or when it writes nothing, the lamp says a plain "See you later."
-3. It looks toward their side and nods, and says the line only at a quiet moment, within 8 s, so it never calls after someone already gone.
+3. It looks toward their side and nods, and asks the voice for the line at a quiet moment, with an 8 s expiry: a line not begun within 8 s of being asked is dropped. That bounds the wait to begin, not how long it plays, and whether they are still there is not checked again.
 
 ## Try changing
 

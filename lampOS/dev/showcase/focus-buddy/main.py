@@ -4,7 +4,8 @@
 - Take a break and come back: a small, proud wiggle and a warm glow. Then the next round.
 It never speaks, and its moves give way the moment someone talks to the lamp.
 Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
-Deploy it from the showcase folder: lm deploy focus-buddy, then lm apps and lm logs focus-buddy -f."""
+Deploy it from the repository root: lm deploy lampOS/dev/showcase/focus-buddy, then lm apps and
+lm logs focus-buddy -f."""
 import math
 import time
 
