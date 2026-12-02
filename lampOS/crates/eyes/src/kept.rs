@@ -9,18 +9,24 @@
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::PathBuf,
 };
 
 /// A frame larger than this is not kept: the voice service would refuse it.
 pub const MOST_BYTES: usize = 64 * 1024;
 
+/// A kept file's mode: its owner's alone.
+const PRIVATE: u32 = 0o600;
+/// A shared one's ([`Kept::shared`]): its group may read it too.
+const SHARED: u32 = 0o640;
+
 pub struct Kept {
     path: PathBuf,
     writing: PathBuf,
     present: bool,
     most: usize,
+    mode: u32,
     /// What the keeps cost since the last [`Kept::take_cost`]: the check,
     /// the open and write, and the rename, and the bytes written (#1441:
     /// a third of each look on lamp-4ace went to the sight file).
@@ -88,8 +94,18 @@ impl Kept {
             writing: writing.into(),
             present: false,
             most,
+            mode: PRIVATE,
             cost: KeepCost::default(),
         }
+    }
+
+    /// The same file readable by its owner's group too (0640, whatever the
+    /// umask): the camera stream any lamp program may follow
+    /// (`camera_image`, `LAMP_EYES_CAMERA_IMAGE`, #9416). Every other kept
+    /// file stays its owner's alone.
+    pub fn shared(mut self) -> Self {
+        self.mode = SHARED;
+        self
     }
 
     /// Put this frame in the file's place. A reader sees the frame before or
@@ -109,8 +125,13 @@ impl Kept {
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
+            .mode(self.mode)
             .open(&self.writing)?;
+        // A shared file is for its group to read: set whatever the umask,
+        // and over a half-written one an earlier run left.
+        if self.mode != PRIVATE {
+            file.set_permissions(fs::Permissions::from_mode(self.mode))?;
+        }
         file.write_all(frame)?;
         drop(file);
         let written = std::time::Instant::now();
