@@ -104,18 +104,17 @@ topic speaks: the joints, twelve times a second.
 Save this as `hello.py`, then run `python hello.py`:
 
 ```python
-import time
-
 import lamp
 
-lamp.connect("lamp-1a2b.local")                  # your lamp's name or address
-until = time.monotonic() + 5
-for presence in lamp.listen("room/presence"):    # once a second: is someone at the desk?
-    print(presence)
-    if time.monotonic() > until:
-        break
-print(lamp.call("voice/say", {"text": "Hello from my laptop!"}))
-lamp.close()
+with lamp.connect("lamp-1a2b.local"):                       # your lamp's name or address
+    try:
+        for presence in lamp.listen("room/presence", seconds=5, timeout=2):  # 5 s; 2 s quiet ends it
+            print(presence)                                 # is someone at the desk?
+    except lamp.Timeout:
+        print("(the lamp went quiet)")
+    except lamp.NotConnected as error:
+        raise SystemExit(f"no hello: {error}")
+    print(lamp.call("voice/say", {"text": "Hello from my laptop!"}))
 ```
 
 ```text
@@ -128,7 +127,10 @@ lamp.close()
 {'outcome': 'spoken'}
 ```
 
-A say's answer is its outcome: `spoken`, or `dropped`, `refused` or `muted`, with `why`.
+`seconds=5` ends the listening after 5 seconds, and `timeout=2` sooner if the lamp goes quiet
+for 2; if the connection drops, the program says why and never says hello. The `with` block
+closes the connection however it ends, Ctrl-C too. A say's answer is its outcome: `spoken`, or
+`dropped`, `refused` or `muted`, with `why`.
 
 **Learned:** `connect`, `listen` and `call`, the heart of it. **Next:** the lamp's brains and body.
 
