@@ -55,11 +55,21 @@ pub const RICH_NOTE_BYTES: usize = 16_384;
 /// their newest talk note) takes at most this many bytes, and never more
 /// than half of the note's cap.
 pub const SUMMARY_BYTES: usize = 8_192;
-/// With `rich`, a note holds at most this many facts: the voice keeps at
-/// most 64 sources in a session's context (`remember::SOURCE_IDS`), shared
-/// with the room's note and every recall after, and stops journalling past
-/// them.
-pub const RICH_FACTS: usize = 32;
+/// With `rich`, a note holds at most this many facts. The voice keeps at
+/// most 64 sources in a session's context (`remember::SOURCE_IDS`) and
+/// stops journalling past them; the room's note of 1,200 bytes holds at
+/// most [`ROOM_NOTE_MOST_FACTS`] even of the shortest facts, so the room's
+/// and the person's together leave at least [`RECALL_SOURCES`] for the
+/// session's recalls (Fifth's P2 on #9397).
+pub const RICH_FACTS: usize = 20;
+/// The room's 1,200-byte note's most facts: one-byte threads with
+/// one-digit ids, the shortest a note can tell
+/// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
+pub const ROOM_NOTE_MOST_FACTS: usize = 30;
+/// What the room's and a person's rich note leave of the voice's 64
+/// sources: two recalls of six.
+pub const RECALL_SOURCES: usize = 12;
+const _: () = assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
 /// With `rich`, a fact's score halves about every 21 days
 /// (`exp(-age_days / RICH_DAYS)`), times its kind's weight
 /// ([`rich_weight`]).
