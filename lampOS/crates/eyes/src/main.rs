@@ -937,6 +937,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// `LAMP_FACE_STICKY=on`: who was last matched, for a match again
         /// at the lower bar (T7). In memory only.
         recent: lamp_eyes::who::Recent,
+        /// `LAMP_FACE_MISMATCH_LETS_GO=on`: clear prints not like the one
+        /// held let them go; a print not clear enough counts neither way.
+        mismatch: lamp_eyes::identity::Mismatch,
     }
     /// A held check keeps the known file as it was, its time renewed; with
     /// the hold carried to a followed passing id by its print (`who::Held::carry`,
@@ -1423,10 +1426,23 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 .follows_within_gap(lamp_eyes::who::session_person_on()),
                 takeover: lamp_eyes::who::Takeover::default(),
                 recent: lamp_eyes::who::Recent::default(),
+                mismatch: lamp_eyes::identity::Mismatch::from_environment(),
             })
         }
         None => None,
     };
+    // Said once, so a trial can tell the switch took.
+    if let Some(gate) = who.as_ref().and_then(|who| who.mismatch.gate) {
+        eprintln!(
+            "lamp-eyes: {} clear prints in a row under {} to the one held let them go; a print scored under {}, eyes under {} px apart, turned over {} deg or tilted over {} deg is not counted either way (LAMP_FACE_MISMATCH_LETS_GO)",
+            gate.after,
+            gate.below,
+            gate.least_score,
+            gate.least_eyes_px,
+            gate.most_turned_deg,
+            gate.most_tilted_deg
+        );
+    }
     // A socket file left by an earlier run is not a listener: replace it.
     match std::fs::remove_file(&arguments.permit_socket) {
         Ok(()) => {}
@@ -3491,13 +3507,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         held: &mut who.held,
                                         takeover: &mut who.takeover,
                                         known: &mut who.known,
+                                        mismatch: &mut who.mismatch,
                                     },
                                     lamp_eyes::identity::Check {
                                         print: print.as_deref(),
-                                        near: near.map(|(_, (face, _))| lamp_eyes::identity::Near {
-                                            id: near_id.as_deref(),
-                                            score: face.score,
-                                            center: face.x + face.width / 2.0,
+                                        near: near.map(|(_, (face, _))| {
+                                            lamp_eyes::identity::near(face, near_id.as_deref())
                                         }),
                                         now: checked,
                                         takeover_score: lamp_eyes::who::takeover_score_on(),

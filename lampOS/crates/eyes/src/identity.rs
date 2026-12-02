@@ -21,7 +21,11 @@
 
 use std::time::Instant;
 
-use crate::who::{self, Held, People, Recent, Rematch, StickyLook, Takeover, Uncounted, Unprinted};
+use crate::{
+    faces::Face,
+    facing,
+    who::{self, Held, People, Recent, Rematch, StickyLook, Takeover, Uncounted, Unprinted},
+};
 
 /// Who is held: their name, the likeness of the match, and when it was last
 /// renewed.
@@ -34,15 +38,127 @@ pub struct State<'a> {
     pub held: &'a mut Held,
     pub takeover: &'a mut Takeover,
     pub known: &'a mut Option<Known>,
+    /// `LAMP_FACE_MISMATCH_LETS_GO`: its limits, if on, and the clear
+    /// prints not like the one held so far.
+    pub mismatch: &'a mut Mismatch,
 }
 
 /// The check's near face: its passing id while speaking is judged, the
-/// detector's score, and its box's centre across, in pixels.
+/// detector's score, its box's centre across, in pixels, and how well it is
+/// seen ([`near`] makes one from the detector's face).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Near<'a> {
     pub id: Option<&'a str>,
     pub score: f32,
     pub center: f32,
+    /// The distance between the eyes' marks, in the picture's pixels.
+    pub eyes_px: f32,
+    /// How far the head is turned, in degrees (`facing::yaw_deg`), none if
+    /// the marks cannot say.
+    pub turned_deg: Option<f32>,
+    /// How far the eye line tilts from level, in degrees, either way.
+    pub tilted_deg: Option<f32>,
+}
+
+/// The near face `face`, on passing id `id`, as the decision reads it: the
+/// look loop and the replay both make it here.
+pub fn near<'a>(face: &Face, id: Option<&'a str>) -> Near<'a> {
+    let ((ax, ay), (bx, by)) = (face.marks[0], face.marks[1]);
+    let (across, down) = (bx - ax, by - ay);
+    let eyes_px = across.hypot(down);
+    let tilted_deg = (eyes_px > 1e-6 && across.is_finite() && down.is_finite()).then(|| {
+        let degrees = down.atan2(across).to_degrees();
+        // The marks' order says which eye is which; either way, the tilt.
+        if degrees > 90.0 {
+            180.0 - degrees
+        } else if degrees < -90.0 {
+            -180.0 - degrees
+        } else {
+            degrees
+        }
+        .abs()
+    });
+    Near {
+        id,
+        score: face.score,
+        center: face.x + face.width / 2.0,
+        eyes_px,
+        turned_deg: facing::yaw_deg(&face.marks),
+        tilted_deg,
+    }
+}
+
+/// `LAMP_FACE_MISMATCH_LETS_GO=on`: while a name is held, clear prints not
+/// like the held person let them go ([`Gate`]); a print not clear enough
+/// counts neither for nor against that, and is decided as before.
+pub const MISMATCH_ENVIRONMENT: &str = "LAMP_FACE_MISMATCH_LETS_GO";
+
+/// What makes a print clear enough to count, and how many clear prints
+/// under the bar let the one held go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gate {
+    /// Clear prints in a row under [`Gate::below`], with no clear print at
+    /// or over it between, that let go.
+    pub after: u32,
+    /// The likeness to the one held under which a clear print is not them.
+    pub below: f32,
+    /// The least detector score, the fewest pixels between the eyes, and
+    /// the most turn and tilt, in degrees, of a clear print.
+    pub least_score: f32,
+    pub least_eyes_px: f32,
+    pub most_turned_deg: f32,
+    pub most_tilted_deg: f32,
+}
+
+impl Gate {
+    /// The product's limits, chosen on the replay of the solo session and
+    /// the dry run (scholes-P1, `docs/vision-eval.md`, "The mismatch
+    /// switch"): tuning data, not yet an exam.
+    pub const PRODUCT: Self = Self {
+        after: 3,
+        below: who::HOLD_LIKENESS,
+        least_score: 0.87,
+        least_eyes_px: 8.0,
+        most_turned_deg: 30.0,
+        most_tilted_deg: 10.0,
+    };
+
+    /// Whether the near face is seen well enough for its print to count.
+    pub fn clear(&self, near: &Near<'_>) -> bool {
+        near.score >= self.least_score
+            && near.eyes_px >= self.least_eyes_px
+            && near
+                .turned_deg
+                .is_some_and(|degrees| degrees <= self.most_turned_deg)
+            && near
+                .tilted_deg
+                .is_some_and(|degrees| degrees <= self.most_tilted_deg)
+    }
+}
+
+/// The switch's limits, if on, and the run of clear prints not like the
+/// one held.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mismatch {
+    pub gate: Option<Gate>,
+    count: u32,
+    /// Whose run it is: a new name held starts it again.
+    of: Option<String>,
+}
+
+impl Mismatch {
+    pub fn new(gate: Option<Gate>) -> Self {
+        Self {
+            gate,
+            ..Self::default()
+        }
+    }
+
+    /// On with the product's limits when the environment says `on`.
+    pub fn from_environment() -> Self {
+        let on = std::env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
+        Self::new(on.then_some(Gate::PRODUCT))
+    }
 }
 
 /// One recognition check, as the decision reads it.
@@ -79,6 +195,9 @@ pub enum Path {
     UnprintedUnsure,
     /// No print and nobody kept: nobody known at the lamp.
     Cleared,
+    /// Clear prints not like the one held, enough in a row: let go
+    /// (`LAMP_FACE_MISMATCH_LETS_GO`).
+    Mismatched,
 }
 
 impl Path {
@@ -94,6 +213,7 @@ impl Path {
             Self::UnprintedSure => "unprinted_sure",
             Self::UnprintedUnsure => "unprinted_unsure",
             Self::Cleared => "cleared",
+            Self::Mismatched => "mismatched",
         }
     }
 }
@@ -148,6 +268,9 @@ pub fn check(
 ) -> Decision {
     let near_id = look.near.and_then(|near| near.id);
     if let Some(print) = look.print {
+        if let Some(decision) = mismatched(state, print, look.near) {
+            return decision;
+        }
         return Decision::Printed(printed(state, look, print, near_id, photo));
     }
     if let Some(unprinted) = state
@@ -180,6 +303,61 @@ pub fn check(
         *state.known = None;
     }
     Decision::Cleared
+}
+
+/// With LAMP_FACE_MISMATCH_LETS_GO, a clear print while a name is held: one
+/// under [`Gate::below`] to the one held, with nobody else matched (another
+/// enrolled person is the takeover's, T4), adds to the run; one at or over
+/// it ends the run. The run reaching [`Gate::after`] lets the one held go at
+/// once, on any hold, their own unbroken id too, and forgets that they
+/// matched recently, so the next name needs a match at the bar, not T7's
+/// rematch at the lower one (a fake face at 0.303 was rematched as the one
+/// let go, in the solo session's third hold). A print not clear enough
+/// neither adds to the run nor ends it, and is decided as before.
+fn mismatched(state: &mut State<'_>, print: &[f32], near: Option<Near<'_>>) -> Option<Decision> {
+    let gate = state.mismatch.gate?;
+    let name = state.known.as_ref()?.0.clone();
+    if state.mismatch.of.as_deref() != Some(name.as_str()) {
+        state.mismatch.count = 0;
+        state.mismatch.of = Some(name.clone());
+    }
+    if !near.is_some_and(|near| gate.clear(&near)) {
+        return None;
+    }
+    if state
+        .people
+        .who(print)
+        .is_some_and(|(found, _)| !who::is_same_name(&found, &name))
+    {
+        return None;
+    }
+    let likeness = state.people.likeness_to(&name, print)?;
+    if likeness >= gate.below {
+        state.mismatch.count = 0;
+        return None;
+    }
+    state.mismatch.count += 1;
+    if state.mismatch.count < gate.after {
+        return None;
+    }
+    eprintln!(
+        "lamp-eyes: {} clear prints in a row under {} to the one held: let go (LAMP_FACE_MISMATCH_LETS_GO)",
+        gate.after, gate.below
+    );
+    state.held.let_go();
+    state.takeover.reset();
+    state.recent.clear();
+    *state.known = None;
+    state.mismatch.count = 0;
+    state.mismatch.of = None;
+    Some(Decision::Printed(Printed {
+        path: Path::Mismatched,
+        held: false,
+        rematched: false,
+        carried: false,
+        matched: None,
+        gap: None,
+    }))
 }
 
 fn printed(
@@ -409,6 +587,7 @@ mod tests {
         held: Held,
         takeover: Takeover,
         known: Option<Known>,
+        mismatch: Mismatch,
     }
 
     impl Owned {
@@ -419,6 +598,7 @@ mod tests {
                 held,
                 takeover: Takeover::default(),
                 known: None,
+                mismatch: Mismatch::default(),
             }
         }
 
@@ -435,6 +615,7 @@ mod tests {
                     held: &mut self.held,
                     takeover: &mut self.takeover,
                     known: &mut self.known,
+                    mismatch: &mut self.mismatch,
                 },
                 Check {
                     print,
@@ -456,7 +637,192 @@ mod tests {
             id: Some(id),
             score: 0.9,
             center: 320.0,
+            eyes_px: 12.0,
+            turned_deg: Some(10.0),
+            tilted_deg: Some(3.0),
         })
+    }
+
+    /// A near face seen poorly: a low detector score.
+    fn dim(id: &str) -> Option<Near<'_>> {
+        near(id).map(|near| Near { score: 0.7, ..near })
+    }
+
+    fn gate(after: u32) -> Gate {
+        Gate {
+            after,
+            ..Gate::PRODUCT
+        }
+    }
+
+    #[test]
+    fn clear_prints_not_like_the_one_held_let_go_on_their_own_id() {
+        let mut lamp = Owned::new(
+            people("mismatch", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        lamp.mismatch = Mismatch::new(Some(gate(3)));
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        lamp.check(Some(&print(0, 0.9)), near("f1"), at(0));
+        // A paper face on Ann's own id, clearly seen: held twice, as today,
+        // then let go on the third.
+        let paper = print(3, 1.0);
+        for second in 1..=2 {
+            let decided = lamp.check(Some(&paper), near("f1"), at(second));
+            assert_ne!(decided.path(), Path::Mismatched);
+            assert_eq!(lamp.name(), Some("Ann"));
+        }
+        let decided = lamp.check(Some(&paper), near("f1"), at(3));
+        assert_eq!(decided.path(), Path::Mismatched);
+        assert_eq!(lamp.name(), None);
+        // A print just over the lower bar is not rematched as Ann (T7):
+        // the let-go forgot that she matched recently.
+        let decided = lamp.check(
+            Some(&print(0, who::REMATCH_LIKENESS + 0.01)),
+            near("f1"),
+            at(3) + Duration::from_millis(500),
+        );
+        assert_eq!(decided.path(), Path::LetGo);
+        assert_eq!(lamp.name(), None);
+        // Ann back: found again, a new run.
+        assert_eq!(
+            lamp.check(Some(&print(0, 0.9)), near("f2"), at(4)).path(),
+            Path::Found
+        );
+    }
+
+    #[test]
+    fn a_clear_print_like_them_ends_the_run_and_an_unclear_one_counts_neither_way() {
+        let mut lamp = Owned::new(
+            people("mismatch-run", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        lamp.mismatch = Mismatch::new(Some(gate(2)));
+        let start = Instant::now();
+        let at = |millis: u64| start + Duration::from_millis(millis);
+        lamp.check(Some(&print(0, 0.9)), near("f1"), at(0));
+        let paper = print(3, 1.0);
+        // One mismatch, then a clear print like Ann: the run starts again.
+        lamp.check(Some(&paper), near("f1"), at(500));
+        lamp.check(Some(&print(0, 0.5)), near("f1"), at(1_000));
+        assert_ne!(
+            lamp.check(Some(&paper), near("f1"), at(1_500)).path(),
+            Path::Mismatched
+        );
+        // An unclear print, however unlike, is decided as before (held on
+        // Ann's own id) and the run neither grows nor ends.
+        let decided = lamp.check(Some(&paper), dim("f1"), at(2_000));
+        assert_eq!(decided.path(), Path::Held);
+        assert_eq!(lamp.name(), Some("Ann"));
+        assert_eq!(
+            lamp.check(Some(&paper), near("f1"), at(2_500)).path(),
+            Path::Mismatched
+        );
+    }
+
+    #[test]
+    fn off_unclear_prints_and_mismatches_decide_as_before() {
+        let mut lamp = Owned::new(
+            people("mismatch-off", &[("Ann", 0)]),
+            Held::new(true).sticky(true).holds_on_id(true),
+        );
+        let start = Instant::now();
+        lamp.check(Some(&print(0, 0.9)), near("f1"), start);
+        for step in 1..=5 {
+            let decided = lamp.check(
+                Some(&print(3, 1.0)),
+                if step % 2 == 0 { dim("f1") } else { near("f1") },
+                start + Duration::from_millis(500 * step),
+            );
+            assert_ne!(decided.path(), Path::Mismatched);
+        }
+        assert_eq!(lamp.name(), Some("Ann"));
+    }
+
+    #[test]
+    fn another_enrolled_face_is_the_takeovers_not_a_mismatch() {
+        let mut lamp = Owned::new(
+            people("mismatch-other", &[("Ann", 0), ("Bo", 1)]),
+            Held::new(true).sticky(true),
+        );
+        lamp.mismatch = Mismatch::new(Some(gate(1)));
+        let start = Instant::now();
+        lamp.check(Some(&print(0, 0.9)), near("f1"), start);
+        let decided = lamp.check(
+            Some(&print(1, 0.9)),
+            near("f1"),
+            start + Duration::from_secs(1),
+        );
+        assert_eq!(decided.path(), Path::Held);
+        assert_eq!(lamp.name(), Some("Ann"));
+    }
+
+    #[test]
+    fn a_face_is_clear_by_its_score_eyes_turn_and_tilt() {
+        let face = Face {
+            score: 0.9,
+            x: 100.0,
+            y: 50.0,
+            width: 40.0,
+            height: 50.0,
+            marks: [
+                (110.0, 70.0),
+                (130.0, 70.0),
+                (120.0, 80.0),
+                (112.0, 90.0),
+                (128.0, 90.0),
+            ],
+        };
+        let seen = super::near(&face, Some("f1"));
+        assert_eq!((seen.center, seen.eyes_px), (120.0, 20.0));
+        assert!(seen.turned_deg.unwrap() < 1.0 && seen.tilted_deg.unwrap() < 1e-3);
+        assert!(Gate::PRODUCT.clear(&seen));
+        // The eyes' marks in the other order: the same tilt.
+        let swapped = Face {
+            marks: [
+                (130.0, 70.0),
+                (110.0, 70.0),
+                (120.0, 80.0),
+                (112.0, 90.0),
+                (128.0, 90.0),
+            ],
+            ..face
+        };
+        assert!(super::near(&swapped, None).tilted_deg.unwrap() < 1e-3);
+        for (unclear, why) in [
+            (Near { score: 0.6, ..seen }, "score"),
+            (
+                Near {
+                    eyes_px: 4.0,
+                    ..seen
+                },
+                "eyes",
+            ),
+            (
+                Near {
+                    turned_deg: Some(70.0),
+                    ..seen
+                },
+                "turn",
+            ),
+            (
+                Near {
+                    turned_deg: None,
+                    ..seen
+                },
+                "no turn",
+            ),
+            (
+                Near {
+                    tilted_deg: Some(45.0),
+                    ..seen
+                },
+                "tilt",
+            ),
+        ] {
+            assert!(!Gate::PRODUCT.clear(&unclear), "{why}");
+        }
     }
 
     #[test]
@@ -563,6 +929,7 @@ mod tests {
             held: &mut lamp.held,
             takeover: &mut lamp.takeover,
             known: &mut lamp.known,
+            mismatch: &mut lamp.mismatch,
         };
         let look = |print| Check {
             print: Some(print),
@@ -602,6 +969,7 @@ mod tests {
             Path::UnprintedSure,
             Path::UnprintedUnsure,
             Path::Cleared,
+            Path::Mismatched,
         ]
         .into_iter()
         .map(Path::as_str)
@@ -617,7 +985,8 @@ mod tests {
                 "let_go",
                 "unprinted_sure",
                 "unprinted_unsure",
-                "cleared"
+                "cleared",
+                "mismatched"
             ]
         );
         assert_eq!(
