@@ -5,10 +5,13 @@
 // microphone and the speaker to every SDK program of the person. The door therefore listens on the container's loopback only, and this relay
 // listens on the container's own address (where Docker delivers the published port) and pipes each connection to the loopback door: lamp-control
 // sees loopback, as it does for the lamp itself or an ssh tunnel the owner gave. The launcher publishes on 127.0.0.1 only, and this relay takes
-// ONLY connections from the container's default gateway (the host side of that published port): another container on the same bridge is dropped.
+// ONLY connections from the host side of that published port: the container's default gateway (Linux), or an address `host.docker.internal`
+// resolves to inside the container (Docker Desktop on a Mac, which delivers from its own host-side address). Another container on the same bridge
+// is dropped. The first connection each address gets in says which rule let it in (an address and a rule name, never a payload).
 // A byte pipe: TLS, the pairing and every refusal are the lamp's own, unchanged.
 //
 //     node door-relay.mjs LISTEN_ADDRESS PORT        (the entrypoint runs it; the door is on 127.0.0.1:PORT)
+import { lookup } from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -28,13 +31,39 @@ export function gatewayOf(routeText) {
 // A peer's address as the text of an IPv4 address (an IPv4-mapped IPv6 address is the IPv4 one).
 export const plain = (address = '') => address.replace(/^::ffff:/i, '');
 
-// Listens on `listen` (host, port) and pipes each connection from `gateway` to `target`; any other peer is dropped before a byte is read.
-export function startRelay({ listen, target, gateway, log = () => {} }) {
+// Which rule lets `peer` in, or undefined: `gateway` is the default gateway's address; `named()` the addresses the host's name resolves to.
+export function makeAllow({ gateway, named = () => [] }) {
+  return (peer) => {
+    const address = plain(peer);
+    if (gateway && address === gateway) return 'the default gateway';
+    if (named().includes(address)) return 'host.docker.internal';
+    return undefined;
+  };
+}
+
+// The IPv4 addresses `name` resolves to here, none when it does not.
+export async function resolveHost(name, find = lookup) {
+  try {
+    return (await find(name, { all: true, family: 4 })).map((entry) => entry.address);
+  } catch {
+    return [];
+  }
+}
+
+// Listens on `listen` (host, port) and pipes each connection `allow` lets in (it names the rule) to `target`; any other peer is dropped before a byte is read.
+export function startRelay({ listen, target, allow, log = () => {} }) {
+  const said = new Set();
   const server = net.createServer((client) => {
-    if (!gateway || plain(client.remoteAddress) !== gateway) {
-      log(`dropped a connection from ${plain(client.remoteAddress)}: only the gateway ${gateway ?? '(none found)'} is let through`);
+    const peer = plain(client.remoteAddress);
+    const rule = allow(peer);
+    if (!rule) {
+      log(`dropped a connection from ${peer}: not the host side of the published port`);
       client.destroy();
       return;
+    }
+    if (!said.has(`${peer} ${rule}`)) {
+      said.add(`${peer} ${rule}`);
+      log(`let ${peer} in: ${rule}`);
     }
     const door = net.connect(target.port, target.host);
     const end = () => { client.destroy(); door.destroy(); };
@@ -51,8 +80,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [host, port] = process.argv.slice(2);
   if (!host || !/^\d+$/.test(port ?? '')) { console.error('usage: door-relay.mjs LISTEN_ADDRESS PORT'); process.exit(2); }
   const gateway = gatewayOf(readFileSync('/proc/net/route', 'utf8'));
-  if (!gateway) console.error('door-relay: no default gateway found: the relay lets nobody through');
-  const server = startRelay({ listen: { host, port: Number(port) }, target: { host: '127.0.0.1', port: Number(port) }, gateway, log: (line) => console.error(`door-relay: ${line}`) });
-  server.on('listening', () => console.error(`door-relay: ${host}:${port} to 127.0.0.1:${port}, from the gateway ${gateway ?? '(none)'} only`));
-  server.on('error', (error) => { console.error(`door-relay: ${error.message}`); process.exit(1); });
+  let named = await resolveHost('host.docker.internal');
+  // Docker Desktop's VM may change it; ask again now and then (a failed look keeps the last answer).
+  setInterval(async () => { const now = await resolveHost('host.docker.internal'); if (now.length) named = now; }, 30_000).unref();
+  const log = (line) => console.error(`door-relay: ${line}`);
+  const server = startRelay({ listen: { host, port: Number(port) }, target: { host: '127.0.0.1', port: Number(port) }, allow: makeAllow({ gateway, named: () => named }), log });
+  server.on('listening', () => log(`${host}:${port} to 127.0.0.1:${port}, from the default gateway ${gateway ?? '(none found)'}${named.length ? ` and host.docker.internal (${named.join(', ')})` : ' (host.docker.internal does not resolve here)'} only`));
+  server.on('error', (error) => { log(error.message); process.exit(1); });
 }
