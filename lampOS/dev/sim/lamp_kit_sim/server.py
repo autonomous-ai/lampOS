@@ -18,6 +18,7 @@ from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
+from .camera import stream as stream_camera
 from .protocol import SUBPROTOCOL, Bridge
 from .world import Desk
 
@@ -129,7 +130,8 @@ class Simulator:
     async def tick(self):
         loop = asyncio.get_running_loop()
         previous = loop.time()
-        next_body = next_image = next_room = next_sound = previous
+        next_body = next_room = next_sound = previous
+        camera = asyncio.create_task(stream_camera(self.desk, self.bridge))
         clap = -1
         try:
             while True:
@@ -144,10 +146,6 @@ class Simulator:
                     self.bridge.publish("body/joint_states", self.desk.joints())
                     self.bridge.publish("humans/faces/tracked", self.desk.faces())
                     next_body += (1 + int((now - next_body) * 13)) / 13
-                if now >= next_image:
-                    if self.bridge.listening("camera/jpeg"):
-                        self.bridge.publish("camera/jpeg", self.desk.camera())
-                    next_image += (1 + int((now - next_image) * 5)) / 5
                 if now >= next_room:
                     phase = t % 36
                     nobody_s = int(phase - 25 if phase >= 25 else phase + (11 if t >= 36 else 0))
@@ -183,6 +181,9 @@ class Simulator:
                     next_sound = now + 0.1
                 await asyncio.sleep(0.012)
         finally:
+            camera.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await camera
             self.desk.close()
 
 

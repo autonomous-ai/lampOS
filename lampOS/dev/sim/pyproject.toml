@@ -7,7 +7,12 @@ name = "lamp-kit-sim"
 version = "0.1.0"
 description = "A local MuJoCo lamp for Mirror and lamp programs"
 requires-python = ">=3.10"
-dependencies = ["mujoco>=3.2,<4", "websockets>=15,<17", "Pillow>=10"]
+dependencies = [
+    "mujoco==3.2.7; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "mujoco>=3.2,<4; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "websockets>=15,<17",
+    "Pillow>=10",
+]
 
 [project.scripts]
 lamp-kit-sim = "lamp_kit_sim.server:main"

@@ -7,25 +7,26 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from urllib.request import urlopen
 
 import lamp
 import pytest
 from lamp_kit_sim.protocol import SUBPROTOCOL
 from lamp_kit_sim.world import RAD, STAND, Desk
-from PIL import Image
+from PIL import Image, ImageStat
 from websockets.sync.client import connect
 
 
-@pytest.fixture(scope="module")
-def sim(tmp_path_factory):
-    directory = tmp_path_factory.mktemp("mirror")
+@contextmanager
+def running_sim(directory, extra_env=None):
     (directory / "index.html").write_text("Mirror fixture")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env = os.environ.copy()
     env.pop("LAMP_SIM_OPENAI_KEY", None)
+    env.update(extra_env or {})
     process = subprocess.Popen(
         [
             sys.executable,
@@ -68,10 +69,19 @@ def sim(tmp_path_factory):
         process.stdout.close()
 
 
+@pytest.fixture(scope="module")
+def sim(tmp_path_factory):
+    with running_sim(tmp_path_factory.mktemp("mirror")) as instance:
+        yield instance
+
+
 def test_advertisements_and_kinds(sim):
     with connect(f"ws://{sim[0]}", subprotocols=[SUBPROTOCOL], proxy=None) as ws:
         info, topics, services = (json.loads(ws.recv(timeout=3)) for _ in range(3))
-        assert ws.subprotocol == SUBPROTOCOL and info["capabilities"] == ["clientPublish", "services"]
+        assert ws.subprotocol == SUBPROTOCOL and info["capabilities"] == [
+            "clientPublish",
+            "services",
+        ]
         channels = {c["topic"]: c for c in topics["channels"]}
         assert channels["body/joint_states"]["schemaName"] == "lamp_msgs/JointState"
         assert channels["light/state"]["lamp_kind"] == "latest"
@@ -80,8 +90,7 @@ def test_advertisements_and_kinds(sim):
         assert channels["think/slow/events"]["lamp_kind"] == "event"
         assert channels["air/state"]["schemaName"] == "lamp_msgs/AirState"
         assert (
-            json.loads(channels["camera/jpeg"]["schema"])["properties"]["data"]["contentEncoding"]
-            == "base64"
+            json.loads(channels["camera/jpeg"]["schema"])["properties"]["data"]["contentEncoding"] == "base64"
         )
         assert [s["id"] for s in services["services"]] == list(range(1, 15))
 
@@ -132,7 +141,13 @@ def test_physics_uses_encoder_offsets_and_head_camera():
     try:
         assert d.joints()["position"] == pytest.approx((STAND - 2048) * RAD)
         d.mood(
-            {"move": {"name": "axes", "frames": [[0] * 5, [-50, 20, 35, 5, 10], [0] * 5], "step_ms": 800}}
+            {
+                "move": {
+                    "name": "axes",
+                    "frames": [[0] * 5, [-50, 20, 35, 5, 10], [0] * 5],
+                    "step_ms": 800,
+                }
+            }
         )
         for _ in range(8):
             d.advance(0.1)
@@ -147,3 +162,107 @@ def test_physics_uses_encoder_offsets_and_head_camera():
         assert not d.present and not d.faces()["faces"]
     finally:
         d.close()
+
+
+ZERO = [0] * 5
+
+
+@pytest.mark.parametrize(
+    ("name", "step", "frames"),
+    [
+        ("bad name", 750, [ZERO] * 3),
+        ("short", 100, [ZERO] * 2),
+        ("step", 1, [ZERO] * 2),
+        ("nod", 750, [ZERO] * 3),
+        ("start", 750, [[1, 0, 0, 0, 0], ZERO, ZERO]),
+        ("end", 750, [ZERO, ZERO, [1, 0, 0, 0, 0]]),
+        ("reach", 750, [ZERO, [201, 0, 0, 0, 0], ZERO]),
+        ("speed", 100, [ZERO, [93, 0, 0, 0, 0]] + [ZERO] * 15),
+    ],
+)
+def test_native_move_refusals(sim, name, step, frames):
+    with lamp.connect(sim[0]) as c, c.listen("body/gesture", timeout=4) as events:
+        c.call("think/fast", {"prompt": "subscription fence"})
+        assert c.call("body/mood", {"move": {"name": name, "step_ms": step, "frames": frames}}) == {
+            "sent": True
+        }
+        result = next(event for event in events if event["name"] == name)
+        assert result["state"] == "dropped" and result["why"]
+
+
+def test_client_cannot_feed_bridge_generated_streams(sim):
+    with lamp.connect(sim[0]) as c, lamp.connect(sim[0]) as other:
+        with other.listen("think/slow/events", timeout=2) as events:
+            other.think_fast("subscription fence")
+            c.publish("think/slow/events", {"injected": True})
+            c.think_fast("publication fence")
+            with pytest.raises(lamp.Timeout):
+                next(events)
+        with other.listen("camera/jpeg", timeout=5) as images:
+            other.think_fast("subscription fence")
+            c.publish("camera/jpeg", {"injected": True})
+            assert all("injected" not in next(images) for _ in range(3))
+
+
+def test_light_changes_illumination_in_stationary_camera():
+    d = Desk()
+    try:
+        pictures = []
+        for colour, level, on in [
+            ("red", 1, True),
+            ("red", 5, True),
+            ("green", 5, True),
+            ("green", 5, False),
+        ]:
+            d.set_light({"on": on, "colour": colour, "level": level})
+            raw = base64.b64decode(d.camera()["data"])
+            with Image.open(io.BytesIO(raw)) as picture:
+                pictures.append(picture.convert("RGB"))
+
+        dim, bright, green, off = [ImageStat.Stat(p).mean for p in pictures]
+        assert bright[0] > dim[0]
+        assert bright[0] > green[0] and green[1] > bright[1]
+        assert green[1] > off[1]
+    finally:
+        d.close()
+
+
+def test_blocked_and_failed_camera_leave_live_joints_and_services(tmp_path):
+    # A stalled graphics driver cannot answer until the client explicitly releases it.
+    (tmp_path / "sitecustomize.py").write_text("""
+import os, time
+from pathlib import Path
+from lamp_kit_sim.world import Desk
+def fail_camera(desk, *args):
+    marker = Path(os.environ["CAMERA_MARKER"])
+    marker.touch()
+    deadline = time.monotonic() + 10
+    while not marker.with_suffix(".release").exists() and time.monotonic() < deadline:
+        time.sleep(.02)
+    raise RuntimeError("injected renderer failure")
+Desk.camera = fail_camera
+""")
+    marker = tmp_path / "rendering"
+    env = {
+        "PYTHONPATH": os.pathsep.join((str(tmp_path), os.environ.get("PYTHONPATH", ""))),
+        "CAMERA_MARKER": str(marker),
+    }
+    with (
+        running_sim(tmp_path, env) as (address, process),
+        lamp.connect(address) as c,
+        c.listen("camera/jpeg", timeout=2),
+        c.listen("body/joint_states", timeout=2) as joints,
+    ):
+        deadline = time.monotonic() + 8
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert marker.exists()
+        assert c.call("think/fast", {"prompt": "during render"}, timeout=1)["text"]
+        assert next(joints)["position"]
+        marker.with_suffix(".release").touch()
+        # With a stalled synchronous camera this would have stopped the whole lamp.
+        with c.listen("camera/jpeg", timeout=0.6) as lost_camera, pytest.raises(lamp.Timeout):
+            next(lost_camera)
+        assert process.poll() is None
+        assert c.call("think/fast", {"prompt": "after render failure"}, timeout=1)["text"]
+        assert next(joints)["position"]

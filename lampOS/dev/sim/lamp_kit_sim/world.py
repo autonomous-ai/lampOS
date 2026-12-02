@@ -4,6 +4,7 @@ import base64
 import io
 import math
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -26,13 +27,65 @@ SIGN = np.array([1, 1, 1, 1, -1])
 RAD = 2 * math.pi / 4096
 # body/mood move frames are offsets from STAND, in pitch, roll, yaw, shoulder, elbow order.
 MOVE_TO_BUS = [2, 3, 4, 1, 0]
-COLOURS = {"yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"}
+COLOURS = {
+    "yellow": (1, 0.8, 0),
+    "red": (1, 0, 0),
+    "green": (0, 1, 0),
+    "blue": (0, 0, 1),
+    "cyan": (0, 1, 1),
+    "purple": (0.5, 0, 1),
+    "orange": (1, 0.4, 0),
+    "pink": (1, 0.25, 0.5),
+    "white": (1, 1, 1),
+    "warm": (1, 0.83, 0.67),
+}
+# crates/body/src/moves.rs check_reach, with the product unit's 250-count yaw reach.
+REACH = (200, 200, 250, 350, 350)
+FASTEST = np.array([900, 1300, 1000, 800, 800], dtype=np.float32)
+BODY_NAMES = frozenset(
+    """
+    nod headshake greeting laugh shy stretching idle acknowledge curious happy caring
+    surprised confused sleepy excited scanning dance_chill dance_groove dance_hype
+    dance_waltz dance_jazz called tilt_left tilt_right look_up dip settle
+""".split()  # noqa: SIM905
+)
 GESTURES = {
     "stretching": [0, 42, 75, 0, -48],
     "nod": [0, 0, 0, 0, 80],
     "curious": [40, 0, 0, 52, -28],
     "wave": [60, 0, 0, -65, 0],
 }
+
+
+def move_refusal(move):
+    if not isinstance(move, dict) or move.keys() != {"name", "step_ms", "frames"}:
+        return "expected name, step_ms and frames"
+    name, step, frames = move["name"], move["step_ms"], move["frames"]
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_-]{1,32}", name):
+        return "invalid move name"
+    if name in BODY_NAMES:
+        return "one of the body's own gestures"
+    if type(step) is not int or not 40 <= step <= 1000:
+        return "step_ms outside 40 to 1000"
+    if not isinstance(frames, list) or not 1500 <= (len(frames) - 1) * step <= 10000:
+        return "duration outside 1500 to 10000 ms"
+    if any(
+        not isinstance(f, list)
+        or len(f) != 5
+        or any(type(v) is not int or not -32768 <= v <= 32767 for v in f)
+        for f in frames
+    ):
+        return "expected five integer counts per frame"
+    if any(frames[0]) or any(frames[-1]):
+        return "move must begin and end at zero"
+    counts = np.array(frames)
+    if np.any(np.abs(counts) > REACH):
+        return "move exceeds joint reach"
+    seconds = np.float32(step / 1000)
+    speeds = np.abs(np.diff(counts, axis=0)).astype(np.float32) / seconds
+    if np.any(speeds > FASTEST + np.float32(2) / seconds):
+        return "move exceeds joint speed"
+    return None
 
 
 class Desk:
@@ -43,11 +96,12 @@ class Desk:
         self.dadr = [int(self.model.joint(j).dofadr[0]) for j in JOINTS]
         self.act = [self.model.actuator("act_" + j).id for j in JOINTS]
         mujoco.mj_resetDataKeyframe(self.model, self.data, self.model.key("stand").id)
-        mujoco.mj_forward(self.model, self.data)
+        self.update_geometry()
         self.goal = STAND.copy().astype(float)
         self.motion = None
         self.events = []
         self.light = {"on": True, "colour": "warm", "level": 4}
+        self.set_light(self.light)
         self.renderer = None
         self.present = False
         self.fraction = 0.0
@@ -58,35 +112,31 @@ class Desk:
             type(new["on"]) is not bool
             or type(new["level"]) is not int
             or not 1 <= new["level"] <= 5
+            or not isinstance(new["colour"], str)
             or new["colour"] not in COLOURS
         ):
             raise ValueError("invalid light command")
         self.light = {field: new[field] for field in self.light}
-        self.model.light("ring_light").active[0] = int(new["on"])
+        light = self.model.light("ring_light")
+        light.active[0] = int(new["on"])
+        light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
 
     def mood(self, request):
         if "move" in request:
             move = request["move"]
-            if not isinstance(move, dict):
-                raise ValueError("expected move object")
-            name, step, frames = move.get("name"), move.get("step_ms"), move.get("frames")
-            if not isinstance(name, str) or not 1 <= len(name) <= 32:
-                raise ValueError("invalid move name")
-            if (
-                type(step) is not int
-                or not 1 <= step <= 10000
-                or not isinstance(frames, list)
-                or not 2 <= len(frames) <= 512
-                or (len(frames) - 1) * step > 10000
-                or any(
-                    not isinstance(f, list)
-                    or len(f) != 5
-                    or any(type(v) is not int or abs(v) > 2048 for v in f)
-                    for f in frames
+            why = move_refusal(move)
+            if why:
+                name = move.get("name") if isinstance(move, dict) else None
+                self.events.append(
+                    {
+                        "name": name if isinstance(name, str) else "",
+                        "state": "dropped",
+                        "why": why,
+                    }
                 )
-            ):
-                raise ValueError("expected frames of five encoder offsets and a step_ms")
-            offsets = np.array(frames)[:, MOVE_TO_BUS]
+                return
+            name, step = move["name"], move["step_ms"]
+            offsets = np.array(move["frames"])[:, MOVE_TO_BUS]
         else:
             name = request.get("gesture")
             if not isinstance(name, str) or not name:
@@ -173,14 +223,17 @@ class Desk:
                 )
         return {"faces": faces}
 
-    def camera(self):
+    def update_geometry(self):
+        mujoco.mj_forward(self.model, self.data)
+
+    def camera(self, captured_ns=None):
         if self.renderer is None:
             self.renderer = mujoco.Renderer(self.model, height=240, width=320)
         self.renderer.update_scene(self.data, camera="head_cam")
         image = Image.fromarray(self.renderer.render())
         buf = io.BytesIO()
         image.save(buf, format="JPEG", quality=82)
-        sec, nsec = divmod(time.time_ns(), 10**9)
+        sec, nsec = divmod(captured_ns if captured_ns is not None else time.time_ns(), 10**9)
         return {
             "timestamp": {"sec": sec, "nsec": nsec},
             "frame_id": "camera",

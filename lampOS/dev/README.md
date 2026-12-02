@@ -27,14 +27,6 @@ From GitHub, upgrading the same way:
 pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
 ```
 
-## No lamp? Run the sim
-
-From the kit checkout, run `uv run --project lampOS/dev/sim lamp-kit-sim`, open
-`http://localhost:8765` in your browser, and point your Python program at
-`lamp.connect("localhost")`. Mirror shows the MuJoCo lamp and its head camera.
-Type a line in the simulator terminal to publish it on `voice/heard`.
-[Simulator services, model and examples](sim/README.md)
-
 **Next:** find your lamp.
 
 ## 2. Find your lamp, and make it nod
@@ -210,10 +202,18 @@ skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
 **Next:** no lamp at hand?
 
-## 6. No lamp? The sim
+## 6. No lamp? Run the sim
 
-A simulated lamp that `lm` and `lamp` reach the same way is coming:
-[#9435](https://github.com/autonomous-ai/lampOS/issues/9435).
+From the kit checkout, start the MuJoCo desk lamp:
+
+```sh
+uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim
+```
+
+Open Mirror at http://localhost:8765 to see the lamp and its head camera. In a second terminal
+run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
+`lamp.connect("localhost")`. Type a line in the simulator terminal to publish it on
+`voice/heard`. [Simulator services, model and examples](sim/README.md)
 
 ## 7. Go further
 
