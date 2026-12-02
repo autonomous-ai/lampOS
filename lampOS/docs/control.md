@@ -1047,8 +1047,10 @@ paired computer. Only an OpenClaw agent takes it for now.
   untrusted text, at most 4096 bytes cut on a whole character. The door asks
   lamp-tasks for them when the task ends (its newest observation's answer, on
   the same route that started the task, which may read only a task this door
-  confirmed), because a real brain's steps carry no words on the bus. If it
-  gives none (or lamp-tasks can't be asked), the last `reply` step's words the
+  confirmed), because a real brain's steps carry no words on the bus. Both reads
+  must name the store that settled the task (task numbers are per store): an
+  answer from another store is none. If it gives none (or lamp-tasks can't be
+  asked), the last `reply` step's words the
   door saw are used, and with neither `result` is left out. A task that
   `failed`, `stopped` or `needs_input` has no `result`.
 - **Where a real agent runs:** only on a lamp with

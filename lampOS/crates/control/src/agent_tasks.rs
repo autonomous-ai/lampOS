@@ -193,9 +193,15 @@ impl AgentTasks {
     /// only a task this door confirmed), cut to [`RESULT_MOST`] bytes on a
     /// whole character. None with no answer, or when lamp-tasks can't be
     /// asked. Untrusted text, the agent's own.
-    fn final_answer(&self, task: u64) -> Option<String> {
+    fn final_answer(&self, store: &str, task: u64) -> Option<String> {
         let app = self.dir.join("app.sock");
         let seen = ask(&app, &json!({"op": "get_task", "id": task})).ok()?;
+        // Task numbers are per store: after a store replacement the same
+        // number is another computer's task, so an answer from any store but
+        // the one that settled this task is none (the Reviewer's P2).
+        if seen["store_id"] != store {
+            return None;
+        }
         let newest = seen["observations"]
             .as_array()?
             .iter()
@@ -206,7 +212,7 @@ impl AgentTasks {
             &json!({"op": "get_observation", "id": task, "observation_id": newest}),
         )
         .ok()?;
-        if seen["ok"] == false {
+        if seen["ok"] == false || seen["store_id"] != store {
             return None;
         }
         let answer = seen["data"]["answer"].as_str()?.trim();
@@ -281,7 +287,7 @@ impl AgentTasks {
                     .iter()
                     .map(|(task, settled)| {
                         (settled["state"] == "idle")
-                            .then(|| self.final_answer(*task))
+                            .then(|| self.final_answer(store, *task))
                             .flatten()
                     })
                     .collect();
@@ -296,7 +302,10 @@ impl AgentTasks {
                         // lamp-tasks' answer is the agent's last words; the
                         // reply step seen on the bus (with no words since
                         // #9211, so none on a real brain) only if it gave none.
-                        if let Some(result) = answer.as_ref().or(owners.last_reply.get(&key)) {
+                        // Only a task that finished has a result.
+                        if event["state"] == "finished"
+                            && let Some(result) = answer.as_ref().or(owners.last_reply.get(&key))
+                        {
                             event["result"] = json!(result);
                         }
                         out.push((client, event));
@@ -675,15 +684,28 @@ mod tests {
                     continue;
                 };
                 let answer = match (asked["op"].as_str(), asked["id"].as_u64()) {
-                    (Some("get_task"), Some(7)) => json!({"ok": true,
+                    (Some("get_task"), Some(7)) => json!({"ok": true, "store_id": "s",
                         "observations": [{"id": 1, "state": "working"}, {"id": 2, "state": "idle"}]}),
                     (Some("get_observation"), Some(7)) if asked["observation_id"] == 2 => {
-                        json!({"ok": true, "data": {"state": "idle", "answer": format!("  {reply}  ")}})
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": format!("  {reply}  ")}})
                     }
-                    (Some("get_task"), Some(8)) => json!({"ok": true,
+                    (Some("get_task"), Some(8)) => json!({"ok": true, "store_id": "s",
                         "observations": [{"id": 1, "state": "idle"}]}),
                     (Some("get_observation"), Some(8)) => {
-                        json!({"ok": true, "data": {"state": "idle", "answer": " "}})
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": " "}})
+                    }
+                    // The Reviewer's repro: lamp-tasks now holds a replaced
+                    // store, where task 12 is another computer's.
+                    (Some("get_task"), Some(12)) => json!({"ok": true, "store_id": "new",
+                        "observations": [{"id": 1, "state": "idle"}]}),
+                    (Some("get_observation"), Some(12)) => {
+                        json!({"ok": true, "store_id": "new", "data": {"state": "idle", "answer": "ANOTHER COMPUTER'S ANSWER"}})
+                    }
+                    // A store that changes between the two reads.
+                    (Some("get_task"), Some(13)) => json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}]}),
+                    (Some("get_observation"), Some(13)) => {
+                        json!({"ok": true, "store_id": "new", "data": {"state": "idle", "answer": "ANOTHER COMPUTER'S ANSWER"}})
                     }
                     _ => json!({"ok": false, "error": "not_on_this_route", "message": "no"}),
                 };
@@ -728,6 +750,27 @@ mod tests {
         assert_eq!(
             told[0].1,
             json!({"ev": "task.done", "at": at, "task": 9, "state": "finished"})
+        );
+        // A delayed completion of the old store, read after lamp-tasks holds
+        // a replaced one (on the first read, or between the two): the answer
+        // is another computer's, so none.
+        for task in [12, 13] {
+            tasks.owned("s", task, "c_aa");
+            let told = tasks.told("tasks/status", &settled(task, "idle"), at);
+            assert_eq!(
+                told[0].1,
+                json!({"ev": "task.done", "at": at, "task": task, "state": "finished"})
+            );
+        }
+        // A task that did not finish has no result, even with a reply step seen.
+        tasks.owned("s", 11, "c_aa");
+        let step = json!({"task": 11, "engine": "openclaw", "n": 1, "at_unix_ms": 1, "kind": "reply",
+            "tool": "", "args": "", "result": "half an answer", "store_id": "s"});
+        tasks.told("tasks/step", &step, at);
+        let told = tasks.told("tasks/status", &settled(11, "failed"), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 11, "state": "failed"})
         );
         // A task that did not finish is not asked: its words are not an answer.
         tasks.owned("s", 10, "c_aa");

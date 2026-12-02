@@ -3262,10 +3262,15 @@ fn owner<C: Clock>(
                         message: "lamp-control's route only starts a computer's task.",
                     }));
                 } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
-                    // Its trusted confirm: only of a task it prepared itself.
+                    // Its trusted confirm: only of a task it prepared itself;
+                    // an observation: only of a task it confirmed itself.
                     let _ = work.response.try_send(Err(EngineError {
                         code: "not_on_this_route",
-                        message: "lamp-control's route confirms only a task it prepared.",
+                        message: if matches!(work.request, Request::GetObservation { .. }) {
+                            "lamp-control's route reads an observation only of a task it confirmed."
+                        } else {
+                            "lamp-control's route confirms only a task it prepared."
+                        },
                     }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
