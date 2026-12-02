@@ -404,8 +404,8 @@ and its gate needs a ready session.
 - **A factory reset takes them** (the first builder's add 1): the clips are
   the person's reminders as sound, kept inside
   `/var/lib/lampOS/voice/schedule-delivery`, which the product reset plan
-  wipes; they take no plan path of their own, as the plan is at its 64
-  (#7771, [setup.md](setup.md)).
+  wipes; they take no plan path of their own (#7771,
+  [setup.md](setup.md)).
 - **The old folder goes at the voice's start (the Reviewer-lead's points on
   #8671):** a lamp on a build between #8906 and #8671 kept its clips in
   `/var/lib/lampOS/voice/ring-clips` (`ring_clips::OLD_DIR`), which no reset
