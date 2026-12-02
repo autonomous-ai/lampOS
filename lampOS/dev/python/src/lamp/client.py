@@ -145,6 +145,7 @@ class Lamp:
         self._cond = threading.Condition()  # guards the state below; notified on every change
         self._open = True
         self._closing = False
+        self._closed_whole = False  # close() has done all it does
         self._why: NotConnected | None = None  # why the connection ended, when it was lost
         self._info: dict[str, Any] | None = None  # the bridge's serverInfo
         self._advertised = False  # the first advertise came
@@ -417,6 +418,8 @@ class Lamp:
             pending = self._calls[call_id] = _Call(service, service_id)
         frame = wire.service_call_request(service_id, call_id, "json", payload)
         allowance = None if timeout is None else timeout + len(frame) / _UPLOAD_FLOOR
+        number: int | None = None
+        answered = False
         try:
             # One deadline for both, waiting for room to send it and then for its answer, unless
             # it's an upload: then it has its allowance to go out, and the answer its timeout after.
@@ -429,18 +432,25 @@ class Lamp:
             if upload:
                 gone_out = self._outbox.wait_sent(number, sending_by)
                 if gone_out is None:
+                    withdrawn = self._outbox.withdraw(number)
                     raise Timeout(
                         f"{service}'s {len(frame):,} bytes didn't go out within {allowance:.0f} s: "
                         "the network is too slow, or the lamp went away"
+                        + ("; it was never sent, so nothing was done" if withdrawn else "")
                     )
                 if not gone_out:
                     raise self._gone()
                 deadline = _deadline(timeout)
             if not pending.wait_until(deadline):
+                if self._outbox.withdraw(number):
+                    raise Timeout(f"{service} did not answer within {timeout:g} s: it was never sent, so nothing was done")
                 raise Timeout(f"{service} did not answer within {timeout:g} s")
+            answered = True
         finally:
             with self._cond:
                 self._calls.pop(call_id, None)
+            if not answered and number:  # given up (a timeout, Ctrl-C): one not yet written never goes
+                self._outbox.withdraw(number)
         return pending.outcome()
 
     def say(self, text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
@@ -529,6 +539,12 @@ class Lamp:
             handed = said_at = time.monotonic()
             state_said: str | None = None
             while True:
+                if inbox.dropped:  # its end may have been among them: never wait for it on
+                    raise ServiceError(
+                        f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
+                        "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
+                        "it may have finished on the lamp: don't hand it over again"
+                    )
                 left = _left(deadline)
                 if left is not None and left <= 0:
                     raise Timeout(
@@ -668,9 +684,10 @@ class Lamp:
             if on_sent is not None:
                 on_sent(answer)
             began: bool | None = None  # None: none yet; False: a began past doubt; True: one either way
+            lost = unsure("the body's messages came faster than they were read, and one lost may have been its drop")
             while True:
-                if inbox.newest_dropped >= marks.before:  # one since it was written: maybe its drop
-                    raise unsure("the body's messages came faster than they were read, and one lost may have been its drop")
+                if inbox.lost_since(marks.before):  # one since it was written: maybe its drop
+                    raise lost
                 left = _left(deadline)
                 if left is not None and left <= 0:
                     if began is not None:
@@ -682,7 +699,9 @@ class Lamp:
                     continue
                 if taken is None:
                     raise self._gone()
-                number, item = taken
+                number, item, newest_lost = taken
+                if newest_lost >= marks.before:  # lost before this one was taken: maybe its drop
+                    raise lost
                 if number < marks.before:
                     continue  # came before the request was written: an earlier send's
                 try:
@@ -700,6 +719,8 @@ class Lamp:
                 elif state == "over" and began is not None:  # an over with no began since then is an earlier one's
                     if began or either:
                         raise unsure("the body's word on it came as the request went out, and may be an earlier one's")
+                    if inbox.lost_since(marks.before):  # once more, just before saying it played
+                        raise lost
                     return event
         finally:
             self._detach(inbox)
@@ -917,20 +938,28 @@ class Lamp:
         return self.call("apps/remove", {"name": name}, timeout=timeout)
 
     def close(self) -> None:
-        """End the connection, after what was published has gone out. Listeners end; calls fail."""
+        """End the connection, after what was published has gone out. Listeners end; calls fail.
+        Interrupted (Ctrl-C as it waits for what is published), it still ends the connection; and
+        called again, it does what was left undone."""
         with self._cond:
-            if self._closing:
+            if self._closed_whole:
                 return
+            flush = not self._closing
             self._closing = True
-        self._outbox.flush(_FLUSH)
-        self._outbox.close()
         try:
-            self._ws.close()
-        except Exception:  # already gone: nothing to close
-            pass
-        if threading.current_thread() is not self._reader:
-            self._reader.join(_FLUSH + 3)
-        self._finish(None)
+            if flush:
+                self._outbox.flush(_FLUSH)
+        finally:
+            self._outbox.close()
+            try:
+                self._ws.close()
+            except Exception:  # already gone: nothing to close
+                pass
+            if threading.current_thread() is not self._reader:
+                self._reader.join(_FLUSH + 3)
+            self._finish(None)
+            with self._cond:
+                self._closed_whole = True
 
     def __enter__(self) -> Lamp:
         return self
@@ -1572,9 +1601,31 @@ class _NumberedInbox(_Inbox):
         with self._cond:
             return self._count
 
-    def take_numbered(self, timeout: float | None) -> tuple[int, Item] | None:
-        """The oldest message and its number, as take() gives a message."""
-        return self.take(timeout)  # type: ignore[return-value]
+    def take_numbered(self, timeout: float | None) -> tuple[int, Item, int] | None:
+        """The oldest message, its number, and the newest number lost for room by then, all
+        taken under one lock (a loss between a check and a take can't pass unseen); None once
+        closed, raising as take() raises."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        with self._cond:
+            while True:
+                if self.closed:
+                    return None
+                if self._items:
+                    number, item = self._items.popleft()  # type: ignore[misc]
+                    return number, item, self.newest_dropped
+                if self._ended:
+                    if self._why is not None:
+                        raise _fresh(self._why)
+                    return None
+                left = _left(deadline)
+                if left is not None and left <= 0:
+                    raise Timeout(f"no message on {' or '.join(self.topics)} within {timeout:g} s")
+                self._cond.wait(_SLICE if left is None else min(left, _SLICE))
+
+    def lost_since(self, number: int) -> bool:
+        """Whether a message numbered ``number`` or later was lost for room."""
+        with self._cond:
+            return self.newest_dropped >= number
 
 
 class _SendMarks:
@@ -1650,6 +1701,18 @@ class _Outbox:
             self._controls += 1
             self._cond.notify_all()
             return True
+
+    def withdraw(self, number: int) -> bool:
+        """Take the data frame ``number`` out of the queue if it still waits there: True when it
+        did, so it is never sent; False once it is being written, or was."""
+        with self._cond:
+            for index, (kind, _, _, queued, _) in enumerate(self._frames):
+                if kind is None and queued == number:
+                    del self._frames[index]
+                    self._data -= 1
+                    self._cond.notify_all()
+                    return True
+            return False
 
     def take_back(self, kind: str, key: int) -> bool:
         """Remove a control frame still waiting; True if it was."""
