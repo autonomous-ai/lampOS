@@ -131,14 +131,17 @@ def _blocks(data: bytes) -> tuple[int, int, list[int]]:
 
 def _quantisation(seg: bytes, quant: dict[int, int]) -> None:
     """A DQT segment's tables, of which only each DC step is needed: each 8- or 16-bit, id 0 to 3,
-    and whole."""
+    whole, and no step 0."""
     j = 0
     while j < len(seg):
         precision, table = seg[j] >> 4, seg[j] & 15
         end = j + 1 + (64 if precision == 0 else 128)
         if precision > 1 or table > 3 or end > len(seg):
             raise _broken("a quantisation table is wrong")
-        quant[table] = seg[j + 1] if precision == 0 else (seg[j + 1] << 8) | seg[j + 2]
+        steps = seg[j + 1:end] if precision == 0 else [(seg[k] << 8) | seg[k + 1] for k in range(j + 1, end, 2)]
+        if 0 in steps:  # no step is 0 (B.2.4.1): a 0 DC step would make any picture a flat grey
+            raise _broken("a quantisation table with a step of 0")
+        quant[table] = steps[0]
         j = end
 
 
@@ -227,6 +230,8 @@ def _first_scan(
     count = seg[0] if seg else 0
     if not 1 <= count <= 4 or len(seg) != 4 + 2 * count:
         raise _broken("a scan header is wrong")
+    if (seg[-3], seg[-2], seg[-1]) != (0, 63, 0):  # Ss, Se, Ah and Al: every coefficient at once (G.1.1.1.1 aside)
+        raise ValueError("only a baseline JPEG: its first scan is a progressive one's (a band, or a pass, of the coefficients)")
     by_id = {each[0]: each for each in comps}
     luma, most_across, most_down = comps[0][0], max(each[1] for each in comps), max(each[2] for each in comps)
     plan: list[_Part] = []

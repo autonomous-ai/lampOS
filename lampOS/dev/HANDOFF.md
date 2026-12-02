@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 319 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 333 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -72,14 +72,22 @@ reference are Builder #3's.
   asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
   (a claim until now); it waits 2 s at most for the ring's word, `glow.shown` True on
   `light/reached`, False on `light/outranked` (`outranked_by` its source), None for neither
-  (`wait=False` doesn't wait). `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
+  (`wait=False` doesn't wait). The ring's words name a source, not a request, so only one
+  received after this request's write (marked as a move's is) counts, `light/reached` only
+  naming this light, and one an earlier light of the same source could have said (the same
+  light, or `light/outranked`) leaves it None (Reviewer-three's P2 on #9493). Replacing a
+  light is whole, one at a time: the older's renewal or release in flight goes out before the
+  newer is asked for. One source per program: a source another open connection of the program
+  holds a light of is a ValueError. `lamp.gesture(name, timeout=)` has one deadline, the body's
+  names read within it, and sends nothing past it. `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
   from its blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder;
   Pillow's block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a
   frame on this Mac, about 35 ms on the lamp); it takes the camera/jpeg message itself, its
   data's base64 text or bytes. Every segment, table and size is checked against the data there
   is, as libjpeg checks them, before anything is made for the picture (the Reviewer's P3 on
-  #9479): what it can't decode honestly (progressive, CMYK, YCCK, RGB, 12-bit, over 16
-  megapixels, a broken file) is a ValueError, never another error or a wrong picture; tested
+  #9479): what it can't decode honestly (progressive, a first scan that isn't every
+  coefficient at once, CMYK, YCCK, RGB, 12-bit, a quantisation step of 0, over 16 megapixels,
+  a broken file) is a ValueError, never another error or a wrong picture; tested
   on pictures made block by block and on every cut and byte change of six small JPEGs. `think_slow` returns a SlowAnswer, a `str` with `.task_id`
   and `.store`. `lamp.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
   #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
