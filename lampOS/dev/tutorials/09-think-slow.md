@@ -29,7 +29,7 @@ import lamp
 
 
 def progress(step):
-    print("Step:", step.get("kind", "unknown"))
+    print("Step:", step.get("about") or step.get("kind", "unknown"))
 
 
 with lamp.connect(timeout=5):

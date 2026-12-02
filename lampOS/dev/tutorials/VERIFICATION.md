@@ -5,6 +5,34 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## 3 December 0.1.21 progress-text display
+
+Lesson 9 now prints a step's `about` text when present, falling back to its
+`kind` and then `unknown`. This is the tutorial-only hunk from Builder #4's
+progress-display patch; no library files changed here.
+
+A focused regression test supplies two synthetic `progress` events with
+`about` text. Before the lesson change, it failed because the program printed
+`progress` twice instead of the reported text (1 failed in 0.26s with 0.1.20).
+Afterward, the full suite passed **29 tests, zero failures/errors/skips**
+(JUnit elapsed 6.759s), using a fresh local-source install of **lampos-kit
+0.1.21** exported from `bf2be1ca8949df3d4abbdbc76407e7fd077d3bb4`.
+`pip check` passed. The existing exact-program test also checks the fallback
+for events without `about`.
+
+```sh
+LAMP_PYTHON_SOURCE=/tmp/9445-progress-021/source/lampOS/dev/python \
+  /tmp/9445-progress-021/venv/bin/python -m pytest -q -p no:cacheprovider \
+  -o junit_family=xunit1 lampOS/dev/tutorials/tests \
+  --junitxml=/tmp/9445-progress-021/tests.xml
+```
+
+These are host fixture checks, not real-agent progress evidence. No lamp was
+accessed for this change. Live step coverage remains **WAIT** pending the
+#9465 rollout and a separate check after the reserved 00:30–01:15 lamp slot.
+The eight other programs and all expected-output blocks remain unchanged;
+the earlier code-identity statements below describe their respective batches.
+
 ## 3 December0.1.20 verification and slow-progress wording
 
 [The portable probe/receipt archive](https://github.com/autonomous-ai/lampOS/tree/b48f89f850967f5e0cf109452eeba7835951c2e5/lampOS/dev/tests/evidence/20261203-real-020)
