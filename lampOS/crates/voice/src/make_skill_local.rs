@@ -2729,7 +2729,9 @@ fn declined_over_speech_where(
     over: u64,
     of: impl Fn(&std::path::Path) -> bool,
 ) -> bool {
-    if !takes_back(said) {
+    // A take-back with more in it is a change, asked of the model
+    // ([`more_than_a_take_back`]), never a drop here.
+    if !only_takes_back(said) {
         return false;
     }
     let Some((held, made_in, _)) = making_where(request, of) else {

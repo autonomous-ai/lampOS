@@ -5401,7 +5401,11 @@ gone ([switches.md](switches.md)). What happens:
     that the call is made; its answer, a no or a change, is still the
     model's. Said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`), where
     the model is not asked, the same reader drops the make, only when the
-    stop cut or followed the make's own answer (the request it was asked
+    line is a take-back and nothing more (`only_takes_back`: "Scratch that.
+    Never mind."; "Never mind, make it blue." is a change, so it skips the
+    stop and goes to the model, whose round is forced as above:
+    `more_than_a_take_back`), and only when the stop cut or followed the
+    make's own answer (the request it was asked
     in; over another answer a "never mind" is about that answer), by the
     no's path (`make_skill_local::declined_over_speech`, journalled) and the
     lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
