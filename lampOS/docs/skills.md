@@ -5393,14 +5393,18 @@ gone ([switches.md](switches.md)). What happens:
     (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
     that", "cancel that", "don't make"; a curly apostrophe reads as a
     straight one, and a phrase right after "don't", "never", "won't" and
-    the like is none: "Don't forget it, make it fifty."); a bare stop
+    the like in the same sentence is none: "Don't forget it, make it
+    fifty.", while "Don't. Don't make it." and a take-back that is a
+    "don't" itself still are); a bare stop
     ("Stop.", "Okay, stop.") never does (First on #7570). With the make's note told, such a
     line forces round 1 to `make_skill` with only `approve_id`, `answer`
     and `request` (`make_skill_local::making_force`): the words decide only
     that the call is made; its answer, a no or a change, is still the
     model's. Said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`), where
-    the model is not asked, the same reader drops the make by the no's
-    path (`make_skill_local::declined_over_speech`, journalled) and the
+    the model is not asked, the same reader drops the make, only when the
+    stop cut or followed the make's own answer (the request it was asked
+    in; over another answer a "never mind" is about that answer), by the
+    no's path (`make_skill_local::declined_over_speech`, journalled) and the
     lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
     in the owner's language) in place of "Okay, I'll stop there."; a bare
     stop ends the speech and the make goes on. The asker-or-owner rule
