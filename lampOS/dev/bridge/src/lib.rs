@@ -104,6 +104,10 @@ pub(crate) struct Shared {
     pub channels: Mutex<channels::Table>,
     /// Who publishes the topics clients made ([`channels::ClientTopics`]).
     pub client_topics: Mutex<channels::ClientTopics>,
+    /// Held through each read of the bus's topics and its change of the
+    /// channels: reads apply in the order they began, so an older one never
+    /// takes back a channel a newer one found.
+    pub rescanning: tokio::sync::Mutex<()>,
     /// Counts each change of the channels, for every client to catch up.
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
@@ -147,6 +151,7 @@ pub async fn serve(
     let shared = Arc::new(Shared {
         channels: Mutex::new(channels::Table::new()),
         client_topics: Mutex::default(),
+        rescanning: tokio::sync::Mutex::default(),
         changed: watch::Sender::new(0),
         feeds: feeds::Feeds::default(),
         session,
@@ -219,7 +224,11 @@ async fn rescan(shared: Arc<Shared>) {
     }
 }
 
-async fn rescan_once(shared: &Arc<Shared>) {
+/// Read the bus's topics once and bring the channels to them, every client
+/// told of a change: every `rescan`, and at once after a client's first
+/// message on a topic the channels don't have yet.
+pub(crate) async fn rescan_once(shared: &Arc<Shared>) {
+    let _one = shared.rescanning.lock().await;
     let bus = shared.config.bus.clone();
     // The topics clients made that nobody publishes now: left out, unless
     // something besides this bridge publishes one.

@@ -254,6 +254,7 @@ where
         subscriptions: HashMap::new(),
         advertised: BTreeSet::new(),
         publishing: HashMap::new(),
+        unlisted: BTreeSet::new(),
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         warned: None,
     };
@@ -301,6 +302,10 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
+    /// Of them, those whose topic was no channel when advertised: the first
+    /// message on one has the bus read at once, so every client is told of
+    /// it then, not at the next read.
+    unlisted: BTreeSet<u32>,
     calls: Arc<Semaphore>,
     warned: Option<Instant>,
 }
@@ -404,6 +409,7 @@ impl Client {
             }
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
+                    self.unlisted.remove(&id);
                     if let Some(publisher) = self.publishing.remove(&id) {
                         self.shared
                             .client_topics()
@@ -550,16 +556,19 @@ impl Client {
         })
         .await;
         let new = matches!(listed, Ok(Ok(false)));
-        match self
-            .shared
-            .config
-            .bus
-            .publisher(&channel.topic, kind, feeds::NAME)
-        {
+        // Each message reads the topic's subscribers again before it goes
+        // (lamp-bus otherwise reads them at most every 200 ms): a reader the
+        // bridge bound for any client's subscribe before this message hears
+        // it. Rc2's tutorial 04 lost one `listen` in twenty to that 200 ms.
+        let bus = self.shared.config.bus.clone().rescan_every(Duration::ZERO);
+        match bus.publisher(&channel.topic, kind, feeds::NAME) {
             Ok(mut publisher) => {
                 publisher.stamp_monotonic_clock();
                 self.publishing.insert(channel.id, publisher);
                 self.shared.client_topics().advertised(&channel.topic, new);
+                if !self.shared.channels().has(&channel.topic) {
+                    self.unlisted.insert(channel.id);
+                }
             }
             Err(error) => {
                 let why = format!("{}: {error}", channel.topic);
@@ -595,6 +604,11 @@ impl Client {
         };
         if let Some(fault) = fault {
             self.warn(&fault).await;
+        } else if self.unlisted.remove(&channel) {
+            // On the bus now (its publisher showed itself with this first
+            // message): every client is told of the channel at once.
+            let shared = self.shared.clone();
+            tokio::spawn(async move { crate::rescan_once(&shared).await });
         }
     }
 
@@ -647,6 +661,7 @@ impl Client {
     fn end(&mut self) {
         self.tasks.abort_all();
         self.subscriptions.clear();
+        self.unlisted.clear();
         let now = Instant::now();
         let mut topics = self.shared.client_topics();
         for (_, publisher) in self.publishing.drain() {
