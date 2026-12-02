@@ -27,6 +27,14 @@ From GitHub, upgrading the same way:
 pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
 ```
 
+## No lamp? Run the sim
+
+From the kit checkout, run `uv run --project lampOS/dev/sim lamp-kit-sim`, open
+`http://localhost:8765` in your browser, and point your Python program at
+`lamp.connect("localhost")`. Mirror shows the MuJoCo lamp and its head camera.
+Type a line in the simulator terminal to publish it on `voice/heard`.
+[Simulator services, model and examples](sim/README.md)
+
 **Next:** find your lamp.
 
 ## 2. Find your lamp, and make it nod
