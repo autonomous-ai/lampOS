@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 199 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 200 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -132,7 +132,8 @@ reference are Builder #3's.
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
-  `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
+  `metadata.library_version`, with `library` its distribution; else the wheel named at `/pip/`)
+  and gives the lamp's own install line
   to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded. Both try every address a name resolves to, in turn, as connecting does.
   Ctrl-C stopping a one-shot command exits 130 ("interrupted before it finished"); a stream
@@ -154,8 +155,9 @@ reference are Builder #3's.
    with the program's folder as cwd and `LAMP=127.0.0.1:8765`.
 2. **A log line's shape:** `lm logs` reads `{"stream", "line", "ts"}` (a plain string works too),
    and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).
-3. **The library's version in serverInfo:** `metadata.lamp_library`, `[project] version` of
-   `dev/python/pyproject.toml` (pip.rs reads it already). `lm doctor` reads it, and meanwhile
-   the wheel's name at `/pip/`.
+3. **The library's version in serverInfo:** done in the bridge's `src/version.rs`: metadata
+   `library` (the distribution) and `library_version` (`[project]` of `dev/python/pyproject.toml`),
+   also on `GET /version`. `lm doctor` reads them first, then an earlier draft's `lamp_library`,
+   then the wheel's name at `/pip/`.
 4. **Steps without words:** `on_step` sees what the agent did, never its arguments or results:
    the bus keeps them off (#9231).

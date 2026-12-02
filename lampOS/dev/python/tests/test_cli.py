@@ -799,3 +799,22 @@ def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys,
     assert code == 0
     assert "note  lamp-1a2b.local is 127.0.0.1, but looking it up took 1.1 s\n" in out
     assert f"      fix: export LAMP=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
+
+
+def test_doctor_reads_the_library_version_the_bridge_says(capsys):
+    # The Reviewer-lead's P3 (#9468): the bridge's serverInfo metadata says "library" and
+    # "library_version" (dev/bridge/src/version.rs, and GET /version), not "lamp_library".
+    said = {"bus_root": "/run/lampos-bus", "bridge_version": "0.1.0", "bridge_commit": "5b0fcfe07b",
+            "library": "lampos-kit", "library_version": "0.1.999"}
+    older = FakeBridge(metadata=said)
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
+    finally:
+        older.close()
+    assert code == 1 and f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
+    same = FakeBridge(metadata=dict(said, library_version=lamp.__version__))
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
+    finally:
+        same.close()
+    assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
