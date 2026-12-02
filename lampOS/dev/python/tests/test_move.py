@@ -164,15 +164,15 @@ def test_a_frame_past_a_joints_reach_is_a_warning(bridge, conn, caplog):
     assert caplog.records == []
 
 
-def test_a_joint_outside_its_reach_now_is_a_warning(bridge, conn, caplog):
-    # FT-10's cause: the head sat at 1697 counts, outside its own 1864 to 2029.
+def test_a_joint_resting_outside_its_window_is_no_warning(bridge, conn, caplog):
+    # The team's run (3 Dec): every move warned "head_pitch is at 26.4° up now, outside its reach"
+    # though it drove the head 3°, within reach: a lamp at rest sits outside that window (folded),
+    # and moves from there as usual. Only a frame driving a joint past its reach is said.
     FakeBody(bridge).known_to(conn)
     bridge.kept["body/joint_states"] = dict(STANDING, position=[-0.0138, 0.7731, 0.6765, -0.0092, -0.5384])
     with caplog.at_level(logging.WARNING, logger="lamp"):
         conn.move(LOOK)
-    assert [record.getMessage() for record in caplog.records] == [
-        "lamp: head_pitch is at 27.9° up now, outside its reach (1.3° down to 13.2° up from standing): the body may not move it"
-    ]
+    assert caplog.records == []
 
 
 def test_a_programs_moves_are_named_after_it_the_same_each_run(bridge, conn, monkeypatch):
@@ -184,7 +184,7 @@ def test_a_programs_moves_are_named_after_it_the_same_each_run(bridge, conn, mon
         ("06-move.py", "06-move"),
         ("", "move"),  # a prompt
         ("-c", "move"),
-        ("/x/site-packages/pytest/__main__.py", "move"),
+        ("/x/site-packages/pytest/__main__.py", "pytest"),  # python -m pytest: its package's folder
         ("/x/ipykernel_launcher.py", "move"),
         ("/x/" + "a" * 40 + ".py", "a" * 32),
     ):
@@ -482,3 +482,19 @@ def test_a_source_is_refused_as_the_body_would_refuse_it(bridge, conn):
         with pytest.raises(ValueError, match="no control characters"):
             conn.move(LOOK, name="look", source=bad)
     conn.move(LOOK, name="look", source="skill:café ☕")  # anything else that is text goes
+
+
+def test_a_folder_apps_moves_are_named_after_its_folder_or_its_app(monkeypatch, tmp_path):
+    # The team's run: every folder app (main.py) moved as "main", each replacing the others' move.
+    folder = tmp_path / "Moth Light"
+    folder.mkdir()
+    monkeypatch.setattr(sys, "argv", [str(folder / "main.py")])
+    monkeypatch.delenv("LAMP_APP", raising=False)
+    assert lamp.client.program_move_name() == "moth-light"
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "peek.py")])
+    assert lamp.client.program_move_name() == "peek"
+    monkeypatch.setenv("LAMP_APP", "curtain-call")  # deployed: the app's own name on the lamp
+    assert lamp.client.program_move_name() == "curtain-call"
+    assert lamp.deployed() == "curtain-call"
+    monkeypatch.delenv("LAMP_APP")
+    assert lamp.deployed() is None
