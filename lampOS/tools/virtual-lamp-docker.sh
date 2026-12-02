@@ -48,7 +48,8 @@ if [ "${1:-}" = keys ]; then
 fi
 # The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
 # (macOS: /var/db/timezone/zoneinfo/Asia/Bangkok; Linux: /usr/share/zoneinfo/...), else /etc/timezone, else timedatectl. Odd characters: none passed.
-tz="${TZ:-}"
+tz="${TZ:-}"; tz="${tz#:}"        # POSIX allows a leading colon (`:Asia/Bangkok`): the same name
+case "$tz" in *[!A-Za-z0-9_+/-]*) tz="";; esac   # a $TZ that is no IANA name (`<+07>-7`): not passed, and the host's own name is looked for below
 if [ -z "$tz" ]; then link="$(readlink /etc/localtime 2>/dev/null || true)"; case "$link" in */zoneinfo/*) tz="${link#*/zoneinfo/}";; esac; fi
 [ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
 [ -n "$tz" ] || tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
