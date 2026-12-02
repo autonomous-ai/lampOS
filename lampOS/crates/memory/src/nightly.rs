@@ -919,15 +919,16 @@ impl Days {
         let oldest = today.before(days_back.min(DAYS_BACK)).unwrap_or(today);
         let rows = self
             .db
-            .prepare("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND trim(e.heard)!='' AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person LIMIT ?3")?
+            .prepare("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND trim(e.heard)!='' AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person")?
             .query_map(
-                params![oldest.to_string(), today.to_string(), PENDING_MOST],
+                params![oldest.to_string(), today.to_string()],
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
             .filter(|(person, _)| lamp_msgs::known::is_person_id(person))
+            .take(PENDING_MOST as usize)
             .collect())
     }
 
