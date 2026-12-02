@@ -1,7 +1,7 @@
-# Build for your lamp, like ROS
+# Build for your lamp
 
-Like ROS, without the setup: no sourcing, no workspace, nothing to build. Python 3.10 or newer,
-and one install.
+Python programs for your lamp, written on your own computer: Python 3.10 or newer and one
+install, with nothing else to set up or build.
 
 In five minutes your lamp nods at your first command; in ten, it runs your first program. Each
 section has a goal, the steps with their exact commands and sample output, and what's next.
