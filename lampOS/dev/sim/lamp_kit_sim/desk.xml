@@ -43,10 +43,10 @@
           <joint name="base_yaw" type="hinge" axis="-0 -1 -0" ref="0" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
           <body name="lower_arm" pos="0 0.0471 0" quat="0.927306 -0.374303 -0.000300002 -0.000400003">
             <inertial pos="0 0 0" mass="0.1" diaginertia="1e-05 1e-05 1e-05" />
-            <joint name="base_pitch" type="hinge" axis="1 0 0" ref="0.86393798" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+            <joint name="base_pitch" type="hinge" axis="1 0 0" ref="0.89461759" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
             <body name="upper_arm" pos="0 0.137 0" quat="0.708105 0.706105 -0.000400003 0.00200001">
               <inertial pos="0 0 0" mass="0.14" diaginertia="1.4e-05 1.4e-05 1.4e-05" />
-              <joint name="elbow_pitch" type="hinge" axis="-1 -0 -0" ref="0.80459679" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+              <joint name="elbow_pitch" type="hinge" axis="-1 -0 -0" ref="0.68034459" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
               <body name="neck" pos="0 0.0982 0" quat="0.999972 -0.00489986 0.000599983 -0.00569984">
                 <inertial pos="0 0 0" mass="0.05" diaginertia="5e-06 5e-06 5e-06" />
                 <joint name="wrist_pitch" type="hinge" axis="-1 -0 -0" ref="0" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
@@ -101,6 +101,6 @@
   </sensor>
   <keyframe>
     <key name="home" qpos="0 0 0 0 0" ctrl="0 0 0 0 0" />
-    <key name="stand" qpos="0 0.878971 0.938796 0 0" ctrl="0 0.878971 0.938796 0 0" />
+    <key name="stand" qpos="0 0.90965061 0.81454380 0 0" ctrl="0 0.90965061 0.81454380 0 0" />
   </keyframe>
 </mujoco>
