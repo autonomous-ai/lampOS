@@ -859,3 +859,6 @@ fn a_workers_recall_is_told_chapters_only_as_its_environment_says() {
         assert!(said.contains("1 passed"), "the child ran no test: {said}");
     }
 }
+
+#[path = "nightly_summary_tests.rs"]
+mod summary;
