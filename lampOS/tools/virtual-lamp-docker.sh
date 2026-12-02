@@ -4,6 +4,7 @@
 #   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys)
 #   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
+#   tools/virtual-lamp-docker.sh sim people 1 | sim air co2_ppm=1500 | sim hear "good night lamp" | sim sound door   (what lamp-sim does by hand on a lamp: the lamp's own folder is found in the container, you never type it)
 #
 # Starts the image (lampOS/tools/virtual-lamp/Dockerfile): the lamp, its 3D page and a door for a program of your own. It prints ONE
 # page address (a plain http://localhost:PORT/, no key: the page answers only to this computer and its own address; Ctrl-C stops and removes the container). Both ports are published on this computer's
@@ -21,11 +22,13 @@
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
 #                  so it survives a restart, --build and a new image. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
+#   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
 image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
 LOCAL_TAG=lampos-virtual:local
 folder="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}"
+name="${LAMPOS_VIRTUAL_NAME:-lampos-virtual}"          # the container; the image is lampos-virtual too, by its own variable
 command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is needed (Docker Desktop on a Mac, https://docs.docker.com/get-docker/)" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
@@ -51,8 +54,18 @@ fi
 # `pair`: a fresh code from the running lamp, one line (the command a real lamp takes), shown here only.
 if [ "${1:-}" = pair ]; then
   shift
-  docker ps --format '{{.Names}}' | grep -qx lampos-virtual || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
-  exec docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs "$@"
+  docker ps --format '{{.Names}}' | grep -qx "$name" || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
+  exec docker exec "$name" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs "$@"
+fi
+# `sim ARGS...`: lamp-sim's own stimuli on the running lamp (`people 1`, `air co2_ppm=1500`, `hear TEXT`, `sound door`, `touch tap`, `hand`), with the lamp's folder
+# (the newest .lampsim-try-* of the container's /lamp/current) added as the last argument: a team never types it.
+if [ "${1:-}" = sim ]; then
+  shift
+  [ $# -gt 0 ] || { echo "usage: $0 sim people 1 | sim air co2_ppm=1500 | sim hear TEXT | sim sound door | sim touch tap | sim hand" >&2; exit 2; }
+  docker ps --format '{{.Names}}' | grep -qx "$name" || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
+  dir="$(docker exec "$name" sh -c 'ls -dt /lamp/current/.lampsim-try-* 2>/dev/null | head -n 1')"
+  [ -n "$dir" ] || { echo "virtual-lamp-docker: the lamp is not up yet (its folder is not there): wait for its start line, then try again" >&2; exit 1; }
+  exec docker exec "$name" lamp-sim "$@" "$dir"
 fi
 door="${LAMPOS_DOOR_PORT:-7731}"; page="${LAMPOS_PAGE_PORT:-8737}"
 for port in "$door" "$page"; do
@@ -69,16 +82,17 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 if [ "${1:-}" = keys ]; then
   exec docker run --rm -it ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
+echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
-docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
+docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" "$image" "$@" &
 lamp=$!
 (
   for _ in $(seq 1 600); do
     kill -0 "$lamp" 2>/dev/null || exit 0
-    if line="$(docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
+    if line="$(docker exec "$name" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
       printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s pair` makes another):\n\n    %s\n\n' "$0" "$line"
       exit 0
     fi
@@ -86,7 +100,7 @@ lamp=$!
   done
 ) &
 poller=$!
-stopping() { docker stop lampos-virtual >/dev/null 2>&1 || true; kill "$poller" 2>/dev/null || true; wait "$lamp" 2>/dev/null; exit 0; }
+stopping() { docker stop "$name" >/dev/null 2>&1 || true; kill "$poller" 2>/dev/null || true; wait "$lamp" 2>/dev/null; exit 0; }
 trap stopping INT TERM
 wait "$lamp" && status=0 || status=$?
 kill "$poller" 2>/dev/null || true
