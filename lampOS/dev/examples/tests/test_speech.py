@@ -97,7 +97,7 @@ class SpeechTests(unittest.TestCase):
     def test_sitting_default_waits_full_fifty_minutes_and_runs_once(self):
         module = self.load("sitting_nudge", [(0, FACE)] + [(t, FACE) for t in range(1, 3003)])
         self.assertEqual(module.main("test"), {"outcome": "spoken"})
-        self.assertEqual(self.clock.now, 3001)
+        self.assertEqual(self.clock.now, 3002)
         self.assertEqual(self.lamp.call.call_count, 2)
         self.assertEqual(self.lamp.call.call_args_list[0].args,
                          ("body/mood", {"gesture": "nod", "source": "skill:kit-demo",
@@ -136,6 +136,16 @@ class SpeechTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     module.main("test", minutes=1 / 60)
                 self.assertEqual(self.lamp.call.call_count, 1)
+
+    def test_nudge_rechecks_presence_continuity_after_body_reply(self):
+        for after in ((3, AWAY), (3, {}), (5, FACE), (3, FACE, 1)):
+            with self.subTest(after=after):
+                self.lamp.call.reset_mock()
+                module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, FACE), after])
+                module.main("test", minutes=1 / 60)
+                self.assertEqual(self.lamp.call.call_count, 1)
+                self.assertEqual(self.lamp.call.call_args.args[0], "body/mood")
+                self.assertIn("no speech submitted", self.output.getvalue())
 
     def test_arrival_requires_observed_absence_and_face_dwell(self):
         for rows in ([(t, FACE) for t in range(8)],

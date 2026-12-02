@@ -37,9 +37,10 @@ they do not install, restart or enable anything on the lamp.
 | Clap toggles light | `python clap_light.py` | A clap-like short sound toggles the existing light setting once; a two-second cooldown suppresses another immediate toggle. A knock or dropped object can also trigger it. |
 
 The nudge and arrival examples ignore the startup snapshot, stop on missing
-presence, and reset their dwell when their local queue drops a message. The
-nudge runs once per explicit invocation; do not leave another independent nudge
-running alongside the product's stretch-break skill. Arrival is a simple
+presence, and reset their dwell when their local queue drops a message. After
+the nod reply, the nudge requires another still-present sample with continuous
+input before submitting speech. The nudge runs once per explicit invocation;
+do not leave another independent nudge running alongside the product's stretch-break skill. Arrival is a simple
 presence demonstration, not a replacement for the product's greeting policy.
 
 ## The actual fields and units
