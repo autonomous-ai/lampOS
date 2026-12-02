@@ -3918,6 +3918,12 @@ pub fn serve(
         crate::attachments::start(root);
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
+    // The lamp's own lines in the owner's scope (`LAMP_LAMP_LINES_OWNER`,
+    // #9373): the owner kept fresh, off any reply's path, to know whose
+    // they are.
+    if crate::lamp_lines_owner::on() {
+        crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
+    }
     let another_voice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let another_voice_told = another_voice.clone();
     // Whether anything tracks it: set where the one-face rule takes the flag.
@@ -17534,17 +17540,24 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// answer to it (`Thread::written`). An add-on's quoted line is not: neither
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
-/// #2675).
-fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, scopes_context: bool) {
+/// #2675). `lamp_line` is the owner's memory id for a line the lamp began
+/// itself (`LAMP_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`).
+fn keep_written(
+    thread: &mut crate::thread::Thread,
+    command: &ProviderInput,
+    scopes_context: bool,
+    lamp_line: Option<&str>,
+) {
     match command {
         ProviderInput::Written {
             request,
             quoted: true,
             ..
         } => thread.quoted(*request),
-        // A written request is admitted as the room's.
+        // A written request is admitted as the room's, or the lamp's own
+        // line as the owner's (#9373): its note goes with its answer.
         ProviderInput::Written { request, text, .. } if scopes_context => {
-            thread.written_for(*request, text, None);
+            thread.written_for(*request, text, lamp_line);
         }
         ProviderInput::Written { request, text, .. } => thread.written(*request, text),
         _ => {}
@@ -17701,8 +17714,19 @@ pub async fn run(
                 if let ProviderInput::Written { request, text, .. } = &command {
                     crate::run_write_yes::written(*request, text);
                 }
+                // Asked before the thread is locked; the engine asks it again
+                // as it admits the turn.
+                // ponytail: two reads, so an owner or desk change between
+                // them drops the note (the answer is still kept); hand the
+                // first read to `submit` if that is ever seen.
+                let lamp_line = engine.lamp_line_owner(&command);
                 if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                    keep_written(&mut thread, &command, engine.scopes_context());
+                    keep_written(
+                        &mut thread,
+                        &command,
+                        engine.scopes_context(),
+                        lamp_line.as_deref(),
+                    );
                 }
                 // What was played of an answer this line, or the Stop
                 // before it, cut is the lamp's words of it, before the
@@ -28319,7 +28343,7 @@ mod tests {
             let mut thread = crate::thread::Thread::new();
             // An onboarding sentence in hand stays marked.
             thread.count_only(Some(9));
-            keep_written(&mut thread, &written(1, true), scopes_context);
+            keep_written(&mut thread, &written(1, true), scopes_context, None);
             thread.lamp(1, "Music is playing.", now);
             thread.lamp(9, "Welcome.", now);
             // The person's words after it are kept (a Start clears the
@@ -28327,7 +28351,7 @@ mod tests {
             thread.count_only(None);
             thread.person("And the light?", true, now);
             thread.lamp(2, "It's on.", now);
-            keep_written(&mut thread, &written(3, false), scopes_context);
+            keep_written(&mut thread, &written(3, false), scopes_context, None);
             thread.lamp(3, "Done.", now);
             let recent = thread.recent_for(None, now, std::time::Duration::from_secs(300), 6);
             let said = format!("{recent:?}");
@@ -28342,6 +28366,42 @@ mod tests {
                 "{said}"
             );
         }
+    }
+
+    /// #9373: with `LAMP_LAMP_LINES_OWNER`, the lamp's own written line is
+    /// kept with its answer in the owner's scope, so the owner's thread has
+    /// it and the room's does not; with no owner it is the room's, as before.
+    #[test]
+    fn the_lamps_own_line_is_kept_in_the_owners_thread() {
+        let now = std::time::Instant::now();
+        let owner = "p-owner";
+        let nudge = ProviderInput::Written {
+            request: 3,
+            session: 1,
+            privacy_generation: 1,
+            text: "(Sip of water: suggest a glass of water.)".into(),
+            look: false,
+            search: false,
+            quoted: false,
+        };
+        let window = std::time::Duration::from_secs(300);
+        let note =
+            |recent: &[crate::thread::Recent]| recent.last().and_then(|last| last.written.clone());
+        let mut thread = crate::thread::Thread::new();
+        keep_written(&mut thread, &nudge, true, Some(owner));
+        thread.lamp_for(3, "Time for some water.", now, Some(owner));
+        assert_eq!(
+            note(&thread.recent_for(Some(owner), now, window, 6)).as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
+        assert_eq!(note(&thread.recent_for(None, now, window, 6)), None);
+        let mut thread = crate::thread::Thread::new();
+        keep_written(&mut thread, &nudge, true, None);
+        thread.lamp_for(3, "Time for some water.", now, None);
+        assert_eq!(
+            note(&thread.recent_for(None, now, window, 6)).as_deref(),
+            Some("(Sip of water: suggest a glass of water.)")
+        );
     }
 
     /// #1722: this route reads who work can go to as the Live route does,
