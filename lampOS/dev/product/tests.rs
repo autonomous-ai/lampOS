@@ -190,6 +190,14 @@ fn developer_product_unit_uses_validated_kit_flag_and_no_connect_sdk_or_provider
     ));
     assert!(bridge.contains("ConditionPathExists=/etc/lampOS/kit/on"));
     assert!(bridge.lines().any(|line| line == "User=lampos"));
+    // The skills manage helper admits Bridge only in this product slice.
+    assert_eq!(
+        bridge
+            .lines()
+            .filter(|line| line.starts_with("Slice="))
+            .collect::<Vec<_>>(),
+        ["Slice=lampos-parts.slice"]
+    );
     assert!(bridge.contains("ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check"));
     assert!(!bridge.contains("developer.conf"));
     assert!(!bridge.contains("Environment=LAMP_BRIDGE="));
