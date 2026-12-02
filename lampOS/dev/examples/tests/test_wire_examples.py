@@ -121,8 +121,11 @@ def test_clap_first_event_and_cooldown(bridge, load):
         finish(bridge, thread, errors)
 
 
-@pytest.mark.parametrize("state, answer", [("idle", "A short useful answer."), ("idle", ""), ("failed", "")])
-def test_slow_actual_client_reads_private_observation_once(bridge, load, state, answer):
+@pytest.mark.parametrize("state, answer, reset", [
+    ("idle", "A short useful answer.", None), ("idle", "", None), ("failed", "", None),
+    ("idle", "Wrong store answer", "get_task"), ("idle", "Wrong store answer", "get_observation"),
+])
+def test_slow_actual_client_reads_private_observation_once(bridge, load, state, answer, reset):
     store = "kit-example-test-store"
     bridge.add_topic("tasks/step")
     bridge.add_topic("tasks/status", kept={"store_id": store, "run": 1, "tasks": []})
@@ -133,20 +136,21 @@ def test_slow_actual_client_reads_private_observation_once(bridge, load, state, 
                                     "settled": [{"task": 7, "state": state, "settled": True, "at_unix_ms": 1}]})
         return {"task_id": 7, "store_id": store}
     def tasks(request):
+        read_store = "replacement-store" if request["op"] == reset else store
         if request["op"] == "get_task":
-            return {"ok": True, "store_id": store, "observations": [{"id": 2, "state": "idle"}]}
+            return {"ok": True, "store_id": read_store, "observations": [{"id": 2, "state": "idle"}]}
         assert request == {"op": "get_observation", "id": 7, "observation_id": 2}
-        return {"ok": True, "store_id": store, "data": {"state": "idle", "answer": answer}}
+        return {"ok": True, "store_id": read_store, "data": {"state": "idle", "answer": answer}}
     bridge.add_service("think/slow", think)
     bridge.add_service("tasks/call", tasks)
     bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
-    if state == "failed":
+    if state == "failed" or reset:
         with pytest.raises(lamp.ServiceError):
             load("think_slow_aloud").main(task="One short answer, please.")
     else:
         load("think_slow_aloud").main(task="One short answer, please.")
     spoken = [request for name, request in bridge.calls if name == "voice/say"]
-    assert len(spoken) == (1 if answer and state == "idle" else 0)
+    assert len(spoken) == (1 if answer and state == "idle" and not reset else 0)
     if spoken:
         assert spoken[0]["text"] == answer and spoken[0]["exact"] is True
     assert not bridge.violations

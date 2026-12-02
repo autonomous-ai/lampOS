@@ -62,7 +62,8 @@ presence demonstration, not a replacement for the product's greeting policy.
 - `body/mood` takes either a named `gesture` or a `move`. A move's frame order is
   **head pitch, head roll, base yaw, shoulder, elbow**. The native socket takes
   **encoder counts**, not degrees or joint-state radians. `new_gesture.py` shows
-  small degree poses and explicitly converts with `round(degrees * 4096 / 360)`.
+  small degree poses and calls `lamp.move`, which converts counts and joint signs
+  (pitch positive up, yaw to the lamp’s right; 4096 counts per turn).
   Four frames 600 ms apart last 1.8 seconds, with zero first/last frames. Native
   reach, speed, hand and arbitration guards apply; see [body moves](../../docs/body.md#moves-from-files).
 - `voice/say` uses `exact: true` and `quiet: true` for a literal line, with a
@@ -76,7 +77,7 @@ an `over` event reports the body's lifecycle, not an independent physical
 measurement. `voice/say` returns `spoken` after playback, not at first audio.
 
 Ctrl-C ends local waiting. It does **not** promise to cancel an already-submitted
-say or remote task; the current bridge/client do not provide that cancellation
+say, move or remote task; the current bridge/client do not provide that cancellation
 contract. The arrival worker may take up to its five-second request timeout to
 finish teardown. The short stream timeouts end the face and sound demos when
 input stops. Nothing automatically reconnects or replays actuator requests.
@@ -128,12 +129,12 @@ measurements must separately record input → first visible/audible output.
 
 **Not yet shown:** eight examples running on a physical lamp; cold/warm/slow
 model and end-to-end actuator latency; physical gesture appearance; robustness
-of clap discrimination; full source freshness or lossless replay. The initial
-bridge build forwards expired retained payloads; use the owner's corrected
-bridge before lamp qualification. Source tests cannot establish these results.
+of clap discrimination; full source freshness or lossless replay. The corrected
+bridge must filter expired retained payloads before lamp qualification. Source
+tests cannot establish these results.
 
-Slow-aloud qualification is also blocked on the Python client's task-store
-identity check: the audited `53e3b919a9` client can return another store's answer
-if a task store resets and reuses the numeric task ID during final reads. This
-was reproduced with synthetic data and reported on #9418; use the corrected
-client before qualifying that example. Correlation belongs in the client.
+The audited `53e3b919a9` client returned another store’s answer after a task
+store reset reused a numeric ID. Client `2aded288fe` rejects explicit mismatches
+in both final reads. Use that client or a later corrected version, including
+its `lamp.move` helper; correlation belongs in the client. Missing store identity
+and the final #9419 integration still need qualification before slow-aloud runs.

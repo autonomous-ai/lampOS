@@ -18,7 +18,7 @@ def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
     bridge.add_service("body/mood", mood)
     demo.main()
     request = bridge.calls[0][1]
-    assert request["move"]["frames"] == [[0]*5, [46, 0, -34, 0, 0], [23, 0, 34, 0, 0], [0]*5]
+    assert request["move"]["frames"] == [[0]*5, [-46, 0, -34, 0, 0], [-23, 0, 34, 0, 0], [0]*5]
     assert request["move"]["step_ms"] == 600
     assert "'state': 'over'" in capsys.readouterr().out
     assert not bridge.violations
