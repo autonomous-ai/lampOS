@@ -287,6 +287,29 @@ impl Exchange {
     }
 }
 
+/// Which of the room's exchanges a known person's turn is told beside their
+/// own ([`Thread::recent_told_after_note`]). `lines`: those of their
+/// conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339). `lamps`: the
+/// lines the lamp began itself, a skill's say, a reminder, task news
+/// (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364), within the same window as
+/// their own, whenever said: aloud to whoever was in the room. Neither:
+/// their own alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoomTold {
+    pub lines: bool,
+    pub lamps: bool,
+}
+
+impl From<bool> for RoomTold {
+    /// The room's lines of their conversation, `lines`, and no more.
+    fn from(lines: bool) -> Self {
+        Self {
+            lines,
+            lamps: false,
+        }
+    }
+}
+
 /// One exchange as it is kept in the file: when, by the wall clock, since
 /// the process that reads it back has another `Instant`.
 #[derive(Serialize, Deserialize)]
@@ -2307,8 +2330,22 @@ impl Thread {
         most: usize,
         lineage: Option<NoteVersion>,
     ) -> Vec<Recent> {
+        self.recent_told_after_note(person, now, within, most, lineage, true.into())
+    }
+
+    /// [`Self::recent_with_room_lines_after_note`] with the room's
+    /// exchanges `told` ([`RoomTold`]), each marked as the room's.
+    pub fn recent_told_after_note(
+        &self,
+        person: &str,
+        now: Instant,
+        within: Duration,
+        most: usize,
+        lineage: Option<NoteVersion>,
+        told: RoomTold,
+    ) -> Vec<Recent> {
         self.recent_of(
-            &self.recent_picks_with_room_lines(person, now, within, most, lineage),
+            &self.recent_picks_told(person, now, within, most, lineage, told),
             true,
         )
     }
@@ -2323,6 +2360,19 @@ impl Thread {
         within: Duration,
         most: usize,
         lineage: Option<NoteVersion>,
+    ) -> Vec<usize> {
+        self.recent_picks_told(person, now, within, most, lineage, true.into())
+    }
+
+    /// The indexes [`Self::recent_told_after_note`] gives, newest first.
+    pub fn recent_picks_told(
+        &self,
+        person: &str,
+        now: Instant,
+        within: Duration,
+        most: usize,
+        lineage: Option<NoteVersion>,
+        told: RoomTold,
     ) -> Vec<usize> {
         let mut later = now;
         let mut start = self.exchanges.len();
@@ -2346,12 +2396,14 @@ impl Thread {
             .rev()
             .filter(|(index, exchange)| {
                 let theirs = exchange.whose.as_deref() == Some(person);
-                let rooms =
-                    exchange.whose.is_none() && first_theirs.is_some_and(|first| *index >= first);
+                let rooms = told.lines
+                    && exchange.whose.is_none()
+                    && first_theirs.is_some_and(|first| *index >= first);
                 // A room's line that kept for them by the one-face rule
                 // ([`Self::kept_for`]), in this conversation or an earlier one.
-                let kept_theirs =
-                    exchange.whose.is_none() && exchange.kept_for.as_deref() == Some(person);
+                let kept_theirs = told.lines
+                    && exchange.whose.is_none()
+                    && exchange.kept_for.as_deref() == Some(person);
                 (theirs || rooms || kept_theirs)
                     && now.saturating_duration_since(exchange.at) <= within
                     && (exchange.lamp.chars().any(char::is_alphanumeric) || exchange.unheard)
@@ -5017,6 +5069,129 @@ mod tests {
         assert!(
             thread
                 .recent_with_room_lines(&a, at(230), REMEMBERED_FOR, EXCHANGES)
+                .is_empty()
+        );
+    }
+
+    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
+    /// 2 Dec: the lamp told him to sit up straight, and "what did you just
+    /// say?" found nothing. A line the lamp began itself (a written note:
+    /// task news, a reminder, a skill's say such as a wellbeing nudge) is the
+    /// room's, said aloud: a known person's turn is told it within the
+    /// chat's window, whenever it was said, marked as the room's, with its
+    /// note. Another person's own lines never; the room's spoken talk
+    /// outside their conversation as before; off, nothing new.
+    #[test]
+    fn the_lamps_own_lines_are_told_to_a_known_persons_turn() {
+        let a = crate::remember::person_id("A");
+        let b = crate::remember::person_id("B");
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let lamps = |recent: &[Recent]| -> Vec<(String, bool)> {
+            recent
+                .iter()
+                .map(|said| (said.lamp.clone(), said.room))
+                .collect()
+        };
+        let both = RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let mut thread = Thread::new();
+        // Task news three minutes before the question.
+        thread.written_for(1, "Tell them the report Hermes wrote is done.", None);
+        thread.lamp_for(1, "Your report is ready.", at(0), None);
+        // B's own line, and the room's talk outside A's conversation.
+        thread.lamp_for(2, "B's private answer.", at(30), Some(&b));
+        thread.person("Anyone there?", true, at(40));
+        thread.lamp_for(3, "Room talk.", at(40), None);
+        // A reminder, then a wellbeing nudge, a skill's say.
+        thread.written_for(4, "Remind them to water the plants.", None);
+        thread.lamp_for(4, "Time to water the plants.", at(120), None);
+        thread.written_for(5, "The posture skill asks: sit up straight.", None);
+        thread.lamp_for(5, "Sit up straight.", at(170), None);
+        let own = [
+            ("Your report is ready.".to_owned(), true),
+            ("Time to water the plants.".to_owned(), true),
+            ("Sit up straight.".to_owned(), true),
+        ];
+        let told =
+            thread.recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        assert_eq!(lamps(&told), own, "A's turn: the lamp's own lines");
+        assert_eq!(
+            told[0].written.as_deref(),
+            Some("Tell them the report Hermes wrote is done."),
+            "told with its note"
+        );
+        // The lamp's lines alone, the room's conversation lines off.
+        let alone = RoomTold {
+            lines: false,
+            lamps: true,
+        };
+        assert_eq!(
+            lamps(&thread.recent_told_after_note(
+                &a,
+                at(180),
+                REMEMBERED_FOR,
+                EXCHANGES,
+                None,
+                alone
+            )),
+            own
+        );
+        // The picks are the lines told.
+        let picks = thread.recent_picks_told(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        assert_eq!(
+            picks,
+            [4, 3, 0],
+            "newest first: the nudge, the reminder, the news"
+        );
+        // B's turn: B's own, and the lamp's, never another's.
+        let theirs =
+            thread.recent_told_after_note(&b, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
+        assert!(theirs.iter().any(|said| said.lamp == "B's private answer."));
+        assert!(theirs.iter().any(|said| said.lamp == "Sit up straight."));
+        // Within the window only: 30 s back, the nudge alone.
+        assert_eq!(
+            lamps(&thread.recent_told_after_note(
+                &a,
+                at(180),
+                Duration::from_secs(30),
+                EXCHANGES,
+                None,
+                both
+            )),
+            [("Sit up straight.".to_owned(), true)]
+        );
+        // The room's turn is told them, as before.
+        assert!(
+            thread
+                .recent_for(None, at(180), REMEMBERED_FOR, EXCHANGES)
+                .iter()
+                .any(|said| said.lamp == "Sit up straight.")
+        );
+        // Off: exactly the room's conversation lines, none of the lamp's.
+        assert_eq!(
+            thread.recent_told_after_note(
+                &a,
+                at(180),
+                REMEMBERED_FOR,
+                EXCHANGES,
+                None,
+                true.into()
+            ),
+            thread.recent_with_room_lines(&a, at(180), REMEMBERED_FOR, EXCHANGES)
+        );
+        assert!(
+            thread
+                .recent_with_room_lines(&a, at(180), REMEMBERED_FOR, EXCHANGES)
+                .is_empty()
+        );
+        // A forget drops them with the rest.
+        thread.forget();
+        assert!(
+            thread
+                .recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both)
                 .is_empty()
         );
     }
