@@ -642,6 +642,33 @@ async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
     assert!(watcher.has_channel("test/state"));
 }
 
+/// A topic a program made and declared `latest` is its state: its channel
+/// and kept value stay once its last publisher goes (a tester's `lm pub
+/// --latest` value was gone 12 s after). One declared `event` still goes,
+/// as an undeclared one does.
+#[tokio::test]
+async fn a_latest_topic_a_client_made_stays_once_its_publisher_goes() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut watcher = Client::connect(&lamp).await;
+    let mut program = Client::connect(&lamp).await;
+    program.send(advertise(1, "kit/kept", Some("latest"))).await;
+    program.send(advertise(2, "kit/said", Some("event"))).await;
+    program.publish(1, json!({"n": 1})).await;
+    program.publish(2, json!({"n": 2})).await;
+    watcher.channel_of_kind("kit/kept", "latest").await;
+    watcher.channel_of_kind("kit/said", "event").await;
+    drop(program);
+    // The event topic goes 300 ms after here (10 s on a lamp); the latest
+    // one stays well past that.
+    watcher.without_channel("kit/said").await;
+    watcher.hear_for(Duration::from_millis(1_000)).await;
+    assert!(watcher.has_channel("kit/kept"), "the latest topic stays");
+    // And its value is given to a new listener.
+    let mut later = Client::connect(&lamp).await;
+    later.subscribe(1, "kit/kept").await;
+    assert_eq!(later.data(1).await, json!({"n": 1}));
+}
+
 /// Programs share a state: a client may advertise its own topic as
 /// `latest`, and a client that subscribes later gets its newest value at
 /// once. A topic declared otherwise, or a kind that isn't one, is refused.
