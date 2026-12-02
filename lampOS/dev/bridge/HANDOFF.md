@@ -382,8 +382,10 @@ the run (57 files built in) and taken out again: not committed on this branch.
    reading. The separate events contract and remaining physical qualification
    are in [think slow](../think-slow.md). No tool-step words in this cut.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
-   "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
-   `no such socket` until lamp-tasks serves that socket (Builder #4).
+   "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). With
+   Tasks enabled and `LAMP_TASKS_THINK=on`, lamp-tasks serves
+   `/run/lampos-tasks/think.sock` (`crates/tasks/src/think.rs`); otherwise the
+   call fails `no such socket`.
 3. **memory/call** fails at once, `memory isn't open to the kit yet` (the
    coordinator's ruling for this cut): lamp-memory's socket is 0600, its own
    user's alone, and a developer-mode way in comes after the hackathon.
@@ -392,15 +394,16 @@ the run (57 files built in) and taken out again: not committed on this branch.
    on this Mac, so none was built here; build it the team's usual way
    (`--release --target aarch64-unknown-linux-gnu.2.36`). Mirror ran against a
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
-5. **A unit** behind `LAMP_BRIDGE=on` (none in `deploy/product` yet, as the
-   design says), with its `docs/switches.md` row and the census tests then.
-   For deploy it gives the bridge `StateDirectory=lampos-bridge` and
-   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438), and adds that store
-   to the reset.
+5. **The product unit**: `deploy/product/lamp-bridge.service` exists, gated
+   by the developer setting (it starts only with the lamp's `developer.conf`
+   there) and `LAMP_BRIDGE=on` (its `ExecCondition`; off unless set), with
+   `StateDirectory=lampos-bridge` and
+   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438). `docs/switches.md`
+   has its row, and the product reset wipes `/var/lib/lampos-bridge`.
 6. **Under the product unit,** systemd's control-group kill also ends a killed
    bridge's apps; the bridge's own pidfiles (above) do it without systemd.
-   `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
-   (never packaged) until that unit adds it; then it moves to `core`.
+   `lamp-bridge` is optional in `deploy/package-binaries.json`: carried when
+   built.
 
 ## Decisions, and where this differs from DESIGN.md
 
