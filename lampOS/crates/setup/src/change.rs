@@ -29,11 +29,9 @@
 //!   it changed the voice is restarted when it rests between turns (5 s, at
 //!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
-//!   when the kit is installed, [`close_before_answer`] holds the updater
-//!   lock and applies the shared developer choice and all readers before
-//!   answering. See `dev/product/lifecycle.rs`. Older installations keep
-//!   the legacy On path: write and answer, then restart [`CONTROL_UNIT`]
-//!   when unlocked. Off closes before answering. Control is restarted so
+//!   write and answer On, then restart [`CONTROL_UNIT`] when unlocked.
+//!   Off closes before answering. The independent kit flag and its readers
+//!   are untouched. Control is restarted so
 //!   its local product sockets remain available with the network door shut;
 //! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
 //!   lamp-peek's drop-in ([`MONITOR_DROPIN`], `LAMP_PEEK=monitor`), as
@@ -130,7 +128,7 @@ pub const EARS_UNIT: &str = "lamp-ears.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// lamp-control's drop-in while developer access is on.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
-/// The pre-kit On text; kit installations share `lamp_update::developer::ON`.
+/// Connect SDK only. The independent kit flag is never read or written here.
 pub const CONTROL_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
 /// The unit started and stopped with the owner's dev monitor (#5883).
 pub const PEEK_UNIT: &str = "lamp-peek.service";
@@ -1477,9 +1475,7 @@ impl Ears for Clock {
     }
 }
 
-/// Kit developer access On or Off is applied as a group under the updater
-/// lock before answering. For older installations, developer access turned
-/// off while lamp-control's drop-in is there, the
+/// Developer access turned off while lamp-control's drop-in is there, the
 /// local agent turned off while its drop-in is there, or the dev monitor
 /// (#5883) turned off while lamp-peek's drop-in is there: the door is closed
 /// before the app is told. lamp-update's lock first, at most
@@ -1505,24 +1501,6 @@ pub fn close_before_answer(
 ) -> Option<(Value, Option<Done>)> {
     if !enabled {
         return None;
-    }
-    let developer = lamp_update::developer::Paths::new(&config.control_dropin);
-    if developer.installed()
-        && let Ok(Change::Control(on)) = parse(line.trim_end_matches(['\n', '\r']), config)
-    {
-        let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-            Ok(lock) => lock,
-            Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
-        };
-        return Some(
-            match developer.change(on, &mut |args| match args {
-                ["active", unit] => systemd.active(unit),
-                _ => systemd.systemctl(args).map(|()| true),
-            }) {
-                Ok(()) => (json!({"done": {"on": on, "closed": !on}}), None),
-                Err(why) => (json!({"refused": why}), None),
-            },
-        );
     }
     let there = |path: &Path| fs::symlink_metadata(path).is_ok();
     // Developer access off removes the agent's drop-in too: its socket is

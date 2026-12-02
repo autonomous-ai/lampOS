@@ -106,7 +106,10 @@ What lamp-4ace's units read today (`deploy/lamp-4ace/`):
 
 ## The person's data, which reset wipes
 
-The developer kit also wipes `/etc/systemd/system/lamp-control.service.d/developer.pending`, the incomplete apply marker. See [developer kit lifecycle](developer-kit-product.md).
+Reset clears `/etc/lampOS/kit`, including the independent kit flag, recovery
+marker and interrupted-write temporaries. It also wipes the obsolete
+`/etc/systemd/system/lamp-control.service.d/developer.pending` marker from
+the earlier shared-switch design. See [developer kit lifecycle](developer-kit-product.md).
 
 From the units (lamp-4ace's and the product's) and the reset plans: memory `/var/lib/lampos-memory`, faces
 `/var/lib/lampos-eyes/people.json`, its exact interrupted-write siblings
