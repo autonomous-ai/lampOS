@@ -52,6 +52,7 @@ impl Lamp {
         let mut config = Config::new(bus.clone(), Sockets::under(&run));
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
+        config.unpublished_for = Duration::from_millis(300);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
@@ -152,6 +153,11 @@ impl Client {
                         self.channels
                             .extend(json["channels"].as_array().unwrap().clone());
                     }
+                    Some("unadvertise") => {
+                        let gone = json["channelIds"].as_array().unwrap().clone();
+                        self.channels
+                            .retain(|channel| !gone.contains(&channel["id"]));
+                    }
                     Some("advertiseServices") => {
                         self.services
                             .extend(json["services"].as_array().unwrap().clone());
@@ -168,6 +174,39 @@ impl Client {
             .send(Message::text(value.to_string()))
             .await
             .unwrap();
+    }
+
+    /// What the bridge says for `time`, taken in (its channels kept).
+    async fn hear_for(&mut self, time: Duration) {
+        let until = Instant::now() + time;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            if tokio::time::timeout(left, self.next()).await.is_err() {
+                break;
+            }
+        }
+    }
+
+    fn has_channel(&self, topic: &str) -> bool {
+        self.channels
+            .iter()
+            .any(|channel| channel["topic"] == topic)
+    }
+
+    /// Once the bridge has taken `topic`'s channel back.
+    async fn without_channel(&mut self, topic: &str) {
+        let until = Instant::now() + WAIT;
+        while self.has_channel(topic) {
+            assert!(Instant::now() < until, "{topic} is still a channel");
+            let _ = tokio::time::timeout(Duration::from_millis(100), self.next()).await;
+        }
+    }
+
+    /// One JSON message on the client's own channel `channel`.
+    async fn publish(&mut self, channel: u32, value: Value) {
+        let mut data = vec![1];
+        data.extend_from_slice(&channel.to_le_bytes());
+        data.extend_from_slice(value.to_string().as_bytes());
+        self.socket.send(Message::binary(data)).await.unwrap();
     }
 
     /// The channel of `topic`, once the bridge has told of it.
@@ -368,6 +407,119 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     let later = client.channel("test/later").await;
     assert_eq!(later["schemaName"], "json");
     assert_eq!(later["lamp_kind"], "unknown", "undeclared");
+}
+
+/// A client's own channel on `topic`, its id `id`, of `lamp_kind` if given.
+fn advertise(id: u32, topic: &str, kind: Option<&str>) -> Value {
+    let mut channel = json!({"id": id, "topic": topic, "encoding": "json", "schemaName": "json"});
+    if let Some(kind) = kind {
+        channel["lamp_kind"] = json!(kind);
+    }
+    json!({"op": "advertise", "channels": [channel]})
+}
+
+/// The rc1 developer run (a lamp went from 118 to 145 topics in an hour of
+/// tutorials): a topic a client brings onto the bus goes from the channels
+/// once no client publishes on it (here 300 ms after, 10 s on a lamp),
+/// though one client going leaves it while another publishes; advertised
+/// again, it is a channel again.
+#[tokio::test]
+async fn a_topic_a_client_made_goes_once_no_client_publishes_on_it() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut watcher = Client::connect(&lamp).await;
+    let mut maker = Client::connect(&lamp).await;
+    maker.send(advertise(1, "kit/made", None)).await;
+    maker.publish(1, json!({"n": 1})).await;
+    watcher.channel("kit/made").await;
+    let mut other = Client::connect(&lamp).await;
+    other.send(advertise(4, "kit/made", None)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(maker);
+    watcher.hear_for(Duration::from_millis(1_000)).await;
+    assert!(
+        watcher.has_channel("kit/made"),
+        "another client publishes on it"
+    );
+    // Unadvertised by its last client: gone.
+    other
+        .send(json!({"op": "unadvertise", "channelIds": [4]}))
+        .await;
+    watcher.without_channel("kit/made").await;
+    // Advertised again, a channel again; its client gone, gone again.
+    let mut again = Client::connect(&lamp).await;
+    again.send(advertise(7, "kit/made", None)).await;
+    watcher.channel("kit/made").await;
+    drop(again);
+    watcher.without_channel("kit/made").await;
+    drop(other);
+}
+
+/// A topic that was on the bus before a client published on it is never
+/// taken from the channels for that client's going.
+#[tokio::test]
+async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
+    let lamp = Lamp::start(|bus, _| {
+        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("test/state", &state, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!({"n": 1})).unwrap();
+    })
+    .await;
+    let mut watcher = Client::connect(&lamp).await;
+    watcher.channel("test/state").await;
+    let mut client = Client::connect(&lamp).await;
+    client.send(advertise(1, "test/state", None)).await;
+    client.publish(1, json!({"n": 2})).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(client);
+    watcher.hear_for(Duration::from_millis(1_000)).await;
+    assert!(watcher.has_channel("test/state"));
+}
+
+/// Programs share a state: a client may advertise its own topic as
+/// `latest`, and a client that subscribes later gets its newest value at
+/// once. A topic declared otherwise, or a kind that isn't one, is refused.
+#[tokio::test]
+async fn a_client_may_advertise_a_topic_that_keeps_its_newest_value() {
+    let lamp = Lamp::start(|bus, _| {
+        let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+        drop(
+            bus.publisher_declared("test/said", &said, "fixture")
+                .unwrap(),
+        );
+        let state = Declaration::new("test_msgs/State", 1, Kind::Latest);
+        drop(
+            bus.publisher_declared("test/state", &state, "fixture")
+                .unwrap(),
+        );
+    })
+    .await;
+    let mut maker = Client::connect(&lamp).await;
+    maker.send(advertise(1, "kit/mode", Some("latest"))).await;
+    maker.publish(1, json!({"mode": "focus"})).await;
+    maker.publish(1, json!({"mode": "break"})).await;
+    let mut reader = Client::connect(&lamp).await;
+    reader.channel("kit/mode").await;
+    reader.subscribe(5, "kit/mode").await;
+    assert_eq!(reader.data(5).await, json!({"mode": "break"}));
+    for (channel, why) in [
+        (
+            advertise(2, "test/said", Some("latest")),
+            "test/said is declared event: it keeps no value",
+        ),
+        (
+            advertise(3, "test/state", Some("event")),
+            "test/state is declared latest: it keeps its value",
+        ),
+        (
+            advertise(4, "kit/other", Some("sometimes")),
+            "channel 4: lamp_kind is latest or event, not sometimes",
+        ),
+    ] {
+        maker.send(channel).await;
+        assert_eq!(status(&mut maker).await, why);
+    }
 }
 
 #[tokio::test]
