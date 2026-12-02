@@ -126,8 +126,8 @@ const OPTIONS: [&str; 45] = [
     "--refused-let-go",
     "--rest-glance",
     "--servo-acceleration",
-    "--sleep-from",
     "--servo-speed",
+    "--sleep-from",
     "--speed",
     "--stand",
     "--stand-roll",
@@ -2051,6 +2051,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .flatten()
         .map(lamp_body::sleep_in::SleepIn::on);
     let asleep = std::cell::Cell::new(false);
+    // What the test input (`--sleep-from`) last said, so its journal line is written when it changes, not on every step
+    // while a hand's sleep and the file disagree (the Reviewer-lead's P3 on #9371).
+    let test_said = std::cell::Cell::new(false);
     // `--sleep-from` (a lamp's ROW of a fold for safety): put to sleep from a test input as a hand on the head does.
     let mut sleep_test = arguments
         .sleep_from
@@ -2290,7 +2293,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // With head touch, `asleep` was read afresh just above; without it nothing else sets it, so the test input alone
             // says it each step (else a sleep it once said would never end).
             let by_touch = sleep.is_some() && asleep.get();
-            if by_test != asleep.get() {
+            if by_test != test_said.replace(by_test) {
                 eprintln!(
                     "lamp-body: {} from a test input (--sleep-from)",
                     if by_test { "asleep" } else { "awake" }
