@@ -19,8 +19,10 @@ pub const CAMERA_SCHEMA_NAME: &str = "foxglove.CompressedImage";
 pub const CAMERA_SCHEMA: &str = r#"{"title":"foxglove.CompressedImage","description":"A compressed image","type":"object","properties":{"timestamp":{"type":"object","title":"time","properties":{"sec":{"type":"integer","minimum":0},"nsec":{"type":"integer","minimum":0,"maximum":999999999}},"description":"Timestamp of image"},"frame_id":{"type":"string","description":"Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image."},"data":{"type":"string","contentEncoding":"base64","description":"Compressed image data"},"format":{"type":"string","description":"Image format\n\nSupported values: image media types supported by Chrome, such as `webp`, `jpeg`, `png`"}}}"#;
 /// The schema name of a topic nobody declared.
 pub const UNDECLARED: &str = "json";
-/// Any JSON: a bus topic's schema, since the bus compares type names only.
-pub const PERMISSIVE: &str = "{}";
+/// Any JSON object: a bus topic's schema, since the bus compares type names
+/// only (Foxglove requires `"type": "object"` at a JSON schema's root; a
+/// payload that is not an object is sent as it is all the same).
+pub const PERMISSIVE: &str = crate::wire::ANY_OBJECT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -229,6 +231,16 @@ mod tests {
         assert_eq!(sent, json!({"enc": "json+pcm", "data_b64": "AQI="}));
         assert_eq!(payload(&header("json"), br#"{"a":1}"#), br#"{"a":1}"#);
         assert_eq!(payload(&header("none"), b""), b"{}");
+    }
+
+    #[test]
+    fn every_channel_schema_is_an_object_at_its_root_as_foxglove_requires() {
+        let mut table = Table::new();
+        table.update(&[("a/b".to_owned(), "json".to_owned())]);
+        for channel in table.all() {
+            let read: Value = serde_json::from_str(channel.schema).unwrap();
+            assert_eq!(read["type"], "object", "{}", channel.topic);
+        }
     }
 
     #[test]
