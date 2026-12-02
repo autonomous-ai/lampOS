@@ -366,6 +366,7 @@ const files = {
   '/lamp.glb': ['model/gltf-binary', () => readFileSync(glbPath)],
   '/model.json': ['application/json', () => JSON.stringify(model)],
   '/reach.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./reach.js'))],
+  '/playback.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./playback.js'))],
   '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
   '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
   ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
