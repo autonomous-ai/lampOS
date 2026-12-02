@@ -3,17 +3,21 @@
 //!
 //! An app is a folder `<apps>/<name>/` (`/var/lib/lampos-bridge/apps` unless
 //! `LAMP_BRIDGE_APPS` or `--apps` says, made 0700 on first use) of the files
-//! it was deployed with, and `.lamp-app.json`, the bridge's note of its entry
-//! and whether it was stopped. It runs as the bridge's own user:
-//! `python3 -I -u`, in its folder, with `LAMP=127.0.0.1:<port>`, its own
+//! it was deployed with, and `.lamp-app.json`, the bridge's note of its entry,
+//! whether it was stopped or finished, and when it restarts. It runs as the
+//! bridge's own user: `python3 -I -u`, in its folder, with
+//! `LAMP=127.0.0.1:<port>` and `LAMP_APP=<name>`, its own
 //! folder and then the lamp library first on its path (the library and its
 //! `websockets` built into the bridge, unpacked into `<apps>/.python` at
 //! start). `-I` leaves out every `PYTHON*` variable, `PYTHONPATH` too, and
 //! the app's own folder, so a short bootstrap puts the two folders on
 //! `sys.path` and runs the entry as `__main__`.
 //!
-//! Each app is supervised: started again on exit after 1 s, doubling to
-//! 30 s (back to 1 s after a run of 30 s or more). It runs in a process
+//! Each app is supervised: started again after a failure (an exit code other
+//! than 0, a signal) after 1 s, doubling to 30 s (back to 1 s after a run of
+//! 30 s or more). One that exits 0 has done its work: it is `finished`, not
+//! started again until `apps/start` or a redeploy, unless it was deployed
+//! with `restart: "always"`, which starts it again after any exit. It runs in a process
 //! group of its own, and however it ends, all of the group ends with it: a
 //! stop, a removal, a redeploy or its own exit sends the group SIGTERM and,
 //! 2 s later, SIGKILL to what is left, and the app counts as stopped only
@@ -22,8 +26,8 @@
 //! and waits to start again, go out on the bridge-made `event` channel
 //! `apps/<name>/log` as `{stream, line, ts}` (`stream` `stdout`, `stderr` or
 //! `bridge`, `ts` seconds since 1970); its last 200 are kept for
-//! `apps/logs`. When the bridge starts, every deployed app not stopped by
-//! `apps/stop` starts again.
+//! `apps/logs`. When the bridge starts, every deployed app neither stopped by
+//! `apps/stop` nor finished starts again.
 //!
 //! Each running app has a pidfile, `<apps>/.run/<name>.pid`: its pid, its
 //! process's start time and the system's boot. A bridge killed outright
@@ -73,6 +77,11 @@ pub const ROOT_ENVIRONMENT: &str = "LAMP_BRIDGE_APPS";
 pub const MOST_BYTES: usize = 5 * 1024 * 1024;
 /// The bridge's note in an app's folder: never one of the app's own files.
 const NOTE: &str = ".lamp-app.json";
+/// `restart` in a deploy and the note: started again after any exit.
+const ALWAYS: &str = "always";
+/// `restart` in a deploy and the note: started again only after a failure,
+/// the default.
+const ON_FAILURE: &str = "on-failure";
 /// Where the lamp library is unpacked, inside the apps' folder.
 const LIBRARY: &str = ".python";
 /// Where each running app's pidfile is, inside the apps' folder:
@@ -273,12 +282,41 @@ fn status_json(name: &str, status: &Status) -> Value {
     })
 }
 
+/// What the bridge keeps of a deployed app in its folder ([`NOTE`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Note {
+    /// The file it runs.
+    entry: String,
+    /// Stopped by `apps/stop`: not started, at the bridge's start or
+    /// otherwise, until `apps/start`.
+    stopped: bool,
+    /// Ended with exit 0, its work done, not to start again after it
+    /// (`restart` not `always`): not started, at the bridge's start or
+    /// otherwise, until `apps/start` or a redeploy.
+    finished: bool,
+    /// Deployed with `restart: "always"`: started again after any exit, as
+    /// a program that should keep running is; else only after a failure (a
+    /// code other than 0, a signal).
+    always: bool,
+}
+
+impl Note {
+    fn new(entry: &str, always: bool) -> Self {
+        Self {
+            entry: entry.to_owned(),
+            stopped: false,
+            finished: false,
+            always,
+        }
+    }
+}
+
 /// What a folder of an app's version holds, as far as it can be told.
 #[derive(Debug)]
 enum Version {
     /// Its note reads, and names its entry: a whole version (the note is
     /// written last, whole or not at all).
-    Whole(String, bool),
+    Whole(Note),
     /// No folder, or a folder with no note: a version never finished.
     Unfinished,
     /// What it holds could not be told: reading its note or the folder
@@ -293,7 +331,7 @@ fn inspect(folder: &Path) -> Version {
     match fs::read(&path) {
         Ok(bytes) => parse_note(&bytes).map_or_else(
             || Version::Unknown(format!("{} is not a note it can read", path.display())),
-            |(entry, stopped)| Version::Whole(entry, stopped),
+            Version::Whole,
         ),
         Err(error) if error.kind() == io::ErrorKind::NotFound => match presence(folder) {
             Ok(_) => Version::Unfinished,
@@ -312,40 +350,89 @@ fn presence(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn parse_note(bytes: &[u8]) -> Option<(String, bool)> {
+/// A note, as [`write_note`] writes it; one an earlier bridge wrote has no
+/// `finished` or `restart`, and restarts only after a failure.
+fn parse_note(bytes: &[u8]) -> Option<Note> {
     let note: Value = serde_json::from_slice(bytes).ok()?;
-    Some((
-        note.get("entry")?.as_str()?.to_owned(),
-        note.get("stopped")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-    ))
+    let flag = |key: &str| note.get(key).and_then(Value::as_bool).unwrap_or(false);
+    Some(Note {
+        entry: note.get("entry")?.as_str()?.to_owned(),
+        stopped: flag("stopped"),
+        finished: flag("finished"),
+        always: note.get("restart").and_then(Value::as_str) == Some(ALWAYS),
+    })
 }
 
 /// The bridge's note in an app's folder, when it is a whole version.
-fn read_note(folder: &Path) -> Option<(String, bool)> {
+fn read_note(folder: &Path) -> Option<Note> {
     match inspect(folder) {
-        Version::Whole(entry, stopped) => Some((entry, stopped)),
+        Version::Whole(note) => Some(note),
         Version::Unfinished | Version::Unknown(_) => None,
     }
 }
 
 /// The note of the deployed app `name`, or why there is none to go by.
-fn note_of(folder: &Path, name: &str) -> Result<(String, bool), String> {
+fn note_of(folder: &Path, name: &str) -> Result<Note, String> {
     match inspect(folder) {
-        Version::Whole(entry, stopped) => Ok((entry, stopped)),
+        Version::Whole(note) => Ok(note),
         Version::Unfinished => Err(format!("no app {name} is deployed")),
         Version::Unknown(why) => Err(format!("{name} can't be read: {why}")),
     }
 }
 
-fn write_note(folder: &Path, entry: &str, stopped: bool) -> io::Result<()> {
+fn write_note(folder: &Path, note: &Note) -> io::Result<()> {
     let writing = folder.join(format!("{NOTE}.new"));
-    fs::write(
-        &writing,
-        json!({"entry": entry, "stopped": stopped}).to_string(),
-    )?;
+    let restart = if note.always { ALWAYS } else { ON_FAILURE };
+    let text = json!({
+        "entry": note.entry,
+        "stopped": note.stopped,
+        "finished": note.finished,
+        "restart": restart,
+    });
+    fs::write(&writing, text.to_string())?;
     fs::rename(writing, folder.join(NOTE))
+}
+
+/// The app `name`, whose run `status` says began at `began`, finished: so
+/// said in its note, so the bridge's next start leaves it finished too. On
+/// a task of its own, once no deploy, start, stop or removal is changing the
+/// app's folder (one waits for this app's supervisor, which never waits for
+/// this), and only while it is still that registration and that run with
+/// its note as that run left it: a stop, a start or a redeploy since says
+/// what is to be instead.
+fn note_finished(
+    shared: &Arc<Shared>,
+    name: &str,
+    note: &Note,
+    status: &Arc<Mutex<Status>>,
+    began: Option<f64>,
+) {
+    let (shared, name, status) = (shared.clone(), name.to_owned(), status.clone());
+    let ran = Note {
+        stopped: false,
+        finished: false,
+        ..note.clone()
+    };
+    tokio::spawn(async move {
+        let _changing = shared.apps.changing.lock().await;
+        let same = lock(&shared.apps.apps)
+            .get(&name)
+            .is_some_and(|app| Arc::ptr_eq(&app.status, &status));
+        if !same || lock(&status).started != began {
+            return;
+        }
+        let folder = shared.config.apps.root.join(&name);
+        if read_note(&folder).as_ref() != Some(&ran) {
+            return;
+        }
+        let finished = Note {
+            finished: true,
+            ..ran
+        };
+        if let Err(error) = write_note(&folder, &finished) {
+            eprintln!("lamp-bridge: app {name} not noted as finished: {error}");
+        }
+    });
 }
 
 /// The apps' folder, made 0700 if it is not there.
@@ -385,8 +472,10 @@ impl Apps {
         names.sort();
         for name in names {
             match inspect(&config.root.join(&name)) {
-                Version::Whole(entry, stopped) => {
-                    shared.apps.register(shared, &name, &entry, !stopped, None);
+                Version::Whole(note) => {
+                    shared
+                        .apps
+                        .register(shared, &name, &note, !note.stopped, None);
                 }
                 Version::Unfinished => {}
                 Version::Unknown(why) => {
@@ -441,7 +530,7 @@ impl Apps {
         &self,
         shared: &Arc<Shared>,
         name: &str,
-        entry: &str,
+        note: &Note,
         run: bool,
         log: Option<Arc<Log>>,
     ) {
@@ -453,7 +542,10 @@ impl Apps {
         }
         if let Some(app) = apps.get(name) {
             let mut status = lock(&app.status);
-            if run && !*app.wanted.borrow() && status.state != "stopping" {
+            if run
+                && (!*app.wanted.borrow() || status.state == "finished")
+                && status.state != "stopping"
+            {
                 status.state = "starting";
             }
             drop(status);
@@ -462,14 +554,18 @@ impl Apps {
         }
         let (wanted, watching) = watch::channel(run);
         let status = Arc::new(Mutex::new(Status {
-            state: if run { "starting" } else { "stopped" },
+            state: match (run, note.finished) {
+                (true, true) => "finished",
+                (true, false) => "starting",
+                (false, _) => "stopped",
+            },
             ..Status::default()
         }));
         let log = log.unwrap_or_else(Log::new);
         let supervisor = tokio::spawn(supervise(
             shared.clone(),
             name.to_owned(),
-            entry.to_owned(),
+            note.clone(),
             watching,
             status.clone(),
             log.clone(),
@@ -633,10 +729,14 @@ impl Apps {
                 // Never while a deploy or removal changes the app's folder.
                 let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
-                let (entry, _) = note_of(&folder, &name)?;
-                write_note(&folder, &entry, false)
+                let note = Note {
+                    stopped: false,
+                    finished: false,
+                    ..note_of(&folder, &name)?
+                };
+                write_note(&folder, &note)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
-                apps.register(shared, &name, &entry, true, None);
+                apps.register(shared, &name, &note, true, None);
                 if apps.closing.load(Ordering::SeqCst) {
                     return Err(STOPPING.into());
                 }
@@ -651,8 +751,11 @@ impl Apps {
             "apps/stop" => {
                 let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
-                let (entry, _) = note_of(&folder, &name)?;
-                write_note(&folder, &entry, true)
+                let note = Note {
+                    stopped: true,
+                    ..note_of(&folder, &name)?
+                };
+                write_note(&folder, &note)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 if let Some(app) = lock(&apps.apps).get(&name) {
                     app.wanted.send_replace(false);
@@ -920,6 +1023,13 @@ async fn deploy(
         .filter(|entry| valid_path(entry))
         .ok_or("entry is a relative path of the app's files")?
         .to_owned();
+    let always = match request.get("restart") {
+        None => false,
+        Some(Value::String(restart)) if restart == ON_FAILURE => false,
+        Some(Value::String(restart)) if restart == ALWAYS => true,
+        Some(_) => return Err(format!("restart is {ALWAYS:?} or {ON_FAILURE:?}")),
+    };
+    let note = Note::new(&entry, always);
     let Some(Value::Object(given)) = request.get("files") else {
         return Err("files is an object of relative path to base64".into());
     };
@@ -953,7 +1063,7 @@ async fn deploy(
     let root = config.root.clone();
     let staged = root.join(format!("{STAGED}{name}"));
     let made = {
-        let (config, staged, entry) = (config.clone(), staged.clone(), entry.clone());
+        let (config, staged, note) = (config.clone(), staged.clone(), note.clone());
         let name = name.to_owned();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
             make_root(&config.root)?;
@@ -974,7 +1084,7 @@ async fn deploy(
                 fs::write(file, bytes)?;
             }
             // The note last: with it, the new version is whole.
-            write_note(&staged, &entry, false)
+            write_note(&staged, &note)
         })
         .await
     };
@@ -1010,9 +1120,9 @@ async fn deploy(
     };
     let put_back = |log: Arc<Log>| {
         if let Some(wanted) = was_wanted
-            && let Some((entry, _)) = read_note(&folder)
+            && let Some(old) = read_note(&folder)
         {
-            apps.register(shared, name, &entry, wanted, Some(log));
+            apps.register(shared, name, &old, wanted, Some(log));
         }
     };
     if let Err(why) = end_leftover(&root, name).await {
@@ -1037,7 +1147,7 @@ async fn deploy(
         return Err(format!("{}: {error}", folder.display()));
     }
     say(&log, "bridge", "deployed");
-    apps.register(shared, name, &entry, true, Some(log));
+    apps.register(shared, name, &note, true, Some(log));
     // Only now is the old version not needed.
     if replaced.exists() {
         let _ = tokio::task::spawn_blocking(move || fs::remove_dir_all(replaced)).await;
@@ -1081,21 +1191,35 @@ fn swap(folder: &Path, staged: &Path, replaced: &Path) -> io::Result<()> {
 }
 
 /// One app's life: what a killed bridge left of it ended, then started while
-/// wanted, started again after each exit.
+/// wanted, started again after a failure, or after any exit with
+/// `restart: "always"`. One that ends with exit 0 otherwise is `finished`,
+/// its work done: it starts again only when asked (`apps/start`).
 async fn supervise(
     shared: Arc<Shared>,
     name: String,
-    entry: String,
+    note: Note,
     mut wanted: watch::Receiver<bool>,
     status: Arc<Mutex<Status>>,
     log: Arc<Log>,
 ) {
+    let (entry, always) = (note.entry.clone(), note.always);
     let root = shared.config.apps.root.clone();
     let mut wait = FIRST_WAIT;
+    // Finished, by its note or its last run: it waits for a start.
+    let mut finished = note.finished;
     loop {
         // Before anything else, whether the app is to run or not: a stop
         // keeps an app from starting again, never from being cleaned up.
         clean_up(&root, &name, &wanted, &status, &log).await;
+        if std::mem::take(&mut finished) && *wanted.borrow() {
+            // A start runs it again, a stop or a removal stops it; one that
+            // came since it ended is taken now.
+            lock(&status).state = "finished";
+            if wanted.changed().await.is_err() {
+                return;
+            }
+            continue;
+        }
         if !*wanted.borrow_and_update() {
             lock(&status).state = "stopped";
             if wanted.changed().await.is_err() {
@@ -1150,11 +1274,17 @@ async fn supervise(
         ];
         let stopped = tokio::select! {
             exit = child.wait() => {
-                exited(&log, &status, exit.ok());
+                let exit = exit.ok();
+                finished = !always && exit.is_some_and(|exit| exit.success());
+                exited(&log, &status, exit);
                 false
             }
             () = until_unwanted(&mut wanted) => true,
         };
+        if !stopped {
+            // A start asked while it ran is not one for after it.
+            wanted.borrow_and_update();
+        }
         lock(&status).state = "stopping";
         // However it ended, all of its group ends with it, before anything
         // else of the app: a group that outlives SIGKILL keeps it `stopping`.
@@ -1187,6 +1317,21 @@ async fn supervise(
             }
         }
         if stopped {
+            continue;
+        }
+        if finished {
+            let began = {
+                let mut status = lock(&status);
+                status.state = "finished";
+                status.started
+            };
+            note_finished(&shared, &name, &note, &status, began);
+            say(
+                &log,
+                "bridge",
+                "finished (exit 0): not started again until apps/start",
+            );
+            wait = FIRST_WAIT;
             continue;
         }
         if began.elapsed() >= RAN_WELL {
@@ -1504,6 +1649,7 @@ fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
         .arg(entry)
         .current_dir(config.root.join(name))
         .env("LAMP", shared.lamp_address())
+        .env("LAMP_APP", name)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1599,6 +1745,33 @@ mod tests {
     }
 
     #[test]
+    fn a_note_says_how_its_app_restarts_and_an_earlier_bridges_restarts_on_failure() {
+        let earlier = parse_note(br#"{"entry": "main.py", "stopped": true}"#).unwrap();
+        assert_eq!(
+            earlier,
+            Note {
+                entry: "main.py".into(),
+                stopped: true,
+                finished: false,
+                always: false,
+            }
+        );
+        let folder = std::env::temp_dir().join(format!("lbr-note-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        for note in [
+            Note::new("app.py", true),
+            Note {
+                finished: true,
+                ..Note::new("main.py", false)
+            },
+        ] {
+            write_note(&folder, &note).unwrap();
+            assert_eq!(read_note(&folder), Some(note));
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn a_log_channel_names_its_app() {
         assert_eq!(log_topic("hello"), "apps/hello/log");
         assert_eq!(name_of_log("apps/hello/log"), Some("hello"));
@@ -1610,7 +1783,7 @@ mod tests {
         fs::create_dir_all(folder).unwrap();
         fs::write(folder.join("main.py"), says).unwrap();
         if whole {
-            write_note(folder, "main.py", false).unwrap();
+            write_note(folder, &Note::new("main.py", false)).unwrap();
         }
     }
 
