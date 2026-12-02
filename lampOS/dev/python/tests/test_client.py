@@ -538,3 +538,29 @@ def _raises(do):
     except Exception as e:
         return e
     return None
+
+
+def test_say_says_it_word_for_word_and_again_only_when_it_wasnt_made_in_time(bridge, conn, monkeypatch):
+    # TEAM-11: on a slow night voice/say answered "refused: not rendered: not within 6 s", and the
+    # agent's answer was lost. Said again once, after about 2 s; any other refusal never is.
+    monkeypatch.setattr(lamp.client, "_SAY_AGAIN_AFTER", 0.05)
+    answers: list[dict] = []
+    bridge.add_service("voice/say", lambda request: answers.pop(0))
+    until(lambda: conn._service_of.get("voice/say") == max(i for i, s in bridge.services.items() if s["name"] == "voice/say"))
+    slow = {"outcome": "refused", "why": "not rendered: not within 6 s"}
+    answers[:] = [slow, {"outcome": "spoken"}]
+    assert conn.say("Sunny tomorrow.") == {"outcome": "spoken"}
+    assert bridge.calls[-2:] == [("voice/say", {"text": "Sunny tomorrow.", "exact": True})] * 2
+    answers[:] = [slow, slow]
+    assert conn.say("Sunny tomorrow.") == slow  # once again, then its outcome as it is
+    for other in ({"outcome": "refused", "why": "paused"}, {"outcome": "muted"}, {"outcome": "dropped", "why": "busy"}):
+        answers[:] = [other]
+        calls = len(bridge.calls)
+        assert conn.say("Sunny tomorrow.") == other and len(bridge.calls) == calls + 1
+    answers[:] = [slow]
+    assert conn.say("Sunny tomorrow.", retries=0) == slow
+    with pytest.raises(ValueError, match="a text to say is a sentence"):
+        conn.say("  ")
+    lamp.connect("127.0.0.1", bridge.port)
+    answers[:] = [{"outcome": "spoken"}]
+    assert lamp.say("Hello") == {"outcome": "spoken"}
