@@ -1413,3 +1413,101 @@ fn a_held_line_and_a_revoked_scope_never_get_another_scopes_note() {
         );
     }
 }
+
+/// S5 (#9389, the rule 3 of the S5 plan): a note opened for the owner is
+/// never told to a turn that is not freshly theirs. Each turn here is a
+/// line begun and answered in its own scope, with `LAMP_MEMORY_NOTE_RICH`
+/// off (0) and on ([`crate::remember::RICH_NOTE_BYTES`]); the memory's note
+/// names whose it is ([`Paced`]).
+fn told_after_the_owners(rich: u64, after: &[ScopeSnapshot]) -> (String, Vec<String>) {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let label = format!("owner-then-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let memory = Paced::new(&label, |_| Reply::After(0));
+    let turns = Turns::new(&memory);
+    turns.client.rich_notes(rich);
+    runtime().block_on(async {
+        let owner = scoped(1, ScopeSnapshot::of("Owner W"));
+        turns.begins(&owner);
+        let first = turns.answered(&owner).await;
+        let mut told = Vec::new();
+        for (request, snapshot) in (2..).zip(after) {
+            let line = scoped(request, snapshot.clone());
+            turns.begins(&line);
+            told.push(turns.answered(&line).await);
+        }
+        (first, told)
+    })
+}
+
+const RICH: [u64; 2] = [0, crate::remember::RICH_NOTE_BYTES];
+
+/// A guest's turn in the room's scope, after the owner's: told the room's
+/// note, no owner fact, with the rich note off and on.
+#[test]
+fn a_room_turn_after_the_owners_is_told_no_owner_fact() {
+    let owner = crate::remember::person_id("Owner W");
+    for rich in RICH {
+        let (first, told) = told_after_the_owners(rich, &[ScopeSnapshot::room()]);
+        assert!(first.contains(&format!("of {owner}")), "{rich}: {first}");
+        assert!(
+            told[0].contains("of the room") && !told[0].contains(&owner),
+            "{rich}: {}",
+            told[0]
+        );
+    }
+}
+
+/// The note is opened again when the turn's person changes: owner, then
+/// another known person (their note, never the owner's), then the room.
+#[test]
+fn a_change_of_person_opens_the_turns_own_note() {
+    let (owner, other) = (
+        crate::remember::person_id("Owner W"),
+        crate::remember::person_id("Guest G"),
+    );
+    for rich in RICH {
+        let (_, told) =
+            told_after_the_owners(rich, &[ScopeSnapshot::of("Guest G"), ScopeSnapshot::room()]);
+        assert!(
+            told[0].contains(&format!("of {other}")) && !told[0].contains(&owner),
+            "{rich}: {}",
+            told[0]
+        );
+        assert!(
+            told[1].contains("of the room")
+                && !told[1].contains(&owner)
+                && !told[1].contains(&other),
+            "{rich}: {}",
+            told[1]
+        );
+    }
+}
+
+/// S5 on Alex: a guest's face in the owner's place, the eyes still holding
+/// the owner's name (`LAMP_FACE_STICKY`): the line's scope is the owner's,
+/// sticky, not a fresh match. It is told the room's note, never the
+/// owner's, with the rich note off and on; the owner's next fresh turn is
+/// told theirs again.
+#[test]
+fn a_held_name_turn_is_told_no_owner_fact() {
+    let owner = crate::remember::person_id("Owner W");
+    for rich in RICH {
+        let (_, told) = told_after_the_owners(
+            rich,
+            &[
+                ScopeSnapshot::sticky_of("Owner W"),
+                ScopeSnapshot::of("Owner W"),
+            ],
+        );
+        assert!(
+            told[0].contains("of the room") && !told[0].contains(&owner),
+            "{rich}: {}",
+            told[0]
+        );
+        assert!(
+            told[1].contains(&format!("of {owner}")),
+            "{rich}: {}",
+            told[1]
+        );
+    }
+}
