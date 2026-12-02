@@ -22,7 +22,11 @@ removes the local-agent drop-in, as Connect SDK did before. Control keeps its
 product-local sockets with the network door shut. Repeated On makes no changes
 when Bridge is already running; a stopped Bridge is brought back. Off always
 stops a stray Bridge. Before kit installation, the app keeps its existing
-Control-only path. The organiser command still requires effective uid0 before
+Control-only path. Both app On and Off acquire the updater lock before
+checking installation, and keep it through any legacy write/restart. A kit
+installed while a request waits is therefore handled by the kit transition;
+an updater holding the lock past 8 s refuses the request without mutation.
+The organiser command still requires effective uid0 before
 any write and exposes no alternate path argument.
 
 `lamp-setup kit check` is read-only and needs no root. Bridge runs as `lampos`
