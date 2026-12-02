@@ -8,7 +8,7 @@ Inspect one camera frame and one audio block without displaying, saving or playi
 
 ## Background
 
-`camera/jpeg` is a base64 JPEG in JSON. Audio topics carry an `audio` header plus base64 PCM samples. Topic names are discovered; not every lamp has `mic1/audio`.
+`camera/jpeg` is an event stream of base64 JPEGs in JSON. It has no retained latest value; wait for one new frame with a bounded listener. Audio topics carry an `audio` header plus base64 PCM samples. Topic names are discovered; not every lamp has `mic1/audio`.
 
 ## Before you start
 
@@ -32,9 +32,8 @@ with lamp.connect(timeout=5):
     names = {item["topic"] for item in lamp.topics()}
     if "camera/jpeg" not in names:
         raise RuntimeError("camera/jpeg is not advertised")
-    frame = lamp.latest("camera/jpeg", timeout=3)
-    if frame is None:
-        raise RuntimeError("No camera frame; check availability/privacy with the holder")
+    with lamp.listen("camera/jpeg", timeout=3, queue_size=1) as frames:
+        frame = next(frames)
     if frame.get("format") != "jpeg":
         raise RuntimeError("Expected JPEG")
     jpeg = base64.b64decode(frame["data"], validate=True)
@@ -67,7 +66,7 @@ Channels: <device channels>
 PCM bytes: <positive count>
 ```
 
-Counts and rates depend on the lamp. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
+Counts and rates depend on the lamp. If no camera frame arrives within three seconds, the program raises `lamp.Timeout` and closes the connection; check availability/privacy with the holder without changing controls. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
 
 ## Summary
 
