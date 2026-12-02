@@ -165,7 +165,7 @@ async fn run(options: Options) -> io::Result<()> {
         "lamp-bridge: apps in {}{}",
         config.apps.root.display(),
         if config.apps.library.is_empty() {
-            " (no lamp library built in: deploy is refused)"
+            " (no lamp library built in: deploy is refused, /pip/ has no wheels)"
         } else {
             ""
         }

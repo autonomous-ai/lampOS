@@ -136,6 +136,9 @@ pub struct AppsConfig {
     /// The lamp library's files, unpacked at start; none, and nothing can be
     /// deployed.
     pub library: Vec<(String, Vec<u8>)>,
+    /// The library's `pyproject.toml`, which names the wheels of it a laptop
+    /// installs from `/pip/` (`crate::pip`).
+    pub pyproject: Option<Vec<u8>>,
 }
 
 impl Default for AppsConfig {
@@ -144,6 +147,7 @@ impl Default for AppsConfig {
             root: PathBuf::from(DEFAULT_ROOT),
             python: "python3".into(),
             library: built_library(),
+            pyproject: built::PYPROJECT.map(<[u8]>::to_vec),
         }
     }
 }
@@ -199,6 +203,8 @@ pub struct Apps {
     admitted: Arc<Semaphore>,
     /// The bridge is stopping: no apps call is taken, and no app is started.
     closing: AtomicBool,
+    /// The library as wheels for a laptop's pip, made at the first ask.
+    wheels: OnceLock<Vec<crate::pip::Wheel>>,
 }
 
 impl Default for Apps {
@@ -209,6 +215,7 @@ impl Default for Apps {
             jobs: Mutex::default(),
             admitted: Arc::new(Semaphore::new(MOST_JOBS)),
             closing: AtomicBool::new(false),
+            wheels: OnceLock::new(),
         }
     }
 }
@@ -426,6 +433,12 @@ impl Apps {
         while Instant::now() < until && apps.iter().any(|(_, status)| lock(status).pid.is_some()) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+    }
+
+    /// The library apps run with, as wheels for a laptop's pip (`/pip/`).
+    pub fn wheels(&self, config: &AppsConfig) -> &[crate::pip::Wheel] {
+        self.wheels
+            .get_or_init(|| crate::pip::made(&config.library, config.pyproject.as_deref()))
     }
 
     /// The log sender of the app `name`, for a client that subscribes.

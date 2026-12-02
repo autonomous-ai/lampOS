@@ -190,6 +190,36 @@ design says.
     process given the pid is left alone, and so is init's group and the
     bridge's own. A removal or redeploy ends what is left too. The pidfile
     goes once none of the group is left.
+- **The library from the lamp itself** (`src/pip.rs`): a laptop installs the
+  lamp library from the lamp, offline and in under a second (0.6 s here), with
+
+      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lamp
+
+  `GET /pip/` is a page of the two wheels for `--find-links` (with that line,
+  the lamp named as the request's `Host` gave it); `/pip/simple/`,
+  `/pip/simple/lamp/` and `/pip/simple/websockets/` are a PEP 503 simple index
+  of the same (`--index-url http://…:8765/pip/simple/`). The wheels are made in
+  memory at the first ask from the library built in for deploy, and kept:
+  `lamp-0.1.0-py3-none-any.whl` of `dev/python/src/lamp/` with `METADATA`
+  (name, version, summary, licence, `Requires-Python`, `Requires-Dist:
+  websockets>=15,<17` and the source URL, all read from
+  `dev/python/pyproject.toml`, built in beside it), `WHEEL`, `entry_points.txt`
+  (`lm` and `lampctl`, as `[project.scripts]` has them) and `RECORD` (each
+  file's sha256 and size); `websockets-15.0.1-py3-none-any.whl` of
+  `vendor/websockets/` with its BSD licence in its dist-info. Zips of stored
+  entries written by hand (CRC-32 by hand, sha256 by `sha2`, already locked),
+  every entry dated 1980-01-01 so the same files make the same bytes; each
+  link carries the wheel's `#sha256=`, which pip checks. Without the library
+  built in, `/pip/` answers 404 `the lamp library isn't built into this
+  bridge`. Why the line has two more flags than a plain `--find-links`:
+  `--trusted-host`, since pip ignores a plain-HTTP page from any host but
+  loopback (`The repository located at lamp-test.local is not a trusted or
+  secure host and is being ignored`, then `No matching distribution found`);
+  and `--no-index`, since PyPI has an unrelated project named `lamp`, 0.2.1
+  (`pip index versions lamp` lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip
+  would take over this 0.1.0 whenever PyPI is in reach. A later plain `pip
+  install -U lamp` would do the same: the distribution's name is the guide's
+  call.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
@@ -207,7 +237,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 31 unit + 2 cli + 36 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 36 unit + 2 cli + 38 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -248,6 +278,25 @@ check. A first version of the take-back test failed 4 runs
 in 20 while four other crates compiled beside it: it held its topic again in
 the very moment a let-go thread was ending, which the most rightly refuses; it
 now waits for that place to come free.
+
+The wheels' tests: `pyproject.toml` read as TOML says (comments, arrays over
+lines, literal strings, escapes; no version refused), CRC-32 against its check
+value, both wheels unzipped by their central directory with every CRC and
+size checked, their files, `METADATA`, `entry_points.txt` and every `RECORD`
+line's hash, the same bytes twice, and the pages (`/pip/` with or without its
+slash, the simple index, a name normalised as PEP 503 says, 404s, no wheels
+made for any other path). End to end: the page read over the port, the
+wheel's bytes matching its link's sha256, `HEAD`, the simple page, and 404
+without the library. With real pip 25.0.1 on this Mac, against a bridge
+binary with first/kit-python `836d95399a`'s `dev/python` built in (put in
+place for the run, not committed): a fresh Python 3.12 venv installed both
+wheels with the line above in 0.6 s, `lm --help` and `lampctl --help` ran,
+`import lamp, websockets.sync.client` worked, `pip check` was clean, and
+`--upgrade` again said already satisfied; a fresh Python 3.15 venv installed
+from the simple index; and pip's own code, with only `lamp-test.local`
+resolved to this machine, ignored the page without `--trusted-host` and
+installed with it. The whole suite also passed with that library built in
+(the real-library deploy test with it).
 
 The census tests that read every crate now read the kit's Rust crates under
 `dev/` too (those with a `Cargo.toml`, so not `dev/python` or Mirror's files):
@@ -414,6 +463,10 @@ the run (57 files built in) and taken out again: not committed on this branch.
   (the library calls `apps/start` after it, which then changes nothing); and an
   app stopped with `apps/stop` stays stopped when the bridge starts again.
   `apps/logs` is the library's ask, not in DESIGN.md.
+- The install line adds `--no-index` and `--trusted-host` to the coordinator's
+  `pip install --find-links http://lamp-xxxx.local:8765/pip/ --upgrade lamp`
+  (FT-4): without the first, PyPI's unrelated `lamp` 0.2.1 wins; without the
+  second, pip ignores the lamp's page (both shown above with real pip).
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
@@ -462,7 +515,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
   older-after-kept ordering. Not done (leads from a source audit, not
   findings): a frame path swapped for a FIFO could block the camera thread's
   open; `tools.json`'s read on a blocking thread cannot be cut short.
-- Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
+- Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `sha2` (the
+  workspace's, for the wheels' hashes), `base64` 0.22,
   `tokio` =1.53.1 (its `process` too, for deploy), `tokio-tungstenite` =0.30.0,
   `futures-util` =0.3.34 and `rustix` 1.1 (`process`: a deployed app's group
   signalled with safe calls), all already locked; `Cargo.lock` gained only this

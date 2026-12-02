@@ -22,8 +22,10 @@ lamp-bus = { path = "../../crates/bus" }
 lamp-msgs = { path = "../../crates/msgs" }
 serde.workspace = true
 serde_json.workspace = true
-# The camera's JPEG and a block of sound in JSON, as lamp-control encodes them.
+# The camera's JPEG and a block of sound in JSON, as lamp-control encodes them;
+# with sha2, each file's hash in the wheels `/pip/` serves.
 base64 = "0.22"
+sha2.workspace = true
 # The WebSocket server, pinned as lamp-control, lamp-gemini and lamp-voice pin them.
 tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal", "process"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
