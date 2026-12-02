@@ -29,6 +29,12 @@ type Pending = { resolve: (reply: unknown) => void; reject: (error: Error) => vo
 const OP_MESSAGE = 0x01;
 const OP_SERVICE_REPLY = 0x03;
 const OP_CALL = 0x02;
+/** How long after it was sent a subscribe, an advertise or a publish may still be answered with a status that names
+    its topic: the bridge answers at once, so this covers any network. A status later than this is no answer of it. */
+const ANSWERED_WITHIN_MS = 5000;
+/** A subscription the bridge refused is asked for again after 1 s, then 2 s, 4 s and so on, at most 30 s apart. */
+const RETRY_FIRST_MS = 1000;
+const RETRY_MOST_MS = 30_000;
 /** How long a service call is waited for: deep_brain/ask answers at once, voice/say when the line is spoken. */
 const CALL_WAIT_MS = 30_000;
 const decoder = new TextDecoder();
@@ -57,8 +63,9 @@ export class Link {
   onStatus: (level: number, message: string) => void = () => {};
   /** Every message, as it comes: its topic and the time the bridge gave it (for the lamp's clock, fresh.ts). */
   onMessage: (topic: string, sentNs: bigint) => void = () => {};
-  /** The bridge refused what this page published on `topic` (a warning or an error status that names the topic or
-      its channel). Foxglove's protocol acknowledges nothing it takes, so a publish is only ever "sent", or refused. */
+  /** The bridge refused what this page published on `topic`: a status in the words lamp-bridge refuses an
+      advertise or a publish with, naming the page's channel or the topic just sent on (`answer`). Foxglove's
+      protocol acknowledges nothing it takes, so a publish is only ever "sent", or refused. */
   onRefused: (topic: string, why: string) => void = () => {};
 
   private socket: WebSocket | null = null;
@@ -70,9 +77,20 @@ export class Link {
   private nextId = 1;
   private retries = 0;
   private timer = 0;
+  private now: () => number;
+  /** When this connection last sent each kind of request on a topic, for the statuses that answer them. */
+  private sent = new Map<string, { subscribe?: number; advertise?: number; publish?: number }>();
+  /** The subscriptions of the last subscribe sent, in order, and how many "held already" statuses have come of it. */
+  private batch: number[] = [];
+  private batchFull = 0;
+  /** Topics whose subscription the bridge refused: why, how many times, when it is asked for again, and when it was. */
+  private refusals = new Map<string, { why: string; tries: number; retryAt: number; retriedAt: number }>();
+  private retryTimer = 0;
 
-  constructor(url: string) {
+  /** `now`: the clock, in ms (a test's own). */
+  constructor(url: string, options: { now?: () => number } = {}) {
     this.url = url;
+    this.now = options.now ?? (() => performance.now());
     this.open();
   }
 
@@ -100,6 +118,19 @@ export class Link {
     return (this.wanted.get(topic)?.size ?? 0) > 0;
   }
 
+  /** Why the bridge refused to let this page read `topic`, and how long until it is asked again; null when it did
+      not, or when the last asking has gone unrefused for as long as a refusal takes to come. */
+  refusalOf(topic: string): { why: string; retryInMs: number } | null {
+    const refusal = this.refusals.get(topic);
+    if (!refusal) return null;
+    const now = this.now();
+    if (refusal.retriedAt && now - refusal.retriedAt > ANSWERED_WITHIN_MS) {
+      this.refusals.delete(topic);
+      return null;
+    }
+    return { why: refusal.why, retryInMs: refusal.retriedAt ? 0 : Math.max(0, refusal.retryAt - now) };
+  }
+
   /** The channel the bridge has for a topic, if it has one now. */
   channelOf(topic: string): Channel | undefined {
     for (const channel of this.channels.values()) if (channel.topic === topic) return channel;
@@ -116,7 +147,9 @@ export class Link {
       id = this.nextId++;
       this.published.set(topic, id);
       this.send({ op: 'advertise', channels: [{ id, topic, encoding: 'json', schemaName: this.channelOf(topic)?.schemaName || 'json' }] });
+      this.sentOn(topic).advertise = this.now();
     }
+    this.sentOn(topic).publish = this.now();
     const body = encoder.encode(JSON.stringify(message));
     const frame = new Uint8Array(5 + body.length);
     frame[0] = OP_MESSAGE;
@@ -201,6 +234,10 @@ export class Link {
     this.subscriptions.clear();
     this.byTopic.clear();
     this.published.clear();
+    this.sent.clear();
+    this.batch = [];
+    this.refusals.clear();
+    clearTimeout(this.retryTimer);
     for (const call of this.pending.values()) {
       clearTimeout(call.timer);
       call.reject(new Error(`the connection was lost (${why})`));
@@ -219,32 +256,117 @@ export class Link {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
-  /** Subscribes every topic someone reads that the bridge has a channel for and this connection has not yet. */
+  /** Subscribes every topic someone reads that the bridge has a channel for and this connection has not yet; one
+      the bridge refused, once its wait is over. */
   private bind() {
     if (this.state.phase !== 'open') return;
     const asks: { id: number; channelId: number }[] = [];
+    const now = this.now();
     for (const topic of this.wanted.keys()) {
       if (this.byTopic.has(topic)) continue;
+      const refusal = this.refusals.get(topic);
+      if (refusal && !refusal.retriedAt && refusal.retryAt > now) continue;
       const channel = this.channelOf(topic);
       if (!channel) continue;
       const id = this.nextId++;
       this.byTopic.set(topic, id);
       this.subscriptions.set(id, { topic, channel: channel.id });
       asks.push({ id, channelId: channel.id });
+      this.sentOn(topic).subscribe = now;
+      if (refusal) refusal.retriedAt = now;
     }
-    if (asks.length) this.send({ op: 'subscribe', subscriptions: asks });
+    if (asks.length) {
+      this.send({ op: 'subscribe', subscriptions: asks });
+      this.batch = asks.map((ask) => ask.id);
+      this.batchFull = 0;
+    }
+    this.retryLater();
   }
 
-  /** A status that names a topic this page publishes on, or its channel: the bridge refused it. The channel is
-      let go (and taken back from the bridge), so the next publish on the topic advertises it again. */
-  private refused(words: string) {
-    for (const [topic, id] of this.published) {
-      if (!refers(words, topic, id)) continue;
-      this.published.delete(topic);
-      this.send({ op: 'unadvertise', channelIds: [id] });
-      this.onRefused(topic, words);
+  private sentOn(topic: string) {
+    let sent = this.sent.get(topic);
+    if (!sent) this.sent.set(topic, (sent = {}));
+    return sent;
+  }
+
+  /** The next refused subscription is asked for again when its wait is over. */
+  private retryLater() {
+    clearTimeout(this.retryTimer);
+    let soonest = Infinity;
+    for (const refusal of this.refusals.values()) if (!refusal.retriedAt) soonest = Math.min(soonest, refusal.retryAt);
+    if (soonest === Infinity) return;
+    this.retryTimer = window.setTimeout(() => this.bind(), Math.max(0, soonest - this.now()));
+  }
+
+  /** What a status from the bridge answers, by lamp-bridge's own words (dev/bridge/src/client.rs): a subscription
+      it refused (it is let go and asked for again later), or a publish it refused (said by onRefused). A status that
+      names a channel names it as the bridge numbers it: the page's own for an advertise or a publish ("channel N
+      was not advertised"), the bridge's for a subscribe ("there is no channel N"). One that names a topic answers
+      what was sent on that topic lately: a subscribe or an advertise if an error, a publish if a warning; one that
+      answers nothing sent lately is taken for nothing. */
+  private answer(level: number, words: string) {
+    const now = this.now();
+    const lately = (at: number | undefined) => at !== undefined && now - at <= ANSWERED_WITHIN_MS;
+    let match = /^channel (\d+)(?:: only json is taken, not .*| is advertised already| was not advertised)$/.exec(words);
+    if (match) {
+      const id = Number(match[1]);
+      const topic = [...this.published].find(([, channel]) => channel === id)?.[0];
+      if (topic !== undefined) this.refusePublish(topic, words, true);
       return;
     }
+    if ((match = /^a message on (.+) is not JSON$/.exec(words))) {
+      if (this.published.has(match[1])) this.refusePublish(match[1], words, false);
+      return;
+    }
+    if ((match = /^there is no channel (\d+)$/.exec(words))) {
+      const channel = Number(match[1]);
+      for (const [id, at] of [...this.subscriptions]) if (at.channel === channel) this.refuseSubscription(id, words);
+      return;
+    }
+    if ((match = /^subscription (\d+) is in use already$/.exec(words))) {
+      this.refuseSubscription(Number(match[1]), words);
+      return;
+    }
+    if (/^\d+ subscriptions are held already, the most$/.test(words)) {
+      // (the bridge takes a batch in order and refuses once it is full: the refused are the batch's last)
+      const id = this.batch[this.batch.length - 1 - this.batchFull];
+      this.batchFull += 1;
+      if (id !== undefined) this.refuseSubscription(id, words);
+      return;
+    }
+    let topic = '';
+    for (const known of new Set([...this.wanted.keys(), ...this.published.keys(), ...this.sent.keys()])) {
+      if (words.startsWith(`${known}: `) && known.length > topic.length) topic = known;
+    }
+    if (!topic) return;
+    const sent = this.sent.get(topic) ?? {};
+    const subscription = this.byTopic.get(topic);
+    if (level >= 2 && subscription !== undefined && lately(sent.subscribe)) this.refuseSubscription(subscription, words);
+    else if (level >= 2 && this.published.has(topic) && lately(sent.advertise)) this.refusePublish(topic, words, true);
+    else if (level === 1 && this.published.has(topic) && lately(sent.publish)) this.refusePublish(topic, words, false);
+  }
+
+  /** A subscription the bridge did not take: let go (the bridge holds nothing of it) and asked for again later. */
+  private refuseSubscription(id: number, why: string) {
+    const at = this.subscriptions.get(id);
+    if (!at) return;
+    this.subscriptions.delete(id);
+    if (this.byTopic.get(at.topic) === id) this.byTopic.delete(at.topic);
+    const tries = (this.refusals.get(at.topic)?.tries ?? 0) + 1;
+    const wait = Math.min(RETRY_MOST_MS, RETRY_FIRST_MS * 2 ** (tries - 1));
+    this.refusals.set(at.topic, { why, tries, retryAt: this.now() + wait, retriedAt: 0 });
+    this.retryLater();
+  }
+
+  /** A publish the bridge refused; `unheld`: the bridge holds no channel of it, so it is let go and advertised anew
+      with the next publish. */
+  private refusePublish(topic: string, why: string, unheld: boolean) {
+    const id = this.published.get(topic);
+    if (unheld && id !== undefined) {
+      this.published.delete(topic);
+      this.send({ op: 'unadvertise', channelIds: [id] });
+    }
+    this.onRefused(topic, why);
   }
 
   private text(data: string) {
@@ -266,7 +388,7 @@ export class Link {
         break;
       case 'status': {
         const level = Number(message.level) || 0, words = String(message.message ?? '');
-        if (level >= 1) this.refused(words);
+        if (level >= 1) this.answer(level, words);
         this.onStatus(level, words);
         break;
       }
@@ -321,6 +443,7 @@ export class Link {
       const at = this.subscriptions.get(view.getUint32(1, true));
       if (!at) return;
       const sentNs = view.getBigUint64(5, true);
+      this.refusals.delete(at.topic);
       this.onMessage(at.topic, sentNs);
       const payload = new Uint8Array(data, 13);
       const message = parse(payload);
@@ -340,11 +463,4 @@ export class Link {
       call.resolve(parse(new Uint8Array(data, 13 + length)));
     }
   }
-}
-
-/** Whether a bridge's status is about `topic` or the page's channel `id` for it: lamp-bridge says "<topic>: <why>",
-    "a message on <topic> ...", or "channel <id> ...". */
-export function refers(words: string, topic: string, id: number): boolean {
-  return words.startsWith(`${topic}:`) || words.includes(` on ${topic} `) || words.endsWith(` on ${topic}`)
-    || new RegExp(`\\bchannel ${id}\\b`).test(words);
 }

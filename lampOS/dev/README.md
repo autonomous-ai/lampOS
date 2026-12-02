@@ -14,6 +14,14 @@ from your lamp itself.
 Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
 laptop and your lamp share a network, and developer mode is on: turn it on in the app.
 
+You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's own is 3.9; get
+3.12 with `brew install python@3.12` or `uv python install 3.12`.
+
+On a Mac, first let your terminal reach the lamp: in System Settings > Privacy & Security > Local
+Network, turn on the app you start Python from (Terminal, VS Code, Cursor), then quit it and open
+it again (a new tab isn't enough). Without it, pip says `[Errno 65] No route to host`, then
+`No matching distribution found for lampos-kit`.
+
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install --no-index --find-links http://lamp-1a2b.local:8765/pip/ --trusted-host lamp-1a2b.local --upgrade lampos-kit
@@ -52,12 +60,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.25
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.26
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 24 services
-ok    lampos-kit 0.1.25 here, as on your lamp
+ok    lampos-kit 0.1.26 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -70,13 +78,14 @@ all good: lm ls lists what the lamp has
 <!-- checked: fake -->
 ```console
 $ lm mirror
-http://lamp-1a2b.local:8765/
+http://192.168.1.42:8765/
 ```
 
-That opens Mirror in your browser: the lamp in 3D moving as the real one moves, its camera live,
-what its microphone hears, and every topic's live value, with a box to publish and one to call a
-service. Watch the joint values and topic updates; don't move the lamp by hand to test the drawing.
-The same, from your terminal:
+That opens Mirror in your browser, by the lamp's address (a browser may not find a `.local`
+name): the lamp in 3D moving as the real one moves, its camera live, what its microphone hears,
+and every topic's live value, with a box to publish and one to call a service. Watch the joint
+values and topic updates; don't move the lamp by hand to test the drawing. The same, from your
+terminal:
 
 <!-- checked: read-only -->
 ```console
@@ -208,15 +217,15 @@ skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`
 
 ## 6. No lamp? Run the sim
 
-From the kit checkout, start the MuJoCo desk lamp:
+From a checkout of the kit (`first/kit-integration`; `<kit>` is where it is), start the MuJoCo desk lamp:
 
 ```sh
-uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim
+uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim --mirror-dir <kit>/lampOS/dev/mirror/dist
 ```
 
-Open Mirror at http://localhost:8765 to see the lamp and its head camera. In a second terminal
-run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
-`lamp.connect("localhost")`. Type a line in the simulator terminal to publish it on
+Open Mirror at http://localhost:8765 to see the lamp and its head camera. `export LAMP=localhost`
+points `lm` and your programs at it: try `lm call body/mood '{"gesture":"nod"}'`, or
+`lamp.connect("localhost")` in Python. Type a line in the simulator terminal to publish it on
 `voice/heard`. [Simulator services, model and examples](sim/README.md)
 
 ## 7. Go further

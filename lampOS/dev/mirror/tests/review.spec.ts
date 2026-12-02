@@ -306,3 +306,124 @@ test('8. A drawn light alone goes out of date with no message, and is said to be
     bridge.kill('SIGTERM');
   }
 });
+
+// A code reader's batch on the kit's integration (cae700cf), each held here:
+//   9. the chosen service is kept through a reconnect; gone, none is selected and Call refuses
+//  10. a lamp model that does not load stays said, whatever the joints do
+//  11. a subscribe the bridge refused is not taken for a refused publish, is said in its row, and is asked again
+// and the bridge's origin rule (first/kit-origin), which the fake bridge keeps too: these tests use only the page's
+// own address and this machine's loopback.
+
+test('9. The chosen service is kept through a reconnect; while it is not advertised, none is selected and Call refuses', async ({ page }) => {
+  const port = 8790;
+  const start = (...extra: string[]): ChildProcess => spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), ...extra], { stdio: 'ignore' });
+  const service = page.locator('#call-service');
+  const body = page.locator('#call-body');
+  const note = page.locator('#call-note');
+  const reply = page.locator('#call-reply');
+  const restart = async (...extra: string[]) => {
+    bridge.kill('SIGTERM');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
+    bridge = start(...extra);
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(page.locator('#call-service option')).not.toHaveCount(0);
+  };
+  let bridge = start();
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    await expect(service).toHaveValue('body/mood');            // (the first offered, until one is chosen)
+    await page.selectOption('#call-service', 'voice/say');
+    await page.fill('#call-body', '{"text": "kept"}');
+
+    await restart();
+    await expect(service).toHaveValue('voice/say');
+    await expect(body).toHaveValue('{"text": "kept"}');
+    await page.click('#call button[type="submit"]');
+    await expect(note).toContainText('voice/say replied in');
+    await expect(reply).toContainText('"outcome": "spoken"');
+
+    await restart('--without-service', 'voice/say');
+    await expect(service).toHaveValue('');
+    await expect(page.locator('#call-service option:checked')).toHaveText('voice/say (not advertised)');
+    await page.click('#call button[type="submit"]');
+    await expect(note).toHaveText('voice/say is not advertised now: nothing was called');
+    await expect(note).toHaveAttribute('data-bad', 'true');
+    await expect(reply).toContainText('"outcome": "spoken"', { timeout: 1000 });   // (the reply before, untouched)
+
+    await restart();
+    await expect(service).toHaveValue('voice/say');
+    await expect(body).toHaveValue('{"text": "kept"}');
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
+
+test('10. A lamp model that does not load stays said, whatever the joints do', async ({ page }) => {
+  await page.route('**/lamp.glb', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await connected(page);
+  expect(await page.evaluate(() => window.mirror!.ready)).toBe(false);
+  const note = page.locator('#lamp-note');
+  await expect(note).toContainText('could not be loaded');
+  await expect(page.locator('#joints dd').first()).toHaveText(/^-?\d+\.\d°$/);   // (the joints are heard meanwhile)
+  await page.waitForTimeout(1500);
+  await expect(note).toContainText('could not be loaded');
+  await expect(note).not.toContainText('live');
+  await expect(note).toHaveAttribute('data-error', 'true');
+});
+
+test('11. A refused subscribe is not taken for a refused publish, is said in its row, and is asked again until taken', async ({ page }) => {
+  const port = 8789;
+  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--refuse-subscribe', 'mirror/x', '--refuse-subscribe', 'air/state'],
+    { stdio: 'ignore' });
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    // air/state: refused twice, said in its row, then read
+    const air = page.locator('.topic[data-topic="air/state"]');
+    await expect(air.locator('.preview')).toContainText('refused by the bridge: air/state: the feed could not be opened');
+    await expect(air.locator('.preview')).toContainText('temperature_c', { timeout: 15_000 });
+
+    // mirror/x: the page publishes on it; the bridge then has it as a topic and refuses the page's subscribe to it
+    await page.fill('#publish-topic', 'mirror/x');
+    await page.fill('#publish-body', '{"x": 1}');
+    await page.click('#publish button[type="submit"]');
+    await expect(page.locator('#publish-note')).toContainText('sent on mirror/x');
+    await expect(page.locator('.topic[data-topic="mirror/x"] .preview')).toContainText('refused by the bridge: mirror/x: the feed could not be opened', { timeout: 5000 });
+    await page.waitForTimeout(500);
+    await expect(page.locator('#publish-note')).toContainText('sent on mirror/x');
+    await expect(page.locator('#publish-note')).toHaveAttribute('data-bad', 'false');
+    // and once the bridge takes the subscribe, the kept value comes
+    await expect(page.locator('.topic[data-topic="mirror/x"] .preview')).toContainText('{"x":1}', { timeout: 15_000 });
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
+
+test("12. The fake bridge, as lamp-bridge, refuses a page from another origin and takes Mirror's own", async ({ page }) => {
+  await connected(page);
+  const outcome = await page.evaluate(async () => {
+    const tryOrigin = () => new Promise<string>((done) => {
+      const socket = new WebSocket(`ws://${location.host}/`, ['foxglove.websocket.v1']);
+      socket.onopen = () => { socket.close(); done('open'); };
+      socket.onerror = () => done('refused');
+    });
+    return tryOrigin();
+  });
+  expect(outcome, "Mirror's own page").toBe('open');
+  const refused = await new Promise<string>((done) => {
+    const python = spawn('.venv/bin/python', ['-c', [
+      'import asyncio, sys',
+      'from websockets.asyncio.client import connect',
+      'async def main():',
+      '    try:',
+      `        async with connect("ws://127.0.0.1:8797/", subprotocols=["foxglove.websocket.v1"], origin="https://example.com"):`,
+      '            print("open")',
+      '    except Exception as error:',
+      '        print(type(error).__name__, getattr(getattr(error, "response", None), "status_code", ""))',
+      'asyncio.run(main())',
+    ].join('\n')]);
+    let out = '';
+    python.stdout.on('data', (data) => { out += data; });
+    python.on('close', () => done(out.trim()));
+  });
+  expect(refused).toBe('InvalidStatus 403');
+});

@@ -291,6 +291,107 @@ fn from_tasks(frame: &Frame) -> Option<Value> {
 async fn follow(
     dir: &Path,
     task: &Task,
+    steps: broadcast::Receiver<Arc<Frame>>,
+    statuses: broadcast::Receiver<Arc<Frame>>,
+) {
+    // A missing/slow optional progress reader must never hold up the durable
+    // answer. Both futures belong to this watcher and are dropped on stop.
+    let state = follow_state(dir, task, steps, statuses);
+    tokio::pin!(state);
+    tokio::select! {
+        _ = &mut state => {},
+        _ = follow_progress(dir, task) => state.await,
+    }
+}
+
+/// The existing Tasks reader exposes the latest line, not a replay log.
+/// Only the admitted store/task's working lines become developer events.
+#[derive(Default)]
+struct ProgressCursor {
+    last: Option<(u64, u32)>,
+}
+impl ProgressCursor {
+    fn event(&mut self, task: &Task, reply: &Value) -> Option<Value> {
+        if reply["ok"] != true
+            || reply["store_id"] != task.store
+            || reply["id"].as_u64() != Some(task.id)
+        {
+            return None;
+        }
+        let progress = &reply["progress"];
+        if progress["state"] != "working" {
+            return None;
+        }
+        let run = progress["run"].as_u64().filter(|run| *run > 0)?;
+        let changes = u32::try_from(progress["changes"].as_u64()?).ok()?;
+        let at = progress["read_unix_ms"].as_u64().filter(|at| *at > 0)?;
+        let key = (run, changes);
+        // Reads are sequential on fresh sockets, so a different run names
+        // the current Tasks instance, not an out-of-order response. Its
+        // wall-clock start can be lower after a clock correction/restart.
+        if self
+            .last
+            .is_some_and(|(last_run, last_change)| run == last_run && changes <= last_change)
+        {
+            return None;
+        }
+        let about = progress["about"].as_str()?.trim();
+        if about.is_empty() {
+            return None;
+        }
+        // Agent text is data, never a terminal control sequence or an
+        // instruction. Keep whitespace, replacing other control characters.
+        let about: String = about
+            .chars()
+            .map(|c| {
+                if c.is_control() && !matches!(c, '\n' | '\r' | '\t') {
+                    ' '
+                } else {
+                    c
+                }
+            })
+            .collect();
+        if about.trim().is_empty() {
+            return None;
+        }
+        let about = lamp_msgs::cut_whole_chars(about.trim(), MOST_ANSWER_BYTES);
+        self.last = Some(key);
+        let mut event = task.event("working");
+        event["untrusted"] = json!(true);
+        event["step"] = json!({"task":task.id, "store_id":task.store,
+            "kind":"progress", "n":changes, "run":run, "tool":"",
+            "at_unix_ms":at, "about":about, "untrusted":true});
+        Some(event)
+    }
+}
+
+async fn follow_progress(dir: &Path, task: &Task) {
+    let path = dir.join("request.sock");
+    let mut cursor = ProgressCursor::default();
+    let mut tick = tokio::time::interval(POLL_EVERY);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        let reply = ask(&path, &json!({"op":"get_progress", "id":task.id})).await;
+        // A product without this optional reader still completes normally.
+        // Transient not_read/not_found or transport failures may recover.
+        if reply["ok"] == false
+            && matches!(
+                reply["error"].as_str(),
+                Some("progress_off" | "unsupported" | "bad_request" | "not_on_this_route")
+            )
+        {
+            return;
+        }
+        if let Some(event) = cursor.event(task, &reply) {
+            publish_event(&event);
+        }
+    }
+}
+
+async fn follow_state(
+    dir: &Path,
+    task: &Task,
     mut steps: broadcast::Receiver<Arc<Frame>>,
     mut statuses: broadcast::Receiver<Arc<Frame>>,
 ) {
@@ -522,6 +623,246 @@ mod tests {
             "data":{"state":"idle","answer":answer}}),
             3,
         )
+    }
+
+    fn progress(run: u64, changes: u32, about: &str) -> Value {
+        identity(
+            json!({"id":42,"progress":{"state":"working","run":run,
+            "changes":changes,"read_unix_ms":12345,"about":about}}),
+            3,
+        )
+    }
+
+    #[test]
+    fn progress_lines_are_owned_bounded_and_once_per_change_within_each_run() {
+        let mut cursor = ProgressCursor::default();
+        let first = progress(100, 0, "  Reading the first source  ");
+        let event = cursor.event(&task(), &first).unwrap();
+        assert_eq!(event["step"]["about"], "Reading the first source");
+        assert_eq!(event["step"]["n"], 0);
+        assert_eq!(event["step"]["kind"], "progress");
+        assert_eq!(event["untrusted"], true);
+        assert_eq!(event["step"]["untrusted"], true);
+        assert!(cursor.event(&task(), &first).is_none());
+        assert!(
+            cursor
+                .event(&task(), &progress(100, 2, "Comparing findings"))
+                .is_some()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(100, 1, "Older line"))
+                .is_none()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(101, 0, "After restart"))
+                .is_some()
+        );
+        assert!(
+            cursor
+                .event(
+                    &task(),
+                    &progress(99, 0, "Restart after clock moved backward")
+                )
+                .is_some()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(99, 0, "Repeated restart line"))
+                .is_none()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(99, 1, "Next line after restart"))
+                .is_some()
+        );
+        for (path, invalid) in [
+            (vec!["store_id"], json!(OTHER)),
+            (vec!["id"], json!(43)),
+            (vec!["ok"], json!(false)),
+            (vec!["progress", "state"], json!("idle")),
+            (vec!["progress", "run"], json!(0)),
+            (vec!["progress", "changes"], json!(u64::MAX)),
+            (vec!["progress", "read_unix_ms"], json!(0)),
+            (vec!["progress", "about"], json!(null)),
+            (vec!["progress", "about"], json!(" \n\t")),
+        ] {
+            let mut bad = progress(102, 0, "Not an owned working line");
+            let mut field = &mut bad;
+            for key in path {
+                field = &mut field[key];
+            }
+            *field = invalid;
+            assert!(cursor.event(&task(), &bad).is_none(), "{bad}");
+        }
+        let event = cursor
+            .event(
+                &task(),
+                &progress(102, 0, &format!("\u{1b}[31m{}", "é".repeat(3000))),
+            )
+            .unwrap();
+        let about = event["step"]["about"].as_str().unwrap();
+        assert!(about.len() <= MOST_ANSWER_BYTES && !about.contains('\u{1b}'));
+        assert_eq!(
+            cursor.last,
+            Some((102, 0)),
+            "invalid samples must not consume a change"
+        );
+    }
+
+    #[tokio::test]
+    async fn old_or_disabled_progress_stops_only_the_optional_reader() {
+        for code in [
+            "progress_off",
+            "unsupported",
+            "bad_request",
+            "not_on_this_route",
+        ] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let seen = calls.clone();
+            let mock = sockets(move |_, request| {
+                assert_eq!(request, json!({"op":"get_progress","id":42}));
+                seen.fetch_add(1, Ordering::Relaxed);
+                json!({"ok":false,"error":code})
+            })
+            .await;
+            tokio::time::timeout(Duration::from_secs(1), follow_progress(&mock.dir, &task()))
+                .await
+                .unwrap();
+            assert_eq!(calls.load(Ordering::Relaxed), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn legacy_progress_refusal_keeps_the_final_answer_and_has_no_steps() {
+        const OLD_STORE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let mock = sockets(move |_, request| {
+            let mut reply = match request["op"].as_str().unwrap() {
+                "get_progress" => {
+                    seen.fetch_add(1, Ordering::Relaxed);
+                    json!({"ok":false,"error":"bad_request",
+                        "message":"Send one bounded JSON object with recognized fields."})
+                }
+                "get_task" => detail(if seen.load(Ordering::Relaxed) == 0 {
+                    "working"
+                } else {
+                    "idle"
+                }),
+                "get_observation" => observation("Old Tasks still finishes"),
+                _ => panic!("{request}"),
+            };
+            reply["store_id"] = json!(OLD_STORE);
+            reply
+        })
+        .await;
+        let (_steps, steps) = broadcast::channel(4);
+        let (_statuses, statuses) = broadcast::channel(4);
+        let mut events = crate::feeds::Made::ThinkSlowEvents.sender().subscribe();
+        let watched = Task {
+            store: OLD_STORE.into(),
+            id: 42,
+        };
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            follow(&mock.dir, &watched, steps, statuses),
+        )
+        .await
+        .unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        let mut final_seen = false;
+        while let Ok(frame) = events.try_recv() {
+            let event: Value = serde_json::from_slice(&frame.payload).unwrap();
+            if event["store"] != OLD_STORE {
+                continue;
+            }
+            assert!(
+                event.get("step").is_none() && event.get("error").is_none(),
+                "{event}"
+            );
+            if event["state"] == "finished" {
+                assert_eq!(event["answer"], "Old Tasks still finishes");
+                final_seen = true;
+            }
+        }
+        assert!(final_seen);
+    }
+
+    #[tokio::test]
+    async fn stalled_progress_never_delays_final_words_and_is_cancelled() {
+        let mock = sockets(|_, _| Value::Null).await;
+        let dir = mock.dir.join("stalled-progress");
+        std::fs::create_dir_all(&dir).unwrap();
+        let listener = UnixListener::bind(dir.join("request.sock")).unwrap();
+        let began_progress = Arc::new(tokio::sync::Notify::new());
+        let closed_progress = Arc::new(tokio::sync::Notify::new());
+        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let began = began_progress.clone();
+        let closed = closed_progress.clone();
+        let done = finished.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (began, closed, done) = (began.clone(), closed.clone(), done.clone());
+                tokio::spawn(async move {
+                    let mut reader = BufReader::new(stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).await.unwrap();
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let reply = match request["op"].as_str().unwrap() {
+                        "get_progress" => {
+                            began.notify_one();
+                            line.clear();
+                            assert_eq!(reader.read_line(&mut line).await.unwrap(), 0);
+                            closed.notify_one();
+                            return;
+                        }
+                        "get_task" => detail(if done.load(Ordering::Acquire) {
+                            "idle"
+                        } else {
+                            "working"
+                        }),
+                        "get_observation" => observation("Final without a progress reply"),
+                        _ => panic!("{request}"),
+                    };
+                    reader
+                        .get_mut()
+                        .write_all(format!("{reply}\n").as_bytes())
+                        .await
+                        .unwrap();
+                });
+            }
+        });
+        let (_steps, steps) = broadcast::channel(4);
+        let (statuses, status_rx) = broadcast::channel(4);
+        let watched = task();
+        let watcher = tokio::spawn(async move { follow(&dir, &watched, steps, status_rx).await });
+        tokio::time::timeout(Duration::from_secs(1), began_progress.notified())
+            .await
+            .unwrap();
+        finished.store(true, Ordering::Release);
+        let at = std::time::Instant::now();
+        statuses
+            .send(Arc::new(Frame {
+                at_ns: 0,
+                key: Some(("tasks".into(), "test".into(), 1)),
+                payload: serde_json::to_vec(&json!({"store_id":STORE})).unwrap(),
+            }))
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(1), watcher)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(1), closed_progress.notified())
+            .await
+            .unwrap();
+        eprintln!(
+            "slow final with stalled progress observed_ms={:.2}",
+            at.elapsed().as_secs_f64() * 1000.0
+        );
+        server.abort();
     }
 
     struct Sockets {
@@ -830,6 +1171,7 @@ mod tests {
                 ),
                 "get_task" => detail("idle"),
                 "get_observation" => observation("Recovered final answer"),
+                "get_progress" => json!({"ok":false,"error":"progress_off"}),
                 _ => panic!("unexpected request: {request}"),
             };
             reply["store_id"] = json!(RECOVERING_STORE);
@@ -926,6 +1268,7 @@ mod tests {
             "status" => status(),
             "prepare" => prepared(),
             "confirm" => confirmed(),
+            "get_progress" => json!({"ok":false,"error":"bad_request"}),
             "get_task" => identity(
                 json!({"task":{"id":42,"dispatch":{"state":"accepted"}},"observations":[]}),
                 2,

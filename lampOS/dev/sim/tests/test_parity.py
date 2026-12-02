@@ -165,22 +165,27 @@ def test_tcp_probe_does_not_print_traceback(tmp_path):
         assert "InvalidMessage" not in errors.read()
 
 
-def test_product_admission_is_separate_from_playback_window():
+def test_recorded_product_yaw_admission_boundary():
     desk = Desk()
     try:
         request = move("wide")
-        request["move"]["frames"][1][2] = 300
+        request["move"]["frames"][1][2] = 250
         assert move_refusal(request["move"]) is None
         desk.mood(request)
         maximum = STAND[0]
-        for _ in range(18):
-            desk.advance(0.1)
+        # Sample every physics step so the 750 ms apex is not skipped by 100 ms reads.
+        for _ in range(900):
+            desk.advance(0.002)
             maximum = max(maximum, round(desk.joints()["commanded"][0] / RAD + 2048))
         assert maximum == STAND[0] + 250
         assert desk.events[-1] == {"name": "wide", "state": "over"}
-        # The product ceiling still rejects impossible requests, independently of playback.
-        request["move"]["frames"][1][2] = 1301
-        assert move_refusal(request["move"]) == "move exceeds joint reach"
+        # 251 is the boundary; 341 is the real lamp's refused 30-degree request.
+        for counts in (251, 341):
+            request["move"]["frames"][1][2] = counts
+            desk.mood(request)
+            assert move_refusal(request["move"]) == "move exceeds joint reach"
+            assert desk.events[-1] == {"name": "wide", "state": "dropped", "why": "move exceeds joint reach"}
+            assert desk.motion is None
     finally:
         desk.close()
 
@@ -216,5 +221,91 @@ def test_custom_pitch_returns_to_gaze_adjusted_pose():
             desk.advance(0.1)
         assert desk.joints()["commanded"] == pytest.approx(before, abs=RAD / 2)
         assert np.array(desk.pose) == pytest.approx(STAND + [48, 0, 0, 0, 40])
+    finally:
+        desk.close()
+
+
+# Native Priority order; exercise each holder and incoming request type independently.
+@pytest.mark.parametrize("holder_named,incoming_named", [(False, False), (False, True),
+                                                        (True, False), (True, True)])
+@pytest.mark.parametrize("holder_priority", ["idle", "skill", "conversation", "safety", "person"])
+@pytest.mark.parametrize("incoming_priority", ["idle", "skill", "conversation", "safety", "person"])
+def test_mixed_priority_admission(holder_named, incoming_named, holder_priority, incoming_priority):
+    priorities = ["idle", "skill", "conversation", "safety", "person"]
+    holder = {"gesture": "nod", "priority": holder_priority} if holder_named else move("first", holder_priority)
+    incoming = ({"gesture": "curious", "priority": incoming_priority} if incoming_named
+                else move("second", incoming_priority))
+    first_name, second_name = ("nod" if holder_named else "first"), ("curious" if incoming_named else "second")
+    desk = Desk()
+    try:
+        desk.mood(holder)
+        active = desk.motion
+        desk.advance(0.1)
+        desk.mood(incoming)
+        preempts = priorities.index(incoming_priority) > priorities.index(holder_priority)
+        if preempts:
+            assert desk.motion[0] == second_name
+            assert desk.motion_priority == incoming_priority
+            assert desk.events[-2:] == [
+                {"name": first_name, "state": "dropped", "why": f"ended: by {incoming_priority}"},
+                {"name": second_name, "state": "began"},
+            ]
+        else:
+            assert desk.motion is active and desk.motion_priority == holder_priority
+            assert desk.events[-1] == {"name": second_name, "state": "dropped", "why": f"busy, {holder_priority}"}
+        for _ in range(17):
+            desk.advance(0.1)
+        assert desk.events[-1] == {"name": second_name if preempts else first_name, "state": "over"}
+    finally:
+        desk.close()
+
+
+@pytest.mark.parametrize("priority", ["urgent", "", 1, False, [], {}])
+def test_invalid_named_priority_never_replaces_active_motion(priority):
+    desk = Desk()
+    try:
+        desk.mood(move("first", "skill"))
+        active = desk.motion
+        events = desk.events.copy()
+        with pytest.raises(ValueError, match="priority"):
+            desk.mood({"gesture": "nod", "priority": priority})
+        assert desk.motion is active and desk.events == events
+    finally:
+        desk.close()
+
+
+@pytest.mark.parametrize("named_holder", [False, True])
+def test_named_priorities_over_wire(parity_sim, named_holder):
+    with lamp.connect(parity_sim[0]) as first, lamp.connect(parity_sim[0]) as second, first.listen("body/gesture", timeout=3) as events:
+        first.think_fast("subscription fence")
+        holder = {"gesture": "nod", "priority": "idle"} if named_holder else move("first", "skill")
+        incoming = move("second", "skill") if named_holder else {"gesture": "nod", "priority": "idle"}
+        first_name, second_name = ("nod", "second") if named_holder else ("first", "nod")
+        first.call("body/mood", holder)
+        assert next(events) == {"name": first_name, "state": "began"}
+        start = time.monotonic()
+        second.call("body/mood", incoming)
+        event = next(events)
+        elapsed = time.monotonic() - start
+        if named_holder:
+            assert event == {"name": first_name, "state": "dropped", "why": "ended: by skill"}
+            assert next(events) == {"name": second_name, "state": "began"}
+        else:
+            assert event == {"name": second_name, "state": "dropped", "why": "busy, skill"}
+        assert elapsed < 1
+        assert next(events) == {"name": second_name if named_holder else first_name, "state": "over"}
+
+
+@pytest.mark.parametrize("named", [False, True])
+@pytest.mark.parametrize("null", [False, True])
+def test_missing_or_null_priority_defaults_to_conversation(named, null):
+    request = {"gesture": "nod"} if named else move("first")
+    request.pop("priority", None)
+    if null:
+        request["priority"] = None
+    desk = Desk()
+    try:
+        desk.mood(request)
+        assert desk.motion_priority == "conversation"
     finally:
         desk.close()

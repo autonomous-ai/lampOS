@@ -59,6 +59,7 @@ class FakeLamp(FakeBridge):
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
+        self._room = threading.RLock()  # the room's state and its kept snapshot change together
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
         self.says: list[str] = []
@@ -99,13 +100,25 @@ class FakeLamp(FakeBridge):
     # The room, as a test sets it.
 
     def arrive(self, by: str = "face") -> None:
-        self.someone, self.by = True, by
-        self.activity, self.sitting_since = "at_desk", time.monotonic()
+        with self._room:
+            self.someone, self.by = True, by
+            self.activity, self.sitting_since = "at_desk", time.monotonic()
+            self._seen_now()
 
     def leave(self, side: str | None = "left") -> None:
-        sat = time.monotonic() - (self.sitting_since or time.monotonic())
-        self.someone, self.nobody_since, self.activity, self.sitting_since = False, time.monotonic(), "away", None
+        with self._room:
+            sat = time.monotonic() - (self.sitting_since or time.monotonic())
+            self.someone, self.nobody_since, self.activity, self.sitting_since = False, time.monotonic(), "away", None
+            self._seen_now()
         self.emit("room/stood_up", {"sitting_s": int(sat), **({"side": side} if side else {})})
+
+    def _seen_now(self) -> None:
+        """As the eyes do when someone comes or goes: the kept values at once (so a program that subscribes
+        next reads the room as it is now, never the empty desk before), and the news at once."""
+        self._keep_all()
+        if not self.senses_quiet:
+            for topic in ("room/presence", "room/activity"):
+                self.emit(topic, self.kept[topic])
 
     def stood_up(self, sitting_s: int, side: str = "right") -> None:
         self.emit("room/stood_up", {"sitting_s": sitting_s, "side": side})
@@ -126,6 +139,10 @@ class FakeLamp(FakeBridge):
     # What the lamp says of itself.
 
     def _keep_all(self) -> None:
+        with self._room:
+            self._keep_all_now()
+
+    def _keep_all_now(self) -> None:
         now = time.monotonic()
         nobody = 0 if self.someone else int(now - self.nobody_since)
         presence = {"someone": self.someone, "nobody_s": nobody, **({"by": self.by} if self.someone else {})}

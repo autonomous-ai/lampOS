@@ -367,7 +367,10 @@ def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, 
         takes.append(1)
         if len(takes) == 2:  # its began taken, the loss checked: now its refusal, lost for room, then an over
             for event in ({"name": "look", "state": "dropped", "why": "dropped: busy, conversation"}, {"name": "look", "state": "over"}):
-                self.offer(("body/gesture", "json", json.dumps(event).encode()))
+                with conn._order:  # numbered as the reader numbers what it receives
+                    conn._received += 1
+                    number = conn._received
+                self.offer(("body/gesture", "json", json.dumps(event).encode()), number)
         return take(self, timeout)
 
     monkeypatch.setattr(lamp.client._NumberedInbox, "take_numbered", racing)
@@ -379,3 +382,103 @@ def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, 
     threading.Thread(target=began, daemon=True).start()
     with pytest.raises(lamp.ServiceError, match="^not sure whether look played: the body's messages came faster"):
         conn.move(LOOK, name="look", wait=True, timeout=3)
+
+
+def test_what_the_reader_received_before_the_request_was_written_stays_before_it(bridge, conn, monkeypatch):
+    # The second reader's P2 at bf2be1ca89: events were numbered as they were put in the inbox, after
+    # the reader received them; a reader slow to get to them let an earlier move's pair be numbered
+    # after both write marks, and the wait said played with no word on this move at all.
+    FakeBody(bridge, silent=True).known_to(conn)
+    keeper = conn.listen("body/gesture", timeout=5)
+    bridge.wait_for(lambda: "body/gesture" in bridge.subscribed())
+    held_writer, release_writer = threading.Event(), threading.Event()
+    slow_reader, release_reader = threading.Event(), threading.Event()
+    send, deliver = conn._ws.send, conn._deliver
+
+    def holding(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x01":
+            held_writer.set()
+            release_writer.wait(3)
+        return send(message, *args, **kwargs)
+
+    def slow(*args):  # received already; the reader gets to it only later
+        slow_reader.set()
+        release_reader.wait(3)
+        return deliver(*args)
+
+    monkeypatch.setattr(conn._ws, "send", holding)
+    conn.publish("my/note", {"n": 1})
+    assert held_writer.wait(3)
+    outcome: list[BaseException | None] = []
+    waiting = threading.Thread(target=lambda: outcome.append(raised(lambda: conn.move(LOOK, name="look", wait=True, timeout=1.5))))
+    waiting.start()
+    until(lambda: any(kind is None and frame[:1] == b"\x02" for kind, _, frame, *_ in conn._outbox._frames))
+    monkeypatch.setattr(conn, "_deliver", slow)
+    bridge.emit("body/gesture", {"name": "look", "state": "began"})  # an earlier move's, received now
+    bridge.emit("body/gesture", {"name": "look", "state": "over"})
+    assert slow_reader.wait(3)
+    time.sleep(0.1)
+    release_writer.set()  # the request is written, both marks taken, as the reader still holds them
+    time.sleep(0.3)
+    monkeypatch.setattr(conn, "_deliver", deliver)
+    release_reader.set()
+    waiting.join(5)
+    keeper.close()
+    assert isinstance(outcome[0], lamp.Timeout), outcome  # no word on this move came: never played
+
+
+def test_a_wait_that_names_its_source_takes_no_other_askers_word(bridge, conn):
+    # The second reader's P2: two waits of the same name, one asked as skill:first and one as
+    # skill:second, both returned the first's over. With a source given, its source must match.
+    body = FakeBody(bridge, silent=True).known_to(conn)
+    outcomes: dict[str, object] = {}
+
+    def wait(source: str) -> None:
+        outcomes[source] = raised(lambda: outcomes.setdefault(f"{source} got", conn.move(LOOK, wait=True, timeout=1.5, source=source)))
+
+    waits = [threading.Thread(target=wait, args=(source,)) for source in ("skill:first", "skill:second")]
+    for each in waits:
+        each.start()
+    until(lambda: len(body.asked) == 2)
+    time.sleep(0.2)  # both written
+    bridge.emit("body/gesture", {"name": "move", "state": "began", "source": "skill:first"})
+    bridge.emit("body/gesture", {"name": "move", "state": "over", "source": "skill:first"})
+    for each in waits:
+        each.join(5)
+    assert outcomes["skill:first got"] == {"name": "move", "state": "over", "source": "skill:first"}
+    assert isinstance(outcomes["skill:second"], lamp.Timeout) and "skill:second got" not in outcomes
+
+
+def test_no_timeout_and_the_write_unseen_is_a_timeout_not_a_crash(bridge, conn, monkeypatch):
+    # The second reader's P2: move(timeout=None) with the write's second mark still pending raised
+    # TypeError formatting None.
+    monkeypatch.setattr(lamp.client, "_FLUSH", 0.2)
+    FakeBody(bridge, silent=True).known_to(conn)
+    forever = threading.Event()
+    paused_after_sending(conn, monkeypatch, forever, after=0)
+    try:
+        with pytest.raises(lamp.Timeout, match="^not sure whether look played: its request wasn't seen written within 0.2 s$"):
+            conn.move(LOOK, name="look", wait=True, timeout=None)
+    finally:
+        forever.set()
+
+
+def test_why_a_move_dropped_is_asked_within_the_moves_own_time(bridge, conn):
+    # The second reader's P2: a drop with no reason read whether the lamp sleeps with a second for
+    # each read, whatever the move's timeout (0.1 s took 1.0 s).
+    FakeBody(bridge, drop=True, after=0.01).known_to(conn)
+    del bridge.kept["expression/state"]  # there, keeping nothing: a read waits its whole time
+    started = time.monotonic()
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: "):
+        conn.move(LOOK, name="look", wait=True, timeout=0.3)
+    assert time.monotonic() - started < 0.6
+
+
+def test_a_source_is_refused_as_the_body_would_refuse_it(bridge, conn):
+    # The second reader's P2: C1 control characters (U+0080 to U+009F) were taken; the body's
+    # Source::new refuses them (Rust's char::is_control), so who asked silently went missing.
+    FakeBody(bridge).known_to(conn)
+    for bad in ("skill:nel\x85", "skill:csi\x9b", "skill:osc\x9d", "skill:\x00", "skill:\x7f"):
+        with pytest.raises(ValueError, match="no control characters"):
+            conn.move(LOOK, name="look", source=bad)
+    conn.move(LOOK, name="look", source="skill:café ☕")  # anything else that is text goes

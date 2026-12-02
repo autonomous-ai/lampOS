@@ -59,8 +59,7 @@ COLOURS = {
 }
 # crates/body/src/moves.rs check_reach, with the product unit's 250-count yaw reach.
 REACH = (200, 200, 250, 350, 350)
-# Product APP_REACH + guarded map admit Reach::ANY; playback is bounded separately.
-ADMISSION = (1300, 1300, 1300, 1000, 1000)
+# The recorded product rejects yaw past 250 even with app/map switches on (#9460 c7354254340).
 FASTEST = np.array([900, 1300, 1000, 800, 800], dtype=np.float32)
 BODY_NAMES = frozenset(
     """
@@ -99,7 +98,7 @@ def move_refusal(move):
     if any(frames[0]) or any(frames[-1]):
         return "move must begin and end at zero"
     counts = np.array(frames)
-    if np.any(np.abs(counts) > ADMISSION):
+    if np.any(np.abs(counts) > REACH):
         return "move exceeds joint reach"
     seconds = np.float32(step / 1000)
     speeds = np.abs(np.diff(counts, axis=0)).astype(np.float32) / seconds
@@ -147,7 +146,9 @@ class Desk:
         light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
 
     def mood(self, request):
-        priority = request.get("priority", "conversation") if "move" in request else "conversation"
+        priority = request.get("priority")
+        if priority is None:  # Native Asker uses conversation for an absent/null priority.
+            priority = "conversation"
         if priority not in PRIORITIES:
             raise ValueError("invalid move priority")
         if "move" in request:
