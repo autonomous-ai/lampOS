@@ -12,7 +12,7 @@ import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, PRESENCE, STANDING, FakeAgent, FakeBody
+from conftest import ANSWER, JOINTS, PRESENCE, STANDING, FakeAgent, FakeApps, FakeBody, lamp_bridge
 from fake_bridge import FakeBridge
 
 import lamp
@@ -317,6 +317,41 @@ def test_fast_and_slow_think(capsys, bridge, at):
     assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")
 
 
+def test_slow_displays_agent_progress_words_and_keeps_them_in_json(capsys, bridge, at, monkeypatch):
+    # Builder #4's #9464 (patch fourth-sdk-progress-display-1203): think slow's progress steps.
+    agent = FakeAgent(bridge)
+    monkeypatch.setattr(agent, "_step", lambda n, kind, tool="", **more: {
+        "task": 42, "n": n, "run": 100, "kind": "progress", "tool": "",
+        "about": f"Reading source {n}", "untrusted": True,
+    })
+    code, out, _ = lm(capsys, "slow", "Compare two sources", "--lamp", at)
+    assert code == 0
+    assert "step 1: Reading source 1\nstep 2: Reading source 2\n" in out
+    code, out, _ = lm(capsys, "slow", "Compare two sources", "--json", "--lamp", at)
+    assert code == 0
+    steps = [row["step"] for line in out.splitlines() if "step" in (row := json.loads(line))]
+    assert [step["about"] for step in steps] == ["Reading source 1", "Reading source 2"]
+    assert all(step["untrusted"] for step in steps)
+
+
+def test_slow_prints_an_agents_words_so_a_terminal_cant_act_on_them(capsys, bridge, at, monkeypatch):
+    # "about" is the agent's own text: no escape sequence, carriage return or bidi override reaches
+    # the terminal, and a long one is cut. --json keeps it whole (JSON escapes it).
+    agent = FakeAgent(bridge)
+    words = "\x1b[2J\x1b]0;owned\x07Reading\r\nthe \u202eweb\u202c " + "x" * 500
+    monkeypatch.setattr(agent, "_step", lambda n, kind, tool="", **more: {
+        "task": 42, "n": n, "run": 100, "kind": "progress", "tool": "", "about": words, "untrusted": True,
+    })
+    code, out, _ = lm(capsys, "slow", "Compare two sources", "--lamp", at)
+    stepped = [line for line in out.splitlines() if line.startswith("step ")]
+    assert code == 0 and len(stepped) == 2
+    assert stepped[0].startswith("step 1: [2J ]0;owned Reading the web xxx") and stepped[0].endswith("...")
+    assert all(each.isprintable() and len(each) <= len("step 1: ") + 200 for each in stepped)
+    assert not any(ch in out for ch in "\x1b\x07\r\u202e\u202c")
+    code, out, _ = lm(capsys, "slow", "Compare two sources", "--json", "--lamp", at)
+    assert [json.loads(line)["step"]["about"] for line in out.splitlines() if '"step"' in line] == [words, words]
+
+
 def test_slow_says_how_long_its_task_has_been_at_it(capsys, bridge, at, monkeypatch):
     # RD-8: a 168 s job said nothing until its answer. Each state as it comes, then every 10 s
     # (here 0.2 s) how long it has been at it.
@@ -572,3 +607,81 @@ def test_a_stream_reconnects_when_the_bridge_restarts(capsys, bridge, at, monkey
     lines = err.splitlines()
     assert lines[0].endswith("; reconnecting") and lines[1] == f"lm: reconnected to ws://{at}"
     assert (code, lines[2:]) == (1, ["lm: no message on voice/heard within 1.5 s"])  # then quiet: its own timeout
+
+
+def test_a_stream_keeps_its_own_bounds_when_the_bridge_is_gone(capsys, monkeypatch):
+    # The Reviewer's P2 on #9427 at b95db25c63: hz --seconds, logs --seconds and echo --once
+    # --timeout reconnected for ever once the bridge had gone. Past their bounds, they fail as the
+    # loss did (exit 3).
+    monkeypatch.setattr(cli, "_BACKOFF", (0.05,))
+    for argv in (
+        ["hz", "voice/heard", "--seconds", "0.6"],
+        ["logs", "nudge", "--seconds", "0.6"],
+        ["echo", "voice/heard", "--once", "--timeout", "0.6"],
+        ["echo", "voice/heard", "--timeout", "0.4"],  # each message's wait, a reconnect's too
+    ):
+        gone = lamp_bridge()
+        apps = FakeApps(gone)
+        apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
+        apps.files["nudge"], apps.kept["nudge"] = {}, []
+        gone.add_topic("apps/nudge/log", "json", kind="event")
+        at = f"127.0.0.1:{gone.port}"
+        threading.Timer(0.2, gone.close).start()  # it goes, and doesn't come back
+        ended: list[tuple[int, str, str]] = []
+        started = time.monotonic()
+        running = threading.Thread(target=lambda: ended.append(lm(capsys, *argv, "--lamp", at)), daemon=True)
+        running.start()
+        running.join(3)
+        assert ended, f"lm {' '.join(argv)} went on past its bounds"
+        code, _, err = ended[0]
+        assert code == 3 and "reconnecting" in err and time.monotonic() - started < 1.5, (argv, err)
+
+
+def test_lm_logs_says_every_line_once_and_only_a_reconnects_overlap_is_left_out(capsys, bridge, at, monkeypatch):
+    # The Reviewer's P2 at b95db25c63: a line whose time was the same as, or earlier than, the
+    # last one said was left out, reconnect or not; and every time was kept for ever.
+    apps = FakeApps(bridge)
+    apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
+    apps.files["nudge"] = {}
+    apps.kept["nudge"] = [
+        {"line": "one", "stream": "stdout", "ts": 100.0},
+        {"line": "two, at the same time", "stream": "stdout", "ts": 100.0},
+        {"line": "three, as the clock stepped back", "stream": "stderr", "ts": 99.5},
+    ]
+    code, out, _ = lm(capsys, "logs", "nudge", "--lamp", at)
+    assert (code, out) == (0, "one\ntwo, at the same time\n[stderr] three, as the clock stepped back\n")
+    # Following, the bridge restarts: its kept lines come again, and only those already said are left out.
+    bridge.add_topic("apps/nudge/log", "json", kind="event")
+    monkeypatch.setattr(cli, "_BACKOFF", (0.05,))
+
+    def restart() -> None:
+        bridge.wait_for(lambda: "apps/nudge/log" in bridge.subscribed())
+        apps.say("nudge", "four")
+        time.sleep(0.2)
+        bridge.drop_clients()
+        apps.say("nudge", "five, said while lm was away")
+        bridge.wait_for(lambda: bridge.subscribed() == [])
+        bridge.wait_for(lambda: "apps/nudge/log" in bridge.subscribed(), timeout=5)
+        apps.say("nudge", "six")
+
+    threading.Thread(target=restart, daemon=True).start()
+    code, out, err = lm(capsys, "logs", "nudge", "--seconds", "1.5", "--lamp", at)
+    assert code == 0 and "reconnected" in err
+    assert out.splitlines() == [
+        "one", "two, at the same time", "[stderr] three, as the clock stepped back",
+        "four", "five, said while lm was away", "six",
+    ]
+    assert cli._SAID_LINES == 256  # what it keeps to tell an overlap: bounded
+
+
+def test_lm_move_says_who_asks(capsys, bridge, at):
+    # TEAM-12: --priority and --source, as the body reads them; another priority is usage.
+    body = FakeBody(bridge)
+    code, out, _ = lm(capsys, "move", LOOK, "--priority", "skill", "--source", "skill:showcase", "--lamp", at)
+    assert (code, out) == (0, "played move\n")
+    assert (body.asked[-1]["priority"], body.asked[-1]["source"]) == ("skill", "skill:showcase")
+    with pytest.raises(SystemExit) as raised:
+        cli.main(["move", LOOK, "--priority", "boss", "--lamp", at])
+    assert raised.value.code == 2 and "invalid choice: 'boss'" in capsys.readouterr().err
+    code, _, err = lm(capsys, "move", LOOK, "--source", "", "--lamp", at)
+    assert code == 2 and "a source names who asks" in err

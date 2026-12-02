@@ -9,8 +9,10 @@ import sys
 import lamp
 
 
-def show(step: dict) -> None:  # the lamp's own tasks/step message
-    print(f"step {step['n']}: {step['kind']} {step['tool']}")
+def show(step: dict) -> None:  # the agent's progress words (untrusted), or a redacted tool step
+    text = step.get("about") or f"{step['kind']} {step['tool']}".rstrip()
+    safe = " ".join("".join(each if each.isprintable() else " " for each in str(text)).split())[:200]
+    print(f"step {step['n']}: {safe}")  # no escape sequences or control characters reach the terminal
 
 
 def main(address: str | None = None) -> None:

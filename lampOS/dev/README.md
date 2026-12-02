@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.20
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.21
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.20 here, as on your lamp
+ok    lampos-kit 0.1.21 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -193,7 +193,8 @@ joint for more than it can do. `played` is the body's word once the move is over
 A move's name is like a file name: reuse it; changing the frames under the same name replaces the
 move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
 its moves `move` (`--name` for another) and `lamp.move` names a program's after its file, the same
-each run.
+each run. A program that should give way to talk asks as a skill: `--priority skill --source
+skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
 **Next:** no lamp at hand?
