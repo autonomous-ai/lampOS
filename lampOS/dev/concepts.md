@@ -128,14 +128,14 @@ include estimates. See the simulator guide for rendering requirements.
 to the lamp. Close the laptop program and its work stops; the lamp's own body,
 senses and voice keep running.
 
-`lm deploy hello.py` copies a program to the lamp's app service and starts it.
+`lm deploy heartbeat.py` copies a program to the lamp's app service and starts it.
 A folder deploys with `main.py` by default; `--entry` chooses another file.
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 
 The app supervisor is designed to restart an exited program, so a one-shot
-script can run repeatedly. Use `lm stop hello` to stop it while keeping its
-files; `lm rm hello` stops and removes it. Watch new output with `lm logs hello -f`; logs are events, not a stored history. These commands require the kit's
+script can run repeatedly. Use `lm stop heartbeat` to stop it while keeping its
+files; `lm rm heartbeat` stops and removes it. Watch new output with `lm logs heartbeat -f`; logs are events, not a stored history. These commands require the kit's
 app services. See the [CLI reference](cli.md) for captured examples: the client
 has been exercised against fake services; lamp-side deployment and supervision
 still await the integrated-kit run.

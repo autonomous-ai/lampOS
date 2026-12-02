@@ -7,12 +7,12 @@ export LAMP=lamp-xxxx.local
 lm --help
 ```
 
-**Evidence:** fake captures use client `16a9db483c`, 2 December, with the existing
+**Evidence:** fake captures use client `836d95399`, 2 December, with the existing
 test bridge; model/motion/app replies are synthetic and no app process is launched. `find` uses
 an injected mDNS result; `mirror` captures the browser-open request.
 Real read-only excerpts come from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
 client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`.
-The holder’s tunnel `127.0.0.1:18765` and fake port `55898` are capture addresses; use your assigned lamp’s name. Counts, rates, versions and generated words vary.
+The holder’s tunnel `127.0.0.1:18765` and fake port `54528` are capture addresses; use your assigned lamp’s name. Counts, rates, versions and generated words vary.
 
 ## `find` · Find lamps on this network
 
@@ -96,10 +96,10 @@ Take a short walk, then return to one small task.
 
 ## `move` · Play your own poses
 
-Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. The CLI prints dispatch only; body guards can still decline the move.
+Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI prints dispatch only; body guards can still decline it.
 
 ```console
-$ lm move '[[0,0,0,0,0],[4,0,-3,0,0],[2,0,3,0,0],[0,0,0,0,0]]' --step-ms 600 --name cli-curious
+$ lm move '[[0,0,0,0,0],[0,0,-15,5,-5],[0,0,15,-5,5],[0,0,0,0,0]]' --step-ms 900 --name cli-curious
 sent: true
 ```
 
@@ -109,7 +109,7 @@ Checks the port, then opens Mirror in your browser. **Fake capture.** Allow the 
 
 ```console
 $ lm mirror
-http://127.0.0.1:55898/
+http://127.0.0.1:54528/
 ```
 
 ## `doctor` · Check the connection path
@@ -128,21 +128,21 @@ all good: lm ls lists what the lamp has
 
 ## `deploy` · Put a program on the lamp
 
-Save this as `hello.py`; it prints once a second without moving or speaking.
+Save this as `heartbeat.py`; it prints once a second without moving or speaking.
 
 ```python
 import time
 while True:
-    print("Hello from my app", flush=True)
+    print("Heartbeat", flush=True)
     time.sleep(1)
 ```
 
 Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB; the app supervisor restarts exits. Requires installed app services. **Fake capture.**
 
 ```console
-$ lm deploy hello.py
-deployed hello: 1 file, 85 bytes, runs hello.py
-started hello; lm logs hello -f shows what it says
+$ lm deploy heartbeat.py
+deployed heartbeat: 1 file, 77 bytes, runs heartbeat.py
+started heartbeat; lm logs heartbeat -f shows what it says
 ```
 
 ## `apps` · List deployed programs
@@ -151,8 +151,8 @@ Shows app state and process information. These rows are fixture values, not obse
 
 ```console
 $ lm apps
-name   state    pid   started               restarts  last_exit
-hello  running  4242  2026-12-02T22:00:00Z  0
+name       state    pid   started               restarts  last_exit
+heartbeat  running  4242  2026-12-02T22:00:00Z  0
 ```
 
 ## `logs` · Watch new app output
@@ -160,8 +160,8 @@ hello  running  4242  2026-12-02T22:00:00Z  0
 `--seconds` bounds waiting (default 3); `-f` follows until Ctrl-C. Past lines are not replayed. **Fake capture.**
 
 ```console
-$ lm logs hello --seconds 1
-Hello from my app
+$ lm logs heartbeat --seconds 1
+Heartbeat
 ```
 
 ## `stop` · Stop an app
@@ -169,8 +169,8 @@ Hello from my app
 Stops the named app and keeps its files. **Fake capture.**
 
 ```console
-$ lm stop hello
-stopped hello
+$ lm stop heartbeat
+stopped heartbeat
 ```
 
 ## `start` · Start a saved app
@@ -178,8 +178,8 @@ stopped hello
 Starts the named deployed app again. **Fake capture.**
 
 ```console
-$ lm start hello
-started hello
+$ lm start heartbeat
+started heartbeat
 ```
 
 ## `rm` · Remove an app
@@ -187,8 +187,8 @@ started hello
 Stops the named app and removes its files. **Fake capture.**
 
 ```console
-$ lm rm hello
-removed hello
+$ lm rm heartbeat
+removed heartbeat
 ```
 
 ## Output and exit status
