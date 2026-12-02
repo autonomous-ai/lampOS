@@ -13,7 +13,7 @@ import './style.css';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
-import { LampClock, ShownLight, ago, captureAge } from './fresh.ts';
+import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -106,23 +106,32 @@ const shownLight = new ShownLight();
 let lightShown = '';
 const showLight = () => {
   const now = shownLight.now(performance.now(), lampClock.lampNowMs());
-  if (!now) return;
-  const key = JSON.stringify([now.source, now.stale, now.light]);
+  const key = JSON.stringify(now);
   if (key === lightShown) return;
+  const words = lightChip.querySelector('span')!, swatch = lightChip.querySelector('i')!;
+  if (!now) {
+    lightChip.dataset.source = '';
+    lightChip.dataset.stale = 'false';
+    lightChip.title = '';
+    words.textContent = 'light not heard yet';
+    swatch.style.background = 'transparent';
+  } else {
+    const { light, source, stale } = now;
+    lamp?.light(light);
+    lightChip.dataset.on = String(light.on);
+    lightChip.dataset.source = source;
+    lightChip.dataset.stale = String(stale);
+    lightChip.title = `${source === 'light/drawn' ? 'What the ring draws (light/drawn)' : "The person's light (light/state): the ring has not said lately what it draws"}`
+      + `${stale ? `. Not said for over ${LIGHT_LASTS_MS / 1000} s: the lamp may show something else now.` : ''}`;
+    words.textContent = `${light.on ? `${light.colour} · ${light.level}` : `off (${light.colour})`}${stale ? ' · not current' : ''}`;
+    swatch.style.background = light.on ? (TINT_CSS[light.colour] ?? '#ffb547') : 'transparent';
+  }
+  // (kept only once drawn: a render that failed is tried again)
   lightShown = key;
-  lamp?.light(now.light as object);
-  const light = now.light as { on?: boolean; colour?: string; level?: number };
-  lightChip.dataset.on = String(light.on !== false);
-  lightChip.dataset.source = now.source;
-  lightChip.dataset.stale = String(now.stale);
-  lightChip.title = now.source === 'light/drawn' ? 'What the ring draws (light/drawn)'
-    : `The person's light (light/state): the ring has not said lately what it draws${now.stale ? ', and the light has not been said lately either' : ''}`;
-  lightChip.querySelector('span')!.textContent = light.on === false ? `off (${light.colour ?? '?'})` : `${light.colour ?? '?'} · ${light.level ?? '?'}`;
-  const swatch = lightChip.querySelector('i')!;
-  swatch.style.background = light.on === false ? 'transparent' : (TINT_CSS[String(light.colour)] ?? '#ffb547');
 };
-link.subscribe('light/state', (message) => { shownLight.fromState(message); showLight(); });
-link.subscribe('light/drawn', (message, _bytes, sentNs) => { shownLight.fromDrawn(message, sentNs); showLight(); });
+link.subscribe('light/state', (message, _bytes, sentNs) => { if (shownLight.fromState(message, sentNs)) showLight(); });
+link.subscribe('light/drawn', (message, _bytes, sentNs) => { if (shownLight.fromDrawn(message, sentNs)) showLight(); });
+// (a light goes out of date with no message: looked at four times a second)
 window.setInterval(showLight, 250);
 const TINT_CSS: Record<string, string> = {
   yellow: '#ffcc00', red: '#ff2a2a', green: '#1fff3a', blue: '#2f6bff', cyan: '#00e5ff', purple: '#a000ff', orange: '#ff6a00',
