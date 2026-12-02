@@ -27,6 +27,12 @@ export function limitsOf(info) {
   return out;
 }
 
+// Where the CAD's upright pose is, in a joint's degrees from its fold: at the lamp's own stand (`get body`: stand_counts less folded_counts), so a
+// stood lamp is drawn standing and a folded one (0) is drawn the stand's angle below it, whatever the lamp's stand angle is (it differs by a few
+// degrees from lamp to lamp; the model's zero is lamp-75c9's). A zero the person set by hand in Calibrate (`kept`) wins; a lamp that says no stand
+// (or a joint that does not stand: yaw, roll, pitch) keeps the model's.
+export const drawnZero = (limit, modelZero, kept) => (finite(kept) ? kept : finite(limit?.pose?.stand) ? limit.pose.stand : modelZero);
+
 // What the body takes of a joint: its span, inside the pose range where it says one.
 export function reachOf(limit) {
   if (!limit) return null;
