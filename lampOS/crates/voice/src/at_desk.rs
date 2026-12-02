@@ -90,11 +90,46 @@ impl Desk {
 
     /// A look at `now`: `known` the memory id of the known face named, if
     /// any, and how many faces the eyes count in view (`None`: not known).
-    pub fn saw(&mut self, _now: Instant, _known: Option<&str>, _faces_in_view: Option<usize>) {}
+    pub fn saw(&mut self, now: Instant, known: Option<&str>, faces_in_view: Option<usize>) {
+        if let Some(person) = known {
+            self.people.retain(|(was, _)| was != person);
+            self.people.push((person.to_owned(), now));
+        }
+        // A face in view beyond the one named is someone the eyes don't
+        // name; a look that counts none or only the named one clears it.
+        match faces_in_view {
+            Some(faces) if faces > usize::from(known.is_some()) => self.stranger_seen = Some(now),
+            Some(_) => self.stranger_seen = None,
+            None => {}
+        }
+        self.people
+            .retain(|(_, at)| now.saturating_duration_since(*at) <= DESK_HOLD);
+        if self.people.len() > PEOPLE {
+            self.people.remove(0);
+        }
+    }
 
     /// Who is at the desk at `now`, `owner` the owner's memory id if the
     /// lamp has one.
-    pub fn at(&self, _now: Instant, _owner: Option<&str>) -> AtDesk {
+    pub fn at(&self, now: Instant, owner: Option<&str>) -> AtDesk {
+        let held = |at: &Instant| now.saturating_duration_since(*at) <= DESK_HOLD;
+        if let Some(owner) = owner
+            && self
+                .people
+                .iter()
+                .any(|(person, at)| person == owner && held(at))
+        {
+            return AtDesk::Owner(owner.to_owned());
+        }
+        if let Some((person, _)) = self.people.iter().rev().find(|(_, at)| held(at)) {
+            return AtDesk::Known(person.clone());
+        }
+        if self
+            .stranger_seen
+            .is_some_and(|at| now.saturating_duration_since(at) <= STRANGER_FRESH)
+        {
+            return AtDesk::Unknown;
+        }
         AtDesk::Nobody
     }
 }
