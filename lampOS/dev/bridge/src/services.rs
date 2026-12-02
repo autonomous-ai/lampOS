@@ -185,11 +185,12 @@ impl Service {
 /// voice refused, a tool that could not run). `Err` is the bridge failing
 /// the call (no socket, no reply in time, a request it cannot send), which
 /// the client is told as a `serviceCallFailure`.
-pub async fn call(
+pub(crate) async fn call(
     service: Service,
-    sockets: &Sockets,
+    shared: &std::sync::Arc<crate::Shared>,
     request: Map<String, Value>,
 ) -> Result<Value, String> {
+    let sockets = &shared.config.sockets;
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
         Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
@@ -222,9 +223,9 @@ pub async fn call(
             )
             .await
         }
-        // `{"task"}` -> `{"task_id"}` at once; its progress is `tasks/step`
-        // and `tasks/status` on the bus.
-        Service::ThinkSlow => crate::slow::service(Value::Object(request)).await,
+        // Admission returns task_id and store; progress and final words are
+        // correlated on the separate think/slow/events channel.
+        Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
         Service::LampSocket => any_socket(&request).await,
     }
 }
@@ -299,7 +300,11 @@ async fn next_line(reader: &mut Reader) -> io::Result<Option<String>> {
 }
 
 /// One JSON line to `path`, and its one reply line, as JSON.
-async fn one_line(path: &Path, request: &Value, within: Duration) -> Result<Value, String> {
+pub(crate) async fn one_line(
+    path: &Path,
+    request: &Value,
+    within: Duration,
+) -> Result<Value, String> {
     let line = request.to_string().into_bytes();
     let asked = async {
         let mut reader = send_line(path, &line).await?;

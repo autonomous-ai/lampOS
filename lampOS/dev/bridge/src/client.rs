@@ -581,12 +581,12 @@ impl Client {
             self.send(&fail(&why)).await;
             return;
         };
-        let sockets = self.shared.config.sockets.clone();
+        let shared = self.shared.clone();
         let (out, budget) = (self.out.clone(), self.budget.clone());
         self.tasks.spawn(async move {
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
-            let answered = services::call(service, &sockets, request).await;
+            let answered = services::call(service, &shared, request).await;
             reply(&out, &budget, place, (service_id, call_id), answered).await;
         });
     }

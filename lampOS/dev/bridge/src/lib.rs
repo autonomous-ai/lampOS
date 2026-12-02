@@ -95,6 +95,7 @@ pub(crate) struct Shared {
     /// Counts each change of the channels, for every client to catch up.
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
+    pub slow: slow::Jobs,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     connections: AtomicUsize,
@@ -130,6 +131,7 @@ pub async fn serve(
         channels: Mutex::new(channels::Table::new()),
         changed: watch::Sender::new(0),
         feeds: feeds::Feeds::default(),
+        slow: slow::Jobs::default(),
         session,
         connections: AtomicUsize::new(0),
         config,
@@ -156,6 +158,7 @@ pub async fn serve(
         }
     }
     rescanning.abort();
+    shared.slow.stop().await;
     shared.feeds.stop_all(Duration::from_secs(1)).await;
     Ok(())
 }
