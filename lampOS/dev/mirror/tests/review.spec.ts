@@ -4,6 +4,8 @@
 //   3. a Stop pressed while the sound is starting wins over that start, and a start that fails leaves nothing on
 //   4. a publish is "sent", and a refusal from the bridge is shown beside it
 //   5. an old capture is shown old, by its capture time, though it has just arrived
+// and the one found on the re-read (#9432, 08f09f9be):
+//   6. the person's chosen microphone is kept through a bridge restart, and said to be gone if it does not come back
 
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -142,6 +144,57 @@ test('5. An old capture is shown old, though it has just arrived', async ({ page
     await expect(page.locator('#camera-note')).toContainText('Hz');
     await expect(page.locator('#camera')).toHaveAttribute('data-stale', 'true');
     await expect(page.locator('#camera')).toHaveClass(/stale/);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
+
+test('6. The chosen microphone is kept through a restart of the bridge, and said to be gone while it is', async ({ page }) => {
+  const port = 8793;
+  const start = (...extra: string[]): ChildProcess => spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), ...extra], { stdio: 'ignore' });
+  const mic = page.locator('#audio-topic');
+  const state = () => page.evaluate(() => window.mirror!.listening());
+  const reading = (topic: string) => page.evaluate((one) => window.mirror!.link.reading(one), topic);
+  let bridge = start();
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    await page.click('#listen');
+    await page.selectOption('#audio-topic', 'mic2/audio');
+    await expect.poll(async () => (await state()).sequence ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(1000);
+
+    // the bridge goes and comes back with the same topics: mic2 again, not mic1
+    bridge.kill('SIGTERM');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
+    await expect(mic).toHaveValue('mic2/audio');
+    await expect(page.locator('#audio-note')).toHaveText('waiting for the lamp');
+    bridge = start();
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(mic).toHaveValue('mic2/audio');
+    await expect.poll(async () => (await state()).sequence ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(1000);
+    expect(await state()).toMatchObject({ phase: 'on', topic: 'mic2/audio' });
+    expect(await reading('mic2/audio')).toBe(true);
+    expect(await reading('mic1/audio')).toBe(false);
+
+    // the bridge comes back without mic2: it stays chosen, is said to be gone, and nothing else is played
+    bridge.kill('SIGTERM');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
+    bridge = start('--without', 'mic2/audio');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(page.locator('#audio-topic option[value="mic1/audio"]')).toHaveCount(1);
+    await expect(mic).toHaveValue('mic2/audio');
+    await expect(page.locator('#audio-topic option:checked')).toHaveText('mic2/audio (not advertised)');
+    await expect(page.locator('#audio-note')).toHaveText('mic2/audio is not advertised: it plays when it is again');
+    await page.waitForTimeout(500);
+    expect(await state()).toMatchObject({ phase: 'on', topic: 'mic2/audio', sequence: null });
+    expect(await reading('mic1/audio')).toBe(false);
+
+    // and when it is advertised again, it plays again
+    bridge.kill('SIGTERM');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
+    bridge = start();
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(page.locator('#audio-topic option:checked')).toHaveText('mic2/audio');
+    await expect.poll(async () => (await state()).sequence ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(1000);
   } finally {
     bridge.kill('SIGTERM');
   }
