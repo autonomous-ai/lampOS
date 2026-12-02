@@ -1,0 +1,95 @@
+# Lamp hackathon · 4 December 2026
+
+## Organisers · preparation card
+
+**Fill each handout before doors open:** network/password · lamp's `.local` name ·
+kit release/commit · Python ZIP install command · starter ZIP · help-desk contact.
+Take the tested kit version from [#9418](https://github.com/autonomous-ai/lampOS/issues/9418),
+then freeze the downloads. This draft does not designate a release.
+
+- [ ] **Bring our own router.** Put lamps and laptops on the same LAN, with
+  guest/client isolation disabled and mDNS allowed. Rehearse laptop → lamp access:
+  venue Wi-Fi can isolate devices even on the same network. Cloud features need
+  an internet uplink.
+- [ ] **Update every assigned lamp and spare to the kit release** using its normal
+  update procedure. Record and verify the running version.
+- [ ] **Enable developer mode — PENDING #9419.** Replace this placeholder with
+  the landed enable/start/check procedure before distributing the final card.
+  Until then, the first builder's supervised bridge start is preparation only.
+- [ ] **Open `http://lamp-xxxx.local:8765`.** Allow the browser's local-network
+  prompt. Confirm Mirror shows the assigned lamp and changing joint values.
+  Run the team's bounded Python check and small gesture below with clear space
+  around an awake, standing lamp. A `sent` reply alone does not prove motion.
+- [ ] **Label each lamp and matching card with its `.local` name.** Record its
+  table/team. Confirm the physical label before running any program.
+- [ ] **Prepare downloads.** Cache the tested kit ZIP. Supply a starter ZIP that
+  extracts as `examples/` in the team's folder. Fill `<KIT_COMMIT>` below with
+  the tested commit; PyPI's unrelated `lamp` is not this client. Rehearse on a
+  clean laptop and pre-download if installation cannot fit the ten-minute track.
+- [ ] **Check optional services.** Test actual results: fast needs `think.sock`,
+  slow needs matching bridge/client integration, and `memory/call` is not open
+  in this cut. The first track needs no model service.
+
+**Spare plan:** reserve one checked spare and power supply at the help desk.
+On failure, stop the team's programs, record the lamp name/symptom, and swap
+lamp and card together. Update `LAMP` and the Mirror URL; repeat the connection
+check. Keep the failed lamp aside for diagnosis. One active example per lamp;
+close programs before reassignment. Do not reset another team's lamp.
+
+---
+
+## Teams · laptop checklist and ten-minute first program
+
+Bring Python **3.10+** (`python3 --version`) and a browser. These commands use a
+macOS/Linux terminal. On macOS, allow the terminal/IDE launching Python under
+**System Settings → Privacy & Security → Local Network**. Accept the browser's
+separate local-network prompt too.
+
+**0–2 minutes:** join the organiser's LAN. Match your lamp's physical label and
+card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
+
+**2–5 minutes:** use the card's **filled-in** install command (`<KIT_COMMIT>` is
+only a placeholder). Extract the supplied starter ZIP here as `examples/`.
+
+```sh
+mkdir -p lamp-hackathon
+cd lamp-hackathon
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install "https://github.com/autonomous-ai/lampOS/archive/<KIT_COMMIT>.zip#subdirectory=lampOS/dev/python"
+export LAMP=lamp-xxxx.local
+```
+
+**5–7 minutes:** connect and read one value; this program finishes by itself.
+
+```sh
+python - <<'PY'
+import lamp
+with lamp.connect():
+    print(lamp.latest("body/joint_states", timeout=2))
+PY
+```
+
+**7–10 minutes:** with the organiser's lamp ready and its movement space clear:
+
+```sh
+python examples/new_gesture.py
+```
+
+Expect one small curious look and a matching `body/gesture` result. `dropped`
+means the body declined it; ask the organiser. Change one small pose value and
+explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/524328efd1478ba28debdb3ba441d1b51c17831d/lampOS/dev/examples/README.md)
+has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
+remote work may continue. Stop programs before changing lamps.
+
+| Symptom | Next step |
+|---|---|
+| Python: `No route to host` on macOS | Enable Local Network for the app launching Python; retry on the same LAN. Browser/curl access does not prove Python's permission. |
+| Slow `pip install` | Use the ZIP URL above rather than Git clone, or ask for the cached kit. Downloads can take a minute or more; stay in the venv. |
+| `UnknownTopic` after publishing | Allow the bridge's 2-second rescan, check `lamp.topics()`, then retry the subscription once. Do not repeat an actuator command. |
+| Fast unavailable; memory fails | Ask the organiser whether `think.sock` is installed. `memory/call` is not open in this cut. Continue with the first-program track. |
+| Blank Mirror | Allow the browser's local-network prompt and reload; then ask the organiser to check the bridge/Mirror and browser graphics support. |
+| Which lamp is mine? | Match physical label, card, browser URL and `LAMP`. If they differ, ask the organiser before running anything. |
+
+Preparation draft: final kit version and developer-mode procedure are pending;
+venue access, clean-laptop timing and physical walkthrough remain unverified.
