@@ -11,6 +11,10 @@
 //! models a build carries; [`apply`] the settings and tmpfiles it carries,
 //! written by `lamp-update-apply`; [`switches`] the product's switches,
 //! and a kept file that turns one off.
+#[cfg(test)]
+#[path = "../../test-support/repo_file.rs"]
+pub(crate) mod repo_file;
+
 pub mod added;
 pub mod agent_ns;
 pub mod app_check;

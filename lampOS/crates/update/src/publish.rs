@@ -816,8 +816,10 @@ mod tests {
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(&deploy).unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
-        let lamp =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp");
+        // Outside lampOS/: None in a lampOS-only copy (`repo_file`, #9220).
+        let Some(lamp) = crate::repo_file::path("robots/lamp") else {
+            return;
+        };
         let shipped =
             crate::image::shipped_from(include_str!("../../../deploy/image/shipped.json")).unwrap();
         let image = crate::image::from_tree(&lamp, &shipped).unwrap();

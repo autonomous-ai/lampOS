@@ -13,7 +13,7 @@ use std::{
 const MB: usize = 1_000_000;
 
 fn rootfs() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp/rootfs")
+    crate::repo_file::root().join("robots/lamp/rootfs")
 }
 
 fn script() -> PathBuf {
@@ -201,6 +201,10 @@ fn names(folder: &Path, keep: impl Fn(&str) -> bool) -> Vec<String> {
 /// The script's steps are the walk's, as lamp-update's `walk.rs` reads it.
 #[test]
 fn the_setup_keep_knows_the_walks_steps() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let text = fs::read_to_string(script()).unwrap();
     let line = text
         .lines()
@@ -218,6 +222,10 @@ fn the_setup_keep_knows_the_walks_steps() {
 /// of the script's `setup` that can fail nothing and names no journald.
 #[test]
 fn the_timer_runs_the_setup_keep_every_3_minutes_and_ramlog_wants_it() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     assert_eq!(
         lines("etc/systemd/system/lamp-journal-setup.timer"),
         [
@@ -267,6 +275,10 @@ fn the_timer_runs_the_setup_keep_every_3_minutes_and_ramlog_wants_it() {
 /// ran (a lamp set up on an older image), nothing is kept.
 #[test]
 fn nothing_is_kept_without_a_walk_under_way() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.closed(1, MB, 60);
     lamp.tick();
@@ -289,6 +301,10 @@ fn nothing_is_kept_without_a_walk_under_way() {
 /// twice; and at boot every kept file is linked.
 #[test]
 fn a_walk_under_way_keeps_each_closed_file_once_and_links_it_once_gone() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.set_up();
     let before = lamp.closed(1, MB, -3600);
@@ -328,6 +344,10 @@ fn a_walk_under_way_keeps_each_closed_file_once_and_links_it_once_gone() {
 /// doesn't fit, the keep ends and says so.
 #[test]
 fn the_setup_kept_is_24_mb_at_most() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.set_up();
     lamp.walked(&["where_you_sit"]);
@@ -353,6 +373,10 @@ fn the_setup_kept_is_24_mb_at_most() {
 /// and nothing more. A walk begun again (a redo, a reset) replaces it.
 #[test]
 fn the_hour_after_the_walk_is_kept_then_nothing_until_a_walk_begins_again() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.set_up();
     lamp.walked(&["where_you_sit", "who_you_are"]);
@@ -416,6 +440,10 @@ fn age(path: &Path, ago_s: u64) {
 /// walk. A start dated before the clock was set is dated anew instead.
 #[test]
 fn the_setup_kept_is_deleted_after_72_hours() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.set_up();
     lamp.walked(&["where_you_sit"]);
@@ -468,6 +496,10 @@ fn the_setup_kept_is_deleted_after_72_hours() {
 /// anew.
 #[test]
 fn a_forgotten_setup_keeps_nothing_more_of_that_walk() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new();
     lamp.set_up();
     lamp.walked(&["where_you_sit"]);
