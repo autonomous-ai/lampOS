@@ -1,0 +1,121 @@
+# Kit conformance (#9421)
+
+This checks the public `lamp` Python API against a bridge. The operator runs it
+from the laptop in the lamp holder's test window, after installing the kit from
+GitHub as the [guide](../README.md) describes. `pip install lamp` from PyPI is
+not this project.
+
+```sh
+python conformance.py lamp-xxxx.local \
+  --live-topic body/joint_states --live-topic mic1/audio \
+  --report run-001.json
+```
+
+Run from this directory, or give the script's path. The script prints one line
+per check and exits 1 if any check fails. Do not pipe it through a command that
+hides its exit status. The JSON report must be a new file; an existing file is
+refused before connecting. `--help` never connects.
+
+This run speaks “Hello”, asks for one nod and the product's short “about” help,
+and sends a no-face gaze sample. It reads volume/status/catalogs without changing
+settings, reminders, memory or files. It asks each model/agent to reply “OK”
+without tools. The agent may keep its ordinary task record. A timed-out agent
+request may continue on the lamp; the runner does not claim it cancelled that
+work. Physical clearance and the lamp holder's test window still apply.
+
+## What the verdict means
+
+- Every advertised topic is listed and subscribed, including topics appearing
+  during the observation window (three seconds by default). Samples are counted;
+  their payloads are discarded. A topic with no samples is `QUIET`, not proof of
+  delivery and not automatically a fault: event topics can be quiet. Name the
+  streams expected to be live with repeated `--live-topic` options; each must be
+  advertised and deliver at least two samples. One kept value is insufficient.
+  The bridge's advertised inventory is the scope; this does not independently
+  prove that its inventory equals every topic in the lamp's bus directory.
+- A fresh `dev/tests/conformance/run_<random>` topic is created. After it becomes
+  advertised, a new nonce is published and its exact JSON must be read back.
+  The seed/kept value cannot satisfy this check. The small test topic remains in
+  the bus; the kit currently exposes no delete-topic operation.
+- All fourteen services from #9418 are required. Missing services fail even if
+  all advertised services work. An extra service without a reviewed safe fixture
+  also fails; the runner does not invent a request to it.
+- A reply must match its service's success shape. An error-shaped JSON response,
+  dropped/refused speech, blank fast answer, missing slow final answer, or a
+  timeout fails. `think/slow` uses the library's task-correlated helper and counts
+  its progress callbacks; job admission alone is not completion.
+- Body replies of `sent: true` prove only datagram delivery. They do not prove
+  that the body accepted or performed the request. Observe the nod separately
+  in the physical-lamp record. Likewise an HTTP response is not a Mirror UI pass.
+
+| Service | Request / success evidence |
+|---|---|
+| `voice/say` | `Hello`, expiry 5 s; `outcome: spoken` |
+| `body/mood` | `gesture: nod`; `sent: true` (transport only) |
+| `body/gaze` | `face: null`; `sent: true` (transport only) |
+| `actions/call` | `volume_level`, empty args; `ok: true` |
+| `actions/tools`, `skills/tools` | empty request; tools array |
+| `skills/call` | `lamp_help`, topic `about`; `ok: true` (RPC result) |
+| `schedule/call` | `op: status`; store id and numeric item count |
+| `memory/call` | `op: status`; `ok: true` |
+| `eyes/who` | `list: true`; people array, never printed |
+| `tasks/call` | `op: status`; store id and summary |
+| `think/fast` | fixed one-line prompt; nonempty text |
+| `think/slow` | same bounded prompt; nonempty final answer |
+| `lamp/socket` | one status line to `/run/lampos-tasks/request.sock`; one valid task-status reply, no timeout |
+
+Requests are grounded in the bridge service adapters, `crates/actions/src/lib.rs`
+(`volume_level`), `skills/faq/skill.toml`, schedule/memory/tasks protocols and the
+body gaze contract. No arbitrary caller-provided socket or mutation is selected.
+
+Each call's `elapsed_ms` is host monotonic time from the public API invocation to
+its return or exception. Publish/readback timing starts after topic discovery,
+immediately before opening the listener; it includes subscription and the new
+publish/readback, but not first-topic advertisement. These are diagnostic host
+boundaries, not acoustic latency, motor response, or proof of the approximate
+one-second fast-model target. Call timeout defaults to 10 s; slow completion to
+90 s. Topics are capped at 256; callback queues at four samples per topic.
+
+Reports contain names, counts, verdicts and timings, never room/model payloads,
+face identities or error text. The CLI suppresses the SDK's free-text status
+logger and reports exception classes. The Python `run()` helper controls its own
+output only; an embedding caller owns its logging configuration.
+
+## Host checks and CI
+
+The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
+Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
+builds and installs wheels without editable/source-path imports, runs package
+and conformance tests, and checks that the package owns only the `lamp` namespace
+and installs no console script. The old SDK and its workflow are not changed or
+used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
+loopback. Existing workspace ARM64 and Linux Clippy remain required.
+
+```sh
+python -m pytest -q dev/tests/test_conformance.py
+LAMP_BRIDGE_BIN=/absolute/path/to/lamp-bridge \
+  python -m pytest -q dev/tests/test_bridge_client.py
+```
+
+The second suite uses the installed `lamp` package, the real Rust executable,
+short private temporary Unix-socket paths, loopback TCP and fake local service
+producers. Missing executables fail, never skip. It proves HTTP transport,
+advertisement, nonce readback, voice/fast forwarding and refusal of missing
+producers. It deliberately lacks a real agent and cannot qualify successful
+slow-agent execution, camera/mic hardware, movement or Mirror's rendered UI.
+Negative controls separately cover missing services, malformed/error replies,
+wrong nonce, inventory problems, live-topic silence, privacy and CLI exit codes.
+
+## First-time walkthrough record still required
+
+Use a fresh macOS machine and a fresh Linux machine, with the installed bridge
+on the authorized lamp. Record OS/Python versions, exact source and installed
+build identities, developer-mode steps, `.local` resolution, macOS Local Network
+permission, opening Mirror, the first program and the conformance command's exit
+code. Note every manual correction and retry. Observe the camera, microphone,
+captions, nod and slow answer, rather than treating fake fixtures as those
+observations. Post stumbles on #9418 and progress/results on #9421.
+
+Not shown by host tests: a clean OS walkthrough, an installed lamp, real agent
+completion, functional camera/mic, physical actuation, a rendered Mirror UI,
+network discovery at the venue, or end-to-end interaction latency.
