@@ -11,11 +11,10 @@ from urllib.request import urlopen
 
 import lamp
 import pytest
-from PIL import Image
-from websockets.sync.client import connect
-
 from lamp_kit_sim.protocol import SUBPROTOCOL
 from lamp_kit_sim.world import RAD, STAND, Desk
+from PIL import Image
+from websockets.sync.client import connect
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +76,8 @@ def test_advertisements_and_kinds(sim):
         assert channels["body/joint_states"]["schemaName"] == "lamp_msgs/JointState"
         assert channels["light/state"]["lamp_kind"] == "latest"
         assert channels["voice/heard"]["lamp_kind"] == channels["camera/jpeg"]["lamp_kind"] == "event"
+        assert channels["think/slow/events"]["schemaName"] == "json"
+        assert channels["think/slow/events"]["lamp_kind"] == "event"
         assert channels["air/state"]["schemaName"] == "lamp_msgs/AirState"
         assert (
             json.loads(channels["camera/jpeg"]["schema"])["properties"]["data"]["contentEncoding"]
@@ -96,6 +97,8 @@ def test_client_camera_services_and_custom_publish(sim):
         assert c.latest("air/state")["co2_ppm"] == 540
         assert c.think_fast("Hello")
         assert c.call("body/gaze", {"face": None}) == {"sent": True}
+        with pytest.raises(lamp.ServiceError, match="not in the sim"):
+            c.think_slow("a demo", timeout=3)
         for service in c.services():
             if service not in {"body/gaze", "body/mood", "voice/say", "think/fast"}:
                 with pytest.raises(lamp.ServiceError, match="not in the sim"):
