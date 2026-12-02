@@ -9,9 +9,23 @@
 //! voice heard it, as the eyes count it), and for
 //! `RoomPresence::SOMEONE_WITHIN_S` after. Heard lines are events: a voice that
 //! has stopped renews nothing (the Reviewer's P2 on #9288).
+//!
+//! It also keeps the eyes' presence file (`DIR/present`, [`PRESENT`]) as
+//! `lamp-eyes --presence-file` does on a lamp (`eyes/src/kept.rs` `Presence`):
+//! one line, the near face's height as a share of the picture's, rewritten
+//! while someone is in view and removed when nobody is. The real voice reads it
+//! (`LAMP_EYES_PRESENCE_FILE`, as the product's lamp-voice.service sets it) to
+//! know someone is at the lamp, so news held for a person is told once one
+//! is there (`voice/src/task_news.rs` `someone_there`).
 use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{Face, Faces, RoomPresence, SeenBy, Speech};
 use std::{io, path::Path, time::Duration};
+
+/// The eyes' presence file in the lamp's folder (`LAMP_EYES_PRESENCE_FILE` for the real voice).
+pub const PRESENT: &str = "present";
+/// The size the stand-in's face is said at: its height in the picture (`Face` `ymin` 0.2 to `ymax` 0.8), near by the voice's
+/// rule (`speak_up.rs` `NEAR`, 0.14).
+const FACE_SIZE: f32 = 0.6;
 
 pub struct People {
     faces: Publisher,
@@ -22,6 +36,9 @@ pub struct People {
     began_us: u64,
     last: Option<(u64, SeenBy)>,
     said: Option<(u64, bool)>,
+    /// The presence file, and whether it is there now.
+    present: std::path::PathBuf,
+    kept: bool,
 }
 
 impl People {
@@ -37,6 +54,8 @@ impl People {
             began_us: lamp_ipc::monotonic_us(),
             last: None,
             said: None,
+            present: dir.join(PRESENT),
+            kept: false,
         })
     }
 
@@ -76,9 +95,22 @@ impl People {
             .min(8)
     }
 
-    /// Says who is in view, once.
+    /// Says who is in view, once, and keeps the presence file to match: fresh while someone is in view (the voice takes a file
+    /// older than 1.5 s as nobody), gone when nobody is.
     pub fn say(&mut self) -> io::Result<()> {
-        let faces = (0..self.count())
+        let count = self.count();
+        if count > 0 {
+            // Whole or not at all, as the eyes write it.
+            let mut writing = self.present.clone().into_os_string();
+            writing.push(".new");
+            std::fs::write(&writing, format!("{FACE_SIZE:.3}\n"))?;
+            std::fs::rename(&writing, &self.present)?;
+            self.kept = true;
+        } else if self.kept {
+            let _ = std::fs::remove_file(&self.present);
+            self.kept = false;
+        }
+        let faces = (0..count)
             .map(|k| Face {
                 pitch: None,
                 looking: None,
@@ -119,6 +151,12 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<(u64, SeenBy)>) -> R
                 by: None,
             }
         }
+    }
+}
+
+impl Drop for People {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.present);
     }
 }
 
@@ -221,6 +259,40 @@ mod tests {
         assert_eq!(said().by, Some(SeenBy::Voice));
         let (at_us, _) = people.last.unwrap();
         assert!(!presence_at(at_us + 21 * S, people.began_us, people.last).someone);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The eyes' presence file, as the voice reads it (`speak_up.rs`): a size of 0.14 or more while someone is in view,
+    /// no file while nobody is, and none left when the stand-in ends.
+    #[test]
+    fn the_presence_file_says_a_near_face_while_someone_is_in_view_and_is_gone_when_nobody_is() {
+        let root = crate::test_root().join(format!("lsm-present-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("lamp");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("people"), "0\n").unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let file = dir.join(PRESENT);
+        {
+            let mut people = People::on(&bus, &dir).unwrap();
+            people.say().unwrap();
+            assert!(!file.exists(), "nobody in view: no file");
+            std::fs::write(dir.join("people"), "1\n").unwrap();
+            people.say().unwrap();
+            let size: f32 = std::fs::read_to_string(&file)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            assert!(size >= 0.14, "a near face by the voice's rule: {size}");
+            std::fs::write(dir.join("people"), "0\n").unwrap();
+            people.say().unwrap();
+            assert!(!file.exists(), "nobody again: the file is gone");
+            std::fs::write(dir.join("people"), "2\n").unwrap();
+            people.say().unwrap();
+            assert!(file.exists());
+        }
+        assert!(!file.exists(), "the stand-in ended: no stale file left");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
