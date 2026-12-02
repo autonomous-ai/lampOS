@@ -285,6 +285,10 @@ struct Units<'a> {
 }
 
 impl change::Systemd for Units<'_> {
+    fn active(&mut self, _unit: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         let held = self.records.lock().is_err();
         self.calls.push((args.join(" "), held));
@@ -1348,5 +1352,70 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
         units.calls,
         vec![("try-restart lamp-voice.service".to_owned(), true)]
     );
+    let _ = fs::remove_dir_all(folder);
+}
+
+#[test]
+fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
+    let root = Root::new();
+    let config = root.config();
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    fs::create_dir_all(&paths.units).unwrap();
+    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    let (folder, records) = records_folder("kit");
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let mut ears = idle();
+    let held = records.lock().unwrap();
+    let refused = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert_eq!(refused, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(!config.control_dropin.exists());
+    assert!(units.calls.is_empty());
+    drop(held);
+    let reply = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("done").is_some(), "{reply}");
+    assert!(units.calls.iter().all(|(_, locked)| *locked));
+    assert_eq!(
+        units
+            .calls
+            .iter()
+            .filter(|(c, _)| c == "restart lamp-tasks.service")
+            .count(),
+        1
+    );
+    units.stop_fails = true;
+    let reply = change::close_before_answer(
+        "{\"control\":false}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("refused").is_some(), "{reply}");
+    assert!(paths.pending.exists());
     let _ = fs::remove_dir_all(folder);
 }

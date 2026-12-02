@@ -3,7 +3,7 @@
 # installed and enabled on every lamp, and off unless the owner's developer setting in the app writes
 #   [Service]
 #   Environment=LAMP_CONTROL=on
-# as a drop-in and restarts it. Off, `serve` says so and exits 0 with nothing listening.
+# as a drop-in and restarts it. Off, the network door closes; product local sockets stay up.
 # Skill push on (--manage-socket, docs/control.md "Skills pushed from a computer"): a paired computer
 # with the `skills` grant pushes, lists and removes its own skills through root's manage helper
 # (lamp-skills-manage.socket), which reads the push from --state-dir's push/ and installs it into

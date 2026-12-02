@@ -37,7 +37,7 @@ on or removed.
 - **Counted as:** `on`, `now`, `until`, `off` or `setting`, for the counts
   (see "The count").
 - Paths, sockets and test hooks (`LAMP_*_SOCKET`, `LAMP_*_DIR`, `LAMP_*_FILE`,
-  `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
+  `LAMP_*_TEST_*`, `LAMP_BRIDGE_APPS`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
   (speeds, poses, reaches) are left out: they configure, they don't turn a
   behaviour on.
 
@@ -1353,6 +1353,8 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_LIVE_FACT_CHECKED` | The lamp never gives today's price or another city's weather unless it just looked it up. |
 | `LAMP_OWNER_PLACE` | The app can give the lamp your rough area, so "near me" and weather questions are answered for it. |
 | `LAMP_CHOSEN_VOICE` | You can pick the lamp's voice in the app and describe its character in a few words. |
+| `LAMP_BRIDGE` | Developer mode lets programs on your local network see the lamp and ask it to act. |
+| `LAMP_EYES_CAMERA_IMAGE` | Developer mode lets your programs see the camera while its privacy controls allow it. |
 | `LAMP_CONTROL` | Nothing you'd notice: lets paired computers on your network control the lamp, for developers. |
 | `LAMP_CONTROL_RATES` | Nothing you'd notice: for developers, programs may ask the lamp as often as they like; the lamp's body still keeps every move safe. |
 | `LAMP_CONTROL_PAIR_CUE` | When a new computer is let in, the lamp's light glows once, softly, then goes back to what it was. |
@@ -1518,3 +1520,12 @@ base updater service using its managed `update/current` link. Other
 installations and older non-product manifests keep the off default. The
 settings allowlist, signed helper request and three-way local-edit policy
 are unchanged; see [updates](updates.md#product-service-units-and-settings-over-the-air).
+
+## Developer kit product flags (#9418)
+
+| Flag | Product behavior |
+| --- | --- |
+| LAMP_BRIDGE | Exact on only through the existing developer setting; the product unit opens port 8765. Unset/off never launches the product bridge. |
+| LAMP_EYES_CAMERA_IMAGE | On only in the shared developer drop-in; otherwise off. Camera permits and physical privacy still win. Camera implementation is a separate cut. |
+
+See [developer kit product lifecycle](developer-kit-product.md) for enable, disable, reset, upgrade and failure recovery.
