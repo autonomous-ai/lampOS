@@ -591,7 +591,31 @@ one is chosen) and kept in the thread as the lamp's:
   its last sound, is answered "Okay, I'll stop there.". The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
-  room's (`Heeding::began_just_after`).
+  room's (`Heeding::began_just_after`). A stop that names the agent's work
+  goes to the model instead, but only while the model can stop it:
+  `LAMP_TASKS_NOW=on`, so `stop_agent_task` is offered (tasks.md, "Stop that
+  task"), and work this voice handed over may still be going
+  (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
+  Such a stop names the work (`spoken_stop::names_agent_work`): "the",
+  "that", "this", "my" or "your", then up to three words naming it, then
+  "task", "tasks", "job", "research", "agent" or "work", or "the agent's
+  work", ending the line, with only "now", "please" or "for me" after it.
+  "Stop that task.", "Stop the task now.", "Stop the research." and "Stop
+  the solar battery task." name it (the Reviewer's P2 4 on #8996). "One"
+  names it only with words between, so "Stop the solar battery one." does.
+  "Stop that one." does not, since "that one" may be the lamp's story too.
+  "Stop, I need to work", "Stop talking about work", "Stop the job talk"
+  and "Stop the task talk now" don't: they stop the lamp's talk. With
+  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
+  3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
+  working. With the switch off, or no work going, it is a stop like any
+  other, so the line is said, the conversation closed and an ask with the
+  agent forgotten: "Stop the agent." said while the lamp asks its agent
+  still ends that ask (the Reviewer-lead's P2 on #8996). Such a line is
+  still a stop line for the said-to-me hold, so it is never held as the
+  room's. The quiet-run stop
+  below (#8475) is unchanged: it really ends the skill run it answers.
 - **A stop said to the lamp while it is quiet, with a run under way**
   (#8475 part 2, no switch: its journal tag is `#8475`, not
   `LAMP_SPOKEN_STOP_ENDS`): when the second route's worker asked a skill
@@ -715,6 +739,7 @@ one is chosen) and kept in the thread as the lamp's:
 - **Tests:** `second_provider::tests::the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck`,
   `a_fixed_line_with_no_sound_is_asked_once_more`,
   `a_stop_over_or_just_after_the_answer_gets_the_one_line`,
+  `a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
   `a_wordless_cut_in_that_ended_the_answer_asks_one_short_question`,
   `a_wordless_cut_in_asks_at_most_once_a_minute`,
   `spoken_stop::tests`, `cut_in_wordless::tests`, and the worker's

@@ -3452,7 +3452,7 @@ pub fn reached(socket: &Path, line: &Value, deadline: Duration) -> Option<Option
     Some(exchange_on(stream, line, deadline, MAX_ANSWER_BYTES))
 }
 
-fn exchange_on(
+pub(crate) fn exchange_on(
     mut stream: UnixStream,
     line: &Value,
     deadline: Duration,

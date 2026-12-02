@@ -191,6 +191,18 @@ pub struct NewsWords {
     /// Stopped, or failed, without finishing: `{who}`, `{asked}`,
     /// `{answer}`.
     pub stopped: String,
+    /// Said whole, once, when a stop the lamp told was not confirmed yet is
+    /// confirmed within `task_stop::TOLD_AGAIN_WITHIN` (no slots): never a
+    /// news report of a stop. A skill without it says the built-in words.
+    #[serde(default = "stopped_as_asked")]
+    pub stopped_as_asked: String,
+    /// A task whose stop the tasks part could not resolve in time, ended
+    /// `failed` with lamp-tasks' lost-track words (`direct::LOST_TRACK`):
+    /// said whole, once, with `{asked}` and `{who}`; never a stop told, and
+    /// never those words quoted as the agent's. A skill without it says the
+    /// built-in words.
+    #[serde(default = "lost_track")]
+    pub lost_track: String,
     /// `{when}`: within ten minutes...
     pub just: String,
     /// ...or longer ago.
@@ -352,6 +364,16 @@ fn failed_no_prompt() -> String {
     "The work the person asked you to hand over, \"{asked}\", did not reach {who}: {computer} can't start it with work yet, so trying again won't help. Tell them that in one plain, light sentence, with no technical words, and that the software on that computer has to be updated first.".into()
 }
 
+/// [`NewsWords::stopped_as_asked`]'s words, built in.
+fn stopped_as_asked() -> String {
+    "It's stopped now.".into()
+}
+
+/// [`NewsWords::lost_track`]'s words, built in.
+fn lost_track() -> String {
+    "I lost track of '{asked}' after you asked me to stop it, so it may still be running on {who}. Please check on it there.".into()
+}
+
 /// [`NewsWords::failed_busy`]'s words, built in.
 fn failed_busy() -> String {
     "The work the person asked you to hand over, \"{asked}\", did not reach {who}: {who} on {computer} is busy with something else right now, so it was not given to it. Tell them that in one plain, light sentence, with no technical words, and to ask you again once it is done.".into()
@@ -431,6 +453,37 @@ fn failed_not_default() -> String {
 pub const SWITCHED_LINE: &str =
     "That stopped because I switched to another agent. Please ask me again.";
 
+/// What the person hears after "stop that task" (`stop_agent_task`,
+/// [`crate::task_stop`]): one short line for each answer of the tasks
+/// part's `stop`, with no agent's name and no technical word. The tasks
+/// part confirmed the work stopped.
+pub const STOP_STOPPED_LINE: &str = "Okay, I stopped it.";
+/// The stop was asked, but the tasks part could not confirm it in time.
+pub const STOP_UNCONFIRMED_LINE: &str = "I asked it to stop, but I couldn't confirm it yet.";
+/// The stop may or may not have reached the tasks part: its socket did not
+/// connect within the wait (`unsure`), so the lamp never says it asked.
+pub const STOP_UNSURE_LINE: &str = "I tried to stop it, but I can't tell yet whether it worked.";
+/// The work had not started yet, and now never will.
+pub const STOP_NOT_STARTED_LINE: &str = "Okay, I won't start it.";
+/// The work runs on the person's computer, which the lamp can't stop yet.
+pub const STOP_REMOTE_LINE: &str =
+    "That one is running on your computer, and I can't stop it from here yet.";
+/// The lamp's own agent has the work, but the lamp can't stop it there
+/// (the tasks part's `cannot_stop`): never "on your computer", never
+/// "finished" while it may still be at work.
+pub const STOP_CANNOT_STOP_LINE: &str =
+    "Sorry, I can't stop that one right now. It'll keep going until it's done.";
+/// The work had already ended.
+pub const STOP_NOT_RUNNING_LINE: &str = "That one had already finished.";
+/// No work handed over is going now.
+pub const STOP_NOTHING_RUNNING_LINE: &str = "Nothing is running right now.";
+/// The tasks part can't take the stop this moment (`busy`: the work is
+/// being handed over right now, or it has as many stops waiting as it
+/// takes): nothing was stopped, and nothing was asked of the work.
+pub const STOP_BUSY_LINE: &str = "I can't stop it just this second. Ask me again in a moment.";
+/// The tasks part refused the stop, or doesn't know it: nothing stopped.
+pub const STOP_COULD_NOT_LINE: &str = "I couldn't stop it just now.";
+
 /// [`NewsWords::checking`]'s words, built in (#8170).
 fn checking() -> String {
     "The work the person asked you to hand over, \"{asked}\", was slow to start with {who}, and you are not sure yet whether it started: it can still begin there in the next few minutes. Tell them that honestly in one or two plain, light sentences with no technical words, such as \"I'm not sure it started yet. I'll tell you if it does.\": never that it did not start or failed, and do not offer to start it again.".into()
@@ -497,6 +550,8 @@ impl NewsWords {
             waiting: "Tell them once, in one short sentence, that {who} is waiting for them on {computer} and that they can answer it there. It did not say what it is asking: do not ask a question for it or guess one.".into(),
             waiting_said: "Tell them once, in one short sentence, that {who} is waiting for them on {computer} and that they can answer it there. If what it last said is a question to them, you may pass it on in your own words; otherwise do not ask a question for it or guess one.".into(),
             stopped: "News from work you handed over for the person. {who} stopped without finishing the task they gave it: \"{asked}\". What it last said: \"{answer}\". Tell them in one short, plain sentence, without alarm.".into(),
+            stopped_as_asked: stopped_as_asked(),
+            lost_track: lost_track(),
             just: "just".into(),
             while_ago: "a while ago, and you have not told them yet:".into(),
             no_question: "No question at the end.".into(),
@@ -569,6 +624,8 @@ impl NewsWords {
                 ("waiting", &self.waiting, &["computer", "who"]),
                 ("waiting_said", &self.waiting_said, &["computer", "who"]),
                 ("stopped", &self.stopped, &["answer", "asked", "who"]),
+                ("stopped_as_asked", &self.stopped_as_asked, &[]),
+                ("lost_track", &self.lost_track, &["asked", "who"]),
                 ("just", &self.just, &[]),
                 ("while_ago", &self.while_ago, &[]),
                 ("no_question", &self.no_question, &[]),
@@ -706,6 +763,8 @@ impl NewsWords {
                 ("asking", note(&self.asking, &waiting)),
                 ("asking_said", note(&self.asking_said, &waiting)),
                 ("stopped", note(&self.stopped, &[])),
+                ("stopped_as_asked", note(&self.stopped_as_asked, &[])),
+                ("lost_track", note(&self.lost_track, &[])),
                 ("failed", note(&self.failed, &[])),
                 ("failed_unsure", note(&self.failed_unsure, &[])),
                 ("failed_folder", note(&self.failed_folder, &[])),
@@ -922,6 +981,8 @@ mod tests {
                     "failed_signed_out = ",
                     "failed_no_prompt = ",
                     "failed_busy = ",
+                    "stopped_as_asked = ",
+                    "lost_track = ",
                     "failed_closed = ",
                     "failed_closed_soon = ",
                     "failed_not_ready = ",
@@ -949,6 +1010,8 @@ mod tests {
         assert_eq!(read.failed_signed_out, failed_signed_out());
         assert_eq!(read.failed_no_prompt, failed_no_prompt());
         assert_eq!(read.failed_busy, failed_busy());
+        assert_eq!(read.stopped_as_asked, stopped_as_asked());
+        assert_eq!(read.lost_track, lost_track());
         assert_eq!(read.failed_closed, failed_closed());
         assert_eq!(read.failed_closed_soon, failed_closed_soon());
         assert_eq!(read.failed_not_ready, failed_not_ready());

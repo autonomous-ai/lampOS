@@ -4195,6 +4195,9 @@ pub fn serve(
         });
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
+    // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_NOW`): a
+    // spoken stop naming the agent's work is its only then (#8996).
+    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.now);
     let waiting_place = tools.tasks.clone();
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
@@ -4306,6 +4309,7 @@ pub fn serve(
     .checking_sounds(checked)
     .telling_cut_ins(files.cut_in_told)
     .ending_spoken_stops(files.spoken_stop_ends)
+    .offering_task_stops(task_stops)
     .holding_hand_on(files.said_as_heard)
     .waiting_with_a_sound(route.wait_cue)
     .sounding_after(cue_after)
