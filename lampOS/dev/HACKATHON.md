@@ -13,11 +13,15 @@ then freeze the downloads. This draft does not designate a release.
   an internet uplink.
 - [ ] **Update every assigned lamp and spare to the kit release** using its normal
   update procedure. Record and verify the running version.
-- [ ] **Enable developer mode — PENDING #9419.** Replace this placeholder with
-  the landed enable/start/check procedure before distributing the final card.
-  Until then, the first builder's supervised bridge start is preparation only.
-- [ ] **Open `http://lamp-xxxx.local:8765`.** Allow the browser's local-network
-  prompt. Confirm Mirror shows the assigned lamp and changing joint values.
+- [ ] **Enable the kit's own switch on each lamp (#9438).** On the lamp,
+  the authorised organiser runs `lamp-setup kit on` as root, then
+  `lamp-setup kit check` to check the flag. The switch is `/etc/lampOS/kit/on`;
+  it is separate from the app's **Connect SDK**, which does not enable this kit.
+  Use the setup command to manage the switch. A successful `kit check` checks
+  the flag; confirm the running bridge with Mirror and the connection check below.
+- [ ] **Run `lm mirror` from a connected laptop.** It opens the lamp's IP
+  URL; allow the browser's local-network prompt. Confirm Mirror shows the assigned
+  lamp and changing joint values.
   Run the team's bounded Python check and small gesture below with clear space
   around an awake, standing lamp. A `sent` reply alone does not prove motion.
 - [ ] **Label each lamp and matching card with its `.local` name.** Record its
@@ -35,6 +39,24 @@ On failure, stop the team's programs, record the lamp name/symptom, and swap
 lamp and card together. Update `LAMP` and the Mirror URL; repeat the connection
 check. Keep the failed lamp aside for diagnosis. One active example per lamp;
 close programs before reassignment. Do not reset another team's lamp.
+
+## Tonight's lamp · reported RC1 developer run, 3 December
+
+These are the lead's reported observations from the release-candidate lamp,
+not guarantees for every lamp or a fresh measurement by this guide's author.
+
+| Item | What to plan for |
+| --- | --- |
+| Deployed Python | Python 3.11, launched in isolated mode (`python -I`). The lamp has no `numpy`, `requests`, `PIL` or `cv2`; laptop packages are not copied by deploy. Use `lamp.thumbnail(jpeg)` for camera thumbnails. |
+| Named gestures | `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`. |
+| Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
+| Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
+| Unavailable topic | `ears/body` is off/not advertised on this lamp. Do not depend on it for the first-program track; inspect `lm ls` for the current topic set. |
+| Ring observation | `light/drawn` reports what the ring draws; `light/state` is the person's base setting. |
+
+Use one set of [starter programs](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples):
+`lampOS/dev/examples/` in the integration checkout, packaged as `examples/`
+in the handout ZIP. These are the same programs, not a second examples collection.
 
 ---
 
@@ -114,5 +136,6 @@ remote work may continue. Stop programs before changing lamps.
 | Blank Mirror | Allow the browser's local-network prompt and reload; then ask the organiser to check the bridge/Mirror and browser graphics support. |
 | Which lamp is mine? | Match physical label, card, browser URL and `LAMP`. If they differ, ask the organiser before running anything. |
 
-Preparation draft: final kit version and developer-mode procedure are pending;
-venue access, clean-laptop timing and physical walkthrough remain unverified.
+Preparation draft: freeze the final kit version and downloads before distribution.
+The kit switch procedure is defined above; venue access, clean-laptop timing and
+the event walkthrough still need organiser qualification.
