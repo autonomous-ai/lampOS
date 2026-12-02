@@ -15,9 +15,9 @@
 //   body/limits         lamp_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
 //   light/state         lamp_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
-import { LampStage } from '../../../../lamp-school/src/lamp/stage.ts';
-import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../../../lamp-school/src/lamp/body.ts';
-import { LEDS } from '../../../../lamp-school/src/lamp/led.ts';
+import { LampStage } from '../../../lamp-school/src/lamp/stage.ts';
+import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../../lamp-school/src/lamp/body.ts';
+import { LEDS } from '../../../lamp-school/src/lamp/led.ts';
 
 /** Each of lamp-school's joints by its name on the bus. */
 const BUS_NAME: Record<Joint, string> = { pitch: 'head_pitch', roll: 'head_roll', yaw: 'base_yaw', shoulder: 'shoulder', elbow: 'elbow' };
