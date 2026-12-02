@@ -22,8 +22,9 @@ names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
 apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
 gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
-SIGTERM or SIGINT stops it: its apps first (SIGTERM, SIGKILL 2 s later), then
-its bus sockets, within a second. Run as user `lampos` (bus group), as the
+SIGTERM or SIGINT stops it: its apps first, each app's whole process group
+(SIGTERM, SIGKILL 2 s later to what is left), then its bus sockets, within a
+second. Run as user `lampos` (bus group), as the
 design says.
 
 ## What is done
@@ -105,19 +106,30 @@ design says.
     of `a-z`, `0-9` and `-`; `entry` (`main.py` unless given) must be one of the
     files; every path relative, of plain parts (never `..`, `/…`, `\` or the
     bridge's own `.lamp-app.json`); at most 5 MiB decoded in all. The files are
-    written into a new folder beside the app's, which then takes its place
-    whole (the old app stopped first), and the app is started. Answers its
-    `apps/list` entry once it has a process (or failed to start), at most 5 s.
+    written whole beside the app's folder (`.deploying-<name>`, the note last);
+    then the old version is stopped, all of it, and put aside whole
+    (`.replaced-<name>`), the new one moved into its place and started, and only
+    then the old one deleted. Cut anywhere (a bridge killed, the power gone),
+    the next bridge finds one whole version before it reads any app
+    (`reconcile`): the new one once the old one was aside, else the old one;
+    half-written versions and half-removed folders are deleted. No fsync: this
+    holds for a process cut, not proven for a power cut. Answers its
+    `apps/list` entry once it runs (or failed to start), at most 5 s. The app's
+    log channel and its kept lines go on across a redeploy: a client
+    subscribed to the old version hears the new one on the same channel.
   - `apps/start`, `apps/stop`, `apps/remove` `{name}`; `apps/list` answers a
     bare array `[{name, state, pid, started, restarts, last_exit}]` (`state`
-    `starting`, `running`, `restarting` or `stopped`; `started` seconds since
+    `starting`, `running`, `stopping`, `restarting` or `stopped`, `stopped`
+    only once nothing of the app runs; `started` seconds since
     1970; `last_exit` `{code, signal, at}`); `apps/logs` `{name}` answers
     `{lines: [...]}`, the app's last 200 lines, oldest first.
   - Each line an app writes goes out on the bridge-made `event` channel
     `apps/<name>/log` as `{"stream": "stdout"|"stderr"|"bridge", "line", "ts"}`
-    (`ts` seconds since 1970); `bridge` lines say `started, pid N`,
-    `exited with code C` (or `ended by signal S`) and `restarting in N s`. A line
-    over 16 KiB is cut into pieces.
+    (`ts` seconds since 1970); `bridge` lines say `deployed`, `started, pid N`,
+    `exited with code C` (or `ended by signal S`), `restarting in N s` and
+    `ended pid N and its group, left running by an earlier bridge`. A line over
+    16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
+    removal under way, one change of an app's folder at a time.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -128,18 +140,31 @@ design says.
     `<apps>/.python` at start (or at the first deploy into a new folder). Not
     built in, a deploy fails `the lamp library isn't built into this bridge`.
   - Supervised: started again after each exit, 1 s, then 2, 4 … up to 30 s
-    (back to 1 s after a run of 30 s); stopped with SIGTERM to its group and
-    SIGKILL 2 s later. When the bridge starts, every deployed app starts again
-    except one stopped by `apps/stop` (kept in its `.lamp-app.json`), and its
-    log channel is advertised.
+    (back to 1 s after a run of 30 s). However it ends (a stop, a removal, a
+    redeploy, the bridge's own stop, or its own exit or crash), its whole
+    process group ends with it: SIGTERM to the group, SIGKILL 2 s later to
+    what is left, then up to 1 s until none of the group is left (the leader
+    reaped meanwhile), and only then is it `stopped` and does a stop answer;
+    a child that ignores SIGTERM never outlives it, nor piles up over restarts.
+    Its lines are read for up to 500 ms more, then the readers are ended. A
+    process that leaves the group (`setsid`) is beyond this; under the product
+    unit, systemd's control group is. When the bridge starts, every deployed
+    app starts again except one stopped by `apps/stop` (kept in its
+    `.lamp-app.json`), and its log channel is advertised.
   - No duplicates after a bridge killed outright (SIGKILL), which leaves its
     apps running: each running app has a pidfile, `<apps>/.run/<name>.pid`
-    (`{pid, start}`: the process's start time, Linux's `/proc/<pid>/stat`
-    field 22, elsewhere `ps -o lstart=`). Before an app starts, the process its
-    pidfile names is ended, its whole group (SIGTERM, SIGKILL 2 s later), only
-    if that pid still has the same start time: a later process given the pid is
-    left alone. The bridge says `ended pid N, left running by an earlier
-    bridge` on the app's log. The pidfile goes when the app ends.
+    (`{pid, start, boot}`: the process's start time, Linux's
+    `/proc/<pid>/stat` field 22, elsewhere `ps -o lstart=`; the boot, Linux's
+    `boot_id`, macOS's `kern.bootsessionuuid`). Before anything else of an
+    app, whether it is to run or was stopped (a stop keeps an app from
+    starting again, never from being cleaned up), what its pidfile names is
+    ended, its whole group, while the app is `stopping` with that pid: when
+    the pidfile is of this boot and the pid is still that process (the same
+    start time) or no process at all (its descendants live on in the group,
+    and no new process is given the id of a group that is left). A later
+    process given the pid is left alone, and so is init's group and the
+    bridge's own. A removal or redeploy ends what is left too. The pidfile
+    goes once none of the group is left.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
@@ -157,7 +182,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 26 unit + 2 cli + 24 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 28 unit + 2 cli + 29 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -218,7 +243,27 @@ outright (SIGKILL) whose app outlives it, and a second bridge that ends that
 leftover before starting the app again, one app running after, ended with
 the second bridge's clean stop; and a pidfile naming a live process of
 another start time left alone (5 runs of 5 each). They use a lamp
-library of the standard library alone (in the test). One more test deploys a
+library of the standard library alone (in the test).
+
+The Reviewer's four on #9447 each have a test with a program that starts a
+child which ignores SIGTERM (`family` in the tests): a stop answers
+`stopped` only once that child has ended too (it had its 2 s), and a removal
+the same; a program that exits by itself leaves no child behind, so runs
+never pile up; a bridge killed outright, started again, ends the leftover
+program and its child before the app runs again, and its child alone when
+the program that started it had already ended; a stop cut short by a bridge
+killed in its 2 s is finished by the next bridge, which keeps the app stopped
+and says `stopped` only once nothing of it runs (`stopping`, with the old
+pid, until then); a bridge started over a deploy cut between putting the old
+version aside and moving the new one in runs the new one; and a client
+subscribed to the old version's log hears the new version after a redeploy,
+on the same channel. Each of the seven failed on the reviewed head
+`a23573c398` with these tests put beside it (the bystander's only for the
+pidfile's new `boot`), and passes here: the whole suite 3 times, the
+end-to-end tests 8 times, nothing left running or in `/tmp` after. Unit
+tests check what `reconcile` makes of each place a deploy or removal can be
+cut, and that a swap keeps the old version whole until the new one is in
+place. One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -324,7 +369,11 @@ the run (57 files built in) and taken out again: not committed on this branch.
   loses its own), an 8 MiB WebSocket message (`apps/deploy` carries up to
   5 MiB of files, base64, in one), a 16 KiB request head, a 1 MiB reply, 1 s
   for a body datagram; a ping every 20 s.
-- Reviews answered here: the Reviewer's and Reviewer-three's HOLDs on #9431
+- Reviews answered here: the Reviewer's HOLD on #9447 at `a23573c398` (an
+  app's descendants outliving a stop, a removal, its own exit and a killed
+  bridge's recovery; a stop cut short skipping that recovery; a redeploy cut
+  short leaving neither version; a redeploy stranding its log's listeners),
+  the Reviewer's and Reviewer-three's HOLDs on #9431
   at `1e77fb21b7` (service replies outside the budget, their places let go
   once queued, so a client that never reads could have them pile up; the one
   warning lost to a full queue; a camera test that could pass seeing no

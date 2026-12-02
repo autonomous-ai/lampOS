@@ -13,19 +13,37 @@
 //! `sys.path` and runs the entry as `__main__`.
 //!
 //! Each app is supervised: started again on exit after 1 s, doubling to
-//! 30 s (back to 1 s after a run of 30 s or more); stopped with SIGTERM to
-//! its process group and SIGKILL 2 s later. Each line it writes, and a line
-//! as it starts, ends and waits to start again, go out on the bridge-made
-//! `event` channel `apps/<name>/log` as `{stream, line, ts}` (`stream`
-//! `stdout`, `stderr` or `bridge`, `ts` seconds since 1970); its last 200 are
-//! kept for `apps/logs`. When the bridge starts, every deployed app not
-//! stopped by `apps/stop` starts again. Each running app has a pidfile,
-//! `<apps>/.run/<name>.pid`, its pid and its process's start time: an app a
-//! bridge killed outright (SIGKILL) left running is ended, its whole process
-//! group, before the app is started again, and never a later process that
-//! was given the same pid.
+//! 30 s (back to 1 s after a run of 30 s or more). It runs in a process
+//! group of its own, and however it ends, all of the group ends with it: a
+//! stop, a removal, a redeploy or its own exit sends the group SIGTERM and,
+//! 2 s later, SIGKILL to what is left, and the app counts as stopped only
+//! once none of the group is left (a process that leaves the group, by
+//! `setsid`, is its own). Each line it writes, and a line as it starts, ends
+//! and waits to start again, go out on the bridge-made `event` channel
+//! `apps/<name>/log` as `{stream, line, ts}` (`stream` `stdout`, `stderr` or
+//! `bridge`, `ts` seconds since 1970); its last 200 are kept for
+//! `apps/logs`. When the bridge starts, every deployed app not stopped by
+//! `apps/stop` starts again.
+//!
+//! Each running app has a pidfile, `<apps>/.run/<name>.pid`: its pid, its
+//! process's start time and the system's boot. A bridge killed outright
+//! (SIGKILL) leaves its apps running; the next one ends what is left of each
+//! app's group before anything else of the app, whether the app is to run
+//! or was stopped: while that pid is still that process, or no process at
+//! all (its descendants live on in the group, and no new process is given
+//! the id of a group that is left), never a group a later process with the
+//! pid leads, and nothing of an earlier boot.
+//!
+//! A deploy writes the new version beside the app's folder
+//! (`.deploying-<name>`, its note last), stops the old version, puts it
+//! aside whole (`.replaced-<name>`), moves the new one into its place, and
+//! only then deletes the old one. Cut anywhere, the next bridge finds one
+//! whole version (`reconcile`): the new one once the old one was aside, else
+//! the old. The app's log channel and its kept lines go on across a
+//! redeploy, so whoever listens hears the new version.
 use crate::{Shared, feeds::Frame};
 use base64::Engine as _;
+use rustix::process::Pid;
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -33,7 +51,7 @@ use std::{
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Component, Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
@@ -55,8 +73,16 @@ const NOTE: &str = ".lamp-app.json";
 /// Where the lamp library is unpacked, inside the apps' folder.
 const LIBRARY: &str = ".python";
 /// Where each running app's pidfile is, inside the apps' folder:
-/// `<name>.pid`, its process's id and start time.
+/// `<name>.pid`, its process's id, start time and boot.
 const PIDS: &str = ".run";
+/// A deploy's new version, written beside the app's folder:
+/// `.deploying-<name>`, whole once its note, written last, is in it.
+const STAGED: &str = ".deploying-";
+/// The version a deploy replaces, put aside whole until the new one is in
+/// its place: `.replaced-<name>`.
+const REPLACED: &str = ".replaced-";
+/// A removed app's folder, renamed aside to be deleted: `.removing-<name>`.
+const REMOVING: &str = ".removing-";
 /// Why a deploy fails without the library built in.
 pub const NO_LIBRARY: &str = "the lamp library isn't built into this bridge";
 /// Restarts wait this long first, doubling to the most.
@@ -64,8 +90,12 @@ const FIRST_WAIT: Duration = Duration::from_secs(1);
 const MOST_WAIT: Duration = Duration::from_secs(30);
 /// A run this long sets the wait back to the first.
 const RAN_WELL: Duration = Duration::from_secs(30);
-/// How long a stopped app has to end after SIGTERM before SIGKILL.
+/// How long an app's process group has to end after SIGTERM before SIGKILL.
 const END_WITHIN: Duration = Duration::from_secs(2);
+/// How long it has, after SIGKILL, until none of it is left.
+const GONE_WITHIN: Duration = Duration::from_secs(1);
+/// How long an ended app's lines have to come in before its readers end.
+const DRAIN_WITHIN: Duration = Duration::from_millis(500);
 /// The longest log line sent whole; a longer one is cut.
 const MOST_LINE: usize = 16 * 1024;
 /// Log lines held for a client that reads slowly.
@@ -125,10 +155,20 @@ struct Status {
 }
 
 /// An app's lines: to every client listening now, and its last
-/// [`KEPT_LINES`] for `apps/logs`.
+/// [`KEPT_LINES`] for `apps/logs`. One for the app's name for as long as it
+/// is deployed, a redeploy's new version too.
 struct Log {
     sender: broadcast::Sender<Arc<Frame>>,
     kept: Mutex<std::collections::VecDeque<Value>>,
+}
+
+impl Log {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            sender: broadcast::channel(QUEUED).0,
+            kept: Mutex::new(std::collections::VecDeque::new()),
+        })
+    }
 }
 
 struct App {
@@ -228,13 +268,16 @@ fn make_root(root: &Path) -> io::Result<()> {
 }
 
 impl Apps {
-    /// At the bridge's start: the library unpacked, and every deployed app
-    /// that was not stopped started again.
+    /// At the bridge's start: a deploy or removal a killed bridge cut short
+    /// finished or undone, the library unpacked, and every deployed app
+    /// registered, started again unless it was stopped (what a killed bridge
+    /// left of it ended first either way, `supervise`).
     pub fn start_all(shared: &Arc<Shared>) {
         let config = &shared.config.apps;
         if !config.root.is_dir() {
             return;
         }
+        reconcile(&config.root);
         if let Err(error) = unpack(config) {
             eprintln!("lamp-bridge: the lamp library could not be unpacked: {error}");
         }
@@ -250,7 +293,7 @@ impl Apps {
         for name in names {
             let folder = config.root.join(&name);
             if let Some((entry, stopped)) = read_note(&folder) {
-                shared.apps.register(shared, &name, &entry, !stopped);
+                shared.apps.register(shared, &name, &entry, !stopped, None);
             }
         }
     }
@@ -264,7 +307,7 @@ impl Apps {
         for (wanted, _) in &apps {
             wanted.send_replace(false);
         }
-        let until = Instant::now() + END_WITHIN + Duration::from_secs(1);
+        let until = Instant::now() + END_WITHIN + GONE_WITHIN + Duration::from_secs(1);
         while Instant::now() < until && apps.iter().any(|(_, status)| lock(status).pid.is_some()) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -277,8 +320,16 @@ impl Apps {
             .map(|app| app.log.sender.subscribe())
     }
 
-    /// The app's supervisor, made if it is not there, running if `run`.
-    fn register(&self, shared: &Arc<Shared>, name: &str, entry: &str, run: bool) {
+    /// The app's supervisor, made if it is not there (with `log`, a version
+    /// it replaces's, so its listeners go on hearing it), running if `run`.
+    fn register(
+        &self,
+        shared: &Arc<Shared>,
+        name: &str,
+        entry: &str,
+        run: bool,
+        log: Option<Arc<Log>>,
+    ) {
         let mut apps = lock(&self.apps);
         if let Some(app) = apps.get(name) {
             if run && !*app.wanted.borrow() {
@@ -292,10 +343,7 @@ impl Apps {
             state: if run { "starting" } else { "stopped" },
             ..Status::default()
         }));
-        let log = Arc::new(Log {
-            sender: broadcast::channel(QUEUED).0,
-            kept: Mutex::new(std::collections::VecDeque::new()),
-        });
+        let log = log.unwrap_or_else(Log::new);
         let supervisor = tokio::spawn(supervise(
             shared.clone(),
             name.to_owned(),
@@ -317,8 +365,8 @@ impl Apps {
         shared.add_log_channel(&log_topic(name));
     }
 
-    /// Wait, at most 5 s, until the app `name` has a process, or has ended
-    /// or failed to start: what deploy and start answer then is so.
+    /// Wait, at most 5 s, until the app `name` runs, or has ended or failed
+    /// to start: what deploy and start answer then is so.
     async fn settled(&self, name: &str) {
         let status = lock(&self.apps).get(name).map(|app| app.status.clone());
         let Some(status) = status else {
@@ -326,11 +374,8 @@ impl Apps {
         };
         let until = Instant::now() + Duration::from_secs(5);
         while Instant::now() < until {
-            {
-                let status = lock(&status);
-                if status.pid.is_some() || status.state != "starting" {
-                    return;
-                }
+            if !matches!(lock(&status).state, "starting" | "stopping") {
+                return;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -342,16 +387,38 @@ impl Apps {
             .map(|app| status_json(name, &lock(&app.status)))
     }
 
-    /// Wait until the app's process has ended.
+    /// Wait until the app, told to stop, is `stopped`: its process ended, all
+    /// of its group, and what a killed bridge left of it.
     async fn ended(&self, name: &str) {
         let status = lock(&self.apps).get(name).map(|app| app.status.clone());
         let Some(status) = status else {
             return;
         };
-        let until = Instant::now() + END_WITHIN + Duration::from_secs(2);
-        while lock(&status).pid.is_some() && Instant::now() < until {
+        let until = Instant::now() + END_WITHIN + GONE_WITHIN + Duration::from_secs(2);
+        while Instant::now() < until {
+            {
+                let status = lock(&status);
+                if status.pid.is_none() && status.state == "stopped" {
+                    return;
+                }
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+    }
+
+    /// Stop the app `name`, all of it, and take it out, its supervisor ended:
+    /// its log, and whether it was to run. What a killed bridge left of it,
+    /// or a supervisor ended part way, is the caller's to end
+    /// ([`end_leftover`]).
+    async fn take(&self, name: &str) -> Option<(Arc<Log>, bool)> {
+        let wanted = lock(&self.apps)
+            .get(name)
+            .map(|app| app.wanted.send_replace(false))?;
+        self.ended(name).await;
+        let app = lock(&self.apps).remove(name)?;
+        app.supervisor.abort();
+        let _ = app.supervisor.await;
+        Some((app.log, wanted))
     }
 
     /// `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`.
@@ -377,16 +444,19 @@ impl Apps {
         match service {
             "apps/deploy" => deploy(shared, &name, &request).await,
             "apps/start" => {
+                // Never while a deploy or removal changes the app's folder.
+                let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
                 let (entry, _) =
                     read_note(&folder).ok_or_else(|| format!("no app {name} is deployed"))?;
                 write_note(&folder, &entry, false)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
-                apps.register(shared, &name, &entry, true);
+                apps.register(shared, &name, &entry, true, None);
                 apps.settled(&name).await;
                 Ok(apps.status(&name).unwrap_or(Value::Null))
             }
             "apps/stop" => {
+                let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
                 let (entry, _) =
                     read_note(&folder).ok_or_else(|| format!("no app {name} is deployed"))?;
@@ -407,20 +477,16 @@ impl Apps {
             }
             "apps/remove" => {
                 let _changing = apps.changing.lock().await;
-                let folder = shared.config.apps.root.join(&name);
+                let root = &shared.config.apps.root;
+                let folder = root.join(&name);
                 let known = lock(&apps.apps).contains_key(&name);
                 if !known && !folder.is_dir() {
                     return Err(format!("no app {name} is deployed"));
                 }
-                if let Some(app) = lock(&apps.apps).get(&name) {
-                    app.wanted.send_replace(false);
-                }
-                apps.ended(&name).await;
-                if let Some(app) = lock(&apps.apps).remove(&name) {
-                    app.supervisor.abort();
-                }
+                apps.take(&name).await;
+                end_leftover(root, &name).await;
                 shared.remove_log_channel(&log_topic(&name));
-                remove_folder(&shared.config.apps.root, &folder)
+                remove_folder(root, &name)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 Ok(json!({"name": name, "removed": true}))
             }
@@ -429,16 +495,69 @@ impl Apps {
     }
 }
 
-/// Remove an app's folder: renamed aside first, so a half-removed folder is
-/// never taken for the app.
-fn remove_folder(root: &Path, folder: &Path) -> io::Result<()> {
+/// Remove the app `name`'s folder, and what a deploy left of it beside: the
+/// beside first, so a version put aside never comes back for a removed app
+/// (`reconcile`); the folder renamed aside before it is deleted, so a
+/// half-removed folder is never taken for the app.
+fn remove_folder(root: &Path, name: &str) -> io::Result<()> {
+    for beside in [STAGED, REPLACED] {
+        let path = root.join(format!("{beside}{name}"));
+        if path.exists() {
+            fs::remove_dir_all(path)?;
+        }
+    }
+    let folder = root.join(name);
     if !folder.exists() {
         return Ok(());
     }
-    let aside = root.join(format!(".removing-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&aside);
-    fs::rename(folder, &aside)?;
-    fs::remove_dir_all(&aside)
+    let removing = root.join(format!("{REMOVING}{name}"));
+    let _ = fs::remove_dir_all(&removing);
+    fs::rename(&folder, &removing)?;
+    fs::remove_dir_all(&removing)
+}
+
+/// Finish or undo, before any app is read, what a deploy or removal cut
+/// short (a bridge killed, the power gone) left in `root`: a whole new
+/// version (its note, written last, in it) whose app's folder is gone takes
+/// its place, as its deploy was about to; an old version put aside goes
+/// back to a folder that is gone, and is deleted where its app has one; a
+/// half-written new version, a half-removed folder and a half-unpacked
+/// library are deleted.
+fn reconcile(root: &Path) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    names.sort();
+    // New versions first: an old one goes back only where no whole new one
+    // took its place.
+    for (beside, done) in [(STAGED, "deployed"), (REPLACED, "put back")] {
+        for name in &names {
+            let Some(app) = name.strip_prefix(beside).filter(|app| valid_name(app)) else {
+                continue;
+            };
+            let (aside, folder) = (root.join(name), root.join(app));
+            if !folder.exists() && aside.join(NOTE).is_file() && fs::rename(&aside, &folder).is_ok()
+            {
+                eprintln!("lamp-bridge: app {app} {done}, after a cut");
+            } else {
+                let _ = fs::remove_dir_all(aside);
+            }
+        }
+    }
+    for name in &names {
+        // `.deploy-` is an earlier bridge's new version, never whole for sure.
+        if [REMOVING, ".deploy-", ".python.new-", ".python.old-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+        {
+            let _ = fs::remove_dir_all(root.join(name));
+        }
+    }
 }
 
 /// The library unpacked into `<apps>/.python`, whole or not at all.
@@ -469,8 +588,10 @@ fn unpack(config: &AppsConfig) -> io::Result<()> {
     Ok(())
 }
 
-/// `apps/deploy`: the files written into a new folder beside the app's,
-/// which then takes the app's place whole; the app started (again).
+/// `apps/deploy`: the files written whole beside the app's folder; the old
+/// version stopped, all of it, and put aside whole; the new one moved into
+/// its place, then started, and only then the old one deleted
+/// ([`reconcile`] finishes a deploy cut short). The app's log goes on.
 async fn deploy(
     shared: &Arc<Shared>,
     name: &str,
@@ -517,56 +638,84 @@ async fn deploy(
     let apps = &shared.apps;
     let _changing = apps.changing.lock().await;
     let root = config.root.clone();
-    let writing = root.join(format!(".deploy-{name}-{}", std::process::id()));
+    let staged = root.join(format!("{STAGED}{name}"));
     let made = {
-        let (config, writing, entry) = (config.clone(), writing.clone(), entry.clone());
+        let (config, staged, entry) = (config.clone(), staged.clone(), entry.clone());
         tokio::task::spawn_blocking(move || -> io::Result<()> {
             make_root(&config.root)?;
             // A folder made after the bridge started has no library yet.
             if !config.root.join(LIBRARY).is_dir() {
                 unpack(&config)?;
             }
-            let _ = fs::remove_dir_all(&writing);
-            fs::DirBuilder::new().mode(0o700).create(&writing)?;
+            if staged.exists() {
+                fs::remove_dir_all(&staged)?;
+            }
+            fs::DirBuilder::new().mode(0o700).create(&staged)?;
             for (path, bytes) in &files {
-                let file = writing.join(path);
+                let file = staged.join(path);
                 if let Some(parent) = file.parent() {
                     fs::create_dir_all(parent)?;
                 }
                 fs::write(file, bytes)?;
             }
-            write_note(&writing, &entry, false)
+            // The note last: with it, the new version is whole.
+            write_note(&staged, &entry, false)
         })
         .await
     };
     match made {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
-            let _ = fs::remove_dir_all(&writing);
+            let _ = fs::remove_dir_all(&staged);
             return Err(format!("{}: {error}", root.display()));
         }
         Err(_) => return Err("the files could not be written".into()),
     }
-    // The old one stopped and put aside, the new one in its place.
-    if let Some(app) = lock(&apps.apps).get(name) {
-        app.wanted.send_replace(false);
-    }
-    apps.ended(name).await;
-    if let Some(app) = lock(&apps.apps).remove(name) {
-        app.supervisor.abort();
-    }
+    // The old version stopped, all of its processes, a killed bridge's too.
+    let old = apps.take(name).await;
+    end_leftover(&root, name).await;
+    let log = old.as_ref().map_or_else(Log::new, |(log, _)| log.clone());
     let folder = root.join(name);
-    let placed = remove_folder(&root, &folder).and_then(|()| fs::rename(&writing, &folder));
-    if let Err(error) = placed {
-        let _ = fs::remove_dir_all(&writing);
+    let replaced = root.join(format!("{REPLACED}{name}"));
+    if let Err(error) = swap(&folder, &staged, &replaced) {
+        let _ = fs::remove_dir_all(&staged);
+        // The old version as it was, running if it was.
+        if let Some((_, wanted)) = old
+            && let Some((entry, _)) = read_note(&folder)
+        {
+            apps.register(shared, name, &entry, wanted, Some(log));
+        }
         return Err(format!("{}: {error}", folder.display()));
     }
-    apps.register(shared, name, &entry, true);
+    say(&log, "bridge", "deployed");
+    apps.register(shared, name, &entry, true, Some(log));
+    // Only now is the old version not needed.
+    if replaced.exists() {
+        let _ = tokio::task::spawn_blocking(move || fs::remove_dir_all(replaced)).await;
+    }
     apps.settled(name).await;
     Ok(apps.status(name).unwrap_or(Value::Null))
 }
 
-/// One app's life: started while wanted, started again after each exit.
+/// The new version `staged` into the app's `folder`, the old one put aside
+/// whole as `replaced` first; on a failure, the old one back in its place.
+fn swap(folder: &Path, staged: &Path, replaced: &Path) -> io::Result<()> {
+    if replaced.exists() {
+        fs::remove_dir_all(replaced)?;
+    }
+    let had = folder.exists();
+    if had {
+        fs::rename(folder, replaced)?;
+    }
+    fs::rename(staged, folder).inspect_err(|_| {
+        if had {
+            let _ = fs::rename(replaced, folder);
+        }
+    })
+}
+
+/// One app's life: what a killed bridge left of it ended, then started while
+/// wanted, started again after each exit.
 async fn supervise(
     shared: Arc<Shared>,
     name: String,
@@ -575,8 +724,12 @@ async fn supervise(
     status: Arc<Mutex<Status>>,
     log: Arc<Log>,
 ) {
+    let root = shared.config.apps.root.clone();
     let mut wait = FIRST_WAIT;
     loop {
+        // Before anything else, whether the app is to run or not: a stop
+        // keeps an app from starting again, never from being cleaned up.
+        clean_up(&root, &name, &wanted, &status, &log).await;
         if !*wanted.borrow_and_update() {
             lock(&status).state = "stopped";
             if wanted.changed().await.is_err() {
@@ -584,14 +737,6 @@ async fn supervise(
             }
             wait = FIRST_WAIT;
             continue;
-        }
-        let root = shared.config.apps.root.clone();
-        if let Some(pid) = end_leftover(&root, &name).await {
-            say(
-                &log,
-                "bridge",
-                &format!("ended pid {pid}, left running by an earlier bridge"),
-            );
         }
         let began = Instant::now();
         let mut child = match spawn(&shared, &name, &entry) {
@@ -607,6 +752,10 @@ async fn supervise(
             }
         };
         let pid = child.id();
+        // Its group's id is its pid (`process_group(0)`).
+        let group = pid
+            .and_then(|pid| i32::try_from(pid).ok())
+            .and_then(Pid::from_raw);
         if let Some(pid) = pid
             && let Err(error) = write_pidfile(&root, &name, pid)
         {
@@ -638,19 +787,35 @@ async fn supervise(
                 exited(&log, &status, exit.ok());
                 false
             }
-            () = until_unwanted(&mut wanted) => {
-                end(&mut child, pid).await;
-                let exit = child.wait().await.ok();
-                exited(&log, &status, exit);
+            () = until_unwanted(&mut wanted) => true,
+        };
+        lock(&status).state = "stopping";
+        // However it ended, all of its group ends with it.
+        let gone = match group {
+            Some(group) => end_group(group, Some(&mut child)).await,
+            None => {
+                let _ = child.start_kill();
                 true
             }
         };
-        // The last lines come before the next start.
-        for reader in readers.into_iter().flatten() {
-            let _ = tokio::time::timeout(Duration::from_millis(500), reader).await;
+        if stopped {
+            let exit = tokio::time::timeout(GONE_WITHIN, child.wait()).await;
+            exited(&log, &status, exit.ok().and_then(Result::ok));
         }
-        lock(&status).pid = None;
-        let _ = fs::remove_file(pidfile(&root, &name));
+        if !gone {
+            say(&log, "bridge", "some of its processes could not be ended");
+        }
+        drain(readers).await;
+        if gone {
+            let _ = fs::remove_file(pidfile(&root, &name));
+        }
+        {
+            let mut status = lock(&status);
+            status.pid = None;
+            if stopped {
+                status.state = "stopped";
+            }
+        }
         if stopped {
             continue;
         }
@@ -661,6 +826,63 @@ async fn supervise(
             lock(&status).restarts += 1;
         }
         wait = (wait * 2).min(MOST_WAIT);
+    }
+}
+
+/// End what a bridge killed outright left of the app ([`leftover`]): the app
+/// `stopping` meanwhile, with the leftover's pid, so a stop or removal
+/// waits for it too ([`Apps::ended`]).
+async fn clean_up(
+    root: &Path,
+    name: &str,
+    wanted: &watch::Receiver<bool>,
+    status: &Mutex<Status>,
+    log: &Log,
+) {
+    let Some((pid, group)) = leftover(root, name) else {
+        return;
+    };
+    {
+        let mut status = lock(status);
+        status.state = "stopping";
+        status.pid = Some(pid);
+    }
+    let gone = end_group(group, None).await;
+    if gone {
+        let _ = fs::remove_file(pidfile(root, name));
+        say(
+            log,
+            "bridge",
+            &format!("ended pid {pid} and its group, left running by an earlier bridge"),
+        );
+    } else {
+        say(
+            log,
+            "bridge",
+            &format!(
+                "pid {pid}'s group, left running by an earlier bridge, could not all be ended"
+            ),
+        );
+    }
+    let mut status = lock(status);
+    status.pid = None;
+    status.state = if *wanted.borrow() {
+        "starting"
+    } else {
+        "stopped"
+    };
+}
+
+/// The readers' last lines, for at most [`DRAIN_WITHIN`]; then they are
+/// ended, never left reading a pipe that something which left the group
+/// still holds.
+async fn drain(readers: [Option<JoinHandle<()>>; 2]) {
+    let until = tokio::time::Instant::now() + DRAIN_WITHIN;
+    for mut reader in readers.into_iter().flatten() {
+        if tokio::time::timeout_at(until, &mut reader).await.is_err() {
+            reader.abort();
+            let _ = reader.await;
+        }
     }
 }
 
@@ -701,9 +923,10 @@ async fn until_unwanted(wanted: &mut watch::Receiver<bool>) {
 /// When the process `pid` started, as the system says it: Linux's
 /// `/proc/<pid>/stat` start time (field 22, ticks since boot), elsewhere
 /// `ps`'s. With the pid, it tells this process from a later one given the
-/// same pid.
+/// same pid; `None`, no process has the pid.
 fn start_time(pid: u32) -> Option<String> {
-    if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
+    if Path::new("/proc/self/stat").exists() {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let after = &stat[stat.rfind(')')? + 1..];
         return after
             .split_whitespace()
@@ -719,52 +942,128 @@ fn start_time(pid: u32) -> Option<String> {
     (out.status.success() && !text.is_empty()).then(|| format!("ps:{text}"))
 }
 
+/// This boot of the system, as a pidfile names it: Linux's boot id, macOS's
+/// boot session. A pidfile of another boot names processes long gone, and
+/// pids given again since.
+fn boot() -> Option<&'static str> {
+    static BOOT: OnceLock<Option<String>> = OnceLock::new();
+    BOOT.get_or_init(|| {
+        if let Ok(id) = fs::read_to_string("/proc/sys/kernel/random/boot_id") {
+            return Some(format!("linux:{}", id.trim()));
+        }
+        let out = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "kern.bootsessionuuid"])
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.success() && !text.is_empty()).then(|| format!("macos:{text}"))
+    })
+    .as_deref()
+}
+
 fn pidfile(root: &Path, name: &str) -> PathBuf {
     root.join(PIDS).join(format!("{name}.pid"))
 }
 
-/// The running app's pid and start time, for a bridge started again after
-/// this one was killed outright (SIGKILL) to find and end it.
+/// The running app's pid, start time and boot, for a bridge started again
+/// after this one was killed outright (SIGKILL) to find and end what is left
+/// of it.
 fn write_pidfile(root: &Path, name: &str, pid: u32) -> io::Result<()> {
     let start = start_time(pid).ok_or_else(|| io::Error::other("no start time"))?;
+    let boot = boot().ok_or_else(|| io::Error::other("no boot id"))?;
     let folder = root.join(PIDS);
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&folder)?;
     let writing = folder.join(format!("{name}.pid.new"));
-    fs::write(&writing, json!({"pid": pid, "start": start}).to_string())?;
+    fs::write(
+        &writing,
+        json!({"pid": pid, "start": start, "boot": boot}).to_string(),
+    )?;
     fs::rename(writing, pidfile(root, name))
 }
 
-/// End what a bridge killed outright left of the app `name`: the process
-/// its pidfile names, if that pid still is that process (its start time the
-/// same), and its process group, SIGTERM and SIGKILL 2 s later. Whether one
-/// was ended.
-async fn end_leftover(root: &Path, name: &str) -> Option<u32> {
+/// What a bridge killed outright left of the app `name`, as its pidfile
+/// names it: the pid its process had, and its process group, while some of
+/// the group is left and it is the app's. It is the app's when the pidfile
+/// is of this boot and the pid is still that process (its start time the
+/// same) or no process at all: its descendants live on in its group, and the
+/// system gives no new process the id of a group that is left, so a later
+/// process with the pid means the group had ended. A pidfile that names
+/// nothing left of the app is removed.
+fn leftover(root: &Path, name: &str) -> Option<(u32, Pid)> {
     let path = pidfile(root, name);
-    let note: Value = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
-    let _ = fs::remove_file(&path);
-    let pid = u32::try_from(note.get("pid")?.as_u64()?).ok()?;
-    let recorded = note.get("start")?.as_str()?;
-    if start_time(pid).as_deref() != Some(recorded) {
-        // Gone, or the pid is another process's now.
-        return None;
+    let text = fs::read(&path).ok()?;
+    let found = serde_json::from_slice::<Value>(&text)
+        .ok()
+        .and_then(|note| {
+            let pid = u32::try_from(note.get("pid")?.as_u64()?).ok()?;
+            let start = note.get("start")?.as_str()?;
+            let this_boot = Some(note.get("boot")?.as_str()?) == boot();
+            let group = Pid::from_raw(i32::try_from(pid).ok()?)?;
+            // Never init's (a group of 1 is every process) nor the bridge's own.
+            let other = !group.is_init()
+                && pid != std::process::id()
+                && group != rustix::process::getpgrp();
+            let same = start_time(pid).is_none_or(|now| now == start);
+            (this_boot && other && same && group_left(group)).then_some((pid, group))
+        });
+    if found.is_none() {
+        let _ = fs::remove_file(&path);
     }
-    let group = rustix::process::Pid::from_raw(i32::try_from(pid).ok()?)?;
-    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
-    let until = Instant::now() + END_WITHIN;
-    while rustix::process::test_kill_process(group).is_ok() && Instant::now() < until {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    if rustix::process::test_kill_process(group).is_ok() {
-        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        let until = Instant::now() + Duration::from_secs(1);
-        while rustix::process::test_kill_process(group).is_ok() && Instant::now() < until {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+    found
+}
+
+/// End what is left of the app `name` ([`leftover`]), its pidfile removed
+/// once none of it is: the pid, when something was left.
+async fn end_leftover(root: &Path, name: &str) -> Option<u32> {
+    let (pid, group) = leftover(root, name)?;
+    if end_group(group, None).await {
+        let _ = fs::remove_file(pidfile(root, name));
     }
     Some(pid)
+}
+
+/// Whether some process of the group `group` is left that the bridge may
+/// signal (one that has ended but is not yet reaped counts).
+fn group_left(group: Pid) -> bool {
+    rustix::process::test_kill_process_group(group).is_ok()
+}
+
+/// End the process group `group`, all of it: SIGTERM, and SIGKILL to what is
+/// left after [`END_WITHIN`]; then wait, at most [`GONE_WITHIN`], until none
+/// of it is left. `child`, the group's leader when this bridge started it,
+/// is reaped meanwhile, or it would stay the group's last member. Whether
+/// none of it is left.
+async fn end_group(group: Pid, mut child: Option<&mut Child>) -> bool {
+    if gone_within(group, &mut child, Duration::ZERO).await {
+        return true;
+    }
+    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+    if gone_within(group, &mut child, END_WITHIN).await {
+        return true;
+    }
+    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    gone_within(group, &mut child, GONE_WITHIN).await
+}
+
+/// Whether none of the group `group` is left within `within`.
+async fn gone_within(group: Pid, child: &mut Option<&mut Child>, within: Duration) -> bool {
+    let until = Instant::now() + within;
+    loop {
+        if let Some(child) = child.as_deref_mut() {
+            let _ = child.try_wait();
+        }
+        if !group_left(group) {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
@@ -785,25 +1084,6 @@ fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
         .process_group(0)
         .kill_on_drop(true)
         .spawn()
-}
-
-/// SIGTERM to the app's process group, SIGKILL after [`END_WITHIN`].
-async fn end(child: &mut Child, pid: Option<u32>) {
-    let group = pid
-        .and_then(|pid| i32::try_from(pid).ok())
-        .and_then(rustix::process::Pid::from_raw);
-    if let Some(group) = group {
-        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
-    }
-    if tokio::time::timeout(END_WITHIN, child.wait())
-        .await
-        .is_err()
-    {
-        if let Some(group) = group {
-            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        }
-        let _ = child.start_kill();
-    }
 }
 
 fn exited(log: &Log, status: &Mutex<Status>, exit: Option<std::process::ExitStatus>) {
@@ -897,5 +1177,89 @@ mod tests {
         assert_eq!(log_topic("hello"), "apps/hello/log");
         assert_eq!(name_of_log("apps/hello/log"), Some("hello"));
         assert_eq!(name_of_log("apps/call"), None);
+    }
+
+    /// A folder of an app's version: its `main.py` and, if whole, its note.
+    fn version(folder: &Path, says: &str, whole: bool) {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("main.py"), says).unwrap();
+        if whole {
+            write_note(folder, "main.py", false).unwrap();
+        }
+    }
+
+    fn says(folder: &Path) -> Option<String> {
+        fs::read_to_string(folder.join("main.py")).ok()
+    }
+
+    #[test]
+    fn a_cut_deploy_or_removal_leaves_one_whole_version_of_each_app() {
+        let root = std::env::temp_dir().join(format!("lbr-reconcile-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // Cut after the old version was put aside: the new one is in place.
+        version(&root.join(".replaced-forward"), "old", true);
+        version(&root.join(".deploying-forward"), "new", true);
+        // Cut while the new version was written: the old one stays.
+        version(&root.join("kept"), "old", true);
+        version(&root.join(".deploying-kept"), "half", false);
+        // Cut while the new version was whole but not yet in place: the old
+        // one stays, as it was never put aside.
+        version(&root.join("early"), "old", true);
+        version(&root.join(".deploying-early"), "new", true);
+        // Cut while the old version was being deleted: the new one stays.
+        version(&root.join("late"), "new", true);
+        version(&root.join(".replaced-late"), "old", false);
+        // An old version aside with nothing in its place goes back.
+        version(&root.join(".replaced-back"), "old", true);
+        // Halves of a removal, an earlier bridge's deploy and an unpack.
+        for junk in [
+            ".removing-gone",
+            ".deploy-x-123",
+            ".python.new-9",
+            ".python.old-9",
+        ] {
+            version(&root.join(junk), "junk", false);
+        }
+        reconcile(&root);
+        assert_eq!(says(&root.join("forward")).as_deref(), Some("new"));
+        assert_eq!(says(&root.join("kept")).as_deref(), Some("old"));
+        assert_eq!(says(&root.join("early")).as_deref(), Some("old"));
+        assert_eq!(says(&root.join("late")).as_deref(), Some("new"));
+        assert_eq!(says(&root.join("back")).as_deref(), Some("old"));
+        let mut left: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["back", "early", "forward", "kept", "late"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_swap_keeps_the_old_version_whole_until_the_new_one_is_in_place() {
+        let root = std::env::temp_dir().join(format!("lbr-swap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let (folder, staged, replaced) = (
+            root.join("app"),
+            root.join(".deploying-app"),
+            root.join(".replaced-app"),
+        );
+        version(&folder, "old", true);
+        version(&staged, "new", true);
+        swap(&folder, &staged, &replaced).unwrap();
+        assert_eq!(says(&folder).as_deref(), Some("new"));
+        assert_eq!(
+            says(&replaced).as_deref(),
+            Some("old"),
+            "the old version, whole, until deleted"
+        );
+        assert!(!staged.exists());
+        // A new version that is not there: the old one back in its place.
+        swap(&folder, &staged, &replaced).unwrap_err();
+        assert_eq!(says(&folder).as_deref(), Some("new"));
+        fs::remove_dir_all(&root).unwrap();
     }
 }
