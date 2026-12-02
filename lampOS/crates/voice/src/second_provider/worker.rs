@@ -15725,11 +15725,17 @@ fn memory_context_carried(
         // second ask (its prepared chat, then its rounds) is never quiet.
         let quiet = sessions.quiet_long_enough(now);
         let (opened, person) = sessions.open(who.as_deref(), now);
-        let (changed, person) = match scope {
-            None => (opened, person),
+        // The note is the turn's own scope's, the room's for a held name
+        // (`ScopeSnapshot::note_person`, S5); its exchanges stay its person's.
+        let (changed, person, whose) = match scope {
+            None => (opened, person.clone(), person),
             Some(scope) => {
-                let person = scope.person().map(str::to_owned);
-                (sessions.told_for(&person), person)
+                let whose = scope.note_person().map(str::to_owned);
+                (
+                    sessions.told_for(&whose),
+                    scope.person().map(str::to_owned),
+                    whose,
+                )
             }
         };
         // A line held only by a known face's gap is told no one's memory
@@ -15751,9 +15757,9 @@ fn memory_context_carried(
             Some(_) if days => {
                 let kept = crate::remember::kept_since_note_peek();
                 let fresh = crate::remember::wants_fresh_session();
-                sessions.taken(changed || quiet || kept, fresh, person.as_deref())
+                sessions.taken(changed || quiet || kept, fresh, whose.as_deref())
             }
-            Some(socket) => crate::remember::told_for_session(socket, 0, person.as_deref()),
+            Some(socket) => crate::remember::told_for_session(socket, 0, whose.as_deref()),
             None => crate::remember::told(),
         };
         tell(now, person, line, memory, carried, named)
@@ -16071,7 +16077,7 @@ impl Sessions {
         match lease {
             Some(lease) => {
                 let scope = lease.scope().filter(|scope| !scope.held())?;
-                let person = scope.person().map(str::to_owned);
+                let person = scope.note_person().map(str::to_owned);
                 let changed = self.scoped.as_ref() != Some(&person);
                 Some((person, changed))
             }
@@ -16490,7 +16496,7 @@ impl Ahead {
             let Some(scope) = lease.scope().filter(|scope| !scope.held()) else {
                 return;
             };
-            if scope.person() != answered.as_deref() {
+            if scope.note_person() != answered.as_deref() {
                 return;
             }
         }

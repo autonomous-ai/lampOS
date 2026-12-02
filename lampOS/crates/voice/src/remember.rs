@@ -13643,6 +13643,14 @@ impl DaysClient {
         self.events.store(true, Ordering::Release);
     }
 
+    /// A known person's rich note cap for this client, as
+    /// [`NOTE_RICH_ENVIRONMENT`] sets it when the client is made (0 off):
+    /// for other parts' tests.
+    #[cfg(test)]
+    pub(crate) fn rich_notes(&self, bytes: u64) {
+        self.note_rich.store(bytes, Ordering::Release);
+    }
+
     /// Whether the next session should be a fresh one
     /// ([`JOURNAL_RESUMES_ENVIRONMENT`]): journalling stopped, or a write's
     /// answer lost, so only a fresh context lets it go on (Friday's P1 on

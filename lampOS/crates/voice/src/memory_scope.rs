@@ -198,6 +198,14 @@ impl ScopeSnapshot {
             sticky: true,
         }
     }
+    /// Whose memory note a turn in this scope is told: its person only
+    /// when freshly matched, the room's for a name the eyes hold
+    /// ([`Self::sticky`]). S5 (#9389): a guest's face in the owner's place,
+    /// the owner's name held, was told the owner's note and said their
+    /// kept secret with no call.
+    pub fn note_person(&self) -> Option<&str> {
+        self.person().filter(|_| !self.sticky)
+    }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
     #[cfg(test)]

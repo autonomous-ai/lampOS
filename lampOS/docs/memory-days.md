@@ -245,6 +245,14 @@ product sets it), three things change, all on the read path:
   so a burst of new threads no longer pushes older kept facts out. The fill
   stays greedy, the profile band (with `profile`) is filled first from the
   ranked list, and the facts are written in the ranked order.
+- **Whose turn (the voice, S5).** A person's note, rich or not, is told
+  only to a turn whose scope is freshly theirs. A turn whose scope comes
+  from a name the eyes hold (`LAMP_FACE_STICKY`, `ScopeSnapshot::sticky`) is
+  told the room's note (`ScopeSnapshot::note_person`), and the note is
+  asked again for each turn whose note person differs from the last's.
+  S5 on Alex (3 Dec): a guest's face in the owner's place, the owner's name
+  held, was told the owner's rich note and said their kept secret with no
+  call. The switch is on in no unit until S5 re-rows PASS.
 
 Without the field, or with `rich:false`, the note is the one before it, byte
 for byte. An older memory refuses the field (`bad_request`,
