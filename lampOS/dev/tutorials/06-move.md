@@ -33,10 +33,10 @@ frames = [
     [0, 0, 0, 0, 0],
 ]
 with lamp.connect(timeout=5):
-    reply = lamp.move(frames, step_ms=1000, name="tutorial-turn", timeout=5)
-    if reply.get("sent") is not True:
-        raise RuntimeError("Move request was not delivered")
-    print("Move datagram sent; observe the body before claiming it played")
+    reply = lamp.move(frames, step_ms=1000, name="tutorial-turn", wait=True, timeout=20)
+    if reply.get("name") != "tutorial-turn" or reply.get("state") != "over":
+        raise RuntimeError("The body did not report this move complete")
+    print("Body reported tutorial-turn complete")
 ```
 
 ### 3. Check the result
@@ -44,16 +44,16 @@ with lamp.connect(timeout=5):
 Expected output (device-dependent fields are shown in angle brackets):
 
 ```text
-Move datagram sent; observe the body before claiming it played
+Body reported tutorial-turn complete
 ```
 
 A move name is like a file name: reuse it. Keep `tutorial-turn` when editing these frames; the same name replaces the earlier move instead of consuming another name.
 
-Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals after the move begins. Startup or standing can delay that beginning. This example uses yaw because pitch has a small reach and may be clamped on some lamps; changing the joint does not repair that limitation. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. A sleeping or otherwise constrained lamp can drop a delivered move later; `sent: true` and exit 0 do not mean it played. If it stays folded or no matching lifecycle appears, stop and check that it is awake and standing before continuing. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
+Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals after the move begins. Startup or standing can delay that beginning. This example uses yaw because pitch has a small reach and may be clamped on some lamps; changing the joint does not repair that limitation. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. With `wait=True`, the program waits for matching began and over events and prints completion only after the body reports over. The 20-second timeout bounds admission and completion, including startup delays; the requested turn itself takes two seconds after it begins. A dropped move raises `lamp.ServiceError`, and missing completion raises `lamp.Timeout`. A body event or a drawing in Mirror is not independent physical verification. If it stays folded or no matching lifecycle appears, stop and check that it is awake and standing before continuing. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
 
 ## Summary
 
-You sent a bounded custom move through the body’s normal gesture path.
+You sent a bounded custom move and waited for the body’s completion report.
 
 ## Next steps
 

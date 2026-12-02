@@ -14,6 +14,8 @@ Inspect one camera frame and one audio block without displaying, saving or playi
 
 Finish [Topics](02-topics.md). Camera/audio permission for this developer lamp. Keep privacy controls as found. This page only reads and prints byte counts.
 
+If you later extend this into a camera-following program, `body/gaze` does nothing while the lamp is folded, even when its reply says `sent: true`. Complete setup and check that it is awake and standing before asking it to gaze. Reading a camera frame does not establish that the body can move; this read-only tutorial does not stand the lamp up.
+
 ## Tasks
 
 ### 1. Prepare
