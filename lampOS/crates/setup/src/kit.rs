@@ -80,6 +80,24 @@ mod tests {
 
     #[test]
     fn root_is_required_before_any_write_and_lock_covers_success_and_failure() {
+        const NAME: &str =
+            "kit::tests::root_is_required_before_any_write_and_lock_covers_success_and_failure";
+        const CHILD: &str = "LAMP_KIT_LOCK_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            // A unique path does not prevent another test's fork from inheriting
+            // the open flock description until exec. Create and retake the lock
+            // only in an isolated process, with every immediate assertion intact.
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--test-threads=1", "--nocapture"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&output.stdout).into_owned()
+                + &String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{said}");
+            assert!(said.contains("1 passed"), "the child ran the test: {said}");
+            return;
+        }
         let folder = std::env::temp_dir().join(format!(
             "kit-command-{}-{}",
             std::process::id(),
