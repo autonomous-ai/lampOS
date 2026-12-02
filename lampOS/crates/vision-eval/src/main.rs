@@ -12,6 +12,7 @@ use std::{
 };
 
 use lamp_vision_eval::{
+    agree::{self, Agreement},
     bands::{self, Bands},
     input::{Input, STOP},
     labels::Labels,
@@ -24,6 +25,7 @@ use lamp_vision_eval::{
 const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--from STEP] [--who-socket PATH] [--out DIR]
 lamp-vision-eval score SESSION_DIR...
 lamp-vision-eval bands SESSION_DIR...
+lamp-vision-eval agree SESSION_DIR [--replayed DIR]
 
 session runs the identity script (docs/vision-eval.md) beside an eyes recording (lamp-eyes
 --record on): it shows each person each step, waits the step's seconds or for Enter when
@@ -38,7 +40,10 @@ new recording with the same options, goes on from that step of the first person'
 
 score reads each session folder's timeline.jsonl and looks.jsonl and prints the identity
 rubric for them together; bands prints the same-person and impostor likeness bands and the
-true and false accepts at each bar from 0.250 to 0.500.";
+true and false accepts at each bar from 0.250 to 0.500. agree compares a replay of the session
+(lamp-eyes-replay, in SESSION_DIR/replay unless --replayed names it) with what the lamp decided:
+per look within the session (faces, near face, likeness, path, name held) and per second (the
+answer score reads); the replay is trusted at 99 % of seconds or more.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -46,6 +51,7 @@ fn main() {
         Some("session") => session(&args[1..]),
         Some("score") => score_command(&args[1..]),
         Some("bands") => bands_command(&args[1..]),
+        Some("agree") => agree_command(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     if let Err(error) = result {
@@ -409,4 +415,78 @@ fn bands_command(folders: &[String]) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+fn agree_command(args: &[String]) -> Result<(), String> {
+    let (folder, replayed) = match args {
+        [folder] => (PathBuf::from(folder), PathBuf::from(folder).join("replay")),
+        [folder, flag, replayed] if flag == "--replayed" => {
+            (PathBuf::from(folder), PathBuf::from(replayed))
+        }
+        _ => return Err(USAGE.to_owned()),
+    };
+    let (labels, recorded) = read_session(&folder)?;
+    let replay: Vec<Look> = read_jsonl(&replayed.join("looks.jsonl"))?;
+    let agreement = agree::agree(&labels, &recorded, &replay);
+    print_agreement(&folder, &replayed, &agreement);
+    Ok(())
+}
+
+fn print_agreement(folder: &Path, replayed: &Path, agreement: &Agreement) {
+    let share = |part: u32, whole: u32| {
+        if whole == 0 {
+            "–".to_owned()
+        } else {
+            format!(
+                "{part} of {whole} ({:.1} %)",
+                f64::from(part) / f64::from(whole) * 100.0
+            )
+        }
+    };
+    println!("{}: replayed in {}", folder.display(), replayed.display());
+    println!(
+        "Per look, {} in the session:\n  faces, boxes within {}: {} (the most a box moved: {:.4})\n  near face: {}\n  checks on both: {}; likeness within {}: {} (the most apart: {:.4})\n  path: {}\n  name held: {}",
+        agreement.looks,
+        agree::BOX_WITHIN,
+        share(agreement.faces, agreement.looks),
+        agreement.most_box,
+        share(agreement.near, agreement.looks),
+        agreement.checks,
+        agree::LIKENESS_WITHIN,
+        share(agreement.likeness, agreement.checks),
+        agreement.most_likeness,
+        share(agreement.paths, agreement.checks),
+        share(agreement.known, agreement.looks),
+    );
+    println!(
+        "Per second: the answer the same in {}: {}",
+        share(agreement.seconds_same, agreement.seconds),
+        if agreement.trusted() {
+            "trusted (99 % or more)"
+        } else {
+            "**not trusted** (under 99 %)"
+        }
+    );
+    let kinds = agreement.by_kind();
+    if kinds.is_empty() {
+        println!("No look differs.");
+        return;
+    }
+    let counted: Vec<String> = kinds
+        .iter()
+        .map(|(kind, count)| format!("{} {count}", kind.name()))
+        .collect();
+    println!(
+        "Looks that differ, by where they first do: {}",
+        counted.join(", ")
+    );
+    for difference in agreement.differences.iter().take(12) {
+        println!(
+            "  look {}: {}: the lamp {}, the replay {}",
+            difference.look,
+            difference.kind.name(),
+            difference.recorded,
+            difference.replayed
+        );
+    }
 }
