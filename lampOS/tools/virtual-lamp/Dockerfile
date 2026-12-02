@@ -44,11 +44,14 @@ RUN apt-get update \
 WORKDIR /src
 COPY lampOS/ ./lampOS/
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
+# The sources are touched: the target folder is a build cache that outlives this layer, and a source COPY'd with an older time than the cache's objects
+# would be taken as built (a stale lamp-sim library under a new main).
 ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
+ && find crates -name '*.rs' -exec touch {} + \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && mkdir -p /out \
