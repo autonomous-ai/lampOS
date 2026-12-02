@@ -604,20 +604,38 @@ pub const SHADOW_MARGIN: f64 = 48.0;
 /// A pose that went outside is back inside only this many counts farther in, so one riding the edge is said once, not every step.
 pub const HYSTERESIS: f64 = 8.0;
 
+/// `LAMP_BODY_REACH_MAP_VIRTUAL=UNIT`, in lamp-control's environment on the virtual lamp only (lamp-sim sets it; no unit does,
+/// pinned by lamp-body's `nothing_deployed_passes_a_test_flag`): the door looks for the map as the virtual lamp's body does, naming
+/// UNIT (the body's `--unit-id`) in place of the host's name and taking a map owned by its own user (the body's
+/// `--reach-map-owner-self on`), still never one anyone else may write. Unset or empty: the host's name and root's file.
+pub const REACH_MAP_VIRTUAL: &str = "LAMP_BODY_REACH_MAP_VIRTUAL";
+
 /// Whether the door (lamp-control, which cannot ask the body) finds the map as the body would: [`REACH_MAP`] `on` in its own
 /// environment and the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
-/// and naming this lamp (its host name, the body's `--unit-id %H`). The body's stand check it cannot make; the body's own gate covers it.
+/// and naming this lamp (its host name, the body's `--unit-id %H`); on the virtual lamp, [`REACH_MAP_VIRTUAL`]'s unit and its own
+/// user's file. The body's stand check it cannot make; the body's own gate covers it.
 pub fn door_map_guards() -> bool {
     if mode_from(std::env::var(REACH_MAP).ok().as_deref()) != Mode::On {
         return false;
     }
     let path = std::env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
-    // The host name as systemd's %H gives it to the body; no /proc (not Linux): no lamp, no map.
-    let Ok(unit) = std::fs::read_to_string("/proc/sys/kernel/hostname") else {
-        return false;
+    let (unit, owner) = match std::env::var(REACH_MAP_VIRTUAL)
+        .ok()
+        .filter(|unit| !unit.is_empty())
+    {
+        Some(unit) => (unit, rustix::process::geteuid().as_raw()),
+        // The host name as systemd's %H gives it to the body; no /proc (not Linux): no lamp, no map.
+        None => match std::fs::read_to_string("/proc/sys/kernel/hostname") {
+            Ok(unit) => (unit.trim().to_owned(), 0),
+            Err(_) => return false,
+        },
     };
-    let unit = unit.trim();
-    read_trusted(Path::new(&path), 0)
+    map_names(Path::new(&path), &unit, owner)
+}
+
+/// Whether the map at `path`, owned by `owner` and no one else may write, parses and names `unit`.
+pub fn map_names(path: &Path, unit: &str, owner: u32) -> bool {
+    read_trusted(path, owner)
         .and_then(|text| ReachMap::parse(&text))
         .is_ok_and(|map| map.for_unit(unit))
 }
@@ -1030,6 +1048,27 @@ mod tests {
         {
             assert_eq!(map.to_map_counts(pose(&f["lamp"])), pose(&f["map"]));
         }
+    }
+
+    /// The door's look for the map (`map_names`): a file that parses and names the unit, owned by the owner asked and writable by no
+    /// one else. The virtual lamp's door asks for its body's unit and its own user; a lamp's, the host's name and root.
+    #[test]
+    fn the_door_finds_a_map_naming_its_unit_owned_as_asked() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("reach-map-door-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("map.json");
+        let mut v: Value = serde_json::from_str(MAP).unwrap();
+        v["unit"] = serde_json::json!("lamp-sim");
+        std::fs::write(&file, v.to_string()).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let me = rustix::process::geteuid().as_raw();
+        assert!(map_names(&file, "lamp-sim", me));
+        assert!(!map_names(&file, "lamp-75c9", me), "another lamp's unit");
+        assert!(!map_names(&file, "lamp-sim", me + 1), "another owner");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(!map_names(&file, "lamp-sim", me), "writable by others");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
