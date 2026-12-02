@@ -1513,3 +1513,13 @@ base updater service using its managed `update/current` link. Other
 installations and older non-product manifests keep the off default. The
 settings allowlist, signed helper request and three-way local-edit policy
 are unchanged; see [updates](updates.md#product-service-units-and-settings-over-the-air).
+
+## Developer think/fast kit gate (#9434, #9438)
+
+`/etc/lampOS/kit/on` is the independent root-controlled choice for the
+Tasks think/fast socket. The shared `lamp_msgs::kit::on()` validator requires
+a regular root-owned 0644 file containing exactly `on\n`, in a root-owned
+0755 kit directory. Missing or invalid means off. Tasks must also be enabled.
+The former `LAMP_TASKS_THINK` environment value does not bypass this gate;
+Connect SDK is independent. A Tasks restart applies the flag choice.
+See [the endpoint contract](../dev/think-fast.md) for limits and lifecycle.

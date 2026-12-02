@@ -50,6 +50,9 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+/// The independent root-controlled kit choice, shared by runtime readers.
+pub mod kit;
+
 mod expression;
 pub use expression::*;
 mod controls;
@@ -165,6 +168,9 @@ pub mod owner_place;
 /// The voice and character the owner chose in the app (#5394,
 /// `docs/chosen-voice.md`).
 pub mod chosen_voice;
+
+/// Lamp's shared persona and setup wording, without file I/O.
+pub mod persona;
 
 /// Where a person's own ElevenLabs key and voice go: ElevenLabs' own API, or
 /// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).

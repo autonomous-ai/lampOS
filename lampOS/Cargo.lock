@@ -3046,14 +3046,17 @@ dependencies = [
  "lamp-msgs",
  "lamp-update",
  "nix 0.29.0",
+ "reqwest",
  "rusqlite",
  "rustix",
+ "rustls",
  "ruzstd",
  "serde",
  "serde_json",
  "sha2",
  "signal-hook",
  "tempfile",
+ "tokio",
  "toml",
 ]
 
