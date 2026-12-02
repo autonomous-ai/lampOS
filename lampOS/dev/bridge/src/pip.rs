@@ -150,12 +150,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The distribution `pyproject` names and its version: `("lamp", "0.1.0")`.
-pub fn distribution(pyproject: &[u8]) -> Option<(String, String)> {
-    let project = Project::read(std::str::from_utf8(pyproject).ok()?).ok()?;
-    Some((project.name, project.version))
-}
-
 /// What a wheel's metadata needs of `pyproject.toml`.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Project {

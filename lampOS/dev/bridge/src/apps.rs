@@ -145,8 +145,9 @@ pub struct AppsConfig {
     /// The lamp library's files, unpacked at start; none, and nothing can be
     /// deployed.
     pub library: Vec<(String, Vec<u8>)>,
-    /// The library's `pyproject.toml`, which names the wheels of it a laptop
-    /// installs from `/pip/` (`crate::pip`).
+    /// The library's `pyproject.toml`, which names its distribution and its
+    /// version (`crate::version`) and the wheels of it a laptop installs from
+    /// `/pip/` (`crate::pip`).
     pub pyproject: Option<Vec<u8>>,
 }
 

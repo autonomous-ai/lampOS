@@ -275,11 +275,12 @@ design says.
   (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
   at build time, else git's `HEAD` to 10 hex digits, else `unknown`; `build.rs`
   reads git again after a checkout or a commit), and with the library built in
-  `library` and `library_version`, its distribution's name and version as the
-  built-in `pyproject.toml` gives them. Every value a string, as Foxglove's
-  metadata is; a Foxglove client passes the extras by. `GET /version` answers
-  the same fields as JSON (`application/json`), e.g.
-  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"lampos-kit","library_version":"0.1.0"}`.
+  `library` and `library_version`, its distribution's name and version as
+  `dev/python/pyproject.toml` gives them at build time: `lm doctor` says from
+  them which GitHub release line of the library matches the lamp. Every value
+  a string, as Foxglove's metadata is; a Foxglove client passes the extras by.
+  `GET /version` answers the same fields as JSON (`application/json`), e.g.
+  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"lampos-kit","library_version":"0.1.32"}`.
   The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
@@ -305,7 +306,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 59 unit + 2 cli + 50 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 60 unit + 2 cli + 50 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
