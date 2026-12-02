@@ -447,6 +447,26 @@ pub struct JointLimits {
     pub folded: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stand: Option<u16>,
+    /// How far a move may take it from the pose a standing lamp is in (a
+    /// folded lamp's home for the head and the base), in counts each side:
+    /// what a move sent to the body is held to as the body takes it
+    /// (`--reach`, the base's yaw at most 250) or, with the app's reach, as
+    /// it begins. One past it is refused or dropped, saying why, though
+    /// `min` and `max` may be wider (they bound the body's own looks).
+    /// Absent where nothing but `min` and `max` holds a move, and from a
+    /// body before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<JointReach>,
+}
+
+/// How far a move may take one joint from the pose, each side, in counts
+/// ([`JointLimits::reach`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JointReach {
+    /// Toward fewer counts (the head's pitch: up).
+    pub low: u16,
+    /// Toward more counts.
+    pub high: u16,
 }
 
 /// What the body may do, joint by joint (`body/limits`): its bounds, the
@@ -495,6 +515,12 @@ impl BodyLimits {
             }
             if !(inside(joint.home) && inside(joint.folded) && inside(joint.stand)) {
                 return invalid(format!("{}: a pose past 4095", joint.name));
+            }
+            if joint
+                .reach
+                .is_some_and(|reach| reach.low > 4_095 || reach.high > 4_095)
+            {
+                return invalid(format!("{}: a reach past 4095", joint.name));
             }
         }
         if !(self.speed.is_finite() && self.speed >= 0.0 && self.acceleration.is_finite()) {
@@ -4099,6 +4125,58 @@ mod tests {
             (declared.type_name.as_str(), declared.kind),
             (Hand::TYPE, Kind::Latest)
         );
+    }
+
+    #[test]
+    fn the_body_limits_say_each_joints_move_reach_where_it_has_one() {
+        let joint = |name: &str, reach| JointLimits {
+            name: name.into(),
+            min: 1_564,
+            max: 2_524,
+            home: Some(2_044),
+            folded: None,
+            stand: None,
+            reach,
+        };
+        let limits = BodyLimits {
+            joints: vec![
+                joint(
+                    "base_yaw",
+                    Some(JointReach {
+                        low: 250,
+                        high: 250,
+                    }),
+                ),
+                joint("head_roll", None),
+            ],
+            speed: 300.0,
+            acceleration: 60.0,
+            force: None,
+            heat_stop: 70,
+            stands: false,
+            app_reach: false,
+        };
+        round_trip(
+            &limits,
+            "{\"joints\":[{\"name\":\"base_yaw\",\"min\":1564,\"max\":2524,\"home\":2044,\
+             \"reach\":{\"low\":250,\"high\":250}},{\"name\":\"head_roll\",\"min\":1564,\
+             \"max\":2524,\"home\":2044}],\"speed\":300.0,\"acceleration\":60.0,\"heat_stop\":70,\
+             \"stands\":false}",
+        );
+        assert!(limits.check().is_ok());
+        let mut past = limits.clone();
+        past.joints[0].reach = Some(JointReach {
+            low: 4_096,
+            high: 0,
+        });
+        assert!(past.check().is_err());
+        // A body before it says no reach: read as none.
+        let before: BodyLimits = serde_json::from_str(
+            "{\"joints\":[{\"name\":\"base_yaw\",\"min\":1564,\"max\":2524}],\
+             \"speed\":300.0,\"acceleration\":60.0,\"heat_stop\":70,\"stands\":false}",
+        )
+        .unwrap();
+        assert_eq!(before.joints[0].reach, None);
     }
 
     #[test]

@@ -158,12 +158,24 @@ pub const LIMITS_EVERY: Duration = Duration::from_secs(10);
 /// to the body's own bounds for the pose it is in.
 /// With the app's reach (`app`, #8983) on a lamp that stands, the shoulder's and the elbow's bounds are that reach
 /// around the stand, and the head's pitch's widen to it around the stand's pitch: what a computer's hold now takes.
+/// Each joint's `reach` is what a move may take it from the pose: the app's reach as a move begins, where the body takes
+/// it, else `taken`, what a move sent is held to as the body takes it (`moves::admission_reach`), left out where that is
+/// [`crate::moves::Reach::ANY`] (nothing but the bounds holds a move) or unknown.
 pub fn body_limits(
     limits: &Limits,
     standing: Option<&Standing>,
     home: [u16; 3],
     app: Option<crate::moves::Reach>,
+    taken: Option<crate::moves::Reach>,
 ) -> BodyLimits {
+    let moves = app.or(taken.filter(|reach| *reach != crate::moves::Reach::ANY));
+    // Its reach by `moves::Reach`'s order: pitch, roll, yaw, shoulder, elbow.
+    let reach = |index: usize| {
+        moves.map(|reach| lamp_msgs::JointReach {
+            low: reach.low[index],
+            high: reach.high[index],
+        })
+    };
     let [pitch, roll, yaw] = home;
     let around = |at: u16, less: f32, more: f32| {
         let at = f32::from(at);
@@ -197,23 +209,32 @@ pub fn body_limits(
         pitch_least = pitch_least.min(up.pose[0].saturating_sub(reach.low[0]));
         pitch_most = pitch_most.max(up.pose[0].saturating_add(reach.high[0]).min(4_095));
     }
-    let joint = |name: &str, (min, max): (u16, u16), home, folded, stand| JointLimits {
+    let joint = |name: &str, (min, max): (u16, u16), home, folded, stand, reach| JointLimits {
         name: name.to_owned(),
         min,
         max,
         home,
         folded,
         stand,
+        reach,
     };
     BodyLimits {
         joints: vec![
-            joint(JOINTS[0], (yaw_least, yaw_most), Some(yaw), None, None),
+            joint(
+                JOINTS[0],
+                (yaw_least, yaw_most),
+                Some(yaw),
+                None,
+                None,
+                reach(2),
+            ),
             joint(
                 JOINTS[1],
                 arm[0],
                 None,
                 standing.map(|up| up.folded[0]),
                 standing.map(|up| up.pose[3]),
+                reach(3),
             ),
             joint(
                 JOINTS[2],
@@ -221,14 +242,23 @@ pub fn body_limits(
                 None,
                 standing.map(|up| up.folded[1]),
                 standing.map(|up| up.pose[4]),
+                reach(4),
             ),
-            joint(JOINTS[3], (roll_least, roll_most), Some(roll), None, None),
+            joint(
+                JOINTS[3],
+                (roll_least, roll_most),
+                Some(roll),
+                None,
+                None,
+                reach(1),
+            ),
             joint(
                 JOINTS[4],
                 (pitch_least, pitch_most),
                 Some(pitch),
                 None,
                 None,
+                reach(0),
             ),
         ],
         speed: f64::from(limits.speed),
@@ -563,7 +593,7 @@ enum Out {
     /// A step, whether the lamp is paused, and when the body saw it.
     Step(Glimpse, bool, Instant),
     /// The body's limits and pose to stand in, for `body/limits`.
-    Bounds(Box<(Limits, Option<Standing>)>),
+    Bounds(Box<(Limits, Option<Standing>, crate::moves::Reach)>),
     Stopped(Diagnostic),
     Gesture(BodyGesture),
 }
@@ -842,7 +872,7 @@ struct Publishing {
     resisted_in_all: u32,
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
-    bounds: Option<(Limits, Option<Standing>)>,
+    bounds: Option<(Limits, Option<Standing>, crate::moves::Reach)>,
     limits_said: Option<Instant>,
     /// `lamp/did`, only under [`DID_ENVIRONMENT`], with when one was last told
     /// and how many the cap let go.
@@ -943,12 +973,18 @@ impl Publishing {
 
     fn step(&mut self, glimpse: &Glimpse, paused: bool, seen: Instant) {
         let now = Instant::now();
-        if let (Some((limits, standing)), Some(home)) = (&self.bounds, glimpse.home)
+        if let (Some((limits, standing, taken)), Some(home)) = (&self.bounds, glimpse.home)
             && self
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
+            let said = body_limits(
+                limits,
+                standing.as_ref(),
+                home,
+                glimpse.app_reach,
+                Some(*taken),
+            );
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);
@@ -989,7 +1025,7 @@ impl Publishing {
                 publishing
                     .bounds
                     .as_ref()
-                    .map_or(crate::body::Standing::TEMPERATURE, |(limits, _)| {
+                    .map_or(crate::body::Standing::TEMPERATURE, |(limits, _, _)| {
                         limits.temperature
                     }),
             );
@@ -1088,11 +1124,18 @@ impl BusOut {
     }
 
     /// The body's own limits and pose to stand in, said on `body/limits`
-    /// once home is found and every [`LIMITS_EVERY`] after.
-    pub fn limits(&mut self, limits: Limits, standing: Option<Standing>) {
+    /// once home is found and every [`LIMITS_EVERY`] after, with `taken`,
+    /// what a move sent is held to as the body takes it
+    /// (`moves::admission_reach`), each joint's `reach`.
+    pub fn limits(
+        &mut self,
+        limits: Limits,
+        standing: Option<Standing>,
+        taken: crate::moves::Reach,
+    ) {
         let _ = self
             .steps
-            .try_send(Out::Bounds(Box::new((limits, standing))));
+            .try_send(Out::Bounds(Box::new((limits, standing, taken))));
     }
 
     /// What became of a gesture, for `body/gesture`: passed on whatever the
@@ -1190,7 +1233,7 @@ mod tests {
     fn the_body_says_each_joints_bounds_and_poses_from_its_own_limits() {
         // A folded lamp found at pitch 2000, roll 2044, yaw 2015.
         let limits = Limits::FOLDED;
-        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None);
+        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None, None);
         said.check().unwrap();
         let names: Vec<&str> = said
             .joints
@@ -1221,7 +1264,7 @@ mod tests {
             (69, 69)
         );
         // A pitch home near the window's edge is cut to the window.
-        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None);
+        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None, None);
         assert_eq!((edge.joints[4].min, edge.joints[4].max), (1_740, 1_765));
     }
 
@@ -1240,6 +1283,7 @@ mod tests {
             &Limits::FOLDED,
             Some(&standing),
             [2_000, 2_044, 2_015],
+            None,
             None,
         );
         said.check().unwrap();
@@ -1276,6 +1320,7 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             Some(reach),
+            Some(crate::moves::Reach::ANY),
         );
         said.check().unwrap();
         assert!(said.app_reach);
@@ -1299,6 +1344,7 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             None,
+            None,
         );
         assert!(!before.app_reach);
         assert!(
@@ -1307,6 +1353,67 @@ mod tests {
                 .get("app_reach")
                 .is_none()
         );
+    }
+
+    /// Each joint says how far a move may take it from the pose: today's
+    /// reach, in `moves::Reach`'s order mapped to the joints'; the app's reach
+    /// where the body takes it; none where nothing but the bounds holds a
+    /// move, or where it isn't known.
+    #[test]
+    fn the_body_limits_say_what_a_move_is_held_to() {
+        let reaches = |said: &BodyLimits| -> Vec<Option<(u16, u16)>> {
+            said.joints
+                .iter()
+                .map(|joint| joint.reach.map(|reach| (reach.low, reach.high)))
+                .collect()
+        };
+        let home = [2_000, 2_044, 2_044];
+        let today = crate::moves::Reach::today(250);
+        let said = body_limits(&Limits::FOLDED, None, home, None, Some(today));
+        said.check().unwrap();
+        // Yaw, shoulder, elbow, roll, pitch.
+        assert_eq!(
+            reaches(&said),
+            [
+                Some((250, 250)),
+                Some((350, 350)),
+                Some((350, 350)),
+                Some((200, 200)),
+                Some((200, 200)),
+            ]
+        );
+        let json = serde_json::to_value(&said).unwrap();
+        assert_eq!(
+            json["joints"][0]["reach"],
+            serde_json::json!({"low": 250, "high": 250})
+        );
+        let app = crate::moves::Reach {
+            low: [400, 15, 150, 918, 870],
+            high: [1_000, 15, 150, 378, 378],
+        };
+        let said = body_limits(
+            &Limits::FOLDED,
+            None,
+            home,
+            Some(app),
+            Some(crate::moves::Reach::ANY),
+        );
+        assert_eq!(
+            reaches(&said),
+            [
+                Some((150, 150)),
+                Some((918, 378)),
+                Some((870, 378)),
+                Some((15, 15)),
+                Some((400, 1_000)),
+            ]
+        );
+        for taken in [Some(crate::moves::Reach::ANY), None] {
+            let said = body_limits(&Limits::FOLDED, None, home, None, taken);
+            assert_eq!(reaches(&said), [None; 5]);
+            let json = serde_json::to_string(&said).unwrap();
+            assert!(!json.contains("reach"), "{json}");
+        }
     }
 
     use super::*;

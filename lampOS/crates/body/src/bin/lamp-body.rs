@@ -2425,7 +2425,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             )
             .ok()
         });
-        bus.limits(Limits { yaw, ..limits }, standing);
+        bus.limits(Limits { yaw, ..limits }, standing, moves_reach);
     }
     let notify = lamp_keeper::Notify::from_environment();
     let ready = std::cell::Cell::new(false);
@@ -4009,6 +4009,36 @@ mod tests {
         ] {
             assert!(with(refused).is_err(), "{refused:?}");
         }
+    }
+
+    /// The product's `--reach 150,15,1,250` with `--gaze-reach 480,120`:
+    /// `body/limits` bounds the base by the gaze's 480 each way, but a move
+    /// sent is held to 250, which each joint's reach now says (a -25 degree
+    /// yaw was refused with no warning, 3 Dec).
+    #[test]
+    fn body_limits_say_the_reach_a_move_sent_is_held_to() {
+        let (_, _, taken) =
+            reach_switches(None, None, false, moves_yaw_reach(Some([150, 15, 1, 250])));
+        let limits = lamp_body::body::Limits {
+            yaw: 480.0,
+            ..lamp_body::body::Limits::FOLDED
+        };
+        let said = lamp_body::bus_out::body_limits(
+            &limits,
+            None,
+            [2_000, 2_044, 2_044],
+            None,
+            Some(taken),
+        );
+        let yaw = &said.joints[0];
+        assert_eq!((yaw.min, yaw.max), (2_044 - 480, 2_044 + 480));
+        assert_eq!(
+            yaw.reach,
+            Some(lamp_msgs::JointReach {
+                low: 250,
+                high: 250
+            })
+        );
     }
 
     /// Caller caps (#3504, phase 0) are on or off, and off unless given.
