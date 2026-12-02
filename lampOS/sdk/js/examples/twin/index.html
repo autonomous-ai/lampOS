@@ -13,6 +13,9 @@
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
   #view { position: relative; min-height: 320px; }
   #view canvas { display: block; }
+  #agentcap { position: absolute; left: 12px; top: 12px; max-width: 60%; font-size: 13px; color: var(--ink); pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+  #agentcap div { background: var(--panel); padding: 4px 10px; border-radius: 6px; border-left: 3px solid #4aa3ff; opacity: 1; transition: opacity 0.6s; }
+  #agentcap div.no { border-left-color: #d9534f; }
   #status { position: absolute; left: 12px; bottom: 12px; right: 12px; font-size: 12px; color: var(--soft); background: var(--panel); padding: 4px 8px; border-radius: 6px; width: fit-content; }
   aside { background: var(--panel); border-left: 1px solid var(--line); padding: 16px; overflow: auto; }
   h1 { font-size: 16px; margin: 0 0 4px; }
@@ -112,7 +115,7 @@
 </head>
 <body>
 <div id="stopbar"><span id="stopsaid" role="alert" aria-live="assertive"><span id="stoptext"></span><button id="resumebtn" type="button" hidden>Resume sliders</button><button id="givebtn" type="button" hidden>Let go (arm eases back to the stand)</button></span><button id="stopbtn" type="button" aria-label="STOP: send nothing more to the lamp and hold the arm where it is (Esc); letting go is a second press">STOP</button></div>
-<div id="view"><div id="status">loading the lamp…</div><div id="loading" role="status"><span id="loadingtext">waking the lamp…</span><div class="bar"><i id="loadingbar"></i></div></div></div>
+<div id="view"><div id="agentcap" aria-live="polite"></div><div id="status">loading the lamp…</div><div id="loading" role="status"><span id="loadingtext">waking the lamp…</span><div class="bar"><i id="loadingbar"></i></div></div></div>
 <div id="resting" hidden>resting · it stands up at its first gesture</div>
 <button id="devtoggle" type="button" aria-pressed="false" title="Show or hide the developer panel (controls, sliders, log)">Developer panel: off</button>
 <aside id="side">
@@ -422,6 +425,18 @@ window.addEventListener('twin-message', async (event) => {
   audio.events.addEventListener('denied', (e) => { denied = e.detail?.why ?? ''; show(label()); });
   document.getElementById('view').append(button);
 });
+// What a program (an OpenClaw) asked of the lamp, as the lamp's own journal tells it (agent-feed.js): the last three, each gone after 8 s.
+window.addEventListener('twin-message', (event) => {
+  const d = event.detail;
+  const box = document.getElementById('agentcap');
+  if (d?.type !== 'agent' || !box) return;
+  const line = document.createElement('div');
+  line.textContent = d.text;
+  if (!d.ok) line.className = 'no';
+  box.append(line);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { line.style.opacity = '0'; setTimeout(() => line.remove(), 700); }, 8000);
+});
 // The try-it panel, when the server has one (--stim-dir): its buttons, its log. A first import can still be lost (a browser aborts
 // a request now and then, and then remembers that URL as failed), so it is tried again under another URL (a counter in the
 // query), a few times; and if it never comes, the page says so plainly. (The twin's idle-connection limit was the cause seen:
@@ -547,7 +562,7 @@ function connect() {
       }
       return log(data.text);
     }
-    if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'page_audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
+    if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'page_audio' || data.type === 'hear' || data.type === 'agent') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];

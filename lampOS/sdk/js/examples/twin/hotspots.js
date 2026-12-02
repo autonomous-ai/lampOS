@@ -19,7 +19,7 @@
 //
 // `window.twinHotspot(name, args)` is the one door for the scene: it returns a promise with the lamp's answer, or the
 // refusal in the lamp's own words (never a silent drop). `window.twinEvents` is an EventTarget that re-sends the lamp's
-// events (`twin-message` of type `event`, and `result`) as `event` / `result` events with the frame as `detail`.
+// events (`twin-message` of type `event`, `result` and `agent` (what a program asked of the lamp, with its caption `text`)) as `event` / `result` / `agent` events with the frame as `detail`.
 
 export const HEAD_PET_MS = 600;
 export const BUTTON_LONG_MS = 2000;
@@ -142,7 +142,7 @@ export function install(target = globalThis, deps = {}) {
   target.addEventListener('twin-message', (event) => {
     const detail = event.detail;
     hot.onMessage(detail);
-    if (detail?.type === 'event' || detail?.type === 'result') events.dispatchEvent(new CustomEvent(detail.type, { detail }));
+    if (detail?.type === 'event' || detail?.type === 'result' || detail?.type === 'agent') events.dispatchEvent(new CustomEvent(detail.type, { detail }));
   });
   target.addEventListener('blur', () => hot.abort());
   target.twinHotspots = hot;

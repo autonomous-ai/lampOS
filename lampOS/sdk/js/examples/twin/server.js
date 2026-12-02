@@ -33,6 +33,8 @@ import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
 import { createBridge } from './page-audio-bridge.js';
+import { captionOf, parseJournalLine } from './agent-feed.js';
+import { createInterface } from 'node:readline';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const options = parse(process.argv.slice(2));
@@ -89,6 +91,16 @@ const tell = (message) => {
   for (const page of pages) page.send(text);
 };
 let last = null;
+// `--agent-feed CLIENT` (the try-it app's, from virtual-lamp.js): the lamp's journal lines arrive on standard input, one a line; each
+// action a program other than this viewer (CLIENT) asked is told to the pages as an `agent` message with its caption. A line that
+// is not an action, or this viewer's own, is dropped. Never a quoted word: the journal holds none (a `say` is a length and a tag).
+if (options['agent-feed']) {
+  const viewer = options['agent-feed'];
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    const entry = parseJournalLine(line, viewer);
+    if (entry && !entry.own) tell({ type: 'agent', ...entry, text: captionOf(entry), at: Date.now() });
+  });
+}
 announce = (text) => { console.error(`try-it: ${text}`); tell({ type: 'said', text }); };
 // `--ring-file PATH`: the virtual desktop lamp's ring (lamp-sim's DIR/ring.json: `on`, `colour`, `level`, 32 `#rrggbb` pixels as drawn
 // at that moment, and the `pattern` while one moves), put in the light's `shows` for what the lamp does not say itself: the twin then
