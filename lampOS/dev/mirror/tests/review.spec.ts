@@ -463,3 +463,23 @@ test('13. A refused subscription whose row is closed before its retry leaves no 
     bridge.kill('SIGTERM');
   }
 });
+
+// and its HOLD at f1d26101b4:
+//  14. a refusal for room that comes late (6 s after the subscribe) still has the subscription asked for again
+
+test('14. A refusal for room that comes 6 s late still has the subscription let go and asked for again', async ({ page }) => {
+  const port = 8787;
+  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--late-capacity', 'air/state', '--late-by', '6'],
+    { stdio: 'ignore' });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    const air = page.locator('.topic[data-topic="air/state"] .preview');
+    await expect(air).toContainText('refused by the bridge: 256 subscriptions are held already, the most', { timeout: 12_000 });
+    await expect(air).toContainText('temperature_c', { timeout: 10_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
