@@ -122,17 +122,21 @@ listed as a service. The sim exercises program flow, not real sensing,
 physical clearance or device timing; its geometry and physical parameters
 include estimates. See the simulator guide for rendering requirements.
 
-## Running here and deploying later
+## Laptop program or lamp app?
 
-Today, running `python hello.py` runs your program on your laptop. It connects
-to the lamp; the native programs that sense, speak and move stay on the lamp.
+`python hello.py` runs your program on your laptop, with a network connection
+to the lamp. Close the laptop program and its work stops; the lamp's own body,
+senses and voice keep running.
 
-For example, the first program listens on the laptop and asks the lamp to say
-hello. Closing that program ends its participation; it does not uninstall or
-stop the lamp's native programs.
+`lm deploy hello.py` copies a program to the lamp's app service and starts it.
+A folder deploys with `main.py` by default; `--entry` chooses another file.
+Inside an app, `lamp.connect()` uses the lamp-local target provided by the
+launcher. Deployment copies program files, not your laptop's virtual environment.
 
-Deployment through `lm deploy` is being implemented under
-[#9418](https://github.com/autonomous-ai/lampOS/issues/9418). App services and a
-state directory are planned parts of that work. No deploy command syntax or
-persistent app lifecycle is promised here yet. A laptop run does not install
-a program that will keep running independently on the lamp.
+The app supervisor is designed to restart an exited program, so a one-shot
+script can run repeatedly. Use `lm stop hello` to stop it while keeping its
+files; `lm rm hello` stops and removes it. Watch new output with `lm logs hello
+-f`; logs are events, not a stored history. These commands require the kit's
+app services. See the [CLI reference](cli.md) for captured examples: the client
+has been exercised against fake services; lamp-side deployment and supervision
+still await the integrated-kit run.
