@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
@@ -180,20 +180,6 @@ unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first buil
 starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
-
-How far the head goes in the container is how far it goes on a product lamp. The container's body has the virtual lamp's own reach map and
-the app's reach (`get body` says `app_reach: true`), so a far move is clamped, not refused, and its `done` says `clamped:true` with where the head got to.
-Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the body leased and stood by a nod):
-
-| asked | `lamp.look(...)` (from the pose, the lease's look reach) | `lamp.joints(lease, 0, ...)` (from home, the app's reach) |
-|---|---|---|
-| yaw 60 / 120 | yaw 22 | yaw 22 |
-| pitch -60 (down) | -1.3 | -60 |
-| pitch +80 (up) | 13.2 | 22.6 |
-
-- **A plain `look` stays near the pose.** It is held to the lease's look reach, the product unit's `--reach 150,15,1,250`, so it suits a glance, not a far look.
-- **A far look goes from home.** For a look far down, an app uses `joints` from home, which goes as far as the reach map allows at the lamp's height.
-- **The base turns 22 degrees each way.** That is 250 counts either side of home, on a product lamp as here; a wider turn waits for the body's turn reach (`LAMP_BODY_TURN_REACH`, not yet in the product).
 
 App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
 it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
