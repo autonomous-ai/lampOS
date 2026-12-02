@@ -208,6 +208,39 @@ pub fn stored(config: &Config, sha256: &str) -> bool {
     file_sha256(&config.on(&store_path(sha256))).is_ok_and(|sha| sha == sha256)
 }
 
+/// Each model path linked into the store that names another SHA-256 than
+/// its pin in `pins` (path, SHA-256), pointed at the pin again, from the
+/// store alone (#9317): an up-to-date round and a put-back install nothing,
+/// so a link moved since the last switch stayed. A pin not whole in the
+/// store leaves the link, said; nothing is fetched and nothing fails. A
+/// file, a missing path or a part's own model is not looked at. A part
+/// reads the model again at its next start.
+pub fn follow<'p>(
+    config: &Config,
+    pins: impl IntoIterator<Item = (&'p String, &'p String)>,
+    say: &mut dyn FnMut(&str),
+) {
+    for (path, sha) in pins {
+        let Some(now) = linked_sha(config, path).filter(|now| now != sha) else {
+            continue;
+        };
+        if in_a_part(path) {
+            continue;
+        }
+        let (now, pin) = (&now[..12], &sha[..sha.len().min(12)]);
+        if !stored(config, sha) {
+            say(&format!(
+                "{path} left at {now}: its pin {pin} is not whole in the store"
+            ));
+            continue;
+        }
+        match replace_link(&config.on(path), &target(path, sha)) {
+            Ok(()) => say(&format!("{path} pointed at its pin {pin} again (it named {now})")),
+            Err(error) => say(&format!("{path} left at {now}: {error}")),
+        }
+    }
+}
+
 /// Whether a unit reads a model at this path: it names the path, or the
 /// folder it is in as a folder.
 pub fn reads(unit_text: &str, path: &str) -> bool {
