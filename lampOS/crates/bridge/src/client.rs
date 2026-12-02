@@ -250,22 +250,12 @@ impl Client {
                 return;
             }
         };
-        // Listening before the kept value is read: nothing falls between.
-        let receiver = match (&feed, channel.source) {
-            (Some(feed), _) => feed.sender.subscribe(),
-            (None, Source::Made(made)) => made.sender().subscribe(),
+        // The kept value and every later one, joined under the feed's lock:
+        // nothing falls between, nothing comes twice (`Feed::join`).
+        let (receiver, kept) = match (&feed, channel.source) {
+            (Some(feed), _) => feed.join(&self.shared.config.bus.now()),
+            (None, Source::Made(made)) => (made.sender().subscribe(), None),
             (None, _) => return,
-        };
-        let kept = match channel.source {
-            Source::Bus => self
-                .shared
-                .config
-                .bus
-                .latest(&channel.topic)
-                .ok()
-                .flatten()
-                .map(|message| Frame::of(&message)),
-            Source::Camera | Source::Made(_) => None,
         };
         let task = self
             .tasks
@@ -404,7 +394,7 @@ async fn forward(
     id: u32,
     feed: Option<Arc<Feed>>,
     mut receiver: broadcast::Receiver<Arc<Frame>>,
-    kept: Option<Frame>,
+    kept: Option<Arc<Frame>>,
     out: mpsc::Sender<Message>,
 ) {
     // Held while the subscription lasts: the last one let go stops the feed.
@@ -418,8 +408,8 @@ async fn forward(
     loop {
         match receiver.recv().await {
             Ok(frame) => {
-                // The kept value, come again as the datagram it was.
-                if kept_key.is_some() && frame.key == kept_key {
+                // Never the kept value again, nor one older than it.
+                if !frame.is_after(kept_key.as_ref()) {
                     continue;
                 }
                 if out.send(data(id, &frame)).await.is_err() {
