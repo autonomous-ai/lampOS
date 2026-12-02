@@ -85,3 +85,14 @@ Separately, the nine unchanged pages pass31 host tests/6.63s against the fresh
 waits; lessons3/5 use raw call delivery replies, not the move helper. The exact
 source/API check is described in tutorial VERIFICATION.md. Test and device
 library identities remain separate even though both report version0.1.32.
+
+## Holder follow-up, 04:43
+
+Lead message `marwxwrb` independently reports one failure in19 RC2 runs. The
+failed attempt entered listen in149ms and the next publication beat the bridge
+bus reader; successful attempts waited0.8–1.8s for topic advertisement. The
+holder identifies an intermittent bridge ordering/advertisement race, not a
+tutorial defect, and assigns a bridge fix with a200-run control for RC3. This
+is attributed evidence; Tests did not inspect the holder's raw19-run logs or
+rerun the device. Tests' own single failure does not estimate the failure rate.
+RC3 remains untested here.
