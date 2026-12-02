@@ -19,7 +19,9 @@
 //! With [`OWNER_AWAY_ENVIRONMENT`] too (#9374), [`owner_away`] names the
 //! owner when they were named within [`DESK_HOLD`] and no other face, known
 //! or not, was seen since: a faceless line's keep is then theirs
-//! (`memory_scope::ScopeLease::keep_for_owner_away`).
+//! (`memory_scope::ScopeLease::keep_for_owner_away`). Only a fresh match
+//! names anyone: a name the eyes hold (`LAMP_FACE_STICKY`) is a face named
+//! nobody, so any face in view not freshly the owner's ends it (S5).
 use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
@@ -117,9 +119,25 @@ impl Desk {
         }
     }
 
-    /// A look at `now`: `known` the memory id of the known face named, if
-    /// any, and how many faces the eyes count in view (`None`: not known).
+    /// A look at `now`: `known` the memory id of the known face freshly
+    /// matched, if any, and how many faces the eyes count in view (`None`:
+    /// not known).
     pub fn saw(&mut self, now: Instant, known: Option<&str>, faces_in_view: Option<usize>) {
+        self.saw_marked(now, known, false, faces_in_view);
+    }
+
+    /// [`Self::saw`], told whether `known` is a name the eyes hold rather
+    /// than match (`held`: `LAMP_FACE_STICKY`'s held mark, S5 on #9374). A
+    /// held name is never a naming at the desk: its face in view counts as
+    /// one the eyes named nobody for, so it ends [`Self::owner_away`].
+    pub fn saw_marked(
+        &mut self,
+        now: Instant,
+        known: Option<&str>,
+        held: bool,
+        faces_in_view: Option<usize>,
+    ) {
+        let known = known.filter(|_| !held);
         if let Some(person) = known {
             self.people.retain(|(was, _)| was != person);
             self.people.push((person.to_owned(), now));
@@ -167,7 +185,8 @@ impl Desk {
 
     /// Whether a line with no face named is `owner`'s at `now` (#9374): they
     /// were named within [`DESK_HOLD`], and no other face, known or one the
-    /// eyes named nobody for, was seen since (or beside them then).
+    /// eyes named nobody for (a held name among them, [`Self::saw_marked`]),
+    /// was seen since (or beside them then).
     pub fn owner_away(&self, now: Instant, owner: &str) -> bool {
         let Some(&(_, named)) = self.people.iter().find(|(person, _)| person == owner) else {
             return false;
@@ -181,13 +200,17 @@ impl Desk {
     }
 }
 
-/// The face cache's refresh saw `known` named and `faces_in_view` faces:
-/// held, with the switch on.
-pub fn saw(known: Option<&str>, faces_in_view: Option<usize>) {
+/// The face cache's refresh saw `known` named (`held`: a name the eyes
+/// hold, not a fresh match, [`Desk::saw_marked`]) and `faces_in_view`
+/// faces: held, with the switch on.
+pub fn saw(known: Option<&str>, held: bool, faces_in_view: Option<usize>) {
     if on() {
-        DESK.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .saw(Instant::now(), known, faces_in_view);
+        DESK.lock().unwrap_or_else(|e| e.into_inner()).saw_marked(
+            Instant::now(),
+            known,
+            held,
+            faces_in_view,
+        );
     }
 }
 
@@ -298,7 +321,7 @@ mod tests {
     fn off_it_holds_nobody_and_feeds_nothing() {
         set_on_for_test(false);
         forget();
-        saw(Some(OWNER), Some(1));
+        saw(Some(OWNER), false, Some(1));
         assert_eq!(now(), AtDesk::Nobody);
         assert!(DESK.lock().unwrap().people.is_empty());
     }
@@ -376,5 +399,52 @@ mod tests {
         set_on_for_test(false);
         assert_eq!(owner_away(), None, "no desk held");
         set_owner_away_for_test(false);
+    }
+
+    /// S5 (#9374): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// one they match, is never a naming at the desk: its face in view is a
+    /// face the eyes named nobody for. A guest's face swapped in where the
+    /// owner's was, the owner's name held on it, never keeps the owner at
+    /// the desk past their last fresh naming.
+    #[test]
+    fn a_held_name_with_a_face_in_view_is_an_unnamed_face() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        for at in [10, 200, 290] {
+            desk.saw_marked(secs(base, at), Some(OWNER), true, Some(1));
+        }
+        assert!(!desk.owner_away(secs(base, 295), OWNER), "held since");
+        // The fresh naming's 5 min are over: someone unknown, never the owner.
+        assert_eq!(at(&desk, base, 301), AtDesk::Unknown);
+        // A held name with no face in view names nobody and sees nobody.
+        let mut gone = Desk::new();
+        gone.saw_marked(base, Some(OWNER), true, Some(0));
+        assert_eq!(at(&gone, base, 1), AtDesk::Nobody);
+    }
+
+    /// S5 (#9374): owner away ends at the first look with a face in view
+    /// that is not freshly the owner's, from that same look: a face named
+    /// nobody, or the owner's name only held on it. The owner named alone
+    /// again makes a faceless line theirs again.
+    #[test]
+    fn owner_away_ends_when_an_unnamed_face_is_in_view() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(desk.owner_away(secs(base, 20), OWNER), "away");
+        desk.saw_marked(secs(base, 30), Some(OWNER), true, Some(1));
+        assert!(
+            !desk.owner_away(secs(base, 30), OWNER),
+            "the owner's name held"
+        );
+        desk.saw(secs(base, 40), Some(OWNER), Some(1));
+        assert!(desk.owner_away(secs(base, 50), OWNER), "the owner again");
+        desk.saw(secs(base, 60), None, Some(1));
+        assert!(
+            !desk.owner_away(secs(base, 60), OWNER),
+            "a face named nobody"
+        );
     }
 }

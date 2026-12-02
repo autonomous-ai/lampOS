@@ -5802,6 +5802,14 @@ line's end before its keeper is recorded):
   lamp's own lines (#9373). Any later narrow (another voice heard, another
   face seen speaking it) makes it the room's, keep and journal too.
 
+Any face in view not freshly matched as the owner ends it from that look on,
+a face the eyes only hold a name on among them, sticky or unsure
+(`LAMP_FACE_STICKY`'s held mark, or the eyes' unsure hold's name moved aside,
+#5738; `memory_scope::Naming`): a held name is no naming at the desk, and its
+face counts as one named nobody (`at_desk::Desk::saw_marked`; S5 on #9374: a
+guest shown where the owner's face had been can carry the owner's held
+name).
+
 Off, nothing is decided and every line is as before.
 
 ### The session person
