@@ -7,7 +7,7 @@ import time
 import pytest
 from conftest import ANSWER, FakeAgent
 
-import lampos
+import lampkit
 
 
 def test_think_fast_returns_the_text(bridge, lamp):
@@ -20,7 +20,7 @@ def test_think_fast_raises_on_an_error_answer(bridge, lamp):
     _until(lambda: "think/fast" not in lamp.services())  # the old one's id is gone here too
     bridge.add_service("think/fast", lambda request: {"error": "no such socket"})
     _until(lambda: "think/fast" in lamp.services())
-    with pytest.raises(lampos.ServiceError, match="think/fast: no such socket"):
+    with pytest.raises(lampkit.ServiceError, match="think/fast: no such socket"):
         lamp.think_fast("Hi")
 
 
@@ -56,14 +56,14 @@ def test_think_slow_follows_a_step_topic_that_appears_after_it_starts(bridge, la
 def test_think_slow_raises_when_the_task_failed(bridge, lamp):
     FakeAgent(bridge, state="failed", words_on_bus=False)
     _until(lambda: "think/slow" in lamp.services())
-    with pytest.raises(lampos.ServiceError, match="failed on task 7"):
+    with pytest.raises(lampkit.ServiceError, match="failed on task 7"):
         lamp.think_slow("Check tomorrow's weather", timeout=5)
 
 
 def test_think_slow_times_out_and_lets_its_topics_go(bridge, lamp):
     FakeAgent(bridge, settles=False)
     _until(lambda: "think/slow" in lamp.services())
-    with pytest.raises(lampos.Timeout, match="did not finish task 7"):
+    with pytest.raises(lampkit.Timeout, match="did not finish task 7"):
         lamp.think_slow("Check tomorrow's weather", timeout=0.5)
     bridge.wait_for(lambda: bridge.subscribed() == [])
 

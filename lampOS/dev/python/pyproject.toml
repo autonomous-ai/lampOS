@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lampos"
-version = "0.3.0"
+name = "lampkit"
+version = "0.1.0"
 description = "Develop for your lamp from your laptop, like ROS: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -22,7 +22,7 @@ Source = "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/pyt
 where = ["src"]
 
 [tool.setuptools.package-data]
-lampos = ["py.typed"]
+lampkit = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
