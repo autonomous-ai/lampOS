@@ -20,15 +20,21 @@
 //!   `bridge`, kind `latest` where the topic is declared so, else `event`.
 //! - **Services** are the lamp's sockets ([`services`]).
 //! - **HTTP**: a plain GET is Mirror's page ([`http`], built in from
-//!   `dev/mirror/dist/`); a WebSocket upgrade is the protocol, its
+//!   `dev/mirror/dist/`), or under `/pip/` the lamp library as wheels for a
+//!   laptop's pip ([`pip`]); a WebSocket upgrade is the protocol, its
 //!   subprotocol said back as browsers require.
+//! - **Versions**: the bridge's version and build commit and the built-in
+//!   library's, in `serverInfo`'s `metadata` and on `GET /version`
+//!   ([`version`]).
 mod apps;
 mod channels;
 mod client;
 mod feeds;
 mod http;
+mod pip;
 pub mod services;
 pub mod slow;
+pub mod version;
 mod wire;
 
 #[doc(hidden)]
@@ -245,7 +251,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         return;
     };
     if !head.websocket {
-        http::answer(stream, &head).await;
+        http::answer(stream, &head, &shared.apps, &shared.config.apps).await;
         return;
     }
     let config = WebSocketConfig::default()
