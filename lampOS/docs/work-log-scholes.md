@@ -3,6 +3,23 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-02, the replay (scholes-P1, draft #9352, stacked on #9325)
+
+- `identity::check` (`crates/eyes/src/identity.rs`): the eyes' check decision
+  moved out of `run()` unchanged; `lamp-eyes-replay` runs a recording
+  through the eyes' own detection, passing ids, hold and decision on a Mac;
+  `lamp-vision-eval agree` compares it with the lamp.
+- On the dry run (recorded with the eyes before the move): 237 of 237 and
+  210 of 210 seconds agree; faces, boxes and likeness to the last digit.
+  The one look apart, part 1's 791, is a frame the first, failed copy cut
+  short (88 % zeros): I had called it a camera quirk; corrected in #9325
+  (`4dd2f0f10a`).
+- Gate: eyes library 585, binary 16 and 1 known Mac failure, replay 3, other
+  targets 1, 7, 1; `lamp-vision-eval` 24; Clippy clean on macOS and ARM64;
+  fmt clean; links 0 broken. Not run on a lamp.
+- Not exercised yet: takeover, unsure hold, cleared, strangers, a second
+  person: the recording days.
+
 ## 2026-12-02, the identity dry run on lamp-6baf (scholes-P1, #9325)
 
 - Its person sat for the dry run as `PA`, in two recordings: steps 1 to 7,
