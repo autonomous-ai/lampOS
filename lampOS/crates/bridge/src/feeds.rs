@@ -20,7 +20,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -35,8 +35,13 @@ const WAIT: Duration = Duration::from_millis(200);
 /// Messages held for a client that reads slowly: one that falls further
 /// behind loses the oldest.
 const QUEUED: usize = 256;
-/// The most feeds at once, each a thread and a socket.
-const MOST_FEEDS: usize = 64;
+/// The most feeds at once, each a thread and a socket: every topic a lamp
+/// has and room to spare (Mirror subscribes to all, 118 on a lamp on 2 Dec;
+/// the bus could name about 141 then).
+pub const MOST_FEEDS: usize = 256;
+/// A feed's thread's stack: it reads into the heap, and parses no more than
+/// a sound block's header or a frame's `camera/image`.
+const FEED_STACK: usize = 256 * 1024;
 /// The largest frame read, as lamp-control's (`camera::FRAME_MAX`).
 const MOST_FRAME_BYTES: u64 = 256 * 1024;
 
@@ -145,10 +150,19 @@ impl Told {
     }
 }
 
-/// A feed while anyone holds it: dropping the last holder stops its thread.
+/// A feed's thread runs: someone holds the feed.
+const RUNNING: u8 = 0;
+/// Its last holder let go: the thread ends at its next look, unless a new
+/// holder takes the feed back first.
+const LET_GO: u8 = 1;
+/// The thread has ended, or is ending: the feed is never taken back.
+const ENDED: u8 = 2;
+
+/// A feed while anyone holds it: dropping the last holder lets its thread
+/// end, unless the feed is taken back before it looks.
 pub struct Feed {
     told: Arc<Told>,
-    stop: Arc<AtomicBool>,
+    life: Arc<AtomicU8>,
 }
 
 impl Feed {
@@ -167,28 +181,43 @@ impl Feed {
 
 impl Drop for Feed {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
+        let _ = self
+            .life
+            .compare_exchange(RUNNING, LET_GO, Ordering::AcqRel, Ordering::Acquire);
     }
 }
 
-/// When a feed's thread ends: its own feed is let go, or the bridge stops.
+/// When a feed's thread ends: its feed was let go and not taken back, or
+/// the bridge stops. The end is decided here alone, by one exchange, so a
+/// holder taking the feed back finds it running or ended, never between.
 struct Stop {
-    own: Arc<AtomicBool>,
+    life: Arc<AtomicU8>,
     all: Arc<AtomicBool>,
 }
 
 impl Stop {
     fn now(&self) -> bool {
-        self.own.load(Ordering::Acquire) || self.all.load(Ordering::Acquire)
+        if self.all.load(Ordering::Acquire) {
+            self.life.store(ENDED, Ordering::Release);
+            return true;
+        }
+        self.life
+            .compare_exchange(LET_GO, ENDED, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 }
 
-/// Counts a feed's thread while it runs, however it ends.
-struct Running(Arc<AtomicUsize>);
+/// A feed's thread while it runs, however it ends (a panic too): counted
+/// until it has ended, and its feed never taken back after.
+struct Running {
+    count: Arc<AtomicUsize>,
+    life: Arc<AtomicU8>,
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        self.life.store(ENDED, Ordering::Release);
+        self.count.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -198,16 +227,41 @@ enum Held {
     Camera,
 }
 
+/// A feed as the bridge keeps it: its holders' handle, and what lets it be
+/// taken back while its thread still runs.
+struct Entry {
+    feed: Weak<Feed>,
+    told: Arc<Told>,
+    life: Arc<AtomicU8>,
+}
+
 type Work = Box<dyn FnOnce(&Told, &Stop) + Send>;
 
-#[derive(Default)]
 pub struct Feeds {
-    held: Mutex<HashMap<Held, Weak<Feed>>>,
+    held: Mutex<HashMap<Held, Entry>>,
+    /// Feed threads alive, let go or not: never more than `most`.
     running: Arc<AtomicUsize>,
+    most: usize,
     stopping: Arc<AtomicBool>,
 }
 
+impl Default for Feeds {
+    fn default() -> Self {
+        Self::with_most(MOST_FEEDS)
+    }
+}
+
 impl Feeds {
+    /// Feeds of at most `most` threads at once.
+    pub fn with_most(most: usize) -> Self {
+        Self {
+            held: Mutex::new(HashMap::new()),
+            running: Arc::new(AtomicUsize::new(0)),
+            most,
+            stopping: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
     /// The feed of a bus topic, bound now if nobody holds one, so that what
     /// is published from here on reaches it. The topic's kept value is taken
     /// here, before the feed's thread starts, as the feed's own: one
@@ -232,19 +286,46 @@ impl Feeds {
         })
     }
 
+    /// Feed threads alive now.
+    #[cfg(test)]
+    fn running(&self) -> usize {
+        self.running.load(Ordering::Acquire)
+    }
+
     fn hold(
         &self,
         key: Held,
         start: impl FnOnce(&Told) -> io::Result<Work>,
     ) -> io::Result<Arc<Feed>> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(feed) = held.get(&key).and_then(Weak::upgrade) {
-            return Ok(feed);
+        held.retain(|_, entry| entry.life.load(Ordering::Acquire) != ENDED);
+        if let Some(entry) = held.get_mut(&key) {
+            if let Some(feed) = entry.feed.upgrade() {
+                return Ok(feed);
+            }
+            // Let go a moment ago and still running: taken back, its socket
+            // and kept value as they were (a page loaded again subscribes to
+            // the same topics at once).
+            if entry
+                .life
+                .compare_exchange(LET_GO, RUNNING, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                let feed = Arc::new(Feed {
+                    told: entry.told.clone(),
+                    life: entry.life.clone(),
+                });
+                entry.feed = Arc::downgrade(&feed);
+                return Ok(feed);
+            }
+            held.remove(&key);
         }
-        held.retain(|_, feed| feed.strong_count() > 0);
-        if held.len() >= MOST_FEEDS {
+        // Every thread counts until it has ended, a let-go one too: the most
+        // holds exactly.
+        if self.running.load(Ordering::Acquire) >= self.most {
             return Err(io::Error::other(format!(
-                "{MOST_FEEDS} topics are subscribed already, the most at once"
+                "{} topics are subscribed already, the most at once",
+                self.most
             )));
         }
         let told = Arc::new(Told {
@@ -252,22 +333,36 @@ impl Feeds {
             kept: Mutex::new(None),
         });
         let work = start(&told)?;
-        let own = Arc::new(AtomicBool::new(false));
+        let life = Arc::new(AtomicU8::new(RUNNING));
         let stop = Stop {
-            own: own.clone(),
+            life: life.clone(),
             all: self.stopping.clone(),
         };
         self.running.fetch_add(1, Ordering::AcqRel);
-        let running = Running(self.running.clone());
+        let running = Running {
+            count: self.running.clone(),
+            life: life.clone(),
+        };
         let thread_told = told.clone();
         thread::Builder::new()
             .name("lamp-bridge-feed".into())
+            .stack_size(FEED_STACK)
             .spawn(move || {
                 let _running = running;
                 work(&thread_told, &stop);
             })?;
-        let feed = Arc::new(Feed { told, stop: own });
-        held.insert(key, Arc::downgrade(&feed));
+        let feed = Arc::new(Feed {
+            told: told.clone(),
+            life: life.clone(),
+        });
+        held.insert(
+            key,
+            Entry {
+                feed: Arc::downgrade(&feed),
+                told,
+                life,
+            },
+        );
         Ok(feed)
     }
 
@@ -543,6 +638,60 @@ mod tests {
             "another publisher"
         );
         assert!(frame("body", "b1", 1).is_after(None));
+    }
+
+    #[test]
+    fn the_most_feeds_holds_exactly_while_let_go_threads_end() {
+        let root = Root::new("most");
+        let bus = root.bus();
+        let feeds = Feeds::with_most(4);
+        let first: Vec<Arc<Feed>> = (0..4)
+            .map(|n| feeds.topic(&bus, &format!("old/t{n}")).unwrap())
+            .collect();
+        assert!(feeds.topic(&bus, "old/t4").is_err(), "a fifth is refused");
+        drop(first);
+        // Let go, their threads still in their wait: other topics wait for
+        // the places, and never more than four threads run.
+        let mut new = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while new.len() < 4 {
+            assert!(feeds.running() <= 4, "{} threads", feeds.running());
+            match feeds.topic(&bus, &format!("new/t{}", new.len())) {
+                Ok(feed) => new.push(feed),
+                Err(_) => {
+                    assert!(Instant::now() < deadline, "no place came free");
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+        assert!(feeds.running() <= 4, "{} threads", feeds.running());
+    }
+
+    #[test]
+    fn a_feed_let_go_is_taken_back_while_its_thread_runs() {
+        let root = Root::new("back");
+        let bus = root.bus();
+        let feeds = Feeds::with_most(1);
+        let mut taken_back = 0;
+        for _ in 0..10 {
+            let feed = feeds.topic(&bus, "back/state").unwrap();
+            let was = Arc::as_ptr(&feed.told);
+            drop(feed);
+            match feeds.topic(&bus, "back/state") {
+                Ok(again) => taken_back += usize::from(Arc::as_ptr(&again.told) == was),
+                // Its thread looked in that very moment, and ends: its place
+                // comes free once it has.
+                Err(_) => {
+                    let deadline = Instant::now() + Duration::from_secs(1);
+                    while feeds.running() > 0 {
+                        assert!(Instant::now() < deadline);
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                }
+            }
+            assert!(feeds.running() <= 1, "{} threads", feeds.running());
+        }
+        assert!(taken_back > 0, "never taken back");
     }
 
     #[test]
