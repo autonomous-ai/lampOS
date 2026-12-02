@@ -71,8 +71,12 @@ async function main() {
       }
       ({ host, port } = lamps[0]);
     }
+    const before = new Keyring().pairings();
     const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name });
     console.log(`paired with ${pairing.lamp} (${pairing.name}) as ${pairing.client}: ${pairing.grants.join(', ')}`);
+    for (const old of Object.values(before)) {
+      if (old.host === host && old.port === port && old.lamp !== pairing.lamp) console.log(`replaced the old pairing with ${old.lamp} (the same address, ${host}:${port})`);
+    }
   } else if (command === 'fake') {
     return fake({ every: Number(values.every ?? 10), cycles: values.cycles === undefined ? undefined : Number(values.cycles), everything: Boolean(values.everything), hands: Boolean(values.hands) });
   } else if (command === 'speaker' && arg) {

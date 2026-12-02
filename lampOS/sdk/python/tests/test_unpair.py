@@ -16,7 +16,8 @@ def run(argv, monkeypatch, folder):
 
 
 def pairing(lamp):
-    return Pairing(lamp=lamp, client="c_1", grants=["light"], fp="ab" * 32, host="127.0.0.1", port=1, name="x")
+    # each lamp at its own address: one address is one lamp (a second pairing there replaces the first)
+    return Pairing(lamp=lamp, client="c_1", grants=["light"], fp="ab" * 32, host="127.0.0.1", port=7000 + sum(map(ord, lamp)), name="x")
 
 
 def test_unpair_the_only_lamp_removes_the_entry_and_the_key_and_hello_says_not_paired(tmp_path, monkeypatch, capsys):

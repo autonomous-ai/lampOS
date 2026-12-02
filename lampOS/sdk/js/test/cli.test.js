@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 const CLI = new URL('../src/cli.js', import.meta.url).pathname;
@@ -34,7 +34,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Keyring } from '../src/keys.js';
 
-const pairing = (lamp) => ({ lamp, client: 'c_1', grants: ['light'], fp: 'ab'.repeat(32), host: '127.0.0.1', port: 1, name: 'x' });
+// each lamp at its own address: one address is one lamp (a second pairing there replaces the first)
+const pairing = (lamp) => ({ lamp, client: 'c_1', grants: ['light'], fp: 'ab'.repeat(32), host: '127.0.0.1', port: 7000 + [...lamp].reduce((n, c) => n + c.charCodeAt(0), 0), name: 'x' });
 const withHome = (...args) => {
   const home = mkdtempSync(join(tmpdir(), 'lamp-unpair-'));
   return { home, run: (...argv) => spawnSync(process.execPath, [CLI, ...argv], { encoding: 'utf8', env: { ...process.env, LAMPOS_HOME: home } }) };
@@ -78,4 +79,41 @@ test('lamp unpair with several lamps asks which, forgets one, and keeps the othe
     assert.match(refused.stderr, /not paired with/);
   }
   rmSync(home, { recursive: true, force: true });
+});
+
+// lamp pair: a pairing at the same host and port is replaced (a lamp that restarted has a new id; the old entry would make `hello` pick a dead lamp).
+import { mkdtempSync as mkHome, rmSync as rmHome } from 'node:fs';
+import { tmpdir as tmp } from 'node:os';
+import { join as joinPath } from 'node:path';
+import { Keyring as Ring } from '../src/keys.js';
+import { FakeLamp } from '../src/testing.js';
+
+const runAsync = (env, ...args) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, ...env } });
+  let stdout = ''; let stderr = '';
+  child.stdout.on('data', (d) => { stdout += d; });
+  child.stderr.on('data', (d) => { stderr += d; });
+  child.on('close', (status) => resolve({ status, stdout, stderr }));
+});
+
+test('keyring.remember drops the old pairing at the same address and keeps the others', () => {
+  const home = mkHome(joinPath(tmp(), 'lamp-replace-'));
+  const ring = new Ring(home);
+  const one = (lamp, host = '127.0.0.1', port = 7731) => ({ lamp, client: 'c_1', grants: ['light'], fp: 'ab'.repeat(32), host, port, name: 'x' });
+  ring.remember(one('old')); ring.remember(one('elsewhere', '127.0.0.1', 7800)); ring.remember(one('other-host', '10.0.0.5'));
+  ring.remember(one('new'));
+  assert.deepEqual(Object.keys(ring.pairings()).sort(), ['elsewhere', 'new', 'other-host']);
+  rmHome(home, { recursive: true, force: true });
+});
+
+test('lamp pair says which pairing it replaced', async (t) => {
+  const home = mkHome(joinPath(tmp(), 'lamp-replace-'));
+  const fake = await FakeLamp.start({ lampId: 'lamp-new', grants: ['light'] });
+  t.after(() => { fake.stop(); rmHome(home, { recursive: true, force: true }); });
+  new Ring(home).remember({ lamp: 'lamp-old', client: 'c_1', grants: ['light'], fp: 'ab'.repeat(32), host: fake.host, port: fake.port, name: 'x' });
+  const done = await runAsync({ LAMPOS_HOME: home }, 'pair', fake.code, '--pin', fake.pin, '--host', fake.host, '--port', String(fake.port));
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(done.stdout, /paired with lamp-new/);
+  assert.match(done.stdout, /replaced the old pairing with lamp-old/);
+  assert.deepEqual(Object.keys(new Ring(home).pairings()), ['lamp-new']);
 });
