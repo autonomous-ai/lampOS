@@ -75,7 +75,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `microphone` | `microphone.stream`: the room's sound as the ears hear it, 20 ms blocks, never while the lamp is private ("The microphone") |
 | `notes` | `notes.set`, `notes.get`, `notes.delete`, `notes.list`: its own small key/value notes kept on the lamp, which survive restarts and go with its revoke ("Notes" below) |
 | `volume` | `volume`, the `volume` state and `volume.changed`: the speaker's volume alone, never a sound. `speak` holds it too (`Grant::held_in`), so a client granted `speak` sets the volume as before; a skill a trigger starts may hold `volume` and still tell only through the lamp's told answer (#8610, [skills.md](skills.md)) |
-| `agent` | `agent.task`, `task.progress`, `task.done`: tasks for the lamp's own agent (OpenClaw only), and the news of the tasks this computer started ("A task for the lamp's agent"). Never ticked by default and never in a default list; the owner giving it in the app is the owner's consent, in place of the spoken yes a task needs otherwise. The pairing screen's words: "Start tasks on the lamp's own agent (OpenClaw)" |
+| `agent` | `agent.task`, `task.progress`, `task.done`: tasks for the lamp's own agent (OpenClaw or Hermes, whichever is its default), and the news of the tasks this computer started ("A task for the lamp's agent"). Never ticked by default and never in a default list; the owner giving it in the app is the owner's consent, in place of the spoken yes a task needs otherwise. The pairing screen's words: "Start tasks on the lamp's own agent (OpenClaw)" |
 
 **Events**, pushed to a client that subscribed:
 
@@ -767,7 +767,7 @@ folded, may wait up to that long for its first motion to begin.
 | `no_grant` | the client lacks the grant; `why` names it, and for `camera` and `microphone` adds "(only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)" (`session::not_granted`) |
 | `no_lease`, `lease_lost` | the action needs a lease the client doesn't hold |
 | `busy` | another client holds the part, or this one by another lease; a `turn.end` with no turn of this computer's, "not this computer's turn" |
-| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw, so it can't take a computer's task yet.", or lamp-tasks' own words (its agent not ready, say) |
+| `refused` | the body's own check, with its why: "centre of gravity 27 mm > 22 mm", "pitch past its window"; the voice's, for `turn.end` and `listen.set`, and "the voice here doesn't take turns from a computer" or "…doesn't take a computer's mute" from a voice older than them; for `agent.task`, "This lamp's agent isn't OpenClaw or Hermes, so it can't take a computer's task yet.", or lamp-tasks' own words (its agent not ready, say) |
 | `quiet_hours` | `say`, `sound` and `turn.start` in this lamp's quiet hours, when it has them set (off by default), and a skill run's in the lamp's quiet hours, 22:00 to 07:00 (#7625; see "Limits, rates and quiet hours") |
 | `private`, `paused`, `asleep` | reserved: no request is refused with them today. These states reach a client another way: its leases are lost with that `why` (a `lease` event), `lamp.changed`'s `lamp_state` says them, and a `say` the voice's privacy gate doesn't speak ends with a `done` of `how: "dropped"` and the voice's why. A gesture or move the body drops while private or asleep is not told |
 | `rate` | over a rate below; `retry_ms` says when |
@@ -1012,7 +1012,7 @@ paired computer. Only an OpenClaw agent takes it for now.
   white space; else `bad_request`, "text: 1 to 2000 characters".
 - **The answer** comes once the task has started: lamp-control prepares it
   on lamp-tasks' socket and confirms it, then answers `task` (its number)
-  and `engine` (`openclaw`).
+  and `engine` (`openclaw` or `hermes`: the lamp's own default agent, named as it is).
 - **Refusals:** `no_grant`, "not granted: agent"; `off` as above;
   `unavailable`, "The lamp's agent isn't reachable right now." (lamp-tasks'
   socket is down); `refused`, "This lamp's agent isn't OpenClaw, so it can't
@@ -1052,7 +1052,10 @@ paired computer. Only an OpenClaw agent takes it for now.
   door saw are used, and with neither `result` is left out. A task that
   `failed`, `stopped` or `needs_input` has no `result`.
 - **Where a real agent runs:** only on a lamp with
-  `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw as its agent. The
+  `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks and OpenClaw or Hermes as its agent
+  (the lamp's default; Hermes needs `LAMP_TASKS_HERMES_DIRECT` as OpenClaw needs
+  `LAMP_TASKS_OPENCLAW_DIRECT`). On Hermes: `task.done` with its last words, no
+  `task.progress` steps yet (only OpenClaw's steps are read). The
   virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows the
   event shape; its answers say "stand-in brain on the virtual lamp: no real
   agent ran".
