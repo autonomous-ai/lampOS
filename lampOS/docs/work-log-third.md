@@ -1,3 +1,18 @@
+## 2026-12-03 — team quick card and split documentation carry
+
+- First's 05:20 instruction splits #9498 across its owning stacks. Independently
+  verified Tests' tutorial carry into #9445 abe9c8f054: 11 reader/map/ROS files
+  identical, newer destination VERIFICATION prefix preserved and source appendix
+  present. #9498 remains open until First's README/test_guide carry is verified
+  on first/kit-python-5; close as carried only after both portions are confirmed.
+- #9441 cef8514c8c adds QUICKCARD.md and a runbook link/version range: connect,
+  doctor, Mirror, ten calls, fast/slow and help. Ten exact snippets pass with
+  SDK 0.1.32 fake bridge/body/ring/agent; five CLI forms and syntax/link/diff
+  checks pass. Source 0.1.33 is awaiting the library helper's publication; a
+  run on it is not yet claimed. READ ASK c7360679233, ready state retained.
+- No device/model/install/browser/physical or human timing run. Evidence
+  /private/tmp/third-quickcard-20261203; First and both readers have the head.
+
 ## 2026-12-03 — core-first docs; simulator paused
 
 - Owner priority relayed at 05:07: pause simulator and ship core kit docs first.
