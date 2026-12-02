@@ -1,6 +1,6 @@
 # Lamp teams · quick card
 
-**Core kit · lampos-kit 0.1.32 / 0.1.33 · Python 3.10+ · programs run on your laptop**
+**Core kit · lampos-kit 0.1.33 · Python 3.10+ · programs run on your laptop**
 
 **Connect.** Join the organiser's LAN. Match `lamp-xxxx` to your lamp's label.
 The organiser enables the lamp with `sudo lamp-setup kit on`; the app's
@@ -9,13 +9,14 @@ Connect SDK switch is separate. In your macOS/Linux terminal:
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.33/lampos_kit-0.1.33-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
 lm mirror
 ```
 
+If the release download is unavailable, ask the organiser.
 `doctor` explains connection failures. `mirror` opens the lamp's IP URL in your
 browser. On macOS, allow **Local Network** for your terminal/IDE and browser;
 quit and reopen the terminal app after changing its permission. `lm ls` lists
