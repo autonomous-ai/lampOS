@@ -406,6 +406,40 @@ mod tests {
         fn summary(&mut self, who: &str) -> Value {
             self.ask(json!({"op":"summary","person":who}), NOW + 30)["summary"].clone()
         }
+
+        /// The store closed and opened again, as on a restart.
+        fn reopen(&mut self) {
+            let options = |dir: PathBuf| Options {
+                dir,
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            };
+            let spare = self.0.with_extension("spare");
+            drop(std::mem::replace(
+                &mut self.1,
+                Days::open(options(spare.clone()), NOW).unwrap(),
+            ));
+            self.1 = Days::open(options(self.0.clone()), NOW).unwrap();
+            let _ = fs::remove_dir_all(spare);
+        }
+
+        /// `id`'s row deleted as a build with no summaries forgets it,
+        /// passing `gone` over.
+        fn deleted_by_an_older_build(&mut self, who: &str, id: u64) {
+            self.1
+                .db
+                .execute_batch(&format!(
+                    "PRAGMA foreign_keys=OFF; DELETE FROM entries WHERE person='{who}' AND id={id}; PRAGMA foreign_keys=ON;"
+                ))
+                .unwrap();
+        }
+
+        fn summaries(&self) -> u64 {
+            self.1
+                .db
+                .query_row("SELECT count(*) FROM summaries", [], |r| r.get(0))
+                .unwrap()
+        }
     }
 
     impl Drop for Scratch {
@@ -620,6 +654,32 @@ mod tests {
             json!({"summary":{"text":GOOD,"cites":items}}),
         );
         assert_eq!(got["reasons"], json!({"forgotten":1}), "{got}");
+    }
+
+    #[test]
+    fn a_row_gone_under_an_older_build_takes_it_on_reading_and_on_start_up() {
+        // Read before any restart: never told.
+        let mut s = Scratch::new("older-read");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        s.deleted_by_an_older_build(MAI, items[0]);
+        assert_eq!(s.summary(MAI), Value::Null);
+        assert_eq!(s.summaries(), 0);
+        // On start-up: Mai's goes, Lan's, every row still there, stays.
+        let mut s = Scratch::new("older-start");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        let (jazz, _) = s.day(LAN, 1, &["I play jazz piano on Fridays."], |ids| {
+            json!({"facts":[{"kind":"habit","claim":"Plays jazz piano on Fridays.","cites":[ids[0]]}]})
+        });
+        let theirs = "Plays jazz piano on Fridays.";
+        assert_eq!(s.summed(LAN, false, theirs, &jazz)["accepted"], 1);
+        s.deleted_by_an_older_build(MAI, items[2]);
+        assert_eq!(s.summaries(), 2);
+        s.reopen();
+        assert_eq!(s.summaries(), 1);
+        assert_eq!(s.summary(MAI), Value::Null);
+        assert_eq!(s.summary(LAN)["text"], theirs);
     }
 
     #[test]
