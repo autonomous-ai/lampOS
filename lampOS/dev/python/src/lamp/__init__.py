@@ -12,7 +12,7 @@
     lamp.publish("my/topic", {"x": 1})
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     lamp.say("Hello")                            # the same, word for word, tried again if not made in time
-    lamp.think_fast("A warm one-line hello")     # the voice's chat model, about 1 s
+    lamp.think_fast("A warm one-line hello")     # answers as the lamp, about 1 s (persona=False: a plain model call)
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
     lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
               wait=True)                         # degrees from standing: a look right, then left
@@ -138,8 +138,8 @@ def say(text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
     return _the_lamp().say(text, retries=retries, timeout=timeout)
 
 
-def think_fast(prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
-    return _the_lamp().think_fast(prompt, system, timeout=timeout)
+def think_fast(prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0) -> str:
+    return _the_lamp().think_fast(prompt, system, persona=persona, timeout=timeout)
 
 
 def think_slow(

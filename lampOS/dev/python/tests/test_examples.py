@@ -62,7 +62,8 @@ def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monk
 def test_think_fast_says_the_line(reached, capsys):
     load("think_fast").main("127.0.0.1")
     assert [service for service, _ in reached.calls] == ["think/fast", "voice/say"]
-    assert reached.calls[1][1] == {"text": "Time for a short walk."}
+    assert reached.calls[0][1] == {"prompt": "Say something kind to someone who has worked all afternoon.", "system": "Answer in one short sentence."}
+    assert reached.calls[1][1] == {"text": "Time for a short walk.", "exact": True}
     assert "Time for a short walk." in capsys.readouterr().out
 
 
