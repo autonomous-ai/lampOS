@@ -266,10 +266,10 @@ def test_folded_start_can_complete_after_six_seconds(bridge, load):
 
 def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
     """An overflowing real inbox must not certify the surviving completion."""
-    from lamp.client import Lamp, _Inbox
+    from lamp.client import Lamp, _Inbox, _SendMarks
 
     ready, boundary, inboxes = threading.Event(), threading.Event(), []
-    attach, take, clear = Lamp._attach, _Inbox.take, _Inbox.clear
+    attach, take, written = Lamp._attach, _Inbox.take, _SendMarks.written
 
     def observed(self, topics, *args, **kwargs):
         inbox = attach(self, topics, *args, **kwargs)
@@ -282,13 +282,11 @@ def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
             assert ready.wait(3)
         return take(self, timeout)
 
-    def cleared(self):
-        result = clear(self)
-        if self.topics == ("body/gesture",):
-            boundary.set()
-        return result
+    def marked(self):
+        written(self)
+        boundary.set()
 
-    monkeypatch.setattr(_Inbox, "clear", cleared)
+    monkeypatch.setattr(_SendMarks, "written", marked)
     monkeypatch.setattr(Lamp, "_attach", observed)
     monkeypatch.setattr(_Inbox, "take", gated)
 
@@ -310,3 +308,62 @@ def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
         ready.set()
         assert len(inboxes) == 1 and inboxes[0].dropped == 1
         assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
+
+
+def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monkeypatch, capsys):
+    """A real refusal during send cannot be erased and replaced by a later completion."""
+    from lamp import client
+
+    boundary = threading.Event()
+    # Support the old client too, so this same schedule proves the b95 failure.
+    if hasattr(client, "_SendMarks"):
+        written = client._SendMarks.written
+        def marked(self):
+            written(self)
+            boundary.set()
+        monkeypatch.setattr(client._SendMarks, "written", marked)
+    else:
+        clear = client._Inbox.clear
+        def cleared(self):
+            result = clear(self)
+            if self.topics == ("body/gesture",):
+                boundary.set()
+            return result
+        monkeypatch.setattr(client._Inbox, "clear", cleared)
+
+    demo = load("new_gesture")
+    def emit(state):
+        bridge.emit("body/gesture", {"name": demo.NAME, "state": state, "why": "busy, conversation"})
+
+    def refused(request):
+        emit("dropped")
+        return {"sent": True}
+    bridge.add_service("body/mood", refused)
+    connect = lamp.connect
+    def paused_connect(address=None):
+        connection = connect(address)
+        send = connection._ws.send
+        def paused_send(frame, *args, **kwargs):
+            result = send(frame, *args, **kwargs)
+            if isinstance(frame, bytes) and frame[0] == 2:
+                bridge.wait_for(lambda: len(connection._topics["body/gesture"].inboxes[0]._items) == 1)
+                assert len(bridge.calls) == 1
+            return result
+        monkeypatch.setattr(connection._ws, "send", paused_send)
+        return connection
+    monkeypatch.setattr(lamp, "connect", paused_connect)
+
+    def later_pair():
+        if boundary.wait(3):
+            emit("began")
+            emit("over")
+    worker = threading.Thread(target=later_pair)
+    worker.start()
+    try:
+        with pytest.raises(lamp.ServiceError, match="busy, conversation"):
+            demo.main()
+    finally:
+        worker.join(4)
+        assert boundary.is_set() and not worker.is_alive()
+        assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
+    assert "'state': 'over'" not in capsys.readouterr().out
