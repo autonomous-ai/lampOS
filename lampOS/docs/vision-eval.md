@@ -1,7 +1,8 @@
 # Vision evaluation
 
 How the lamp's vision is measured before it is changed (scholes-P1 to P3,
-[work-log-scholes.md](work-log-scholes.md)). Three suites, each with a
+proposed in the vision builder's work log, `docs/work-log-scholes.md` on
+`lamp-scholes`). Three suites, each with a
 recorded eval set and a rubric: **identity** (who is at the lamp), **"take a
 look"** (answering about what the person shows) and **attention** (present,
 facing the lamp, speaking). This page holds the identity suite's exact
@@ -184,7 +185,8 @@ or with a window behind the person.
 ## Dry run, 2 December 2026
 
 One person (`PA`, enrolled), lamp-6baf, the test eyes `1acefb80…`, in two
-recordings: steps 1 to 7 (cut at step 8 when the person was called away),
+recordings (raw readings:
+[verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)): steps 1 to 7 (cut at step 8 when the person was called away),
 then steps 8 to 15 with `--from 8`. 4,183 looks, none dropped; three frames
 the camera sent were unreadable or cut short, on the lamp as well. The
 recordings were copied off, checked file by file, and deleted on the lamp.
