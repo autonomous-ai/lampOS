@@ -418,6 +418,14 @@ impl VoicePlan {
             "LAMP_SAY_SOCKET".to_owned(),
             self.dir.join("say.sock").display().to_string(),
         ));
+        // The lamp's built-in skills: the voice reads each skill's function from the tools folder lamp-skills keeps (`LAMP_SKILLS_DIR`) and offers them
+        // through `use_skill`, as the product unit sets both (the container's entrypoint runs lamp-skills on the same folder).
+        launch
+            .set
+            .retain(|(name, _)| name != "LAMP_SKILLS_DIR" && name != "LAMP_USE_SKILL");
+        launch
+            .set
+            .extend(lamp_sim::real_voice::skills_environment(&self.dir));
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {

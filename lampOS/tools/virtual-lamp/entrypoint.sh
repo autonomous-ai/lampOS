@@ -73,7 +73,7 @@ TRY=$!
 MEMPID=""; AGENTPIDS=()
 stop() {
   for p in ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
-  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+  kill -TERM "$TRY" "$RELAY" 2>/dev/null || true; [ -z "${SKILLSPID:-}" ] || kill -TERM "$SKILLSPID" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -85,6 +85,24 @@ for _ in $(seq 1 600); do
   sleep 0.2
 done
 [ -n "$dir" ] || { echo "lamp-container: the lamp did not come up" >&2; kill -TERM "$TRY"; exit 1; }
+
+# The lamp's built-in skills, as a lamp has them: every core skill installed in the skills folder (`lamp-skills install`, as lamp-update does), and the
+# lamp-skills service running on it as lamp-skills.service starts it, so the voice's tools folder (LAMP_SKILLS_DIR, `skills-tools` here) holds each skill's
+# function. Without them the voice offers only its own 13 functions and "make the light blue" is answered "I cannot change the light colour".
+# LAMP_SKILLS=off starts the lamp without them. The logs are in the lamp's private folder.
+SKILLSPID=""
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -d /opt/lampos/builtin-skills ]; then
+  mkdir -p -m 700 "$dir/skills" "$dir/skills-state" "$dir/skills-tools"
+  for s in /opt/lampos/builtin-skills/*/; do
+    [ -f "$s/skill.toml" ] || continue
+    /usr/local/bin/lamp-skills install --dir "$dir/skills" --state-dir "$dir/skills-state" "${s%/}" >> "$PRIV/skills-install.log" 2>&1 || true
+  done
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  ( LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on \
+    exec /usr/local/bin/lamp-skills --dir "$dir/skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" \
+      --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/skills.log" 2>&1 ) &
+  SKILLSPID=$!
+fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
 # `docker exec`, and printed once by the launcher when the lamp is up) mints one from this lamp and shows it to whoever asked: never in this
