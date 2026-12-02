@@ -1095,7 +1095,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_SECOND_SEEMS` | When it sees you smiling, the lamp answers in a warmer tone, without ever mentioning how you look. |
 | `LAMP_SECOND_DOING` | If you just had a drink or a meal, the lamp's replies fit it, but it never brings it up. |
 | `LAMP_DESK_TIME` | Ask the lamp how long you've been at your desk, and after a water nudge it knows why it spoke. |
-| `LAMP_DESK_OWNER_HOLD` | The lamp keeps track of who is at its desk, the owner first, for 5 minutes after it last saw them; nothing uses it yet. |
+| `LAMP_DESK_OWNER_HOLD` | The lamp keeps track of who is at its desk, the owner first, for 5 minutes after it last saw them. |
 | `LAMP_HEALTH_FACTS` | Asked how it is, the lamp can say which of its parts aren't working, and keeps quiet about it otherwise. |
 | `LAMP_LIGHT_KEEP` | After a restart, the lamp comes back with the light you last set instead of a default level. |
 | `LAMP_SKILL_LIGHT_SPEAKING` | While the lamp speaks, the ring takes on the colour of a light a skill has set, like a warm welcome-back glow. |
