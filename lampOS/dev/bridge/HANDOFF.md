@@ -49,9 +49,9 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   (`tasks/*` included); `json+pcm` as `{"audio": <header line, whole>,
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
-- **Up to 256 topics at once** (all clients together) and 256 subscriptions per
-  client: Mirror subscribes to every topic (118 on a lamp on 2 Dec; the bus
-  could name about 141). The 256 holds exactly: a feed's thread counts until it
+- **Up to 256 topics at once** (all clients together) and 192 subscriptions per
+  client, so one client never holds every feed: Mirror subscribes to every
+  topic (118 on a lamp on 2 Dec; the bus could name about 141). The 256 holds exactly: a feed's thread counts until it
   has ended, a let-go one too, and a feed let go a moment ago is taken back,
   socket and kept value as they were, while its thread still runs (a page
   loaded again subscribes to the same topics at once). Each feed thread has a
@@ -59,7 +59,14 @@ go within a second. Run as user `lampos` (bus group), as the design says.
 - **Client publish**: `advertise` (json only) makes a bus publisher named
   `bridge`, kind `latest` if the topic is declared latest, else `event`; each
   `clientMessageData` must be JSON and is published with the monotonic clock
-  stamped. Any topic.
+  stamped. Any topic but `camera/image`, the eyes' own (what it names is a file
+  the bridge reads), refused; at most 128 channels per client.
+- **A slow client**: each client's topics' messages wait to be written up to
+  8 MiB (`MOST_QUEUED_BYTES`), every subscription's together; past that they
+  are dropped and counted, never waited for, so the forwarders and the other
+  clients go on, a `latest` topic's newest kept back for the client and sent
+  once there is room, and the client is told once (a `warning` status, "this
+  client reads more slowly than its topics come: …").
 - **Services** (ids 1 to 14, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
@@ -93,7 +100,7 @@ go within a second. Run as user `lampos` (bus group), as the design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 19 unit + 2 cli + 11 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 22 unit + 2 cli + 14 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -212,20 +219,25 @@ four pass with the bridge in `dev/`.
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
-  current and `jpeg`, else `/run/lampos-eyes/sight.jpg` (the eyes' and
-  lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
+  current and `jpeg`, and only when that file is in the eyes' own runtime
+  folder, `/run/lampos-eyes` (every link followed: none out of it), else
+  `/run/lampos-eyes/sight.jpg` (the eyes' and lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
   (start and end markers) under 2 s old and at most 256 KiB, as lamp-control
   reads it, read through the opened file with a cap. A capture stamp is taken
   only when it is a time the clock can hold (else the file's time), so no stamp
   can end the shared camera feed. The bridge adds no privacy gate of its own
   (fully open): the eyes remove the file when the camera closes, which they do
   for the privacy switch.
-- Limits: 64 connections (page loads included), 256 topics, 256 subscriptions
-  and 16 calls per client, 1,024 messages queued per client, 256 per topic's
-  fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
-  16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
-  20 s.
-- Reviews answered here: the Reviewer's HOLD on #9431 at `07f43be4c` (the
+- Limits: 64 connections (page loads included), 256 topics, 192
+  subscriptions, 128 published channels and 16 calls per client, 1,024
+  messages and 8 MiB of topics' messages queued per client, 256 per topic's
+  fan-out (a slow client loses its own), a 1 MiB WebSocket message, a 16 KiB
+  request head, a 1 MiB reply, 1 s for a body datagram; a ping every 20 s.
+- Reviews answered here: the Reviewer-lead's HOLD on #9431 at `665d03eba7` (a
+  client that stops reading holding up to 1,024 messages, camera frames
+  among them; a client naming any file for the camera's frame; the 16 MiB
+  message, the uncapped publishers and one client's hold on every feed), the
+  Reviewer's HOLD on #9431 at `07f43be4c` (the
   package classification; a queue-full fixture that did not reach a full
   queue on Linux), Reviewer-three's two P2s at `bd4c2a11c` (a kept value
   taken unseen at feed start; a reply cut at 1 MiB), the Reviewer's four on

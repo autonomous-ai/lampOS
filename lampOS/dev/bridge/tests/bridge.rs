@@ -640,6 +640,163 @@ async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
     assert_eq!(data, jpeg);
 }
 
+/// The next status message the bridge sends this client, its words.
+async fn status(client: &mut Client) -> String {
+    loop {
+        if let Event::Json(json) = client.next().await
+            && json["op"] == "status"
+        {
+            return json["message"].as_str().unwrap().to_owned();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive() {
+    const LAST: u64 = 699;
+    let declared = Declaration::new("test_msgs/Big", 1, Kind::Latest);
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut publisher = lamp
+        .bus
+        .publisher_declared("test/big", &declared, "fixture")
+        .unwrap();
+    publisher
+        .publish_json(1, &json!({"seq": 0, "pad": ""}))
+        .unwrap();
+    let mut stalled = Client::connect(&lamp).await;
+    stalled.subscribe(1, "test/big").await;
+    let mut reader = Client::connect(&lamp).await;
+    reader.subscribe(1, "test/big").await;
+    // The reader reads all along; the stalled client reads nothing yet.
+    let reading = tokio::spawn(async move { while reader.data(1).await["seq"] != LAST {} });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // About 38 MB, as fast as the bus takes it.
+    tokio::task::spawn_blocking(move || {
+        let pad = "x".repeat(55_000);
+        for seq in 1..=LAST {
+            let message = json!({"seq": seq, "pad": pad});
+            while publisher.publish_json(seq, &message).is_err() {
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), reading)
+        .await
+        .expect("the reading client got every topic's newest")
+        .unwrap();
+    // What waited for the stalled client: within its budget and the
+    // sockets' own buffers, then the newest, and a word that some went.
+    let (mut bytes, mut newest, mut told) = (0usize, 0, false);
+    while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), stalled.next()).await {
+        match event {
+            Event::Data { payload, .. } => {
+                bytes += payload["pad"].as_str().unwrap().len();
+                newest = payload["seq"].as_u64().unwrap();
+            }
+            Event::Json(json) if json["op"] == "status" => {
+                told |= json["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("dropped while 8 MiB wait for it");
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        bytes < 24 * 1024 * 1024,
+        "{bytes} bytes waited for a client that read nothing"
+    );
+    assert_eq!(newest, LAST, "the newest came last");
+    assert!(told, "told once that messages were dropped");
+}
+
+#[tokio::test]
+async fn the_camera_reads_only_the_eyes_folder_and_no_client_names_its_frame() {
+    use base64::Engine as _;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sight = Sockets::under(&lamp.run).sight;
+    let eyes = sight.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&eyes).unwrap();
+    let jpeg = |n: u8| vec![0xff, 0xd8, n, 0xff, 0xd9];
+    std::fs::write(&sight, jpeg(1)).unwrap();
+    let outside = lamp.root.join("elsewhere.jpg");
+    std::fs::write(&outside, jpeg(2)).unwrap();
+    let linked = eyes.join("linked.jpg");
+    std::os::unix::fs::symlink(&outside, &linked).unwrap();
+    let inside = eyes.join("camera.jpg");
+    let mut eyes_publisher = lamp
+        .bus
+        .publisher_declared(
+            lamp_msgs::ImageRef::TOPIC,
+            &lamp_msgs::ImageRef::declaration(),
+            "fixture",
+        )
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(7, "camera/jpeg").await;
+    let mut name = |path: &Path| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        eyes_publisher
+            .publish_json(
+                1,
+                &json!({"path": path, "width": 320, "height": 240, "encoding": "jpeg", "stamp": now}),
+            )
+            .unwrap();
+    };
+    let frame = |image: &Value| {
+        base64::engine::general_purpose::STANDARD
+            .decode(image["data"].as_str().unwrap())
+            .unwrap()
+    };
+    // A frame named outside the eyes' folder, straight or through a link in
+    // it: never read; the sight file is.
+    for named in [&outside, &linked] {
+        name(named);
+        std::fs::write(&sight, jpeg(1)).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let until = Instant::now() + Duration::from_millis(400);
+        while Instant::now() < until {
+            if let Ok(Event::Data { payload, .. }) =
+                tokio::time::timeout(Duration::from_millis(100), client.next()).await
+            {
+                assert_eq!(frame(&payload), jpeg(1), "{}", named.display());
+            }
+        }
+    }
+    // One in it is.
+    std::fs::write(&inside, jpeg(3)).unwrap();
+    name(&inside);
+    let until = Instant::now() + WAIT;
+    while frame(&client.data(7).await) != jpeg(3) {
+        assert!(Instant::now() < until, "the eyes' own frame never came");
+    }
+    // A client may not publish on the eyes' topic.
+    client
+        .send(json!({"op": "advertise", "channels": [{"id": 1, "topic": "camera/image", "encoding": "json", "schemaName": "lamp_msgs/ImageRef"}]}))
+        .await;
+    let said = status(&mut client).await;
+    assert!(said.contains("is the eyes' own topic"), "{said}");
+}
+
+#[tokio::test]
+async fn a_client_publishes_on_at_most_128_channels() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let channels: Vec<Value> = (1..=129)
+        .map(|id| json!({"id": id, "topic": format!("test/many_{id}"), "encoding": "json", "schemaName": "json"}))
+        .collect();
+    client
+        .send(json!({"op": "advertise", "channels": channels}))
+        .await;
+    let said = status(&mut client).await;
+    assert_eq!(said, "128 channels are advertised already, the most");
+}
+
 #[tokio::test]
 async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     let lamp = Lamp::start(|_, _| {}).await;
