@@ -267,6 +267,8 @@ enum State {
     Listening {
         over: u8,
         plain: u8,
+        /// Blocks of a gap in a duck past the bar ([`DUCK_GAP_BLOCKS`]).
+        gap: u8,
     },
     Yielded {
         blocks: u16,
@@ -276,7 +278,16 @@ enum State {
     },
 }
 
-const LISTENING: State = State::Listening { over: 0, plain: 0 };
+const LISTENING: State = State::Listening {
+    over: 0,
+    plain: 0,
+    gap: 0,
+};
+
+/// `LAMP_CUT_IN_DUCK_MS` (#9247): a gap this long in the voice over the
+/// lamp, past the bar, ends the duck (150 ms): shorter ones are a word's own
+/// and the duck runs through them.
+pub const DUCK_GAP_BLOCKS: u8 = 15;
 
 /// One reply's worth of yielding. Counts are kept for the trace.
 #[derive(Clone, Copy, Debug)]
@@ -464,7 +475,9 @@ impl Interruption {
     /// once it has gone on `blocks` more than [`Self::onset_needed`]. Until
     /// then the reply plays on, lowered by the onset fade, so a short voice
     /// over it is a dip, not a pause; a voice still over it after them
-    /// yields as before. A forced yield (a stop word, the lamp's name with
+    /// yields as before. Past the bar the `blocks` run on time: a gap under
+    /// [`DUCK_GAP_BLOCKS`] (a word's own) keeps them going, a longer one ends
+    /// the duck. A forced yield (a stop word, the lamp's name with
     /// `LAMP_CUT_IN_ADDRESSED`) does not wait.
     pub fn duck_before_yield(&mut self, blocks: u8) {
         self.duck_blocks = blocks;
@@ -676,15 +689,29 @@ impl Interruption {
         let needed = self.onset_needed();
         let forced = std::mem::take(&mut self.forced) && speaking;
         match &mut self.state {
-            State::Listening { over, plain: seen } => {
+            State::Listening {
+                over,
+                plain: seen,
+                gap,
+            } => {
                 let onset = heard == Heard::Over
                     || (self.unknown_onsets && heard == Heard::Unknown && past_start);
+                // Past the bar, a duck runs on time: a gap shorter than
+                // DUCK_GAP_BLOCKS (a word's own) keeps it going (#9247).
+                let ducking = self.duck_blocks > 0 && *over >= needed;
                 if speaking && onset {
                     *over = over.saturating_add(1);
                     *seen = seen.saturating_add(u8::from(plain));
+                    *gap = 0;
+                } else if speaking && ducking && !forced && *gap + 1 < DUCK_GAP_BLOCKS {
+                    // A gap yields nothing itself: the voice must be there.
+                    *over = over.saturating_add(1);
+                    *gap += 1;
+                    return Step::Carry;
                 } else {
                     *over = 0;
                     *seen = 0;
+                    *gap = 0;
                 }
                 if *over < needed.saturating_add(self.duck_blocks) && !forced {
                     return Step::Carry;
@@ -1150,6 +1177,54 @@ mod tests {
         run(&mut stop, &[(Heard::Own, 200)]);
         assert!(stop.force_yield());
         assert_eq!(run(&mut stop, &[(Heard::Over, 1)]), [(0, Step::Yield)]);
+    }
+
+    /// #9247, the duck A/B of 2 Dec (lamp-52e6, 17342): with the duck's 30
+    /// blocks counted only in a row, a spoken barge-in, whose words have
+    /// short gaps, never reached them (1 of 9 stopped the lamp, 7 and 8 of 9
+    /// without it). Past the bar the duck runs on time: a gap shorter than
+    /// [`DUCK_GAP_BLOCKS`] keeps it going, and a voice still there when it
+    /// ends yields; a gap that long lets it go.
+    #[test]
+    fn a_duck_runs_through_a_words_short_gaps_and_lets_a_long_gap_go() {
+        let ducked = || {
+            let mut interruption = Interruption::new(Confirmation::EVALUATED);
+            interruption.duck_before_yield(30);
+            interruption
+        };
+        // "Stop. Stop." over the lamp: 100 ms, a 60 ms gap, 120 ms, a 60 ms
+        // gap, 150 ms: the duck's 30 blocks past the bar end inside it.
+        let mut barge = ducked();
+        let steps = run(
+            &mut barge,
+            &[
+                (Heard::Own, 200),
+                (Heard::Over, 10),
+                (Heard::Own, 6),
+                (Heard::Over, 12),
+                (Heard::Own, 6),
+                (Heard::Over, 15),
+            ],
+        );
+        // From the bar (the run's seventh block), 30 blocks on, gaps counted.
+        assert_eq!(steps, [(199 + LATE + 30, Step::Yield)]);
+        // The same voice with a gap of DUCK_GAP_BLOCKS after the bar lets
+        // the duck go: nothing yields, and what follows starts afresh.
+        let mut room = ducked();
+        assert_eq!(
+            run(
+                &mut room,
+                &[
+                    (Heard::Own, 200),
+                    (Heard::Over, 10),
+                    (Heard::Own, usize::from(DUCK_GAP_BLOCKS)),
+                    (Heard::Over, 6),
+                    (Heard::Own, 40),
+                ]
+            ),
+            []
+        );
+        assert_eq!(room.counts(), (0, 0, 0));
     }
 
     /// #3967 (`LAMP_CUT_IN_NEAR_ASKER`): talk in the clear well under the

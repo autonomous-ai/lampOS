@@ -499,7 +499,12 @@ after its yield, `hearing_margin_db` 3.9).
 **With `LAMP_CUT_IN_DUCK_MS=N` (#9247, 50 to 1000, off unless set), a
 short voice over the answer is a dip, not a pause.** A run heard over the
 lamp yields only once it has gone on N ms past the yield's own bar
-(`Interruption::duck_before_yield`). Until then the answer plays on,
+(`Interruption::duck_before_yield`), on time: a gap in the voice under
+150 ms (`DUCK_GAP_BLOCKS`, a word's own) keeps the duck going, a longer
+one ends it, and only a block with the voice there yields. Counted in a
+row, as first built, a spoken stop never reached it: on lamp-52e6 on 2
+Dec, 1 of 9 barge-ins stopped the lamp with the duck at 300, against 7
+and 8 of 9 without it. Until then the answer plays on,
 lowered by the onset fade, which is on with it, and a voice gone within N
 brings it back over 50 ms. A voice still over it then yields, and commits
 or resumes as before. A stop word's forced yield does not wait, and nor
@@ -1569,6 +1574,7 @@ functions:
 | `with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more` | With the switch: four tries that resume cost two more yields, then none |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
 | `a_duck_lets_a_short_voice_pass_and_yields_to_a_long_one_later` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: 200 ms over the lamp makes no yield; a voice that goes on yields 30 blocks after the bar; a stop word yields at once |
+| `a_duck_runs_through_a_words_short_gaps_and_lets_a_long_gap_go` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: a "Stop. Stop." with 60 ms gaps yields 30 blocks past the bar; a 150 ms gap after the bar ends the duck and nothing yields |
 | `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
 | `an_addressed_yield_does_not_carry_its_name_to_the_next` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: a yield committed on the name, then a second yield with no name resumes |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
