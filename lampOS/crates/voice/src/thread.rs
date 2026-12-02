@@ -2443,7 +2443,11 @@ impl Thread {
                 // A line the lamp began itself, whenever said within the
                 // window ([`RoomTold::lamps`]): its words only.
                 let lamps = told.lamps && exchange.lamp_began();
-                let noted = theirs || rooms || kept_theirs;
+                // Such a line is noted only as theirs or kept for them,
+                // inside their conversation too: as a room line it is its
+                // words only (the Reviewer-lead's HOLD on #9392 at
+                // 6139e1191c). With the switch off, as before.
+                let noted = theirs || (rooms && !lamps) || kept_theirs;
                 ((noted || lamps)
                     && now.saturating_duration_since(exchange.at) <= within
                     && (exchange.lamp.chars().any(char::is_alphanumeric) || exchange.unheard)
