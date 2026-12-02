@@ -3477,330 +3477,117 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 lamp_eyes::record::took(&mut look_record, "taking");
                                 taking.look_seen(&heights, print, near_face.as_deref(),
                                     frame_us, lamp_ipc::monotonic_us(), permit.held());
-                            } else if let Some(print) = print {
-                                let now = checked;
-                                let mut found = who
-                                    .people
-                                    .who(&print)
-                                    .map(|(name, likeness)| (name, likeness, now));
-                                // A T7 rematch is written held, never as a
-                                // real match (Friday's P1 on #7933).
-                                let mut rematched = false;
-                                // A rematch of another than the one held:
-                                // its likeness, not taken (`who::held_rematch`).
-                                let mut refused: Option<f32> = None;
-                                let held_name: Option<String> = who.known.as_ref().map(|known| known.0.clone());
-                                if who.held.is_sticky() {
-                                    match found.as_ref() {
-                                        Some((name, ..)) => who.recent.matched(name, now),
-                                        // T7: someone matched in the last ten
-                                        // minutes, again at the lower bar when
-                                        // nobody else scores higher; while
-                                        // someone is held, only them. No name
-                                        // in the journal.
-                                        None => {
-                                            let rematch = who.recent.rematch(
-                                                now,
-                                                |name| who.people.likeness_to(name, &print),
-                                                who.people.best_likeness(&print).map(|(how, _)| how),
-                                            );
-                                            match lamp_eyes::who::held_rematch(rematch, held_name.as_deref()) {
-                                                Some(lamp_eyes::who::Rematch::Taken(name, likeness)) => {
-                                                    rematched = true;
-                                                    eprintln!(
-                                                        "lamp-eyes: matched again at {likeness:.3}, someone matched within {} min (bar {})",
-                                                        lamp_eyes::who::REMATCH_WITHIN.as_secs() / 60,
-                                                        lamp_eyes::who::REMATCH_LIKENESS
-                                                    );
-                                                    found = Some((name, likeness, now));
-                                                }
-                                                Some(lamp_eyes::who::Rematch::Refused(likeness)) => {
-                                                    refused = Some(likeness);
-                                                }
-                                                None => {}
-                                            }
-                                        }
-                                    }
-                                }
-                                // T4: another enrolled person on the held
-                                // face takes the name only on a second look
-                                // within `who::TAKEOVER_WITHIN`, each over the
-                                // held person's likeness; the first keeps the
-                                // one held, as a held check does
-                                // (`who::sticky_look`).
-                                let look = lamp_eyes::who::sticky_look(
-                                    &who.held,
-                                    &mut who.takeover,
-                                    now,
-                                    held_name.as_deref(),
-                                    found.as_ref().map(|(name, likeness, _)| (name.as_str(), *likeness)),
-                                    held_name
-                                        .as_deref()
-                                        .and_then(|held_name| who.people.likeness_to(held_name, &print)),
-                                    near_id.as_deref(),
-                                    // A rematch never counts; with
-                                    // LAMP_FACE_TAKEOVER_SCORE, nor a poorly
-                                    // seen face (`who::takeover_uncounted`).
-                                    lamp_eyes::who::takeover_uncounted(
-                                        rematched,
-                                        near.map(|(_, (face, _))| face.score),
-                                        lamp_eyes::who::takeover_score_on(),
-                                    ),
-                                );
-                                let waits_takeover = matches!(
-                                    look,
-                                    lamp_eyes::who::StickyLook::KeepsHeld
-                                        | lamp_eyes::who::StickyLook::NotALook(_)
-                                );
-                                match look {
-                                    lamp_eyes::who::StickyLook::KeepsHeld => eprintln!(
-                                        "lamp-eyes: another known face on one look: the one held stays until a second (within {} s)",
-                                        lamp_eyes::who::TAKEOVER_WITHIN.as_secs()
-                                    ),
-                                    lamp_eyes::who::StickyLook::SecondLook => {
-                                        eprintln!("lamp-eyes: another known face on two looks: the name moves")
-                                    }
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Rematch,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a rematch at the lower bar: not a look, the one held stays"
-                                    ),
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Score,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a face scored {} (a look needs {}, LAMP_FACE_TAKEOVER_SCORE): not a look, the one held stays",
-                                        near.map_or_else(
-                                            || "none".to_owned(),
-                                            |(_, (face, _))| format!("{:.2}", face.score)
-                                        ),
-                                        lamp_eyes::who::TAKEOVER_SCORE
-                                    ),
-                                    lamp_eyes::who::StickyLook::AsFound => {}
-                                }
-                                if waits_takeover {
-                                    found = None;
-                                }
-                                // Nobody who asked: a face from a photo, maybe,
-                                // never named, only noted so the voice can ask.
-                                if found.is_none() {
-                                    matched = who
-                                        .unconfirmed
-                                        .as_ref()
-                                        .and_then(|unconfirmed| unconfirmed.here(&print));
-                                }
-                                // After a gap, only this print reading the
-                                // held face keeps the hold, on their id or a
-                                // new one (`who::Held::printed`, #5546):
-                                // journaled with numbers only, never a name,
-                                // once the check has decided (`who::gap_told`).
-                                let gap_read = who
-                                    .held
-                                    .printed(&print, near_id.as_deref())
-                                    .filter(|_| who.known.is_some());
-                                // With the hold on (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD`), a miss within
-                                // the hold keeps the one known, as they were,
-                                // only while the face still looks like them
-                                // (`who::Held::keeps_print`): a stranger's
-                                // face lets them go at once (#3285).
-                                let held = waits_takeover
-                                    || (found.is_none()
-                                        && matched.is_none()
-                                        && who.known.as_ref().is_some_and(|known| {
-                                            who.held.keeps_print(
-                                                now,
-                                                who.people.likeness_to(&known.0, &print),
-                                                near_id.as_deref(),
-                                            )
-                                        }));
-                                // Sticky T3: a new unknown face away from
-                                // the held face's box is nobody near at their
-                                // place (`who::Held::keeps_away`): held, with
-                                // nothing renewed, followed or carried.
-                                let matched_any = found.is_some() || matched.is_some();
-                                let away = !held
-                                    && who.known.is_some()
-                                    && who.held.keeps_away(
-                                        now,
-                                        matched_any,
-                                        near_id
-                                            .as_deref()
-                                            .zip(near.map(|(_, (face, _))| face.x + face.width / 2.0)),
-                                    );
-                                if away
-                                    && let Some((_, (face, _))) = near
-                                {
-                                    eprintln!("{}", who.held.away_told(face.x + face.width / 2.0));
-                                }
-                                let held = held || away;
-                                if let Some(likeness) = refused {
-                                    eprintln!("{}", lamp_eyes::who::rematch_refused_told(likeness, held));
-                                }
-                                let mut carried = false;
-                                if away {
-                                    lamp_eyes::record::took(&mut look_record, "away");
-                                    // As a check with nobody near: the name
-                                    // and the held mark stay, the 30 s from
-                                    // their last sighting runs on.
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, false, near_id.as_deref());
-                                    }
-                                } else if held {
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    who.held.printed_theirs();
-                                    // Their face on its id: the sticky hold
-                                    // counts from here (T3); another person's
-                                    // first look renews nothing. A look that
-                                    // does not count is theirs (row 5).
-                                    if look != lamp_eyes::who::StickyLook::KeepsHeld {
-                                        who.held.seen_theirs(now);
-                                    }
-                                    // A followed id carried by this print
-                                    // (`who::Held::carry`, #4885).
-                                    carried = who.held.carry(near_id.as_deref());
-                                    lamp_eyes::record::took(
-                                        &mut look_record,
-                                        if carried { "carried" } else { "held" },
-                                    );
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, carried, near_id.as_deref());
-                                    }
-                                } else {
-                                    lamp_eyes::record::took(
-                                        &mut look_record,
-                                        match (found.is_some(), rematched) {
-                                            (true, true) => "rematched",
-                                            (true, false) => "found",
-                                            (false, _) => "let_go",
-                                        },
-                                    );
-                                    if found.is_some() {
-                                        who.held.matched_print(now, near_id.clone(), &print);
-                                    } else {
-                                        who.held.let_go();
-                                    }
-                                    who.takeover.reset();
-                                    who.known = found;
-                                }
-                                if let Some((alike, same)) = gap_read {
-                                    let alike = alike
-                                        .map_or_else(|| "none".to_owned(), |alike| format!("{alike:.3}"));
-                                    eprintln!(
-                                        "lamp-eyes: known hold: after a gap the near face is {alike} to the last held print (same face at {}): {}",
-                                        lamp_eyes::who::SAME_PERSON,
-                                        lamp_eyes::who::gap_told(same, held, carried, matched_any, away)
-                                    );
-                                }
-                                // A print not the photo's: no longer here
-                                // (`photo::print_is_photos`, #2856).
-                                if who.photo_speaker
-                                    && who.photo_here.as_ref().is_some_and(|(here, ..)| {
-                                        !lamp_eyes::photo::print_is_photos(here, matched.as_deref())
-                                    })
-                                {
-                                    who.photo_here = None;
-                                }
-                                if let Some(name) = matched.clone()
-                                    && let Some(unconfirmed) = who.unconfirmed.as_mut()
-                                {
-                                    // As the lamp sees them, kept beside the
-                                    // photo's on their yes (#2854).
-                                    unconfirmed.saw(&name, print.clone());
-                                    who.photo_seen.retain(|(seen, _)| seen != &name);
-                                    who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
-                                    who.photo_here = Some((name, near_face.clone(), Instant::now()));
-                                }
-                                if who.visits && !held && !rematched {
-                                    let level = familiar(&mut who.people, who.known.as_ref());
-                                    if let Some(bus) = bus_out.as_mut() {
-                                        bus.familiar(level, lamp_ipc::monotonic_us());
-                                    }
-                                }
-                                if let Some(path) = arguments.known_file.as_ref().filter(|_| !held) {
-                                    let name = who.known.as_ref().map(|known| known.0.as_str());
-                                    let id = name.and_then(|name| who.people.id_of(name));
-                                    lamp_eyes::who::keep_found(
-                                        path,
-                                        name,
-                                        id.as_deref(),
-                                        near_id.as_deref(),
-                                        rematched,
-                                    );
-                                }
-                            } else if let Some(unprinted) = who
-                                .known
-                                .is_some()
-                                .then(|| {
-                                    who.held.unprinted(checked, near.is_some(), near_id.as_deref())
-                                })
-                                .filter(|unprinted| *unprinted != lamp_eyes::who::Unprinted::LetGo)
-                            {
-                                // No print, within the hold
-                                // (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD` on): the one known
-                                // stays, as they were, only if nobody is near
-                                // or the near face has their passing id
-                                // (`who::Held::keeps_unprinted`, #3285). With
-                                // `LAMP_FACE_KNOWN_UNSURE` on, any near face
-                                // holds too, and nobody near, but unsure: the
-                                // voice waits for a print before a line is
-                                // theirs (`who::Held::unprinted`, #5738).
-                                if let Some(known) = who.known.as_mut() {
-                                    known.2 = checked;
-                                }
-                                lamp_eyes::record::took(
-                                    &mut look_record,
-                                    if unprinted == lamp_eyes::who::Unprinted::Sure {
-                                        "unprinted_sure"
-                                    } else {
-                                        "unprinted_unsure"
+                            } else {
+                                // Who is held after this check: one library
+                                // function a replay runs too (`identity::check`);
+                                // its side effects are made here.
+                                let decision = lamp_eyes::identity::check(
+                                    &mut lamp_eyes::identity::State {
+                                        people: &who.people,
+                                        recent: &mut who.recent,
+                                        held: &mut who.held,
+                                        takeover: &mut who.takeover,
+                                        known: &mut who.known,
+                                    },
+                                    lamp_eyes::identity::Check {
+                                        print: print.as_deref(),
+                                        near: near.map(|(_, (face, _))| lamp_eyes::identity::Near {
+                                            id: near_id.as_deref(),
+                                            score: face.score,
+                                            center: face.x + face.width / 2.0,
+                                        }),
+                                        now: checked,
+                                        takeover_score: lamp_eyes::who::takeover_score_on(),
+                                    },
+                                    |print| {
+                                        who.unconfirmed
+                                            .as_ref()
+                                            .and_then(|unconfirmed| unconfirmed.here(print))
                                     },
                                 );
-                                // Their face on its id, unprinted (turned,
-                                // covered): the sticky hold counts from here
-                                // (T3). Nobody near renews nothing.
-                                if near.is_some() && unprinted == lamp_eyes::who::Unprinted::Sure {
-                                    who.held.seen_theirs(checked);
-                                }
-                                if let Some(path) = &arguments.known_file {
-                                    // Unsure: the known file moved aside, so
-                                    // no reader of it sees the name held
-                                    // (`who::hold_unsure`, the Reviewer-lead's
-                                    // P2 on #5743).
-                                    match unprinted {
-                                        lamp_eyes::who::Unprinted::Unsure => {
-                                            lamp_eyes::who::hold_unsure(path)
-                                        }
-                                        _ => {
-                                            // Held, not matched: the mark first
-                                            // (`LAMP_FACE_STICKY`).
-                                            if who.held.is_sticky() {
-                                                lamp_eyes::who::mark_held(path);
+                                lamp_eyes::record::took(&mut look_record, decision.path().as_str());
+                                match decision {
+                                    lamp_eyes::identity::Decision::Printed(printed) => {
+                                        if let Some(path) = &arguments.known_file {
+                                            if printed.path == lamp_eyes::identity::Path::Away {
+                                                keep_held(path, who, false, near_id.as_deref());
+                                            } else if printed.held {
+                                                keep_held(path, who, printed.carried, near_id.as_deref());
                                             }
-                                            lamp_eyes::who::renew_known(path)
+                                        }
+                                        if let Some(gap) = &printed.gap {
+                                            eprintln!("{gap}");
+                                        }
+                                        matched = printed.matched;
+                                        // A print not the photo's: no longer here
+                                        // (`photo::print_is_photos`, #2856).
+                                        if who.photo_speaker
+                                            && who.photo_here.as_ref().is_some_and(|(here, ..)| {
+                                                !lamp_eyes::photo::print_is_photos(here, matched.as_deref())
+                                            })
+                                        {
+                                            who.photo_here = None;
+                                        }
+                                        if let Some(name) = matched.clone()
+                                            && let Some(unconfirmed) = who.unconfirmed.as_mut()
+                                            && let Some(print) = print.as_ref()
+                                        {
+                                            // As the lamp sees them, kept beside the
+                                            // photo's on their yes (#2854).
+                                            unconfirmed.saw(&name, print.clone());
+                                            who.photo_seen.retain(|(seen, _)| seen != &name);
+                                            who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
+                                            who.photo_here = Some((name, near_face.clone(), Instant::now()));
+                                        }
+                                        if who.visits && !printed.held && !printed.rematched {
+                                            let level = familiar(&mut who.people, who.known.as_ref());
+                                            if let Some(bus) = bus_out.as_mut() {
+                                                bus.familiar(level, lamp_ipc::monotonic_us());
+                                            }
+                                        }
+                                        if let Some(path) = arguments.known_file.as_ref().filter(|_| !printed.held) {
+                                            let name = who.known.as_ref().map(|known| known.0.as_str());
+                                            let id = name.and_then(|name| who.people.id_of(name));
+                                            lamp_eyes::who::keep_found(
+                                                path,
+                                                name,
+                                                id.as_deref(),
+                                                near_id.as_deref(),
+                                                printed.rematched,
+                                            );
                                         }
                                     }
-                                }
-                            } else {
-                                // Nobody near: nobody known at the lamp.
-                                lamp_eyes::record::took(&mut look_record, "cleared");
-                                if who.held.on() {
-                                    who.held.let_go();
-                                    who.takeover.reset();
-                                    who.known = None;
-                                }
-                                if let Some(path) = &arguments.known_file {
-                                    lamp_eyes::who::keep_known(path, None, None, None);
-                                }
-                                if who.visits
-                                    && let Some(bus) = bus_out.as_mut()
-                                {
-                                    bus.familiar(None, lamp_ipc::monotonic_us());
+                                    lamp_eyes::identity::Decision::Unprinted(unprinted) => {
+                                        if let Some(path) = &arguments.known_file {
+                                            // Unsure: the known file moved aside, so
+                                            // no reader of it sees the name held
+                                            // (`who::hold_unsure`, the Reviewer-lead's
+                                            // P2 on #5743).
+                                            match unprinted {
+                                                lamp_eyes::who::Unprinted::Unsure => {
+                                                    lamp_eyes::who::hold_unsure(path)
+                                                }
+                                                _ => {
+                                                    // Held, not matched: the mark first
+                                                    // (`LAMP_FACE_STICKY`).
+                                                    if who.held.is_sticky() {
+                                                        lamp_eyes::who::mark_held(path);
+                                                    }
+                                                    lamp_eyes::who::renew_known(path)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    lamp_eyes::identity::Decision::Cleared => {
+                                        if let Some(path) = &arguments.known_file {
+                                            lamp_eyes::who::keep_known(path, None, None, None);
+                                        }
+                                        if who.visits
+                                            && let Some(bus) = bus_out.as_mut()
+                                        {
+                                            bus.familiar(None, lamp_ipc::monotonic_us());
+                                        }
+                                    }
                                 }
                             }
                             // The look forced by a photo yes, on a frame
