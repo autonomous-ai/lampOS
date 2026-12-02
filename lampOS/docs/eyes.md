@@ -4422,7 +4422,13 @@ steps on a laptop, in the loop's order: decode, detect, the passing ids
 (`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
 hold's per-look updates, and at each recorded check the print and
 `identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
-is run and how far it agrees with the lamp.
+is run and how far it agrees with the lamp. For tuning only, the decision's
+bars are fields with the product's values by default: `identity::Bars`
+(the match, `who::SAME_PERSON`, through `People::who_at`; T7's rematch,
+`who::REMATCH_LIKENESS`, through `Recent::rematch_at`) on each check, and
+`Held::holds_at` and `Held::sticky_for` (`who::HOLD_LIKENESS`,
+`who::STICKY_HOLD`); the look loop passes `Bars::PRODUCT` and builds the
+hold as before, so the eyes decide exactly as they did.
 
 ## Running it
 
