@@ -531,10 +531,8 @@ only logs a valid reset and `resume-reset` only says whether one is unfinished.
 paths; the name and Wi-Fi entries are where setup writes them, and the voice's
 key is not in it.
 
-The product plan is at its bound: 64 paths, the most `check` takes and the
-most an older lamp-setup takes (#7771). The next person store needs a slot
-freed (kept inside a folder the plan already wipes, as the ring clips are in
-`schedule-delivery`) or a decision on the plan's format.
+The product plan is 65 paths, inside its bound: `reset::MOST_WIPES`, the
+most `check` takes (96 since lamp-peek's kept turns, #9211, made it 65).
 
 While the reset button is held, the voice's ring worker shows the hold
 counting (#5929, ring-choreography.md, "The reset's red"): nothing under 2 s,

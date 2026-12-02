@@ -57,8 +57,7 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
 - **Khôi phục cài đặt gốc xoá chúng (điểm thêm 1):** các đoạn âm thanh là lời
   nhắc của người dùng dưới dạng âm thanh, nên chúng nằm trong
   `/var/lib/lampOS/voice/schedule-delivery`, thư mục mà kế hoạch reset của sản
-  phẩm xoá; chúng không chiếm đường dẫn riêng trong kế hoạch, vì kế hoạch đã
-  đủ 64 đường dẫn (#7771).
+  phẩm xoá; chúng không chiếm đường dẫn riêng trong kế hoạch (#7771).
 - **Thư mục cũ bị xoá khi giọng nói khởi động (các điểm của Reviewer-lead trên
   #8671):** đèn chạy bản dựng giữa #8906 và #8671 giữ đoạn âm thanh ở
   `/var/lib/lampOS/voice/ring-clips` (`ring_clips::OLD_DIR`), không đường dẫn
