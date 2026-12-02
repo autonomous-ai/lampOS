@@ -10,7 +10,7 @@ Request one nod when the room changes from empty to occupied.
 
 A reflex reacts locally to a message; it does not need a language model. Presence can come from several sensors. The reflex dispatch target is under 100 ms from the qualifying message arriving at Python to the outgoing nod request, excluding sensor detection, transport and body motion. It is not a named person or proof that someone is looking at the lamp.
 
-Here the reflex is an ordinary program running on your laptop while its connection is open. The skills framework and deployment of programs onto the lamp are **COMING LATER**; neither is needed for this lesson.
+Here the reflex is an ordinary program running on your laptop while its connection is open. Deployment of programs onto the lamp is in the first release; the skills framework is **COMING LATER**. Neither is needed for this lesson.
 
 ## Before you start
 
