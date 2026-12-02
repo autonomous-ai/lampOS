@@ -2,6 +2,7 @@
 same command by a longer name).
 
     lm find                                       the lamps on this network
+    lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
     lm ls [--topics | --services]                 every topic (with its type) and service
     lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
@@ -19,6 +20,7 @@ for scripts. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import socket
@@ -35,6 +37,8 @@ from . import client
 from .errors import LampError, NotConnected, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
+# How long `lm echo --once` waits for its message unless --timeout says otherwise.
+_ONCE_WITHIN = 5.0
 
 # mDNS: the lamp's own name (lamp-xxxx.local) is announced by avahi with these services: V1's
 # _autonomous._tcp (scripts/provision/setup.sh), and _lampos._tcp, planned (docs/control.md).
@@ -86,6 +90,7 @@ def _parser() -> argparse.ArgumentParser:
 
     find = command("find", _find, "find the lamps on this network (mDNS)")
     find.add_argument("--seconds", type=float, default=2.0, help="how long to listen for answers (default 2)")
+    command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
     command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     ls = command("ls", _ls, "every topic, with its type, and every service")
     only = ls.add_mutually_exclusive_group()
@@ -94,6 +99,10 @@ def _parser() -> argparse.ArgumentParser:
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
     echo.add_argument("--once", action="store_true", help="print one message, then end")
+    echo.add_argument(
+        "--timeout", type=float, default=None,
+        help=f"end, as a failure, after this long with no message (with --once: {_ONCE_WITHIN:g} s)",
+    )
     hz = command("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
     hz.add_argument("topic")
     hz.add_argument("--window", type=int, default=100, help="how many messages the rate is taken over")
@@ -141,6 +150,99 @@ def _find(args: argparse.Namespace) -> int:
     return OK
 
 
+def _doctor(args: argparse.Namespace) -> int:
+    """As ros2 doctor: each check on the way to the lamp, and a one-line fix for each that fails."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    checks: list[dict[str, Any]] = []
+
+    def check(ok: bool, said: str, fix: str = "") -> bool:
+        checks.append({"ok": ok, "said": said, **({"fix": fix} if not ok else {})})
+        return ok
+
+    def done(code: int) -> int:
+        _report(checks, args.json)
+        return code
+
+    try:
+        sockets = version("websockets")
+    except PackageNotFoundError:
+        sockets = "missing"
+    major = int(sockets.split(".")[0]) if sockets[:1].isdigit() else 0
+    python = ".".join(str(part) for part in sys.version_info[:3])
+    from . import __version__
+
+    code = OK
+    if not check(
+        sys.version_info >= (3, 10) and 15 <= major < 17,
+        f"python {python}, websockets {sockets}, lamp {__version__}",
+        "in this venv: pip install 'websockets>=15,<17' (Python 3.10 or newer)",
+    ):
+        code = FAILED
+    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    if not check(bool(target), f"the lamp: {target}" if target else "no lamp given",
+                 "lm find lists the lamps here; then --lamp lamp-xxxx.local, or export LAMP=lamp-xxxx.local"):
+        return done(USAGE)
+    parts = urlsplit(client._url(target, client.DEFAULT_PORT))
+    host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
+    try:
+        address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+    except OSError as error:
+        linux = "; on Linux, .local names need avahi and nss-mdns" if host.endswith(".local") and sys.platform.startswith("linux") else ""
+        check(False, f"{host} doesn't resolve ({error})", f"use the lamp's IP address, from lm find or your router's list of devices{linux}")
+        return done(UNREACHABLE)
+    check(True, f"{host} is {address}" if address != host else f"the address is {address}")
+    try:
+        socket.create_connection((address, port), timeout=3).close()
+    except OSError as error:
+        said, fix = _port_trouble(error)
+        check(False, f"{_hostport(address, port)} {said}", fix)
+        return done(UNREACHABLE)
+    check(True, f"{_hostport(address, port)} takes connections")
+    try:
+        with client.connect(_hostport(address, port), timeout=5) as lamp:
+            name, protocol = lamp.server_info.get("name", "a bridge"), lamp.protocol
+            topics, services = lamp.topics(), lamp.services()
+    except LampError as error:
+        check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
+        return done(UNREACHABLE)
+    check(True, f"the bridge answers: {name}, {protocol}, {len(topics)} topics, {len(services)} services")
+    return done(code)
+
+
+def _port_trouble(error: OSError) -> tuple[str, str]:
+    """What a refused or failed connection to the bridge's port says, and its fix."""
+    if isinstance(error, ConnectionRefusedError):
+        return "refuses connections: nothing listens there", "the bridge is off: it runs in developer mode (until the kit's unit, the first builder starts it)"
+    if isinstance(error, TimeoutError):
+        return "doesn't answer within 3 s", "check that the lamp is on, and on the same network as this computer"
+    if error.errno == errno.EHOSTUNREACH and _on_macos():
+        return "is out of reach: No route to host", "allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network, then open a new terminal"
+    if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+        return f"is out of reach: {error.strerror}", "this computer and the lamp are on different networks: join the lamp's Wi-Fi"
+    return f"can't be reached: {error}", "check that the lamp is on, and on the same network as this computer"
+
+
+def _on_macos() -> bool:
+    return sys.platform == "darwin"
+
+
+def _hostport(address: str, port: int) -> str:
+    return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
+
+
+def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
+    if as_json:
+        _print_json(checks)
+        return
+    for each in checks:
+        print(f"{'ok  ' if each['ok'] else 'FAIL'}  {each['said']}")
+        if not each["ok"]:
+            print(f"      fix: {each['fix']}")
+    failed = sum(not each["ok"] for each in checks)
+    print("all good: lm ls lists what the lamp has" if not failed else f"{failed} to fix")
+
+
 def _mirror(args: argparse.Namespace) -> int:
     parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
@@ -178,7 +280,10 @@ def _ls(args: argparse.Namespace) -> int:
 
 
 def _echo(args: argparse.Namespace) -> int:
-    with _connect(args) as lamp, lamp.listen(args.topic) as messages:
+    # --once never waits for ever: a topic that keeps no value, or a bridge that doesn't send it,
+    # may say nothing for a long time.
+    timeout = args.timeout if args.timeout is not None else (_ONCE_WITHIN if args.once else None)
+    with _connect(args) as lamp, lamp.listen(args.topic, timeout=timeout) as messages:
         for message in messages:
             if args.json:
                 _print_json(message)
