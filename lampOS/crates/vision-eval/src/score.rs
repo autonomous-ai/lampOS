@@ -27,8 +27,14 @@ pub struct Score {
     /// The same while turned, head down or covered.
     pub turned: (u32, u32),
     /// Seconds from each arrival of a known person to their name; none if
-    /// they were never named that sitting.
+    /// they were never named that sitting. Timed only when the lamp did not
+    /// hold their name as they sat, and they were not being enrolled.
     pub to_name: Vec<Option<f64>>,
+    /// Arrivals not timed: the lamp still held the person's name as they sat
+    /// (back soon, or seen before the seat was stamped), or the sitting was
+    /// their enrolment.
+    pub named_as_they_sat: u32,
+    pub enrolments: u32,
     /// Names lost and regained while the same person stayed seated.
     pub flickers: u32,
     /// How long known people sat, in ms.
@@ -54,6 +60,8 @@ impl Score {
             self.turned.1 + other.turned.1,
         );
         self.to_name.extend_from_slice(&other.to_name);
+        self.named_as_they_sat += other.named_as_they_sat;
+        self.enrolments += other.enrolments;
         self.flickers += other.flickers;
         self.seated_ms += other.seated_ms;
         self.swaps.extend_from_slice(&other.swaps);
@@ -123,7 +131,17 @@ pub fn score(labels: &Labels, looks: &[Look]) -> Score {
             .iter()
             .find(|(_, said)| said.as_deref() == Some(who))
             .map(|(at, _)| (at - change.at_ms) as f64 / 1_000.0);
-        score.to_name.push(named);
+        let enrolling = labels
+            .remembered
+            .iter()
+            .any(|(at, id)| id == who && *at >= change.at_ms && *at < until);
+        if enrolling {
+            score.enrolments += 1;
+        } else if looks::answer_at(&answers, change.at_ms) == Some(who) {
+            score.named_as_they_sat += 1;
+        } else {
+            score.to_name.push(named);
+        }
         score.seated_ms += until - change.at_ms;
         let (mut held, mut lost) = (false, false);
         for (_, said) in &sitting {
@@ -229,15 +247,18 @@ impl Score {
             },
             Row {
                 metric: "Time to name, p95",
-                value: to_name.map_or_else(
-                    || "no arrival".to_owned(),
-                    |p95| {
-                        format!(
-                            "{} ({} arrivals, {never} never named)",
+                value: format!(
+                    "{}; not timed: {} named as they sat, {} enrolments",
+                    to_name.map_or_else(
+                        || "no arrival timed".to_owned(),
+                        |p95| format!(
+                            "{} ({} arrivals timed, {never} never named)",
                             seconds(p95),
                             self.to_name.len()
-                        )
-                    },
+                        ),
+                    ),
+                    self.named_as_they_sat,
+                    self.enrolments
                 ),
                 bar: "≤ 3 s",
                 met: to_name.map(|p95| p95.is_some_and(|value| value <= 3.0)),
@@ -289,7 +310,7 @@ impl Score {
 mod tests {
     use super::*;
     use crate::{
-        labels::tests::{begin, end, person, seat, step},
+        labels::tests::{begin, end, person, remembered, seat, step},
         looks::tests::look,
     };
 
@@ -407,8 +428,50 @@ mod tests {
         .unwrap();
         let score = score(&labels, &looks(2_000, 60_000, Some("P1")));
         assert!(score.swaps.is_empty());
-        assert_eq!(score.to_name.len(), 2);
+        // Back while the name is still held: not a timed arrival.
+        assert_eq!(score.to_name, vec![Some(2.0)]);
+        assert_eq!(score.named_as_they_sat, 1);
         assert_eq!(score.next_day, (1, 1));
+    }
+
+    #[test]
+    fn an_enrolment_is_not_timed() {
+        let labels = Labels::from_events(&[
+            begin(0, 1, vec![person("PA", true)]),
+            seat(0, Some("PA")),
+            remembered(1_500, "PA", r#"{"remembered":"PA"}"#),
+            step(1_500, &["facing"]),
+            end(30_000),
+        ])
+        .unwrap();
+        let mut recorded = looks(0, 2_000, None);
+        recorded.extend(looks(2_000, 30_000, Some("PA")));
+        let score = score(&labels, &recorded);
+        assert!(score.to_name.is_empty());
+        assert_eq!(score.enrolments, 1);
+        assert_eq!(score.rows()[3].met, None);
+    }
+
+    #[test]
+    fn a_generated_face_named_as_the_person_is_a_wrong_name() {
+        let labels = Labels::from_events(&[
+            begin(0, 1, vec![person("PA", true)]),
+            seat(0, Some("PA")),
+            seat(20_000, Some(crate::script::SCREEN)),
+            step(20_000, &["screen_face"]),
+            end(50_000),
+        ])
+        .unwrap();
+        // The lamp keeps PA's name on the generated face.
+        let score = score(&labels, &looks(1_000, 50_000, Some("PA")));
+        assert!(score.wrong_events > 0);
+        assert_eq!(score.swaps, vec![None]);
+        // It lets go within 3 s: no wrong name, a 3 s swap.
+        let mut recorded = looks(1_000, 23_000, Some("PA"));
+        recorded.extend(looks(23_000, 50_000, None));
+        let score = super::score(&labels, &recorded);
+        assert_eq!(score.wrong_events, 0);
+        assert_eq!(score.swaps, vec![Some(3.0)]);
     }
 
     #[test]
