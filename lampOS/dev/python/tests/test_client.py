@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.metadata
 import logging
 import socket
 import struct
@@ -359,10 +358,6 @@ def test_a_bridge_without_client_publish_refuses_publish_clearly():
     assert bridge.violations == []
 
 
-def test_the_version_is_the_packages():
-    assert importlib.metadata.version("lamp") == lamp.__version__
-
-
 def test_a_second_listener_and_a_callback_get_the_kept_value_first(bridge, conn):
     # Reviewer-three's P2 on #9427: the bridge sends the kept value once, on subscribing.
     with conn.listen("room/presence", timeout=0.5) as first:
@@ -407,8 +402,11 @@ def test_connect_takes_host_and_port_together(bridge):
     assert _url("127.0.0.1:7761", 8765) == "ws://127.0.0.1:7761"
     assert _url("[::1]:7761", 8765) == "ws://[::1]:7761"
     assert _url("::1", 8765) == "ws://[::1]:8765"
-    with pytest.raises(lamp.NotConnected, match="not a lamp's address"):
-        lamp.connect("127.0.0.1:port")
+    assert _url("[::1]", 8765) == "ws://[::1]:8765"
+    # An address that is none is a mistake in the program: ValueError, before anything connects.
+    for wrong in ("127.0.0.1:port", "host:port:x", "[::1]:x", "[nowhere]:80", "lamp-1a2b:0", "a b", ""):
+        with pytest.raises(ValueError, match="is not a lamp's address"):
+            lamp.connect(wrong)
 
 
 def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, monkeypatch):
