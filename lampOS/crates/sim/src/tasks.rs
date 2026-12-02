@@ -30,6 +30,12 @@ pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == "--tasks")
 }
 
+/// Whether `lamp-sim run` was told the REAL lamp-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
+/// `DIR/tasks/{request,app,voice}.sock`): no stand-in then, but lamp-control is given the same `--tasks-dir`.
+pub fn outside(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--tasks-outside")
+}
+
 /// Its sockets' folder, which lamp-control is given as `--tasks-dir`.
 pub fn folder(lamp: &Path) -> PathBuf {
     lamp.join("tasks")

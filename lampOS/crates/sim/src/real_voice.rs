@@ -424,6 +424,62 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     Ok(launch(setup, &provider, &language, Vec::new()))
 }
 
+/// The product unit's switches for what the lamp keeps (deploy/product/lamp-voice.service: every `LAMP_MEMORY_*` line, `LAMP_SESSION_PERSON`,
+/// `LAMP_SECOND_MEMORY_HITS`, `LAMP_CONVERSATION_CARRIED_MEMORY`), the same values, for a virtual lamp that runs the product's own lamp-memory
+/// (the container: tools/virtual-lamp/entrypoint.sh). `LAMP_MEMORY_SOCKET` is the one line that differs: where lamp-memory's socket is here.
+/// A test below reads the unit and fails when one of these differs from it.
+const MEMORY_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_SECOND_MEMORY_HITS", "on"),
+    ("LAMP_MEMORY_RULES", "on"),
+    ("LAMP_MEMORY_DAYS", "on"),
+    ("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on"),
+    ("LAMP_MEMORY_KEEP_ASKED", "on"),
+    ("LAMP_CONVERSATION_CARRIED_MEMORY", "on"),
+    ("LAMP_MEMORY_OBSERVE", "on"),
+    ("LAMP_MEMORY_EVENTS", "on"),
+    ("LAMP_MEMORY_THREADS", "on"),
+    ("LAMP_MEMORY_FORGET_ALL", "on"),
+    ("LAMP_MEMORY_REOPEN_QUIET", "on"),
+    ("LAMP_MEMORY_JOURNAL_RESUMES", "on"),
+    ("LAMP_MEMORY_REMEMBER_ONCE", "on"),
+    ("LAMP_MEMORY_ROOM_NOT_ASKER", "on"),
+    ("LAMP_MEMORY_FORGET_ASKS", "on"),
+    ("LAMP_MEMORY_FOLLOWS_FACE", "on"),
+    ("LAMP_SESSION_PERSON", "on"),
+    ("LAMP_MEMORY_STABLE_ID", "on"),
+    ("LAMP_MEMORY_KEEP_HEARD", "on"),
+    ("LAMP_MEMORY_DONT_KNOW_RECALLS", "on"),
+    ("LAMP_MEMORY_REPLACES", "on"),
+    ("LAMP_MEMORY_FORGET_ABOUT", "on"),
+    ("LAMP_MEMORY_FORGET_JUST_KEPT", "on"),
+    ("LAMP_MEMORY_RECALL_V2", "on"),
+    ("LAMP_MEMORY_DOUBT_UNDOES", "on"),
+    ("LAMP_MEMORY_UNSURE_NOT_KEPT", "on"),
+    ("LAMP_MEMORY_STRENGTH", "on"),
+    ("LAMP_MEMORY_PROFILE", "on"),
+    ("LAMP_MEMORY_NOTE_RICH", "on"),
+    ("LAMP_MEMORY_NIGHTLY", "on"),
+    ("LAMP_MEMORY_NIGHTLY_PATTERNS", "on"),
+    ("LAMP_MEMORY_NIGHTLY_FEELINGS", "on"),
+    ("LAMP_MEMORY_TIERS", "shadow"),
+    ("LAMP_MEMORY_WEEKLY_CHAPTERS", "on"),
+    ("LAMP_MEMORY_ROLE", "on"),
+];
+
+/// What the voice's environment gets when lamp-memory runs beside the lamp: the product's switches and the socket.
+pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
+    let mut set: Vec<(String, String)> = vec![(
+        "LAMP_MEMORY_SOCKET".to_owned(),
+        socket.display().to_string(),
+    )];
+    set.extend(
+        MEMORY_SWITCHES
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+    );
+    set
+}
+
 /// What to start, whichever route: the same argv and the same fenced environment, with `extra` set besides (the second
 /// route's switches). `provider` is the file `serve` is given first; `language` is the owner's language file.
 fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, String)>) -> Launch {
@@ -443,6 +499,16 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // No LAMP_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
+        // (ring/src/linux.rs), never to lamp-sim's ring, and starts only with --ring-channel-ceiling, which lamp-sim
+        // never passes: on a machine with that device it would drive real hardware (the Reviewer's P2 on #9288).
+        // The voice's moods (listening, thinking, speaking) to the sim's lamp-body, as the product unit routes them to
+        // /run/lampos-body/mood.sock: without it the body never listens or speaks, so its gaze never turns (the
+        // Reviewer's P2 on #9288).
+        (
+            "LAMP_BODY_MOOD_SOCKET".to_owned(),
+            setup.dir.join("mood.sock").display().to_string(),
+        ),
     ];
     set.extend(extra);
     Launch {
@@ -1612,6 +1678,10 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                (
+                    "LAMP_BODY_MOOD_SOCKET".to_owned(),
+                    dir.join("mood.sock").display().to_string()
+                ),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
@@ -3103,5 +3173,35 @@ mod tests {
         write_region(&dir, "CN").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_memory_switches_are_the_product_units_lines() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let product: Vec<(&str, &str)> = unit
+            .lines()
+            .filter_map(|line| line.strip_prefix("Environment="))
+            .filter_map(|line| line.split_once('='))
+            .filter(|(name, _)| {
+                (name.starts_with("LAMP_MEMORY_") && *name != "LAMP_MEMORY_SOCKET")
+                    || [
+                        "LAMP_SESSION_PERSON",
+                        "LAMP_SECOND_MEMORY_HITS",
+                        "LAMP_CONVERSATION_CARRIED_MEMORY",
+                    ]
+                    .contains(name)
+            })
+            .collect();
+        assert_eq!(
+            MEMORY_SWITCHES,
+            &product[..],
+            "the virtual lamp's memory switches follow the product unit's, line for line"
+        );
+        let set = memory_environment(Path::new("/m/memory.sock"));
+        assert_eq!(
+            set[0],
+            ("LAMP_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
+        );
+        assert_eq!(set.len(), MEMORY_SWITCHES.len() + 1);
     }
 }
