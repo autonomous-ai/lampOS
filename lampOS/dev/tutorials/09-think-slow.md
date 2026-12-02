@@ -61,4 +61,4 @@ You distinguished progress from final completion and kept long work separate fro
 
 ## Next steps
 
-Return to the [tutorial map](README.md). You can combine these first-release calls in a standalone laptop program. Deployment onto the lamp, the skills framework, simulator and generated reference are **COMING LATER**; they are not required to use think fast or think slow.
+Return to the [tutorial map](README.md). You can combine these first-release calls in a standalone laptop program. Deployment onto the lamp and the generated reference are in the first release. Only the skills framework and simulator are **COMING LATER**. None is required to use think fast or think slow.

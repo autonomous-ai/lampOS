@@ -6,9 +6,10 @@ command-line tool, a workspace or a build.
 
 This path covers the **first release**: the developer bridge, Mirror and
 `lampos-kit` 0.1.33, including topics, services, completion-aware moves and
-gestures, temporary light, and think fast/slow. Programs run on your laptop.
-**COMING LATER:** deployment onto the lamp, the skills framework, simulator and
-generated reference. None is a prerequisite or an alternative setup route here.
+gestures, temporary light, and think fast/slow. These lesson programs run on
+your laptop. Deployment onto the lamp and the generated reference are also in
+the first release; neither is a prerequisite for these lessons.
+**COMING LATER:** the skills framework and simulator. These lessons require a lamp.
 
 Install the 0.1.33 GitHub release wheel with the command in
 [lesson 1](01-connect.md#2-make-one-environment-and-install-once), using the same
