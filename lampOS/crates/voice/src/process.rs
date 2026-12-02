@@ -1962,6 +1962,10 @@ fn worker_command(
             role,
             var(crate::known_faces::AT_DESK_ENVIRONMENT).as_deref(),
         ))
+        .envs(lamp_lines_owner_worker_environment(
+            role,
+            var(crate::lamp_lines_owner::ENVIRONMENT).as_deref(),
+        ))
         .envs(services_told_worker_environment(
             role,
             var(crate::services_told::ENVIRONMENT).as_deref(),
@@ -3362,6 +3366,16 @@ fn faces_at_desk_worker_environment(
     value
         .filter(|value| matches!(role, "provider" | "second") && *value == "on")
         .map(|_| (crate::known_faces::AT_DESK_ENVIRONMENT, "on"))
+}
+
+// The lamp's own lines in the owner's scope (#9373), to the one route whose
+// memory scope keeps them: the second's. Only the exact value `on`.
+fn lamp_lines_owner_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::lamp_lines_owner::ENVIRONMENT, "on"))
 }
 
 // The owner's line told what the app's Connectors linked (#5523), to both
@@ -5408,6 +5422,7 @@ mod tests {
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
+                    crate::lamp_lines_owner::ENVIRONMENT,
                     crate::attachments::ENVIRONMENT,
                 ]
                 .contains(&name)
@@ -5781,6 +5796,7 @@ mod tests {
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",
+                    "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LATE_ANSWER_LET_GO=on",
                     "LAMP_LEDGER_REFENCE=on",

@@ -74,6 +74,9 @@ fn whose_of(own: bool, owner: Option<String>, desk: AtDesk) -> Option<String> {
 /// `None`, the room's as before, otherwise. The one rule every keeper of a
 /// lamp line asks, so the thread's note and the answer's scope agree.
 pub fn of(input: &ProviderInput) -> Option<String> {
+    if !on() {
+        return None;
+    }
     let own = match input {
         ProviderInput::Written {
             text,
@@ -85,7 +88,7 @@ pub fn of(input: &ProviderInput) -> Option<String> {
         ProviderInput::Reminder { .. } => true,
         _ => return None,
     };
-    if !own || !on() {
+    if !own {
         return None;
     }
     let owner = crate::known_faces::owner_snapshot().and_then(|owner| owner.person);
