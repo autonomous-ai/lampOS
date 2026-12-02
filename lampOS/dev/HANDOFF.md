@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 166 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 167 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -109,6 +109,10 @@ reference are Builder #3's.
   `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
   to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded.
+- **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
+  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on;
+  `lm logs -f` says no kept line twice (by its `ts`). One-shot commands still fail at once (exit
+  3), and so does the library: its own reconnect (listen, subscribe) is left to do.
 
 ## For the bridge's author
 
