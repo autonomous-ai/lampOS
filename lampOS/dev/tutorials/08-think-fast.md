@@ -1,53 +1,57 @@
-<!-- checked: fake -->
-# 8. Think fast
+# Ask the fast model
 
-**Goal:** Have the voice's own chat model write a line in about a second, then have the lamp say it.
+## Goal
 
-**Time:** 5 minutes
+Get a short text answer without speaking it.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-Thinking fast is the chat model the lamp's voice talks with: a prompt in, a short text out, in
-about a second. It runs through the lamp's own account, so your laptop needs no key of its own.
+Think fast asks the lamp’s configured chat model. It is one request/answer, not a tool-running agent. Network and model latency vary; a topic loop should not wait on it for every sample.
 
-## Prerequisites
+## Before you start
 
-[3. Services: say and nod](03-services.md).
+Finish [Services](03-services.md). The lamp must have the #9419 fast-model socket/provider configured. An advertised service can still be unavailable. Automated verification uses a fake model.
 
 ## Tasks
 
-### 1 Ask
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> lamp.think_fast("Greet someone who just sat down at their desk, in one short sentence.")
-'Welcome back! Your desk missed you.'
+Keep this first model answer as text in your terminal. There is no call to `voice/say` and no action tool in this example.
+
+### 2. Run the program
+
+Save this as `08-think-fast.py` in your working folder, then run `.venv/bin/python 08-think-fast.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+with lamp.connect(timeout=5):
+    answer = lamp.think_fast(
+        "Reply with the single word Hello.",
+        system="Answer in plain text. Do not request tools or actions.",
+        timeout=10,
+    )
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError("The model returned no text")
+    print("Answer:", answer.strip())
 ```
 
-The words are the model's own, so yours will differ.
+### 3. Check the result
 
-### 2 Give it a part to play
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> line = lamp.think_fast("Greet someone who just sat down at their desk.", system="You are a warm desk lamp. Answer in one short sentence.")
->>> line
-'Welcome back! Your desk missed you.'
+```text
+Answer: Hello
 ```
 
-### 3 Think, then say
-
-```pycon
->>> lamp.call("voice/say", {"text": line})
-{'outcome': 'spoken'}
-```
+`Hello` is the requested answer, not a guaranteed model output. The fake bridge supplies exactly that fixture. A real model may answer differently; `ServiceError` can mean the lamp-side socket/provider is not ready, and `Timeout` means the host deadline expired. No speech is sent. The approximately one-second design goal is not a measured promise from this tutorial.
 
 ## Summary
 
-`lamp.think_fast(prompt, system=None)` returns the model's text: the `think/fast` service's
-`{"text": ...}`.
+You separated thinking from speaking and checked for an empty answer.
 
 ## Next steps
 
-[9. Think slow](09-think-slow.md).
+Continue with [think slow](09-think-slow.md).

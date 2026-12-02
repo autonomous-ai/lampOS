@@ -1,82 +1,62 @@
-<!-- checked: fake -->
-# 3. Services: say and nod
+# Say one word and request one nod
 
-**Goal:** Call the lamp's services to make it say a line and nod, and see what its body did.
+## Goal
 
-**Time:** 10 minutes
+Call two services and distinguish completion from delivery.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-A service is a call and its answer, like a function on the lamp: you send a request, the lamp's
-program does it, and its answer comes back. `voice/say` says a line; `body/mood` asks the body for
-a gesture. Topics tell you what happens; services make something happen.
+A service accepts a request and returns a response. Speech reports its outcome after playback; the body adapter reports that a datagram was sent. Those replies mean different things.
 
-## Prerequisites
+## Before you start
 
-[2. Topics: see and listen](02-topics.md). The lamp will speak and move: do this at the lamp.
+Finish [Topics](02-topics.md). Run only on a lamp the holder has cleared for one word and one nod; this tutorial’s automated verification uses a fake bridge.
 
 ## Tasks
 
-### 1 Say a line
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> lamp.call("voice/say", {"text": "Hello! I'm your lamp."})
-{'outcome': 'spoken'}
+Check that `voice/say` and `body/mood` appear in Mirror’s **Call a service** list. Do not press **Call** as well: the Python program below sends each request once.
+
+### 2. Run the program
+
+Save this as `03-services.py` in your working folder, then run `.venv/bin/python 03-services.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+with lamp.connect(timeout=5):
+    available = lamp.services()
+    for name in ("voice/say", "body/mood"):
+        if name not in available:
+            raise RuntimeError("Missing service: " + name)
+    spoken = lamp.call("voice/say", {"text": "Hello", "expires_in_ms": 5000}, timeout=10)
+    print("Speech outcome:", spoken.get("outcome", "missing"))
+    if spoken.get("outcome") != "spoken":
+        raise RuntimeError("Speech did not complete; no automatic retry")
+    nod = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
+    print("Nod datagram sent:", nod.get("sent") is True)
+    if nod.get("sent") is not True:
+        raise RuntimeError("Nod request was not delivered")
 ```
 
-The call returns once the line is said, and its answer is the say's outcome: `spoken`, or else
-`dropped`, `refused` or `muted`, with `why` (the lamp is talking with someone, say).
+### 3. Check the result
 
-### 2 Nod
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> lamp.call("body/mood", {"gesture": "nod"})
-{'sent': True}
+```text
+Speech outcome: spoken
+Nod datagram sent: True
 ```
 
-`{'sent': True}` says the body has the ask. Other gestures: `headshake`, `greeting`, `laugh`,
-`shy`, `stretching`, `happy`, `curious`, `surprised`, `sleepy`, and dances such as `dance_chill`.
-
-### 3 See what the body did
-
-The body says on `body/gesture` when a gesture begins and ends, or why it dropped one. Listen
-first, then ask:
-
-```pycon
->>> gestures = lamp.listen("body/gesture")
->>> lamp.call("body/mood", {"gesture": "nod"})
-{'sent': True}
->>> next(gestures)
-{'name': 'nod', 'state': 'began'}
->>> next(gestures)
-{'name': 'nod', 'state': 'over'}
->>> gestures.close()
-```
-
-A gesture the body can't play now, while it is folded or busy with a person, comes as `dropped`,
-with `why`. The body's own small moves at rest show here too.
-
-### 4 A wrong name
-
-```pycon
->>> lamp.call("voice/sya", {"text": "Hi"})
-Traceback (most recent call last):
-  ...
-lamp.UnknownService: no service 'voice/sya' on this lamp; did you mean 'voice/say'?
-```
-
-When the bridge itself can't carry a call out, because the program behind it isn't running, the
-call raises `lamp.ServiceError` with why. Mirror's call box does the same as `lamp.call`: pick a
-service, write its request, call.
+Listen and observe the actual lamp separately. `sent: true` is not a claim that the body accepted or completed a nod. A muted/dropped/refused speech result stops this script before the nod. Closing Python or pressing Ctrl-C does not retract a request already sent.
 
 ## Summary
 
-`lamp.call(service, request)` makes the lamp do something and returns its answer; topics such as
-`body/gesture` tell you how it went.
+You made one speech request and one gesture request, checked their distinct responses, and closed the connection.
 
 ## Next steps
 
-[4. Publish your own topic](04-publish.md).
+Continue with [publish](04-publish.md).
