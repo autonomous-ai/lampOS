@@ -1,0 +1,525 @@
+//! The bridge end to end, in this process: a temporary bus root, fake
+//! sockets where the lamp's programs would be, and a WebSocket client that
+//! speaks `foxglove.websocket.v1` as Foxglove and the viewer do.
+use base64::Engine as _;
+use futures_util::{SinkExt, StreamExt};
+use lamp_bridge::{Config, Sockets};
+use lamp_bus::{Bus, Declaration, Kind};
+use serde_json::{Value, json};
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::SocketAddr,
+    os::unix::net::{UnixDatagram, UnixListener},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU32, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{Message, client::IntoClientRequest},
+};
+
+const WAIT: Duration = Duration::from_secs(10);
+
+/// A bridge on a port of its own, its bus and its lamp's runtime folder in a
+/// scratch folder of its own.
+struct Lamp {
+    root: PathBuf,
+    bus: Bus,
+    run: PathBuf,
+    address: SocketAddr,
+}
+
+impl Lamp {
+    async fn start(before: impl FnOnce(&Bus, &Path)) -> Self {
+        static MADE: AtomicU32 = AtomicU32::new(0);
+        let root = PathBuf::from(format!(
+            "/tmp/lbr-it-{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bus")).unwrap();
+        std::fs::create_dir_all(root.join("run")).unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let run = root.join("run");
+        before(&bus, &run);
+        let mut config = Config::new(bus.clone(), Sockets::under(&run));
+        config.rescan = Duration::from_millis(100);
+        config.camera_every = Duration::from_millis(20);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
+        Self {
+            root,
+            bus,
+            run,
+            address,
+        }
+    }
+}
+
+impl Drop for Lamp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// What the bridge sends, read.
+#[derive(Debug)]
+enum Event {
+    Json(Value),
+    Data { subscription: u32, payload: Value },
+    Response { call: u32, payload: Value },
+}
+
+struct Client {
+    socket: WebSocketStream<TcpStream>,
+    channels: Vec<Value>,
+    services: Vec<Value>,
+    info: Value,
+    calls: u32,
+}
+
+impl Client {
+    async fn connect(lamp: &Lamp) -> Self {
+        let mut request = format!("ws://{}/", lamp.address)
+            .into_client_request()
+            .unwrap();
+        request.headers_mut().insert(
+            "Sec-WebSocket-Protocol",
+            "foxglove.websocket.v1".parse().unwrap(),
+        );
+        let stream = TcpStream::connect(lamp.address).await.unwrap();
+        let (socket, response) = tokio_tungstenite::client_async(request, stream)
+            .await
+            .unwrap();
+        // Said back, as a browser requires.
+        assert_eq!(
+            response.headers()["sec-websocket-protocol"],
+            "foxglove.websocket.v1"
+        );
+        let mut client = Self {
+            socket,
+            channels: Vec::new(),
+            services: Vec::new(),
+            info: Value::Null,
+            calls: 0,
+        };
+        while client.info.is_null() || client.services.is_empty() {
+            client.next().await;
+        }
+        client
+    }
+
+    /// The next thing the bridge sends; the channels and services it tells
+    /// of are kept as they come.
+    async fn next(&mut self) -> Event {
+        loop {
+            let message = tokio::time::timeout(WAIT, self.socket.next())
+                .await
+                .expect("the bridge says something in time")
+                .expect("the connection is open")
+                .unwrap();
+            let event = match message {
+                Message::Text(text) => Event::Json(serde_json::from_str(text.as_str()).unwrap()),
+                Message::Binary(data) => match data[0] {
+                    1 => Event::Data {
+                        subscription: u32::from_le_bytes(data[1..5].try_into().unwrap()),
+                        payload: serde_json::from_slice(&data[13..]).unwrap(),
+                    },
+                    3 => {
+                        let length = u32::from_le_bytes(data[9..13].try_into().unwrap()) as usize;
+                        assert_eq!(&data[13..13 + length], b"json");
+                        Event::Response {
+                            call: u32::from_le_bytes(data[5..9].try_into().unwrap()),
+                            payload: serde_json::from_slice(&data[13 + length..]).unwrap(),
+                        }
+                    }
+                    other => panic!("opcode {other}"),
+                },
+                _ => continue,
+            };
+            if let Event::Json(json) = &event {
+                match json["op"].as_str() {
+                    Some("serverInfo") => self.info = json.clone(),
+                    Some("advertise") => {
+                        self.channels
+                            .extend(json["channels"].as_array().unwrap().clone());
+                    }
+                    Some("advertiseServices") => {
+                        self.services
+                            .extend(json["services"].as_array().unwrap().clone());
+                    }
+                    _ => {}
+                }
+            }
+            return event;
+        }
+    }
+
+    async fn send(&mut self, value: Value) {
+        self.socket
+            .send(Message::text(value.to_string()))
+            .await
+            .unwrap();
+    }
+
+    /// The channel of `topic`, once the bridge has told of it.
+    async fn channel(&mut self, topic: &str) -> Value {
+        let until = Instant::now() + WAIT;
+        loop {
+            if let Some(channel) = self
+                .channels
+                .iter()
+                .find(|channel| channel["topic"] == topic)
+            {
+                return channel.clone();
+            }
+            assert!(Instant::now() < until, "no channel {topic}");
+            self.next().await;
+        }
+    }
+
+    async fn subscribe(&mut self, subscription: u32, topic: &str) {
+        let channel = self.channel(topic).await;
+        self.send(json!({"op": "subscribe", "subscriptions": [{"id": subscription, "channelId": channel["id"]}]}))
+            .await;
+    }
+
+    /// The next message of `subscription`.
+    async fn data(&mut self, subscription: u32) -> Value {
+        loop {
+            if let Event::Data {
+                subscription: of,
+                payload,
+            } = self.next().await
+                && of == subscription
+            {
+                return payload;
+            }
+        }
+    }
+
+    async fn call(&mut self, name: &str, request: Value) -> Value {
+        let service = self
+            .services
+            .iter()
+            .find(|service| service["name"] == name)
+            .unwrap_or_else(|| panic!("no service {name}"))["id"]
+            .as_u64()
+            .unwrap() as u32;
+        self.calls += 1;
+        let call = self.calls;
+        let mut data = vec![2];
+        data.extend_from_slice(&service.to_le_bytes());
+        data.extend_from_slice(&call.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes());
+        data.extend_from_slice(b"json");
+        data.extend_from_slice(request.to_string().as_bytes());
+        self.socket.send(Message::binary(data)).await.unwrap();
+        loop {
+            if let Event::Response { call: of, payload } = self.next().await
+                && of == call
+            {
+                return payload;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_ones() {
+    let declared = Declaration::new("test_msgs/State", 1, Kind::Latest);
+    let lamp = Lamp::start(|bus, _| {
+        let mut state = bus
+            .publisher_declared("test/state", &declared, "fixture")
+            .unwrap();
+        state.publish_json(1, &json!({"n": 1})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(
+        client.info["capabilities"],
+        json!(["clientPublish", "services"])
+    );
+    assert_eq!(client.info["supportedEncodings"], json!(["json"]));
+    let channel = client.channel("test/state").await;
+    assert_eq!(channel["encoding"], "json");
+    assert_eq!(channel["schemaName"], "test_msgs/State");
+    assert_eq!(channel["schemaEncoding"], "jsonschema");
+    assert_eq!(channel["schema"], "{}");
+    let camera = client.channel("camera/jpeg").await;
+    assert_eq!(camera["schemaName"], "foxglove.CompressedImage");
+    let names: Vec<&str> = client
+        .services
+        .iter()
+        .map(|service| service["name"].as_str().unwrap())
+        .collect();
+    for name in [
+        "voice/say",
+        "body/mood",
+        "think/fast",
+        "think/slow",
+        "lamp/socket",
+    ] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+
+    client.subscribe(1, "test/state").await;
+    assert_eq!(
+        client.data(1).await,
+        json!({"n": 1}),
+        "the kept value first"
+    );
+    // A new value, published until it comes: the bus's publisher finds a new
+    // subscriber at its next look, at most 200 ms on.
+    let mut state = lamp
+        .bus
+        .publisher_declared("test/state", &declared, "fixture")
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    let mut seen = json!(null);
+    while seen != json!({"n": 2}) && Instant::now() < until {
+        state.publish_json(2, &json!({"n": 2})).unwrap();
+        if let Ok(Event::Data { payload, .. }) =
+            tokio::time::timeout(Duration::from_millis(100), client.next()).await
+        {
+            seen = payload;
+        }
+    }
+    assert_eq!(seen, json!({"n": 2}));
+
+    // A topic that comes later is told of at the next look.
+    let mut later = lamp
+        .bus
+        .publisher("test/later", Kind::Event, "fixture")
+        .unwrap();
+    later.publish_json(1, &json!(true)).unwrap();
+    assert_eq!(client.channel("test/later").await["schemaName"], "json");
+}
+
+#[tokio::test]
+async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
+    let lamp = Lamp::start(|bus, _| {
+        // Declared latest: what the client sends there is kept.
+        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        drop(
+            bus.publisher_declared("test/kept", &kept, "fixture")
+                .unwrap(),
+        );
+    })
+    .await;
+    let mut heard = lamp.bus.subscribe("test/cmd", "fixture").unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client
+        .send(json!({"op": "advertise", "channels": [
+            {"id": 1, "topic": "test/cmd", "encoding": "json", "schemaName": "json"},
+            {"id": 2, "topic": "test/kept", "encoding": "json", "schemaName": "json"},
+        ]}))
+        .await;
+    let publish = |channel: u32, value: Value| {
+        let mut data = vec![1];
+        data.extend_from_slice(&channel.to_le_bytes());
+        data.extend_from_slice(value.to_string().as_bytes());
+        Message::binary(data)
+    };
+    client
+        .socket
+        .send(publish(1, json!({"x": 1})))
+        .await
+        .unwrap();
+    client
+        .socket
+        .send(publish(2, json!({"y": 2})))
+        .await
+        .unwrap();
+    let message = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(message.header.source, "bridge");
+    assert_eq!(message.header.kind, Kind::Event);
+    assert_eq!(message.json().unwrap(), json!({"x": 1}));
+    let until = Instant::now() + WAIT;
+    let kept = loop {
+        if let Some(kept) = lamp.bus.latest("test/kept").unwrap() {
+            break kept;
+        }
+        assert!(Instant::now() < until, "nothing kept");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(kept.header.source, "bridge");
+    assert_eq!(kept.header.kind, Kind::Latest);
+    assert_eq!(kept.json().unwrap(), json!({"y": 2}));
+}
+
+/// A stream socket at `path` that answers each connection with what
+/// `answer` makes of the line it read, then closes; each line read goes to
+/// the test.
+fn fake_stream(path: &Path, answer: fn(&str) -> String) -> std::sync::mpsc::Receiver<String> {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let listener = UnixListener::bind(path).unwrap();
+    let (tell, told) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let _ = stream.write_all(answer(line.trim_end()).as_bytes());
+            let _ = tell.send(line.trim_end().to_owned());
+        }
+    });
+    told
+}
+
+#[tokio::test]
+async fn the_services_reach_the_lamps_sockets() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sockets = Sockets::under(&lamp.run);
+    let said = fake_stream(&sockets.say, |_| {
+        "{\"event\":\"begun\",\"at_us\":42}\n{\"outcome\":\"spoken\"}\n".into()
+    });
+    std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
+    let mood = UnixDatagram::bind(&sockets.mood).unwrap();
+    let echo = lamp.run.join("x/echo.sock");
+    let echoed = fake_stream(&echo, |line| format!("{line}\nplain words\n"));
+    let thought = fake_stream(&sockets.think_fast, |_| {
+        "{\"text\":\"Hello there.\"}\n".into()
+    });
+    let mut client = Client::connect(&lamp).await;
+
+    // voice/say: the bridge's skill and the voice's required expiry added,
+    // the begun line passed over, the outcome returned.
+    assert_eq!(
+        client.call("voice/say", json!({"text": "Hello"})).await,
+        json!({"outcome": "spoken"})
+    );
+    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(
+        line,
+        json!({"skill": "bridge", "text": "Hello", "expires_in_ms": 30000})
+    );
+
+    // body/mood: one datagram, as given.
+    assert_eq!(
+        client.call("body/mood", json!({"gesture": "nod"})).await,
+        json!({"sent": true})
+    );
+    let mut datagram = [0; 256];
+    let read = mood.recv(&mut datagram).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&datagram[..read]).unwrap(),
+        json!({"gesture": "nod"})
+    );
+    // No body running: no socket.
+    assert_eq!(
+        client.call("body/gaze", json!({"face": null})).await,
+        json!({"error": "no such socket"})
+    );
+
+    // lamp/socket: any stream socket, every reply line.
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": echo, "line": {"op": "status"}})
+            )
+            .await,
+        json!({"lines": [{"op": "status"}, "plain words"]})
+    );
+    assert_eq!(echoed.recv_timeout(WAIT).unwrap(), r#"{"op":"status"}"#);
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": lamp.run.join("none.sock"), "line": {}})
+            )
+            .await,
+        json!({"error": "no such socket"})
+    );
+    assert_eq!(
+        client.call("schedule/call", json!({"op": "status"})).await,
+        json!({"error": "no such socket"})
+    );
+
+    // think/fast: one line to the think socket, its answer back.
+    assert_eq!(
+        client
+            .call(
+                "think/fast",
+                json!({"prompt": "A warm hello", "system": "Be brief."})
+            )
+            .await,
+        json!({"text": "Hello there."})
+    );
+    let line: Value = serde_json::from_str(&thought.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(
+        line,
+        json!({"prompt": "A warm hello", "system": "Be brief."})
+    );
+    // think/slow: the stub, until it is written.
+    assert_eq!(
+        client
+            .call("think/slow", json!({"task": "Check the weather"}))
+            .await,
+        json!({"error": "not yet"})
+    );
+}
+
+#[tokio::test]
+async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sight = Sockets::under(&lamp.run).sight;
+    std::fs::create_dir_all(sight.parent().unwrap()).unwrap();
+    let jpeg = [0xff, 0xd8, 0x01, 0x02, 0x03, 0xff, 0xd9];
+    std::fs::write(&sight, jpeg).unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(7, "camera/jpeg").await;
+    let image = client.data(7).await;
+    assert_eq!(image["format"], "jpeg");
+    assert_eq!(image["frame_id"], "camera");
+    assert!(image["timestamp"]["sec"].as_u64().unwrap() > 0);
+    assert!(image["timestamp"]["nsec"].is_u64());
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(image["data"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(data, jpeg);
+}
+
+#[tokio::test]
+async fn a_plain_get_on_the_same_port_is_the_viewers_page() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(b"GET / HTTP/1.1\r\nHost: lamp\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    assert!(
+        answer.contains("Content-Type: text/html; charset=utf-8\r\n"),
+        "{answer}"
+    );
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(b"GET /no-such-file.js HTTP/1.1\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+}

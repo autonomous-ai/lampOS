@@ -1,0 +1,230 @@
+//! `lamp-bridge`: the lamp's bus and service sockets, opened to a laptop
+//! over Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON
+//! encoding), and the viewer's page, on one port (8765, every interface).
+//! The contract is the developer kit's design (lamp-sdk `DESIGN.md`, 2 Dec
+//! 2026): the product owner's "like ROS", fully open ("this is sdk. fully
+//! open"): no pairing, grant, consent step or content filter. Developer mode
+//! on the lamp is the only switch, and it is outside this program: started
+//! by hand, or by a unit behind `LAMP_BRIDGE=on` (none in the product yet).
+//!
+//! - **Channels** are the bus's topics (`Bus::topics`), read again every 2 s,
+//!   each `json`, its schema name the topic's declared type or `json`, its
+//!   payload as the bus has it; and the bridge's own: `camera/jpeg`
+//!   (`foxglove.CompressedImage`, base64 JPEG), the eyes' newest frame about
+//!   5 times a second, and `think/slow/events` ([`slow`]).
+//! - **Subscribing** binds one bus subscriber for a topic, shared by every
+//!   client, and sends the topic's kept value first. Sound (`json+pcm`) goes
+//!   as `{"audio": <its header>, "pcm_b64": …}`.
+//! - **Publishing**: a client's channel is published on the bus as source
+//!   `bridge`, kind `latest` where the topic is declared so, else `event`.
+//! - **Services** are the lamp's sockets ([`services`]).
+//! - **HTTP**: a plain GET is the viewer's page ([`http`]); a WebSocket
+//!   upgrade is the protocol, its subprotocol said back as browsers require.
+mod channels;
+mod client;
+mod feeds;
+mod http;
+pub mod services;
+pub mod slow;
+mod wire;
+
+pub use services::{Service, Sockets};
+
+use lamp_bus::Bus;
+use std::{
+    future::Future,
+    io,
+    net::SocketAddr,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::watch,
+};
+use tokio_tungstenite::tungstenite::{
+    handshake::server::{ErrorResponse, Request, Response},
+    http::{HeaderValue, header::SEC_WEBSOCKET_PROTOCOL},
+    protocol::WebSocketConfig,
+};
+
+/// The port the design names.
+pub const PORT: u16 = 8765;
+/// The most connections at once, page loads and clients together.
+const MOST_CONNECTIONS: usize = 64;
+/// How long a connection may take to send its request head, and to finish
+/// a WebSocket handshake.
+const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
+/// The largest WebSocket message a client may send.
+const MOST_MESSAGE: usize = 16 * 1024 * 1024;
+
+/// What the bridge serves, and how often it looks again.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub bus: Bus,
+    pub sockets: Sockets,
+    /// How often the bus's topics are read again: 2 s.
+    pub rescan: Duration,
+    /// How often the camera's frame is looked at: 200 ms.
+    pub camera_every: Duration,
+    /// A frame older than this is the camera closed: 2 s.
+    pub camera_fresh: Duration,
+}
+
+impl Config {
+    pub fn new(bus: Bus, sockets: Sockets) -> Self {
+        Self {
+            bus,
+            sockets,
+            rescan: Duration::from_secs(2),
+            camera_every: Duration::from_millis(200),
+            camera_fresh: Duration::from_secs(2),
+        }
+    }
+}
+
+/// What every connection shares.
+pub(crate) struct Shared {
+    pub config: Config,
+    pub channels: Mutex<channels::Table>,
+    /// Counts each change of the channels, for every client to catch up.
+    pub changed: watch::Sender<u64>,
+    pub feeds: feeds::Feeds,
+    /// This run's id, `sessionId` in `serverInfo`.
+    pub session: String,
+    connections: AtomicUsize,
+}
+
+impl Shared {
+    pub fn channels(&self) -> std::sync::MutexGuard<'_, channels::Table> {
+        self.channels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn camera(&self) -> feeds::Camera {
+        feeds::Camera {
+            bus: self.config.bus.clone(),
+            sight: self.config.sockets.sight.clone(),
+            every: self.config.camera_every,
+            fresh: self.config.camera_fresh,
+        }
+    }
+}
+
+/// Serve on `listener` until `shutdown` completes; then let every bus
+/// socket go (waiting at most a second) and return.
+pub async fn serve(
+    listener: TcpListener,
+    config: Config,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
+    let session = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis())
+        .to_string();
+    let shared = Arc::new(Shared {
+        channels: Mutex::new(channels::Table::new()),
+        changed: watch::Sender::new(0),
+        feeds: feeds::Feeds::default(),
+        session,
+        connections: AtomicUsize::new(0),
+        config,
+    });
+    // The first read before the first client, so it sees every topic.
+    rescan_once(&shared).await;
+    let rescanning = tokio::spawn(rescan(shared.clone()));
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            accepted = listener.accept() => match accepted {
+                Ok((stream, peer)) => {
+                    if shared.connections.fetch_add(1, Ordering::AcqRel) >= MOST_CONNECTIONS {
+                        shared.connections.fetch_sub(1, Ordering::AcqRel);
+                        continue;
+                    }
+                    let shared = shared.clone();
+                    tokio::spawn(async move {
+                        connection(stream, peer, &shared).await;
+                        shared.connections.fetch_sub(1, Ordering::AcqRel);
+                    });
+                }
+                // Out of descriptors, say: a moment, then on.
+                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+            },
+            () = &mut shutdown => break,
+        }
+    }
+    rescanning.abort();
+    shared.feeds.stop_all(Duration::from_secs(1)).await;
+    Ok(())
+}
+
+/// Read the bus's topics again every `rescan`.
+async fn rescan(shared: Arc<Shared>) {
+    let mut every = tokio::time::interval(shared.config.rescan);
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    every.tick().await;
+    loop {
+        every.tick().await;
+        rescan_once(&shared).await;
+    }
+}
+
+async fn rescan_once(shared: &Arc<Shared>) {
+    let bus = shared.config.bus.clone();
+    let Ok(Some(found)) = tokio::task::spawn_blocking(move || channels::scan(&bus)).await else {
+        return;
+    };
+    if shared.channels().update(&found) {
+        shared.changed.send_modify(|count| *count += 1);
+    }
+}
+
+async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
+    let _ = stream.set_nodelay(true);
+    let Ok(Ok(head)) = tokio::time::timeout(HANDSHAKE_WITHIN, http::peek_head(&stream)).await
+    else {
+        return;
+    };
+    if !head.websocket {
+        http::answer(stream, &head).await;
+        return;
+    }
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MOST_MESSAGE))
+        .max_frame_size(Some(MOST_MESSAGE));
+    let opened = tokio::time::timeout(
+        HANDSHAKE_WITHIN,
+        tokio_tungstenite::accept_hdr_async_with_config(stream, subprotocol, Some(config)),
+    )
+    .await;
+    if let Ok(Ok(socket)) = opened {
+        eprintln!("lamp-bridge: {peer} connected");
+        client::run(socket, shared.clone()).await;
+        eprintln!("lamp-bridge: {peer} left");
+    }
+}
+
+/// Say the subprotocol back when the client asked for it: a browser closes
+/// a WebSocket whose server names none of those it offered.
+// The signature is tungstenite's handshake callback's, its error type
+// theirs: it can't be boxed here (as lamp-control's `only_v1`).
+#[allow(clippy::result_large_err)]
+fn subprotocol(request: &Request, mut response: Response) -> Result<Response, ErrorResponse> {
+    let offered = request
+        .headers()
+        .get_all(SEC_WEBSOCKET_PROTOCOL)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|offered| offered.trim() == wire::SUBPROTOCOL);
+    if offered {
+        response.headers_mut().insert(
+            SEC_WEBSOCKET_PROTOCOL,
+            HeaderValue::from_static(wire::SUBPROTOCOL),
+        );
+    }
+    Ok(response)
+}
