@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # The container's start (sim-2, 30 Nov): the try-it app (virtual-lamp.js with the page) on the lamp's parts in /usr/local/bin, the door on
-# 0.0.0.0:7731 (publish it on 127.0.0.1 only), and a pairing for a program on the HOST written into the mounted folder:
-#   /pairing/sdk  is a keyring: on the host, LAMPOS_HOME=<that folder>/sdk lets the SDK, lamp-mcp and OpenClaw drive this lamp
-#   /pairing/pair.json  the host, port and page address, for scripts
+# 0.0.0.0:7731 (publish it on 127.0.0.1 only). A program on the HOST pairs with `lamp pair CODE --pin PIN --host 127.0.0.1 --port 7731`, as with a real
+# lamp (the code from `tools/virtual-lamp-docker.sh pair`, the launcher's start line or the page's "add a computer").
 # The lamp's sockets and bus stay in the container (short paths, hard links: a mount from a Mac carries neither).
 set -euo pipefail
 # lamp-sim wants the lamp's folder under a PRIVATE parent (0700, ours): a fresh one in /tmp (short, for the 103-byte socket paths), with
@@ -15,7 +14,6 @@ PRIV="$(mktemp -d "$base/h.XXXXXX")"; chmod 700 "$PRIV"
 ln -s "$KEYS_HOME/.config" "$PRIV/.config"
 export HOME="$PRIV"
 if [ "${1:-}" = keys ]; then exec /usr/local/bin/lamp-sim "$@"; fi
-PAIRING="${LAMP_PAIRING_DIR:-/pairing}"
 DOOR="${LAMP_DOOR_PORT:-7731}"
 PAGE="${LAMP_PAGE_PORT:-8737}"
 IP="$(hostname -i | awk '{print $1}')"
@@ -26,11 +24,36 @@ IP="$(hostname -i | awk '{print $1}')"
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
 SIM=/opt/lampos/lampOS/sdk/js/examples/twin
+# The lamp's memory (what it keeps from one day to the next), when a folder is mounted at /memory (tools/virtual-lamp-docker.sh mounts ~/.lampos-virtual/memory, 0700):
+# the product's own lamp-memory service runs here unmodified, with the product unit's flags (deploy/product/lamp-memory.service), its records in /memory; the voice
+# is told where its socket is (lamp-sim reads these two and sets the product's LAMP_MEMORY_* switches for the voice, real_voice.rs `memory_environment`).
+MEM=/memory
+if [ -d "$MEM" ] && [ -w "$MEM" ]; then
+  mkdir -p -m 700 "$PRIV/mem"
+  export LAMP_SIM_MEMORY_SOCKET="$PRIV/mem/memory.sock" LAMP_SIM_MEMORY_DIR="$MEM"
+fi
+# `--body mujoco` (virtual-lamp-docker.sh --body mujoco): the MuJoCo body, with the python the image keeps for it.
+body=()
+prev=""
+for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoco-python /opt/mujoco-venv/bin/python); prev="$arg"; done
+# The real voice (the second route a product lamp runs, on the team's one relay key): the BROWSER is the microphone and the speaker
+# (--page-audio: a container has neither), the key comes from the mounted keys folder (lamp-sim keys set relay), and with no key lamp-sim
+# says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
+voice=(--no-speaker)
+if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
+# The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
+agent=()
+OC=/var/lib/lampos-openclaw
+RELAY_FILE="$KEYS_HOME/.config/lampos/voice-keys.toml"
+if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then agent=(--tasks-outside); fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --lan-address "$IP" "$@" \
+  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
-stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; exit 0; }
+MEMPID=""; AGENTPIDS=()
+stop() {
+  for p in ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
+  kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -43,20 +66,87 @@ for _ in $(seq 1 600); do
 done
 [ -n "$dir" ] || { echo "lamp-container: the lamp did not come up" >&2; kill -TERM "$TRY"; exit 1; }
 
-# The page pairs itself first (one pairing code at a time, one try a second): wait until it has, then make ours.
-for _ in $(seq 1 600); do grep -q "Open this on any device" "$PRIV/try.log" 2>/dev/null && break; kill -0 "$TRY" 2>/dev/null || { wait "$TRY"; exit $?; }; sleep 0.2; done
-sleep 2
-if [ -d "$PAIRING" ] && [ -w "$PAIRING" ]; then
-  # A fresh certificate each start: the keyring is made again, the old one would not match.
-  rm -rf "$PAIRING/sdk" && mkdir -m 700 "$PAIRING/sdk"
-  given="$(/usr/local/bin/lamp-sim code "$dir" --bin-dir /usr/local/bin --grants body,light,speak,look,hear,sound,air,device,notes,skills,speech | tail -n 1)"
-  code="$(printf '%s' "$given" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).code))')"
-  pin="$(printf '%s' "$given" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).pin))')"
-  node /opt/lampos/lampOS/tools/virtual-lamp/pair-host.mjs "$code" "$pin" "$DOOR" "$PAIRING/sdk"
-  printf '{"host":"127.0.0.1","port":%s,"page_port":%s,"keyring":"sdk"}\n' "$DOOR" "$PAGE" > "$PAIRING/pair.json"
-  echo
-  echo "  A program on this computer: LAMPOS_HOME=<your mounted folder>/sdk   (the SDK, lamp-mcp, OpenClaw), the lamp at 127.0.0.1:$DOOR"
-else
-  echo "  No folder mounted at $PAIRING: no program on this computer is paired (the page works)."
+# A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
+# `docker exec`, and printed once by the launcher when the lamp is up) mints one from this lamp and shows it to whoever asked: never in this
+# container's output (`docker logs`) and never in a file. `docker exec` has the image's HOME, not ours, so it finds this lamp through this link.
+ln -sfn "$PRIV" "$base/current"
+
+# The lamp's own agent, as the product runs it, three parts in this one container (one user, one network namespace, so 127.0.0.1:7741 and :18789 are shared):
+#   1. the forwarder (lamp-cloud's hermes_llm, example `forwarder`): OpenClaw's model calls go to 127.0.0.1:7741 and on to the company relay on the SAME relay key
+#      the voice has (the keys folder, [relay] key), with the bearer token the forwarder keeps in /var/lib/lampos-cloud/hermes-token. The key is read here into
+#      this one process's environment, never into an argument or the output.
+#   2. OpenClaw's gateway on 127.0.0.1:18789 (`openclaw gateway run`, the product's own `gateway` block, a fresh token each start in
+#      /var/lib/lampos-openclaw/gateway-token), as lamp-update leaves it.
+#   3. lamp-tasks (the product's unit: its flags and its switches, deploy/product/lamp-tasks.service) on DIR/tasks, which lamp-control hands `agent.task` to.
+#      Test environment of the virtual lamp only (not in the product unit): LAMP_TASKS_COMPUTER_TASKS=on (a paired computer with the agent grant starts a task) and
+#      LAMP_TASKS_COMPUTER_CALLER=same-user (lamp-control is no systemd unit here).
+if [ "${#agent[@]}" -gt 0 ]; then
+  relay_key="$(sed -n '/^\[relay\]/,/^\[/{s/^key *= *"\(.*\)" *$/\1/p}' "$RELAY_FILE" | head -n 1)"
+  if [ -z "$relay_key" ]; then
+    echo "lamp-container: no relay key (lamp-sim keys set relay): OpenClaw's model calls have no key, so no agent runs" >&2
+  else
+    LAMP_RELAY_KEY="$relay_key" /usr/local/bin/lamp-forwarder --state /var/lib/lampos-cloud >> "$PRIV/forwarder.log" 2>&1 &
+    AGENTPIDS+=($!)
+    unset relay_key
+    ( umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$OC/gateway-token" )
+    [ -e "$OC/state/openclaw.json" ] || ( umask 077; printf '{"gateway":{"mode":"local","bind":"loopback","port":18789,"auth":{"mode":"token","token":"%s"}}}\n' "$(cat "$OC/gateway-token")" > "$OC/state/openclaw.json" )
+    # An earlier run's token is in a kept state folder's config: it is this run's token that the file and the config must agree on.
+    sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
+    # The lamp's say, light and look for OpenClaw: lamp-mcp (Python venv) as an MCP server in openclaw.json, on a pairing of its own. The pairing is minted here by the
+    # same pair.mjs a person's program uses, with the grants a say/light/look agent needs and NO camera, microphone or speaker; its code and pin go straight to
+    # `lamp pair` and are never printed or written, and the paired home is private (0700, in the lamp's own private folder, gone with the container's run).
+    MCPHOME="$PRIV/oc-mcp"; mkdir -p -m 700 "$MCPHOME"
+    # lamp-control takes a minute to be ready to mint a code after the lamp's socket is there: asked again (up to a minute) as the launcher's own pairing is.
+    # The page pairs itself once the lamp is up, and lamp-control keeps ONE pending code: a code asked for in that moment is undone, so the whole step (a code, then `lamp pair` with it) is tried
+    # again, up to 30 times, until one takes.
+    pairok=no
+    for _ in $(seq 1 30); do
+      pairline="$(node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name openclaw --grants speak,speech,light,body,look 2>/dev/null)" && [ -n "$pairline" ] || { pairline=""; sleep 1; continue; }
+      read -r -a pairwords <<< "$pairline"; pairwords[0]=/opt/lampmcp-venv/bin/lamp
+      if LAMPOS_HOME="$MCPHOME" "${pairwords[@]}" >/dev/null 2>&1; then pairok=yes; break; fi
+      sleep 2
+    done
+    if [ "$pairok" = yes ]; then
+        node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));
+          c.mcp=c.mcp||{};c.mcp.servers=c.mcp.servers||{};c.mcp.servers.lamp={command:"/opt/lampmcp-venv/bin/lamp-mcp",args:["--home",process.argv[2]]};
+          c.tools=c.tools||{};c.tools.toolSearch={enabled:false};fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n",{mode:0o600});' "$OC/state/openclaw.json" "$MCPHOME" \
+          || echo "lamp-container: openclaw.json could not take the lamp-mcp entry" >&2
+        # The lamp's guidance for the agent (its AGENTS.md in the work folder lamp-tasks gives it): said once, kept when it is there already.
+        WORK=/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp; mkdir -p -m 700 "$WORK"
+        if ! grep -qs 'lamp-mcp: the lamp' "$WORK/AGENTS.md"; then
+          cat >> "$WORK/AGENTS.md" <<'EOF'
+
+## The lamp (lamp-mcp: the lamp's body here)
+You are the lamp's brain; the lamp's body is reached through the MCP tools of the `lamp` server:
+- To say something out loud, call `lamp__lamp_say` with the words. There is no speech provider for the `tts` tool: never use it.
+- To light the ring, call `lamp__lamp_light` (colour, level, for_ms). To look somewhere, call `lamp__lamp_look` (yaw and pitch in degrees, or at face/ahead).
+- A call answered "taken" means the lamp says or does it once the person isn't talking: do not retry in a loop.
+- Do small, natural things, only what the task asks: never move, light up or speak on your own.
+EOF
+        fi
+    else echo "lamp-container: the lamp-mcp pairing did not take: OpenClaw has no lamp tools" >&2; fi
+    unset pairline pairwords
+    # The forwarder keeps its local token in /var/lib/lampos-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as LAMP_HERMES_TOKEN.
+    for _ in $(seq 1 100); do [ -s /var/lib/lampos-cloud/hermes-token ] && break; sleep 0.2; done
+    ( cd "$OC/state" && exec env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" LAMP_SEARCH_TOKEN="$(cat /var/lib/lampos-cloud/search-token 2>/dev/null)" OPENCLAW_NO_AUTO_UPDATE=1 \
+      "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 ) &
+    AGENTPIDS+=($!)
+    # lamp-tasks' own rules (found by running it as a plain user): its socket folder is private to this user (0700), the targets file is the user's own (0600) and names the
+    # lamp's one target, OpenClaw, which the Harness stub cannot provide.
+    mkdir -p -m 700 "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
+    ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
+    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
+      LAMP_TASKS_KEPT_SESSION=on LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
+      /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
+      --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
+    AGENTPIDS+=($!)
+  fi
+fi
+# lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
+# in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
+if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  LAMP_MEMORY_TIERS=shadow /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
+  MEMPID=$!
 fi
 wait "$TRY"
