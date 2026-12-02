@@ -26,8 +26,12 @@ go within a second. Run as user `lampos` (bus group), as the design says.
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s; schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
-  an object is still sent as it is). A channel id stays with its topic and
-  type; a type change is a new channel. Bridge-made: `camera/jpeg`
+  an object is still sent as it is). Each channel also says `lamp_kind`, an
+  extra field a Foxglove client ignores: `latest` or `event` as the topic's bus
+  declaration says, `unknown` when it is undeclared, so a client never replays
+  an old event to a new listener (the library's HOLD on #9427). A channel id
+  stays with its topic, type and kind; a change of either is a new channel.
+  Bridge-made (both `lamp_kind` `event`): `camera/jpeg`
   (`foxglove.CompressedImage` with Foxglove's own JSON schema, base64 JPEG) and
   `think/slow/events` (JSON, from `slow::publish_event`). A bus topic with one of
   those two names is hidden.
@@ -35,7 +39,10 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   clients, on a thread of its own while anyone holds it. The feed takes the
   topic's kept value itself as it binds, before its thread starts, and keeps
   the newest `latest` value it has had; a client joins under the lock the feed
-  tells under (`Feed::join`): that value first, unless it has expired, then
+  tells under (`Feed::join`): that value first, unless it has expired or the
+  topic is declared an event's (a kept value is only ever a `latest` message,
+  and an event topic gives none even if an undeclared publisher left a file),
+  then
   every later one, nothing at or below the kept value's count from its
   publisher instance. So no value falls between, none comes twice, none comes
   older than the one shown. Payloads as the bus has them, never rewritten
@@ -55,7 +62,8 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   stamped. Any topic.
 - **Services** (ids 1 to 14, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
-  `schedule/call`, `memory/call`, `eyes/who`, `tasks/call` (lamp-tasks'
+  `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
+  `tasks/call` (lamp-tasks'
   `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
@@ -85,21 +93,30 @@ go within a second. Run as user `lampos` (bus group), as the design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 19 unit + 2 cli + 10 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 19 unit + 2 cli + 11 end-to-end, all pass
+    bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
 The end-to-end tests (`tests/bridge.rs`) run the bridge in-process on a
 temporary bus root and fake Unix sockets, with a tokio-tungstenite client
-speaking the protocol: channels (object schemas), subscribe with the kept
+speaking the protocol: channels (object schemas, `lamp_kind` latest, event and
+unknown, the bridge's own event), a kept value given for a `latest` topic and
+none for a declared event topic (an old event and a stray kept file both
+withheld, its next event delivered), subscribe with the kept
 value then new ones, a topic appearing later, 150 subscriptions at once (each
 its kept value, no refusal); client publish (event, and latest on a topic
 declared latest); `voice/say` (`exact` added, the caller's own kept, none
 without text, the voice's refusal a response), `body/mood`, a missing
 `body/gaze`, `lamp/socket` (and a missing path), a missing `schedule/call`,
-`think/fast`, the `think/slow` stub; failures for a silent socket, a missing
+`think/fast`, the `think/slow` stub, `memory/call` closed; failures for a
+silent socket, a missing
 `path`, a request that is not an object and a missing `tools.json`; a reply of
-exactly 1 MiB whole and one over it failed (text and JSON); a body socket that
-stopped reading failed within its deadline while another call still answers;
+exactly 1 MiB whole and one over it failed (text and JSON); a body socket whose
+queue is full to a fresh sender (filled sender by sender until a new one is
+refused at once: on Linux one sender's own buffer runs out first, which is why
+the first version of this test passed on the Mac and failed on the ARM64
+runner, the Reviewer's HOLD on #9431) failed within its deadline, three calls
+one after another and seventeen at once, while another call still answers;
 `camera/jpeg` from a sight file (base64 decodes to the JPEG);
 `think/slow/events`; a plain GET of `/` and a 404. The tungstenite client
 refuses a server that does not say the subprotocol back, so that is checked
@@ -109,9 +126,11 @@ below the kept count following it, capture stamps no clock can hold (1e30,
 `f64::MAX`) falling back to the file's time, the most feeds held exactly while
 let-go threads end (4 held, the fifth refused, 4 other topics waiting for
 places, never more than 4 threads), a let-go feed taken back, and every
-channel's and service's schema an object at its root. After the move to
-`dev/`, the unit and end-to-end tests each passed 10 runs of 10 in a row, and
-the feed tests 40 of 40. A first version of the take-back test failed 4 runs
+channel's and service's schema an object at its root. At the last head the
+unit and end-to-end tests each passed 10 runs of 10 in a row (the feed tests
+40 of 40 after the move to `dev/`). The queue-full fixture's Linux behaviour is
+reasoned from the kernel's rules here, not run: the ARM64 runner is its
+check. A first version of the take-back test failed 4 runs
 in 20 while four other crates compiled beside it: it held its topic again in
 the very moment a let-go thread was ending, which the most rightly refuses; it
 now waits for that place to come free.
@@ -137,16 +156,18 @@ four pass with the bridge in `dev/`.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
    "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
    `no such socket` until lamp-tasks serves that socket (Builder #4).
-3. **memory/call** fails `permission denied` on a product lamp today:
-   lamp-memory's socket is 0600, user `lampos-memory`, and the bridge runs as
-   `lampos`. Left as it is on purpose: the kit's unit pull request (Builder #4)
-   sets the bridge's user and groups.
+3. **memory/call** fails at once, `memory isn't open to the kit yet` (the
+   coordinator's ruling for this cut): lamp-memory's socket is 0600, its own
+   user's alone, and a developer-mode way in comes after the hackathon.
+   `Sockets::memory` still names the socket for then.
 4. **An ARM64 binary for the lamp**: `cargo zigbuild` and zig are not installed
    on this Mac, so none was built here; build it the team's usual way
    (`--release --target aarch64-unknown-linux-gnu.2.36`). Mirror ran against a
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
 5. **A unit** behind `LAMP_BRIDGE=on` (none in `deploy/product` yet, as the
    design says), with its `docs/switches.md` row and the census tests then.
+   `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
+   (never packaged) until that unit adds it; then it moves to `core`.
 
 ## Decisions, and where this differs from DESIGN.md
 
@@ -188,6 +209,8 @@ four pass with the bridge in `dev/`.
 - The design's `{"error":"no such socket"}` is a `serviceCallFailure` with that
   message (the coordinator's ruling, so every client raises it); a program's
   own `error` replies stay responses.
+- `memory/call` is in the list but fails `memory isn't open to the kit yet`
+  for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
   current and `jpeg`, else `/run/lampos-eyes/sight.jpg` (the eyes' and
   lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
@@ -202,7 +225,9 @@ four pass with the bridge in `dev/`.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: Reviewer-three's two P2s at `bd4c2a11c` (a kept value
+- Reviews answered here: the Reviewer's HOLD on #9431 at `07f43be4c` (the
+  package classification; a queue-full fixture that did not reach a full
+  queue on Linux), Reviewer-three's two P2s at `bd4c2a11c` (a kept value
   taken unseen at feed start; a reply cut at 1 MiB), the Reviewer's four on
   #9423 at the same head (the same feed start, a capture stamp that ended the
   camera feed, let-go threads past the cap, schemas without an object root),
