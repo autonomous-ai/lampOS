@@ -470,23 +470,21 @@ fn over_bed_holds(
 
 /// Whether the duck's hold is in force (`LAMP_CUT_IN_DUCK_MS` set, #9247),
 /// and the voice's journal line at start about it: only with the lamp's
-/// name heard by `lamp-name` (`LAMP_SECOND_LOOK`), or no line over an answer
-/// could ever cut it. A stop word cuts too with its own listener
-/// (`LAMP_STOP_HEARD`); without it, only the name does.
+/// name heard by `lamp-name` (`LAMP_SECOND_LOOK`) and a stop word heard by
+/// its own listener (`LAMP_STOP_HEARD`). Without the name no line over an
+/// answer could cut it; without the stop listener a doubled "Stop, stop"
+/// with no name would be let go before its words came back, where today it
+/// stops the answer (`LAMP_SPOKEN_STOP_ENDS`; Sixth's P1 on #9266).
 fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'static str>) {
     let (holds, line) = match (duck, name, stop) {
         (false, ..) => return (false, None),
-        (true, false, _) => (
-            false,
-            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs the name heard (LAMP_SECOND_LOOK=on)",
-        ),
         (true, true, true) => (
             true,
             "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name or a stop word in it, else it is let go and the answer plays on",
         ),
-        (true, true, false) => (
-            true,
-            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name in it, else it is let go and the answer plays on; a stop word needs LAMP_STOP_HEARD=on",
+        (true, ..) => (
+            false,
+            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs the name heard (LAMP_SECOND_LOOK=on) and a stop heard by its own listener (LAMP_STOP_HEARD=on)",
         ),
     };
     (holds, Some(line))

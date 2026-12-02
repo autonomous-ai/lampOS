@@ -843,20 +843,23 @@ fn under_the_duck_talk_over_a_sounding_answer_waits_for_the_name_then_is_let_go(
     assert_eq!(h.events("duplex_yield").len(), 1);
 }
 
-/// The duck's hold is in force only where the lamp's name can be heard over
-/// the answer, and says at start whether a stop word cuts too (#9247).
+/// The duck's hold is in force only where the lamp's name and a stop word
+/// can both be heard over the answer (#9247). Without the stop listener, the
+/// product's setup, a doubled "Stop, stop" with no name must still end the
+/// answer as today (`LAMP_SPOKEN_STOP_ENDS`, the lead's rule of 25 Nov), so
+/// the hold is off and says why (Sixth's P1 on #9266).
 #[test]
-fn the_ducks_hold_needs_the_name_heard_and_says_whether_a_stop_cuts() {
+fn the_ducks_hold_needs_the_name_and_the_stop_listener() {
     assert_eq!(duck_holds_switch(false, true, true), (false, None));
-    let (holds, line) = duck_holds_switch(true, false, true);
-    assert!(!holds);
-    assert!(line.unwrap().contains("LAMP_SECOND_LOOK=on"));
     let (holds, line) = duck_holds_switch(true, true, true);
     assert!(holds);
     assert!(line.unwrap().contains("name or a stop word"));
-    let (holds, line) = duck_holds_switch(true, true, false);
-    assert!(holds);
-    assert!(line.unwrap().contains("LAMP_STOP_HEARD=on"));
+    for (name, stop) in [(false, true), (true, false), (false, false)] {
+        let (holds, line) = duck_holds_switch(true, name, stop);
+        assert!(!holds, "name {name}, stop {stop}");
+        let line = line.unwrap();
+        assert!(line.contains("LAMP_SECOND_LOOK=on") && line.contains("LAMP_STOP_HEARD=on"));
+    }
 }
 
 /// #5076 (`LAMP_ONSET_FADE=on`): a run heard over the lamp lowers the reply
