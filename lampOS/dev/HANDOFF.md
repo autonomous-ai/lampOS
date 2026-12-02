@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 188 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 199 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -74,7 +74,12 @@ reference are Builder #3's.
   comes back as it came, a say's being its outcome. A call given up (its timeout, Ctrl-C) while
   its request still waits to go out is taken out of the queue, never sent ("it was never sent,
   so nothing was done"). `close()` ends the connection even when interrupted, and again does
-  what was left. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  what was left; it always returns, shutting the socket when a lamp that stopped reading leaves
+  the writer stuck sending. `publish()` waits 10 s at most for room to go out. `say()` waits 35 s,
+  past the bridge's own 30 s expiry of a line (`lm call voice/say` too). A `.local` name is
+  looked up IPv4 first (a lamp answers mDNS's A question, not AAAA, which stalls 5 s), by the
+  library, `lm find`, `lm doctor` (which says to use the address when a lookup is slow) and
+  `lm mirror` (which opens Mirror by the address: a browser may find no `.local` name). `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
   listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
@@ -99,15 +104,18 @@ reference are Builder #3's.
   `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
   nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
   for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
-  carry no request id, so the waiter's inbox numbers each event, and the writer marks the
-  request's write under that inbox's lock, just before and just after: events numbered before
+  carry no request id, so the reader numbers each message as it receives it (before it does
+  anything with it), and the writer marks the request's write with that count, just before and
+  just after: events numbered before
   the first mark are an earlier send's and left out; nothing is erased. A `dropped` from the
   first mark on fails it as the body said; a `began`/`over` between the marks (as it was written,
   or before the writer looked again) makes it "not sure whether NAME played", never played; an
   `over` counts only after a `began` since; a message lost for room since the write fails it
   too. Waiting for the second mark, and the reach reads, keep to the move's own timeout.
-  `priority` (idle, skill, conversation, safety, person) and `source` (1 to 64 bytes) go to the
-  body as its arbitration reads them; `lm move --priority/--source` too.
+  `priority` (idle, skill, conversation, safety, person) and `source` (1 to 64 bytes, no
+  character Rust's `is_control` calls a control) go to the body as its arbitration reads them;
+  `lm move --priority/--source` too. A wait with a source takes no event that names another
+  source. Why a move dropped is read within the move's own time.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then

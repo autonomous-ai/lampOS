@@ -646,3 +646,115 @@ def test_close_interrupted_still_ends_the_connection_and_again_does_nothing_more
     conn.close()  # again: nothing left to do, and no error
     assert conn.closed and not conn._reader.is_alive()
     bridge.wait_for(lambda: not bridge.clients)
+
+
+class StallingRelay:
+    """A TCP relay between a client and the fake bridge that, once ``stall`` is set, stops reading
+    what the client sends, as a lamp whose Wi-Fi dropped: the client's big send fills the
+    buffers and waits in sendall for ever."""
+
+    def __init__(self, port: int) -> None:
+        self.stall = threading.Event()
+        self._listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self._listener.getsockname()[1]
+        self._sockets: list[socket.socket] = [self._listener]
+        threading.Thread(target=self._serve, args=(port,), daemon=True).start()
+
+    def _serve(self, port: int) -> None:
+        client, _ = self._listener.accept()
+        bridge = socket.create_connection(("127.0.0.1", port))
+        self._sockets += [client, bridge]
+        threading.Thread(target=self._pump, args=(client, bridge, True), daemon=True).start()
+        threading.Thread(target=self._pump, args=(bridge, client, False), daemon=True).start()
+
+    def _pump(self, source: socket.socket, sink: socket.socket, stalls: bool) -> None:
+        try:
+            while True:
+                if stalls and self.stall.is_set():
+                    time.sleep(0.05)  # reads nothing more: the client's buffers fill
+                    continue
+                data = source.recv(65536)
+                if not data:
+                    return
+                sink.sendall(data)
+        except OSError:
+            return
+
+    def close(self) -> None:
+        for each in self._sockets:
+            try:
+                each.close()
+            except OSError:
+                pass
+
+
+def test_close_and_publish_return_when_the_lamp_stops_reading(bridge, monkeypatch):
+    # The kit reader's P2 (3 Dec): the lamp stopped reading mid-send (Wi-Fi gone); the writer sat in
+    # sendall holding the socket's lock, so close() waited on it for ever, and publish() waited for
+    # room for ever. Both return now.
+    monkeypatch.setattr(lamp.client, "_ROOM_WITHIN", 0.5, raising=False)
+    relay = StallingRelay(bridge.port)
+    try:
+        conn = lamp.connect("127.0.0.1", relay.port)
+        relay.stall.set()
+        conn.publish("my/big", {"data": "x" * 8_000_000})  # the writer is stuck sending it
+        for n in range(256):  # the queue full behind it
+            conn.publish("my/small", {"n": n})
+        outcome: list[object] = []
+
+        def publish_once_more() -> None:
+            try:
+                conn.publish("my/small", {"n": 256})
+                outcome.append("queued")
+            except lamp.LampError as error:
+                outcome.append(error)
+
+        more = threading.Thread(target=publish_once_more, daemon=True)
+        more.start()
+        more.join(3)
+        assert outcome and isinstance(outcome[0], lamp.Timeout), outcome
+        assert "waited 0.5 s for room to go out, and wasn't sent" in str(outcome[0])
+        closed: list[bool] = []
+        closing = threading.Thread(target=lambda: (conn.close(), closed.append(conn.closed)), daemon=True)
+        started = time.monotonic()
+        closing.start()
+        closing.join(12)
+        assert closed == [True], "close() never returned"
+        assert time.monotonic() - started < 10
+    finally:
+        relay.close()
+
+
+def test_say_waits_past_the_voices_own_expiry(bridge, conn, monkeypatch):
+    # The kit reader's P2: say() gave up at 30 s, the bridge's own expiry of a line (SAY_EXPIRES_MS
+    # 30,000), so the voice's "expired" never came back, and a line spoken late was said again.
+    waited: list[float | None] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append(timeout)
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    assert conn.say("Hi") == {"outcome": "spoken"}
+    assert waited == [35.0] and lamp.client._SAY_WITHIN > 30
+
+
+def test_a_local_name_is_reached_by_ipv4_first_without_the_5_s_ipv6_wait(bridge, monkeypatch):
+    # The laptop run (3 Dec): a lamp answers mDNS's A question but not AAAA, so each lookup of
+    # lamp-dbda.local asking for both stalled 5.0 s (here 1 s). IPv4 alone, first.
+    resolve = socket.getaddrinfo
+
+    def lamp_answers_a_only(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            if family == socket.AF_INET:
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+            time.sleep(1.0)  # the AAAA question, never answered
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lamp_answers_a_only)
+    started = time.monotonic()
+    with lamp.connect(f"lamp-1a2b.local:{bridge.port}") as named:
+        assert named.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
+    assert time.monotonic() - started < 0.8
