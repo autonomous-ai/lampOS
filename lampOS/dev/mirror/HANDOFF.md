@@ -2,7 +2,10 @@
 
 Mirror is the page `lamp-bridge` serves at `http://<lamp>:8765/` (contract: `~/lamp-tools/lamp-sdk/DESIGN.md`, point 3).
 A developer opens it in any browser on the lamp's network, installs nothing, and sees the lamp live. The product
-owner named it Mirror: page title "Mirror", header "Mirror · <lamp address>", package `lamp-mirror` (folder `viewer/`).
+owner named it Mirror: page title "Mirror", header "Mirror · <lamp address>", package `lamp-mirror`. It lives in
+`lampOS/dev/mirror/` with the rest of the kit (moved from `lampOS/crates/bridge/viewer/` on 2 Dec), and the bridge
+embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen working on a real lamp: the 3D pose at
+12 Hz with its light, the camera, the mic list, 118 topics, publish and call, no console errors.
 
 ## What it shows
 
@@ -45,7 +48,9 @@ owner named it Mirror: page title "Mirror", header "Mirror · <lamp address>", p
 
 ## Build, run, test
 
-From this folder (Node 25 and npm on this Mac; pnpm is not installed):
+From `lampOS/dev/mirror/` (Node 25 and npm on this Mac; pnpm is not installed). lamp-school's lamp modules are
+imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), and Vite may serve files from
+`lampOS/` in dev (`server.fs.allow`):
 
 - `npm ci`, then `npm run build`: `tsc --noEmit` (lamp-school's lamp modules included) and `vite build` into
   `dist/`, which is committed so the Rust build needs no Node. The build is reproducible (a rebuild leaves `git
@@ -68,12 +73,13 @@ From this folder (Node 25 and npm on this Mac; pnpm is not installed):
 
 ## Not verified, and what to do next, in order
 
-1. **Against the real lamp-bridge** (being written in `~/code/lampos-kit-bridge`, branch `first/kit-bridge`): the
-   protocol was only exercised against `dev/fake_bridge.py`. Check the MIME types above, the `/` routing of the
-   WebSocket upgrade, and that audio channels carry `schemaName` `lamp_msgs/Audio`.
-2. **On a real lamp:** the joint signs and zero (lamp-school's convention, not checked here against a lamp's
-   posture), the mic's real sample rate and the 150 ms lead, the frame rate with every topic subscribed. Mirror
-   subscribes to all non-sound topics; if a lamp has many fast topics, subscribe only to those on screen.
+1. **With the real lamp-bridge** (`~/code/lampos-kit-bridge`, branch `first/kit-bridge`): seen working on a lamp
+   on 2 Dec (reported by the coordinator, not run by this builder). The tests here still run only against
+   `dev/fake_bridge.py`; keep it in step with the bridge when either changes.
+2. **On a real lamp, still to check:** that the drawn lamp's joint signs and zero match the real lamp's posture
+   side by side (lamp-school's convention), Listen's sound against the mic's real rate and the 150 ms lead, and the
+   page's frame rate with all 118 topics read. Mirror subscribes to all non-sound topics; if that weighs on the lamp,
+   subscribe only to those on screen.
 3. **Browsers:** only Chrome (headless, via Playwright) was run; try Safari and Firefox.
 4. Mirror replaces the stage's private `step` on its instance (`src/lamp.ts`), and reads `goal`, `pose`, `ring`
    and `sounds`. It throws a plain error if lamp-school renames them; a public `hold(pose, ring)` in `stage.ts`
