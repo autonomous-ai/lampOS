@@ -132,6 +132,7 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
         .spawn(move || {
             let mut sequence = 0u64;
             let mut due = Instant::now();
+            let mut held_up = (0u32, Duration::ZERO);
             loop {
                 let now = Instant::now();
                 if due > now {
@@ -155,7 +156,22 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
                 if let Err(error) = sent {
                     eprintln!("lamp-sim: the microphone's block could not be published: {error}");
                 }
-                due = after(due, Instant::now());
+                let after_publish = Instant::now();
+                let next = after(due, after_publish);
+                if next > due + PERIOD {
+                    // The tick was held up past MOST_BEHIND and the stream starts again from now: that time is gone
+                    // from the microphone, not from the speaker's clock, and the voice's reference runs ahead by it.
+                    held_up.0 += 1;
+                    held_up.1 += after_publish.saturating_duration_since(due + PERIOD);
+                    if held_up.0 <= 5 || held_up.0.is_power_of_two() {
+                        eprintln!(
+                            "lamp-sim: the microphone's clock was held up by the host and started again from now (time {}: {} ms lost in all)",
+                            held_up.0,
+                            held_up.1.as_millis()
+                        );
+                    }
+                }
+                due = next;
             }
         })?;
     Ok(feed)
