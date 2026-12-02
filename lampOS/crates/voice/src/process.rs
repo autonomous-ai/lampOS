@@ -1866,6 +1866,10 @@ fn worker_command(
             role,
             var(crate::remember::FORGET_ASKS_ENVIRONMENT).as_deref(),
         ))
+        .envs(keep_dates_worker_environment(
+            role,
+            var(crate::remember::dates::ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_stable_id_worker_environment(
             role,
             var(lamp_msgs::known::ENVIRONMENT).as_deref(),
@@ -2794,6 +2798,17 @@ fn memory_forget_asks_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::FORGET_ASKS_ENVIRONMENT, "on"))
+}
+
+// A keep's relative day words dated (#9377), passed the same narrow way:
+// the exact `on`, to the two routes that run `remember` (each reads it in
+// `remember::start`).
+fn keep_dates_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::dates::ENVIRONMENT, "on"))
 }
 
 // Memory keyed on the eyes' stable id (#2176), passed the same narrow way:
@@ -4152,6 +4167,10 @@ mod tests {
                 ["provider", "second"].as_slice(),
             ),
             (
+                crate::remember::dates::ENVIRONMENT,
+                ["provider", "second"].as_slice(),
+            ),
+            (
                 lamp_msgs::known::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
@@ -5257,6 +5276,7 @@ mod tests {
                     crate::remember::REMEMBER_ONCE_ENVIRONMENT,
                     crate::remember::REPLACES_ENVIRONMENT,
                     crate::remember::FORGET_ASKS_ENVIRONMENT,
+                    crate::remember::dates::ENVIRONMENT,
                     lamp_msgs::known::ENVIRONMENT,
                     crate::early_words::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
@@ -5549,6 +5569,7 @@ mod tests {
                     "LAMP_ATTENTION_NEAR_CALIBRATED=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
                     "LAMP_FACE_STICKY=on",
+                    "LAMP_KEEP_DATES=on",
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LEDGER_REFENCE=on",
                     "LAMP_MEMORY_DAYS=on",
@@ -5648,6 +5669,7 @@ mod tests {
                     "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KEEP_ANSWERS_AT_ONCE=on",
                     "LAMP_KEEP_CLAIM_WHOLE=on",
+                    "LAMP_KEEP_DATES=on",
                     "LAMP_KEEP_QUIETLY=on",
                     "LAMP_KEEP_QUIETLY_ONE_FACE=on",
                     "LAMP_KERNEL_CLOCK=on",

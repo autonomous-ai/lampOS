@@ -6,12 +6,66 @@
 //! lamp's local day it was kept, in parentheses after the word, in the
 //! word's own language: "tomorrow (Thu 3 Dec)", "ngày mai (thứ Năm 3/12)".
 //! Off, the text is kept byte for byte as before.
+//!
+//! Every `remember`, on either memory and either route, is written through
+//! `remember::request`, the one caller of [`keep_text`]. Only clear words
+//! are dated, matched whole and without case:
+//! - English: today, tonight, tomorrow, the day after tomorrow, yesterday;
+//!   "this", "next" or "on" before a weekday; this weekend; next week.
+//! - Vietnamese: hôm nay, tối nay, ngày mai, mai (written in lower case
+//!   only: "Mai" may be a name), ngày kia, hôm qua; "thứ hai" to "thứ bảy"
+//!   and "chủ nhật" followed by "tuần sau", "tuần tới", "tuần này" or
+//!   "này", or after "vào" (bare, "thứ hai" is also "second"); cuối tuần
+//!   này; tuần sau, tuần tới, tuần này.
+//!
+//! "this <weekday>" is today or within 6 days on; "on <weekday>" and "vào
+//! <thứ>" 1 to 7 days on; "next <weekday>" 8 to 14 days on, as
+//! `on::names_the_day` reads a kept fact's day; a week is Monday to Sunday.
+//! A line with a past word ("went", "last", "đã", "trước", ...) leaves its
+//! "this", "on" and "vào" weekdays as said: "went to the dentist on
+//! Friday" is no coming Friday. Unclear words ("soon", "later", "some
+//! day", "sắp", "lát nữa") and a word already followed by "(" are left as
+//! said. Words only, no model call.
 
+use super::on::{PAST, VI_WEEKDAYS, WEEKDAYS};
 use lamp_local_time::LocalTime;
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::OnceLock};
 
 /// Only the exact value `on`; off. Reaches both voice routes.
 pub const ENVIRONMENT: &str = "LAMP_KEEP_DATES";
+static ON: OnceLock<bool> = OnceLock::new();
+
+/// Whether a keep's relative day words are dated ([`ENVIRONMENT`]).
+pub fn on() -> bool {
+    ON.get() == Some(&true)
+}
+
+/// Set it once for this process, as `remember::start` does from the
+/// environment; the first setting stands.
+pub fn switch(on: bool) -> bool {
+    *ON.get_or_init(|| on)
+}
+
+/// Vietnamese past words beside [`PAST`]: "already", "done", "before".
+const VI_PAST: &[&str] = &["đã", "rồi", "trước"];
+
+/// Vietnamese weekday names, Monday first.
+const VI_DAYS: [&str; 7] = [
+    "thứ Hai",
+    "thứ Ba",
+    "thứ Tư",
+    "thứ Năm",
+    "thứ Sáu",
+    "thứ Bảy",
+    "Chủ nhật",
+];
+
+/// What a phrase means: one day, or a first and last day, as days since
+/// 1970-01-01.
+enum Meant {
+    Day(i64),
+    Span(i64, i64),
+}
 
 /// `text` as it is kept: with `on`, each relative day word followed by its
 /// date from the lamp's local day of `now_unix_ms` in `zone`; off, `text`.
@@ -21,8 +75,153 @@ pub fn keep_text<'a>(
     now_unix_ms: u64,
     zone: Option<&LocalTime>,
 ) -> Cow<'a, str> {
-    let _ = (on, now_unix_ms, zone);
-    Cow::Borrowed(text)
+    if !on {
+        return Cow::Borrowed(text);
+    }
+    let today = super::local_day(now_unix_ms, zone);
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (at, c) in text.char_indices() {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                spans.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    spans.extend(start.map(|from| (from, text.len())));
+    let raw: Vec<&str> = spans.iter().map(|&(from, to)| &text[from..to]).collect();
+    let words: Vec<String> = raw.iter().map(|word| word.to_lowercase()).collect();
+    let past = words
+        .iter()
+        .any(|word| PAST.contains(&word.as_str()) || VI_PAST.contains(&word.as_str()));
+    let mut kept = String::new();
+    let mut copied = 0;
+    let mut at = 0;
+    while at < words.len() {
+        let Some((last, meant, vi)) = read(&words, &raw, at, today, past) else {
+            at += 1;
+            continue;
+        };
+        let end = spans[last].1;
+        if !text[end..].trim_start().starts_with('(') {
+            let told = match meant {
+                Meant::Day(day) => day_told(day, vi),
+                Meant::Span(from, to) => {
+                    format!("{}–{}", day_told(from, vi), day_told(to, vi))
+                }
+            };
+            kept.push_str(&text[copied..end]);
+            kept.push_str(&format!(" ({told})"));
+            copied = end;
+        }
+        at = last + 1;
+    }
+    if copied == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[copied..]);
+    Cow::Owned(kept)
+}
+
+/// The phrase starting at word `at`, if one is dated: its last word's
+/// index, what it means said on `today`, and whether it is Vietnamese.
+fn read(
+    words: &[String],
+    raw: &[&str],
+    at: usize,
+    today: i64,
+    past: bool,
+) -> Option<(usize, Meant, bool)> {
+    let word = |k: usize| words.get(k).map(String::as_str);
+    // Days after Monday; 1970-01-01 was a Thursday.
+    let weekday = (today + 3).rem_euclid(7);
+    let monday = today - weekday;
+    let ahead = |days: i64| Meant::Day(today + days);
+    // A weekday 1 to 7 days on.
+    let coming = |day: i64| ahead((day - weekday - 1).rem_euclid(7) + 1);
+    let english = |k: usize| {
+        let named = word(k)?;
+        WEEKDAYS
+            .iter()
+            .position(|name| *name == named)
+            .map(|day| day as i64)
+    };
+    Some(
+        match (word(at)?, word(at + 1), word(at + 2), word(at + 3)) {
+            ("the", Some("day"), Some("after"), Some("tomorrow")) => (at + 3, ahead(2), false),
+            ("day", Some("after"), Some("tomorrow"), _) => (at + 2, ahead(2), false),
+            ("tomorrow", ..) => (at, ahead(1), false),
+            ("today" | "tonight", ..) => (at, ahead(0), false),
+            ("yesterday", ..) => (at, ahead(-1), false),
+            ("this", Some("weekend"), ..) => (at + 1, Meant::Span(monday + 5, monday + 6), false),
+            ("next", Some("week"), ..) => (at + 1, Meant::Span(monday + 7, monday + 13), false),
+            ("next", ..) => {
+                let day = english(at + 1)?;
+                (at + 1, ahead((day - weekday - 1).rem_euclid(7) + 8), false)
+            }
+            ("this", ..) if !past => {
+                let day = english(at + 1)?;
+                (at + 1, ahead((day - weekday).rem_euclid(7)), false)
+            }
+            ("on", ..) if !past => (at + 1, coming(english(at + 1)?), false),
+            ("ngày", Some("mai"), ..) => (at + 1, ahead(1), true),
+            ("ngày", Some("kia"), ..) => (at + 1, ahead(2), true),
+            ("hôm" | "tối", Some("nay"), ..) => (at + 1, ahead(0), true),
+            ("hôm", Some("qua"), ..) => (at + 1, ahead(-1), true),
+            ("mai", ..) if raw[at] == "mai" => (at, ahead(1), true),
+            ("cuối", Some("tuần"), Some("này"), _) => {
+                (at + 2, Meant::Span(monday + 5, monday + 6), true)
+            }
+            ("tuần", Some("sau" | "tới"), ..) => {
+                (at + 1, Meant::Span(monday + 7, monday + 13), true)
+            }
+            ("tuần", Some("này"), ..) => (at + 1, Meant::Span(monday, monday + 6), true),
+            ("thứ", Some(named), ..) | ("chủ", Some(named), ..) => {
+                let day = if word(at) == Some("chủ") {
+                    (named == "nhật").then_some(6)?
+                } else {
+                    VI_WEEKDAYS.iter().find(|(name, _)| *name == named)?.1
+                };
+                match (word(at + 2), word(at + 3)) {
+                    (Some("tuần"), Some("sau" | "tới")) => {
+                        (at + 3, Meant::Day(monday + 7 + day), true)
+                    }
+                    (Some("tuần"), Some("này")) => (at + 3, Meant::Day(monday + day), true),
+                    (Some("này"), _) => (at + 2, Meant::Day(monday + day), true),
+                    _ if !past && at.checked_sub(1).and_then(word) == Some("vào") => {
+                        (at + 1, coming(day), true)
+                    }
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        },
+    )
+}
+
+/// A day as the keep's language writes it: "Thu 3 Dec", "thứ Năm 3/12".
+fn day_told(day: i64, vi: bool) -> String {
+    let (_, month, date) = crate::local_time::civil(day);
+    if vi {
+        return format!(
+            "{} {date}/{month}",
+            VI_DAYS[(day + 3).rem_euclid(7) as usize]
+        );
+    }
+    // "Thursday 3 December", shortened.
+    let said = crate::local_time::day_said(day);
+    let (weekday, month) = (
+        crate::local_time::weekday(day),
+        said.rsplit(' ').next().unwrap_or_default(),
+    );
+    format!(
+        "{} {date} {}",
+        weekday.get(..3).unwrap_or(weekday),
+        month.get(..3).unwrap_or(month)
+    )
 }
 
 #[cfg(test)]
