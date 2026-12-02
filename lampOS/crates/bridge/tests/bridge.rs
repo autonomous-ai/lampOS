@@ -260,7 +260,7 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     assert_eq!(channel["encoding"], "json");
     assert_eq!(channel["schemaName"], "test_msgs/State");
     assert_eq!(channel["schemaEncoding"], "jsonschema");
-    assert_eq!(channel["schema"], "{}");
+    assert_eq!(channel["schema"], r#"{"type":"object"}"#);
     let camera = client.channel("camera/jpeg").await;
     assert_eq!(camera["schemaName"], "foxglove.CompressedImage");
     let names: Vec<&str> = client
@@ -692,4 +692,44 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
             .await,
         Ok(json!({"lines": [{"still": true}]}))
     );
+}
+
+#[tokio::test]
+async fn a_client_holds_a_subscription_to_each_of_150_topics() {
+    const TOPICS: usize = 150;
+    let lamp = Lamp::start(|bus, _| {
+        for n in 0..TOPICS {
+            let mut kept = bus
+                .publisher(&format!("many/t{n:03}"), Kind::Latest, "fixture")
+                .unwrap();
+            kept.publish_json(1, &json!({"n": n})).unwrap();
+        }
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    let mut subscriptions = Vec::new();
+    for n in 0..TOPICS {
+        let channel = client.channel(&format!("many/t{n:03}")).await;
+        subscriptions.push(json!({"id": n + 1, "channelId": channel["id"]}));
+    }
+    client
+        .send(json!({"op": "subscribe", "subscriptions": subscriptions}))
+        .await;
+    // Each one's kept value, and no refusal.
+    let mut given = std::collections::BTreeMap::new();
+    while given.len() < TOPICS {
+        match client.next().await {
+            Event::Data {
+                subscription,
+                payload,
+            } => {
+                given.insert(subscription, payload);
+            }
+            Event::Json(json) if json["op"] == "status" => panic!("{json}"),
+            _ => {}
+        }
+    }
+    for n in 0..TOPICS {
+        assert_eq!(given[&(n as u32 + 1)], json!({"n": n}));
+    }
 }
