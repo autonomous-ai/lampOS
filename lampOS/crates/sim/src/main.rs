@@ -354,6 +354,8 @@ struct VoicePlan {
     dir: PathBuf,
     bin: PathBuf,
     bus_root: PathBuf,
+    /// The lamp's eyes' picture (`sight.jpg`) for the voice's looks, only when the lamp has the camera grant (`--camera`).
+    look_file: Option<PathBuf>,
 }
 
 impl VoicePlan {
@@ -370,7 +372,7 @@ impl VoicePlan {
             unix_ms,
             home: &self.home,
         };
-        if self.second {
+        let mut launch = if self.second {
             match lamp_sim::real_voice::second_route(&self.keys).map_err(std::io::Error::other)? {
                 lamp_sim::real_voice::SecondRoute::Own(own) => {
                     lamp_sim::real_voice::prepare_second(&setup, &own)
@@ -386,7 +388,13 @@ impl VoicePlan {
                 .as_ref()
                 .ok_or_else(|| std::io::Error::other("no Gemini key"))?;
             lamp_sim::real_voice::prepare(&setup, key)
+        }?;
+        // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
+        // Only with the camera grant; without it no picture exists and none is sent. No LAMP_LOOK_FULL: that waits for lamp-eyes' larger still.
+        if let Some(file) = &self.look_file {
+            launch.set.push(("LAMP_EYES_LOOK_FILE".to_owned(), file.display().to_string()));
         }
+        Ok(launch)
     }
 }
 
@@ -478,6 +486,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 dir: dir.to_owned(),
                 bin: bin.clone(),
                 bus_root: bus_root.clone(),
+                look_file: args
+                    .iter()
+                    .any(|a| a == "--camera" || a == "--camera=always")
+                    .then(|| dir.join("sight.jpg")),
             };
             (Some(plan.prepare()?), Some(plan))
         } else {
