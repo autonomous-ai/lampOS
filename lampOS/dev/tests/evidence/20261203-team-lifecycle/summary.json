@@ -1,0 +1,315 @@
+{
+  "schema": "lamp-kit-team-lifecycle-summary/1",
+  "source": "lead supplied team-1203 local logs; read by Tests",
+  "source_root": "/Users/autonomous/lamp-tools/lamp-sdk/e2e/team-1203",
+  "run_date_local": "2026-12-03",
+  "identity": {
+    "kit_commit": null,
+    "client_version": "0.1.23 (report states served at start and end)",
+    "bridge_commit": "e4a901b15d (report states at start and end)",
+    "product_build": null,
+    "limitation": "Lead-supplied REPORT.md arrived during reconciliation. Reported identities only; installed bytes/client source/product identity not independently attested."
+  },
+  "files_sha256": {
+    "REPORT.md": "e921bddde340de365f96bbd5a8e67ce3accb4d5c09f3957e93207a19f8b33e5d",
+    "notes/cli-check.log": "c59bb38c03dabccafc64255841951adc6a61c191b8362fafd0fe22e15e8f3368",
+    "notes/journal-body-t1203.txt": "3b083166d360ecff218b4bbaf834f1249d09757619685efb48006bc641035830",
+    "notes/light-check.log": "94e8ac34f584da18096aa19262c48a1b272399a5f7827eb876052462074b748c",
+    "notes/p1-deploy.log": "60d70667d4c6c33ead19f1c17ecf31098137503403f376a7919718d28714acc3",
+    "notes/p1-laptop.log": "890b13ea8b026626e6386f3491339851c0603d5fb07ba1d68b72db749aa266eb",
+    "notes/p2-deploy.log": "96e009a836fbe4b1c987cf33d6bfafdb6bcb714e513732b2b379f02af0b24b46",
+    "notes/p2-laptop.log": "6365bab2c7391f1f42fa893b0d45b965cbf58d952ad6b2ae1434351319691f2e",
+    "notes/p3-deploy.log": "7ed43a657e1c28ecc9f2249df92363a867b719377092c34489c37e6401f1a025",
+    "notes/p3-laptop.log": "aad34d0e05ef67a13afc9535d8bf6fa97080f3a6343c546ae867823869ce787e",
+    "notes/p4-deploy.log": "af1fc8a453ece95c597d840aeb4684b8de7908e00d8b2123532380f7fc43fbf0",
+    "notes/p4-laptop.log": "3e1d6eaf8e5b140d06c507b44f24297e11e7608a02f12010c342f1e3e9080601",
+    "notes/probe-ears-sudden.txt": "4c7b237470a15e9f0c17c8648539a61a75545e8103c3affdb6c20531452efd34",
+    "p1-think-slow-shown/main.py": "26ad3b5d7b52026379d429dfe5bf9a3c0d149ae834c99c9b834e50d6eb755bfd",
+    "p2-moth/jpegdc.py": "7cdbf46fa06e01bf80e6e7be7af417f5a121083a0547b63bc266c2337639cc79",
+    "p2-moth/main.py": "c49d7eac6cc06e962497f169fba9521255d448a3fabc4e6f69942b186199f931",
+    "p3-sleepy/main.py": "0a79d23fd4a2e7077f99cbb2e4c8e0c3d874d9e95489e17a427f826356701104",
+    "p4-curtain-call/main.py": "c2f93ce202fae9fff8693ffe2e13d03946b5b1a3a4ef2d7489f658015726aecd",
+    "probe/probe.py": "2f0f2800d783fa2f4d74d87a3779639e28dab9791b65e3903d1dff4949a251cd"
+  },
+  "apps": [
+    {
+      "name": "p1-think-slow-shown",
+      "log": "notes/p1-deploy.log",
+      "commands": [
+        {
+          "time_local": "02:21:51",
+          "command_label": "lm deploy",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:21:51",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:21:51",
+          "command_label": "lm logs -f --seconds 70",
+          "exit_code": null
+        },
+        {
+          "time_local": "02:25:15",
+          "command_label": "lm stop",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:15",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:16",
+          "command_label": "lm start",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:19",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:19",
+          "command_label": "lm logs --seconds 5",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:24",
+          "command_label": "lm rm",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:25:25",
+          "command_label": "lm apps",
+          "exit_code": 0
+        }
+      ],
+      "running_pids": [
+        "2723089",
+        "2723832"
+      ],
+      "restart_observation": "new PID and timestamped application output after lm start",
+      "cleanup_observation": "lm rm exit 0 followed by empty lm apps list"
+    },
+    {
+      "name": "p2-moth",
+      "log": "notes/p2-deploy.log",
+      "commands": [
+        {
+          "time_local": "02:29:32",
+          "command_label": "lm deploy",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:29:32",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:29:32",
+          "command_label": "lm logs --seconds 45",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:17",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:18",
+          "command_label": "lm stop",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:18",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:18",
+          "command_label": "lm start",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:23",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:23",
+          "command_label": "lm logs (kept)",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:23",
+          "command_label": "lm rm",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:30:23",
+          "command_label": "lm apps",
+          "exit_code": 0
+        }
+      ],
+      "running_pids": [
+        "2725539",
+        "2725698"
+      ],
+      "restart_observation": "new PID and timestamped application output after lm start",
+      "cleanup_observation": "lm rm exit 0 followed by empty lm apps list"
+    },
+    {
+      "name": "p3-sleepy",
+      "log": "notes/p3-deploy.log",
+      "commands": [
+        {
+          "time_local": "02:33:28",
+          "command_label": "lm deploy (single file, --name)",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:33:29",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:33:29",
+          "command_label": "lm logs --seconds 12",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:28",
+          "command_label": "lm logs (kept)",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:28",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:29",
+          "command_label": "lm stop",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:29",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:29",
+          "command_label": "lm start",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:29",
+          "command_label": "lm logs --seconds 10",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:40",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:40",
+          "command_label": "lm rm",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:34:40",
+          "command_label": "lm apps",
+          "exit_code": 0
+        }
+      ],
+      "running_pids": [
+        "2726341",
+        "2726705"
+      ],
+      "restart_observation": "new PID and timestamped application output after lm start",
+      "cleanup_observation": "lm rm exit 0 followed by empty lm apps list"
+    },
+    {
+      "name": "p4-curtain-call",
+      "log": "notes/p4-deploy.log",
+      "commands": [
+        {
+          "time_local": "02:35:27",
+          "command_label": "lm deploy",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:35:28",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:35:28",
+          "command_label": "lm logs --seconds 34",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:02",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:03",
+          "command_label": "lm stop",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:03",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:03",
+          "command_label": "lm start",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:05",
+          "command_label": "lm apps",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:06",
+          "command_label": "lm logs (kept)",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:06",
+          "command_label": "lm rm",
+          "exit_code": 0
+        },
+        {
+          "time_local": "02:36:06",
+          "command_label": "lm apps",
+          "exit_code": 0
+        }
+      ],
+      "running_pids": [
+        "2726914",
+        "2727038"
+      ],
+      "restart_observation": "new PID and timestamped application output after lm start",
+      "cleanup_observation": "lm rm exit 0 followed by empty lm apps list"
+    }
+  ],
+  "limits": [
+    "Four custom team programs, not the six canonical showcase programs.",
+    "Command labels do not record complete argv/environment or binary/source identity.",
+    "REPORT.md reports lm logs -f --seconds N never ends; p1 first bounded-follow block has no exit marker. Other bounded/default log reads succeed. Full command termination not qualified.",
+    "Output demonstrates app lifecycle and program-reported behavior, not independent human sight/hearing.",
+    "P3 initial motion dropped; later start played. P4 fast unavailable and uses written fallback.",
+    "Folded stand-up and hand-hold drops are distinct journal observations; not every first move is dropped.",
+    "No model answer/prompt, image/audio payload, or raw topic capture copied here.",
+    "Published source-file hashes pin current inspected files; no run-time source hash was captured.",
+    "Report aggregate claim that every lifecycle step exits 0 is qualified by its own bounded-follow hang finding; that finding remains a failure."
+  ]
+}
