@@ -60,11 +60,12 @@ OBJECTS = {
 }
 
 
-SCREEN_W, SCREEN_H = 960, 540   # 16:9, the camera's own aspect
-# The screen in front of the desk (`--screen-camera`), facing the lamp: its centre (world), and its half width and height.
-# The whole front wall the lamp faces is the picture (3.2 x 1.8 m, the rest of that wall dark when a camera is on it).
+SCREEN_W, SCREEN_H = 960, 496   # the wall's own aspect (5.96 x 3.08 m), so the picture is not stretched on it
+# The screen in front of the desk (`--screen-camera`, `--screen-feed`), facing the lamp: its centre (world), and its half width and height.
+# The WHOLE front wall the lamp faces is the picture, floor to ceiling and side to side: a picture is cover-fitted (its aspect kept,
+# scaled to cover the wall, the overflow cropped at the edges), so there are no dark bands.
 # The room is h2's page's: the front wall 3.0 m in front of the lamp's base (world y = 0.45 - 3.0), the back wall 3.75 m behind it, the sides +-3 m, the ceiling 2.35 m above the desk top.
-SCREEN_AT, SCREEN_HALF = (0.0, -2.525, 1.4), (1.6, 0.9)
+SCREEN_AT, SCREEN_HALF = (0.0, -2.525, 1.54), (2.98, 1.54)
 
 
 def world_xml(screen=False, feed=False):
@@ -95,12 +96,12 @@ def world_xml(screen=False, feed=False):
   </asset>
   <worldbody>
     <light pos="0.5 -1.5 2.6" dir="-0.2 0.6 -1" diffuse="0.8 0.8 0.75" castshadow="true"/>
-    <geom name="floor" type="plane" size="3.5 2.5 0.1" pos="0 0.825 0" material="floor"/>
+    <geom name="floor" type="plane" size="3.05 3.4 0.1" pos="0 0.825 0" material="floor"/>
     <geom name="wall_back" type="box" size="3.05 0.02 1.55" pos="0 4.2 1.55" material="wall"/>
-    <geom name="wall_left" type="box" size="0.02 1.7 1.55" pos="-3 0.825 1.55" material="wall"/>
-    <geom name="wall_right" type="box" size="0.02 1.7 1.55" pos="3 0.825 1.55" material="wall"/>
+    <geom name="wall_left" type="box" size="0.02 3.4 1.55" pos="-3 0.825 1.55" material="wall"/>
+    <geom name="wall_right" type="box" size="0.02 3.4 1.55" pos="3 0.825 1.55" material="wall"/>
     <geom name="wall_front" type="box" size="3.05 0.02 1.55" pos="0 -2.55 1.55" material="{front_wall}"/>
-    <geom name="ceiling" type="box" size="3.05 1.7 0.02" pos="0 0.825 3.1" material="wall"/>
+    <geom name="ceiling" type="box" size="3.05 3.4 0.02" pos="0 0.825 3.1" material="wall"/>
     <body name="desk" pos="0 0.35 0">
       <geom type="box" size="0.6 0.35 0.02" pos="0 0 {DESK_TOP - 0.02}" material="wood"/>
       <geom type="box" size="0.03 0.03 {(DESK_TOP - 0.04) / 2}" pos="-0.55 -0.3 {(DESK_TOP - 0.04) / 2}" material="wood"/>
@@ -111,7 +112,7 @@ def world_xml(screen=False, feed=False):
       <geom name="book" type="box" size="0.11 0.15 0.02" pos="-0.32 -0.05 {DESK_TOP + 0.02}" euler="0 0 0.26" rgba="0.7 0.2 0.2 1"/>
     </body>
     <body name="lamp_place" pos="{LAMP_AT[0]} {LAMP_AT[1]} {LAMP_AT[2]}" euler="0 0 -1.5708"/>{screen_body}
-    <body name="person" mocap="true" pos="2.4 -2.5 0">
+    <body name="person" mocap="true" pos="{OUTSIDE[0]} {OUTSIDE[1]} 0">
       <geom type="capsule" fromto="0 0 0.15 0 0 1.22" size="0.16" rgba="0.35 0.5 0.4 1" contype="0" conaffinity="0"/>
       <geom type="sphere" size="0.11" pos="0 0 1.45" rgba="0.85 0.7 0.6 1" contype="0" conaffinity="0"/>
     </body>
@@ -119,6 +120,20 @@ def world_xml(screen=False, feed=False):
     <camera name="view" mode="targetbody" target="view_target" pos="0.74 1.1 1.25" fovy="54"/>
   </worldbody>
 </mujoco>"""
+
+
+OUTSIDE = (8.0, -2.5)   # where the stand-in is while it is off (far outside the room's side wall)
+
+
+def no_stand_in(_t):
+    """The default: nobody walks in (`--stand-in` asks for the stand-in). Presence then comes from the voice."""
+    return OUTSIDE
+
+
+def cover_fit(image, width, height):
+    """A PIL image scaled to cover width x height with its aspect kept, the overflow cropped evenly at the edges."""
+    from PIL import Image, ImageOps
+    return ImageOps.fit(image.convert("RGB"), (width, height), Image.LANCZOS, centering=(0.5, 0.5))
 
 
 def walk_in(start, stop_at):
@@ -281,7 +296,7 @@ class Camera:
         source = ["-f", "lavfi", "-i", device[6:]] if device.startswith("lavfi:") else ["-f", "v4l2", "-video_size", "1280x720", "-framerate", "15", "-i", device]
         self.ff = subprocess.Popen(
             ["ffmpeg", "-loglevel", "error", *source,
-             "-vf", f"scale={SCREEN_W}:{SCREEN_H}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+             "-vf", f"scale={SCREEN_W}:{SCREEN_H}:force_original_aspect_ratio=increase,crop={SCREEN_W}:{SCREEN_H}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
             stdout=subprocess.PIPE)
         threading.Thread(target=self._read, args=(size,), daemon=True, name="screen-camera").start()
 
@@ -390,7 +405,7 @@ class Feed:
                     if jpeg is None:
                         break
                     try:
-                        rgb = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((SCREEN_W, SCREEN_H)).tobytes()
+                        rgb = cover_fit(Image.open(io.BytesIO(jpeg)), SCREEN_W, SCREEN_H).tobytes()
                     except Exception as error:
                         if os.environ.get('FEED_DEBUG'): print('feed: bad picture', repr(error), len(jpeg), file=sys.stderr, flush=True)
                         continue
@@ -662,7 +677,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", required=True, help="lamp-sim's lamp folder: world.sock, sight.jpg, people, world-stream.sock")
     ap.add_argument("--lamp-xml", default=str(LAMP_DIR / "build" / "lamp.xml"))
-    ap.add_argument("--walk", default="15,21", help="the person stand-in walks in from..stops at (simulated s)")
+    ap.add_argument("--stand-in", action="store_true",
+                    help="the person stand-in walks in (off by default: nobody comes, DIR/people stays 0)")
+    ap.add_argument("--walk", default="15,21", help="with --stand-in: it walks in from..stops at (simulated s)")
     ap.add_argument("--video")
     ap.add_argument("--seconds", type=float, default=0.0, help="end after this much simulated time (0: serve forever)")
     ap.add_argument("--record-from", type=float, default=13.0, help="simulated s at which a video starts (after the stand)")
@@ -672,7 +689,7 @@ def main():
                     help="a screen in front of the desk shows this camera live (e.g. /dev/video0). PRIVATE: a video with it stays private")
     a = ap.parse_args()
     start, stop = (float(v) for v in a.walk.split(","))
-    world = World(a.lamp_xml, walk_in(start, stop), screen=bool(a.screen_camera), feed=a.screen_feed)
+    world = World(a.lamp_xml, (walk_in(start, stop) if a.stand_in else no_stand_in), screen=bool(a.screen_camera), feed=a.screen_feed)
     camera = Camera(a.screen_camera) if a.screen_camera else Feed(Path(a.dir) / "screen-feed.sock") if a.screen_feed else None
     out = FrameOut(Path(a.dir) / "screen-out.sock", camera) if a.screen_camera else None
     stream = Stream(Path(a.dir) / "world-stream.sock")

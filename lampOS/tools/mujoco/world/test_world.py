@@ -293,6 +293,30 @@ class WorldTest(unittest.TestCase):
             self.assertIn((pathlib.Path(d) / "people").read_text().strip(), {"0", "1"})
 
 
+    def test_nobody_walks_in_unless_the_stand_in_is_asked_for(self):
+        world = mb.World(self.xml, mb.no_stand_in)
+        world.step(30.0)
+        self.assertFalse(world.person_in_room())
+        self.assertIsNone(world.face())
+        self.assertGreater(abs(mb.no_stand_in(99.0)[0]), 3.5, "outside the room's side walls")
+
+    def test_a_picture_covers_the_whole_wall_its_aspect_kept_and_the_overflow_cropped(self):
+        from PIL import Image
+        # 4:3 (a laptop camera) on a 1.935:1 wall: the width is used whole, the top and bottom are cropped, no band anywhere.
+        picture = Image.new("RGB", (640, 480), (200, 0, 0))
+        picture.paste((0, 0, 200), (0, 0, 640, 40))       # a blue strip at the top that the crop must drop
+        out = mb.cover_fit(picture, mb.SCREEN_W, mb.SCREEN_H)
+        self.assertEqual(out.size, (mb.SCREEN_W, mb.SCREEN_H))
+        px = out.load()
+        for x, y in ((0, 0), (mb.SCREEN_W - 1, 0), (0, mb.SCREEN_H - 1), (mb.SCREEN_W - 1, mb.SCREEN_H - 1), (mb.SCREEN_W // 2, 0)):
+            self.assertGreater(px[x, y][0], 150, f"no dark band at {x},{y}: {px[x, y]}")
+            self.assertLess(px[x, y][2], 60, f"the cropped strip is gone at {x},{y}")
+        # the wall itself is the screen: floor to ceiling, side wall to side wall, and its texture has the wall's aspect
+        self.assertAlmostEqual(mb.SCREEN_W / mb.SCREEN_H, mb.SCREEN_HALF[0] / mb.SCREEN_HALF[1], delta=0.02)
+        self.assertAlmostEqual(mb.SCREEN_HALF[0], 2.98, delta=0.01)
+        self.assertAlmostEqual(mb.SCREEN_AT[2] + mb.SCREEN_HALF[1], 3.08, delta=0.01)
+        self.assertAlmostEqual(mb.SCREEN_AT[2] - mb.SCREEN_HALF[1], 0.0, delta=0.01)
+
     def test_the_wall_feed_keeps_only_the_newest_picture_and_goes_plain_again(self):
         import io
         from PIL import Image
