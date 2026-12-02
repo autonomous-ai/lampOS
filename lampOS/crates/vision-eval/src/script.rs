@@ -71,7 +71,11 @@ impl Person {
         let id = parts.next().unwrap_or_default();
         // Letters only: the eyes remember a face under a name, and take
         // only letters there (`who::plain_name`); `P1` is refused by them.
-        if id.is_empty() || id.len() > 16 || !id.chars().all(|c| c.is_ascii_alphabetic()) {
+        if id.is_empty()
+            || id.len() > 16
+            || !id.chars().all(|c| c.is_ascii_alphabetic())
+            || id.eq_ignore_ascii_case(SCREEN)
+        {
             return Err(format!(
                 "{text}: an id is 1 to 16 letters, as PA or SB (the eyes remember only letters)"
             ));
@@ -122,7 +126,13 @@ pub enum Do {
     Leave,
     /// Ask the eyes to remember the person.
     Remember,
+    /// Wait for Enter once a generated face is held where the person sat,
+    /// their own face out of view: the seat is [`SCREEN`]'s, a stranger.
+    Screen,
 }
+
+/// Who sits in the seat while a generated face is held there.
+pub const SCREEN: &str = "screen";
 
 /// One step of the script.
 #[derive(Clone, Debug, PartialEq)]
@@ -151,7 +161,12 @@ const fn step(
 /// with `remember`, the lamp is asked to remember them first; without
 /// glasses, the glasses step is left out.
 pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
-    let mut steps = vec![step("arrive", "Sit down in the seat.", &[], Do::Arrive)];
+    let mut steps = vec![step(
+        "arrive",
+        "Come from out of the lamp's view and sit down in the seat.",
+        &[],
+        Do::Arrive,
+    )];
     if remember && person.enrolled {
         steps.push(step(
             "remember",
@@ -208,19 +223,30 @@ pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
             &["passer_behind"],
             Do::Timed(20),
         ),
-        step("leave", "Stand up and leave the seat.", &[], Do::Leave),
-        step("away", "Stay away from the seat.", &[], Do::Timed(20)),
+        step(
+            "leave",
+            "Stand up and walk out of the lamp's view.",
+            &[],
+            Do::Leave,
+        ),
+        step("away", "Stay out of the lamp's view.", &[], Do::Timed(20)),
         step("back", "Come back and sit down.", &[], Do::Arrive),
         step("back_look", "Look at the lamp.", &["facing"], Do::Timed(30)),
         step(
             "screen",
-            "Hold up a face on a screen or paper beside you.",
+            "Move out of view and hold a generated face where yours was, as large as a real face.",
+            &["screen_face"],
+            Do::Screen,
+        ),
+        step(
+            "screen_look",
+            "Keep the generated face there, your own out of view.",
             &["screen_face"],
             Do::Timed(30),
         ),
         step(
             "go",
-            "Stand up and leave the seat for the next person.",
+            "Take the face away and leave the seat for the next person.",
             &[],
             Do::Leave,
         ),
@@ -238,7 +264,7 @@ pub fn resume(steps: &[Step], from: usize) -> Result<(usize, bool), String> {
     let seated = steps[..from - 1]
         .iter()
         .rev()
-        .find(|step| matches!(step.action, Do::Arrive | Do::Leave))
+        .find(|step| matches!(step.action, Do::Arrive | Do::Leave | Do::Screen))
         .is_some_and(|step| step.action == Do::Arrive);
     Ok((from - 1, seated))
 }
@@ -265,6 +291,7 @@ mod tests {
         // The eyes refuse a digit in a name: the dry run's P1 was not remembered.
         assert!(Person::parse("P1:enrolled").is_err());
         assert!(Person::parse("P_A:enrolled").is_err());
+        assert!(Person::parse("Screen:stranger").is_err());
         for text in ["PA:enrolled:glasses", "SB:stranger"] {
             assert_eq!(Person::parse(text).unwrap().text(), text);
         }
@@ -289,6 +316,8 @@ mod tests {
             Ok((number("back") - 1, false))
         );
         assert!(resume(&steps, number("screen")).unwrap().1);
+        // After the generated face took the seat, the person is not in it.
+        assert!(!resume(&steps, number("go")).unwrap().1);
         assert!(resume(&steps, 0).is_err());
         assert!(resume(&steps, steps.len() + 1).is_err());
     }
@@ -300,6 +329,11 @@ mod tests {
         assert_eq!(steps[0].action, Do::Arrive);
         assert_eq!(steps[1].action, Do::Remember);
         assert_eq!(steps.last().unwrap().action, Do::Leave);
+        let screen = steps
+            .iter()
+            .position(|step| step.action == Do::Screen)
+            .unwrap();
+        assert_eq!(steps[screen + 1].tags, ["screen_face"]);
         let timed: u32 = steps
             .iter()
             .filter_map(|step| match step.action {
