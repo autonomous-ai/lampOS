@@ -337,7 +337,7 @@ impl Client {
     }
 
     /// A service call, answered on its own task, so a slow one holds up
-    /// nothing else.
+    /// nothing else. A request the bridge cannot take fails at once.
     async fn call(&mut self, service_id: u32, call_id: u32, encoding: &str, payload: &[u8]) {
         let fail = |why: &str| wire::service_call_failure(service_id, call_id, why);
         let Some(service) = Service::of_id(service_id) else {
@@ -369,10 +369,19 @@ impl Client {
         let out = self.out.clone();
         self.tasks.spawn(async move {
             let _permit = permit;
-            let answer = services::call(service, &sockets, request).await;
-            let response =
-                wire::service_call_response(service_id, call_id, answer.to_string().as_bytes());
-            let _ = out.send(Message::binary(response)).await;
+            // The program's answer is the response; the bridge's own failure
+            // to get one is a failed call.
+            let told = match services::call(service, &sockets, request).await {
+                Ok(answer) => Message::binary(wire::service_call_response(
+                    service_id,
+                    call_id,
+                    answer.to_string().as_bytes(),
+                )),
+                Err(why) => {
+                    Message::text(wire::service_call_failure(service_id, call_id, &why).to_string())
+                }
+            };
+            let _ = out.send(told).await;
         });
     }
 
