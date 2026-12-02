@@ -5,6 +5,50 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## Settled bridge install verification after 23:33
+
+The [metadata-only receipt](evidence/install-readonly-20261202.json) closes the
+lamp-served install gap recorded below. The held HTTP/WebSocket tunnel reported
+bridge `69146cffe7`, library `lampos-kit 0.1.17` before and after the checks.
+Installed package bytes match all eight source files at
+`69146cffe7b085a89725d93ea045f0c17084a4bc`; this does not independently attest
+the ARM64 binary hash.
+
+- Lesson 1's lamp-served command, with its documented forwarded-address
+  substitution, installed into a **fresh Python 3.12 venv** in **0.965s**
+  (pip subprocess only; venv creation was a separate2.741s). It used
+  `--no-index --find-links http://127.0.0.1:18765/pip/
+  --trusted-host 127.0.0.1 --upgrade lampos-kit` and installed the lamp's
+  `lampos-kit 0.1.17` plus `websockets 15.0.1`. Both served wheel SHA256 hashes
+  were independently checked against the find-links page.
+- `pip check`, `import lamp`, `lm --help`, `lampctl --help` and entry-point
+  ownership passed. `LAMP=127.0.0.1:18765 lm doctor` exited0 and reported the
+  matching0.1.17 library,127 topics and20 services. It also emitted the bounded
+  `expression/state` queue-size-one oldest-message-drop notice; that notice is
+  retained in the receipt rather than calling stderr empty.
+- The exact documented integration-ZIP fallback upgraded the previously tested
+  fresh0.1.15 environment to0.1.17; `pip check` passed and all eight installed
+  source files match69146cffe7. The fallback kept `websockets 16.1.1`, which
+  satisfies the dependency range. Its downloaded ZIP hash is in the receipt.
+  This is an upgrade check; the earlier fresh fallback install remains a
+  separate0.1.15 receipt.
+- With the **actual lamp-installed**0.1.17/websockets15.0.1 environment, the
+  complete exact-program suite passed **28 tests in5.77s**, using the exported
+  69146cffe7 library fixtures. The command uses `-p no:cacheprovider` and
+  `-o junit_family=xunit1`; no warning was reported.
+- The unchanged read-only verifier ran the exact current pages1/2/7 through
+  the tunnel: connection/inventory **29.125ms**, three joint samples/latest
+  **134.717ms**, fresh JPEG/mic metadata **101.028ms**. Output was127 topics,
+  20 services, five joints/sample,6921 JPEG bytes, and mic2 16kHz mono/640 PCM
+  bytes. Full page hashes and metadata are committed; image/audio bytes were
+  discarded in memory.
+
+Reader pages and all nine Python programs are unchanged fromf89f5f3c9c. These
+checks used no speech, movement, topic publication, task, deployment, restart,
+SSH or privacy change. Venue name discovery, direct LAN access, clean Linux,
+complete browser tasks and final signed-stack qualification remain outside
+this receipt.
+
 ## Lamp-served package migration after the 23:22 rename
 
 Lesson 1 now installs `lampos-kit` from the lamp's `/pip/` endpoint with
@@ -35,7 +79,7 @@ Lesson 6 explains reusing `tutorial-turn` as a stable move name.
   `/tmp/9445 lampos kit/http-install.json`; no wheel is committed.
 - All four reader shell blocks pass `bash -n`; all nine Python blocks are
   byte-identical to tutorial head `bbff0d3b72`. Whitespace check passes.
-- Actual rollout checks remain open: the held lamp tunnel's
+- At this earlier check, rollout checks remained open: the held lamp tunnel's
   `http://127.0.0.1:18765/pip/` returned HTTP404. The remote integration head at
   this check, `3649ae31a974bd9252efee827475304403cbdfda`, still declares the old
   `lamp 0.1.0` distribution. The lead was notified; neither the real lamp-served
