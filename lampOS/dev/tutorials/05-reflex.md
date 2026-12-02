@@ -12,7 +12,7 @@ A reflex reacts locally to a message; it does not need a language model. Presenc
 
 ## Before you start
 
-Finish [Publish](04-publish.md). A holder-cleared lamp with room around it. For this verification, synthetic presence is sent only by the fake bridge; never forge `room/presence` on a real lamp.
+Finish [Publish](04-publish.md). A lamp you can move, with room around it. For the real exercise, leave and return to its sensing area. Automated tests supply synthetic presence only to a test bridge; do not publish fake presence onto the real lamp.
 
 ## Tasks
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Describe a small head-pitch movement in degrees from standing.
+Describe a small base-yaw movement in degrees from standing.
 
 **Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
@@ -12,13 +12,13 @@ Describe a small head-pitch movement in degrees from standing.
 
 ## Before you start
 
-Finish [Reflex](05-reflex.md). Holder clearance and a standing lamp with room to move. This page is fake-bridge tested only; its physical appearance must be observed before use on a lamp.
+Finish [Reflex](05-reflex.md). A standing, awake lamp with room to turn. If it is folded, finish setting it up before running this example; a move can otherwise unfold the whole arm first.
 
 ## Tasks
 
 ### 1. Prepare
 
-Check the holder’s clearance. The second frame below raises the head by only five degrees, then returns it to standing; there is no scan or repeated motion.
+Check the space around the lamp. The second frame below turns the base three degrees to the lamp’s right, then returns to its starting direction. Keep the other four joint values at zero.
 
 ### 2. Run the program
 
@@ -29,11 +29,11 @@ import lamp
 
 frames = [
     [0, 0, 0, 0, 0],
-    [5, 0, 0, 0, 0],
+    [0, 0, 3, 0, 0],
     [0, 0, 0, 0, 0],
 ]
 with lamp.connect(timeout=5):
-    reply = lamp.move(frames, step_ms=1000, name="tutorial-peek", timeout=5)
+    reply = lamp.move(frames, step_ms=1000, name="tutorial-turn", timeout=5)
     if reply.get("sent") is not True:
         raise RuntimeError("Move request was not delivered")
     print("Move datagram sent; observe the body before claiming it played")
@@ -47,7 +47,7 @@ Expected output (device-dependent fields are shown in angle brackets):
 Move datagram sent; observe the body before claiming it played
 ```
 
-Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. A sleeping or otherwise constrained lamp can drop a delivered move later; `sent: true` and exit 0 do not mean it played. If it stays folded or no matching lifecycle appears, stop and ask the holder to confirm it is awake and ready. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
+Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals after the move begins. Startup or standing can delay that beginning. This example uses yaw because pitch has a small reach and may be clamped on some lamps; changing the joint does not repair that limitation. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. A sleeping or otherwise constrained lamp can drop a delivered move later; `sent: true` and exit 0 do not mean it played. If it stays folded or no matching lifecycle appears, stop and check that it is awake and standing before continuing. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
 
 ## Summary
 
