@@ -1,6 +1,6 @@
 //! The bridge end to end, in this process: a temporary bus root, fake
 //! sockets where the lamp's programs would be, and a WebSocket client that
-//! speaks `foxglove.websocket.v1` as Foxglove and the viewer do.
+//! speaks `foxglove.websocket.v1` as Foxglove and Mirror do.
 use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use lamp_bridge::{Config, Sockets};
@@ -565,7 +565,7 @@ async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
 }
 
 #[tokio::test]
-async fn a_plain_get_on_the_same_port_is_the_viewers_page() {
+async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     let lamp = Lamp::start(|_, _| {}).await;
     let mut stream = TcpStream::connect(lamp.address).await.unwrap();
     stream

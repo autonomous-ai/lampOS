@@ -1,5 +1,5 @@
 //! `lamp-bridge`: the lamp's topics and services on `ws://<lamp>:8765`
-//! (Foxglove's `foxglove.websocket.v1`) and the viewer at
+//! (Foxglove's `foxglove.websocket.v1`) and Mirror, the kit's viewer, at
 //! `http://<lamp>:8765/`. See `lib.rs`.
 use lamp_bridge::{Config, PORT, Sockets};
 use lamp_bus::Bus;
@@ -15,7 +15,7 @@ const USAGE: &str = "usage: lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-ro
 [--run ABSOLUTE_DIR] [--think-fast SOCKET]
 
 Serves the lamp's bus topics and service sockets over Foxglove's WebSocket protocol
-(foxglove.websocket.v1, JSON) and the viewer's page, both on the one port, to anyone who
+(foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, to anyone who
 can reach it: there is no pairing and no grant.
   --bus-root    the bus (LAMP_BUS_ROOT, else /run/lampos-bus)
   --run         where the lamp's runtime folders are (/run): every service socket and the
