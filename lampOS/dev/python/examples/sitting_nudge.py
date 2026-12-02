@@ -1,19 +1,19 @@
 """A reflex: after two hours at the desk, the lamp stretches and suggests a break.
 
-    python sitting_nudge.py lamp-xxxx.local
+    python sitting_nudge.py lamp-xxxx.local      (or set LAMP=lamp-xxxx.local)
 """
 
 import sys
 import time
 
-import lampkit
+import lamp
 
 SIT_S = 2 * 60 * 60  # two hours at the desk
 BREAK_S = 5 * 60  # five minutes away counts as a break
 
 
-def main(address: str) -> None:
-    with lampkit.connect(address) as lamp:
+def main(address: str | None = None) -> None:
+    with lamp.connect(address):
         since = None
         for presence in lamp.listen("room/presence"):  # {"someone": bool, "nobody_s": int}
             now = time.monotonic()
@@ -29,4 +29,4 @@ def main(address: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1] if len(sys.argv) > 1 else None)
