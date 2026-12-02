@@ -7,6 +7,7 @@
 //! answer per second and scores the identity rubric, and reads the score
 //! bands of same-person and different-person likeness.
 
+pub mod agree;
 pub mod bands;
 pub mod input;
 pub mod labels;
