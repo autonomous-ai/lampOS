@@ -71,7 +71,9 @@ export class Keyring {
   }
 
   remember(pairing) {
-    const pairings = { ...this.pairings(), [pairing.lamp]: pairing };
+    // A lamp that restarted has a new id at the same host and port: the old pairing there is dead and `hello` would pick it.
+    const kept = Object.fromEntries(Object.entries(this.pairings()).filter(([, old]) => old.host !== pairing.host || old.port !== pairing.port));
+    const pairings = { ...kept, [pairing.lamp]: pairing };
     this.ownFolder();
     const path = join(this.folder, 'lamps.json');
     rmSync(`${path}.new`, { force: true });
