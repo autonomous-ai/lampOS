@@ -1,11 +1,12 @@
 # Lamp hackathon · 4 December 2026
 
 **First-release kit:** bridge, Mirror, lampos-kit **0.1.33**, laptop programs,
-topics/services, moves/light, think fast and think slow. **Coming later:** deploy,
+topics/services, moves/light, think fast and think slow, and deploy. **Coming later:**
 the skills framework, the simulator and generated reference. No team needs those
 components for this track.
 
 **Teams:** keep the [one-page quick card](QUICKCARD.md) beside your laptop.
+See [v1 release notes](RELEASE.md) for included features and known limits.
 
 ## Organisers · preparation card
 
@@ -20,12 +21,13 @@ then freeze the downloads. This draft does not designate a release.
   an internet uplink; prepare cached installation files for a weak venue connection.
 - [ ] **Update every assigned lamp and spare to the kit release** using its normal
   update procedure. Record and verify the running version.
-- [ ] **Enable the kit's own switch on each lamp (#9438).** On the lamp,
-  the authorised organiser runs `sudo lamp-setup kit on`, then
-  `sudo lamp-setup kit check` to check the flag. The switch is `/etc/lampOS/kit/on`;
-  it is separate from the app's **Connect SDK**, which does not enable this kit.
-  Use the setup command to manage the switch. A successful `kit check` checks
-  the flag; confirm the running bridge with Mirror and the connection check below.
+- [ ] **Turn on Connect SDK in the app** for each assigned lamp. In v1 this
+  existing switch also enables the developer kit; teams need no shell access.
+  Confirm the running bridge with Mirror and the connection check below.
+  **Organiser fallback only:** if the app path is unavailable, the authorised
+  organiser can run `sudo lamp-setup kit on` on the lamp. Use
+  `sudo lamp-setup kit check` to inspect that fallback flag; the flag check alone
+  does not prove that the bridge is running.
 - [ ] **Run `lm mirror` from a connected laptop.** It opens the lamp's IP
   URL; allow the browser's local-network prompt. Confirm Mirror shows the assigned
   lamp and changing joint values.
@@ -58,7 +60,7 @@ The program row reflects the first-release scope; the gesture list can vary by b
 
 | Item | What to plan for |
 | --- | --- |
-| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.33. Deployment onto the lamp is coming later. Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
+| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.33. Deploy is included; lamp-side Python and packages differ from the laptop (see release notes). Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
 | Named gestures | Familiar examples are `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`; check `body/limits.gestures` for the current lamp's list. |
 | Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
 | Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
@@ -138,7 +140,8 @@ body's refusal reason; `lamp.gesture("nod")` also waits. For temporary colour us
 `lamp.light("blue", 3, seconds=2)` inside a connection; `light/drawn` shows the
 ring, while `light/state` is the lasting setting. For your own topic,
 `lamp.publish("demo/score", {"points": 1}, latest=True)` keeps its newest value
-for later listeners. Tutorials 01–09 teach the core calls without a deploy step.
+for later listeners. Tutorials 01–09 teach the core calls without requiring a deploy step.
+To run a finished program on the lamp, follow [Deploy in v1](RELEASE.md#deploy-a-program).
 
 Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.

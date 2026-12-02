@@ -1,10 +1,9 @@
 # Lamp teams · quick card
 
-**Core kit · lampos-kit 0.1.33 · Python 3.10+ · programs run on your laptop**
+**Core kit · lampos-kit 0.1.33 · Python 3.10+ · laptop development + deploy**
 
 **Connect.** Join the organiser's LAN. Match `lamp-xxxx` to your lamp's label.
-The organiser enables the lamp with `sudo lamp-setup kit on`; the app's
-Connect SDK switch is separate. In your macOS/Linux terminal:
+Turn on **Connect SDK** in the app; in v1 it also enables the kit. In your macOS/Linux terminal:
 
 ```sh
 python3 -m venv .venv
@@ -64,4 +63,6 @@ local waiting; submitted speech, motion or a remote task may continue.
 card. Bring the lamp label, `lm --version`, `lm doctor` output and exact error.
 Do not send keys, camera/audio recordings or private task text.
 [Full runbook](HACKATHON.md) · [Start and tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md).
-**Coming later:** deploy, skills framework, simulator and generated reference.
+**Deploy:** `lm deploy team.py`, then `lm apps` and `lm logs team`.
+See [v1 notes](RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
+**Coming later:** skills framework, simulator and generated reference.
