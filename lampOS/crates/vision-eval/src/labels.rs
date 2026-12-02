@@ -38,6 +38,8 @@ pub struct Labels {
     steps: Vec<(u64, Vec<String>)>,
     pub start_ms: u64,
     pub end_ms: u64,
+    /// When the eyes said they remembered someone (enrolment), and whom.
+    pub remembered: Vec<(u64, String)>,
 }
 
 impl Labels {
@@ -73,7 +75,16 @@ impl Labels {
                         seat.clone_from(who);
                     }
                 }
-                Event::Remembered { .. } => {}
+                Event::Remembered {
+                    at_unix_ms,
+                    who,
+                    answer,
+                    ..
+                } => {
+                    if answer.contains("\"remembered\"") {
+                        labels.remembered.push((*at_unix_ms, who.clone()));
+                    }
+                }
                 Event::End { at_unix_ms, .. } => {
                     labels.end_ms = *at_unix_ms;
                     ended = true;
@@ -177,6 +188,15 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) fn remembered(at: u64, who: &str, answer: &str) -> Event {
+        Event::Remembered {
+            at_unix_ms: at,
+            at_us: 0,
+            who: who.into(),
+            answer: answer.into(),
+        }
+    }
+
     pub(crate) fn end(at: u64) -> Event {
         Event::End {
             at_unix_ms: at,
@@ -220,5 +240,17 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(labels.changes.len(), 1);
         assert!(Labels::from_events(&[begin(0, 1, vec![]), seat(1, None)]).is_err());
+    }
+
+    #[test]
+    fn only_an_answered_remember_is_an_enrolment() {
+        let labels = Labels::from_events(&[
+            begin(0, 1, vec![person("PA", true)]),
+            remembered(1_000, "PA", r#"{"error":"eyes_shut"}"#),
+            remembered(2_000, "PA", r#"{"remembered":"PA","replaced":[]}"#),
+            end(9_000),
+        ])
+        .unwrap();
+        assert_eq!(labels.remembered, vec![(2_000, "PA".to_owned())]);
     }
 }

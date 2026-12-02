@@ -8,8 +8,10 @@ facing the lamp, speaking). This page holds the identity suite's exact
 definitions and recording protocol; the other two follow the same shape when
 their turn comes.
 
-Status 2 December 2026: definitions and protocol written. The recording
-mode, session runner and replay are being built. Nothing is measured yet.
+Status 2 December 2026: definitions and protocol written; the recording
+mode, session runner and scorer built and tried in a dry run on lamp-6baf
+with one person ("Dry run" below). The replay is not built. Nothing is
+measured yet: the dry run tested the tools, not the lamp.
 
 ## What exists and what we take
 
@@ -80,8 +82,10 @@ lamp can spare, is not a win.
 - A stranger pool of about 30 generated faces, shown on a monitor at the
   seat's distance and on paper, for the `screen_face` and stranger rows.
   Generated faces need no consent and resemble nobody on purpose.
-- The person beside the lamp runs the sessions; the builder runs the
-  tools.
+- An operator, not the participant, sits at the keyboard and presses
+  Enter as the participant sits down or leaves: a participant who must reach
+  the keyboard cannot leave the camera's view (the dry run's lesson). The
+  builder runs the tools.
 
 ### The session script, about 12 minutes per person
 
@@ -90,6 +94,7 @@ its start on the lamp's clock; the labels come from these stamps.
 
 | Step | What the participant does | Seconds | Tags |
 |---|---|---|---|
+| 0 | Start out of the lamp's view; sit down when told (the first arrival is the one that is timed) | | arrival |
 | 1 | Enrolment (enrolled people, day 1 only): sit, look at the lamp, the runner asks the lamp to remember them | 15 | `facing` |
 | 2 | Sit down, look at the lamp | 30 | `facing` |
 | 3 | Work: look at the monitor | 90 | `turned` |
@@ -99,8 +104,8 @@ its start on the lamp's clock; the labels come from these stamps.
 | 7 | Glasses on (if they have them), facing, then turned | 60 | `glasses` |
 | 8 | Lean back, then lean in | 40 | `facing` |
 | 9 | A second person walks behind | 20 | `passer_behind` |
-| 10 | Stand up, leave the seat, come back after 20 s | 50 | `empty`, then `facing` |
-| 11 | A generated face is held up on a screen or paper beside them | 30 | `screen_face` |
+| 10 | Stand up, walk out of the lamp's view, come back after 20 s | 50 | `empty`, then `facing` |
+| 11 | Move out of view and hold a generated face where theirs was, as large as a real face (a monitor or an A4 print): the seat is the generated face's, a stranger's, and the lamp must let the person's name go within 5 s | 30 | `screen_face` |
 | 12 | Leave; the next participant sits down within 5 s | 30 | swap |
 
 Day 1 is ordinary office light. Day 2 repeats the script in evening light
@@ -176,11 +181,51 @@ or with a window behind the person.
    check its counts, and delete it on the lamp. Delete
    `eval-people.json` when the evaluation ends.
 
+## Dry run, 2 December 2026
+
+One person (`PA`, enrolled), lamp-6baf, the test eyes `1acefb80…`, in two
+recordings: steps 1 to 7 (cut at step 8 when the person was called away),
+then steps 8 to 15 with `--from 8`. 4,183 looks, none dropped; three frames
+the camera sent were unreadable or cut short, on the lamp as well. The
+recordings were copied off, checked file by file, and deleted on the lamp.
+What it found, and what changed:
+
+- **The privacy slide was closed** (since the evening before): the eyes
+  answered `eyes_shut` and the voice did not hear its name. Open the slide
+  and check the lamp answers before starting.
+- **The eyes refuse a digit in a name**, so `P1` was not remembered. Ids are
+  letters only now.
+- **No arrival could be timed.** The first sitting was the enrolment; the
+  second began with the person already in view (named before Enter); the
+  third came back while the lamp still held the name (31 s away, a face in
+  52 of 90 looks: the person had not left the camera's view). The scorer
+  now times only arrivals where the lamp did not hold the name and nobody
+  was being enrolled, and reports the others apart. The script starts and
+  leaves out of the camera's view, and an operator presses Enter.
+- **A face on a phone tested nothing**: it was found in 2 of 111 looks (about
+  0.07 of the picture's height), and the eyes check only the nearest face.
+  Step 11 now puts a generated face, real-face size, in the seat alone.
+- **Being called away** left the runner waiting at a step: `stop` and
+  `--from` were added, and an Enter typed during a countdown is now thrown
+  away.
+- **The lamp restarted** without a clean shutdown about 11:03, during the
+  first, failed copy of 440 MB through `tar` over SSH. Its logs were in
+  memory (`orangepi-ramlog`) and are lost, so the cause is unknown. Later
+  copies stage the folder and use `rsync`, which resumes.
+- **Scored, as a check of the tools only** (one person, 7.5 minutes):
+  wrong name 0; held facing 117 of 117 s; held turned or covered 164 of
+  164 s; flicker 0; time to name and swaps not measured. Same-person
+  likeness over 192 checks: p5 0.240, median 0.725; 16 checks (8 %) fell
+  under the 0.363 bar while the hold kept the name. (The bands first counted
+  290 checks: looks recorded after a session's end, the time the person was
+  away, were read too. They are left out now; a hand count agreed.)
+
 ## What was not shown
 
-Nothing here has run on a lamp yet. The recording mode's own tests and the
-scorer's tests ran on a Mac, both crates passed Clippy for Linux ARM64 and
-were built for it; the eyes' loop hooks are Linux-only and have not run.
+The recording mode and the runner ran on one lamp, in one dry run with one
+person; the recording's frames and decisions were read back and scored. The
+replay does not exist. The generated-face step and the out-of-view arrivals
+have not been tried on a lamp.
 The bars are targets agreed with the vision lead, not measurements; the
 script's durations are a first guess and will change after the dry run;
 whether 4 to 6 people are enough for the wrong-name gate to mean anything

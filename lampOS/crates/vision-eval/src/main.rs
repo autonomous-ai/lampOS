@@ -18,7 +18,7 @@ use lamp_vision_eval::{
     looks::Look,
     read_jsonl,
     score::{self, Score},
-    script::{self, Do, Event, Person},
+    script::{self, Do, Event, Person, SCREEN},
 };
 
 const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--from STEP] [--who-socket PATH] [--out DIR]
@@ -95,12 +95,12 @@ impl Timeline {
     }
 
     /// The seat is now `who`'s, or empty.
-    fn seat(&mut self, who: Option<&Person>) -> Result<(), String> {
+    fn seat(&mut self, who: Option<&str>) -> Result<(), String> {
         let (at_unix_ms, at_us) = Self::now();
         self.write(&Event::Seat {
             at_unix_ms,
             at_us,
-            who: who.map(|person| person.id.clone()),
+            who: who.map(str::to_owned),
         })
     }
 
@@ -207,7 +207,7 @@ fn session(args: &[String]) -> Result<(), String> {
             if !enter(&input)? {
                 return stopped(&mut timeline, &people[place..], first + 1, remember, day);
             }
-            timeline.seat(Some(person))?;
+            timeline.seat(Some(&person.id))?;
         }
         for (index, step) in steps.iter().enumerate().skip(first) {
             println!(
@@ -220,10 +220,14 @@ fn session(args: &[String]) -> Result<(), String> {
             timeline.step(person, step.name, step.tags)?;
             let went_on = match step.action {
                 Do::Timed(seconds) => count_down(seconds, &input),
-                Do::Arrive | Do::Leave => {
+                Do::Arrive | Do::Leave | Do::Screen => {
                     let went_on = enter(&input)?;
                     if went_on {
-                        timeline.seat((step.action == Do::Arrive).then_some(person))?;
+                        timeline.seat(match step.action {
+                            Do::Arrive => Some(&person.id),
+                            Do::Screen => Some(SCREEN),
+                            _ => None,
+                        })?;
                     }
                     went_on
                 }
