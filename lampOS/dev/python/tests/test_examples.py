@@ -62,7 +62,8 @@ def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monk
 def test_think_fast_says_the_line(reached, capsys):
     load("think_fast").main("127.0.0.1")
     assert [service for service, _ in reached.calls] == ["think/fast", "voice/say"]
-    assert reached.calls[1][1] == {"text": "Time for a short walk."}
+    assert reached.calls[0][1] == {"prompt": "Say something kind to someone who has worked all afternoon.", "system": "Answer in one short sentence."}
+    assert reached.calls[1][1] == {"text": "Time for a short walk.", "exact": True}
     assert "Time for a short walk." in capsys.readouterr().out
 
 
@@ -90,3 +91,13 @@ def _raises(do):
     except Exception as e:
         return e
     return None
+
+
+def test_think_slow_shows_the_agents_progress_words_safely(reached, capsys, monkeypatch):
+    agent = FakeAgent(reached)
+    monkeypatch.setattr(agent, "_step", lambda n, kind, tool="", **more: {
+        "task": 42, "n": n, "run": 100, "kind": "progress", "tool": "", "about": f"\x1b[31mReading\nsource {n}",
+    })
+    load("think_slow").main("127.0.0.1")
+    out = capsys.readouterr().out
+    assert "step 1: [31mReading source 1" in out and "step 2: [31mReading source 2" in out and "\x1b" not in out

@@ -89,10 +89,15 @@ class FakeBody:
         silent: bool = False,
         after: float = 0.05,
         stale: bool = False,
+        flood: int = 0,
     ) -> None:
         self.bridge = bridge
         self.drop, self.why, self.silent, self.after = drop, why, silent, after
         self.stale = stale  # an earlier send of the same name is told of first: its over
+        # Builder #3's #9429 case: this many events at once before the answer, the first this
+        # one's drop (held by a hand), then others', then a began and an over of the same name.
+        self.flood = flood
+        self.told = threading.Event()  # it has said its word on the last request
         self.asked: list[Any] = []
         bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
         bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=LIMITS, kind="latest")
@@ -120,7 +125,13 @@ class FakeBody:
         self.asked.append(request)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
-        if name and not self.silent:
+        if name and self.flood:
+            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "dropped: held by a hand"})
+            for _ in range(self.flood - 3):
+                self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})
+            self.bridge.emit("body/gesture", {"name": name, "state": "began"})
+            self.bridge.emit("body/gesture", {"name": name, "state": "over"})
+        elif name and not self.silent:
             threading.Thread(target=self._play, args=(name,), daemon=True).start()
         return {"sent": True}
 
@@ -131,10 +142,12 @@ class FakeBody:
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
         if self.drop:
             self.bridge.emit("body/gesture", {"name": name, "state": "dropped", **({"why": self.why} if self.why else {})})
+            self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
+        self.told.set()
 
 
 class FakeAgent:

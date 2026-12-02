@@ -688,6 +688,98 @@ async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
     assert_eq!(data, jpeg);
 }
 
+/// A WebSocket handshake from a page of `origin` (none: a native client):
+/// the status the bridge answers it with, 101 when it upgrades.
+async fn handshake(lamp: &Lamp, origin: Option<&str>) -> u16 {
+    let mut request = format!("ws://{}/", lamp.address)
+        .into_client_request()
+        .unwrap();
+    request.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        "foxglove.websocket.v1".parse().unwrap(),
+    );
+    if let Some(origin) = origin {
+        request
+            .headers_mut()
+            .insert("Origin", origin.parse().unwrap());
+    }
+    let stream = TcpStream::connect(lamp.address).await.unwrap();
+    match tokio_tungstenite::client_async(request, stream).await {
+        Ok((_, response)) => response.status().as_u16(),
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status().as_u16(),
+        Err(error) => panic!("{error}"),
+    }
+}
+
+#[tokio::test]
+async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tools() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let port = lamp.address.port();
+    assert_eq!(handshake(&lamp, None).await, 101, "a native client");
+    let mut own = vec![
+        format!("http://127.0.0.1:{port}"),
+        format!("http://localhost:{port}"),
+        "http://localhost:5173".to_owned(),
+        format!("http://[::1]:{port}"),
+    ];
+    // Mirror served by the lamp, by the machine's own names.
+    own.extend(
+        lamp_bridge::origin::own_names()
+            .iter()
+            .map(|name| format!("http://{name}:{port}")),
+    );
+    for origin in &own {
+        assert_eq!(handshake(&lamp, Some(origin)).await, 101, "{origin}");
+    }
+    for origin in [
+        "https://evil.example".to_owned(),
+        format!("http://evil.example:{port}"),
+        format!("http://192.0.2.1:{port}"),
+        "null".to_owned(),
+    ] {
+        assert_eq!(handshake(&lamp, Some(&origin)).await, 403, "{origin}");
+    }
+    // Refused before the upgrade, saying why; and no CORS header on a page.
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(
+            b"GET / HTTP/1.1\r\nHost: lamp\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+              Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
+              Origin: https://evil.example\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    assert!(
+        answer.contains("only from its own pages and local tools"),
+        "{answer}"
+    );
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(b"GET / HTTP/1.1\r\nHost: lamp\r\nOrigin: https://evil.example\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(
+        !answer
+            .to_ascii_lowercase()
+            .contains("access-control-allow-origin"),
+        "{answer}"
+    );
+}
+
 #[tokio::test]
 async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     let lamp = Lamp::start(|_, _| {}).await;
@@ -1533,6 +1625,52 @@ async fn a_stop_or_removal_ends_the_programs_whole_process_group() {
 }
 
 #[tokio::test]
+async fn a_redeploy_finishes_though_its_caller_leaves() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let folder = lamp.root.join("apps/redo");
+    let mut first = Client::connect(&lamp).await;
+    first
+        .call(
+            "apps/deploy",
+            deploy_request("redo", "main.py", &[("main.py", &family("runs"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    let (leader, child) = generations(&folder)[0];
+    // A redeploy, its caller gone while the old version's child has its 2 s.
+    let new = "import time\nopen('ran', 'w').write('new')\nwhile True:\n    time.sleep(0.1)\n";
+    first
+        .send_call(
+            "apps/deploy",
+            deploy_request("redo", "main.py", &[("main.py", new)]),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(first);
+    // It goes on to its end: the old version gone, the new one running.
+    let ran = folder.join("ran");
+    until("the new version runs", || {
+        std::fs::read_to_string(&ran).is_ok_and(|said| said == "new")
+    })
+    .await;
+    let mut second = Client::connect(&lamp).await;
+    let state = app_state(&mut second, "redo").await.unwrap();
+    assert_eq!(state["state"], "running", "{state}");
+    assert!(
+        !running(leader) && !running(child),
+        "the old version is gone"
+    );
+    second
+        .call("apps/remove", json!({"name": "redo"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn a_program_that_exits_takes_what_it_started_with_it() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
@@ -2074,6 +2212,93 @@ fn a_stop_cut_short_by_a_killed_bridge_is_finished_by_the_next() {
     assert!(!root.join("apps/.run/stubborn.pid").exists());
     second.kill().unwrap();
     second.wait().unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_removed_app_stays_removed_when_the_bridge_starts_again() {
+    // The Reviewer's repro on #9447 at 7af93e2fe0: a stopped app, a whole new
+    // version beside it (so an earlier bridge's one waits, its place taken),
+    // and an earlier bridge's whole new version that is to run.
+    let root = PathBuf::from(format!("/tmp/lbr-it-{}-removed", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("bus")).unwrap();
+    let ran = root.join("ran.txt");
+    for (folder, stopped) in [
+        ("ghost", true),
+        (".deploying-ghost", false),
+        (".deploy-ghost-4242", false),
+    ] {
+        let app = root.join("apps").join(folder);
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            app.join("main.py"),
+            format!(
+                "import time\nwith open({:?}, 'a') as f:\n    f.write({folder:?} + '\\n')\nwhile True:\n    time.sleep(0.2)\n",
+                ran.display().to_string()
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            app.join(".lamp-app.json"),
+            json!({"entry": "main.py", "stopped": stopped}).to_string(),
+        )
+        .unwrap();
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let stop = |mut bridge: std::process::Child| {
+        rustix::process::kill_process(
+            rustix::process::Pid::from_raw(bridge.id() as i32).unwrap(),
+            rustix::process::Signal::TERM,
+        )
+        .unwrap();
+        bridge.wait().unwrap();
+    };
+    let port = free_port();
+    let first = bridge_binary(&root, port);
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        assert_eq!(
+            app_state(&mut client, "ghost").await.unwrap()["state"],
+            "stopped"
+        );
+        assert_eq!(
+            client.call("apps/remove", json!({"name": "ghost"})).await,
+            Ok(json!({"name": "ghost", "removed": true}))
+        );
+    });
+    stop(first);
+    // Started again, the bridge finds nothing of it to put back or run.
+    let port = free_port();
+    let second = bridge_binary(&root, port);
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        let until = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < until {
+            assert_eq!(
+                app_state(&mut client, "ghost").await,
+                None,
+                "the removed app came back"
+            );
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    });
+    stop(second);
+    assert!(
+        !ran.exists(),
+        "none of it ran: {:?}",
+        std::fs::read_to_string(&ran)
+    );
+    let left: Vec<String> = std::fs::read_dir(root.join("apps"))
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.contains("ghost"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
 

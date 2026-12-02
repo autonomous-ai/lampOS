@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 162 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 188 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -67,8 +67,15 @@ reference are Builder #3's.
   256 data frames and 4,096 control frames wait; a call's deadline covers its sending and its
   answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
   connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
+- **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
+  `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
+  field is sent only then, so a bridge from before answers as it did.
 - **Calls:** a bridge fault (`serviceCallFailure`) raises `ServiceError`; a program's own answer
-  comes back as it came, a say's being its outcome.
+  comes back as it came, a say's being its outcome. A call given up (its timeout, Ctrl-C) while
+  its request still waits to go out is taken out of the queue, never sent ("it was never sent,
+  so nothing was done"). `close()` ends the connection even when interrupted, and again does
+  what was left. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
   listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
   first; an event's past messages are never replayed. `publish` keeps the bus's name rule
@@ -76,7 +83,12 @@ reference are Builder #3's.
   confirms a message; a refusal the bridge states in a status fails it (exit 1).
 - **think_slow (#9433):** subscribes to `think/slow/events` first, matches both `task_id` and
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
-  unknown with an error, and holds one deadline throughout.
+  unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
+  state as it changes (queued, starting, working) and every 10 s it stays one; `lm slow` prints
+  them. A progress step (Builder #4's #9464: `kind` progress, `about` the agent's untrusted
+  words) prints its words, every control or format character made a space and cut at 200
+  characters; `--json` keeps them whole. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
+  "not rendered".
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
   1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
@@ -86,7 +98,16 @@ reference are Builder #3's.
   its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
   `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
   nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
-  for `lm`), never anew each run: the body keeps 64 names until it restarts.
+  for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
+  carry no request id, so the waiter's inbox numbers each event, and the writer marks the
+  request's write under that inbox's lock, just before and just after: events numbered before
+  the first mark are an earlier send's and left out; nothing is erased. A `dropped` from the
+  first mark on fails it as the body said; a `began`/`over` between the marks (as it was written,
+  or before the writer looked again) makes it "not sure whether NAME played", never played; an
+  `over` counts only after a `began` since; a message lost for room since the write fails it
+  too. Waiting for the second mark, and the reach reads, keep to the move's own timeout.
+  `priority` (idle, skill, conversation, safety, person) and `source` (1 to 64 bytes) go to the
+  body as its arbitration reads them; `lm move --priority/--source` too.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
@@ -104,7 +125,16 @@ reference are Builder #3's.
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
-  to upgrade; it notes a lamp asleep without failing.
+  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  under 100) or folded. Both try every address a name resolves to, in turn, as connecting does.
+  Ctrl-C stopping a one-shot command exits 130 ("interrupted before it finished"); a stream
+  ends quietly. With `--json` anywhere, a command line argparse refuses is `{"error", "exit"}`.
+- **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
+  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
+  never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
+  3. After a reconnect, `lm logs -f` leaves out only the kept lines it said already (by stream,
+  time and text, the last 256), a run at their start; every other line is said, in order. One-shot commands still fail at once (exit
+  3), and so does the library: its own reconnect (listen, subscribe) is left to do.
 
 ## For the bridge's author
 

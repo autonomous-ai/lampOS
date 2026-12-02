@@ -2,33 +2,18 @@
 # Uses body/mood and body/gesture; pose order: pitch, roll, yaw, shoulder, elbow.
 # Run: LAMP=lamp-xxxx.local python new_gesture.py
 import sys
-import time
-import uuid
 import lamp
 
-# Degrees from standing: keep the tightly guarded head still; turn the base and arm.
+# Names are like file names: reuse this one. Run only one copy at a time.
+NAME = "kit-curious"
 POSES = [[0, 0, 0, 0, 0], [0, 0, -15, 5, -5], [0, 0, 15, -5, 5], [0, 0, 0, 0, 0]]
 
 
 def main(address=None):
-    name = "kit-curious-" + uuid.uuid4().hex[:12]  # A previous run cannot finish this one.
-    with lamp.connect(address), lamp.listen("body/gesture", timeout=5) as events:
-        reply = lamp.move(POSES, step_ms=900, name=name, timeout=2)
-        if reply.get("sent") is not True:
-            raise RuntimeError(f"Move was not sent: {reply}")
-        print("Move sent; waiting for the body's result.")
-        deadline = time.monotonic() + 5
-        for event in events:
-            if time.monotonic() > deadline:
-                break
-            if event.get("name") != name:
-                continue
-            if event.get("state") == "dropped":
-                raise RuntimeError(f"Body declined the move: {event.get('why')}")
-            print(event)
-            if event.get("state") == "over":
-                return
-        raise RuntimeError("No completion received; do not assume the move played.")
+    with lamp.connect(address):
+        print("Waiting for the body; a folded lamp stands up first.", flush=True)
+        result = lamp.move(POSES, step_ms=900, name=NAME, wait=True, timeout=20)
+        print(result)
 
 
 if __name__ == "__main__":

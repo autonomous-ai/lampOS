@@ -131,7 +131,10 @@ design says.
     `exited with code C` (or `ended by signal S`), `restarting in N s` and
     `ended pid N and its group, left running by an earlier bridge`. A line over
     16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
-    removal under way, one change of an app's folder at a time.
+    removal under way, one change of an app's folder at a time. An apps call
+    runs to its end on a task of its own, its caller there or gone: a client
+    that leaves part way through a redeploy no longer leaves the old version
+    stopped and the new one not started (its answer simply goes nowhere).
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -217,10 +220,17 @@ design says.
   The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
-  `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
-  no `dev/mirror/dist/`, `/` is a one-line placeholder page. A WebSocket upgrade
-  gets the protocol, `Sec-WebSocket-Protocol: foxglove.websocket.v1` said back
-  when offered (browsers require it). Build Mirror before the bridge: its files
+  `index.html`; types by extension; `Cache-Control: no-cache`, no CORS header);
+  with no `dev/mirror/dist/`, `/` is a one-line placeholder page. A WebSocket
+  upgrade gets the protocol, `Sec-WebSocket-Protocol: foxglove.websocket.v1`
+  said back when offered (browsers require it). The bridge takes browser
+  connections only from its own pages and local tools (`src/origin.rs`): an
+  upgrade with no `Origin` (`lm`, the Python library, Foxglove's desktop app)
+  is always taken; one with an `Origin` only when it is the bridge's own page
+  (the address the connection reached, or the machine's host name or `.local`
+  name, at the bridge's port: Mirror by address or by name) or on loopback
+  (`localhost`, `127.0.0.0/8`, `::1`, any port: the simulator, a tunnel). Any
+  other is answered 403 before the upgrade. Build Mirror before the bridge: its files
   are taken at build time; `build.rs` watches `dev/` until Mirror's folder is
   there, so its arrival rebuilds the list. Checked by building with a stand-in
   `dev/mirror/dist/` of two files (both embedded and served with their types)
@@ -232,7 +242,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 44 unit + 2 cli + 31 end-to-end, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 49 unit + 2 cli + 34 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -358,7 +368,21 @@ nothing, then goes ahead once it reads. Both failed on the reviewed head (it
 deleted both versions; its deploy wrote over the kept one), and pass here
 (the whole suite 3 times). An earlier bridge's new version
 (`.deploy-<name>-<pid>`) is no longer deleted unread: it is taken as the
-app's new version beside it. One more test deploys a
+app's new version beside it.
+
+The Reviewer's one on #9447 at `7af93e2fe0`: a removal now removes every
+version a start would find for the app (its folder, `.deploying-<name>`,
+`.replaced-<name>` and an earlier bridge's `.deploy-<name>-<pid>`), each
+version's note first, and fails saying why when the apps' folder can't be
+read or anything can't be removed, so `removed` never leaves a version a
+start would run; a removal also takes what is left of an app that isn't
+registered. An end-to-end test seeds a stopped app, a whole new version
+beside it and an earlier bridge's whole new version that is to run, removes
+the app through the bridge binary and starts the binary again: nothing of it
+comes back or runs. It failed on the reviewed head (the earlier bridge's
+version came back and ran) and passes here; a unit test checks a removal
+takes those versions and no other app's, and fails, its notes gone first,
+when the apps' folder refuses it. One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -374,8 +398,10 @@ the run (57 files built in) and taken out again: not committed on this branch.
    reading. The separate events contract and remaining physical qualification
    are in [think slow](../think-slow.md). No tool-step words in this cut.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
-   "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
-   `no such socket` until lamp-tasks serves that socket (Builder #4).
+   "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). With
+   Tasks enabled and `LAMP_TASKS_THINK=on`, lamp-tasks serves
+   `/run/lampos-tasks/think.sock` (`crates/tasks/src/think.rs`); otherwise the
+   call fails `no such socket`.
 3. **memory/call** fails at once, `memory isn't open to the kit yet` (the
    coordinator's ruling for this cut): lamp-memory's socket is 0600, its own
    user's alone, and a developer-mode way in comes after the hackathon.
@@ -384,15 +410,16 @@ the run (57 files built in) and taken out again: not committed on this branch.
    on this Mac, so none was built here; build it the team's usual way
    (`--release --target aarch64-unknown-linux-gnu.2.36`). Mirror ran against a
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
-5. **A unit** behind `LAMP_BRIDGE=on` (none in `deploy/product` yet, as the
-   design says), with its `docs/switches.md` row and the census tests then.
-   For deploy it gives the bridge `StateDirectory=lampos-bridge` and
-   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438), and adds that store
-   to the reset.
+5. **The product unit**: `deploy/product/lamp-bridge.service` exists, gated
+   by the developer setting (it starts only with the lamp's `developer.conf`
+   there) and `LAMP_BRIDGE=on` (its `ExecCondition`; off unless set), with
+   `StateDirectory=lampos-bridge` and
+   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438). `docs/switches.md`
+   has its row, and the product reset wipes `/var/lib/lampos-bridge`.
 6. **Under the product unit,** systemd's control-group kill also ends a killed
    bridge's apps; the bridge's own pidfiles (above) do it without systemd.
-   `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
-   (never packaged) until that unit adds it; then it moves to `core`.
+   `lamp-bridge` is optional in `deploy/package-binaries.json`: carried when
+   built.
 
 ## Decisions, and where this differs from DESIGN.md
 
@@ -466,7 +493,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: the Reviewer's HOLD on #9447 at `aafb3b479d` (an
+- Reviews answered here: the Reviewer's HOLD on #9447 at `7af93e2fe0` (a
+  removal leaving an earlier bridge's version a start would run), the
+  Reviewer's HOLD on #9447 at `aafb3b479d` (an
   unreadable note taken for no note, so both whole versions deleted), the
   Reviewer's HOLD on #9447 at `14db07cb23` (a
   refused rename in `reconcile` deleting both whole versions; a group not

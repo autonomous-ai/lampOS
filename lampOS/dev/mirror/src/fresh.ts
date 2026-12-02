@@ -73,30 +73,57 @@ export function ago(seconds: number): string {
 export const LIGHT_LASTS_MS = 3000;
 export type LightSource = 'light/drawn' | 'light/state';
 
-/** Which light Mirror's ring shows: what the ring drew (`light/drawn`, lamp_msgs/Light, a skill's or a computer's
-    glow included) while it is fresh, else the person's own light (`light/state`). Fresh is said within
-    LIGHT_LASTS_MS by its arrival here and, once the lamp's clock is known, by its sending time too (a kept value the
-    bridge hands over on subscribing can be long past). */
+/** The ten colours a light may be (crates/msgs Light::COLOURS). */
+export const LIGHT_COLOURS: readonly string[] = ['yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm'];
+/** A light as the lamp says it (lamp_msgs/Light). */
+export type Light = { on: boolean; colour: string; level: number };
+
+/** `value` as a light, if it is one as crates/msgs Light::check holds it: `on` true or false, `colour` one of the ten,
+    `level` a whole number from 1 to 5. Anything else (null, {}, a colour or a level there is not) is no light. */
+export function lightOf(value: unknown): Light | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { on, colour, level } = value as Record<string, unknown>;
+  if (typeof on !== 'boolean' || typeof colour !== 'string' || !LIGHT_COLOURS.includes(colour)) return null;
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5) return null;
+  return { on, colour, level };
+}
+
+/** The light Mirror shows, where it is from, and whether it is current. */
+export type Shown = { light: Light; source: LightSource; stale: boolean };
+type Heard = { light: Light; arrivedMs: number; sentMs: number };
+
+/** Which light Mirror's ring shows. What the ring drew (`light/drawn`: a program's glow from `light/request`
+    included) while it is current; else the person's own light (`light/state`), current or not; else, if that was
+    never heard, the last drawn light, not current. Current means said within LIGHT_LASTS_MS, by its arrival here and,
+    once the lamp's clock is known, by its sending time too (a kept value the bridge hands over on subscribing can be
+    long past). Only a light there is is taken: a message that is not one (null, {}, a colour or level there is not)
+    is passed over, and the light before it stands. Being current is read at each call, so a caller that calls on a
+    timer sees a light go out of date with no message. */
 export class ShownLight {
-  private state: { light: unknown; arrivedMs: number } | null = null;
-  private drawn: { light: unknown; arrivedMs: number; sentMs: number } | null = null;
+  private state: Heard | null = null;
+  private drawn: Heard | null = null;
 
-  fromState(light: unknown, arrivedMs = performance.now()): void {
-    this.state = { light, arrivedMs };
+  /** A `light/state` message; false if it is no light. */
+  fromState(value: unknown, sentNs = 0n, arrivedMs = performance.now()): boolean {
+    const light = lightOf(value);
+    if (light) this.state = { light, arrivedMs, sentMs: Number(sentNs / 1_000_000n) };
+    return light !== null;
   }
 
-  fromDrawn(light: unknown, sentNs: bigint, arrivedMs = performance.now()): void {
-    this.drawn = { light, arrivedMs, sentMs: Number(sentNs / 1_000_000n) };
+  /** A `light/drawn` message; false if it is no light. */
+  fromDrawn(value: unknown, sentNs = 0n, arrivedMs = performance.now()): boolean {
+    const light = lightOf(value);
+    if (light) this.drawn = { light, arrivedMs, sentMs: Number(sentNs / 1_000_000n) };
+    return light !== null;
   }
 
-  /** The light to show now and where it is from, or null before either was heard; `stale` when it is the person's
-      light and that too was not said lately. */
-  now(nowMs = performance.now(), lampNowMs: number | null = null): { light: unknown; source: LightSource; stale: boolean } | null {
-    const drawn = this.drawn;
-    const fresh = (arrivedMs: number, sentMs: number) =>
-      nowMs - arrivedMs <= LIGHT_LASTS_MS && (lampNowMs === null || sentMs <= 0 || lampNowMs - sentMs <= LIGHT_LASTS_MS);
-    if (drawn && fresh(drawn.arrivedMs, drawn.sentMs)) return { light: drawn.light, source: 'light/drawn', stale: false };
-    if (!this.state) return null;
-    return { light: this.state.light, source: 'light/state', stale: nowMs - this.state.arrivedMs > LIGHT_LASTS_MS };
+  /** The light to show now, or null before any light was heard. */
+  now(nowMs = performance.now(), lampNowMs: number | null = null): Shown | null {
+    const current = (heard: Heard) =>
+      nowMs - heard.arrivedMs <= LIGHT_LASTS_MS && (lampNowMs === null || heard.sentMs <= 0 || lampNowMs - heard.sentMs <= LIGHT_LASTS_MS);
+    if (this.drawn && current(this.drawn)) return { light: this.drawn.light, source: 'light/drawn', stale: false };
+    if (this.state) return { light: this.state.light, source: 'light/state', stale: !current(this.state) };
+    if (this.drawn) return { light: this.drawn.light, source: 'light/drawn', stale: true };
+    return null;
   }
 }

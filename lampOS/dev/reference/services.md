@@ -23,9 +23,9 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/lampos-schedule/call.sock` |
 | [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/lampos-memory/memory.sock` |
 | [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know: remember the face at the lamp under a name, or forget one. | `/run/lampos-eyes/who.sock` |
-| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe`… | `/run/lampos-tasks` |
+| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe`… | `/run/lampos-tasks/request.sock` |
 | [`think/fast`](#topic-think-fast) | Ask the voice's own chat model one question, with the lamp's credential added on the lamp: about a second. | `/run/lampos-tasks/think.sock` |
-| [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes): answered at once with its number; its progress is `tasks/step` and `tasks/status`, and the bridge's own `think/slow/events`. | the bridge |
+| [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). | the bridge |
 | [`lamp/socket`](#topic-lamp-socket) | Fully open: one line to any stream socket on the lamp, and every line it answers. | any |
 | [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised (started again after it ends,… | the bridge |
 | [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped. | the bridge |
@@ -97,12 +97,12 @@ Socket: `/run/lampos-body/gaze.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `face` | object or null | `{x, y, size, turned}`: the face's place as fractions of the picture, its size and whether it is turned to the lamp; `null` for none. |
+| `face` | object or null | `{x, y, size, turned}`, as the eyes send it (crates/body/src/gaze.rs): `x` and `y` the face's centre from the middle, −1 left or top to +1 right or bottom; `size` its height as a share of the picture's; `turned` how far its nose is from between its eyes, a number; `null` for none. |
 
 Response: `{"sent":true}` once the datagram is taken.
 
 ```python
-lamp.call("body/gaze", {"face": {"x": 0.5, "y": 0.4, "size": 0.2, "turned": True}})
+lamp.call("body/gaze", {"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}})
 # -> {"sent": True}
 ```
 
@@ -119,11 +119,11 @@ Socket: `/run/lampos-actions` (with `call.sock` and `tools.json` in it)
 | `name` | string | The function's name. |
 | `args` | object | Its arguments, as its `parameters` say; `{}` unless given. |
 
-Response: `{"ok":true,"result":…}` or `{"ok":false,"error":"…"}`, the executive's own answer.
+Response: `{"ok":true,"result":{"result":…}}` or `{"ok":false,"error":"…"}`, the executive's own answer (crates/actions); with `LAMP_SHORT_DONE=on` the inner `result` also has `next` and `say`.
 
 ```python
 lamp.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}})
-# -> {"ok": True, "result": {"light": "blue"}}
+# -> {"ok": True, "result": {"result": "My light is blue now."}}
 ```
 
 <a id="topic-actions-tools"></a>
@@ -197,7 +197,7 @@ Response: The schedule's answer as it gives it.
 
 ```python
 lamp.call("schedule/call", {"op": "status"})
-# -> {"ok": True, "store_id": "…", "revision": 7, "pending": 0}
+# Response excerpt (additional fields omitted): {"ok": True, "store_id": "…", "revision": 7, "pending": 0}
 ```
 
 <a id="topic-memory-call"></a>
@@ -230,11 +230,11 @@ Socket: `/run/lampos-eyes/who.sock`
 | `remember` | string | Take the face at the lamp as this name (it takes a few seconds). |
 | `forget` | string | Forget everything kept of this name. |
 
-Response: The eyes' answer: `{"remembered":NAME,"replaced":[]}`, `no_face`, `too_far`, `two_faces`, or `{"forgot":true}`.
+Response: The eyes' answer. Success includes `{"remembered":NAME,"replaced":[]}` or `{"forgot":true,"name_id_free":true}`, and more fields may come; errors include `{"error":"no_face"}`, `{"error":"too_far"}` and `{"error":"two_faces"}`.
 
 ```python
 lamp.call("eyes/who", {"forget": "<a name>"})
-# -> {"forgot": True}
+# Response excerpt (additional fields omitted): {"forgot": True, "name_id_free": True}
 ```
 
 <a id="topic-tasks-call"></a>
@@ -243,7 +243,7 @@ lamp.call("eyes/who", {"forget": "<a name>"})
 
 Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe` with a guard.
 
-Socket: `/run/lampos-tasks`
+Socket: `/run/lampos-tasks/request.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -254,7 +254,7 @@ Response: The tasks part's answer as it gives it.
 
 ```python
 lamp.call("tasks/call", {"op": "targets"})
-# -> {"ok": True, "targets": [{"alias": "lamp", "engine": "hermes"}]}
+# Response excerpt (additional fields omitted): {"ok": True, "targets": [{"alias": "lamp", "engine": "hermes"}]}
 ```
 
 <a id="topic-think-fast"></a>
@@ -281,17 +281,17 @@ lamp.call("think/fast", {"prompt": "A warm one-line hello"})
 
 ## `think/slow`
 
-Hand a job to the lamp's agent (OpenClaw or Hermes): answered at once with its number; its progress is `tasks/step` and `tasks/status`, and the bridge's own `think/slow/events`. Not written yet: the call fails `not yet`.
+Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields.
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `task` | string | The job, in words. |
 
-Response: `{"task_id":N}`, the number `tasks/status` and `tasks/step` give it.
+Response: `{"task_id":"42","store":"<32 lowercase hex characters>"}`, the job's number and its store.
 
 ```python
 lamp.call("think/slow", {"task": "Check tomorrow's weather"})
-# -> {"task_id": 42}
+# -> {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}
 ```
 
 <a id="topic-lamp-socket"></a>
@@ -326,7 +326,7 @@ Put a program on the lamp and run it: its files are written into a folder of its
 | `entry` | string | The file to run, `main.py` unless given; one of `files`. |
 | `files` | object | Each file's relative path (plain parts, never `..`) to its bytes in base64, at most 5 MiB in all. |
 
-Response: The app as `apps/list` gives it, once it has a process: `{name, state, pid, started, restarts, last_exit}`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.
+Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.
 
 ```python
 lamp.call("apps/deploy", {"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}})

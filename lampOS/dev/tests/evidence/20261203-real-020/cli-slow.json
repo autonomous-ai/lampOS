@@ -1,0 +1,47 @@
+{
+  "version_before": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "started_at": "2026-12-03T00:14:00.221479+07:00",
+  "lock_held": true,
+  "command": [
+    "/tmp/9445-live-020/venv/bin/lm",
+    "slow",
+    "Reply with one short sentence about resting your eyes. Do not use tools, change files, speak aloud or contact anyone.",
+    "--lamp",
+    "127.0.0.1:18765",
+    "--timeout",
+    "30",
+    "--json"
+  ],
+  "exit": 0,
+  "elapsed_ms": 2284.505,
+  "states": [
+    {
+      "state": "queued",
+      "seconds": 0.0
+    },
+    {
+      "state": "starting",
+      "seconds": 0.0
+    },
+    {
+      "state": "working",
+      "seconds": 0.1
+    }
+  ],
+  "step_kinds": [],
+  "answer_nonempty": true,
+  "answer_characters": 103,
+  "stderr_characters": 0,
+  "passed_state_and_completion": true,
+  "version_after": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  }
+}

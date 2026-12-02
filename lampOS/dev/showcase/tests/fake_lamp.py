@@ -1,27 +1,43 @@
-"""A fake lamp for the team's programs: the kit's FakeBridge (lampOS/dev/python/tests/fake_bridge.py on
-first/kit-python) with the topics and services a real lamp-bridge serves, in the shapes seen on
-a V2 lamp on 2 Dec 2026, and a body that holds a sent move to the rules body.md gives (reach, speed,
-1.5 to 10 s, first and last frame standing), saying began / over / dropped on body/gesture.
+"""A fake lamp for the showcase programs: the kit's own FakeBridge (lampOS/dev/python/tests/fake_bridge.py,
+or $LAMP_PYTHON_SOURCE/tests) with the topics and services a lamp's bridge serves, in the shapes a V2 lamp
+sends, and a body that holds a request to the rules body.md gives:
 
-A test drives the room (presence, activity, sound, music, air) and reads what the program did:
+- a sent move: reach, speed, 1.5 to 10 s, the first and last frame standing ("Moves from files");
+- who asks: only `source` and `priority` beside a gesture or a move, the priority one of person, safety,
+  conversation, skill and idle, else the request is dropped; with none, it is the conversation's;
+- one gesture at a time: one asked while another plays is dropped ("another gesture plays");
+- an unprompted move (`skill` or `idle`) ends the moment a conversation begins ("ended: by conversation"),
+  while the conversation's own play on ("Who may ask over whom").
+
+It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a lamp does.
+A test drives the room (presence, activity, sound, music, air) and reads what a program did:
 ``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
 
 from __future__ import annotations
 
+import importlib.util
 import math
+import os
 import random
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
-from fake_bridge import FakeBridge
+_KIT = Path(os.environ.get("LAMP_PYTHON_SOURCE") or Path(__file__).resolve().parents[2] / "python")
+_spec = importlib.util.spec_from_file_location("kit_fake_bridge", _KIT / "tests" / "fake_bridge.py")
+_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_module)
+FakeBridge = _module.FakeBridge
 
 STORE = "0123456789abcdef0123456789abcdef"
 # A sent move's reach in counts (pitch, roll, yaw, shoulder, elbow) and top speeds in counts a second.
 REACH = (200, 200, 250, 350, 350)
 SPEEDS = (900, 1300, 1000, 800, 800)
-WAY = (-1, 1, 1, 1, 1)
 CLIPS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "acknowledge": 2.0, "curious": 3.0, "happy": 4.0}
+PRIORITIES = ("person", "safety", "conversation", "skill", "idle")
+MOOD_FIELDS = {"gesture", "mood", "level", "move", "source", "priority"}
+TALKING = ("listening", "thinking", "speaking")
 
 
 class FakeLamp(FakeBridge):
@@ -42,10 +58,13 @@ class FakeLamp(FakeBridge):
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
+        self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
-        self._playing: str | None = None
+        self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
         self.says: list[str] = []
-        self._lock2 = threading.Lock()
+        self.say_outcome: dict[str, Any] | None = None  # a test may make the voice refuse every say
+        self.not_rendered = 0  # this many says are refused first, as a slow speech service refuses
+        self.answer_mid_move = False  # think slow answers 0.15 s after a move has begun (the reviewer's probe)
         latest = {
             "room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
             "light/state": "lamp_msgs/Light", "light/command": "lamp_msgs/Light",
@@ -71,6 +90,12 @@ class FakeLamp(FakeBridge):
         self._stop = threading.Event()
         threading.Thread(target=self._tick, daemon=True).start()
 
+    @property
+    def address(self) -> str:
+        """Where a program reaches this lamp, as LAMP takes it: host:port."""
+        host, port = self._server.socket.getsockname()[:2]
+        return f"{host}:{port}"
+
     # The room, as a test sets it.
 
     def arrive(self, by: str = "face") -> None:
@@ -89,7 +114,13 @@ class FakeLamp(FakeBridge):
         self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
 
     def set_voice(self, state: str) -> None:
-        self.voice = state
+        """The voice's state; turning into a conversation ends an unprompted move playing."""
+        was, self.voice = self.voice, state
+        playing = self._playing
+        if state in TALKING and was not in TALKING and playing and playing["priority"] in ("skill", "idle"):
+            playing["ended"] = True
+            self._playing = None
+            self._gesture(playing["name"], "dropped", "ended: by conversation")
         self.emit("voice/state", {"state": state}, keep=True)
 
     # What the lamp says of itself.
@@ -116,6 +147,13 @@ class FakeLamp(FakeBridge):
             n += 1
             now = time.monotonic()
             self._keep_all()
+            if n % 2 == 0:
+                self.emit("expression/state", self.kept["expression/state"])
+            if n % 10 == 0:
+                self.emit("light/state", self.kept["light/state"])
+                self.emit("air/state", self.kept["air/state"])
+            if self.senses_quiet:
+                continue
             t = now - start
             if self.music:  # a beat: a rise of loud_db at each beat, falling off over it
                 phase = (t % self.beat_s) / self.beat_s
@@ -123,13 +161,11 @@ class FakeLamp(FakeBridge):
             else:
                 level = self.floor_db + random.uniform(-1, 1)
             self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": False}, keep=True)
-            if n % 2 == 0:
-                self.emit("expression/state", self.kept["expression/state"])
             if n % 5 == 0:
                 music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
                 self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
             if n % 10 == 0:
-                for topic in ("room/presence", "room/activity", "light/state", "air/state"):
+                for topic in ("room/presence", "room/activity"):
                     self.emit(topic, self.kept[topic])
 
     def emit(self, topic: str, payload: Any, *, keep: bool = False) -> None:
@@ -142,6 +178,12 @@ class FakeLamp(FakeBridge):
     # The body: a gesture or a move, held to body.md's rules.
 
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
+        priority = request.get("priority", "conversation")
+        if set(request) - MOOD_FIELDS or priority not in PRIORITIES or ("gesture" in request) == ("move" in request):
+            name = str(request.get("gesture") or (request.get("move") or {}).get("name") or "?")
+            threading.Thread(target=self._play, args=(name, 0.0, "not a mood or a gesture this body has", priority),
+                             daemon=True).start()
+            return {"sent": True}
         if "gesture" in request:
             name, seconds, why = request["gesture"], CLIPS.get(request["gesture"], 3.0), None
             if name not in CLIPS:
@@ -153,19 +195,21 @@ class FakeLamp(FakeBridge):
             why = check_move(name, frames, step)
         if why is None and self._playing is not None:
             why = "dropped: another gesture plays"
-        threading.Thread(target=self._play, args=(name, seconds, why), daemon=True).start()
+        threading.Thread(target=self._play, args=(name, seconds, why, priority), daemon=True).start()
         return {"sent": True}
 
-    def _play(self, name: str, seconds: float, why: str | None) -> None:
+    def _play(self, name: str, seconds: float, why: str | None, priority: str) -> None:
         time.sleep(0.05)
         if why is not None:
             self._gesture(name, "dropped", why)
             return
-        self._playing = name
+        playing = {"name": name, "priority": priority, "ended": False}
+        self._playing = playing
         self._gesture(name, "began")
         time.sleep(seconds / self.time_scale)
-        self._playing = None
-        self._gesture(name, "over")
+        if not playing["ended"]:  # one a conversation ended said so already
+            self._playing = None
+            self._gesture(name, "over")
 
     def _gesture(self, name: str, state: str, why: str | None = None) -> None:
         self.gestures.append((time.monotonic(), name, state, why or ""))
@@ -175,13 +219,16 @@ class FakeLamp(FakeBridge):
 
     def _say(self, request: dict[str, Any]) -> dict[str, Any]:
         text = request.get("text") or ""
-        if not text or len(text.encode()) > 900:
-            return {"outcome": "refused", "why": "no text, or over 900 bytes"}
+        if self.say_outcome is not None:
+            return self.say_outcome
+        if self.not_rendered > 0:
+            self.not_rendered -= 1
+            return {"outcome": "refused", "why": "not rendered: not within 6 s"}
+        if not text or len(text.encode()) > 900 or any(not c.isprintable() for c in text):
+            return {"outcome": "refused", "why": "no text, over 900 bytes, or a control character"}
         self.says.append(text)
-        self.set_voice("speaking")
         self.emit("voice/said", {"text": text, "final": True})
         time.sleep(min(3.0, 0.06 * len(text.split())) / self.time_scale)
-        self.set_voice("resting")
         return {"outcome": "spoken"}
 
     def _think_fast(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -212,6 +259,11 @@ class FakeLamp(FakeBridge):
         for n, (kind, tool) in enumerate((("call", "web_search"), ("call", "calendar"), ("reply", "")), 1):
             time.sleep(self.slow_delay / 3)
             event("working", step=step(n, kind, tool))
+        if self.answer_mid_move:  # the answer lands while the thinking sway still plays
+            deadline = time.monotonic() + 5
+            while self._playing is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.15)
         event("finished", answer=self.slow_answer, untrusted=True)
 
     def close(self) -> None:

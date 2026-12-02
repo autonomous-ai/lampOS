@@ -9,7 +9,7 @@ same command by a longer name).
     lm hz body/joint_states                       how often a topic says something
     lm pub my/hello '{"n": 1}'                    put a message on the lamp's bus
     lm call voice/say '{"text": "Hi"}'            call a service, and print its answer
-    lm fast "A warm one-line hello"               think fast: the voice's chat model
+    lm fast "A warm one-line hello"               think fast: the voice's chat model, as the lamp
     lm slow "Check tomorrow's weather"            think slow: the lamp's agent, step by step
     lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
                                                   a move in degrees from standing: a look right, then left
@@ -18,13 +18,15 @@ same command by a longer name).
     lm skill check|push pep-talk / ls / rm pep-talk   skills on the lamp, from a folder
 
 Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
-for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.
+for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped
+by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 0).
 """
 
 from __future__ import annotations
 
 import argparse
 import errno
+import itertools
 import json
 import math
 import os
@@ -37,7 +39,7 @@ import time
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
 from . import client
@@ -45,6 +47,7 @@ from ._version import DISTRIBUTION, __version__, install_line
 from .errors import LampError, NotConnected, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
+INTERRUPTED = 130  # Ctrl-C, as a shell says it: 128 + SIGINT
 # How long `lm echo --once` waits for its message unless --timeout says otherwise.
 _ONCE_WITHIN = 5.0
 # How long `lm pub` waits for its message to go out whole, and then listens for the bridge to say
@@ -68,7 +71,9 @@ class _Usage(Exception):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)  # argparse says what's wrong and exits 2 itself
+    given = list(sys.argv[1:] if argv is None else argv)
+    # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
+    args = _parser(json_errors="--json" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
         return args.run(args)
@@ -80,23 +85,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _fail(UNREACHABLE, str(error), as_json)
     except LampError as error:  # a call failed, timed out, or named nothing on the lamp
         return _fail(FAILED, _in_lm_words(str(error)), as_json)
-    except KeyboardInterrupt:  # Ctrl-C is how echo, hz and a watch end
-        return OK
+    except KeyboardInterrupt:
+        if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
+            return OK
+        # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
+        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp", as_json)
     except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
 
 
-def _parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+def _streams(args: argparse.Namespace) -> bool:
+    """Whether the command is a stream, which Ctrl-C ends as it should: echo, hz, logs -f."""
+    return args.command in ("echo", "hz") or (args.command == "logs" and (args.follow or args.seconds is not None))
+
+
+def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
+    class Parser(argparse.ArgumentParser):
+        """argparse's, saying a command line it can't run as lm says any failure: one line on
+        stderr, and with --json anywhere, {"error", "exit"} on stdout."""
+
+        def error(self, message: str) -> NoReturn:
+            if json_errors:
+                _print_json({"error": message, "exit": USAGE})
+            self.print_usage(sys.stderr)
+            self.exit(USAGE, f"{self.prog}: error: {message}\n")
+
+    common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--lamp", default=argparse.SUPPRESS, help="host[:port] of the lamp (default: $LAMP)")
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON, for scripts")
     name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "lm"
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog=name if name in ("lm", "lampctl") else "lm",
         description="Your lamp from a terminal, ROS-style: topics, services, think, move, Mirror.",
-        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.",
+        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
@@ -141,9 +164,10 @@ def _parser() -> argparse.ArgumentParser:
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
-    fast = command("fast", _fast, "think fast: a line from the voice's chat model, in about a second")
+    fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the lamp, in about a second")
     fast.add_argument("prompt")
-    fast.add_argument("--system", default=None, help="the part it plays")
+    fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
+    fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the lamp (for JSON, labels)")
     fast.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
     slow = command("slow", _slow, "think slow: a task for the lamp's agent, each step, then its answer")
     slow.add_argument("task")
@@ -161,6 +185,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     move.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
     move.add_argument("--no-wait", action="store_true", help="don't wait for the body's word on whether it played")
+    move.add_argument("--priority", choices=client.PRIORITIES, default=None, help="how much it matters to the body, lowest first: a skill gives way to talk")
+    move.add_argument("--source", default=None, help="who asks, such as skill:my-dance (1 to 64 bytes)")
     deploy = command("deploy", _deploy, "run a program on the lamp: a file, or a folder with main.py")
     deploy.add_argument("path", help="the program: a .py file, or a folder")
     deploy.add_argument("--name", default=None, help="its name on the lamp (default: the file's or folder's)")
@@ -204,15 +230,14 @@ def _find(args: argparse.Namespace) -> int:
         parts = urlsplit(client._url(name, client.DEFAULT_PORT))  # ValueError: not an address (exit 2)
         host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
         try:
-            address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+            addresses = _addresses(host, port)
         except OSError as error:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
-        try:
-            socket.create_connection((address, port), timeout=args.seconds).close()
-        except OSError as error:  # the OS's own words, and what fixes them
+        address, error = _first_reached(addresses, port, args.seconds)
+        if error is not None:  # the OS's own words, and what fixes them
             said, fix = _port_trouble(error, args.seconds)
-            failed.append((f"{host} is {address}, but {_hostport(address, port)} {said}", fix))
+            failed.append((f"{host} is {' or '.join(addresses)}, but {_hostport(address, port)} {said}", fix))
             continue
         found.append({"name": host, "address": address, "port": port})
     if args.json:
@@ -296,14 +321,14 @@ def _doctor(args: argparse.Namespace) -> int:
         return done(USAGE)
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+        addresses = _addresses(host, port)
     except OSError as error:
         check(False, f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host))
         return done(UNREACHABLE)
-    check(True, f"{host} is {address}" if address != host else f"the address is {address}")
-    try:
-        socket.create_connection((address, port), timeout=3).close()
-    except OSError as error:
+    said_all = " or ".join(addresses)
+    check(True, f"{host} is {said_all}" if addresses != [host] else f"the address is {host}")
+    address, error = _first_reached(addresses, port, 3)
+    if error is not None:
         said, fix = _port_trouble(error)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
@@ -314,6 +339,7 @@ def _doctor(args: argparse.Namespace) -> int:
             topics, services = lamp.topics(), lamp.services()
             theirs = _lamps_library(lamp, address, port)
             asleep = lamp._asleep()
+            stance = lamp._stance()
     except LampError as error:
         check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
         return done(UNREACHABLE)
@@ -329,6 +355,8 @@ def _doctor(args: argparse.Namespace) -> int:
             check(True, f"{DISTRIBUTION} {__version__} here, as on your lamp")
     if asleep:
         check(True, f"{asleep}: it drops gestures and moves until it wakes", 'say "Hey Lamp" to wake it', note=True)
+    for said, fix in stance:
+        check(True, said, fix, note=True)
     return done(code)
 
 
@@ -353,6 +381,26 @@ def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
 
 def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) if part.isdigit() else -1 for part in version.split("."))
+
+
+def _addresses(host: str, port: int) -> list[str]:
+    """Every address ``host`` resolves to, in the system's order, each once (OSError: none)."""
+    return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
+
+
+def _first_reached(addresses: list[str], port: int, within: float) -> tuple[str, OSError | None]:
+    """The first address whose port takes a connection, as connecting tries them in turn (a
+    dual-stack name's IPv6 address may be dead while its IPv4 one answers); else the first
+    address and its error."""
+    first: tuple[str, OSError] | None = None
+    for address in addresses:
+        try:
+            socket.create_connection((address, port), timeout=within).close()
+            return address, None
+        except OSError as error:
+            first = first or (address, error)
+    assert first is not None  # getaddrinfo gives one address at least
+    return first
 
 
 def _port_trouble(error: OSError, within: float = 3) -> tuple[str, str]:
@@ -429,16 +477,27 @@ def _echo(args: argparse.Namespace) -> int:
     # --once never waits for ever: a topic that keeps no value, or a bridge that doesn't send it,
     # may say nothing for a long time.
     timeout = args.timeout if args.timeout is not None else (_ONCE_WITHIN if args.once else None)
-    with _connect(args) as lamp, lamp.listen(args.topic, timeout=timeout) as messages:
-        for message in messages:
-            if args.json:
-                _print_json(message)
-            else:
-                print(_readable(message))
-                print("---", flush=True)
-            if args.once:
-                break
-    return OK
+    # --once is one wait for one message, through a reconnect too; without it, --timeout is each
+    # message's, and a reconnect's.
+    until = time.monotonic() + timeout if args.once and timeout is not None else None
+    runs: list[int] = []
+
+    def echo(lamp: client.Lamp) -> int:
+        # After a reconnect, --once's one wait goes on from where it was.
+        wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
+        runs.append(1)
+        with lamp.listen(args.topic, timeout=wait) as messages:
+            for message in messages:
+                if args.json:
+                    _print_json(message)
+                else:
+                    print(_readable(message))
+                    print("---", flush=True)
+                if args.once:
+                    break
+        return OK
+
+    return _streaming(args, echo, until=until, idle=None if args.once else timeout)
 
 
 def _hz(args: argparse.Namespace) -> int:
@@ -446,10 +505,12 @@ def _hz(args: argparse.Namespace) -> int:
         raise _Usage("--window is at least 2 messages")
     times: deque[float] = deque(maxlen=args.window)
     started = time.monotonic()
-    with _connect(args) as lamp:
+
+    def hz(lamp: client.Lamp) -> int:
         # The topic may come later (ROS's habit: hz first, then start the node): --timeout, never
         # past --seconds.
-        within = min((each for each in (args.timeout, args.seconds) if each is not None), default=None)
+        left = None if args.seconds is None else max(0.01, started + args.seconds - time.monotonic())
+        within = min((each for each in (args.timeout, left) if each is not None), default=None)
         lamp._wait_for_topic(args.topic, within)
         with lamp._cond:
             kept = lamp._kind(args.topic) == "latest"
@@ -478,7 +539,9 @@ def _hz(args: argparse.Namespace) -> int:
                         print("no new messages", flush=True)
                     else:
                         print(f"average rate: {rate:.2f} a second (window: {len(times)})", flush=True)
-    return OK
+        return OK
+
+    return _streaming(args, hz, until=None if args.seconds is None else started + args.seconds)
 
 
 def _pub(args: argparse.Namespace) -> int:
@@ -547,7 +610,7 @@ def _await_body(
 def _fast(args: argparse.Namespace) -> int:
     client._check_sentence(args.prompt, "a prompt", "A warm one-line hello")  # before connecting
     with _connect(args) as lamp:
-        text = lamp.think_fast(args.prompt, args.system, timeout=args.timeout)
+        text = lamp.think_fast(args.prompt, args.system, persona=not args.no_persona, timeout=args.timeout)
     _print_json({"text": text}) if args.json else print(text)
     return OK
 
@@ -558,11 +621,23 @@ def _slow(args: argparse.Namespace) -> int:
     def step(each: dict[str, Any]) -> None:
         if args.json:
             _print_json({"step": each})
+        elif each.get("kind") == "progress" and isinstance(each.get("about"), str):
+            print(f"step {_printable(each.get('n'))}: {_printable(each['about'])}", flush=True)
         else:
-            print(f"step {each.get('n')}: {each.get('kind')} {each.get('tool') or ''}".rstrip(), flush=True)
+            said = f"{_printable(each.get('kind'))} {_printable(each.get('tool') or '')}".rstrip()
+            print(f"step {_printable(each.get('n'))}: {said}", flush=True)
+
+    said: list[str] = []
+
+    def state(each: str, seconds: float) -> None:  # as it changes, and every 10 s it stays
+        if args.json:
+            _print_json({"state": each, "seconds": round(seconds, 1)})
+        else:
+            print(f"{each}, {seconds:.0f} s" if said and said[-1] == each else each, flush=True)
+        said.append(each)
 
     with _connect(args) as lamp:
-        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout)
+        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state)
     if args.json:
         _print_json({"answer": answer})
     else:
@@ -573,7 +648,7 @@ def _slow(args: argparse.Namespace) -> int:
 def _move(args: argparse.Namespace) -> int:
     frames = _json_arg(args.frames, "the frames")
     try:
-        request = client.move_request(frames, args.step_ms, args.name)  # all the body asks, before connecting
+        request = client.move_request(frames, args.step_ms, args.name, priority=args.priority, source=args.source)  # all the body asks, before connecting
     except (TypeError, ValueError) as error:
         raise _Usage(f"{error}") from None
     with _connect(args) as lamp:
@@ -705,17 +780,43 @@ def _ago(seconds: float) -> str:
 def _logs(args: argparse.Namespace) -> int:
     # As docker logs: the lines the bridge keeps, then, following, each new one.
     follow = args.follow or args.seconds is not None
-    with _connect(args) as lamp, lamp.logs(args.name, follow=follow, timeout=0.2 if follow else None) as lines:
-        until = None if args.follow or args.seconds is None else time.monotonic() + args.seconds
-        while until is None or time.monotonic() < until:
-            try:
-                line = next(lines)
-            except Timeout:
-                continue
-            except StopIteration:
-                break
-            _print_json(line) if args.json else print(_log_line(line), flush=True)
-    return OK
+    until = None if args.follow or args.seconds is None else time.monotonic() + args.seconds
+    # The lines said lately, by stream, time and text: after a reconnect the bridge gives its kept
+    # lines again, and those already said, a run at their start, are left out; nothing else is.
+    said: deque[tuple[Any, ...]] = deque(maxlen=_SAID_LINES)
+    runs: list[int] = []
+
+    def logs(lamp: client.Lamp) -> int:
+        overlap = bool(runs)  # a reconnect: what it gives first was said already
+        runs.append(1)
+        with lamp.logs(args.name, follow=follow, timeout=0.2 if follow else None) as lines:
+            while until is None or time.monotonic() < until:
+                try:
+                    line = next(lines)
+                except Timeout:
+                    continue
+                except StopIteration:
+                    break
+                identity = _line_identity(line)
+                if overlap:
+                    if identity in said:
+                        continue
+                    overlap = False  # past what was said before: every line from here is new
+                said.append(identity)
+                _print_json(line) if args.json else print(_log_line(line), flush=True)
+        return OK
+
+    return _streaming(args, logs, until=until) if follow else _once(args, logs)
+
+
+# The most lines of a program kept to know a reconnect's overlap: the bridge keeps 200.
+_SAID_LINES = 256
+
+
+def _line_identity(line: Any) -> tuple[Any, ...]:
+    if isinstance(line, dict):
+        return (line.get("stream"), line.get("ts"), line.get("line"))
+    return (repr(line),)
 
 
 def _log_line(line: Any) -> str:
@@ -766,6 +867,18 @@ def _seconds(text: str) -> float:
     return value
 
 
+# The longest an agent's words (untrusted) are printed: past it, cut with "...".
+_MOST_SAID = 200
+
+
+def _printable(value: Any) -> str:
+    """Untrusted text (an agent's progress, a tool's name) as a terminal may show it: every
+    control or format character (escape sequences, carriage returns, bidi overrides) a space,
+    spaces run together, and at most _MOST_SAID characters."""
+    text = " ".join("".join(each if each.isprintable() else " " for each in str(value)).split())
+    return text if len(text) <= _MOST_SAID else text[: _MOST_SAID - 3] + "..."
+
+
 def _in_lm_words(text: str) -> str:
     """The library's hints, as lm's commands give them."""
     return text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
@@ -781,6 +894,55 @@ def _cell(value: Any) -> str:
     return "" if value is None else value if isinstance(value, str) else json.dumps(value)
 
 
+# Waits between tries to reach the lamp again once a stream's connection was lost, the last
+# repeated: the bridge restarting takes a few seconds.
+_BACKOFF = (0.5, 1.0, 2.0, 4.0, 8.0, 10.0)
+
+
+def _streaming(
+    args: argparse.Namespace, run: Callable[[client.Lamp], int], *, until: float | None = None, idle: float | None = None
+) -> int:
+    """``run`` a stream (echo, hz, logs -f) on a connection to the lamp, and on a new one each time
+    the last is lost, as when its bridge restarts: the lamp is tried again after 0.5 s, then
+    longer, to 10 s, saying so, and "reconnected" once it answers. Never past the command's own
+    bounds: ``until`` (time.monotonic(), its --seconds, or --once's one wait) and ``idle`` (its
+    --timeout, from the loss); past them it fails as the loss did (exit 3). Ctrl-C ends it. The
+    first connection failing fails it at once, as a one-shot command does."""
+    lamp = _connect(args)
+    while True:
+        try:
+            with lamp:
+                return run(lamp)
+        except NotConnected as error:
+            lost = error
+            _note(f"{error}; reconnecting")
+        bounds = [each for each in (until, None if idle is None else time.monotonic() + idle) if each is not None]
+        lamp = _reconnect(args, min(bounds) if bounds else None, lost)
+        _note(f"reconnected to {lamp.url}")
+
+
+def _reconnect(args: argparse.Namespace, by: float | None, lost: NotConnected) -> client.Lamp:
+    for wait in itertools.chain(_BACKOFF, itertools.repeat(_BACKOFF[-1])):
+        if by is not None:
+            wait = min(wait, by - time.monotonic())
+            if wait <= 0:
+                raise NotConnected(str(lost))
+        time.sleep(wait)
+        left = None if by is None else by - time.monotonic()
+        if left is not None and left <= 0:
+            raise NotConnected(str(lost))
+        try:
+            return _connect(args, timeout=5.0 if left is None else min(5.0, left))
+        except NotConnected:
+            continue
+    raise AssertionError("never: the waits go on")
+
+
+def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
+    with _connect(args) as lamp:
+        return run(lamp)
+
+
 def _target(args: argparse.Namespace) -> str:
     target = (args.lamp or os.environ.get("LAMP", "")).strip()
     if not target:
@@ -788,8 +950,8 @@ def _target(args: argparse.Namespace) -> str:
     return target
 
 
-def _connect(args: argparse.Namespace) -> client.Lamp:
-    return client.connect(_target(args))
+def _connect(args: argparse.Namespace, timeout: float = 5.0) -> client.Lamp:
+    return client.connect(_target(args), timeout=timeout)
 
 
 def _json_arg(text: str, what: str) -> Any:

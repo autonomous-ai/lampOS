@@ -1,28 +1,29 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 76 lines
+**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 104 lines
 
 ## What you'll see the lamp do
 
-Ask, and the lamp thinks where you can see it: its light breathes warm and its head sways slowly, "hmm", while the agent works (and at each step it streams). Then it says the agent's answer and gives a small nod.
+Ask, and the lamp thinks where you can see it: its light breathes warm and its head sways slowly, "hmm", at the start and every 20 s while the agent works, sooner when the agent streams a step (at most once in 8 s). Then it says the agent's answer and gives a small nod.
 
 ## Features it uses
 
-`lamp.think_slow(task, on_step=...)` (like a ROS action), `light/request` with a breathing pattern kept while it works, `lamp.move` from a thread, `voice/say`.
+`lamp.think_slow(task, on_step=...)` (like a ROS action), `light/request` with a breathing pattern kept while it works, `lamp.move(..., wait=True)` (the body's word, like an action), `lamp.say(text, retries=1)`.
 
 ## Run it
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py      (or python main.py "Give me tomorrow's weather in one sentence")
+python main.py  # Or: python main.py "Give me tomorrow's weather in one sentence"
 ```
 
 ## The code
 
 ```python
 """Plan my evening: hand a task to the lamp's agent (OpenClaw, or Hermes) with think slow. While it
-works, the lamp's light breathes and its head sways gently now and then, and at the steps it streams;
-then the lamp says the answer and nods. Run: python main.py ["any task for the agent"]"""
+works, the lamp's light breathes and its head sways gently: at the start, every 20 s, and for a step the
+agent streams (at most once in 8 s); then the lamp says the answer and nods.
+Run: python main.py ["any task for the agent"]"""
 import sys
 import threading
 import time
@@ -33,10 +34,11 @@ TASK = " ".join(sys.argv[1:]) or (
     "Plan a relaxed evening for me at home tonight, given the time now: three things, in two short sentences.")
 SWAY = [[0, 0, 0, 0, 0], [-3, 0, 5, 0, 0], [-4, 0, -5, 0, 0], [0, 0, 0, 0, 0]]  # a slow "hmm": 3 s
 NOD = [[0, 0, 0, 0, 0], [-3, 0, 0, -5, -8], [-1, 0, 0, -2, -3], [0, 0, 0, 0, 0]]  # a bow of the head and arm
+MOST_BYTES = 900                                     # the most the voice says at once, in bytes of UTF-8
 
 
 def glow(seconds):
-    """A warm breath on the ring for this long (renewed while the agent works); 0 gives the light back."""
+    """A warm breath on the ring for this long (asked again while the agent works); 0 gives the light back."""
     try:
         clock = lamp.latest("expression/state")["stamp"]   # the lamp's own clock, which the claim is timed on
     except (lamp.LampError, TypeError, KeyError):
@@ -48,38 +50,59 @@ def glow(seconds):
         "pattern": {"kind": "breathe", "period_ms": 6000, "low": 1}})
 
 
-swayed_at = 0.0
+def move(frames, step_ms):
+    """One of this program's moves, under its one name, waited for until the body says it's over."""
+    try:
+        lamp.move(frames, step_ms=step_ms, name="plan-evening", wait=True, timeout=20)
+        return True
+    except lamp.LampError as e:                      # dropped (and why), or no word from the body
+        print("  the body:", e)
+        return False
 
 
-def sway():
-    """A slow "hmm" of the head, at most once in 8 s."""
-    global swayed_at
-    if time.monotonic() - swayed_at > 8:
-        swayed_at = time.monotonic()
-        lamp.move(SWAY, step_ms=1000, name="plan-evening")
-
-
-def show_thinking(done):
-    """While the agent works: the breath, asked again every 10 s, and a sway every 20 s."""
-    while not done.is_set():
-        glow(12)
-        sway()
-        done.wait(10)
-        if not done.is_set():
-            glow(12)
-            done.wait(10)
+stepped = threading.Event()
 
 
 def on_step(step):
-    """Each step the agent streams (a tool call, a reply; no words): printed, with a sway."""
+    """Each step the agent streams (a tool call, a reply; no words): printed, and a sway asked for it."""
     print(f"  step {step.get('n')}: {step.get('kind')} {step.get('tool') or ''}".rstrip())
-    sway()
+    stepped.set()
+
+
+def show_thinking(done):
+    """While the agent works: the breath, asked again every 5 s, and a sway at the start, every 20 s and
+    for a step (8 s apart at least). Only this thread moves the lamp, each move to its end: none overlap."""
+    swayed_at = -1e9
+    while not done.is_set():
+        glow(15)
+        since = time.monotonic() - swayed_at
+        if not done.is_set() and (since >= 20 or (stepped.is_set() and since >= 8)):
+            stepped.clear()
+            swayed_at = time.monotonic()
+            move(SWAY, 1000)
+        done.wait(5)
+
+
+def bounded(text):
+    """The agent's words on one line, at most MOST_BYTES of UTF-8, cut at a word where there is one."""
+    words = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    data = words.encode()
+    if len(data) <= MOST_BYTES:
+        return words
+    cut = data[:MOST_BYTES].decode("utf-8", "ignore")  # never half a character
+    return cut.rsplit(" ", 1)[0] if " " in cut[len(cut) // 2:] else cut
+
+
+def end(code):
+    """End here: close() sends what was published first (the light given back), then the exit code."""
+    lamp.close()
+    sys.exit(code)
 
 
 lamp.connect()
 done = threading.Event()
-breathing = threading.Thread(target=show_thinking, args=(done,), daemon=True)
-breathing.start()
+thinking = threading.Thread(target=show_thinking, args=(done,), daemon=True)
+thinking.start()
 print("thinking:", TASK)
 try:
     answer = lamp.think_slow(TASK, on_step=on_step, timeout=300)
@@ -88,27 +111,32 @@ except lamp.LampError as e:                          # no agent on this lamp, or
     answer = None
 finally:
     done.set()
-    breathing.join()
+    thinking.join()                                  # its sway is over before anything else moves
     glow(0)                                          # the person's light, back
-if answer:
-    print("answer:", answer)
-    spoken = " ".join(answer.split())[:400]          # the agent's words, said as they are, never run
-    print(lamp.call("voice/say", {"text": spoken, "exact": True}, timeout=120))
-    lamp.move(NOD, step_ms=600, name="plan-evening")   # one name for all its moves: the body keeps 64
-lamp.close()
+if not answer or not bounded(answer):
+    end(1)
+print("answer:", answer)
+try:
+    said = lamp.say(bounded(answer), retries=1, timeout=120)   # the agent's words, said as they are, never run
+except lamp.LampError as e:                          # the voice didn't answer in time, or isn't there
+    said = {"outcome": "not said", "why": str(e)}
+print(said)
+if said.get("outcome") != "spoken":
+    end(1)                                           # no nod for an answer nobody heard
+end(0 if move(NOD, 600) else 1)
 ```
 
 ## How it works
 
 1. `think_slow` hands the task to the lamp's agent and follows its events; `on_step` gets each step (a tool call, a reply) as it comes.
-2. A thread keeps a warm breathing light, asked again every 10 s, and sways every 20 s; the light is given back when the agent ends.
-3. The answer is the agent's own words: said exactly as written, never run. Then a nod of its own (`lamp.move`).
+2. A thread keeps a warm breathing light, asked again every 5 s, and sways now and then, each sway waited for to its end, so the final nod never cuts one short; the light is given back when the agent ends.
+3. The answer is the agent's words on one line (white space collapsed, control characters made spaces), cut to the voice's 900 bytes of UTF-8 at a word where it can be; said exactly as written, never run, tried once more if the speech wasn't made in time; a nod only once it was heard, else it exits 1.
 
 ## Try changing
 
 - A morning briefing: "Today's weather and my first meeting, in two sentences."
 - Let the light tell progress: a `pulse` pattern at each step instead of the steady breath.
 
-*Today the lamp's own Task news tells the result again after your program does (BUGS TEAM-2), and Hermes streams no steps (BUGS RD-8).*
+*An agent that streams no steps still shows its thinking: the sway comes every 20 s.*
 
-Tested on the fake bridge, the sim and the real lamp: `../../REPORT.md`.
+Its tests, on the kit's fake bridge: `../tests/test_plan_evening.py` (`pytest tests` in the showcase folder).

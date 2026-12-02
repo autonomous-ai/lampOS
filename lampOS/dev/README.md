@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.17
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.24
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 24 services
-ok    lampos-kit 0.1.17 here, as on your lamp
+ok    lampos-kit 0.1.24 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -75,7 +75,8 @@ http://lamp-1a2b.local:8765/
 
 That opens Mirror in your browser: the lamp in 3D moving as the real one moves, its camera live,
 what its microphone hears, and every topic's live value, with a box to publish and one to call a
-service. Tilt the lamp's head by hand, and the drawing follows. The same, from your terminal:
+service. Watch the joint values and topic updates; don't move the lamp by hand to test the drawing.
+The same, from your terminal:
 
 <!-- checked: read-only -->
 ```console
@@ -168,14 +169,19 @@ closes the connection however it ends, Ctrl-C too. A say's answer is its outcome
 $ lm fast "Greet someone who just sat down, in one short sentence."
 Welcome back! Your desk missed you.
 $ lm slow "Check tomorrow's weather here."
+queued
+starting
+working
 step 1: call web_search
 step 2: reply
 Sunny tomorrow, 24 C.
 ```
 
-**Think fast** is the chat model the voice uses: about a second, with no key on your laptop.
-**Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, each step as it
-goes, then its answer.
+**Think fast** is the chat model the voice uses: about a second, with no key on your laptop. It
+answers as the lamp; add your own instructions with `--system` (`system=`), and `--no-persona`
+(`persona=False`) makes it a plain model call, for JSON or labels.
+**Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, its task's state
+as it changes (and every 10 s how long it has been at it), each step as it goes, then its answer.
 
 A **move** of your own: a look to the right, then to the left, with the head up a little.
 
@@ -194,7 +200,8 @@ joint for more than it can do. `played` is the body's word once the move is over
 A move's name is like a file name: reuse it; changing the frames under the same name replaces the
 move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
 its moves `move` (`--name` for another) and `lamp.move` names a program's after its file, the same
-each run.
+each run. A program that should give way to talk asks as a skill: `--priority skill --source
+skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
 **Next:** no lamp at hand?
@@ -231,7 +238,7 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 | Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
 | Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
-| Think fast | `lamp.think_fast(prompt)` | `lm fast "..."` |
+| Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
 | A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
 | Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |
@@ -240,7 +247,7 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
 all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
-can't run, and 3 when it can't reach the lamp.
+can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
 
 ## 8. Troubleshooting
 

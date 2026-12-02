@@ -1,7 +1,7 @@
 #!/usr/bin/env python3.12
 """The lamp developer reference: every topic and service a developer can use.
 
-    python3.12 dev/reference/gen.py              # write topics.md, services.md, README.md
+    python3.12 dev/reference/gen.py              # write topics.md, services.md, README.md and the test
     python3.12 dev/reference/gen.py --check      # exit 1 if they are not what the sources say now
     python3.12 dev/reference/gen.py --capture    # refresh examples.json from a lamp, read-only
 
@@ -19,6 +19,11 @@ Everything comes from the lamp's own sources, read fresh each run:
 - real example payloads: `examples.json`, captured from a lamp through the
   bridge by `--capture` (subscribe only: nothing is published, no service is
   called, the camera is never read) and redacted as it is captured.
+
+Every example shown, real or made up, is read back as its Rust type by a
+program built against `lamp-msgs`: one that is not stops the run. The same
+checks are written to `dev/bridge/tests/reference_examples.rs`, so a page the
+code has drifted from fails CI.
 
 A source whose shape changed (a table without its columns, a catalogue the
 generator cannot call, a service it does not describe) stops the run with
@@ -51,7 +56,10 @@ MSGS_DOC = LAMPOS / "docs/msgs.md"
 BUS_DOC = LAMPOS / "docs/bus.md"
 SERVICES_RS = LAMPOS / "dev/bridge/src/services.rs"
 EXAMPLES = HERE / "examples.json"
-OUTPUTS = ("topics.md", "services.md", "README.md")
+# The test that reads every example back as its Rust type in CI, made with
+# the pages (a path from this folder).
+TEST = "../bridge/tests/reference_examples.rs"
+OUTPUTS = ("topics.md", "services.md", "README.md", TEST)
 
 
 class SourceChanged(Exception):
@@ -180,6 +188,9 @@ class Struct:
     file: str
     transparent: bool = False
     tuple_of: str | None = None
+    module: str = ""
+    # Whether it derives serde's Deserialize, so an example can be read back.
+    deserialize: bool = False
 
 
 @dataclass
@@ -189,6 +200,10 @@ class Enum:
     values: list[tuple[str, str]]  # wire value, its doc
     file: str
     tagged: str | None = None
+    module: str = ""
+    deserialize: bool = False
+    # A variant with fields: its wire value and its fields.
+    variants: dict[str, list[Field]] = field(default_factory=dict)
 
 
 @dataclass
@@ -276,13 +291,15 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def parse_fields(body: str) -> list[tuple[str, str, str, list[str]]]:
-    """Each `pub name: Type` of a struct body, with its doc and attributes."""
+def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, list[str]]]:
+    """Each `pub name: Type` of a struct body (each `name: Type` of an enum
+    variant's, with `public` false), with its doc and attributes."""
     out = []
     lines = body.split("\n")
     i = 0
     while i < len(lines):
-        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i])
+        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i]) if public else \
+            re.match(r"\s*(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i])
         if not m:
             i += 1
             continue
@@ -305,6 +322,12 @@ class Rust:
     def __init__(self) -> None:
         self.structs: dict[str, Struct] = {}
         self.enums: dict[str, Enum] = {}
+        # Every type by `module::Name`, and each name's types: two modules may
+        # each have a type of one name (`doctor::Proof`, `required_face::Proof`).
+        self.qualified: dict[str, Struct | Enum] = {}
+        self.by_name: dict[str, list[str]] = {}
+        # A topic's own doc comment, on a `*_TOPIC` constant of its type.
+        self.topic_docs: dict[str, str] = {}
         self.types: dict[str, TypeInfo] = {}
         self.catalogues: list[tuple[str, str]] = []  # (path to call, function)
         self.literals: set[str] = set()
@@ -395,6 +418,17 @@ class Rust:
                     hi = mid - 1
             return lo
 
+        def keep(obj: Struct | Enum, table: dict) -> None:
+            table[obj.name] = obj
+            key = f"{module}::{obj.name}" if module else obj.name
+            self.qualified[key] = obj
+            names = self.by_name.setdefault(obj.name, [])
+            if key not in names:
+                names.append(key)
+
+        def deserializes(attrs: list[str]) -> bool:
+            return any(a.startswith("#[derive") and "Deserialize" in a for a in attrs)
+
         for m in re.finditer(r"pub struct (\w+)(?:<[^>{]*>)?\s*(\{|\()", text):
             if not mask[m.start()]:
                 continue
@@ -405,7 +439,8 @@ class Rust:
                 end = text.find(");", m.end())
                 inner = text[m.end():end]
                 inner = re.sub(r"^\s*pub\s+", "", inner.strip())
-                self.structs[name] = Struct(name, doc, [], rel(path), transparent=True, tuple_of=inner)
+                keep(Struct(name, doc, [], rel(path), transparent=True, tuple_of=inner,
+                            module=module, deserialize=deserializes(attrs)), self.structs)
                 continue
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
@@ -419,7 +454,8 @@ class Rust:
                 optional = rust.startswith("Option<") or any("skip_serializing_if" in a or "default" in a for a in fattrs if "serde" in a)
                 fields.append(Field(wire, rust, fdoc, optional))
             transparent = any("transparent" in a for a in attrs)
-            self.structs[name] = Struct(name, doc, fields, rel(path), transparent=transparent)
+            keep(Struct(name, doc, fields, rel(path), transparent=transparent, module=module,
+                        deserialize=deserializes(attrs)), self.structs)
         for m in re.finditer(r"pub enum (\w+)(?:<[^>{]*>)?\s*\{", text):
             if not mask[m.start()]:
                 continue
@@ -451,7 +487,36 @@ class Rust:
                         elif c in "})":
                             depth -= 1
                 offset += len(line) + 1
-            self.enums[name] = Enum(name, doc, values, rel(path), tagged=tag)
+            variants: dict[str, list[Field]] = {}
+            depth_at, level = [], 0
+            for k, c in enumerate(body):
+                depth_at.append(level)
+                if body_mask[k] and c in "{(":
+                    level += 1
+                elif body_mask[k] and c in "})":
+                    level -= 1
+            for vm in re.finditer(r"(?m)^([ \t]*)([A-Z]\w*)\s*\{", body):
+                at = vm.end() - 1
+                # A variant only at the enum's own depth: its doc and
+                # attributes are on the lines just above it.
+                if not body_mask[at] or depth_at[vm.start()] != 0:
+                    continue
+                close_at = matching_brace(body, body_mask, at)
+                vdoc, vattrs = doc_before(lines, body[:vm.start()].count("\n"))
+                wire = serde_attr(vattrs, "rename") or renamed(vm.group(2), rule)
+                vfields = []
+                inner = body[at + 1:close_at]
+                # `Face { publisher_boot: String, id: String }` on one line:
+                # one field to a line, as the multi-line form has them.
+                if "\n" not in inner.strip():
+                    inner = "\n".join(split_top(inner))
+                for fname, rust, fdoc, fattrs in parse_fields(inner, public=False):
+                    optional = rust.startswith("Option<") or any(
+                        "skip_serializing_if" in a or "default" in a for a in fattrs if "serde" in a)
+                    vfields.append(Field(serde_attr(fattrs, "rename") or fname, rust, fdoc, optional))
+                variants[wire] = vfields
+            keep(Enum(name, doc, values, rel(path), tagged=tag, module=module,
+                      deserialize=deserializes(attrs), variants=variants), self.enums)
             self.literals.update(v for v, _ in values)
         for m in re.finditer(r"impl (\w+)\s*\{", text):
             if not mask[m.start()]:
@@ -468,6 +533,13 @@ class Rust:
             topics = re.search(r"pub const TOPICS: \[&str; \d+\] = \[([^\]]*)\];", body)
             if topics:
                 info.topics += re.findall(r'"([^"]+)"', topics.group(1))
+            body_lines = body.split("\n")
+            for index, line in enumerate(body_lines):
+                own = re.match(r'\s*pub const (\w+_)?TOPIC: &str = "([^"]+)";', line)
+                if own:
+                    topic_doc, _ = doc_before(body_lines, index)
+                    if topic_doc:
+                        self.topic_docs.setdefault(own.group(2), topic_doc)
             if re.search(r"pub fn declaration\(\)\s*->\s*(?:lamp_bus::)?Declaration", body):
                 info.has_declaration = True
             if tm or topic or topics or info.has_declaration:
@@ -475,11 +547,36 @@ class Rust:
 
     def struct_for(self, type_name: str) -> str | None:
         """The Rust type that a bus type name (`lamp_msgs/JointState`) is."""
+        found = self.type_for(type_name)
+        return found.name if found else None
+
+    def type_for(self, type_name: str) -> Struct | Enum | None:
+        """The Rust type that a bus type name (`lamp_msgs/JointState`) is."""
         for info in self.types.values():
             if info.type_name == type_name:
-                return info.rust
+                return self.find(info.rust, info.module)
         last = type_name.rsplit("/", 1)[-1]
-        return last if last in self.structs or last in self.enums else None
+        return self.find(last)
+
+    def find(self, name: str, module: str | None = None) -> Struct | Enum | None:
+        """The type `name` as code in `module` means it: its own module's
+        first, else the one of that name, else the one lamp-msgs exports."""
+        if module and f"{module}::{name}" in self.qualified:
+            return self.qualified[f"{module}::{name}"]
+        keys = self.by_name.get(name, [])
+        for key in keys:
+            if self.path_of(self.qualified[key].module, name) == f"lamp_msgs::{name}" or len(keys) == 1:
+                return self.qualified[key]
+        return self.qualified[keys[0]] if keys else None
+
+    def key_of(self, obj: Struct | Enum) -> str:
+        """The name a page gives `obj`: its own, or with its module when two
+        types share it."""
+        return obj.name if len(self.by_name.get(obj.name, [])) <= 1 else f"{obj.module}::{obj.name}"
+
+    def rust_path(self, obj: Struct | Enum) -> str | None:
+        """How code outside lamp-msgs names `obj`, when it can."""
+        return self.path_of(obj.module, obj.name)
 
 
 # ---------------------------------------------------------------------------
@@ -491,6 +588,93 @@ def toolchain() -> list[str]:
     channel = re.search(r'channel\s*=\s*"([^"]+)"', (LAMPOS / "rust-toolchain.toml").read_text())
     need(channel, "rust-toolchain.toml names no channel")
     return ["cargo", f"+{channel.group(1)}"]
+
+
+def rust_program(name: str, body: list[str]) -> str:
+    """What a small program built against lamp-msgs, `body` its `main.rs`,
+    prints."""
+    work = Path(os.environ.get("LAMP_REFERENCE_BUILD", Path(tempfile.gettempdir()) / "lamp-reference-dump"))
+    (work / "src/bin").mkdir(parents=True, exist_ok=True)
+    manifest = (
+        "[package]\nname = \"lamp-reference-dump\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n"
+        f"[dependencies]\nlamp-msgs = {{ path = {json.dumps(str(LAMPOS / 'crates/msgs'))} }}\n"
+        "serde = \"1\"\nserde_json = \"1\"\n\n[workspace]\n"
+    )
+    if not (work / "Cargo.toml").exists() or (work / "Cargo.toml").read_text() != manifest:
+        (work / "Cargo.toml").write_text(manifest)
+    if not (work / "Cargo.lock").exists():
+        shutil.copy(LAMPOS / "Cargo.lock", work / "Cargo.lock")
+    (work / "src/main.rs").unlink(missing_ok=True)
+    main = "\n".join(body) + "\n"
+    source = work / "src/bin" / f"{name}.rs"
+    if not source.exists() or source.read_text() != main:
+        source.write_text(main)
+    run = subprocess.run(
+        toolchain() + ["run", "--quiet", "--offline", "--bin", name, "--manifest-path", str(work / "Cargo.toml")],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "CARGO_TARGET_DIR": str(work / "target")},
+    )
+    need(run.returncode == 0, f"the program that reads lamp-msgs ({name}) did not build or run:\n" + run.stderr[-3000:])
+    return run.stdout
+
+
+def rust_string(text: str) -> str:
+    """`text` as a Rust string literal: raw, with as few hashes as it needs."""
+    if '"' not in text and "\\" not in text:
+        return json.dumps(text)
+    hashes = "#"
+    while '"' + hashes in text:
+        hashes += "#"
+    return f'r{hashes}"{text}"{hashes}'
+
+
+def check_calls(checks: list[tuple[str, str, object]], indent: str) -> list[str]:
+    return [
+        f"{indent}check::<{path}>(&mut failed, {json.dumps(where)}, {rust_string(json.dumps(value, ensure_ascii=False))});"
+        for where, path, value in checks
+    ]
+
+
+CHECK_FN = [
+    "fn check<T: serde::de::DeserializeOwned>(failed: &mut Vec<String>, what: &str, json: &str) {",
+    "    if let Err(error) = serde_json::from_str::<T>(json) {",
+    '        failed.push(format!("{what}: {error}"));',
+    "    }",
+    "}",
+]
+
+
+def check_examples(checks: list[tuple[str, str, object]]) -> None:
+    """Every example read back as its Rust type, by a program built against
+    lamp-msgs: one that isn't stops the run, saying which and why."""
+    out = rust_program("check", CHECK_FN + ["", "fn main() {", "    let mut failed: Vec<String> = Vec::new();"]
+                       + check_calls(checks, "    ") + ['    for line in &failed {', '        println!("{line}");', "    }", "}"])
+    failed = [line for line in out.split("\n") if line.strip()]
+    need(not failed, "examples that are not their type (an EXAMPLES_OF_TYPES entry, or the generator, is wrong):\n"
+         + "\n".join(failed))
+
+
+def reference_test(checks: list[tuple[str, str, object]]) -> str:
+    """The test that reads every example back as its type in CI."""
+    return "\n".join(
+        [
+            "//! Every example the developer reference shows (`dev/reference/`), read",
+            "//! back as the lamp's own type, so a page and the code can't drift apart",
+            "//! unseen. Made by `dev/reference/gen.py` with the pages; do not edit by hand.",
+            "",
+        ]
+        + CHECK_FN
+        + [
+            "",
+            "#[rustfmt::skip]",
+            "#[test]",
+            "fn every_example_in_the_reference_is_the_lamps_own_type() {",
+            "    let mut failed: Vec<String> = Vec::new();",
+        ]
+        + check_calls(checks, "    ")
+        + ['    assert!(failed.is_empty(), "{}", failed.join("\\n"));', "}", ""]
+    )
 
 
 def declarations(rust: Rust) -> list[dict]:
@@ -515,26 +699,7 @@ def declarations(rust: Rust) -> list[dict]:
                 f'"topic": "{topic}", "declaration": {call}::declaration()}}));'
             )
     lines += ['    println!("{}", serde_json::Value::Array(out));', "}"]
-    work = Path(os.environ.get("LAMP_REFERENCE_BUILD", Path(tempfile.gettempdir()) / "lamp-reference-dump"))
-    (work / "src").mkdir(parents=True, exist_ok=True)
-    (work / "Cargo.toml").write_text(
-        "[package]\nname = \"lamp-reference-dump\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n"
-        f"[dependencies]\nlamp-msgs = {{ path = {json.dumps(str(LAMPOS / 'crates/msgs'))} }}\n"
-        "serde_json = \"1\"\n\n[workspace]\n"
-    )
-    if not (work / "Cargo.lock").exists():
-        shutil.copy(LAMPOS / "Cargo.lock", work / "Cargo.lock")
-    main = "\n".join(lines) + "\n"
-    if not (work / "src/main.rs").exists() or (work / "src/main.rs").read_text() != main:
-        (work / "src/main.rs").write_text(main)
-    run = subprocess.run(
-        toolchain() + ["run", "--quiet", "--offline", "--manifest-path", str(work / "Cargo.toml")],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "CARGO_TARGET_DIR": str(work / "target")},
-    )
-    need(run.returncode == 0, "the program that reads lamp-msgs' declarations did not build or run:\n" + run.stderr[-3000:])
-    found = json.loads(run.stdout)
+    found = json.loads(rust_program("declarations", lines))
     need(found, "lamp-msgs declares no topic")
     return found
 
@@ -656,9 +821,12 @@ def bridge() -> dict:
         need(value, f"{rel(SERVICES_RS)} has no {name}")
         return eval(value.replace("_", ""), {"__builtins__": {}})  # integer arithmetic only
 
+    tasks_file = re.search(r'sockets\.tasks\.join\("([^"]+)"\)', text)
+    need(tasks_file, f"{rel(SERVICES_RS)} no longer joins a socket to Tasks' folder")
     return {
         "names": [n for _, n in names],
         "sockets": sockets,
+        "tasks_file": tasks_file.group(1),
         "say_expires_ms": number("SAY_EXPIRES_MS"),
         "connect": duration("CONNECT_WITHIN"),
         "datagram": duration("DATAGRAM_WITHIN"),
@@ -986,23 +1154,37 @@ class Page:
     def __init__(self, rust: Rust) -> None:
         self.rust = rust
         self.shared: dict[str, None] = {}
+        # Every example shown, to be read back as its Rust type: where it is
+        # shown, the type's path from outside lamp-msgs, and the value.
+        self.checks: list[tuple[str, str, object]] = []
 
-    def type_text(self, rust_type: str) -> str:
+    def anchor_of(self, obj: Struct | Enum) -> str:
+        return "type-" + self.rust.key_of(obj).lower().replace("::", "-")
+
+    def link(self, obj: Struct | Enum) -> str:
+        key = self.rust.key_of(obj)
+        self.shared[key] = None
+        return f"[`{key}`](#{self.anchor_of(obj)})"
+
+    def type_text(self, rust_type: str, module: str = "") -> str:
         t = rust_type.replace(" ", "")
         m = re.fullmatch(r"Option<(.+)>", t)
         if m:
-            return self.type_text(m.group(1))
+            return self.type_text(m.group(1), module)
         m = re.fullmatch(r"(?:Box|Arc|Rc|Cow<'static,)<(.+)>", t) or re.fullmatch(r"Cow<'\w+,(.+)>", t)
         if m:
-            return self.type_text(m.group(1))
-        m = re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", t) or re.fullmatch(r"\[(.+);\w+\]", t)
+            return self.type_text(m.group(1), module)
+        m = re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", t)
         if m:
-            return "list of " + self.type_text(m.group(1))
+            return "list of " + self.type_text(m.group(1), module)
+        m = re.fullmatch(r"\[(.+);(\w+)\]", t)
+        if m:
+            return f"list of {m.group(2)} " + self.type_text(m.group(1), module)
         m = re.fullmatch(r"(?:BTreeMap|HashMap)<([^,]+),(.+)>", t)
         if m:
-            return "object of " + self.type_text(m.group(2))
+            return "object of " + self.type_text(m.group(2), module)
         if t.startswith("(") and t.endswith(")"):
-            return "list [" + ", ".join(self.type_text(p) for p in split_top(t[1:-1])) + "]"
+            return "list [" + ", ".join(self.type_text(p, module) for p in split_top(t[1:-1])) + "]"
         base = t.split("::")[-1]
         if base in ("String", "str", "&str", "&'staticstr", "PathBuf", "Uuid"):
             return "string"
@@ -1014,25 +1196,21 @@ class Page:
             return "integer"
         if base in ("Value", "Map<String,Value>"):
             return "any JSON"
-        if base in self.rust.enums:
-            enum = self.rust.enums[base]
-            values = [v for v, _ in enum.values]
-            if enum.tagged:
-                self.shared[base] = None
-                return f"object, see [`{base}`](#type-{base.lower()})"
-            if 0 < len(values) <= 8 and all(re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in values):
+        found = self.rust.find(base, module)
+        if isinstance(found, Enum):
+            values = [v for v, _ in found.values]
+            if found.tagged:
+                return "object, see " + self.link(found)
+            if 0 < len(values) <= 8 and all(re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in values) and not found.variants:
                 return "one of " + ", ".join(f"`{v}`" for v in values)
-            self.shared[base] = None
-            return f"string, see [`{base}`](#type-{base.lower()})"
-        if base in self.rust.structs:
-            struct = self.rust.structs[base]
-            if struct.tuple_of is not None:
-                return self.type_text(struct.tuple_of)
-            self.shared[base] = None
-            return f"object, see [`{base}`](#type-{base.lower()})"
+            return "string, see " + self.link(found)
+        if isinstance(found, Struct):
+            if found.tuple_of is not None:
+                return self.type_text(found.tuple_of, found.module)
+            return "object, see " + self.link(found)
         return f"`{base}`"
 
-    def example(self, rust_type: str, depth: int = 0) -> object:
+    def example(self, rust_type: str, depth: int = 0, module: str = "") -> object:
         """Made-up values of `rust_type`'s shape: plainly not a capture."""
         t = rust_type.replace(" ", "")
         if depth > 5:
@@ -1040,15 +1218,18 @@ class Page:
         for wrapper in (r"Option<(.+)>", r"(?:Box|Arc|Rc)<(.+)>", r"Cow<'\w+,(.+)>"):
             m = re.fullmatch(wrapper, t)
             if m:
-                return self.example(m.group(1), depth)
-        m = re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", t) or re.fullmatch(r"\[(.+);\w+\]", t)
+                return self.example(m.group(1), depth, module)
+        m = re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", t)
         if m:
-            return [self.example(m.group(1), depth + 1)]
+            return [self.example(m.group(1), depth + 1, module)]
+        m = re.fullmatch(r"\[(.+);(\d+)\]", t)
+        if m:
+            return [self.example(m.group(1), depth + 1, module) for _ in range(int(m.group(2)))]
         m = re.fullmatch(r"(?:BTreeMap|HashMap)<([^,]+),(.+)>", t)
         if m:
-            return {"example": self.example(m.group(2), depth + 1)}
+            return {"example": self.example(m.group(2), depth + 1, module)}
         if t.startswith("(") and t.endswith(")"):
-            return [self.example(p, depth + 1) for p in split_top(t[1:-1])]
+            return [self.example(p, depth + 1, module) for p in split_top(t[1:-1])]
         base = t.split("::")[-1]
         if base in ("String", "str", "&str", "&'staticstr", "PathBuf", "Uuid"):
             return "example"
@@ -1060,30 +1241,89 @@ class Page:
             return 1
         if base in ("Value", "Map<String,Value>"):
             return {}
-        if base in self.rust.enums:
-            enum = self.rust.enums[base]
-            if not enum.values:
+        found = self.rust.find(base, module)
+        override = EXAMPLES_OF_TYPES.get(self.rust.key_of(found)) if found else None
+        if override is not None:
+            return json.loads(json.dumps(override))
+        if isinstance(found, Enum):
+            if not found.values:
                 return "example"
-            return {enum.tagged: enum.values[0][0]} if enum.tagged else enum.values[0][0]
-        if base in self.rust.structs:
-            struct = self.rust.structs[base]
-            if struct.tuple_of is not None:
-                return self.example(struct.tuple_of, depth + 1)
-            return {f.name: self.example(f.rust, depth + 1) for f in struct.fields if not f.name.startswith("(")}
+            # The first value that needs nothing more, else the first.
+            plain = [v for v, _ in found.values if not any(not f.optional for f in found.variants.get(v, []))]
+            wire = plain[0] if plain else found.values[0][0]
+            fields = found.variants.get(wire)
+            if found.tagged:
+                return {found.tagged: wire, **self.fields_example(fields or [], depth, found.module)}
+            return wire if fields is None else {wire: self.fields_example(fields, depth, found.module)}
+        if isinstance(found, Struct):
+            if found.tuple_of is not None:
+                return self.example(found.tuple_of, depth + 1, found.module)
+            return self.fields_example(found.fields, depth, found.module)
         return "example"
+
+    def fields_example(self, fields: list[Field], depth: int, module: str) -> dict:
+        """An object of `fields`, a flattened field's own fields in it."""
+        out: dict = {}
+        for f in fields:
+            value = self.example(f.rust, depth + 1, module)
+            if f.name.startswith("("):
+                if isinstance(value, dict):
+                    out.update(value)
+            else:
+                out[f.name] = value
+        return out
 
     def fields_table(self, struct: Struct) -> list[str]:
         if struct.tuple_of is not None:
-            return [f"The value itself: {self.type_text(struct.tuple_of)}."]
+            return [f"The value itself: {self.type_text(struct.tuple_of, struct.module)}."]
         if not struct.fields:
             return ["No fields: the message is `{}`."]
         rows = ["| Field | Type | Unit | Meaning |", "|---|---|---|---|"]
         for f in struct.fields:
-            kind = self.type_text(f.rust)
+            kind = self.type_text(f.rust, struct.module)
             if f.optional:
                 kind += " (may be absent)"
             rows.append(f"| `{f.name}` | {kind} | {unit_of(f.name, f.doc) or '—'} | {first_sentence(f.doc) or '—'} |")
         return rows
+
+    def tagged_text(self, enum: Enum) -> str:
+        """A tagged enum in words: its tag, and each variant's own fields."""
+        parts = []
+        for wire, _ in enum.values:
+            needed = [f"`{f.name}`" for f in enum.variants.get(wire, []) if not f.optional and not f.name.startswith("(")]
+            parts.append(f"`{wire}`" + (" with " + ", ".join(needed) if needed else ""))
+        return f"An object tagged by `{enum.tagged}`: " + "; ".join(parts) + "."
+
+    def check(self, where: str, obj: Struct | Enum | None, value: object) -> None:
+        """Keep `value`, shown at `where`, to be read back as `obj`."""
+        path = self.rust.rust_path(obj) if obj else None
+        if obj is not None and obj.deserialize and path:
+            self.checks.append((where, path, value))
+
+
+# Made-up examples for the types whose fields alone can't make a valid one:
+# values their own code checks (a light's level, a colour's name). Each is
+# read back as its type with the rest, so one gone wrong stops the run.
+EXAMPLES_OF_TYPES: dict[str, object] = {
+    # A colour by its name and a level the ring has (arbitration.rs).
+    "LightRequest": {
+        "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
+        "light": {"on": True, "colour": "blue", "level": 2},
+    },
+}
+
+# What a source says that the code no longer does: per topic, the words in
+# its docs/msgs.md meaning, and what the code does in their place. Each is
+# checked to be there still, so a fixed doc stops the run until this goes.
+MEANING_FIXES: dict[str, tuple[str, str]] = {
+    # Ears tells body sounds on `ears/body` (crates/ears/src/body_sounds.rs),
+    # never in these scores (crates/msgs/src/sound_classes.rs).
+    "ears/classes": (
+        "with `LAMP_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` "
+        "and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)",
+        "with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)",
+    ),
+}
 
 
 def rate_text(declaration: dict | None) -> str:
@@ -1197,10 +1437,17 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 facts.append("**Declared** by its publisher outside `lamp-msgs`' catalogues" if type_name not in ("json", "") else "**Declared** nowhere: the bus names no type")
             lines.append(" · ".join(facts))
             meaning = meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", []))
-            rust_name = rust.struct_for(type_name) if type_name.startswith("lamp_") else None
-            struct = rust.structs.get(rust_name) if rust_name else None
-            if not meaning and struct:
-                meaning = first_sentence(struct.doc)
+            if topic in MEANING_FIXES:
+                said, done = MEANING_FIXES[topic]
+                need(meaning and said in meaning, f"{rel(MSGS_DOC)} no longer says, of {topic}: {said}")
+                meaning = meaning.replace(said, done)
+            obj = rust.type_for(type_name) if type_name.startswith("lamp_") else None
+            rust_name = obj.name if obj else None
+            struct = obj if isinstance(obj, Struct) else None
+            if not meaning and topic in rust.topic_docs:
+                meaning = first_sentence(rust.topic_docs[topic])
+            if not meaning and obj:
+                meaning = first_sentence(obj.doc)
             lines += ["", meaning or "—"]
             w = who.get(topic) or {}
             publishers = "; ".join(w.get("publishers", [])) or (m or {}).get("who", ("", ""))[0]
@@ -1210,25 +1457,34 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                           f"- **Listened to by:** {readers or 'not said in docs/bus.md'}"]
             if struct:
                 lines += ["", f"Fields of `{rust_name}` (`{struct.file}`):", ""] + page.fields_table(struct)
-            elif rust_name and rust_name in rust.enums:
-                enum = rust.enums[rust_name]
-                lines += ["", f"The value is a string, one of: " + ", ".join(f"`{v}`" for v, _ in enum.values) + "."]
+            elif isinstance(obj, Enum) and obj.tagged:
+                lines += ["", page.tagged_text(obj)]
+            elif isinstance(obj, Enum):
+                lines += ["", f"The value is a string, one of: " + ", ".join(f"`{v}`" for v, _ in obj.values) + "."]
             elif topic == "camera/jpeg":
                 lines += ["", "| Field | Type | Unit | Meaning |", "|---|---|---|---|",
                           "| `timestamp` | object `{sec, nsec}` | s, ns since 1970 | When the frame was taken |",
                           "| `frame_id` | string | — | Always `camera` |",
                           "| `data` | string | base64 | The JPEG, about 320 by 240 |",
                           "| `format` | string | — | Always `jpeg` |"]
+            # Sound comes from the bridge as its header under `audio` and its
+            # samples in base64 (`dev/bridge/src/channels.rs`), never bare.
+            sound = obj is not None and rust.key_of(obj) == "Audio" and obj.module == ""
             if s and s.get("example") is not None and real_kept(topic):
                 lines += ["", "Example, as a lamp sent it (redacted):", "", "```json",
                           json.dumps(s["example"], indent=2, ensure_ascii=False), "```"]
+                page.check(f"topics.md {topic} (as a lamp sent it)", obj, s["example"])
             elif topic == "camera/jpeg":
                 lines += ["", "No example is kept: a picture of the room may hold a person."]
-            elif rust_name:
-                made_up = page.example(rust_name)
-                if made_up is not None:
-                    lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
-                              json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
+            elif obj:
+                made_up = page.example(obj.name, module=obj.module)
+                page.check(f"topics.md {topic}", obj, made_up)
+                if sound:
+                    lines += ["", "Through the bridge these header fields are under `audio`, and `pcm_b64` "
+                              "holds the samples' bytes in base64."]
+                    made_up = {"audio": made_up, "pcm_b64": "AAA="}
+                lines += ["", "Example values (made up from the type, not from a lamp):", "", "```json",
+                          json.dumps(made_up, indent=2, ensure_ascii=False), "```"]
     if page.shared:
         lines += ["", "## Shared types", "", "Types the fields above point to, with their own fields."]
         done: set[str] = set()
@@ -1238,22 +1494,27 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 break
             for name in sorted(pending):
                 done.add(name)
-                lines += ["", f'<a id="type-{name.lower()}"></a>', "", f"### `{name}`", ""]
-                if name in rust.structs:
-                    struct = rust.structs[name]
-                    if struct.doc:
-                        lines += [first_sentence(struct.doc), ""]
-                    lines += page.fields_table(struct)
+                shared = rust.qualified[name] if name in rust.qualified else rust.find(name)
+                lines += ["", f'<a id="{page.anchor_of(shared)}"></a>', "", f"### `{name}`", ""]
+                if isinstance(shared, Struct):
+                    if shared.doc:
+                        lines += [first_sentence(shared.doc), ""]
+                    lines += page.fields_table(shared)
                 else:
-                    enum = rust.enums[name]
-                    if enum.doc:
-                        lines += [first_sentence(enum.doc), ""]
-                    if enum.tagged:
-                        lines += [f"An object whose `{enum.tagged}` says which: " + ", ".join(f"`{v}`" for v, _ in enum.values) + "."]
+                    if shared.doc:
+                        lines += [first_sentence(shared.doc), ""]
+                    if shared.tagged:
+                        lines += [page.tagged_text(shared)]
                     else:
-                        lines += ["| Value | Meaning |", "|---|---|"] + [f"| `{v}` | {first_sentence(doc) or '—'} |" for v, doc in enum.values]
+                        lines += ["| Value | Meaning |", "|---|---|"] + [f"| `{v}` | {first_sentence(doc) or '—'} |" for v, doc in shared.values]
     topics_md = "\n".join(lines) + "\n"
-    return {"topics.md": topics_md, "services.md": render_services(services), "README.md": render_readme(examples, len(topics), services)}
+    check_examples(page.checks)
+    return {
+        "topics.md": topics_md,
+        "services.md": render_services(services),
+        "README.md": render_readme(examples, len(topics), services),
+        TEST: reference_test(page.checks),
+    }
 
 
 # The services, as the bridge serves them: each request and answer, with an
@@ -1291,17 +1552,17 @@ SERVICES = {
         "socket": "gaze",
         "does": "Tell the body where a face is, as the eyes do: the body looks there while it may.",
         "request": [
-            ("face", "object or null", "`{x, y, size, turned}`: the face's place as fractions of the picture, its size and whether it is turned to the lamp; `null` for none."),
+            ("face", "object or null", "`{x, y, size, turned}`, as the eyes send it (crates/body/src/gaze.rs): `x` and `y` the face's centre from the middle, −1 left or top to +1 right or bottom; `size` its height as a share of the picture's; `turned` how far its nose is from between its eyes, a number; `null` for none."),
         ],
         "response": "`{\"sent\":true}` once the datagram is taken.",
-        "example": ({"face": {"x": 0.5, "y": 0.4, "size": 0.2, "turned": True}}, {"sent": True}),
+        "example": ({"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}}, {"sent": True}),
     },
     "actions/call": {
         "socket": "actions",
         "does": "Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.",
         "request": [("name", "string", "The function's name."), ("args", "object", "Its arguments, as its `parameters` say; `{}` unless given.")],
-        "response": "`{\"ok\":true,\"result\":…}` or `{\"ok\":false,\"error\":\"…\"}`, the executive's own answer.",
-        "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"light": "blue"}}),
+        "response": "`{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`, the executive's own answer (crates/actions); with `LAMP_SHORT_DONE=on` the inner `result` also has `next` and `say`.",
+        "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"result": "My light is blue now."}}),
     },
     "actions/tools": {
         "socket": "actions",
@@ -1330,6 +1591,7 @@ SERVICES = {
         "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `ack` or `noticed`."), ("…", "", "The op's own fields (docs/schedule.md).")],
         "response": "The schedule's answer as it gives it.",
         "example": ({"op": "status"}, {"ok": True, "store_id": "…", "revision": 7, "pending": 0}),
+        "excerpt": True,
     },
     "memory/call": {
         "socket": "memory",
@@ -1342,8 +1604,9 @@ SERVICES = {
         "socket": "who",
         "does": "Ask the eyes about faces they know: remember the face at the lamp under a name, or forget one.",
         "request": [("remember", "string", "Take the face at the lamp as this name (it takes a few seconds)."), ("forget", "string", "Forget everything kept of this name.")],
-        "response": "The eyes' answer: `{\"remembered\":NAME,\"replaced\":[]}`, `no_face`, `too_far`, `two_faces`, or `{\"forgot\":true}`.",
-        "example": ({"forget": "<a name>"}, {"forgot": True}),
+        "response": "The eyes' answer. Success includes `{\"remembered\":NAME,\"replaced\":[]}` or `{\"forgot\":true,\"name_id_free\":true}`, and more fields may come; errors include `{\"error\":\"no_face\"}`, `{\"error\":\"too_far\"}` and `{\"error\":\"two_faces\"}`.",
+        "example": ({"forget": "<a name>"}, {"forgot": True, "name_id_free": True}),
+        "excerpt": True,
     },
     "tasks/call": {
         "socket": "tasks",
@@ -1351,6 +1614,9 @@ SERVICES = {
         "request": [("op", "string", "The operation."), ("…", "", "Its fields (docs/tasks.md, \"Wire interface\").")],
         "response": "The tasks part's answer as it gives it.",
         "example": ({"op": "targets"}, {"ok": True, "targets": [{"alias": "lamp", "engine": "hermes"}]}),
+        "excerpt": True,
+        # The socket in Tasks' folder the bridge calls, as services.rs joins it.
+        "file": "{tasks_file}",
     },
     "think/fast": {
         "socket": "think_fast",
@@ -1361,10 +1627,10 @@ SERVICES = {
     },
     "think/slow": {
         "socket": None,
-        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes): answered at once with its number; its progress is `tasks/step` and `tasks/status`, and the bridge's own `think/slow/events`. Not written yet: the call fails `not yet`.",
+        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields.",
         "request": [("task", "string", "The job, in words.")],
-        "response": "`{\"task_id\":N}`, the number `tasks/status` and `tasks/step` give it.",
-        "example": ({"task": "Check tomorrow's weather"}, {"task_id": 42}),
+        "response": "`{\"task_id\":\"42\",\"store\":\"<32 lowercase hex characters>\"}`, the job's number and its store.",
+        "example": ({"task": "Check tomorrow's weather"}, {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}),
     },
     "apps/deploy": {
         "socket": None,
@@ -1374,7 +1640,7 @@ SERVICES = {
             ("entry", "string", "The file to run, `main.py` unless given; one of `files`."),
             ("files", "object", "Each file's relative path (plain parts, never `..`) to its bytes in base64, at most 5 MiB in all."),
         ],
-        "response": "The app as `apps/list` gives it, once it has a process: `{name, state, pid, started, restarts, last_exit}`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.",
+        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.",
         "example": ({"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}},
                     {"name": "hello", "state": "running", "pid": 4242, "started": 1796227200.5, "restarts": 0, "last_exit": None}),
     },
@@ -1486,6 +1752,7 @@ def render_services(services: dict) -> str:
         "socket_longest_ms": f"{services['socket_longest_ms']:,}",
         "most_lines": f"{services['most_lines']:,}",
         "memory_closed": services["memory_closed"],
+        "tasks_file": services["tasks_file"],
     }
     def fmt(text: str) -> str:
         for key, value in fill.items():
@@ -1521,14 +1788,18 @@ def render_services(services: dict) -> str:
         "| Service | What it does | Socket |",
         "|---|---|---|",
     ]
+    def socket_of(spec: dict) -> str | None:
+        where = socket_paths.get(spec["socket"]) if spec["socket"] else None
+        return f"{where}/{fmt(spec['file'])}" if where and spec.get("file") else where
+
     for name in names:
         spec = SERVICES[name]
-        where = socket_paths.get(spec["socket"]) if spec["socket"] else None
+        where = socket_of(spec)
         where_text = f"`/run/{where}`" if where else ("any" if name == "lamp/socket" else "the bridge")
         lines.append(f"| [`{name}`](#{anchor(name)}) | {first_sentence(fmt(spec['does']))} | {where_text} |")
     for name in names:
         spec = SERVICES[name]
-        where = socket_paths.get(spec["socket"]) if spec["socket"] else None
+        where = socket_of(spec)
         lines += ["", f'<a id="{anchor(name)}"></a>', "", f"## `{name}`", "", fmt(spec["does"])]
         if where:
             lines += ["", f"Socket: `/run/{where}`" + (" (with `call.sock` and `tools.json` in it)" if spec["socket"] in ("actions", "skills") else "")]
@@ -1540,7 +1811,8 @@ def render_services(services: dict) -> str:
         lines += ["", "Response: " + fmt(spec["response"])]
         request, response = spec["example"]
         lines += ["", "```python", f"lamp.call({json.dumps(name)}, {python_literal(request)})"]
-        lines.append(f"# -> {python_literal(response)}" if response is not None else f"# raises: {fill['memory_closed']}" if name == "memory/call" else "# raises: not yet")
+        shown = "# Response excerpt (additional fields omitted): " if spec.get("excerpt") else "# -> "
+        lines.append(f"{shown}{python_literal(response)}" if response is not None else f"# raises: {fill['memory_closed']}" if name == "memory/call" else "# raises: not yet")
         if "also" in spec:
             again, answer = spec["also"]
             lines += [f"lamp.call({json.dumps(name)}, {python_literal(again)})", f"# -> {python_literal(answer)}"]
@@ -1577,7 +1849,11 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "response and example are curated by hand in `gen.py`'s `SERVICES` table, and checked against the bridge's "
         "list of services, not read from a schema. The Python on both pages is the kit's library (`import lamp`); "
         "the first program on each page was run as written against library 0.1.0 (first/kit-python `836d95399a`) "
-        "and its fake bridge.",
+        "and its fake bridge. Every example on the topics page, real or made up, is read back as its own Rust type "
+        "each time the pages are made, and the same checks are `dev/bridge/tests/reference_examples.rs`, made with "
+        "the pages, so a page the code has drifted from fails CI. A few made-up values the types' own code checks "
+        "(a colour's name, a light's level) are written in `gen.py` (`EXAMPLES_OF_TYPES`), and a doc's words the "
+        "code no longer bears out are mended there (`MEANING_FIXES`), each checked to be needed still.",
         "",
         "```sh",
         "python3.12 dev/reference/gen.py            # write the pages",

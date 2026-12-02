@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
+import threading
 import time
 
 import pytest
@@ -217,3 +219,163 @@ def test_an_earlier_moves_over_never_ends_the_wait_for_this_one(bridge, conn):
     body.drop = False  # and played: its own began, then its over
     assert conn.move(LOOK, name="look", wait=True) == {"name": "look", "state": "over"}
 
+
+
+def test_what_came_before_the_request_went_out_is_not_its_word(bridge, conn, monkeypatch):
+    # The Reviewer's P2 on #9427 at f57c8bf0e6: the writer held behind an earlier publish, so the
+    # request still queued and the bridge with no call yet, an earlier send's began and over
+    # came; then the body dropped this one. The wait took the old over as this one's.
+    FakeBody(bridge, drop=True, why="dropped: busy, skill").known_to(conn)
+    keeper = conn.listen("body/gesture", timeout=5)  # body/gesture listened to already
+    bridge.wait_for(lambda: "body/gesture" in bridge.subscribed())
+    holding, release = threading.Event(), threading.Event()
+    send = conn._ws.send
+
+    def held(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x01":  # the publish: the writer is held on it
+            holding.set()
+            release.wait(3)
+        return send(message, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", held)
+    conn.publish("my/note", {"n": 1})
+    assert holding.wait(3)
+    outcome: list[BaseException | None] = []
+    waiting = threading.Thread(target=lambda: outcome.append(raised(lambda: conn.move(LOOK, name="look", wait=True, timeout=5))))
+    waiting.start()
+    until(lambda: any(kind is None and frame[:1] == b"\x02" for kind, _, frame, *_ in conn._outbox._frames))  # queued
+    assert [service for service, _ in bridge.calls] == []
+    bridge.emit("body/gesture", {"name": "look", "state": "began"})  # an earlier send's, told now
+    bridge.emit("body/gesture", {"name": "look", "state": "over"})
+    time.sleep(0.2)  # come, while the request waits to go out
+    release.set()
+    waiting.join(5)
+    keeper.close()
+    assert isinstance(outcome[0], lamp.ServiceError) and str(outcome[0]) == "the body dropped look: busy, skill"
+
+
+def paused_after_sending(conn, monkeypatch, until_said, after: float = 0.2) -> None:
+    """The writer, having written a service call whole, stops before it can look again: until
+    ``until_said`` (an Event) is set, then ``after`` seconds more, the body's word on it read."""
+    send = conn._ws.send
+
+    def paused(message, *args, **kwargs):
+        sent = send(message, *args, **kwargs)
+        if isinstance(message, bytes) and message[:1] == b"\x02":
+            until_said.wait(3)
+            time.sleep(after)
+        return sent
+
+    monkeypatch.setattr(conn._ws, "send", paused)
+
+
+def test_the_bodys_word_read_before_the_writer_looks_again_is_never_erased(bridge, conn, monkeypatch):
+    # The Reviewer's P2 on #9427 at b95db25c63: the request written, its real began and over read
+    # before the writer drew the boundary, then erased: a move that played timed out. Its word is
+    # kept; come as it was written, it can't be told from an earlier one's, so it is not sure.
+    body = FakeBody(bridge).known_to(conn)
+    paused_after_sending(conn, monkeypatch, body.told)
+    with pytest.raises(lamp.ServiceError, match="^not sure whether look played: the body's word on it came as the request went out"):
+        conn.move(LOOK, name="look", wait=True, timeout=5)
+
+
+def test_a_refusal_read_before_the_writer_looks_again_is_reported(bridge, conn, monkeypatch):
+    # The same, with a real refusal (busy), then a later pair of the same name: it returned over.
+    # Builder #3 met it through #9429's unchanged new_gesture.py: the refusal is said.
+    body = FakeBody(bridge, drop=True, why="dropped: busy, conversation").known_to(conn)
+    paused_after_sending(conn, monkeypatch, body.told)
+
+    def later_pair() -> None:
+        body.told.wait(3)
+        time.sleep(0.3)
+        bridge.emit("body/gesture", {"name": "look", "state": "began"})
+        bridge.emit("body/gesture", {"name": "look", "state": "over"})
+
+    threading.Thread(target=later_pair, daemon=True).start()
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: busy, conversation$"):
+        conn.move(LOOK, name="look", wait=True, timeout=5)
+
+
+def test_waiting_to_see_the_request_written_keeps_to_the_moves_deadline(bridge, conn, monkeypatch):
+    # The Reviewer's P2 at b95db25c63: that wait took up to 2 s whatever the deadline;
+    # move(timeout=.04) returned after 261 ms.
+    FakeBody(bridge, silent=True).known_to(conn)
+    forever = threading.Event()
+    paused_after_sending(conn, monkeypatch, forever, after=0)
+    threading.Timer(0.25, forever.set).start()  # the writer looks again 250 ms after writing
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="^not sure whether look played: its request wasn't seen written within 0.08 s"):
+        conn.move(LOOK, name="look", wait=True, timeout=0.08)
+    assert time.monotonic() - started < 0.2
+
+
+def test_a_move_says_who_asks_and_how_much_it_matters(bridge, conn):
+    # TEAM-12: a program that gives way to talk asks as a skill; lamp.move couldn't say so.
+    body = FakeBody(bridge).known_to(conn)
+    assert conn.move(LOOK, name="look", wait=True, priority="skill", source="skill:showcase") == {"name": "look", "state": "over"}
+    assert body.asked[-1]["source"] == "skill:showcase" and body.asked[-1]["priority"] == "skill"
+    conn.move(LOOK, name="look")
+    assert "source" not in body.asked[-1] and "priority" not in body.asked[-1]
+    for bad, said in (
+        (dict(priority="boss"), "a priority is one of idle, skill, conversation, safety, person"),
+        (dict(priority="Skill"), "a priority is one of"),
+        (dict(source=""), "a source names who asks"),
+        (dict(source="x" * 65), "1 to 64 bytes"),
+        (dict(source="skill:\nmine"), "no control characters"),
+    ):
+        with pytest.raises(ValueError, match=said):
+            conn.move(LOOK, name="look", **bad)
+
+
+def raised(do):
+    try:
+        do()
+    except BaseException as error:  # noqa: BLE001 - what it raised is the test's
+        return error
+    return None
+
+
+def until(ready, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not ready():
+        assert time.monotonic() < deadline, "waited in vain"
+        time.sleep(0.005)
+
+
+def test_a_wait_whose_events_overflowed_is_never_played(bridge, conn, monkeypatch):
+    # Builder #3's regression (#9429 c7352449539): 101 events before they were read, the first this
+    # move's drop; the inbox of 100 lost it, and the wait said "over".
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 100, raising=False)  # 0.1.17 had 100 fixed
+    FakeBody(bridge, flood=101).known_to(conn)
+    with pytest.raises(lamp.ServiceError, match=r"^not sure whether look played: the body's messages came faster than they were read"):
+        conn.move(LOOK, name="look", wait=True)
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 1000)  # room for them all: the drop is read
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: held by a hand$"):
+        conn.move(LOOK, name="look", wait=True)
+
+
+def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, conn, monkeypatch):
+    # The Reviewer's P2 on #9427 at bf2be1ca89: the inbox overflowed between the loss check and
+    # the take, the real refusal lost, and a surviving over returned played (dropped=2). The
+    # loss is taken with each message, under one lock, and checked again before "played".
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 1)
+    body = FakeBody(bridge, silent=True).known_to(conn)
+    take = lamp.client._NumberedInbox.take_numbered
+    takes: list[int] = []
+
+    def racing(self, timeout):
+        takes.append(1)
+        if len(takes) == 2:  # its began taken, the loss checked: now its refusal, lost for room, then an over
+            for event in ({"name": "look", "state": "dropped", "why": "dropped: busy, conversation"}, {"name": "look", "state": "over"}):
+                self.offer(("body/gesture", "json", json.dumps(event).encode()))
+        return take(self, timeout)
+
+    monkeypatch.setattr(lamp.client._NumberedInbox, "take_numbered", racing)
+
+    def began() -> None:
+        until(lambda: body.asked)
+        bridge.emit("body/gesture", {"name": "look", "state": "began"})
+
+    threading.Thread(target=began, daemon=True).start()
+    with pytest.raises(lamp.ServiceError, match="^not sure whether look played: the body's messages came faster"):
+        conn.move(LOOK, name="look", wait=True, timeout=3)
