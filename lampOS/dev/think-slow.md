@@ -40,8 +40,10 @@ latest line Task news reads. `tasks/status` only carries counters. This read
 needs the existing `lamp-tasks serve --progress`; no new op or switch is added.
 Each admitted job samples once per second independently of its final-answer
 reads. Only matching store/task, working state, valid run/change/read time and
-nonblank text can become a step. Duplicate or older run/change pairs are skipped;
-a new run can begin at change 0. This is a latest-line view, not a replay log:
+nonblank text can become a step. Duplicate or older changes within the same run
+are skipped. A different run starts fresh, even when its wall-clock start is
+lower after a clock correction. Reads are sequential, so an earlier request
+cannot arrive after a newer run's response. This is a latest-line view, not a replay log:
 intermediate lines between reads, short jobs with no progress, or a disabled
 reader can produce no steps. No tool arguments/results are exposed by this read.
 

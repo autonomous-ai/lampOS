@@ -326,7 +326,13 @@ impl ProgressCursor {
         let changes = u32::try_from(progress["changes"].as_u64()?).ok()?;
         let at = progress["read_unix_ms"].as_u64().filter(|at| *at > 0)?;
         let key = (run, changes);
-        if self.last.is_some_and(|last| key <= last) {
+        // Reads are sequential on fresh sockets, so a different run names
+        // the current Tasks instance, not an out-of-order response. Its
+        // wall-clock start can be lower after a clock correction/restart.
+        if self
+            .last
+            .is_some_and(|(last_run, last_change)| run == last_run && changes <= last_change)
+        {
             return None;
         }
         let about = progress["about"].as_str()?.trim();
@@ -628,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn progress_lines_are_owned_bounded_and_once_per_ordered_change() {
+    fn progress_lines_are_owned_bounded_and_once_per_change_within_each_run() {
         let mut cursor = ProgressCursor::default();
         let first = progress(100, 0, "  Reading the first source  ");
         let event = cursor.event(&task(), &first).unwrap();
@@ -655,8 +661,21 @@ mod tests {
         );
         assert!(
             cursor
-                .event(&task(), &progress(100, 999, "Old run"))
+                .event(
+                    &task(),
+                    &progress(99, 0, "Restart after clock moved backward")
+                )
+                .is_some()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(99, 0, "Repeated restart line"))
                 .is_none()
+        );
+        assert!(
+            cursor
+                .event(&task(), &progress(99, 1, "Next line after restart"))
+                .is_some()
         );
         for (path, invalid) in [
             (vec!["store_id"], json!(OTHER)),

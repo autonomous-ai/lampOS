@@ -30,8 +30,10 @@ Cầu nối dùng `get_progress` có sẵn trên socket Tasks, cùng dòng mới
 Task news đọc; `tasks/status` chỉ chứa bộ đếm. Cần cờ có sẵn
 `lamp-tasks serve --progress`, không thêm op hay switch. Mỗi việc đã nhận đọc
 mỗi giây, độc lập với việc đọc câu trả lời cuối. Chỉ nhận đúng kho/việc, trạng
-thái working, run/change/thời gian đọc hợp lệ và văn bản không rỗng. Bỏ qua cặp
-run/change trùng hoặc cũ; run mới có thể bắt đầu từ 0. Đây là dòng mới nhất,
+thái working, run/change/thời gian đọc hợp lệ và văn bản không rỗng. Bỏ qua số
+change trùng hoặc cũ trong cùng run. Run khác bắt đầu lại, kể cả khi mốc giờ
+khởi động nhỏ hơn do chỉnh lùi đồng hồ. Các lần đọc tuần tự nên phản hồi của
+yêu cầu trước không thể đến sau phản hồi run mới. Đây là dòng mới nhất,
 không phải nhật ký phát lại: có thể lỡ dòng giữa hai lần đọc; việc ngắn hoặc
 reader tắt có thể không có bước. Không lộ đối số/kết quả công cụ qua API này.
 
