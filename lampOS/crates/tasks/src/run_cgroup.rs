@@ -63,6 +63,16 @@ pub const SERVE_LEAF: &str = "serve";
 pub const CONTROLLERS: &str = "+memory +cpu +pids";
 /// lamp-tasks.service's line that hands [`CONTROLLERS`] to it.
 pub const DELEGATE: &str = "Delegate=memory cpu pids";
+/// The container-only switch: `off` exactly means runs have no own cgroup
+/// and go on with the fence's per-process caps and its timeout alone. A
+/// virtual lamp in a container cannot make one (its `/sys/fs/cgroup` is
+/// read-only, #virtual-lamp), and has no Delegate=; the product's unit never
+/// sets it (it is in no file of `deploy/`).
+pub const OFF_SWITCH: &str = "LAMP_TASKS_RUN_CGROUP";
+/// Whether a value of [`OFF_SWITCH`] turns the cgroup off.
+pub fn cgroup_off(value: Option<&str>) -> bool {
+    value == Some("off")
+}
 /// A run's own cgroup's folder name, before its id.
 pub const RUN_PREFIX: &str = "run-";
 /// Where cgroup v2 is mounted.
@@ -116,6 +126,10 @@ pub enum RunCgroups {
     /// None, and why: on Linux every run is refused, elsewhere it runs
     /// with the fence's caps alone.
     Missing(String),
+    /// None by the owner's own switch ([`OFF_SWITCH`]=off, a virtual lamp's
+    /// container): every run goes on with the fence's per-process caps (its
+    /// `ulimit`s, `prlimit`, time limit and output cap) and no total, on Linux too.
+    Off,
     /// A test's: runs' cgroups made under this plain folder, each kept as
     /// `done-<id>` at its end (a plain folder's files can't be rmdir'd).
     #[cfg(test)]
@@ -127,7 +141,9 @@ static SET_UP: OnceLock<RunCgroups> = OnceLock::new();
 /// Made once at `lamp-tasks serve`'s start (see the module), said in one
 /// journal line either way. Called again, it keeps the first.
 pub fn set_up() {
-    let found = if cfg!(target_os = "linux") {
+    let found = if cgroup_off(std::env::var(OFF_SWITCH).ok().as_deref()) {
+        RunCgroups::Off
+    } else if cfg!(target_os = "linux") {
         match std::fs::read_to_string("/proc/self/cgroup") {
             Err(error) => RunCgroups::Missing(format!("/proc/self/cgroup unread: {error}")),
             Ok(text) => match own_cgroup(&text) {
@@ -150,6 +166,9 @@ pub fn set_up() {
         RunCgroups::Own(root) => eprintln!(
             "[lamp-tasks] each run gets its own cgroup under {}: memory.max {RUN_MEMORY_MAX_MB}M, cpu.max {RUN_CPU_MAX}, pids.max {RUN_PIDS_MAX}",
             root.display()
+        ),
+        RunCgroups::Off => eprintln!(
+            "[lamp-tasks] runs have no own cgroup: {OFF_SWITCH}=off (a virtual lamp's container); every run step and make's try runs with the fence's per-process caps (address space, CPU seconds, process count), its time limit and its output cap, with no memory, CPU or task total for the whole run"
         ),
         RunCgroups::Missing(why) if cfg!(target_os = "linux") => eprintln!(
             "[lamp-tasks] runs have no own cgroup: {why}; every run step and make's try is refused"
@@ -225,7 +244,7 @@ impl RunCgroups {
             #[cfg(test)]
             RunCgroups::Fake(root) => (root, true),
             RunCgroups::Missing(why) if linux => return refused(why),
-            RunCgroups::Missing(_) | RunCgroups::Lamp => return Ok(None),
+            RunCgroups::Missing(_) | RunCgroups::Lamp | RunCgroups::Off => return Ok(None),
         };
         if id.is_empty() || id.contains('/') || id.contains('\0') {
             return refused("its id is no folder name".into());
