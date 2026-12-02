@@ -424,6 +424,15 @@ impl VoicePlan {
         launch
             .set
             .extend(lamp_sim::real_voice::skills_environment(&self.dir));
+        // Timers and reminders: the voice's switches as the product unit sets them, and the lamp-schedule the container runs.
+        launch.set.retain(|(name, _)| {
+            !name.starts_with("LAMP_SCHEDULE_")
+                && name != "LAMP_TIMER_ASKS_HOW_LONG"
+                && name != "LAMP_REMINDERS_ASKED"
+        });
+        launch
+            .set
+            .extend(lamp_sim::real_voice::schedule_environment(&self.dir));
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {
