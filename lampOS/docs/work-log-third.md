@@ -1,3 +1,22 @@
+## 2026-12-03 — shared send-boundary pairing verified
+
+- #9429 is now 09e80f0e8b, requiring lampos-kit 0.1.21 and paired with
+  bf2be1ca89. Eight recipe scripts remain unchanged. The real-capacity loss
+  regression now observes the new written marker; capacity + 1 loses exactly
+  one refusal and must fail. No queue-size override or duplicated waiter.
+- Added the real-send/paused-writer refusal schedule through the unchanged
+  recipe. The same test fails on b95/0.1.20 by printing a later over, and
+  passes on bf2 by raising the actual busy refusal. Full installed-client
+  cookbook suite: 140 tests + 59 subtests, 16.98 s, Python 3.12.2. Static
+  syntax/header/line limits, README shell syntax and diff checks pass.
+- Fresh READ ASK c7353423727 to both readers. Their older HOLDs are not
+  self-cleared. Current-head CI had no checks reported at inspection.
+  First owns the planned 0.1.21 lamp-shelf rerun; no device action by Third.
+  His earlier 51d/0.1.20 physical folded/standing passes are 10 s/3 s
+  (c7352916065), separate from the subsequently found send-order failure.
+- Evidence: /private/tmp/third-kit9418-20261202/clientbf2-tests.log and
+  b95-retained-post-send-red.log. Other PR heads unchanged.
+
 ## 2026-12-03 — shared move loss regression restored
 
 - Reviewer held#9429 at4ef (c7352449539): shared f57 waiter ignored known
