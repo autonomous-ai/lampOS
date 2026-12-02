@@ -4,7 +4,7 @@
 
 ## What you'll see the lamp do
 
-Play music near the lamp while you're at the desk. After about ten seconds it joins in: it sways side to side in time, its head bobbing on each beat, for a few bars; then it rests and listens, and dances again, a little bigger. Louder music, bigger moves. Never for an empty room, never over a conversation.
+Play music near the lamp while you're at the desk. After about ten seconds it joins in: it sways side to side in time, its head bobbing on each beat (on every second beat when the music is faster than 100 a minute), for a few bars; then it rests and listens, and dances again, a little bigger. Louder music, bigger moves. It starts a dance only when someone was seen at the desk in the last 3 s and nobody is talking with the lamp; a dance under way gives way the moment someone starts talking to it, and otherwise plays to its end (9.5 s at most).
 
 ## Features it uses
 
@@ -111,7 +111,7 @@ while True:
 
 1. `ears/classes` scores each half second for music: of the last 8 s, 80% must be music, the newest under 1.5 s old, with someone seen in the last 3 s and the voice resting; a sense gone quiet ends the song.
 2. The beat is the lag (0.4 to 1 s) at which rises in `ears/level`'s loudness repeat best; the loudness over the room's quiet sets the size.
-3. The move goes side to side on each beat, 9.5 s at most, under one name, asked as a skill's (`source`, `priority`): the moment someone starts talking to the lamp, the dance gives way.
+3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`): the moment someone starts talking to the lamp, the dance gives way.
 
 ## Try changing
 

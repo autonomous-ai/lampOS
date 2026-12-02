@@ -1,6 +1,7 @@
 """Plan my evening: hand a task to the lamp's agent (OpenClaw, or Hermes) with think slow. While it
-works, the lamp's light breathes and its head sways gently now and then, and for the steps it streams;
-then the lamp says the answer and nods. Run: python main.py ["any task for the agent"]"""
+works, the lamp's light breathes and its head sways gently: at the start, every 20 s, and for a step the
+agent streams (at most once in 8 s); then the lamp says the answer and nods.
+Run: python main.py ["any task for the agent"]"""
 import sys
 import threading
 import time

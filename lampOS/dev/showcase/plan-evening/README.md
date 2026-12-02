@@ -1,10 +1,10 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 103 lines
+**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 104 lines
 
 ## What you'll see the lamp do
 
-Ask, and the lamp thinks where you can see it: its light breathes warm and its head sways slowly, "hmm", while the agent works (and at each step it streams). Then it says the agent's answer and gives a small nod.
+Ask, and the lamp thinks where you can see it: its light breathes warm and its head sways slowly, "hmm", at the start and every 20 s while the agent works, sooner when the agent streams a step (at most once in 8 s). Then it says the agent's answer and gives a small nod.
 
 ## Features it uses
 
@@ -14,15 +14,16 @@ Ask, and the lamp thinks where you can see it: its light breathes warm and its h
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py      (or python main.py "Give me tomorrow's weather in one sentence")
+python main.py  # Or: python main.py "Give me tomorrow's weather in one sentence"
 ```
 
 ## The code
 
 ```python
 """Plan my evening: hand a task to the lamp's agent (OpenClaw, or Hermes) with think slow. While it
-works, the lamp's light breathes and its head sways gently now and then, and for the steps it streams;
-then the lamp says the answer and nods. Run: python main.py ["any task for the agent"]"""
+works, the lamp's light breathes and its head sways gently: at the start, every 20 s, and for a step the
+agent streams (at most once in 8 s); then the lamp says the answer and nods.
+Run: python main.py ["any task for the agent"]"""
 import sys
 import threading
 import time
@@ -128,8 +129,8 @@ end(0 if move(NOD, 600) else 1)
 ## How it works
 
 1. `think_slow` hands the task to the lamp's agent and follows its events; `on_step` gets each step (a tool call, a reply) as it comes.
-2. A thread keeps a warm breathing light and sways now and then, each sway waited for to its end, so the final nod never cuts one short; the light is given back when the agent ends.
-3. The answer is the agent's own words, within the voice's 900 bytes: said exactly, never run, tried again if the speech wasn't made in time; a nod only once it was heard, else it exits 1.
+2. A thread keeps a warm breathing light, asked again every 5 s, and sways now and then, each sway waited for to its end, so the final nod never cuts one short; the light is given back when the agent ends.
+3. The answer is the agent's words on one line (white space collapsed, control characters made spaces), cut to the voice's 900 bytes of UTF-8 at a word where it can be; said exactly as written, never run, tried once more if the speech wasn't made in time; a nod only once it was heard, else it exits 1.
 
 ## Try changing
 

@@ -1,6 +1,6 @@
 # Focus buddy
 
-**Level 6 · Advanced · deploy: it runs on the lamp all day** · `focus-buddy/main.py`, 132 lines
+**Level 6 · Advanced · deploy: it runs on the lamp all day** · `focus-buddy/main.py`, 133 lines
 
 ## What you'll see the lamp do
 
@@ -14,8 +14,8 @@ Sit down and settle: its light breathes once, softly. After 25 minutes it stretc
 
 ```sh
 export LAMP=lamp-xxxx.local
-cd ..                                       # the showcase folder
-lm deploy focus-buddy && lm apps && lm logs focus-buddy -f
+# From the repository root:
+lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
 lm pub focus/start '{"minutes": 25}'      # a round now
 lm echo focus/state                         # what it is doing
 lm stop focus-buddy; lm rm focus-buddy
@@ -30,7 +30,8 @@ lm stop focus-buddy; lm rm focus-buddy
 - Take a break and come back: a small, proud wiggle and a warm glow. Then the next round.
 It never speaks, and its moves give way the moment someone talks to the lamp.
 Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
-Deploy it from the showcase folder: lm deploy focus-buddy, then lm apps and lm logs focus-buddy -f."""
+Deploy it from the repository root: lm deploy lampOS/dev/showcase/focus-buddy, then lm apps and
+lm logs focus-buddy -f."""
 import math
 import time
 
@@ -166,7 +167,7 @@ while True:
 
 ## Try changing
 
-- 50/10 rounds instead of 25/5: the constants at the top.
+- Longer rounds: `FOCUS_MIN = 50` (default 25). A break counts once you've been away `BREAK_MIN` minutes (default 2): the lamp doesn't time your break, it waits for you to come back.
 - Tell another program: a second program that listens to `focus/state` and keeps your day's count.
 
 Its tests, on the kit's fake bridge: `../tests/test_focus_buddy.py` (`pytest tests` in the showcase folder).
