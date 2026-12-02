@@ -1,3 +1,24 @@
+## 2026-12-03 — simulator restacked after library merge
+
+- First's 04:07 asks base #9444 then #9460 rebased after #9427 landed.
+  Second's Harness reports away. Kept second/9435-mujoco-kit and #9444
+  untouched; own-branch continuation #9489 at 4c5f8632a8 is based on
+  lamp-voice 22751b0f3f. Lead asked to substitute it, never land both copies.
+- Selected simulator commits only, excluding old library commits. Two README
+  conflicts resolved preserving merged upstream text and the exact original
+  simulator section; the old 5dd guide merge is flattened. Five source patches
+  compare =; entire dev/sim byte-identical to 9c0. Aggregate sim+guide patch
+  ID before/after: 327648d6ae1b4becc1736f4df173242706c422da.
+  Fresh base tests: 18 pass in 9.74 s; Ruff/diff pass.
+- #9460 rebased onto that own base at 1c74aadf5b; all seven commits compare =,
+  dev/sim byte-identical to d0d. Fresh 166 tests pass in 26.20 s with the new
+  base's SDK source 0.1.23 (not installed 0.1.24); Ruff/diff pass. Exact old-head
+  lease used for own-branch push. PR base changed to third/9435-sim-base-rebase.
+- Range-diffs posted on both PRs; old exact-head reads remain attributed and
+  carry confirmation requested. After the base lands, retarget/rebase only
+  #9460's seven commits onto lamp-voice. No merge/device/browser/model action
+  or new latency/14-program claim. Evidence /private/tmp/third-sim-rebase-20261203.
+
 ## 2026-12-03 — kit switch, RC1 snapshot and JSON Lines
 
 - #9441 41c7899e0c replaces the stale developer-mode placeholder with root's
