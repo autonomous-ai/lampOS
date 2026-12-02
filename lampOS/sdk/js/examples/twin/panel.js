@@ -306,6 +306,7 @@ const hearing = (() => {
     // A WAV the server made for this page, played once (the bytes stay in memory only).
     async play({ what, wav }) {
       if (!on || !context || typeof wav !== 'string') return;
+      if (lampPlays()) return;   // the lamp's own sound plays through the page's speaker: the twin's stand-in sound stays quiet, so it is heard once
       try {
         const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
         // Decoding takes the bytes' buffer from us: the size is read first.
