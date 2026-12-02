@@ -116,6 +116,7 @@ pub mod just_made;
 pub mod keep_at_once;
 pub mod keep_quietly;
 pub mod known_faces;
+pub mod lamp_lines_owner;
 pub mod language;
 pub mod light_told;
 pub mod listen_gaps;
