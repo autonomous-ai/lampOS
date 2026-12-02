@@ -408,6 +408,13 @@ impl VoicePlan {
                     .push(("LAMP_THREAD_FILE".to_owned(), thread.display().to_string()));
             }
         }
+        // The voice's own say socket is the lamp's (DIR/say.sock, where lamp-control asks), as the product's lamp-voice.service sets LAMP_SAY and
+        // LAMP_SAY_SOCKET: a line a computer or a skill says is spoken by the real voice (its relay speech, played in the page), not by lamp-sim's stand-in.
+        launch.set.retain(|(name, _)| name != "LAMP_SAY_SOCKET");
+        launch.set.push((
+            "LAMP_SAY_SOCKET".to_owned(),
+            self.dir.join("say.sock").display().to_string(),
+        ));
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {
@@ -583,13 +590,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let bus = lamp_bus::Bus::new(&bus_root)?;
     let (say, act) = (dir.join("say.sock"), dir.join("act.sock"));
     {
-        let say = say.clone();
-        let voice_bus = bus.clone();
-        threads.push(spawn_named("say socket", move || {
-            if let Err(error) = voice::serve_say(&say, &voice_bus) {
-                eprintln!("lamp-sim: the say socket ended: {error}");
-            }
-        }));
+        // With the real voice the say socket is the voice's own (`LAMP_SAY_SOCKET`, VoicePlan): the stand-in does not listen on it.
+        if real_voice.is_none() {
+            let say = say.clone();
+            let voice_bus = bus.clone();
+            threads.push(spawn_named("say socket", move || {
+                if let Err(error) = voice::serve_say(&say, &voice_bus) {
+                    eprintln!("lamp-sim: the say socket ended: {error}");
+                }
+            }));
+        }
         let act = act.clone();
         let actions_bus = bus.clone();
         threads.push(spawn_named("volume socket", move || {
