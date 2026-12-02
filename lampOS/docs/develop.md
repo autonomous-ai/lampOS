@@ -475,6 +475,7 @@ granted, and the picture still waits for the owner's yes.
 ## Where next
 
 - [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through lamp-mcp (the hackathon path).
+- [sdk/examples/starters](../sdk/examples/starters/README.md): small programs to fork (an agent's status lamp, and more), each run on the fake lamp, the virtual lamp and a real lamp.
 - [control.md](control.md): every op, its fields, the rates and errors.
 - [sdk/python/README.md](../sdk/python/README.md), [sdk/js/README.md](../sdk/js/README.md):
   each SDK, its examples (`greet`, `follow`, `phrase`, `pomodoro`,
