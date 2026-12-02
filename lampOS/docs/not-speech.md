@@ -111,6 +111,20 @@ middle level of -28 to -31 dBFS and a loudest tenth of -23 to -25 among
 them, and four lines played at a tenth of the volume were not admitted at
 all.
 
+**A heard name holds the floor open (`LAMP_NAME_OPENS_FLOOR_MS=N`, #8728,
+500 to 5000, off unless set).** On lamp-6baf on 2 Dec (17292), 7 of 14
+"Hey Lamp" calls were heard by lamp-name at 0.91-1.00 but opened no line:
+their speech was at -29 to -48 dBFS, under the floor, where the calls that
+were answered were at -23 to -14. With the switch, a hearing of the name
+scored 0.9 or more holds the same `Near` hold open for N ms from when the
+voice is told of it, so the question after a soft call is heard whole. A
+name begun while the lamp's own answer sounds, or within 1.5 s after it
+(`ECHO_TAIL_US`), opens nothing (#9343): the lamp saying its own name is
+not a call. A line with no name, a call at a normal level, and the floor's
+level are as before. The journal says once a hold: `a heard name held the
+faint floor open`. Tests: `a_heard_name_holds_the_floor_open_and_nothing_else_does`,
+`a_name_heard_in_the_lamps_own_voice_or_its_tail_holds_nothing_open`.
+
 A stricter run was then tried, each of the six blocks 3 dB clear of the
 floor, to make it harder for a colleague's voice at the floor to earn the
 hold. Replaying the one recorded phrase, it made no difference (49 blocks
