@@ -22,8 +22,8 @@ cd lampOS/dev/examples
 
 Replace the lamp name with its physical label. On macOS, enable **Local Network**
 for the terminal/IDE under System Settings → Privacy & Security, and accept the
-browser's separate prompt. Open `http://lamp-xxxx.local:8765` for Mirror. The
-[kit guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-python/lampOS/dev/README.md)
+browser's separate prompt. Run `lm mirror` to open Mirror at the lamp's IP URL. The
+[kit guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md)
 covers setup; these programs connect to a running bridge and install nothing
 on the lamp. With no lamp, install the integration checkout instead:
 
@@ -75,8 +75,9 @@ brightness instead of toggling. Inspect actual detections with `lm echo ears/sud
 
 **What it does:** gently follows one nearby face rather than scanning the room.
 
-**Run it:** `python turn_to_face.py`. Face the lamp and shift slightly left or
-right; expect a modest gaze adjustment once three new observations agree.
+**Run it:** stand the lamp first, then run `python turn_to_face.py`. A folded
+lamp can answer `body/gaze` with `sent: true` without moving. Face the lamp and
+shift slightly left or right; expect a modest gaze adjustment once three new observations agree.
 
 **How it works:**
 - `humans/faces/tracked` provides track IDs, box coordinates and confidence.
@@ -198,6 +199,9 @@ if you missed its beginning. Keep private recordings local.
   not sound-pressure levels. `ears/sudden`: `short`, `loud_ms`, `ago_ms`,
   `peak_db`, `floor_db`; this is a transient detector, not a clap classifier.
 - `light/state` and `light/command`: `on`, `colour`, integer `level` 1–5.
+  `light/state` is the person's base setting; `light/drawn` reports what the ring
+  draws, including temporary light over that base. Use `lm echo light/drawn --once`
+  to check the visible ring.
   Both light examples intentionally change the lasting setting. Sound-following
   restores its starting setting on exit only if the connection survives and the
   latest setting still matches its last command. This is best effort, not an
