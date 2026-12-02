@@ -6,9 +6,17 @@
 //   5. an old capture is shown old, by its capture time, though it has just arrived
 // and the one found on the re-read (#9432, 08f09f9be):
 //   6. the person's chosen microphone is kept through a bridge restart, and said to be gone if it does not come back
+// and from the team's runs on a real lamp (TEAM-9):
+//   7. the ring shows the light the lamp shows: a program's glow (light/drawn) while it is fresh, then the person's
 
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const SHOTS = process.env.MIRROR_SHOTS || join(homedir(), 'lamp-tools', 'lamp-sdk', 'viewer-shots');
+mkdirSync(SHOTS, { recursive: true });
 
 async function connected(page: Page, path = '/') {
   await page.goto(path);
@@ -195,6 +203,38 @@ test('6. The chosen microphone is kept through a restart of the bridge, and said
     await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
     await expect(page.locator('#audio-topic option:checked')).toHaveText('mic2/audio');
     await expect.poll(async () => (await state()).sequence ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(1000);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
+
+test('7. The ring shows what the lamp draws: a glow on light/drawn while fresh, then the person\'s light/state', async ({ page }) => {
+  const port = 8792;
+  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--light', 'warm,3', '--no-drawn'], { stdio: 'ignore' });
+  const chip = page.locator('#light-chip');
+  const ring = () => page.evaluate(() => window.mirror!.ring());
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
+    await expect(chip).toContainText('warm · 3');
+    await expect(chip).toHaveAttribute('data-source', 'light/state');
+    const [r, g, b] = await ring();
+    expect(r).toBeGreaterThan(b);
+    expect(g).toBeGreaterThan(0.3);
+
+    // a program's glow: the ring draws it over the person's light, and says so on light/drawn
+    await page.fill('#publish-topic', 'light/drawn');
+    await page.fill('#publish-body', '{"on": true, "colour": "purple", "level": 4}');
+    await page.click('#publish button[type="submit"]');
+    await expect(chip).toContainText('purple · 4');
+    await expect(chip).toHaveAttribute('data-source', 'light/drawn');
+    await expect.poll(async () => { const [red, green, blue] = await ring(); return blue > red && green < 0.05; }).toBe(true);
+    await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-glow-light-drawn.png') });
+
+    // no more said of it: after its 3 s life, the person's light again
+    await expect(chip).toContainText('warm · 3', { timeout: 6000 });
+    await expect(chip).toHaveAttribute('data-source', 'light/state');
+    await expect.poll(async () => { const [red, , blue] = await ring(); return red > blue; }).toBe(true);
   } finally {
     bridge.kill('SIGTERM');
   }
