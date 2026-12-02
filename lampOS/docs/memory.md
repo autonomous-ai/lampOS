@@ -811,6 +811,18 @@ still reaches the person's turn, marked `(said in the room)`: a guest's
 words, said aloud beside them, are told to the person's turn; never into
 their running summary, talk note or saved memory.
 
+**The lamp's own lines** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364):
+what the lamp began itself, a skill's say (a wellbeing nudge), a reminder or
+task news, is a written turn kept as the room's, so a known person who asked
+"what did you just say?" right after a nudge was told nothing (the product
+owner, 2 Dec): the nudge came before their own first line. With this
+switch their turn is also given those lines, whenever said within the
+chat's window (12 exchanges, 600 s), each with its note and marked
+`(said in the room)` (`thread::RoomTold::lamps`). They were said aloud to
+whoever was there. Nothing else changes: another person's own lines are
+never told, the room's spoken talk outside their conversation stays as
+above, and the scopes' running summaries and talk notes stay their own.
+
 **Only faces at the desk are other faces** (`LAMP_FACES_AT_DESK_ONLY=on`,
 on in the product, [eyes.md](eyes.md), "Who counts as someone at the
 lamp"): for the one face in view, no other face and alone in view below,

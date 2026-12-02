@@ -227,6 +227,18 @@ running note stay the scope's own ([memory.md](memory.md)). Part of the
 spoke it is told to the person's turn too, marked, since it was said aloud
 beside them; it never enters their running note or saved memory.
 
+With `LAMP_CONVERSATION_LAMP_LINES_TOLD=on` (#9364, the second route), a
+known person's turn is also given the lines the lamp began itself: the
+answer to a written note (a skill's say such as a wellbeing nudge, a
+reminder, task news), which the scoped context keeps as the room's
+(`keep_written`). Each is told within the chat's 12 exchanges and 600 s,
+whenever it was said, not only inside the conversation's 45 s chain, with
+its note and marked as said in the room, so "what did you just say?" after
+a nudge said before the person spoke is answered (the product owner, 2 Dec).
+Another person's own lines are never told; the thread text stays the
+scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
+`thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`).
+
 ## A line soon after the lamp's words (`LAMP_FOLLOWS_ON`)
 
 Off unless `LAMP_FOLLOWS_ON=on` in the voice's environment (#829, the

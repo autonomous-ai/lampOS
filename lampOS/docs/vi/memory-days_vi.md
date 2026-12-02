@@ -1455,6 +1455,18 @@ sau quy tắc) vẫn đến lượt của người đó, đánh dấu `(said in 
 một vị khách, nói thành tiếng bên cạnh họ, được kể cho lượt của họ; không bao
 giờ vào bản tóm tắt chạy, ghi chú hay ký ức đã lưu của họ.
 
+**Các câu lamp tự nói** (`LAMP_CONVERSATION_LAMP_LINES_TOLD=on`, #9364): những
+gì lamp tự bắt đầu nói, một câu của skill (lời nhắc sức khoẻ), một lời nhắc
+việc hay tin công việc, là một lượt viết được giữ như của căn phòng, nên một
+người quen hỏi «what did you just say?» ngay sau lời nhắc thì không được biết
+gì (product owner, 2/12): lời nhắc nói trước câu đầu tiên của họ. Bật công
+tắc này, lượt của họ được đưa cả các câu đó, nói lúc nào cũng được miễn trong
+cửa sổ 12 lượt và 600 giây của cuộc chat, mỗi câu kèm ghi chú và đánh dấu
+`(said in the room)` (`thread::RoomTold::lamps`). Các câu đó đã được nói to
+cho bất kỳ ai có mặt. Ngoài ra không gì thay đổi: câu riêng của người khác
+không bao giờ được đưa, bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo
+từng phạm vi.
+
 **Điều một câu được giữ yêu cầu lưu phải chờ lời «có» của họ**
 (`LAMP_CONVERSATION_CARRIED_SAVES=on`, #4339, thay đổi quy tắc riêng tư được
 duyệt ngày 30/10, cùng quyết định của người xây dựng đầu tiên trên #4508):
