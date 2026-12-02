@@ -1,3 +1,36 @@
+## 2026-12-02 — first-timer corrections and measured gesture
+
+- #9429 is now `a8ce8adafa`: recipe 4 keeps head axes still and uses
+  yaw ±15° plus shoulder/elbow ±5°, in 900 ms steps (2.7 seconds).
+  Body guards are unchanged; yaw needs 171 counts of available reach.
+  Expected body refusals exit nonzero with a clear diagnostic and no
+  traceback. Installed client836 passes 136 tests and 59 subtests,
+  including two CLI subprocess refusal regressions. Syntax, headers,
+  counts/speeds, shell and whitespace checks pass.
+- First's holder result c7351014376 on this head/client836/product17414
+  reports began then over, exit0, and measured spans: yaw28.0°, shoulder9.1°,
+  elbow8.4°, roll0.0°, pitch0.1°. This verifies this gesture's visible
+  movement; the posted successful trace does not itself exercise refusal.
+  All-eight final-stack results and end-to-end latency remain separate.
+- #9446 is `2a1e66309a`: deploy uses heartbeat.py, separate from the
+  start page's speaking hello.py. Six app outputs and the matching move
+  were recaptured with installed836. All17 blocks match their captures;
+  the displayed heartbeat equals the77-byte submitted file. FakeApps
+  does not launch a process. Shell/Markdown/line-limit checks pass.
+- #9441 is `9f6bf32e38`: start-page install line, current gesture link,
+  base/arm description and None/no-sample explanation. Three shell
+  checks pass; the bounded Python is unchanged. Returned to draft;
+  old NEXT TRAIN withdrawn at c7350990974. Tests has reported READ-OK
+  on this head; final release/procedure and participant rehearsal remain.
+- Fresh read requests: c7350988342 (#9429), c7350989190 (#9446), and
+  c7350990008 (#9441). Reviewer reports READ-OK on #9446 c7351103051.
+  Other current-head reads and CI are pending at this entry; previous
+  qualification is historical. PR descriptions now match these changes.
+- The start-page HACKATHON.md relative-link correction was sent to First;
+  First says its library builder owns it. Both own installation lines
+  match the present start page; a served wheel is a future owner change.
+  No device access, merge or promotion by Third. No owned helpers remain.
+
 ## 2026-12-02 — runbook ready; concepts and all CLI commands submitted
 
 - #9441 `47478f7bb5` has two independent document READ-OKs:
