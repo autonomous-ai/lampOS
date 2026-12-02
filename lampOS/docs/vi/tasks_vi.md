@@ -6978,4 +6978,7 @@ lời báo thông thường và cách đọc kho cũ. Cờ tồn tại qua lần
 digest, lựa chọn agent, quyền, quan sát, đọc theo yêu cầu hay dọn dẹp. Voice
 bỏ qua mọi lời báo tự phát của việc này, kể cả tiến độ, để chương trình tự
 trình bày câu trả lời một lần. Xem [hợp đồng slow](../../dev/vi/think-slow_vi.md).
-Không chuyển đổi việc cũ thiếu cờ; phải cập nhật Bridge, Tasks và Voice cùng nhau.
+Không chuyển đổi việc cũ thiếu cờ. Bridge mới chỉ gửi lại một lần không có cờ
+khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi log rằng
+lời báo có thể lặp. Cần Tasks/Voice hỗ trợ cờ để chặn lời nói; phiên bản trộn
+vẫn nhận việc slow nhưng không bảo đảm chặn lời báo.
