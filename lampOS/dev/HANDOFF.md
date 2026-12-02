@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 203 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 205 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -81,8 +81,9 @@ reference are Builder #3's.
   AAAA, which stalls 5 s), by the library, `lm find`, `lm doctor` (which says to use the address
   when a lookup is slow) and `lm mirror` (which opens Mirror by the address that answered: a
   browser may find no `.local` name). When every IPv4 address fails, all its addresses are
-  tried, IPv6 too, as connecting does; one deadline covers the lookups, every address and the
-  handshake. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  tried, IPv6 too, as connecting does; one deadline covers every connection and the handshake.
+  A name lookup itself can't be cut short (the first may overrun, as before), but no fallback
+  lookup starts once the time is spent. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
   listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
