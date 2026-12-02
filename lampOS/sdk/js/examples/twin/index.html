@@ -67,6 +67,9 @@
   #resting { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 800; background: var(--panel); color: var(--soft); border: 1px solid var(--line); border-radius: 14px; padding: 6px 14px; font: 13px system-ui, sans-serif; pointer-events: none; }
   body.nodev #resting { bottom: 40px; }
   #loading.done { opacity: 0; }
+  #loading.nowebgl { padding: 0 24px; text-align: center; color: var(--text, #e9e4dc); }
+  #loading.nowebgl #loadingtext { max-width: 560px; line-height: 1.5; }
+  #loading.nowebgl .bar { display: none; }
   #loading .bar { width: min(260px, 60%); height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
   #loading .bar > i { display: block; height: 100%; width: 0; background: var(--accent, #e0902f); transition: width .2s; }
   /* The developer panel (every control of the page, drawn from the SDK's table) can be put away: the lamp alone fills the window. */
@@ -177,6 +180,14 @@ const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls
   model,
   loadLamp: () => retrying((n) => new GLTFLoader().loadAsync(withToken('/lamp.glb') + (n ? `&again=${n}` : ''), loadingProgress), { wait, said: (error) => lost('the lamp model', error) }),
   loadGhost: () => new GLTFLoader().loadAsync(withToken('/lamp.glb')).catch(() => null),
+}).catch((error) => {
+  // No WebGL in this browser: say so where the lamp would be, and stop (nothing below can draw).
+  if (error?.noWebgl) {
+    document.getElementById('loadingtext').textContent = error.message;
+    document.getElementById('loading').classList.add('nowebgl');
+    status.textContent = 'no 3D view: WebGL is off or missing in this browser'; status.style.color = '#d9534f';
+  }
+  throw error;
 });
 {
   const loading = document.getElementById('loading');
