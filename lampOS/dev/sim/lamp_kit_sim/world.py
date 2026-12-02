@@ -1,7 +1,9 @@
 """Five simulated servos, one head camera and a scripted desk."""
 
 import base64
+import copy
 import io
+import json
 import math
 import os
 import re
@@ -70,10 +72,37 @@ BODY_NAMES = frozenset(
 )
 PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
 GESTURES = {
-    "stretching": [0, 42, 75, 0, -48],
+    # Coarse 900 ms sketches in bus order, not the native recorded trajectories.
+    # Keep the three original sketches for the standing fixture and pose regressions.
+    # Names and ordering are clips::ALL at native 984ca4e500 (21 public clips).
     "nod": [0, 0, 0, 0, 80],
+    "headshake": [80, 0, 0, 0, 0],
+    "greeting": [0, 60, 65, 0, 40],
+    "laugh": [0, 30, 0, 0, 65],
+    "shy": [-40, -20, -30, 0, 45],
+    "stretching": [0, 42, 75, 0, -48],
+    "idle": [15, -15, -15, 0, 10],
+    "acknowledge": [15, 20, 25, 0, 55],
     "curious": [40, 0, 0, 52, -28],
+    "happy": [50, 30, 45, 0, 20],
+    "caring": [0, 40, 50, 0, 35],
+    "surprised": [0, 70, 70, 0, 20],
+    "confused": [-45, -20, 20, 0, 30],
+    "sleepy": [0, -35, -45, 0, 60],
+    "excited": [20, 55, 65, 0, 35],
+    "scanning": [100, 0, 0, 0, 20],
+    "dance_chill": [35, -15, 25, 0, 15],
+    "dance_groove": [45, 25, -25, 0, 30],
+    "dance_hype": [65, 45, 55, 0, 45],
+    "dance_waltz": [55, 10, 30, 0, 10],
+    "dance_jazz": [-45, 30, -30, 0, 35],
 }
+BODY_LIMITS["gestures"] = list(GESTURES)
+for _joint, _reach in zip(BODY_LIMITS["joints"], (REACH[i] for i in MOVE_TO_BUS)):
+    _joint["reach"] = {"low": _reach, "high": _reach}
+MOST_MOVES = 64
+MOST_REPLACED_BYTES = 4 * 1024 * 1024
+UNKNOWN_GESTURE = "not a gesture this body has"
 
 
 def move_refusal(move):
@@ -81,13 +110,14 @@ def move_refusal(move):
         return "expected name, step_ms and frames"
     name, step, frames = move["name"], move["step_ms"], move["frames"]
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_-]{1,32}", name):
-        return "invalid move name"
+        return f'{json.dumps(name)} is not a name: 1 to 32 of a-z, 0-9, - and _'
     if name in BODY_NAMES:
-        return "one of the body's own gestures"
+        return f'{json.dumps(name)} is one of the body\'s own gestures'
     if type(step) is not int or not 40 <= step <= 1000:
-        return "step_ms outside 40 to 1000"
+        return f"step_ms {step} is not from 40 to 1000"
     if not isinstance(frames, list) or not 1500 <= (len(frames) - 1) * step <= 10000:
-        return "duration outside 1500 to 10000 ms"
+        duration = max(0, len(frames) - 1) * step if isinstance(frames, list) else 0
+        return f"it lasts {duration} ms, not 1500 to 10000"
     if any(
         not isinstance(f, list)
         or len(f) != 5
@@ -96,14 +126,21 @@ def move_refusal(move):
     ):
         return "expected five integer counts per frame"
     if any(frames[0]) or any(frames[-1]):
-        return "move must begin and end at zero"
+        return "it does not begin and end at nothing"
     counts = np.array(frames)
-    if np.any(np.abs(counts) > REACH):
-        return "move exceeds joint reach"
     seconds = np.float32(step / 1000)
     speeds = np.abs(np.diff(counts, axis=0)).astype(np.float32) / seconds
-    if np.any(speeds > FASTEST + np.float32(2) / seconds):
-        return "move exceeds joint speed"
+    # Native checks reach then speed, joint by joint and frame by frame.
+    for at, frame in enumerate(counts[1:], 1):
+        for joint, offset in enumerate(frame):
+            if abs(offset) > REACH[joint]:
+                bound = "yaw reach (--reach)" if joint == 2 else "reach"
+                return (f"frame {at} takes joint {joint} {offset} counts, farther than "
+                        f"{REACH[joint]}, this lamp's {bound}")
+            speed = speeds[at - 1, joint]
+            if speed > FASTEST[joint] + np.float32(2) / seconds:
+                return (f"frame {at} asks joint {joint} for {speed:.0f} counts a second, "
+                        f"faster than {FASTEST[joint]:.0f}")
     return None
 
 
@@ -116,7 +153,13 @@ def checked_light(value):
 
 
 class Desk:
-    def __init__(self):
+    def __init__(self, moves=()):
+        self.body_limits = copy.deepcopy(BODY_LIMITS)
+        self.file_moves = {}
+        self.sent_moves = {}
+        self.replaced_bytes = 0
+        for move in moves:
+            self.register_move(move)
         self.model = mujoco.MjModel.from_xml_path(str(Path(__file__).with_name("desk.xml")))
         self.data = mujoco.MjData(self.model)
         self.qadr = [int(self.model.joint(j).qposadr[0]) for j in JOINTS]
@@ -139,6 +182,53 @@ class Desk:
         self.present = False
         self.fraction = 0.0
 
+    def register_move(self, move):
+        """Register a validated file-equivalent move, advertised and playable by name.
+
+        The caller loads files before starting the server; this method performs no I/O.
+        Sent moves use a separate 64-name pool and never change the advertised list.
+        """
+        why = move_refusal(move)
+        if why:
+            raise ValueError(why)
+        name = move["name"]
+        if name in self.file_moves or name in self.sent_moves:
+            raise ValueError(f'{json.dumps(name)} is already another move\'s name')
+        if len(self.file_moves) >= MOST_MOVES:
+            raise ValueError("more than 64 moves")
+        self.file_moves[name] = copy.deepcopy(move)
+        self.body_limits["gestures"].append(name)
+
+    def keep_move(self, move):
+        """Native Sent::keep admission, before priority arbitration (even busy names count)."""
+        why = move_refusal(move)
+        if why:
+            return why
+        name = move["name"]
+        if name in self.file_moves:
+            return "a --moves file's move has the name"
+        old = self.sent_moves.get(name)
+        if old == move:
+            return None
+        if old is None and len(self.sent_moves) >= MOST_MOVES:
+            return "64 moves of other names were sent already, none of a new name until the body restarts"
+        left = len(old["frames"]) * 10 + len(name) if old else 0
+        if self.replaced_bytes + left > MOST_REPLACED_BYTES:
+            return "sent moves changed already hold 4096 KB, none changed again until the body restarts"
+        self.replaced_bytes += left
+        self.sent_moves[name] = copy.deepcopy(move)
+        return None
+
+    def drop(self, name, fate):
+        # This simulator uses priority arbitration. Native retains its journal words
+        # in why, while reason is always plain text (#9484), including intake refusals.
+        # Native gesture_refused also retains why with arbitration off (#8999);
+        # ordinary fates and unknown names only include why with arbitration on.
+        reason = fate.removeprefix("dropped: ")
+        if fate.startswith("ended: "):
+            reason = fate.replace("ended: by ", "ended by ", 1)
+        self.events.append({"name": name, "state": "dropped", "why": fate, "reason": reason})
+
     def set_light(self, value):
         new = self.light = checked_light(value)
         light = self.model.light("ring_light")
@@ -153,16 +243,11 @@ class Desk:
             raise ValueError("invalid move priority")
         if "move" in request:
             move = request["move"]
-            why = move_refusal(move)
+            why = self.keep_move(move)
             if why:
                 name = move.get("name") if isinstance(move, dict) else None
-                self.events.append(
-                    {
-                        "name": name if isinstance(name, str) else "",
-                        "state": "dropped",
-                        "why": why,
-                    }
-                )
+                name = name if isinstance(name, str) else ""
+                self.drop(name, f'dropped: a move this body cannot play: move {json.dumps(name)}: {why}')
                 return
             name, step = move["name"], move["step_ms"]
             offsets = np.array(move["frames"])[:, MOVE_TO_BUS]
@@ -170,20 +255,25 @@ class Desk:
             name = request.get("gesture")
             if not isinstance(name, str) or not name:
                 raise ValueError("expected gesture or move")
-            if name not in GESTURES:
-                self.events.append({"name": name, "state": "dropped", "why": "gesture not in the sim"})
+            if name in self.file_moves:
+                move = self.file_moves[name]
+                offsets = np.array(move["frames"])[:, MOVE_TO_BUS]
+                step = move["step_ms"]
+            elif name in GESTURES:
+                offsets = np.array([[0] * 5, GESTURES[name], [0] * 5])
+                step = 450
+            else:
+                self.drop(name, f"dropped: {UNKNOWN_GESTURE}")
                 return
-            offsets = np.array([[0] * 5, GESTURES[name], [0] * 5])
-            step = 450
         # Native body.rs over_of: with this profile's one-count roll and no app reach,
         # gestures add no roll over the standing pose.
         offsets[:, 3] = 0
         anchor = self.pose.copy()
         if self.motion:
             if PRIORITIES.index(priority) <= PRIORITIES.index(self.motion_priority):
-                self.events.append({"name": name, "state": "dropped", "why": f"busy, {self.motion_priority}"})
+                self.drop(name, f"dropped: busy, {self.motion_priority}")
                 return
-            self.events.append({"name": self.motion[0], "state": "dropped", "why": f"ended: by {priority}"})
+            self.drop(self.motion[0], f"ended: by {priority}")
         self.motion_priority = priority
         self.motion = (name, self.data.time, step / 1000, anchor + offsets)
         self.events.append({"name": name, "state": "began"})

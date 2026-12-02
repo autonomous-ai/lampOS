@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import re
 import struct
 import time
 from pathlib import Path
@@ -115,24 +116,34 @@ class Peer:
 
 
 class Bridge:
-    def __init__(self, call, receive):
+    def __init__(self, call, receive, *, clock=time.monotonic, unpublished_for=10.0):
         self.call = call
         self.receive = receive
         self.peers = set()
         self.channels = {}
         self.topics = {}
         self.kept = {}
+        self.clock = clock
+        self.unpublished_for = unpublished_for
+        self.made = {}
+        self.held = {}
+        self.next_channel = 1
         self.session = str(time.time_ns())
         for topic, (schema, kind) in TOPICS.items():
             self.advertise(topic, schema, kind)
 
-    def advertise(self, topic, schema="json", kind="unknown"):
+    def advertise(self, topic, schema="json", kind="unknown", *, client=False):
         if not isinstance(topic, str) or not topic or len(topic) > 256:
             raise ValueError("invalid topic")
+        self.expire_topics()
+        if not client:
+            # A simulator-owned source is never removed when a client leaves.
+            self.made.pop(topic, None)
         if topic not in self.channels:
             if len(self.channels) >= 256:
                 raise ValueError("too many topics")
-            cid = len(self.channels) + 1
+            cid = self.next_channel
+            self.next_channel += 1
             channel = {
                 "id": cid,
                 "topic": topic,
@@ -144,17 +155,50 @@ class Bridge:
             }
             self.channels[topic] = channel
             self.topics[cid] = topic
+            if client:
+                self.made[topic] = None
             for peer in self.peers:
                 peer.send({"op": "advertise", "channels": [channel]})
         return topic
 
+    def release(self, peer, cid):
+        publisher = peer.publishers.pop(cid, None)
+        if publisher is None:
+            return
+        topic, _ = publisher
+        self.held[topic] -= 1
+        if not self.held[topic]:
+            del self.held[topic]
+            if topic in self.made:
+                self.made[topic] = self.clock()
+
+    def expire_topics(self):
+        now = self.clock()
+        expired = [topic for topic, since in self.made.items()
+                   if since is not None and now - since >= self.unpublished_for]
+        for topic in expired:
+            self.forget(topic)
+
+    def forget(self, topic):
+        channel = self.channels.pop(topic, None)
+        if channel is None:
+            return
+        self.topics.pop(channel["id"])
+        self.kept.pop(topic, None)
+        self.made.pop(topic, None)
+        for peer in self.peers:
+            peer.send({"op": "unadvertise", "channelIds": [channel["id"]]})
+            peer.subs = {sid: name for sid, name in peer.subs.items() if name != topic}
+
     def listening(self, topic):
         return any(topic in peer.subs.values() for peer in self.peers)
 
-    def publish(self, topic, value):
+    def publish(self, topic, value, *, client_kind=None):
         # Capture the original publication time once, including for late latest subscribers.
         payload = struct.pack("<Q", time.time_ns()) + encode(value).encode()
-        if self.channels[topic]["lamp_kind"] == "latest":
+        if client_kind is None:
+            self.made.pop(topic, None)
+        if (client_kind or self.channels[topic]["lamp_kind"]) == "latest":
             self.kept[topic] = payload
         for peer in self.peers:
             for sub, name in peer.subs.items():
@@ -176,13 +220,36 @@ class Bridge:
                 cid = uint(ch["id"])
                 if ch["encoding"] != "json" or cid in peer.publishers or len(peer.publishers) >= 256:
                     raise ValueError("invalid client advertisement")
-                peer.publishers[cid] = self.advertise(ch["topic"], ch.get("schemaName") or "json")
+                topic = ch["topic"]
+                if (not isinstance(topic, str) or len(topic.encode()) > 96
+                        or any(not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", part)
+                               or part in {"subs", "latest", "pubs", "declaration"}
+                               for part in topic.split("/"))):
+                    raise ValueError("invalid topic: lowercase tokens joined by /, 96 bytes at most")
+                if topic == "camera/image":
+                    raise ValueError("camera/image is the eyes' own topic: no client publishes on it")
+                asked = ch.get("lamp_kind")
+                if asked is not None and asked not in ("latest", "event"):
+                    raise ValueError(f"channel {cid}: lamp_kind is latest or event, not {asked}")
+                declared = self.channels.get(topic, {}).get("lamp_kind", "unknown")
+                if asked == "latest" and declared == "event":
+                    raise ValueError(f"{topic} is declared event: it keeps no value")
+                if asked == "event" and declared == "latest":
+                    raise ValueError(f"{topic} is declared latest: it keeps its value")
+                kind = asked or ("latest" if declared == "latest" else "event")
+                # Native undeclared channels remain json/unknown: lamp_kind on the
+                # publisher chooses retention without declaring a bus topic type.
+                self.advertise(topic, client=True)
+                peer.publishers[cid] = (topic, kind)
+                self.held[topic] = self.held.get(topic, 0) + 1
+                if topic in self.made:
+                    self.made[topic] = None
         elif op == "unsubscribe":
             for sid in msg["subscriptionIds"]:
                 peer.subs.pop(uint(sid), None)
         elif op == "unadvertise":
             for cid in msg["channelIds"]:
-                peer.publishers.pop(uint(cid), None)
+                self.release(peer, uint(cid))
         else:
             raise ValueError("unsupported operation")
 
@@ -191,7 +258,7 @@ class Bridge:
             name = SERVICES[service - 1] if 1 <= service <= len(SERVICES) else None
             reply = await self.call(name, params)
             peer.send(struct.pack("<BIII", 3, service, cid, 4) + b"json" + encode(reply).encode())
-        except (ValueError, OSError, TimeoutError) as exc:
+        except (ValueError, TypeError, OSError, TimeoutError, RuntimeError) as exc:
             peer.send(
                 {"op": "serviceCallFailure", "serviceId": service, "callId": cid, "message": str(exc)}
             )
@@ -201,13 +268,13 @@ class Bridge:
     def binary(self, peer, data):
         if data[:1] == b"\x01" and len(data) >= 5:
             (cid,) = struct.unpack_from("<I", data, 1)
-            topic = peer.publishers[cid]
+            topic, kind = peer.publishers[cid]
             value = json.loads(data[5:])
             # The native bridge hides same-name bus publications behind its own sources.
             if topic in ("camera/jpeg", "think/slow/events", "mic1/audio", "mic2/audio"):
                 return
             self.receive(topic, value)
-            self.publish(topic, value)
+            self.publish(topic, value, client_kind=kind)
         elif data[:1] == b"\x02" and len(data) >= 13:
             service, cid, n = struct.unpack_from("<III", data, 1)
             try:
@@ -256,6 +323,8 @@ class Bridge:
         except ConnectionClosed:
             pass
         finally:
+            for cid in list(peer.publishers):
+                self.release(peer, cid)
             self.peers.remove(peer)
             tasks = [writer, *peer.calls.values()]
             for task in tasks:

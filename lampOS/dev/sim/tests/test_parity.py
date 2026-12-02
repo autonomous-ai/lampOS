@@ -29,12 +29,12 @@ def test_equal_priority_refuses_new_move_and_first_finishes():
         desk.advance(0.1)
         desk.mood(move("second"))
         assert desk.motion is active
-        assert desk.events[-1] == {"name": "second", "state": "dropped", "why": "busy, conversation"}
+        assert desk.events[-1] == {"name": "second", "state": "dropped", "why": "dropped: busy, conversation", "reason": "busy, conversation"}
         for _ in range(16):
             desk.advance(0.1)
         assert desk.events == [
             {"name": "first", "state": "began"},
-            {"name": "second", "state": "dropped", "why": "busy, conversation"},
+            {"name": "second", "state": "dropped", "why": "dropped: busy, conversation", "reason": "busy, conversation"},
             {"name": "first", "state": "over"},
         ]
     finally:
@@ -48,7 +48,7 @@ def test_higher_priority_can_interrupt_lower_priority():
         desk.mood(move("second", "person"))
         assert desk.motion[0] == "second"
         assert desk.events[-2:] == [
-            {"name": "first", "state": "dropped", "why": "ended: by person"},
+            {"name": "first", "state": "dropped", "why": "ended: by person", "reason": "ended by person"},
             {"name": "second", "state": "began"},
         ]
     finally:
@@ -107,7 +107,7 @@ def test_wave_is_not_a_native_builtin(parity_sim):
     with lamp.connect(parity_sim[0]) as client, client.listen("body/gesture", timeout=2) as events:
         client.think_fast("fence")
         client.call("body/mood", {"gesture": "wave"})
-        assert next(events) == {"name": "wave", "state": "dropped", "why": "gesture not in the sim"}
+        assert next(events) == {"name": "wave", "state": "dropped", "why": "dropped: not a gesture this body has", "reason": "not a gesture this body has"}
 
 
 def test_speech_limit_counts_utf8_bytes_and_rejects_controls(parity_sim):
@@ -183,8 +183,11 @@ def test_recorded_product_yaw_admission_boundary():
         for counts in (251, 341):
             request["move"]["frames"][1][2] = counts
             desk.mood(request)
-            assert move_refusal(request["move"]) == "move exceeds joint reach"
-            assert desk.events[-1] == {"name": "wide", "state": "dropped", "why": "move exceeds joint reach"}
+            why = f"frame 1 takes joint 2 {counts} counts, farther than 250, this lamp's yaw reach (--reach)"
+            assert move_refusal(request["move"]) == why
+            reason = f'a move this body cannot play: move "wide": {why}'
+            assert desk.events[-1] == {"name": "wide", "state": "dropped",
+                                       "why": f"dropped: {reason}", "reason": reason}
             assert desk.motion is None
     finally:
         desk.close()
@@ -247,12 +250,12 @@ def test_mixed_priority_admission(holder_named, incoming_named, holder_priority,
             assert desk.motion[0] == second_name
             assert desk.motion_priority == incoming_priority
             assert desk.events[-2:] == [
-                {"name": first_name, "state": "dropped", "why": f"ended: by {incoming_priority}"},
+                {"name": first_name, "state": "dropped", "why": f"ended: by {incoming_priority}", "reason": f"ended by {incoming_priority}"},
                 {"name": second_name, "state": "began"},
             ]
         else:
             assert desk.motion is active and desk.motion_priority == holder_priority
-            assert desk.events[-1] == {"name": second_name, "state": "dropped", "why": f"busy, {holder_priority}"}
+            assert desk.events[-1] == {"name": second_name, "state": "dropped", "why": f"dropped: busy, {holder_priority}", "reason": f"busy, {holder_priority}"}
         for _ in range(17):
             desk.advance(0.1)
         assert desk.events[-1] == {"name": second_name if preempts else first_name, "state": "over"}
@@ -288,10 +291,10 @@ def test_named_priorities_over_wire(parity_sim, named_holder):
         event = next(events)
         elapsed = time.monotonic() - start
         if named_holder:
-            assert event == {"name": first_name, "state": "dropped", "why": "ended: by skill"}
+            assert event == {"name": first_name, "state": "dropped", "why": "ended: by skill", "reason": "ended by skill"}
             assert next(events) == {"name": second_name, "state": "began"}
         else:
-            assert event == {"name": second_name, "state": "dropped", "why": "busy, skill"}
+            assert event == {"name": second_name, "state": "dropped", "why": "dropped: busy, skill", "reason": "busy, skill"}
         assert elapsed < 1
         assert next(events) == {"name": second_name if named_holder else first_name, "state": "over"}
 

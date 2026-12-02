@@ -12,6 +12,7 @@ import mimetypes
 import os
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -22,11 +23,12 @@ from websockets.datastructures import Headers
 from websockets.exceptions import InvalidMessage
 from websockets.http11 import Response
 
+from .apps import Apps
 from .camera import stream as stream_camera
 from .protocol import SUBPROTOCOL, Bridge
 from .ring import Ring
 from .scene import activity, music_playing, sound_classes
-from .world import BODY_LIMITS, Desk
+from .world import Desk, move_refusal
 
 AIR = {
     "pm1_0": 2.0,
@@ -88,8 +90,10 @@ def model_reply(prompt, system, key):
 
 
 class Simulator:
-    def __init__(self, silent=False):
-        self.desk = Desk()
+    def __init__(self, silent=False, moves=()):
+        self.desk = Desk(moves)
+        self.apps = None
+        self.apps_error = "apps require lampos-kit installed in the simulator interpreter"
         self.bridge = Bridge(self.call, self.receive)
         self.ring = Ring("sim-" + self.bridge.session, self.desk.light)
         self.sequence = 0
@@ -103,7 +107,7 @@ class Simulator:
         )
         if not self.speech_program and not silent and sys.platform != "darwin":
             self.speech_program = shutil.which("espeak")
-        self.bridge.publish("body/limits", BODY_LIMITS)
+        self.bridge.publish("body/limits", self.desk.body_limits)
         self.bridge.publish("air/state", AIR)
         self.bridge.publish("light/state", self.ring.person)
         self.bridge.publish("light/drawn", self.desk.light)
@@ -147,7 +151,20 @@ class Simulator:
             self.update_voice()
             self.bridge.publish("voice/heard", {"text": text, "finished": True})
 
+    def app_log(self, topic, value):
+        if self.apps is None or topic.split("/")[1] not in self.apps.apps:
+            return  # A queued line cannot recreate a removed app's log channel.
+        self.bridge.advertise(topic, kind="event")
+        self.bridge.publish(topic, value)
+
     async def call(self, service, request):
+        if service and service.startswith("apps/"):
+            if self.apps is None:
+                raise RuntimeError(self.apps_error)
+            result = await self.apps.call(service, request)
+            if service == "apps/remove":
+                self.bridge.forget(f"apps/{request['name']}/log")
+            return result
         if service == "body/mood":
             self.desk.mood(request)
             return {"sent": True}
@@ -214,6 +231,7 @@ class Simulator:
         try:
             while True:
                 now = loop.time()
+                self.bridge.expire_topics()
                 self.desk.advance(now - previous)
                 previous = now
                 for event in self.desk.events:
@@ -249,7 +267,7 @@ class Simulator:
                     mic_sequence += 1
                     next_mic += (skipped + 1) * 0.02
                 if now >= next_limits:
-                    self.bridge.publish("body/limits", BODY_LIMITS)
+                    self.bridge.publish("body/limits", self.desk.body_limits)
                     next_limits = now + 10
                 if now >= next_body:
                     self.bridge.publish("body/joint_states", self.desk.joints())
@@ -335,8 +353,44 @@ def mirror_directory():
     return Path(__file__).resolve().parents[2] / "mirror/dist"
 
 
+def load_moves(folder):
+    """The native bounded file loader: refuse bad files, keep other valid moves."""
+    if folder is None:
+        return []
+    files = []
+    for index, path in enumerate(folder.iterdir()):
+        if index >= 1024:
+            print(f"{folder}: more than 1024 entries: none taken", file=sys.stderr)
+            return []
+        if not path.name.startswith(".") and path.suffix == ".json":
+            files.append(path)
+        if len(files) > 64:
+            print(f"{folder}: more than 64 moves: none taken", file=sys.stderr)
+            return []
+    moves, names = [], set()
+    for path in sorted(files):
+        try:
+            if not path.is_file():
+                raise ValueError("not a file")
+            with path.open("rb") as stream:
+                data = stream.read(256 * 1024 + 1)
+            if len(data) > 256 * 1024:
+                raise ValueError("longer than 262144 bytes")
+            move = json.loads(data)
+            why = move_refusal(move)
+            if why:
+                raise ValueError(why)
+            if move["name"] in names:
+                raise ValueError("already another file's move")
+            names.add(move["name"])
+            moves.append(move)
+        except (OSError, ValueError) as error:
+            print(f"{path}: {error}", file=sys.stderr)
+    return moves
+
+
 async def run(args):
-    sim = Simulator(args.silent)
+    sim = Simulator(args.silent, load_moves(args.moves))
 
     def read_stdin(loop):
         for line in sys.stdin:
@@ -349,19 +403,36 @@ async def run(args):
     logger = logging.getLogger("lamp_kit_sim.websocket")
     if not any(isinstance(f, IgnoreEmptyProbe) for f in logger.filters):
         logger.addFilter(IgnoreEmptyProbe())
-    async with serve(
-        sim.bridge.connection,
-        "localhost",
-        args.port,
-        subprotocols=[SUBPROTOCOL],
-        origins=origins,
-        process_request=mirror_files(args.mirror_dir),
-        max_size=1024 * 1024,
-        logger=logger,
-    ):
-        print(f"Mirror: http://localhost:{args.port}  |  Type a line to publish voice/heard.", flush=True)
-        threading.Thread(target=read_stdin, args=(asyncio.get_running_loop(),), daemon=True).start()
-        await sim.tick()
+    temporary = tempfile.TemporaryDirectory(prefix="lamp-sim-apps-") if args.apps is None else None
+    try:
+        sim.apps = Apps(Path(temporary.name) if temporary else args.apps, f"127.0.0.1:{args.port}", sim.app_log)
+    except RuntimeError as error:
+        sim.apps_error = str(error)
+        print(f"Apps unavailable: {error}", file=sys.stderr)
+    try:
+        async with serve(
+            sim.bridge.connection,
+            "localhost",
+            args.port,
+            subprotocols=[SUBPROTOCOL],
+            origins=origins,
+            process_request=mirror_files(args.mirror_dir),
+            max_size=8 * 1024 * 1024,
+            logger=logger,
+        ):
+            if sim.apps is not None:
+                await sim.apps.start_all()
+                for name in sim.apps.apps:
+                    sim.bridge.advertise(f"apps/{name}/log", kind="event")
+            print(f"Mirror: http://localhost:{args.port}  |  Type a line to publish voice/heard.", flush=True)
+            threading.Thread(target=read_stdin, args=(asyncio.get_running_loop(),), daemon=True).start()
+            await sim.tick()
+    finally:
+        if sim.apps is not None:
+            await sim.apps.close()
+        sim.desk.close()
+        if temporary is not None:
+            await asyncio.to_thread(temporary.cleanup)
 
 
 def main():
@@ -369,6 +440,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--mirror-dir", type=Path, default=mirror_directory())
     parser.add_argument("--silent", action="store_true", help="print spoken lines without computer speech")
+    parser.add_argument("--moves", type=Path, help="folder of custom move JSON files")
+    parser.add_argument("--apps", type=Path, help="private app storage to retain across simulator runs")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")

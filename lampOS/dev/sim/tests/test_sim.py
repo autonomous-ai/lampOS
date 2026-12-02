@@ -20,7 +20,7 @@ from websockets.sync.client import connect
 
 
 @contextmanager
-def running_sim(directory, extra_env=None, stderr=None):
+def running_sim(directory, extra_env=None, stderr=None, extra_args=()):
     (directory / "index.html").write_text("Mirror fixture")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -38,6 +38,7 @@ def running_sim(directory, extra_env=None, stderr=None):
             "--silent",
             "--mirror-dir",
             str(directory),
+            *extra_args,
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -111,7 +112,7 @@ def test_client_camera_services_and_custom_publish(sim):
         with pytest.raises(lamp.ServiceError, match="not in the sim"):
             c.think_slow("a demo", timeout=3)
         for service in c.services():
-            if service not in {"body/gaze", "body/mood", "voice/say", "think/fast"}:
+            if not service.startswith("apps/") and service not in {"body/gaze", "body/mood", "voice/say", "think/fast"}:
                 with pytest.raises(lamp.ServiceError, match="not in the sim"):
                     c.call(service, {})
         c.publish("demo/replay", {"n": 0})
@@ -134,7 +135,7 @@ def test_terminal_speech_and_motion(sim):
             assert c.call("voice/say", {"text": "Hello back"})["outcome"] == "spoken"
             assert next(said)["text"] == "Hello back"
         with c.listen("body/gesture", timeout=4) as events:
-            assert c.move([[0] * 5, [4, 0, -3, 0, 0], [2, 0, 3, 0, 0], [0] * 5], name="test-look")["sent"]
+            assert c.move([[0] * 5, [4, 0, -3, 0, 0], [2, 0, 3, 0, 0], [0] * 5], name="test-look", wait=False)["sent"]
             assert [next(events)["state"], next(events)["state"]] == ["began", "over"]
 
 
@@ -189,7 +190,8 @@ def test_native_move_refusals(sim, name, step, frames):
             "sent": True
         }
         result = next(event for event in events if event["name"] == name)
-        assert result["state"] == "dropped" and result["why"]
+        assert result["state"] == "dropped" and result["reason"]
+        assert result["why"] == "dropped: " + result["reason"]
 
 
 def test_client_cannot_feed_bridge_generated_streams(sim):
@@ -279,10 +281,11 @@ def test_ft10_upward_move_at_held_pitch_has_zero_joint_span(tmp_path):
     ):
         c.think_fast("subscription fence")
         profile = c.latest("body/limits")
-        assert profile["joints"][4] == {"name": "head_pitch", "home": 2014, "min": 1864, "max": 2029}
+        assert profile["joints"][4] == {"name": "head_pitch", "home": 2014, "min": 1864, "max": 2029,
+                                        "reach": {"low": 200, "high": 200}}
         initial = next(samples)
         assert round(initial["commanded"][4] / RAD + 2048) == 1696
-        assert c.move([[0] * 5, [12, 0, 0, 0, 0], [0] * 5], step_ms=750, name="ft-10") == {"sent": True}
+        assert c.move([[0] * 5, [12, 0, 0, 0, 0], [0] * 5], step_ms=750, name="ft-10", wait=False) == {"sent": True}
         assert [next(events)["state"], next(events)["state"]] == ["began", "over"]
         for _ in range(21):
             state = next(samples)

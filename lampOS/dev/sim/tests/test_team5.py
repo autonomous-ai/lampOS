@@ -111,7 +111,8 @@ def test_wire_topics_clock_and_unsupported_services(team_sim):
             later = next(m["stamp"] for m in states if m["stamp"]["sequence"] > first["sequence"])
         assert later["clock_id"] == first["clock_id"]
         assert later["at_us"] > first["at_us"]
-        for service in ("think/slow", "apps/deploy", "apps/start", "apps/stop", "apps/remove", "apps/list", "apps/logs"):
+        assert client.apps() == []
+        for service in ("think/slow",):
             assert service in client.services()
             with pytest.raises(lamp.ServiceError, match="not in the sim"):
                 client.call(service, {}, timeout=2)
@@ -137,7 +138,7 @@ def test_unknown_gesture_never_becomes_a_nod_or_replaces_motion():
         desk.events.clear()
         desk.mood({"gesture": "not-a-gesture"})
         assert desk.motion is active
-        assert desk.events == [{"name": "not-a-gesture", "state": "dropped", "why": "gesture not in the sim"}]
+        assert desk.events == [{"name": "not-a-gesture", "state": "dropped", "why": "dropped: not a gesture this body has", "reason": "not a gesture this body has"}]
     finally:
         desk.close()
 
