@@ -17560,7 +17560,12 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
 /// #2675).
-fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, scopes_context: bool) {
+fn keep_written(
+    thread: &mut crate::thread::Thread,
+    command: &ProviderInput,
+    scopes_context: bool,
+    _lamp_lines: bool,
+) {
     match command {
         ProviderInput::Written {
             request,
@@ -17727,7 +17732,12 @@ pub async fn run(
                     crate::run_write_yes::written(*request, text);
                 }
                 if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                    keep_written(&mut thread, &command, engine.scopes_context());
+                    keep_written(
+                        &mut thread,
+                        &command,
+                        engine.scopes_context(),
+                        LAMP_LINES_TOLD.load(std::sync::atomic::Ordering::Acquire),
+                    );
                 }
                 // What was played of an answer this line, or the Stop
                 // before it, cut is the lamp's words of it, before the
@@ -27427,7 +27437,7 @@ mod tests {
             let mut thread = crate::thread::THREAD.lock().unwrap();
             thread.forget();
             for (request, note, words, seconds) in said {
-                keep_written(&mut thread, &written(request, note), true);
+                keep_written(&mut thread, &written(request, note), true, true);
                 thread.lamp_for(request, words, t0 + Duration::from_secs(seconds), None);
             }
             thread.lamp_for(
@@ -28441,7 +28451,7 @@ mod tests {
             let mut thread = crate::thread::Thread::new();
             // An onboarding sentence in hand stays marked.
             thread.count_only(Some(9));
-            keep_written(&mut thread, &written(1, true), scopes_context);
+            keep_written(&mut thread, &written(1, true), scopes_context, false);
             thread.lamp(1, "Music is playing.", now);
             thread.lamp(9, "Welcome.", now);
             // The person's words after it are kept (a Start clears the
@@ -28449,7 +28459,7 @@ mod tests {
             thread.count_only(None);
             thread.person("And the light?", true, now);
             thread.lamp(2, "It's on.", now);
-            keep_written(&mut thread, &written(3, false), scopes_context);
+            keep_written(&mut thread, &written(3, false), scopes_context, false);
             thread.lamp(3, "Done.", now);
             let recent = thread.recent_for(None, now, std::time::Duration::from_secs(300), 6);
             let said = format!("{recent:?}");
@@ -28463,6 +28473,82 @@ mod tests {
                 Some("note 3"),
                 "{said}"
             );
+        }
+    }
+
+    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`): a reminder said (a
+    /// `Reminder`, not a written request, so `keep_written` passed it by) and
+    /// an agent's answer said as an add-on's quoted line are the lamp's own
+    /// words said aloud too. With the switch each is kept as one of the
+    /// lamp's lines, its words its note, and a known person's turn is told
+    /// it; off, as before: the reminder kept as the room's with no note and
+    /// not told to the person, the quoted line not kept at all (#2675).
+    #[test]
+    fn a_reminder_and_an_agents_quoted_answer_are_the_lamps_lines_with_the_switch() {
+        let now = std::time::Instant::now();
+        let owner = crate::remember::person_id("Owner Dee");
+        let reminder = ProviderInput::Reminder {
+            request: 1,
+            session: 1,
+            privacy_generation: 1,
+            text: "Water the plants.".to_owned(),
+            late: false,
+            late_by_ms: None,
+            also: Vec::new(),
+            again: false,
+            ids: Vec::new(),
+            timer: false,
+        };
+        let quoted = ProviderInput::Written {
+            request: 2,
+            session: 1,
+            privacy_generation: 1,
+            text: "Hermes: the report is done.".to_owned(),
+            look: false,
+            search: false,
+            quoted: true,
+        };
+        for lamp_lines in [false, true] {
+            let mut thread = crate::thread::Thread::new();
+            keep_written(&mut thread, &reminder, true, lamp_lines);
+            thread.lamp_for(1, "Time to water the plants.", now, None);
+            keep_written(&mut thread, &quoted, true, lamp_lines);
+            thread.lamp_for(2, "Hermes says the report is done.", now, None);
+            let told = thread.recent_told_after_note(
+                &owner,
+                now,
+                std::time::Duration::from_secs(600),
+                12,
+                None,
+                crate::thread::RoomTold {
+                    lines: true,
+                    lamps: lamp_lines,
+                },
+            );
+            let said = format!("{told:?}");
+            assert_eq!(
+                said.contains("Time to water the plants."),
+                lamp_lines,
+                "{said}"
+            );
+            assert_eq!(
+                said.contains("Hermes says the report is done."),
+                lamp_lines,
+                "{said}"
+            );
+            if lamp_lines {
+                assert_eq!(told[0].written.as_deref(), Some("Water the plants."));
+                assert_eq!(
+                    told[1].written.as_deref(),
+                    Some("Hermes: the report is done.")
+                );
+            }
+            // Off, the quoted line is kept for no turn, the room's either.
+            let rooms = format!(
+                "{:?}",
+                thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
+            );
+            assert_eq!(rooms.contains("Hermes says"), lamp_lines, "{rooms}");
         }
     }
 
