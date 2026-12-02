@@ -22,9 +22,9 @@ names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
 apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
 gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
-SIGTERM or SIGINT stops it: its apps first, each app's whole process group
-(SIGTERM, SIGKILL 2 s later to what is left), then its bus sockets, within a
-second. Run as user `lampos` (bus group), as the
+SIGTERM or SIGINT stops it: the apps calls under way first (up to 1 s), then
+its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
+left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
 design says.
 
 ## What is done
@@ -129,9 +129,17 @@ design says.
     `ended pid N and its group, left running by an earlier bridge`. A line over
     16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
     removal under way, one change of an app's folder at a time. An apps call
-    runs to its end on a task of its own, its caller there or gone: a client
+    that changes something (`deploy`, `start`, `stop`, `remove`) is the
+    bridge's own job: it runs to its end, its caller there or gone (a client
     that leaves part way through a redeploy no longer leaves the old version
-    stopped and the new one not started (its answer simply goes nowhere).
+    stopped and the new one not started; its answer simply goes nowhere). At
+    most 8 are under way at once, every client's together, one at a time in
+    the order they came; one past them is refused, `8 apps calls are under way
+    already; try again once one has ended`. When the bridge stops, no apps call
+    is taken (`the bridge is stopping`), those under way end at a safe point
+    (a deploy before anything of the app has changed, or with its old version
+    stopped in place) or are ended after 1 s, and only then is every app
+    stopped, so nothing starts after the bridge has stopped.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -190,7 +198,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 29 unit + 2 cli + 33 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 29 unit + 2 cli + 35 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
