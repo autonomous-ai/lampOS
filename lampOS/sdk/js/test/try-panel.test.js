@@ -57,3 +57,10 @@ test('a real voice is told to the page only with --real-voice and a key for it',
   assert.equal(voiceKeySet('relay.key: set (file)\n'), true);
   assert.equal(voiceKeySet('main.gemini: not set\nown.elevenlabs: set (env)\n'), true);
 });
+
+test('the page starts with the person\'s calibration (not the model file\'s), and a new default drops the calibrations kept before it', () => {
+  const page = readFileSync(new URL('../examples/twin/index.html', import.meta.url), 'utf8');
+  assert.match(page, /const DEFAULT_CAL = \{ yaw: \{ zero_deg: 0, sign: -1 \}, shoulder: \{ zero_deg: 46, sign: 1 \}, elbow: \{ zero_deg: 56\.6, sign: -1 \}, roll: \{ zero_deg: 0, sign: 1 \}, pitch: \{ zero_deg: -43, sign: -1 \} \};/);
+  assert.match(page, /JSON\.stringify\(\[model\.joints\.map\(\(j\) => \[j\.name, j\.sign, j\.zero_deg, j\.axis\]\), DEFAULT_CAL\]\)/, 'the saved calibration is tied to the default');
+  assert.match(page, /bodyReach\.drawnZero\(limits\[joint\.name\], startOf\(joint\)\.zero_deg, undefined\)/, 'a lamp that says its own stand still wins');
+});
