@@ -165,6 +165,12 @@ in the owner's scope (#9373), a faceless line's keep for an owner within
 5 min (#9374), and the owner's memory told only with their face in a fresh
 look (#9375).
 
+With `LAMP_OWNER_AWAY_KEEP=on` too (#9374, off unless set), a heard line
+with no face named is kept for the owner when they were named within 5 min
+and no other face, known or one named nobody, was seen since or beside them
+(`at_desk::owner_away`): its keep and journal only, its reads the room's
+([memory.md](memory.md), "The owner turned away").
+
 ## Light out when you leave
 
 `skills/light-out/skill.toml`, in `lamp-skills`' schema

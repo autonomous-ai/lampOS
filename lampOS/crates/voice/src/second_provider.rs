@@ -12100,6 +12100,20 @@ async fn spoken(
                 }
                 (found, _) => found,
             };
+            // `LAMP_OWNER_AWAY_KEEP` (#9374): no face kept it, the owner
+            // named at the desk within 5 min, no other face seen since and
+            // no other voice heard: its keep and record are the owner's, its
+            // reads the room's. Decided before the record, which the keep
+            // waits for (`ScopeLease::keeper_within`).
+            if keeper.is_none()
+                && let Some(owner) = crate::at_desk::owner_away()
+                && !another_voice_heard(one_voice.as_deref())
+                && lease.keep_for_owner_away(&owner)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: no face named for it, the owner named at the desk within 5 min and no other face seen since: its keep and record are the owner's, its reads the room's, no forget runs on it (LAMP_OWNER_AWAY_KEEP)"
+                );
+            }
             lease.record_keeper(keeper);
         });
     }
