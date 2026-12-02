@@ -45,7 +45,9 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   then
   every later one, nothing at or below the kept value's count from its
   publisher instance. So no value falls between, none comes twice, none comes
-  older than the one shown. Payloads as the bus has them, never rewritten
+  older than the one shown. Every subscription joins so: a client's second
+  to a topic it reads already, or one again after letting go, is given the
+  kept value first, as a fresh one is. Payloads as the bus has them, never rewritten
   (`tasks/*` included); `json+pcm` as `{"audio": <header line, whole>,
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
@@ -61,7 +63,17 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   client may ask for either with the channel's `lamp_kind` (`latest` so a
   program's state is given at once to one that subscribes later), refused
   where the bus declares the other (`… is declared event: it keeps no
-  value`), or a word that isn't one. Each `clientMessageData` must be JSON
+  value`), or a word that isn't one. A topic clients made (none on the bus
+  before a client's `advertise`, or one a client made before, while
+  remembered) that nobody declared is declared with the kind asked for, type
+  `kit/Json`: every client is then told that kind, which a library needs to
+  give a second listener on one connection, or `latest()`, the newest value
+  (rc2's pre-read: told `unknown`, `latest()` None and a second listener
+  nothing). The declaration stays with the topic on the bus (lamp-bus has no
+  undeclare), so the other kind asked later is refused. A topic that was the
+  lamp's is never declared here, so none of its programs is refused over a
+  client's kind; one asked without `lamp_kind` stays undeclared. Each
+  `clientMessageData` must be JSON
   and is published with the monotonic clock stamped, its publisher reading
   the topic's subscribers again before each message (lamp-bus otherwise goes
   on with those it read up to 200 ms before): a message a client sends after
@@ -138,7 +150,7 @@ go within a second. Run as user `lampos` (bus group), as the design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 28 unit + 2 cli + 21 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 28 unit + 2 cli + 23 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -150,7 +162,9 @@ none for a declared event topic (an old event and a stray kept file both
 withheld, its next event delivered), subscribe with the kept
 value then new ones, a topic appearing later, 150 subscriptions at once (each
 its kept value, no refusal); client publish (event, and latest on a topic
-declared latest); `voice/say` (`exact` added, the caller's own kept, none
+declared latest); a program's `latest` topic declared and told `latest` to
+every client, its value given to a second subscription and to one again, the
+other kind refused, and only a topic clients made declared; `voice/say` (`exact` added, the caller's own kept, none
 without text, the voice's refusal a response), `body/mood`, a missing
 `body/gaze`, `lamp/socket` (and a missing path), a missing `schedule/call`,
 `think/fast`, the `think/slow` stub, `memory/call` closed; failures for a
