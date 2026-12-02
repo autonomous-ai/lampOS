@@ -61,7 +61,7 @@ const MOST_CONNECTIONS: usize = 64;
 /// a WebSocket handshake.
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 /// The largest WebSocket message a client may send.
-const MOST_MESSAGE: usize = 16 * 1024 * 1024;
+const MOST_MESSAGE: usize = 1024 * 1024;
 
 /// What the bridge serves, and how often it looks again.
 #[derive(Clone, Debug)]
