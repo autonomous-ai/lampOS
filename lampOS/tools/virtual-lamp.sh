@@ -13,11 +13,14 @@
 #
 # A prebuilt folder skips the build: `LAMPOS_VIRTUAL_BIN=DIR tools/virtual-lamp.sh` (DIR holds lamp-sim, lamp-body, lamp-control, lamp-skills built
 # for this machine). Every other argument goes to try.js (see the top of sdk/js/examples/twin/try.js).
+# `tools/virtual-lamp.sh pair [--name NAME] [--grants a,b]` prints a fresh pairing code for a program of yours (one line: the command a real lamp takes),
+# for the lamp that is running; the start prints one too. They are shown in this terminal only, never written to a file or a log.
 # Linux only for now: the real lamp-body runs only there.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # .../lampOS
+if [ "${1:-}" = pair ]; then shift; command -v node >/dev/null 2>&1 || { echo "virtual-lamp: node is needed" >&2; exit 2; }; exec node "$here/tools/virtual-lamp/pair.mjs" "$@"; fi
 cache="${LAMPOS_VIRTUAL_CACHE:-$HOME/.cache/lampos-virtual}"
 need() { command -v "$1" >/dev/null 2>&1 || { echo "virtual-lamp: $1 is needed: $2" >&2; exit 2; }; }
 need node "install Node.js 20 or newer (https://nodejs.org)"

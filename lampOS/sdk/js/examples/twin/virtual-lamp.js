@@ -29,7 +29,7 @@
 // certificate then); to drive the lamp from your own program too, run it with
 // LAMPOS_HOME=DIR/sdk. Ctrl-C stops the twin and the lamp.
 import { spawn } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -60,6 +60,25 @@ export function parseArguments(args) {
   }
   return out;
 }
+
+// What "Add a computer" gives a program on this computer unless asked otherwise (`pair --grants a,b`): everything an app needs to drive the lamp, and NOT
+// the camera, the microphone or the speaker (those are asked for).
+export const PAIR_GRANTS = 'body,light,speak,speech,look,hear,sound,air,device,notes,skills';
+export const PAIR_VALID_MS = 5 * 60 * 1000;   // a code lives five minutes, as on a real lamp (docs/control.md)
+const PAIR_NAME = /^[A-Za-z0-9._-]{1,32}$/;
+const PAIR_GRANT = /^[a-z]+(,[a-z]+)*$/;
+/** The ONE command that pairs a computer with a lamp, real or virtual (sdk/js/README.md, `lamp pair`). */
+export function pairingLine({ code, pin, host = '127.0.0.1', port, name = 'my-computer' }) {
+  if (!PAIR_NAME.test(name)) throw new Error('a computer name is letters, digits, . _ - (32 at most)');
+  return `lamp pair ${code} --pin ${pin} --host ${host} --port ${port} --name ${name}`;
+}
+/** A fresh code and pin from the running lamp (`lamp-sim code`, the lamp-control that owns the door). NEVER logged: the caller shows it to one person. */
+export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
+  if (!PAIR_GRANT.test(grants)) throw new Error('grants are lowercase names separated by commas');
+  return pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+}
+/** The lamp folder's own note of where its door is and which lamp-sim minted it (no secret in it): what `pair` reads. */
+export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
 // The pairing code and pin, from what `lamp-sim code` printed.
 export function pairingFrom(text) {
@@ -197,10 +216,13 @@ export async function start(options, log = console.log) {
     const home = join(dir, 'sdk');
     rmSync(home, { recursive: true, force: true });
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
-    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
+    log(`paired with ${pairing.name} as ${pairing.client}; your own programs: pair them as with a real lamp (\`pair\` prints the command)`);
+    // From here a code can be asked for (`pair`): lamp-control keeps ONE pending code, so one asked for while the page pairs itself would undo the page's.
+    writePairInfo(dir, { port, lampSim, binDir: options['bin-dir'] ?? null });
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
       ...(screenSock ? ['--screen-camera', '--screen-sock', screenSock] : []),
       ...(options.flags.includes('--stand-in') ? ['--stand-in'] : []),
+      ...(tryApp ? ['--door-port', String(port), ...(options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [])] : []),
       // The page is for this computer only and needs no key, unless --lan (or --lan-address) puts it on the network: then it keeps its key.
       // In a container (--publish-on its own address) Docker's published port reaches the page there: the Host and Origin checks stay loopback's.
       ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key', ...(options['publish-on'] ? ['--publish-on', options['publish-on']] : [])]),

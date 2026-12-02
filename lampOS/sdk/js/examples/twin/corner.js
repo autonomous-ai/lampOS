@@ -68,9 +68,36 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
   const bar = Object.assign(doc.createElement('div'), { className: 'bar' });
   const shut = Object.assign(doc.createElement('button'), { type: 'button', textContent: 'log ▾', title: 'Fold the corner away or open it' });
   const cam = table.camera ? Object.assign(doc.createElement('button'), { type: 'button', textContent: 'camera', title: "Show the lamp's own newest picture (asking lights the lamp's camera mark)" }) : null;
-  bar.append(...(cam ? [cam] : []), shut);
+  const addBtn = table.addComputer ? Object.assign(doc.createElement('button'), { type: 'button', textContent: 'add a computer', title: 'Make a pairing code, the same as the app does for a real lamp: for a program of yours on this computer' }) : null;
+  bar.append(...(cam ? [cam] : []), ...(addBtn ? [addBtn] : []), shut);
   root.append(...(cam ? [img] : []), note, pair, list, bar);
   view.append(root);
+
+  // "Add a computer": the code is asked of the twin, comes back to THIS page only, shows here for the five minutes it lives and is then gone. It is not put in the log strip.
+  const codeBox = Object.assign(doc.createElement('div'), { className: 'pair', hidden: true });
+  const codeLine = Object.assign(doc.createElement('code'), { textContent: '' });
+  const codeNote = Object.assign(doc.createElement('div'), { className: 'note' });
+  codeBox.append(codeLine, codeNote);
+  root.insertBefore(codeBox, pair);
+  let codeTimer = null;
+  const clearCode = () => { clearInterval(codeTimer); codeTimer = null; codeLine.textContent = ''; codeBox.hidden = true; };
+  win.addEventListener('twin-pairing', (event) => {
+    const { line, error, valid_ms: valid } = event.detail ?? {};
+    clearCode();
+    codeBox.hidden = false;
+    if (!line) { codeNote.textContent = error ?? 'no code'; return; }
+    const until = now() + (Number(valid) || 300_000);
+    codeLine.textContent = line;
+    const tick = () => { const left = until - now(); if (left <= 0) return clearCode(); codeNote.textContent = `the same command as for a real lamp; run it where your program is (${Math.ceil(left / 60000)} min left, once)`; };
+    tick(); codeTimer = setInterval(tick, 5000);
+  });
+  if (addBtn) addBtn.addEventListener('click', () => {
+    codeBox.hidden = false; codeLine.textContent = ''; codeNote.textContent = 'asking the lamp…';
+    win.twinSend?.({ type: 'add_computer' });
+    // (an answer that never comes is said, not left as "asking")
+    const asked = codeNote.textContent;
+    setTimeout(() => { if (codeNote.textContent === asked && !codeLine.textContent) codeNote.textContent = 'no answer from the lamp: press again'; }, 6000);
+  });
 
   const lines = [];
   list.hidden = true;
@@ -102,5 +129,5 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
     });
   }
   win.twinCorner = { add };
-  return { root, add, stop() { clearInterval(fade); if (timer) clearInterval(timer); root.remove(); style.remove(); } };
+  return { root, add, stop() { clearCode(); clearInterval(fade); if (timer) clearInterval(timer); root.remove(); style.remove(); } };
 }

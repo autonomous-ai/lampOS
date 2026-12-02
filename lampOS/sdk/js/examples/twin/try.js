@@ -37,7 +37,7 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArguments, portFree, start } from './virtual-lamp.js';
+import { mintPairing, pairingLine, parseArguments, portFree, start } from './virtual-lamp.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const freePort = () => new Promise((resolve, reject) => {
@@ -74,6 +74,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
       : `\n  Open this on this computer:\n\n    ${running.url}\n\n  (no key: the page answers only to this computer, and only to its own address; add --lan for a phone; Ctrl-C stops everything)`);
     console.log(on ? (running.network ? `  ${on} ON: anyone on your network who has this link (the token in it) can see the room${camera ? "'s camera" : ''}, over plain HTTP.\n` : `  ${on} ON, for this computer's page only.\n`) : '  The camera and the microphone are off.\n');
     if (options.flags.includes('--page-audio') && running.network) console.log('  PAGE AUDIO ON: the page asks your browser for the microphone and plays the lamp\'s voice; anyone on your network who has this link can speak to the lamp from their browser.\n');
+    // To pair a program of your own, the command a real lamp takes (`lamp pair CODE --pin PIN --host H --port N`): a fresh code, shown HERE, in this terminal,
+    // and never written to a file or a log. In a container this terminal is `docker logs`, so the launcher (tools/virtual-lamp-docker.sh) prints it instead.
+    if (!process.env.LAMPOS_CONTAINER) {
+      try {
+        const given = await mintPairing(options['lamp-sim'] ?? 'lamp-sim', dir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
+        console.log(`  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes, \`tools/virtual-lamp.sh pair\` makes another):\n\n    ${pairingLine({ ...given, port: options.port })}\n`);
+      } catch (error) { console.log(`  (no pairing code now: ${error.message}; \`tools/virtual-lamp.sh pair\` tries again)`); }
+    }
     // The lamp's parts end with lamp-sim, a moment after it; the folder goes once they are gone.
     const end = async (code) => {
       ending = true;

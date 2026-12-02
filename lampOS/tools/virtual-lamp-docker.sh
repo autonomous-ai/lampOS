@@ -3,12 +3,15 @@
 #
 #   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys)
+#   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
 #
 # Starts the image (lampOS/tools/virtual-lamp/Dockerfile): the lamp, its 3D page and a door for a program of your own. It prints ONE
 # page address (a plain http://localhost:PORT/, no key: the page answers only to this computer and its own address; Ctrl-C stops and removes the container). Both ports are published on this computer's
 # loopback only (127.0.0.1), so the lamp's door is not open to the network you are on: 7731 is the door for the SDK, lamp-mcp and
-# OpenClaw, 8737 the page. The lamp's pairing for a program on THIS computer is written into a folder you keep,
-# `$LAMPOS_VIRTUAL_HOME` (default ~/.lampos-virtual); use it with  export LAMPOS_HOME=~/.lampos-virtual/sdk
+# OpenClaw, 8737 the page. A program of yours pairs the way it pairs with a REAL lamp: this command prints one line, `lamp pair CODE --pin PIN --host
+# 127.0.0.1 --port 7731 --name my-computer`, in this terminal once the lamp is up (the page's "add a computer" button and `pair` below make another; a code
+# lives five minutes). The code and pin are shown here and on the page and nowhere else: never in `docker logs`, never in a file. A pairing code gives no
+# camera, microphone or speaker unless you ask: `pair --grants body,light,camera`.
 # The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
 # browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
 # only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
@@ -38,6 +41,12 @@ if [ "$build" = 1 ]; then
   docker build -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
 fi
 
+# `pair`: a fresh code from the running lamp, one line (the command a real lamp takes), shown here only.
+if [ "${1:-}" = pair ]; then
+  shift
+  docker ps --format '{{.Names}}' | grep -qx lampos-virtual || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
+  exec docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs "$@"
+fi
 door="${LAMPOS_DOOR_PORT:-7731}"; page="${LAMPOS_PAGE_PORT:-8737}"
 for port in "$door" "$page"; do
   [ "${1:-}" = keys ] && break
@@ -53,6 +62,25 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 if [ "${1:-}" = keys ]; then
   exec docker run --rm -it ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
-exec docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
+# The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
+# container prints goes to `docker logs`, and a code must not be kept there.
+docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
-  -v "$folder:/pairing" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
+  -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@" &
+lamp=$!
+(
+  for _ in $(seq 1 600); do
+    kill -0 "$lamp" 2>/dev/null || exit 0
+    if line="$(docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
+      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s pair` makes another):\n\n    %s\n\n' "$0" "$line"
+      exit 0
+    fi
+    sleep 1
+  done
+) &
+poller=$!
+stopping() { docker stop lampos-virtual >/dev/null 2>&1 || true; kill "$poller" 2>/dev/null || true; wait "$lamp" 2>/dev/null; exit 0; }
+trap stopping INT TERM
+wait "$lamp" && status=0 || status=$?
+kill "$poller" 2>/dev/null || true
+exit "$status"

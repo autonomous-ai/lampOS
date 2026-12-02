@@ -69,7 +69,7 @@ RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-ca
 COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
-COPY lampOS/tools/virtual-lamp/pair-host.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair-host.mjs
+COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).

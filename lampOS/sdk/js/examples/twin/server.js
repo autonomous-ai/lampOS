@@ -36,6 +36,7 @@ import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, 
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
+import { PAIR_VALID_MS, mintPairing, pairingLine } from './virtual-lamp.js';
 import { createBridge } from './page-audio-bridge.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -303,6 +304,20 @@ const audioTo = (page, id) => (what, wav) => {
   page.send(JSON.stringify({ type: 'audio', id, what, wav: Buffer.from(wav).toString('base64') }));
   return wav.length;
 };
+// "Add a computer" (the corner's button): a fresh code and pin for a program on this computer, minted by the lamp's own `lamp-sim code`, as the app's
+// "Add a computer" mints one on a real lamp. It goes to the page that asked, as one message to it, and nowhere else: not through `tell`, not in the
+// log strip, not on this process's output, never kept. A page that asks again within two seconds is told to wait.
+let lastMint = 0;
+async function addComputer(page) {
+  const send = (body) => { if (page.readyState === 1) page.send(JSON.stringify({ type: 'pairing', ...body })); };
+  if (!stimDir || real || !options['door-port']) return send({ error: 'this page has no lamp of its own to add a computer to' });
+  if (Date.now() - lastMint < 2000) return send({ error: 'one a moment: wait two seconds' });
+  lastMint = Date.now();
+  try {
+    const given = await mintPairing(lampSimBin, stimDir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
+    send({ line: pairingLine({ ...given, port: options['door-port'] }), valid_ms: PAIR_VALID_MS });
+  } catch { send({ error: 'the lamp did not make a code just now' }); }
+}
 let stimulating = Promise.resolve();
 const lastStimulus = new Map();
 async function press(message, page) {
@@ -386,6 +401,7 @@ const files = {
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
+    addComputer: Boolean(stimDir && !real && options['door-port']),
     // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
     // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
     standIn: Boolean(options['stand-in']),
@@ -564,6 +580,7 @@ wss.on('connection', (page) => {
     }
     if (audioBridge ? audioBridge.onJson(page, message) : message?.type === 'page_audio' && page.send(JSON.stringify({ type: 'page_audio', on: false, why: 'this page was not started with --page-audio' }))) return;
     // On a real lamp the sliders move the real body only after the page said yes to "this moves the real lamp", and with the grant.
+    if (message.type === 'add_computer') addComputer(page);
     if (message.type === 'moves_ok' && real) page.movesOk = true;
     // The page's choice among the loaded reach maps (which masses the limits are judged with): for every page, the next state carries it.
     if (message.type === 'reach_map' && reachMaps) {

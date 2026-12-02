@@ -162,9 +162,12 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. The door (7731, for
 the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
-through `-p`. The folder you keep (`~/.lampos-virtual`, mounted at `/pairing`) holds the pairing of a program on your computer:
-`LAMPOS_HOME=~/.lampos-virtual/sdk` lets the SDK, lamp-mcp and OpenClaw drive the lamp with no pairing step, and `pair.json`
-there names the ports; a fresh certificate each start means the keyring is made again each start. The lamp's sockets and bus
+through `-p`. A program of yours pairs the way it pairs with a real lamp, `lamp pair CODE --pin PIN --host 127.0.0.1 --port 7731 [--name NAME]` (sdk/js/README.md): the
+launcher prints that line once the lamp is up, `tools/virtual-lamp-docker.sh pair [--name N] [--grants a,b]` (and `tools/virtual-lamp.sh pair` natively) prints a fresh
+one, and the page's corner has an "add a computer" button. A code lives five minutes; it gives body, light, speak, speech, look, hear, sound, air, device, notes and
+skills, and no camera, microphone or speaker unless `--grants` asks. The code and pin are shown in your terminal and on that page only: never in `docker logs`, never in
+a file (`pair.mjs` mints one with the lamp's own `lamp-sim code`; the smoke checks they are not in the container's output). The page itself pairs by itself, as the
+lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
 The real voice runs in the container too, which a Mac cannot do natively (it needs Linux with a systemd, ALSA and a host microphone): the image holds
 `lamp-voice` and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all

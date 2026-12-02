@@ -658,6 +658,8 @@ function connect() {
       }
       return log(data.text, data.again === true);
     }
+    // A pairing code for a program of the person's own: to the corner only, never to the log or the console.
+    if (data.type === 'pairing') return window.dispatchEvent(new CustomEvent('twin-pairing', { detail: data }));
     if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'page_audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
     if (data.type === 'limits') {
