@@ -101,7 +101,7 @@ The body refuses yaw beyond 250 counts; `body/limits` does not yet report that
 admission cap. These are the observed lamp's limits, not a promise for every
 lamp. Reuse the move name like a file name, and run one copy at a time.
 Change one small pose value and
-explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/third/kit-examples-9418/lampOS/dev/examples/README.md)
+explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/examples/README.md)
 has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.
 
