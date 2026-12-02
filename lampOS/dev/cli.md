@@ -25,7 +25,7 @@ lamp-1a2b.local  127.0.0.1
 
 ## `ls` · See what is available
 
-Lists topics and services with their advertised types. **Real lamp; topic-list excerpt.** Use `--topics` or `--services` to narrow the list. Advertisement does not prove a service can complete a request.
+Lists topics with their advertised types, and service names. **Real lamp; topic-list excerpt.** Use `--topics` or `--services` to narrow the list. Advertisement does not prove a service can complete a request.
 
 ```console
 $ lm ls
@@ -68,7 +68,7 @@ sent on demo/hello
 
 ## `call` · Request one service result
 
-Sends one JSON object and prints the response. **Fake capture.** `sent: true` means dispatch, not completed motion. Use `--timeout 5` to bound waiting; a local timeout does not cancel an accepted request.
+Sends one JSON object and prints the response. Inspect the outcome/error payload even on exit 0: raw call success means a protocol reply, not application success. **Fake capture.** `sent: true` means dispatch, not completed motion. Use `--timeout 5` to bound waiting; a local timeout does not cancel an accepted request.
 
 ```console
 $ lm call body/mood '{"gesture":"nod"}'
@@ -86,7 +86,7 @@ A tiny stretch can change your afternoon.
 
 ## `slow` · Follow an agent task
 
-Prints compact progress, then the finished answer. **Fake capture.** The client matches task ID and store on `think/slow/events`. `--timeout 600` is the default. An uncertain handover or timeout is not a reason to submit the task again.
+Prints compact progress, then the finished answer. **Fake capture.** The client matches task ID and store on `think/slow/events`. `--timeout 600` is the default. An uncertain handover or timeout is not a reason to submit the task again. The holder’s bridge `665d03eba7` still has a slow stub; real completion needs the integrated #9433 bridge.
 
 ```console
 $ lm slow 'Give me one useful thought.'
@@ -193,7 +193,7 @@ removed hello
 
 ## Output and exit status
 
-Use `--json` for machine-readable output. Exit status is **0** for success,
+Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error,
 **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples).
