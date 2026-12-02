@@ -112,6 +112,23 @@ its start on the lamp's clock; the labels come from these stamps.
 Day 1 is ordinary office light. Day 2 repeats the script in evening light
 or with a window behind the person.
 
+### Alone at the lamp (`--script solo`)
+
+With one person and no operator, `session --script solo --people PA:enrolled`
+runs one sitting of about 20 minutes (36 steps, 1,050 s counted down)
+that measures the most one person can: arrivals after 10 s, a minute and two
+minutes away (the second and third past the 30 s a held name lasts with
+nobody near); facing, the monitor, head down, covered, leaning and off to
+one side; facing, the monitor and head down again in dim light (`dim`);
+three generated faces held in front of their own face where it was, the
+seat a stranger's ([`SCREEN`]), each followed by their own face again (the
+name must leave within 5 s and come back); and five minutes of ordinary
+work (`work`, reported, no bar). They press Enter themselves: on sitting
+down, and before walking away (the seat is stamped empty 4 s later); each
+countdown ends with a beep, for someone out of view. What it cannot give: a
+second real person (seat swaps between two people, someone walking behind),
+the next day, and strangers who are not pictures.
+
 ### Consent, storage and deletion
 
 - The consent note says what is recorded (the lamp camera's frames at the
