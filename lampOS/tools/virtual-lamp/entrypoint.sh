@@ -148,6 +148,8 @@ if [ "${#agent[@]}" -gt 0 ]; then
     [ -e "$OC/state/openclaw.json" ] || ( umask 077; printf '{"gateway":{"mode":"local","bind":"loopback","port":18789,"auth":{"mode":"token","token":"%s"}}}\n' "$(cat "$OC/gateway-token")" > "$OC/state/openclaw.json" )
     # An earlier run's token is in a kept state folder's config: it is this run's token that the file and the config must agree on.
     sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
+    # OpenClaw keeps one MCP runtime (one lamp-mcp, one connection to the door) per SESSION until the gateway stops (mcp.sessionIdleTtlMs unset or 0): a session
+    # per run filled the door's 4 connections per peer after 3 runs. A minute idle, and its lamp-mcp ends (stdin closed) and lets go of the door.
     # The lamp's say, light and look for OpenClaw: lamp-mcp (Python venv) as an MCP server in openclaw.json, on a pairing of its own. The pairing is minted here by the
     # same pair.mjs a person's program uses, with the grants a say/light/look agent needs and NO camera, microphone or speaker; its code and pin go straight to
     # `lamp pair` and are never printed or written, and the paired home is private (0700, in the lamp's own private folder, gone with the container's run).
@@ -164,7 +166,7 @@ if [ "${#agent[@]}" -gt 0 ]; then
     done
     if [ "$pairok" = yes ]; then
         node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));
-          c.mcp=c.mcp||{};c.mcp.servers=c.mcp.servers||{};c.mcp.servers.lamp={command:"/opt/lampmcp-venv/bin/lamp-mcp",args:["--home",process.argv[2]]};
+          c.mcp=c.mcp||{};c.mcp.sessionIdleTtlMs=60000;c.mcp.servers=c.mcp.servers||{};c.mcp.servers.lamp={command:"/opt/lampmcp-venv/bin/lamp-mcp",args:["--home",process.argv[2]]};
           c.tools=c.tools||{};c.tools.toolSearch={enabled:false};fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n",{mode:0o600});' "$OC/state/openclaw.json" "$MCPHOME" \
           || echo "lamp-container: openclaw.json could not take the lamp-mcp entry" >&2
         # The lamp's guidance for the agent (its AGENTS.md in the work folder lamp-tasks gives it): said once, kept when it is there already.
