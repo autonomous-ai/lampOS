@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import errno
 import json
+import re
 import socket
 import subprocess
 import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent, FakeBody
+from conftest import ANSWER, JOINTS, PRESENCE, STANDING, FakeAgent, FakeBody
 from fake_bridge import FakeBridge
 
 import lamp
@@ -111,6 +112,20 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
     finally:
         same.close()
     assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
+
+
+def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
+    # FT-2: the stand left at 30% (and night-sleep) dropped every nod and move.
+    FakeBody(bridge)
+    bridge.add_topic("body/stand_asked", "lamp_msgs/StandAsked", kept={"share": 30}, kind="latest")
+    bridge.kept["body/joint_states"] = dict(STANDING, position=[0.0, 0.01, 0.0, 0.0, -0.2])  # shoulder by its fold
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 0 and out.splitlines()[-4:] == [
+        "note  your lamp was asked to stand at 30% of its height: its moves play low, and it may drop some",
+        "      fix: ask it to stand up tall again, by voice",
+        "note  your lamp is folded: it stands up for its first gesture or move, which takes a moment",
+        "all good: lm ls lists what the lamp has",
+    ]
 
 
 def test_doctor_says_the_lamp_is_asleep_without_failing(capsys, bridge, at):
@@ -299,7 +314,23 @@ def test_fast_and_slow_think(capsys, bridge, at):
     assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
-    assert (code, out) == (0, f"step 1: call web_search\nstep 2: reply\n{ANSWER}\n")
+    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")
+
+
+def test_slow_says_how_long_its_task_has_been_at_it(capsys, bridge, at, monkeypatch):
+    # RD-8: a 168 s job said nothing until its answer. Each state as it comes, then every 10 s
+    # (here 0.2 s) how long it has been at it.
+    monkeypatch.setattr(lamp.client, "_PROGRESS_EVERY", 0.2)
+    FakeAgent(bridge, delay=0.7)
+    code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
+    lines = out.splitlines()
+    assert code == 0 and lines[:5] == ["queued", "starting", "working", "step 1: call web_search", "step 2: reply"]
+    ticks = lines[5:-1]
+    assert 2 <= len(ticks) <= 4 and all(re.fullmatch(r"working, \d+ s", tick) for tick in ticks), lines
+    assert lines[-1] == ANSWER
+    code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--json", "--lamp", at)
+    states = [json.loads(line)["state"] for line in out.splitlines() if '"state"' in line]
+    assert states[:3] == ["queued", "starting", "working"]
 
 
 def test_slow_says_a_failed_task_with_exit_1(capsys, bridge, at):
@@ -519,3 +550,25 @@ def test_call_prints_a_whole_answer_each_item_a_line(capsys, bridge, at):
     bridge.add_service("eyes/who", lambda request: {"image": "x" * 50_000, "note": "y" * 500})
     code, out, _ = lm(capsys, "call", "eyes/who", "--lamp", at)
     assert (code, out) == (0, "image: <50000 characters>\nnote: " + "y" * 500 + "\n")
+
+
+def test_a_stream_reconnects_when_the_bridge_restarts(capsys, bridge, at, monkeypatch):
+    # The ROS developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
+    # Mirror came back. lm echo (and hz, logs -f) connect again, and listen on.
+    monkeypatch.setattr(cli, "_BACKOFF", (0.05, 0.1))
+
+    def restart() -> None:
+        bridge.wait_for(lambda: bridge.subscribed() == ["voice/heard"])
+        bridge.emit("voice/heard", {"text": "one"})
+        time.sleep(0.2)
+        bridge.drop_clients()  # the bridge goes, and is back at once
+        bridge.wait_for(lambda: bridge.subscribed() == [])
+        bridge.wait_for(lambda: bridge.subscribed() == ["voice/heard"], timeout=5)
+        bridge.emit("voice/heard", {"text": "two"})
+
+    threading.Thread(target=restart, daemon=True).start()
+    code, out, err = lm(capsys, "echo", "voice/heard", "--timeout", "1.5", "--lamp", at)
+    assert out == "text: one\n---\ntext: two\n---\n"
+    lines = err.splitlines()
+    assert lines[0].endswith("; reconnecting") and lines[1] == f"lm: reconnected to ws://{at}"
+    assert (code, lines[2:]) == (1, ["lm: no message on voice/heard within 1.5 s"])  # then quiet: its own timeout

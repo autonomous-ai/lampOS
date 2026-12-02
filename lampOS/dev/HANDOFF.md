@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 162 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 169 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -76,7 +76,10 @@ reference are Builder #3's.
   confirms a message; a refusal the bridge states in a status fails it (exit 1).
 - **think_slow (#9433):** subscribes to `think/slow/events` first, matches both `task_id` and
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
-  unknown with an error, and holds one deadline throughout.
+  unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
+  state as it changes (queued, starting, working) and every 10 s it stays one; `lm slow` prints
+  them. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
+  "not rendered".
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
   1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
@@ -86,7 +89,11 @@ reference are Builder #3's.
   its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
   `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
   nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
-  for `lm`), never anew each run: the body keeps 64 names until it restarts.
+  for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
+  carry no request id, so the wait counts only what comes after its request has gone out on the
+  wire (the writer clears the inbox then), an `over` only after a `began` since, and fails ("not
+  sure whether NAME played") if its inbox lost any message; the reach reads share the move's
+  timeout.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
@@ -104,7 +111,12 @@ reference are Builder #3's.
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
-  to upgrade; it notes a lamp asleep without failing.
+  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  under 100) or folded.
+- **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
+  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on;
+  `lm logs -f` says no kept line twice (by its `ts`). One-shot commands still fail at once (exit
+  3), and so does the library: its own reconnect (listen, subscribe) is left to do.
 
 ## For the bridge's author
 

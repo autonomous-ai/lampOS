@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import itertools
 import json
 import math
 import os
@@ -310,6 +311,7 @@ def _doctor(args: argparse.Namespace) -> int:
             topics, services = lamp.topics(), lamp.services()
             theirs = _lamps_library(lamp, address, port)
             asleep = lamp._asleep()
+            stance = lamp._stance()
     except LampError as error:
         check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
         return done(UNREACHABLE)
@@ -325,6 +327,8 @@ def _doctor(args: argparse.Namespace) -> int:
             check(True, f"{DISTRIBUTION} {__version__} here, as on your lamp")
     if asleep:
         check(True, f"{asleep}: it drops gestures and moves until it wakes", 'say "Hey Lamp" to wake it', note=True)
+    for said, fix in stance:
+        check(True, said, fix, note=True)
     return done(code)
 
 
@@ -425,16 +429,20 @@ def _echo(args: argparse.Namespace) -> int:
     # --once never waits for ever: a topic that keeps no value, or a bridge that doesn't send it,
     # may say nothing for a long time.
     timeout = args.timeout if args.timeout is not None else (_ONCE_WITHIN if args.once else None)
-    with _connect(args) as lamp, lamp.listen(args.topic, timeout=timeout) as messages:
-        for message in messages:
-            if args.json:
-                _print_json(message)
-            else:
-                print(_readable(message))
-                print("---", flush=True)
-            if args.once:
-                break
-    return OK
+
+    def echo(lamp: client.Lamp) -> int:
+        with lamp.listen(args.topic, timeout=timeout) as messages:
+            for message in messages:
+                if args.json:
+                    _print_json(message)
+                else:
+                    print(_readable(message))
+                    print("---", flush=True)
+                if args.once:
+                    break
+        return OK
+
+    return _streaming(args, echo)
 
 
 def _hz(args: argparse.Namespace) -> int:
@@ -442,7 +450,8 @@ def _hz(args: argparse.Namespace) -> int:
         raise _Usage("--window is at least 2 messages")
     times: deque[float] = deque(maxlen=args.window)
     started = time.monotonic()
-    with _connect(args) as lamp:
+
+    def hz(lamp: client.Lamp) -> int:
         # The topic may come later (ROS's habit: hz first, then start the node): --timeout, never
         # past --seconds.
         within = min((each for each in (args.timeout, args.seconds) if each is not None), default=None)
@@ -474,7 +483,9 @@ def _hz(args: argparse.Namespace) -> int:
                         print("no new messages", flush=True)
                     else:
                         print(f"average rate: {rate:.2f} a second (window: {len(times)})", flush=True)
-    return OK
+        return OK
+
+    return _streaming(args, hz)
 
 
 def _pub(args: argparse.Namespace) -> int:
@@ -557,8 +568,17 @@ def _slow(args: argparse.Namespace) -> int:
         else:
             print(f"step {each.get('n')}: {each.get('kind')} {each.get('tool') or ''}".rstrip(), flush=True)
 
+    said: list[str] = []
+
+    def state(each: str, seconds: float) -> None:  # as it changes, and every 10 s it stays
+        if args.json:
+            _print_json({"state": each, "seconds": round(seconds, 1)})
+        else:
+            print(f"{each}, {seconds:.0f} s" if said and said[-1] == each else each, flush=True)
+        said.append(each)
+
     with _connect(args) as lamp:
-        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout)
+        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state)
     if args.json:
         _print_json({"answer": answer})
     else:
@@ -701,17 +721,27 @@ def _ago(seconds: float) -> str:
 def _logs(args: argparse.Namespace) -> int:
     # As docker logs: the lines the bridge keeps, then, following, each new one.
     follow = args.follow or args.seconds is not None
-    with _connect(args) as lamp, lamp.logs(args.name, follow=follow, timeout=0.2 if follow else None) as lines:
-        until = None if args.follow or args.seconds is None else time.monotonic() + args.seconds
-        while until is None or time.monotonic() < until:
-            try:
-                line = next(lines)
-            except Timeout:
-                continue
-            except StopIteration:
-                break
-            _print_json(line) if args.json else print(_log_line(line), flush=True)
-    return OK
+    until = None if args.follow or args.seconds is None else time.monotonic() + args.seconds
+    printed: list[float] = []  # the newest line's ts: after a reconnect, the kept lines up to it are not said again
+
+    def logs(lamp: client.Lamp) -> int:
+        with lamp.logs(args.name, follow=follow, timeout=0.2 if follow else None) as lines:
+            while until is None or time.monotonic() < until:
+                try:
+                    line = next(lines)
+                except Timeout:
+                    continue
+                except StopIteration:
+                    break
+                stamp = line.get("ts") if isinstance(line, dict) else None
+                if isinstance(stamp, (int, float)) and printed and stamp <= printed[-1]:
+                    continue
+                if isinstance(stamp, (int, float)):
+                    printed.append(stamp)
+                _print_json(line) if args.json else print(_log_line(line), flush=True)
+        return OK
+
+    return _streaming(args, logs) if follow else _once(args, logs)
 
 
 def _log_line(line: Any) -> str:
@@ -775,6 +805,42 @@ def _size(size: int) -> str:
 
 def _cell(value: Any) -> str:
     return "" if value is None else value if isinstance(value, str) else json.dumps(value)
+
+
+# Waits between tries to reach the lamp again once a stream's connection was lost, the last
+# repeated: the bridge restarting takes a few seconds.
+_BACKOFF = (0.5, 1.0, 2.0, 4.0, 8.0, 10.0)
+
+
+def _streaming(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
+    """``run`` a stream (echo, hz, logs -f) on a connection to the lamp, and on a new one each time
+    the last is lost, as when its bridge restarts: the lamp is tried again after 0.5 s, then
+    longer, to 10 s, saying so, and "reconnected" once it answers. Ctrl-C ends it. The first
+    connection failing fails it (exit 3), as a one-shot command does."""
+    lamp = _connect(args)
+    while True:
+        try:
+            with lamp:
+                return run(lamp)
+        except NotConnected as error:
+            _note(f"{error}; reconnecting")
+        lamp = _reconnect(args)
+        _note(f"reconnected to {lamp.url}")
+
+
+def _reconnect(args: argparse.Namespace) -> client.Lamp:
+    for wait in itertools.chain(_BACKOFF, itertools.repeat(_BACKOFF[-1])):
+        time.sleep(wait)
+        try:
+            return _connect(args)
+        except NotConnected:
+            continue
+    raise AssertionError("never: the waits go on")
+
+
+def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
+    with _connect(args) as lamp:
+        return run(lamp)
 
 
 def _target(args: argparse.Namespace) -> str:

@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.17
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.20
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.17 here, as on your lamp
+ok    lampos-kit 0.1.20 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -164,14 +164,17 @@ closes the connection however it ends, Ctrl-C too. A say's answer is its outcome
 $ lm fast "Greet someone who just sat down, in one short sentence."
 Welcome back! Your desk missed you.
 $ lm slow "Check tomorrow's weather here."
+queued
+starting
+working
 step 1: call web_search
 step 2: reply
 Sunny tomorrow, 24 C.
 ```
 
 **Think fast** is the chat model the voice uses: about a second, with no key on your laptop.
-**Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, each step as it
-goes, then its answer.
+**Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, its task's state
+as it changes (and every 10 s how long it has been at it), each step as it goes, then its answer.
 
 A **move** of your own: a look to the right, then to the left, with the head up a little.
 
