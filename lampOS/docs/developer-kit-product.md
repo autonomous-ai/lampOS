@@ -75,3 +75,6 @@ claimed by host tests. The bridge's first cut does not implement `--version`.
 `memory/call` remains explicitly refused; its 0600 socket belongs to
 lampos-memory. This change neither alters memory permissions nor claims that
 service as an integrated pass.
+
+Diagnostic exports count omitted Bridge journal lines under `lamp-bridge` in
+`left-out.json`, matching the product unit census. Their text remains omitted.
