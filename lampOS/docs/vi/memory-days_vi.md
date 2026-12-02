@@ -2211,7 +2211,9 @@ voice).
   quy tắc và người lạ là `bad_person`. Mọi dòng mà bản tóm tắt dựa vào mất đi
   (quên một mục hay thứ bên dưới nó, một mục đóng, phai hay nhường chỗ) sẽ xoá
   nó (`days::erase`); `forget_all` và `forget_person` xoá bản tóm tắt và việc
-  của người đó.
+  của người đó. Bản tóm tắt dựa trên một dòng mà bản build cũ (không có tóm
+  tắt, sau khi trả hàng hoặc rollback) đã quên sẽ bị xoá lúc khởi động và
+  trước khi `summary` hay `summary_prepare` đưa nó ra (`summaries::stale`).
 - **Tắt:** không gửi lệnh tóm tắt nào, thứ tự ngày như cũ, không giữ lần gọi
   nào; mọi câu trả lời giữ nguyên từng byte.
 
