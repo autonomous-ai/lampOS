@@ -2604,7 +2604,7 @@ pub fn making_note(request: u64) -> Option<String> {
 
 /// The newest voice make under way that a later `request` is told of
 /// ([`making_note`]): its id and its ask.
-fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(u64, String)> {
+fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(u64, u64, String)> {
     let asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     asks.iter()
         .filter(|ask| {
@@ -2615,11 +2615,11 @@ fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(
                 && of(&ask.directory)
         })
         .max_by_key(|ask| ask.id)
-        .map(|ask| (ask.id, ask.asked.clone()))
+        .map(|ask| (ask.id, ask.made_in, ask.asked.clone()))
 }
 
 fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
-    let (id, asked) = making_where(request, of)?;
+    let (id, _, asked) = making_where(request, of)?;
     Some(format!(
         "{MAKING_NOTE_OPENS} \"{}\", \
          approve_id \"{MAKING_ID}{}\". It isn't made or on yet, and they'll hear when it is: \
@@ -2662,6 +2662,10 @@ const TAKES_BACK: &[&str] = &[
 /// A curly apostrophe reads as a straight one ("Don’t make it."), and a
 /// phrase right after a word that turns it round is none ("Don't forget
 /// it, make it fifty.": Seventh's P3s on #9405).
+/// Read sentence by sentence, so a word in an earlier one never turns a
+/// phrase round ("Don't. Don't make it."), and a phrase that is itself a
+/// "don't", "do not" or "never" never is ("Don't, don't make it.":
+/// Sixth's P2 1 on #9405).
 pub fn takes_back(said: &str) -> bool {
     let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
     TAKES_BACK.iter().any(|phrase| {
@@ -2701,24 +2705,29 @@ pub const WONT_MAKE_LINE: &str = "Okay, I won't make it.";
 /// #7570: on lamp-52e6, 2 Dec, "Scratch that. Never mind." over the
 /// lamp's answer was answered "Okay, I'll stop there." and the make was
 /// kept). A bare stop, anyone else's, or none under way: false.
+/// Only over the make's own answer, the request it was asked in (`over`,
+/// the request whose answer the stop cut or followed): over another
+/// answer, a "never mind" is about that answer (Sixth's P2 2 on #9405).
 pub fn declined_over_speech(
     request: u64,
     said: &str,
     lease: Option<&crate::memory_scope::ScopeLease>,
+    over: u64,
 ) -> bool {
-    declined_over_speech_where(request, said, &AskedBy::of(lease), |_| true)
+    declined_over_speech_where(request, said, &AskedBy::of(lease), over, |_| true)
 }
 
 fn declined_over_speech_where(
     request: u64,
     said: &str,
     by: &AskedBy,
+    over: u64,
     of: impl Fn(&std::path::Path) -> bool,
 ) -> bool {
     if !takes_back(said) {
         return false;
     }
-    let Some((held, _)) = making_where(request, of) else {
+    let Some((held, _, _)) = making_where(request, of) else {
         return false;
     };
     let id = format!("{MAKING_ID}{held}");
@@ -8680,6 +8689,11 @@ light = { dim = 1 }
             "Lamp, cancel that.",
             // A curly apostrophe, as speech to text may write it (Seventh's P3).
             "Stop. Don’t make it.",
+            // A "don't" in an earlier sentence, or a take-back that is a
+            // "don't" itself, is never turned round (Sixth's P2 1 on #9405).
+            "Don't. Don't make it.",
+            "Don't, don't make it.",
+            "No, no. Forget it.",
         ] {
             assert_eq!(forced(true, said), must, "{said}");
             assert_eq!(forced(false, said), None, "no make told: {said}");
@@ -8724,6 +8738,7 @@ light = { dim = 1 }
                     77,
                     "Scratch that. Never mind.",
                     &owner,
+                    76,
                     of
                 ));
                 assert!(making_where(78, of).is_none(), "dropped: none under way");
@@ -8760,8 +8775,21 @@ light = { dim = 1 }
             move || {
                 let of = |at: &std::path::Path| at == directory;
                 for said in ["Stop.", "Okay, stop.", "Stop them."] {
-                    assert!(!declined_over_speech_where(80, said, &owner, of), "{said}");
+                    assert!(
+                        !declined_over_speech_where(80, said, &owner, 79, of),
+                        "{said}"
+                    );
                 }
+                // Over another request's answer (the weather, a timer) a
+                // "never mind" is about that answer: the make goes on
+                // (Sixth's P2 2 on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind.",
+                    &owner,
+                    78,
+                    of
+                ));
                 assert!(making_where(81, of).is_some(), "still under way");
                 chat()
             },

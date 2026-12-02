@@ -12955,8 +12955,12 @@ async fn spoken(
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
         let line = if !quiet_run_stop
-            && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref())
-        {
+            && crate::make_skill_local::declined_over_speech(
+                request,
+                &text,
+                scope.as_ref(),
+                shared.lamp_said.lock().map_or(0, |said| said.0),
+            ) {
             crate::make_skill_local::WONT_MAKE_LINE
         } else {
             crate::spoken_stop::LINE
