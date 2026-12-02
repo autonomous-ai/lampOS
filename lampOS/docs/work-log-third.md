@@ -1,3 +1,20 @@
+## 2026-12-03 — named simulator priority HOLD repaired
+
+- Reviewer c7353899670 found that named gestures were forced to conversation,
+  so an idle nod could cancel a skill move. #9460/23c1a52107 now preserves
+  and validates both request forms and the holder priority. Absent/null uses
+  native Asker's conversation default; README updated.
+- Added100custom/named holder/incoming combinations,6invalid-value controls,
+  4missing/null cases and2actual two-client wire controls. Old matrix/invalid
+  batch:54failed/52passed. Fixed full simulator suite:166passed26.48s on
+  installed11ae/lampos-kit0.1.22; Ruff/diff pass. Existing14-program run stays
+  attributed toac93/0.1.21; no fresh hardware/full-stack claim. Evidence in
+  /private/tmp/third-sim9460-parity-20261203/named-priority-{before,full}.log.
+- Recorded Reviewer READ-OK #9446/19a c7353869186 (document landing plus
+  integration paths independently checked) and #9429/46f paired11ae/0.1.22
+  c7353808654 (55motion tests; both shared motion HOLDs cleared for this
+  pairing). Other readers and physical qualification remain separate.
+
 ## 2026-12-03 — simulator parity and current kit pairing
 
 - Lead findings c7353481377 addressed on #9460/ac93cceb70. Equal/lower
