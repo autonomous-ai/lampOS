@@ -1,47 +1,170 @@
-# Eight lamp starters
+# Make the lamp yours
 
-These are opt-in laptop programs for [#9420](https://github.com/autonomous-ai/lampOS/issues/9420),
-using the new `lamp` Python client and the developer-mode bridge on port 8765.
-They do not start with the product. Run one example at a time on a lamp whose
-holder has enabled the kit. The programs are small enough to change at a hackathon
-table; the lamp's existing body, voice and privacy controls still decide outputs.
+A hello when you return. A light you can clap on. A curious look you made yourself.
+Pick a recipe, run it, then change one thing. These eight small Python programs
+use the same `lamp` calls you can use in your own project.
 
-## Run
+## Before you start
 
-Use Python 3.10 or newer in a virtual environment. Install from GitHub: the PyPI
-package named `lamp` is a different project.
+Use an awake lamp whose holder has enabled the kit, with room to move. Run one
+recipe at a time. Python **3.10+** is required; install this client from GitHub,
+not the unrelated package named `lamp` on PyPI. From your checkout's root:
 
 ```sh
-python -m pip install 'git+https://github.com/autonomous-ai/lampOS@first/kit-python#subdirectory=lampOS/dev/python'
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install 'https://github.com/autonomous-ai/lampOS/archive/9078d7453e.zip#subdirectory=lampOS/dev/python'
 export LAMP=lamp-xxxx.local
 cd lampOS/dev/examples
-python new_gesture.py
 ```
 
-On macOS, the app that launches Python needs **Local Network** access in System
-Settings → Privacy & Security → Local Network. A terminal reaching the lamp does
-not prove that a background app has permission. See the kit's
-[guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-python/lampOS/dev/README.md)
-for bridge setup and Mirror. These scripts connect to an already-running bridge;
-they do not install, restart or enable anything on the lamp.
+Replace the lamp name with its physical label. On macOS, enable **Local Network**
+for the terminal/IDE under System Settings → Privacy & Security, and accept the
+browser's separate prompt. Open `http://lamp-xxxx.local:8765` for Mirror. The
+[kit guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-python/lampOS/dev/README.md)
+covers setup; these programs connect to a running bridge and install nothing
+on the lamp. The pinned client includes the new `lm` terminal command.
 
-| Program | Run from this directory | What to observe |
-|---|---|---|
-| Sitting-too-long nudge | `python sitting_nudge.py` | After 50 minutes of continuously observed presence, one nod request and “How about a quick stretch?”, then exit. For a labelled short demonstration use `--minutes 0.1`. Presence is a proxy, not a posture measurement. |
-| Turn to my face | `python turn_to_face.py` | After three new observations of one nearby track, a modest gaze correction, at most twice a second. No room scan. The body must already permit gaze in its current state. |
-| Sound-following light | `python sound_light.py` | Smoothed room loudness changes brightness between levels 1–3, at most four requests a second, preserving colour. This follows loudness, not direction; own voice and an unavailable noise floor do not drive it. |
-| Think-fast arrival | `python arrival_greeting.py` | After newly observed absence and three seconds of face-backed presence, generate and say one short greeting, then exit. A late model result or departure before speech submission stays silent. |
-| Think slow aloud | `python think_slow_aloud.py 'Give me one useful thought in one short line.'` | Compact progress in the terminal, then a nonempty final answer read aloud once. Requires the Tasks integration in #9419. |
-| Record and replay | `python record_replay.py record minute.json`, then `python record_replay.py replay minute.json` | Record a 60-second window of `room/presence` and `body/joint_states`, then publish the payloads at the recorded laptop-relative times to `demo/replay/room/presence` and `demo/replay/body/joint_states`. |
-| New gesture from poses | `python new_gesture.py` | One small curious look made from four poses; print the body's began/over/dropped result. No human pose detector is used. |
-| Clap toggles light | `python clap_light.py` | A clap-like short sound toggles the existing light setting once; a two-second cooldown suppresses another immediate toggle. A knock or dropped object can also trigger it. |
+In a second terminal, activate the same venv and set the same `LAMP` to watch a
+recipe's topic with `lm echo`. Ctrl-C ends an echo; `--once` stops after one
+message, but can still wait if the topic is silent. `lm ls` shows what this lamp
+actually advertises. Fast and slow recipes need the model services; start with
+clap, gaze or a custom gesture if those are unavailable.
 
-The nudge and arrival examples ignore the startup snapshot, stop on missing
-presence, and reset their dwell when their local queue drops a message. After
-the nod reply, the nudge requires another still-present sample with continuous
-input before submitting speech. The nudge runs once per explicit invocation;
-do not leave another independent nudge running alongside the product's stretch-break skill. Arrival is a simple
-presence demonstration, not a replacement for the product's greeting policy.
+## 1 · Welcome back
+
+**What it does:** says one short hello after you leave and return to the desk.
+
+**Run it:** `python arrival_greeting.py`. Leave view, then return for at least
+three seconds; expect one generated greeting and an exit. Starting it while
+already present does not greet you. Requires working `think/fast`.
+
+**How it works:**
+- `room/presence` must show absence, then three seconds of new face-backed presence.
+- `think/fast` makes a short line while the program keeps watching the room.
+- `voice/say` speaks only while presence remains valid and the answer is timely.
+
+**Try changing:** make the prompt a tiny welcome-back haiku. Or replace the
+spoken greeting with a `body/mood` nod, keeping the same fresh-presence checks.
+Watch the trigger with `lm echo room/presence`.
+
+## 2 · Clap for light
+
+**What it does:** toggles the light when it hears a clap-like short sound.
+
+**Run it:** `python clap_light.py`. Clap once and watch the light switch; wait
+at least two seconds before trying again. A knock can trigger it too.
+
+**How it works:**
+- `ears/sudden` supplies transient duration, age, peak and room noise-floor values.
+- A short, recent, loud rise qualifies; the two-second cooldown limits repeats.
+- It reads `light/state` and publishes `light/command`, keeping colour and level.
+
+**Try changing:** lengthen the cooldown for a busy table. Turn on to a favourite
+brightness instead of toggling. Inspect actual detections with `lm echo ears/sudden`.
+
+## 3 · Look this way
+
+**What it does:** gently follows one nearby face rather than scanning the room.
+
+**Run it:** `python turn_to_face.py`. Face the lamp and shift slightly left or
+right; expect a modest gaze adjustment once three new observations agree.
+
+**How it works:**
+- `humans/faces/tracked` provides track IDs, box coordinates and confidence.
+- One stable, nearby track passes a deadband and an at-most-two-per-second limit.
+- `body/gaze` requests the correction; loss or exit clears the target while connected.
+
+**Try changing:** widen the centre deadband for a calmer companion. Raise the
+minimum face-box height so only someone closer can attract its attention.
+Use `lm echo humans/faces/tracked` to see the boxes behind the movement.
+
+## 4 · Give it a curious look
+
+**What it does:** plays a small custom gesture built from four poses.
+
+**Run it:** `python new_gesture.py`. Expect one curious look over 1.8 seconds,
+with `began`/`over` results in the terminal; a refusal prints `dropped` and fails.
+
+**How it works:**
+- `POSES` lists five joint offsets in degrees, beginning and ending at standing.
+- `lamp.move` converts units/signs and submits the sequence through `body/mood`.
+- `body/gesture` confirms this invocation's unique name, within a five-second wait.
+
+**Try changing:** mirror the two small yaw offsets, or slow the frames a little.
+Keep first/last poses zero and the total duration between 1.5 and 10 seconds.
+For comparison, request the lamp's built-in nod with
+`lm call body/mood '{"gesture":"nod"}'`; `sent` alone does not prove it played.
+
+## 5 · Light that listens
+
+**What it does:** lets the room's loudness gently brighten the light.
+
+**Run it:** `python sound_light.py`. Speak softly, then a little louder; expect
+smoothed brightness changes between levels 1–3, with the original colour.
+
+**How it works:**
+- `ears/level` supplies dBFS loudness and noise floor; the lamp's own voice is ignored.
+- About 300 ms of smoothing and a four-per-second cap avoid a flickery response.
+- `light/command` changes the setting; another writer's change ends this demo.
+
+**Try changing:** soften the loudness-to-brightness curve. Increase smoothing for
+a slower response. Watch `lm echo ears/level`; values are not sound-pressure levels.
+
+## 6 · A little stretch reminder
+
+**What it does:** nudges you once after a long, continuously observed desk session.
+
+**Run it:** `python sitting_nudge.py --minutes 0.1` for a **six-second demo**;
+stay in view and expect one nod request and “How about a quick stretch?”. Use
+`python sitting_nudge.py` for the actual 50-minute threshold.
+
+**How it works:**
+- New `room/presence` samples accumulate dwell; absence, gaps or local drops reset it.
+- `body/mood` requests a nod, then presence and continuity are checked again.
+- Only then does `voice/say` submit one invitation, and the program exits.
+
+**Try changing:** choose your own interval with `--minutes`, or rewrite the
+invitation. Presence is a proxy, not a posture measurement. Do not run another
+independent nudge alongside the product's stretch-break skill.
+
+## 7 · Give it a task, hear the answer
+
+**What it does:** follows one agent task and reads its final short answer aloud.
+
+**Run it:** `python think_slow_aloud.py 'Give me one useful thought in one short line.'`.
+Expect compact terminal progress, then one spoken answer. Requires the matching
+#9419/#9433 slow-task bridge and client; an empty answer stays silent.
+
+**How it works:**
+- `lamp.think_slow` subscribes to `think/slow/events` before calling `think/slow`.
+- The client matches task ID and store, follows compact steps, and waits for completion.
+- Only a nonempty, bounded final answer reaches `voice/say`; failure is not speech.
+
+**Try changing:** ask for a one-line explanation of something on your project.
+For a terminal-only version, use `lm slow 'Give me one useful thought in one short line.'`.
+Agent answers are untrusted text; the example reads them, never executes them.
+
+## 8 · Replay a minute
+
+**What it does:** records topic payloads for a minute and replays their timing
+on separate demo topics.
+
+**Run it:** `python record_replay.py record minute.json`, then
+`python record_replay.py replay minute.json`. Each phase lasts about a minute.
+Watch `demo/replay/room/presence` in Mirror; the replay does not move the lamp.
+Use a fresh filename for each recording.
+
+**How it works:**
+- It records `room/presence` and `body/joint_states` using laptop receipt times.
+- The bounded JSON file is validated in full, including every prefixed destination.
+- Replay publishes once at 1× under `demo/replay/`, including any silent tail.
+
+**Try changing:** record one selected JSON topic, for example
+`python record_replay.py record light-minute.json light/state`. After its demo
+topic appears, use `lm echo demo/replay/light/state` to watch a replay. Discovery
+can take the bridge's two-second rescan; start watching and replay the file again
+if you missed its beginning. Keep private recordings local.
 
 ## The actual fields and units
 
@@ -140,8 +263,27 @@ of clap discrimination; full source freshness or lossless replay. The corrected
 bridge must filter expired retained payloads before lamp qualification. Source
 tests cannot establish these results.
 
-The audited `53e3b919a9` client returned another store’s answer after a task
-store reset reused a numeric ID. Client `2aded288fe` rejects explicit mismatches
-in both final reads. Use that client or a later corrected version, including
-its `lamp.move` helper; correlation belongs in the client. Missing store identity
-and the final #9419 integration still need qualification before slow-aloud runs.
+Use client `f7dca162b6` or a later corrected version with `lamp.move` and the
+#9433 `think/slow/events` contract. The shared helper subscribes before submitting
+one task, matches both `task_id` and `store`, and reads the finished event's
+untrusted answer. The starter never reads private `tasks/call` observations.
+Loopback tests cover events before the service reply, wrong-store/wrong-task
+answers, empty answers, failed/stopped/needs-input/unknown endings, and no speech
+on unmatched-completion timeout. Progress prints only bounded n/kind/tool fields.
+This replaces the older private-read/store-reset path; a matching bridge and
+physical slow-aloud run still need qualification.
+
+## Ideas · ten things to make next
+
+These are project ideas, not additional implemented starters.
+
+1. **Quiet welcome:** use fresh presence to request one small nod instead of speech.
+2. **Focus timer:** a laptop timer ends with one `voice/say` invitation when you are present.
+3. **Noise diary:** chart `ears/level` locally and discover your room's quietest hour.
+4. **Two-clap switch:** recognize a bounded pair of `ears/sudden` events before changing the light.
+5. **Gesture sketchbook:** save small pose sequences, preview one with `lamp.move`, and compare their character.
+6. **A warmer break:** offer a brief light change at a chosen break time, preserving the user's setting.
+7. **One-line quiz:** use `think/fast` to generate one question and `voice/say` to read it.
+8. **Weather thought:** ask `think/slow` for one short weather summary and speak only a completed answer.
+9. **Presence timeline:** record `room/presence` receipts and visualize local gaps as unknown time.
+10. **Replay dashboard:** display `demo/replay/*` payloads beside live values without driving actuators.
