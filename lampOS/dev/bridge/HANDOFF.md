@@ -101,10 +101,12 @@ design says.
     the next bridge finds one whole version before it reads any app
     (`reconcile`): the new one once the old one was aside, else the old one;
     half-written versions and half-removed folders are deleted. A version
-    beside the app's folder is deleted only where a whole one is in place (or
-    when it is not whole itself): one that cannot take its place, a rename
-    refused (`EACCES`, say), is kept whole and said on the bridge's log, for
-    the next start; a deploy whose last rename fails keeps both versions the
+    beside the app's folder is deleted only where a whole one is known in
+    place, or when it is known never finished (no note): one that cannot take
+    its place, a rename refused (`EACCES`, say), or that cannot be told whole
+    or not (its note or the app's own unreadable, say), is kept as it is and
+    said on the bridge's log, for the next start, and a deploy then refuses
+    rather than write over it; a deploy whose last rename fails keeps both versions the
     same way, and a deploy over an app with no whole version in place puts
     the new one beside a kept one and deletes that only once the new one is
     in. No fsync: this holds for a process cut, not proven for a power cut. Answers its
@@ -168,14 +170,15 @@ design says.
 - **The library from the lamp itself** (`src/pip.rs`): a laptop installs the
   lamp library from the lamp, offline and in under a second (0.6 s here), with
 
-      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lamp
+      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 
   `GET /pip/` is a page of the two wheels for `--find-links` (with that line,
   the lamp named as the request's `Host` gave it); `/pip/simple/`,
-  `/pip/simple/lamp/` and `/pip/simple/websockets/` are a PEP 503 simple index
+  `/pip/simple/lampos-kit/` and `/pip/simple/websockets/` are a PEP 503 simple index
   of the same (`--index-url http://…:8765/pip/simple/`). The wheels are made in
   memory at the first ask from the library built in for deploy, and kept:
-  `lamp-0.1.0-py3-none-any.whl` of `dev/python/src/lamp/` with `METADATA`
+  `lampos_kit-<version>-py3-none-any.whl` (the distribution `lampos-kit`,
+  imported as `lamp`) of `dev/python/src/lamp/` with `METADATA`
   (name, version, summary, licence, `Requires-Python`, `Requires-Dist:
   websockets>=15,<17` and the source URL, all read from
   `dev/python/pyproject.toml`, built in beside it), `WHEEL`, `entry_points.txt`
@@ -190,11 +193,11 @@ design says.
   `--trusted-host`, since pip ignores a plain-HTTP page from any host but
   loopback (`The repository located at lamp-test.local is not a trusted or
   secure host and is being ignored`, then `No matching distribution found`);
-  and `--no-index`, since PyPI has an unrelated project named `lamp`, 0.2.1
-  (`pip index versions lamp` lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip
-  would take over this 0.1.0 whenever PyPI is in reach. A later plain `pip
-  install -U lamp` would do the same: the distribution's name is the guide's
-  call.
+  and `--no-index`, so PyPI is never asked and the install is offline. PyPI
+  has an unrelated project named `lamp`, 0.2.1 (`pip index versions lamp`
+  lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip took over the kit's
+  0.1.0 whenever PyPI was in reach: the distribution is named `lampos-kit`
+  for that (first/kit-python).
 - **Versions** (`src/version.rs`, for `lm doctor` and the developer agents,
   RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
   (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
@@ -223,7 +226,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 31 unit + 2 cli + 29 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 44 unit + 2 cli + 31 end-to-end, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -336,7 +339,20 @@ app stays `stopping` with its pid, its stop, start, redeploy and removal fail
 and change nothing, and once the group has ended it starts as the start
 asked; and a stopped app's leftover from a killed bridge is never said
 `stopped` until it has ended. All three failed on the reviewed head with only
-the hook added, and pass here (the whole suite 3 times). One more test deploys a
+the hook added, and pass here (the whole suite 3 times).
+
+The Reviewer's one on #9447 at `aafb3b479d`: a note that can't be read is no
+longer taken for one that isn't there. A unit test makes both versions'
+notes mode 000 with nothing in the app's place, and `reconcile` keeps both
+(the new one goes in once they read again); it also keeps an unreadable one
+beside a whole version in place, and a swap keeps the version beside an app
+whose own note is unreadable. An end-to-end test puts a whole version with an
+unreadable note beside a running app, and a redeploy refuses, writing over
+nothing, then goes ahead once it reads. Both failed on the reviewed head (it
+deleted both versions; its deploy wrote over the kept one), and pass here
+(the whole suite 3 times). An earlier bridge's new version
+(`.deploy-<name>-<pid>`) is no longer deleted unread: it is taken as the
+app's new version beside it. One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -425,7 +441,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `apps/logs` is the library's ask, not in DESIGN.md.
 - The install line adds `--no-index` and `--trusted-host` to the coordinator's
   `pip install --find-links http://lamp-xxxx.local:8765/pip/ --upgrade lamp`
-  (FT-4): without the first, PyPI's unrelated `lamp` 0.2.1 wins; without the
+  (FT-4), now `--upgrade lampos-kit`: without the first, PyPI is asked (its
+  unrelated `lamp` 0.2.1 won while the kit had that name); without the
   second, pip ignores the lamp's page (both shown above with real pip).
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
@@ -443,7 +460,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: the Reviewer's HOLD on #9447 at `14db07cb23` (a
+- Reviews answered here: the Reviewer's HOLD on #9447 at `aafb3b479d` (an
+  unreadable note taken for no note, so both whole versions deleted), the
+  Reviewer's HOLD on #9447 at `14db07cb23` (a
   refused rename in `reconcile` deleting both whole versions; a group not
   proven ended still giving `stopped`, a success or a replacement), the
   Reviewer's HOLD on #9447 at `a23573c398` (an

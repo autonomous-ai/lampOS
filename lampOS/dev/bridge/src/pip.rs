@@ -2,22 +2,23 @@
 //! offline and at once, from the same port as everything else:
 //!
 //! ```text
-//! pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lamp
+//! pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 //! ```
 //!
-//! `--no-index` keeps PyPI out of it: PyPI's `lamp` is another project with
-//! a higher version (0.2.1 on 2 Dec 2026), which pip would take over this
-//! one. `--trusted-host`, because pip reads a page over plain HTTP only from
-//! a host it is told to trust (loopback aside), and says it ignored it.
+//! The distribution is `lampos-kit`, imported as `lamp`, as its
+//! `pyproject.toml` names it (PyPI's `lamp` is another project). `--no-index`
+//! keeps PyPI out of it, so the install is the lamp's own and offline.
+//! `--trusted-host`, because pip reads a page over plain HTTP only from a
+//! host it is told to trust (loopback aside), and says it ignored it.
 //!
 //! Two wheels, made in memory at the first ask from the library built in
-//! for deployed apps (`dev/python`, `build.rs`): `lamp-<version>` of
+//! for deployed apps (`dev/python`, `build.rs`): `lampos_kit-<version>` of
 //! `src/lamp/`, with the name, version, summary, licence, `requires-python`,
 //! dependencies, URLs and console scripts its `pyproject.toml` gives; and
 //! `websockets-<version>` of `vendor/websockets/`, with its licence. Each is
 //! a zip of stored entries with `METADATA`, `WHEEL`, `RECORD` (each file's
-//! sha256) and, for `lamp`, `entry_points.txt`; the same files make the same
-//! bytes.
+//! sha256) and, for the library, `entry_points.txt`; the same files make the
+//! same bytes.
 //!
 //! `/pip/` links both for `--find-links`; `/pip/simple/` is a PEP 503 simple
 //! index of the same wheels, for `--index-url http://…:8765/pip/simple/`.

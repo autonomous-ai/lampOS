@@ -247,15 +247,70 @@ fn status_json(name: &str, status: &Status) -> Value {
     })
 }
 
-/// The bridge's note in an app's folder.
-fn read_note(folder: &Path) -> Option<(String, bool)> {
-    let note: Value = serde_json::from_slice(&fs::read(folder.join(NOTE)).ok()?).ok()?;
+/// What a folder of an app's version holds, as far as it can be told.
+#[derive(Debug)]
+enum Version {
+    /// Its note reads, and names its entry: a whole version (the note is
+    /// written last, whole or not at all).
+    Whole(String, bool),
+    /// No folder, or a folder with no note: a version never finished.
+    Unfinished,
+    /// What it holds could not be told: reading its note or the folder
+    /// failed for another reason than its not being there (unreadable, say),
+    /// or the note does not read as one. Never taken for unfinished.
+    Unknown(String),
+}
+
+/// What `folder` holds ([`Version`]).
+fn inspect(folder: &Path) -> Version {
+    let path = folder.join(NOTE);
+    match fs::read(&path) {
+        Ok(bytes) => parse_note(&bytes).map_or_else(
+            || Version::Unknown(format!("{} is not a note it can read", path.display())),
+            |(entry, stopped)| Version::Whole(entry, stopped),
+        ),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => match presence(folder) {
+            Ok(_) => Version::Unfinished,
+            Err(error) => Version::Unknown(format!("{}: {error}", folder.display())),
+        },
+        Err(error) => Version::Unknown(format!("{}: {error}", path.display())),
+    }
+}
+
+/// Whether `path` is there; an error other than its not being there, as it is.
+fn presence(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn parse_note(bytes: &[u8]) -> Option<(String, bool)> {
+    let note: Value = serde_json::from_slice(bytes).ok()?;
     Some((
         note.get("entry")?.as_str()?.to_owned(),
         note.get("stopped")
             .and_then(Value::as_bool)
             .unwrap_or(false),
     ))
+}
+
+/// The bridge's note in an app's folder, when it is a whole version.
+fn read_note(folder: &Path) -> Option<(String, bool)> {
+    match inspect(folder) {
+        Version::Whole(entry, stopped) => Some((entry, stopped)),
+        Version::Unfinished | Version::Unknown(_) => None,
+    }
+}
+
+/// The note of the deployed app `name`, or why there is none to go by.
+fn note_of(folder: &Path, name: &str) -> Result<(String, bool), String> {
+    match inspect(folder) {
+        Version::Whole(entry, stopped) => Ok((entry, stopped)),
+        Version::Unfinished => Err(format!("no app {name} is deployed")),
+        Version::Unknown(why) => Err(format!("{name} can't be read: {why}")),
+    }
 }
 
 fn write_note(folder: &Path, entry: &str, stopped: bool) -> io::Result<()> {
@@ -303,9 +358,14 @@ impl Apps {
             .collect();
         names.sort();
         for name in names {
-            let folder = config.root.join(&name);
-            if let Some((entry, stopped)) = read_note(&folder) {
-                shared.apps.register(shared, &name, &entry, !stopped, None);
+            match inspect(&config.root.join(&name)) {
+                Version::Whole(entry, stopped) => {
+                    shared.apps.register(shared, &name, &entry, !stopped, None);
+                }
+                Version::Unfinished => {}
+                Version::Unknown(why) => {
+                    eprintln!("lamp-bridge: app {name} is not started: {why}");
+                }
             }
         }
     }
@@ -495,8 +555,7 @@ impl Apps {
                 // Never while a deploy or removal changes the app's folder.
                 let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
-                let (entry, _) =
-                    read_note(&folder).ok_or_else(|| format!("no app {name} is deployed"))?;
+                let (entry, _) = note_of(&folder, &name)?;
                 write_note(&folder, &entry, false)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 apps.register(shared, &name, &entry, true, None);
@@ -511,8 +570,7 @@ impl Apps {
             "apps/stop" => {
                 let _changing = apps.changing.lock().await;
                 let folder = shared.config.apps.root.join(&name);
-                let (entry, _) =
-                    read_note(&folder).ok_or_else(|| format!("no app {name} is deployed"))?;
+                let (entry, _) = note_of(&folder, &name)?;
                 write_note(&folder, &entry, true)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 if let Some(app) = lock(&apps.apps).get(&name) {
@@ -574,13 +632,11 @@ fn remove_folder(root: &Path, name: &str) -> io::Result<()> {
 }
 
 /// Finish or undo, before any app is read, what a deploy or removal cut
-/// short (a bridge killed, the power gone) left in `root`: a whole new
-/// version (its note, written last, in it) whose app's folder is gone takes
-/// its place, as its deploy was about to; an old version put aside goes
-/// back to a folder that is gone. A version beside is deleted only where a
-/// whole one is in place, or when it is not whole itself: one that can't
-/// take its place (a rename refused) stays as it is, said, for the next
-/// start. A half-removed folder and a half-unpacked library are deleted.
+/// short (a bridge killed, the power gone) left in `root`, each app as
+/// [`settle`] does; what must be kept is said, and tried again at the next
+/// start. An earlier bridge's new version (`.deploy-<name>-<pid>`) is taken
+/// for a new version beside the app. A half-removed folder and a
+/// half-unpacked library are deleted.
 fn reconcile(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -591,41 +647,105 @@ fn reconcile(root: &Path) {
         .filter(|name| name.starts_with('.'))
         .collect();
     names.sort();
-    // New versions first: an old one goes back only where no whole new one
-    // took its place.
-    for (beside, done) in [(STAGED, "deployed"), (REPLACED, "put back")] {
-        for name in &names {
-            let Some(app) = name.strip_prefix(beside).filter(|app| valid_name(app)) else {
-                continue;
-            };
-            let (aside, folder) = (root.join(name), root.join(app));
-            if !aside.exists() {
-                continue;
-            }
-            if read_note(&folder).is_some() || read_note(&aside).is_none() {
-                // A whole version is in place, or this one is not whole.
-                let _ = fs::remove_dir_all(&aside);
-            } else if folder.exists() {
-                eprintln!(
-                    "lamp-bridge: app {app}: {name} is kept: the app's folder holds no whole version"
-                );
-            } else if let Err(error) = fs::rename(&aside, &folder) {
-                eprintln!(
-                    "lamp-bridge: app {app}: {name} is kept, it could not take its place: {error}"
-                );
-            } else {
-                eprintln!("lamp-bridge: app {app} {done}, after a cut");
+    let mut apps = BTreeSet::new();
+    for name in &names {
+        if let Some(app) = [STAGED, REPLACED]
+            .iter()
+            .find_map(|beside| name.strip_prefix(beside))
+            .filter(|app| valid_name(app))
+        {
+            apps.insert(app.to_owned());
+        } else if let Some((app, pid)) = name
+            .strip_prefix(".deploy-")
+            .and_then(|rest| rest.rsplit_once('-'))
+            .filter(|(app, pid)| valid_name(app) && pid.bytes().all(|b| b.is_ascii_digit()))
+        {
+            // Beside as a new version is, once its place there is free.
+            let staged = root.join(format!("{STAGED}{app}"));
+            match presence(&staged) {
+                Ok(false) => match fs::rename(root.join(name), &staged) {
+                    Ok(()) => {
+                        apps.insert(app.to_owned());
+                    }
+                    Err(error) => eprintln!(
+                        "lamp-bridge: app {app}: {name} is kept, it could not be taken as new: {error}"
+                    ),
+                },
+                _ => {
+                    eprintln!("lamp-bridge: app {app}: {name} is kept beside {STAGED}{app} ({pid})")
+                }
             }
         }
     }
+    for app in &apps {
+        if let Err(why) = settle(root, app) {
+            eprintln!("lamp-bridge: app {app}: {why}; tried again at the next start");
+        }
+    }
     for name in &names {
-        // `.deploy-` is an earlier bridge's new version, never whole for sure.
-        if [REMOVING, ".deploy-", ".python.new-", ".python.old-"]
+        if [REMOVING, ".python.new-", ".python.old-"]
             .iter()
             .any(|prefix| name.starts_with(prefix))
         {
             let _ = fs::remove_dir_all(root.join(name));
         }
+    }
+}
+
+/// What a deploy left beside the app `app` settled: a whole new version
+/// (`.deploying-<app>`) whose app's folder is gone takes its place, as its
+/// deploy was about to; an old version put aside (`.replaced-<app>`) goes
+/// back to a folder that is gone. A version beside is deleted only where a
+/// whole one is known in place, or when it is known never finished; one
+/// that can't take its place (a rename refused), or that can't be told
+/// whole or not (its note unreadable, say), or whose app's folder can't be,
+/// is kept as it is. Whether all was settled; why not, of each kept.
+fn settle(root: &Path, app: &str) -> Result<(), String> {
+    let folder = root.join(app);
+    let mut kept = Vec::new();
+    // The new version first: the old one goes back only where no whole new
+    // one took its place.
+    for (beside, done) in [(STAGED, "deployed"), (REPLACED, "put back")] {
+        let aside = root.join(format!("{beside}{app}"));
+        let shown = format!("{beside}{app}");
+        match presence(&aside) {
+            Ok(false) => continue,
+            Ok(true) => {}
+            Err(error) => {
+                kept.push(format!("{shown} is kept: {error}"));
+                continue;
+            }
+        }
+        match (inspect(&folder), inspect(&aside)) {
+            (_, Version::Unknown(why)) => kept.push(format!("{shown} is kept: {why}")),
+            (Version::Unknown(why), _) => {
+                kept.push(format!("{shown} is kept: the app's own folder: {why}"));
+            }
+            (Version::Whole(..), _) | (Version::Unfinished, Version::Unfinished) => {
+                if let Err(error) = fs::remove_dir_all(&aside) {
+                    kept.push(format!("{shown} is kept: {error}"));
+                }
+            }
+            (Version::Unfinished, Version::Whole(..)) => match presence(&folder) {
+                Ok(false) => match fs::rename(&aside, &folder) {
+                    Ok(()) => eprintln!("lamp-bridge: app {app} {done}, after a cut"),
+                    Err(error) => {
+                        kept.push(format!(
+                            "{shown} is kept, it could not take its place: {error}"
+                        ));
+                    }
+                },
+                Ok(true) => kept.push(format!(
+                    "{shown} is kept: the app's folder holds no whole version"
+                )),
+                Err(error) => kept.push(format!("{shown} is kept: the app's own folder: {error}")),
+            },
+        }
+    }
+    if kept.is_empty() {
+        Ok(())
+    } else {
+        Err(kept.join("; "))
     }
 }
 
@@ -710,15 +830,17 @@ async fn deploy(
     let staged = root.join(format!("{STAGED}{name}"));
     let made = {
         let (config, staged, entry) = (config.clone(), staged.clone(), entry.clone());
+        let name = name.to_owned();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
             make_root(&config.root)?;
             // A folder made after the bridge started has no library yet.
             if !config.root.join(LIBRARY).is_dir() {
                 unpack(&config)?;
             }
-            if staged.exists() {
-                fs::remove_dir_all(&staged)?;
-            }
+            // What an earlier deploy left beside the app, settled first as a
+            // start does: one that must be kept stops this deploy, so it is
+            // never written over.
+            settle(&config.root, &name).map_err(io::Error::other)?;
             fs::DirBuilder::new().mode(0o700).create(&staged)?;
             for (path, bytes) in &files {
                 let file = staged.join(path);
@@ -735,7 +857,10 @@ async fn deploy(
     match made {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
-            let _ = fs::remove_dir_all(&staged);
+            // Only what this deploy wrote, never a version kept beside.
+            if matches!(inspect(&staged), Version::Unfinished) {
+                let _ = fs::remove_dir_all(&staged);
+            }
             return Err(format!("{}: {error}", root.display()));
         }
         Err(_) => return Err("the files could not be written".into()),
@@ -768,9 +893,9 @@ async fn deploy(
     }
     let replaced = root.join(format!("{REPLACED}{name}"));
     if let Err(error) = swap(&folder, &staged, &replaced) {
-        // The new version is let go only once a whole one is back in place;
-        // else both stay, for the next start (`reconcile`).
-        if read_note(&folder).is_some() {
+        // The new version is let go only once a whole one is known back in
+        // place; else both stay, for the next start (`reconcile`).
+        if matches!(inspect(&folder), Version::Whole(..)) {
             let _ = fs::remove_dir_all(&staged);
         }
         put_back(log);
@@ -788,19 +913,28 @@ async fn deploy(
 
 /// The new version `staged` into the app's `folder`, the old one put aside
 /// whole as `replaced` first; on a failure, the old one back in its place.
-/// A version put aside before is deleted only while a whole one is in place:
-/// with none there, it is the one kept, and the new one goes in beside it.
+/// A version put aside before is deleted only while a whole one is known in
+/// place: with none known there, it is the one kept, and the new one goes in
+/// beside it.
 fn swap(folder: &Path, staged: &Path, replaced: &Path) -> io::Result<()> {
-    let had = folder.exists();
+    let had = presence(folder)?;
     if had {
-        if replaced.exists() {
-            if read_note(folder).is_none() {
-                return Err(io::Error::other(format!(
-                    "{} is kept: the app's folder holds no whole version",
-                    replaced.display()
-                )));
+        if presence(replaced)? {
+            match inspect(folder) {
+                Version::Whole(..) => fs::remove_dir_all(replaced)?,
+                Version::Unfinished => {
+                    return Err(io::Error::other(format!(
+                        "{} is kept: the app's folder holds no whole version",
+                        replaced.display()
+                    )));
+                }
+                Version::Unknown(why) => {
+                    return Err(io::Error::other(format!(
+                        "{} is kept: {why}",
+                        replaced.display()
+                    )));
+                }
             }
-            fs::remove_dir_all(replaced)?;
         }
         fs::rename(folder, replaced)?;
     }
@@ -1467,6 +1601,75 @@ mod tests {
         reconcile(&root);
         assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
         assert!(!root.join(".deploying-app").exists() && !root.join(".replaced-app").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn mode(path: &Path, mode: u32) {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn a_version_whose_note_cannot_be_read_is_never_taken_for_unfinished() {
+        if root_ignores_modes() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("lbr-unread-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // The Reviewer's repro on #9447 at aafb3b479d: nothing in the app's
+        // place, both versions whole beside it, each note mode 000.
+        version(&root.join(".deploying-app"), "new", true);
+        version(&root.join(".replaced-app"), "old", true);
+        for aside in [".deploying-app", ".replaced-app"] {
+            mode(&root.join(aside).join(NOTE), 0o000);
+        }
+        assert!(matches!(
+            inspect(&root.join(".deploying-app")),
+            Version::Unknown(_)
+        ));
+        reconcile(&root);
+        for aside in [".deploying-app", ".replaced-app"] {
+            mode(&root.join(aside).join(NOTE), 0o600);
+        }
+        for (aside, said) in [(".deploying-app", "new"), (".replaced-app", "old")] {
+            assert_eq!(
+                says(&root.join(aside)).as_deref(),
+                Some(said),
+                "{aside} is kept"
+            );
+            assert!(
+                read_note(&root.join(aside)).is_some(),
+                "{aside} is kept whole"
+            );
+        }
+        assert!(!root.join("app").exists(), "nothing taken for whole");
+        // Readable again, the next start puts the new one in place.
+        reconcile(&root);
+        assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
+        assert!(!root.join(".deploying-app").exists() && !root.join(".replaced-app").exists());
+        // A version beside a whole one in place is kept too while unreadable:
+        // what can't be read is never deleted.
+        version(&root.join(".replaced-app"), "old", true);
+        mode(&root.join(".replaced-app").join(NOTE), 0o000);
+        let why = settle(&root, "app").unwrap_err();
+        mode(&root.join(".replaced-app").join(NOTE), 0o600);
+        assert!(why.contains(".replaced-app is kept"), "{why}");
+        assert_eq!(says(&root.join(".replaced-app")).as_deref(), Some("old"));
+        settle(&root, "app").unwrap();
+        assert!(!root.join(".replaced-app").exists());
+        // The app's own note unreadable: a swap keeps the version beside it.
+        version(&root.join(".replaced-app"), "old", true);
+        version(&root.join(".deploying-app"), "newer", true);
+        mode(&root.join("app").join(NOTE), 0o000);
+        let refused = swap(
+            &root.join("app"),
+            &root.join(".deploying-app"),
+            &root.join(".replaced-app"),
+        );
+        mode(&root.join("app").join(NOTE), 0o600);
+        assert!(refused.is_err());
+        assert_eq!(says(&root.join(".replaced-app")).as_deref(), Some("old"));
+        assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
         fs::remove_dir_all(&root).unwrap();
     }
 }
