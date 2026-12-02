@@ -83,6 +83,8 @@ def host_bridge(monkeypatch):
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if not k.startswith("LAMP_")}
+        # The integrated bridge resumes deployed apps at startup; never use the host store.
+        env["LAMP_BRIDGE_APPS"] = str(root / "apps")
         log = (root / "bridge.log").open("w+")
         process = subprocess.Popen([str(binary), "--bind", "127.0.0.1", "--port", str(port),
                                     "--bus-root", str(root / "bus"), "--run", str(run),
@@ -105,6 +107,10 @@ def host_bridge(monkeypatch):
                         pytest.fail("bridge did not serve HTTP within 10 seconds")
                     threading.Event().wait(0.02)
             client = package.connect("127.0.0.1", port=port, timeout=3)
+            if "apps/list" in client.services():
+                log.seek(0)
+                assert f"lamp-bridge: apps in {root / 'apps'}" in log.read(), "app storage must belong to fixture"
+                assert client.call("apps/list", {}, timeout=3) == []
             call = client.call
 
             def private_call(service, request, **kwargs):
@@ -164,7 +170,8 @@ def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
     assert rows["service/voice/say"]["status"] == "PASS"
     assert rows["service/tasks/call"]["status"] == "PASS"
     assert rows["service/lamp/socket"]["status"] == "PASS"
-    assert tasks.requests == [{"op": "status"}, {"op": "status"}]
+    # tasks/call, slow-task preflight, and lamp/socket each read the private status.
+    assert tasks.requests == [{"op": "status"}] * 3
     for service in ("memory/call", "think/fast", "think/slow"):
         assert rows["service/" + service]["status"] == "FAIL"
     assert "PRIVATE_PRODUCER_ERROR" not in "\n".join(lines) + json.dumps(result)
@@ -197,7 +204,8 @@ def test_real_client_runner_validates_native_reply_fields(host_bridge, service, 
         assert row["status"] == status
         assert row["detail"] == ("validated_reply" if status == "PASS" else "unexpected_or_error_reply")
         assert producer.requests == [expected_request]
-        assert tasks.requests == [{"op": "status"}, {"op": "status"}]
+        # The integrated slow adapter adds one status preflight, then rejects this stub.
+        assert tasks.requests == [{"op": "status"}] * 3
         assert not result["passed"]  # Other required producers are deliberately absent.
     finally:
         producer.close()
