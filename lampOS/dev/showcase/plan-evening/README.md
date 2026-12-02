@@ -8,7 +8,7 @@ Ask, and the lamp thinks where you can see it: its light breathes warm and its h
 
 ## Features it uses
 
-`lamp.think_slow(task, on_step=...)` (like a ROS action), `light/request` with a breathing pattern kept while it works, `lamp.move(..., wait=True)` (the body's word, like an action), `lamp.say(text, retries=1)`.
+`lamp.think_slow(task, on_step=...)` (each step as the agent works, then its answer), `light/request` with a breathing pattern kept while it works, `lamp.move(..., wait=True)` (it waits for the body's word that the move is over), `lamp.say(text, retries=1)`.
 
 ## Run it
 
