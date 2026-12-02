@@ -59,6 +59,18 @@ impl Lamp {
         before: impl FnOnce(&Bus, &Path),
         configure: impl FnOnce(&mut Config),
     ) -> Self {
+        Self::start_until(before, configure, std::future::pending())
+            .await
+            .0
+    }
+
+    /// The same, a bridge that stops when `stop` completes: the handle ends
+    /// once its `serve` has returned.
+    async fn start_until(
+        before: impl FnOnce(&Bus, &Path),
+        configure: impl FnOnce(&mut Config),
+        stop: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> (Self, tokio::task::JoinHandle<std::io::Result<()>>) {
         static MADE: AtomicU32 = AtomicU32::new(0);
         let root = PathBuf::from(format!(
             "/tmp/lbr-it-{}-{}",
@@ -78,13 +90,16 @@ impl Lamp {
         configure(&mut config);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
-        Self {
-            root,
-            bus,
-            run,
-            address,
-        }
+        let served = tokio::spawn(lamp_bridge::serve(listener, config, stop));
+        (
+            Self {
+                root,
+                bus,
+                run,
+                address,
+            },
+            served,
+        )
     }
 }
 
@@ -686,6 +701,163 @@ async fn the_camera_channel_carries_the_eyes_newest_frame_as_base64_jpeg() {
         .decode(image["data"].as_str().unwrap())
         .unwrap();
     assert_eq!(data, jpeg);
+}
+
+/// The next status message the bridge sends this client, its words.
+async fn status(client: &mut Client) -> String {
+    loop {
+        if let Event::Json(json) = client.next().await
+            && json["op"] == "status"
+        {
+            return json["message"].as_str().unwrap().to_owned();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive() {
+    const LAST: u64 = 699;
+    let declared = Declaration::new("test_msgs/Big", 1, Kind::Latest);
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut publisher = lamp
+        .bus
+        .publisher_declared("test/big", &declared, "fixture")
+        .unwrap();
+    publisher
+        .publish_json(1, &json!({"seq": 0, "pad": ""}))
+        .unwrap();
+    let mut stalled = Client::connect(&lamp).await;
+    stalled.subscribe(1, "test/big").await;
+    let mut reader = Client::connect(&lamp).await;
+    reader.subscribe(1, "test/big").await;
+    // The reader reads all along; the stalled client reads nothing yet.
+    let reading = tokio::spawn(async move { while reader.data(1).await["seq"] != LAST {} });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // About 38 MB, as fast as the bus takes it.
+    tokio::task::spawn_blocking(move || {
+        let pad = "x".repeat(55_000);
+        for seq in 1..=LAST {
+            let message = json!({"seq": seq, "pad": pad});
+            while publisher.publish_json(seq, &message).is_err() {
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), reading)
+        .await
+        .expect("the reading client got every topic's newest")
+        .unwrap();
+    // What waited for the stalled client: within its budget and the
+    // sockets' own buffers, then the newest, and a word that some went.
+    let (mut bytes, mut newest, mut told) = (0usize, 0, false);
+    while let Ok(event) = tokio::time::timeout(Duration::from_secs(1), stalled.next()).await {
+        match event {
+            Event::Data { payload, .. } => {
+                bytes += payload["pad"].as_str().unwrap().len();
+                newest = payload["seq"].as_u64().unwrap();
+            }
+            Event::Json(json) if json["op"] == "status" => {
+                told |= json["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("dropped while 8 MiB wait for it");
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        bytes < 24 * 1024 * 1024,
+        "{bytes} bytes waited for a client that read nothing"
+    );
+    assert_eq!(newest, LAST, "the newest came last");
+    assert!(told, "told once that messages were dropped");
+}
+
+#[tokio::test]
+async fn the_camera_reads_only_the_eyes_folder_and_no_client_names_its_frame() {
+    use base64::Engine as _;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sight = Sockets::under(&lamp.run).sight;
+    let eyes = sight.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&eyes).unwrap();
+    let jpeg = |n: u8| vec![0xff, 0xd8, n, 0xff, 0xd9];
+    std::fs::write(&sight, jpeg(1)).unwrap();
+    let outside = lamp.root.join("elsewhere.jpg");
+    std::fs::write(&outside, jpeg(2)).unwrap();
+    let linked = eyes.join("linked.jpg");
+    std::os::unix::fs::symlink(&outside, &linked).unwrap();
+    let inside = eyes.join("camera.jpg");
+    let mut eyes_publisher = lamp
+        .bus
+        .publisher_declared(
+            lamp_msgs::ImageRef::TOPIC,
+            &lamp_msgs::ImageRef::declaration(),
+            "fixture",
+        )
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(7, "camera/jpeg").await;
+    let mut name = |path: &Path| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        eyes_publisher
+            .publish_json(
+                1,
+                &json!({"path": path, "width": 320, "height": 240, "encoding": "jpeg", "stamp": now}),
+            )
+            .unwrap();
+    };
+    let frame = |image: &Value| {
+        base64::engine::general_purpose::STANDARD
+            .decode(image["data"].as_str().unwrap())
+            .unwrap()
+    };
+    // A frame named outside the eyes' folder, straight or through a link in
+    // it: never read; the sight file is.
+    for named in [&outside, &linked] {
+        name(named);
+        std::fs::write(&sight, jpeg(1)).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let until = Instant::now() + Duration::from_millis(400);
+        while Instant::now() < until {
+            if let Ok(Event::Data { payload, .. }) =
+                tokio::time::timeout(Duration::from_millis(100), client.next()).await
+            {
+                assert_eq!(frame(&payload), jpeg(1), "{}", named.display());
+            }
+        }
+    }
+    // One in it is.
+    std::fs::write(&inside, jpeg(3)).unwrap();
+    name(&inside);
+    let until = Instant::now() + WAIT;
+    while frame(&client.data(7).await) != jpeg(3) {
+        assert!(Instant::now() < until, "the eyes' own frame never came");
+    }
+    // A client may not publish on the eyes' topic.
+    client
+        .send(json!({"op": "advertise", "channels": [{"id": 1, "topic": "camera/image", "encoding": "json", "schemaName": "lamp_msgs/ImageRef"}]}))
+        .await;
+    let said = status(&mut client).await;
+    assert!(said.contains("is the eyes' own topic"), "{said}");
+}
+
+#[tokio::test]
+async fn a_client_publishes_on_at_most_128_channels() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    let channels: Vec<Value> = (1..=129)
+        .map(|id| json!({"id": id, "topic": format!("test/many_{id}"), "encoding": "json", "schemaName": "json"}))
+        .collect();
+    client
+        .send(json!({"op": "advertise", "channels": channels}))
+        .await;
+    let said = status(&mut client).await;
+    assert_eq!(said, "128 channels are advertised already, the most");
 }
 
 /// A WebSocket handshake from a page of `origin` (none: a native client):
@@ -1504,8 +1676,9 @@ async fn deploy_holds_to_its_limits() {
             Err(why.to_owned())
         );
     }
-    // Over 5 MiB in all, though each file is under it.
-    let half = "a".repeat(3 * 1024 * 1024);
+    // Over 5 MiB in all, though each file is under it (and the message
+    // under 8 MiB).
+    let half = "a".repeat(2_700_000);
     assert_eq!(
         client
             .call(
@@ -1520,6 +1693,33 @@ async fn deploy_holds_to_its_limits() {
     assert_eq!(
         client.call("apps/start", json!({"name": "ghost"})).await,
         Err("no app ghost is deployed".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_deploy_of_5_mib_the_most_goes_in_one_message() {
+    const MOST_BYTES: usize = 5 * 1024 * 1024;
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let main = "print('hi')\n";
+    // The most a deploy holds, about 6.7 MiB as base64: one service call.
+    let data = "a".repeat(MOST_BYTES - main.len());
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("big", "main.py", &[("main.py", main), ("data.txt", &data)]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["name"], "big", "{deployed}");
+    let folder = lamp.root.join("apps/big");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("main.py")).unwrap(),
+        main
+    );
+    assert_eq!(
+        std::fs::metadata(folder.join("data.txt")).unwrap().len(),
+        data.len() as u64
     );
 }
 
@@ -1668,6 +1868,131 @@ async fn a_redeploy_finishes_though_its_caller_leaves() {
         .call("apps/remove", json!({"name": "redo"}))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn apps_calls_are_bounded_across_clients_that_come_and_go() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let folder = lamp.root.join("apps/slow");
+    let mut first = Client::connect(&lamp).await;
+    first
+        .call(
+            "apps/deploy",
+            deploy_request("slow", "main.py", &[("main.py", &family("ignores"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    // Its stop takes 2 s (both ignore SIGTERM), and every later call waits.
+    first.send_call("apps/stop", json!({"name": "slow"})).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Clients come, each asks five times at once, and goes.
+    let mut refused = 0;
+    for _ in 0..4 {
+        let mut client = Client::connect(&lamp).await;
+        let calls: Vec<u32> = {
+            let mut calls = Vec::new();
+            for _ in 0..5 {
+                calls.push(
+                    client
+                        .send_call("apps/stop", json!({"name": "slow"}))
+                        .await
+                        .1,
+                );
+            }
+            calls
+        };
+        let until = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < until {
+            if let Ok(Event::Json(json)) =
+                tokio::time::timeout(Duration::from_millis(50), client.next()).await
+                && json["op"] == "serviceCallFailure"
+                && calls.contains(&(json["callId"].as_u64().unwrap() as u32))
+            {
+                assert_eq!(
+                    json["message"],
+                    "8 apps calls are under way already; try again once one has ended"
+                );
+                refused += 1;
+            }
+        }
+    }
+    // The first call and seven more hold the eight places; the other twelve
+    // were refused, though their callers went.
+    assert_eq!(refused, 20 - 7, "admitted past the bound");
+    drop(first);
+    // Those taken still run to their end, one at a time.
+    let mut client = Client::connect(&lamp).await;
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "slow").await.unwrap();
+        if state["state"] == "stopped" {
+            break;
+        }
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    client
+        .call("apps/remove", json!({"name": "slow"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn nothing_of_an_app_starts_after_the_bridge_has_stopped() {
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let (lamp, served) = Lamp::start_until(
+        |_, _| {},
+        |config| config.apps.library = fake_library(),
+        async move {
+            let _ = stopped.await;
+        },
+    )
+    .await;
+    let folder = lamp.root.join("apps/late");
+    let mut client = Client::connect(&lamp).await;
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("late", "main.py", &[("main.py", &family("runs"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    let (leader, child) = generations(&folder)[0];
+    // A redeploy waits for the old version's child (2 s), its caller goes,
+    // and the bridge is stopped meanwhile.
+    let new = "import time\nopen('ran', 'w').write('new')\nwhile True:\n    time.sleep(0.1)\n";
+    client
+        .send_call(
+            "apps/deploy",
+            deploy_request("late", "main.py", &[("main.py", new)]),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(client);
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), served)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+    // Nothing of the app runs, nor starts later: the new version never ran.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        !folder.join("ran").exists(),
+        "the new version started after the bridge stopped"
+    );
+    assert!(
+        !running(leader) && !running(child),
+        "the old version ended with the bridge"
+    );
 }
 
 #[tokio::test]

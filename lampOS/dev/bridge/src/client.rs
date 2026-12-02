@@ -1,7 +1,9 @@
 //! One client's connection: the protocol's text and binary messages, its
 //! subscriptions, the channels it publishes on and its service calls. A
-//! slow client loses its own oldest messages (each subscription's queue),
-//! never anyone else's, and holds nothing up.
+//! slow client loses its own messages, never anyone else's, and holds
+//! nothing up: its topics' messages wait for it up to [`MOST_QUEUED_BYTES`]
+//! and past that are dropped, each `latest` topic's newest kept back for it
+//! until there is room, and it is told once.
 use crate::{
     Shared,
     channels::{Channel, Source},
@@ -14,24 +16,110 @@ use lamp_bus::{Kind, Publisher};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeSet, HashMap},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    sync::{Semaphore, broadcast, mpsc},
+    sync::{
+        Semaphore, broadcast,
+        mpsc::{self, error::TrySendError},
+    },
     task::{AbortHandle, JoinSet},
 };
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
 /// Messages waiting to be written to the client.
 const QUEUED: usize = 1024;
+/// The bytes of its topics' messages that may wait to be written to one
+/// client; past them its messages are dropped, never waited for.
+pub const MOST_QUEUED_BYTES: usize = 8 * 1024 * 1024;
+/// How soon a `latest` topic's newest message, kept back for a client with
+/// no room, is offered again.
+const OFFER_AGAIN: Duration = Duration::from_millis(50);
 /// Service calls under way at once for one client; one more is refused.
 const CALLS_AT_ONCE: usize = 16;
 /// Subscriptions one client may hold at once: every topic, as Mirror
-/// subscribes, and the bridge's own; the topics behind them are shared, one
-/// bus subscriber each ([`feeds::MOST_FEEDS`] in all).
-const MOST_SUBSCRIPTIONS: usize = feeds::MOST_FEEDS;
+/// subscribes (about 141 a lamp may have), and the bridge's own; the topics
+/// behind them are shared, one bus subscriber each, and this leaves some of
+/// the [`feeds::MOST_FEEDS`] for the other clients' topics.
+const MOST_SUBSCRIPTIONS: usize = 192;
+/// Channels one client may publish on at once.
+const MOST_PUBLISHING: usize = 128;
+/// What a client is told, once, when its messages start to be dropped.
+const DROPPING: &str = "this client reads more slowly than its topics come: their messages are dropped while 8 MiB wait for it, each latest topic's newest kept back for it";
+
+/// A message for the client, and the bytes of its budget it holds (none for
+/// the protocol's own).
+struct Out {
+    message: Message,
+    bytes: usize,
+}
+
+/// What one client's topics' messages may take while they wait for it.
+#[derive(Default)]
+struct Budget {
+    queued: AtomicUsize,
+    dropped: AtomicU64,
+    told: AtomicBool,
+}
+
+impl Budget {
+    /// Room for `bytes` more: taken, or none.
+    fn take(&self, bytes: usize) -> bool {
+        let mut now = self.queued.load(Ordering::Acquire);
+        loop {
+            if now + bytes > MOST_QUEUED_BYTES {
+                return false;
+            }
+            match self.queued.compare_exchange_weak(
+                now,
+                now + bytes,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(seen) => now = seen,
+            }
+        }
+    }
+
+    fn give(&self, bytes: usize) {
+        self.queued.fetch_sub(bytes, Ordering::AcqRel);
+    }
+}
+
+/// The client is gone.
+struct Gone;
+
+/// `frame` offered to the client on subscription `id`, never waited for:
+/// whether it went (false: no room, it is dropped and counted, and the
+/// client told so once).
+fn offer(out: &mpsc::Sender<Out>, budget: &Budget, id: u32, frame: &Frame) -> Result<bool, Gone> {
+    let message = data(id, frame);
+    let bytes = message.len();
+    if budget.take(bytes) {
+        match out.try_send(Out { message, bytes }) {
+            Ok(()) => return Ok(true),
+            Err(TrySendError::Closed(_)) => {
+                budget.give(bytes);
+                return Err(Gone);
+            }
+            Err(TrySendError::Full(_)) => budget.give(bytes),
+        }
+    }
+    budget.dropped.fetch_add(1, Ordering::Relaxed);
+    if !budget.told.swap(true, Ordering::AcqRel) {
+        let _ = out.try_send(Out {
+            message: Message::text(wire::status(wire::WARNING, DROPPING).to_string()),
+            bytes: 0,
+        });
+    }
+    Ok(false)
+}
 /// A ping this often, so a client that went away without a word is found.
 const PING_EVERY: Duration = Duration::from_secs(20);
 /// At most one warning this often about what a client sent wrong.
@@ -44,27 +132,34 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (mut sink, mut stream) = socket.split();
-    let (out, mut queue) = mpsc::channel::<Message>(QUEUED);
-    let mut writer = tokio::spawn(async move {
-        let mut ping = tokio::time::interval(PING_EVERY);
-        ping.tick().await;
-        loop {
-            let message = tokio::select! {
-                next = queue.recv() => match next {
-                    Some(message) => message,
-                    None => break,
-                },
-                _ = ping.tick() => Message::Ping(Default::default()),
-            };
-            if sink.send(message).await.is_err() {
-                break;
+    let (out, mut queue) = mpsc::channel::<Out>(QUEUED);
+    let budget = Arc::new(Budget::default());
+    let mut writer = {
+        let budget = budget.clone();
+        tokio::spawn(async move {
+            let mut ping = tokio::time::interval(PING_EVERY);
+            ping.tick().await;
+            loop {
+                let next = tokio::select! {
+                    next = queue.recv() => match next {
+                        Some(next) => next,
+                        None => break,
+                    },
+                    _ = ping.tick() => Out { message: Message::Ping(Default::default()), bytes: 0 },
+                };
+                let written = sink.send(next.message).await;
+                budget.give(next.bytes);
+                if written.is_err() {
+                    break;
+                }
             }
-        }
-        let _ = sink.close().await;
-    });
+            let _ = sink.close().await;
+        })
+    };
     let mut client = Client {
         shared: shared.clone(),
         out: out.clone(),
+        budget,
         tasks: JoinSet::new(),
         subscriptions: HashMap::new(),
         advertised: BTreeSet::new(),
@@ -106,7 +201,8 @@ where
 
 struct Client {
     shared: Arc<Shared>,
-    out: mpsc::Sender<Message>,
+    out: mpsc::Sender<Out>,
+    budget: Arc<Budget>,
     /// Its subscriptions' and calls' tasks: all end with the connection.
     tasks: JoinSet<()>,
     /// Each subscription, by the client's id: its channel and its task.
@@ -121,7 +217,13 @@ struct Client {
 
 impl Client {
     async fn send(&mut self, value: &Value) {
-        let _ = self.out.send(Message::text(value.to_string())).await;
+        let _ = self
+            .out
+            .send(Out {
+                message: Message::text(value.to_string()),
+                bytes: 0,
+            })
+            .await;
     }
 
     async fn status(&mut self, level: u8, message: &str) {
@@ -284,9 +386,18 @@ impl Client {
         // topic declared an event's keeps none, whatever an undeclared
         // publisher left in its file.
         let kept = kept.filter(|_| channel.kind != crate::channels::EVENT);
-        let task = self
-            .tasks
-            .spawn(forward(id, feed, receiver, kept, self.out.clone()));
+        let latest = channel.kind == crate::channels::LATEST;
+        let task = self.tasks.spawn(forward(
+            Subscription {
+                id,
+                latest,
+                out: self.out.clone(),
+                budget: self.budget.clone(),
+            },
+            feed,
+            receiver,
+            kept,
+        ));
         self.subscriptions.insert(id, (channel.id, task));
     }
 
@@ -303,6 +414,20 @@ impl Client {
         }
         if self.publishing.contains_key(&channel.id) {
             let why = format!("channel {} is advertised already", channel.id);
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        if self.publishing.len() >= MOST_PUBLISHING {
+            let why = format!("{MOST_PUBLISHING} channels are advertised already, the most");
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        // The eyes' own: what it names is a file the bridge reads and sends.
+        if channel.topic == lamp_msgs::ImageRef::TOPIC {
+            let why = format!(
+                "{} is the eyes' own topic: no client publishes on it",
+                channel.topic
+            );
             self.status(wire::ERROR, &why).await;
             return;
         }
@@ -389,13 +514,9 @@ impl Client {
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
             let answered = if service.is_app() {
-                // An apps call runs to its end on a task of its own, its
-                // caller there or gone: a redeploy cut part way would leave
-                // the old version stopped and the new one not started.
-                let (shared, name) = (shared.clone(), service.name());
-                tokio::spawn(async move { crate::apps::Apps::call(&shared, name, request).await })
-                    .await
-                    .unwrap_or_else(|_| Err("the apps call ended unfinished".into()))
+                // A change is the bridge's own job (`Apps::call`): it runs to
+                // its end though this caller leaves.
+                crate::apps::Apps::call(&shared, service.name(), request).await
             } else {
                 services::call(service, &shared, request).await
             };
@@ -409,7 +530,12 @@ impl Client {
                     Message::text(wire::service_call_failure(service_id, call_id, &why).to_string())
                 }
             };
-            let _ = out.send(told).await;
+            let _ = out
+                .send(Out {
+                    message: told,
+                    bytes: 0,
+                })
+                .await;
         });
     }
 
@@ -427,30 +553,55 @@ impl Client {
     }
 }
 
-/// One subscription's messages, the kept value first, to the client.
-async fn forward(
+/// One subscription, as its forwarder sends it.
+struct Subscription {
     id: u32,
+    /// The topic keeps its newest value: a message with no room waits, the
+    /// newest replacing it, until there is room.
+    latest: bool,
+    out: mpsc::Sender<Out>,
+    budget: Arc<Budget>,
+}
+
+/// One subscription's messages, the kept value first, to the client, never
+/// waiting for it ([`offer`]).
+async fn forward(
+    sub: Subscription,
     feed: Option<Arc<Feed>>,
     mut receiver: broadcast::Receiver<Arc<Frame>>,
     kept: Option<Arc<Frame>>,
-    out: mpsc::Sender<Message>,
 ) {
     // Held while the subscription lasts: the last one let go stops the feed.
     let _feed = feed;
     let kept_key = kept.as_ref().and_then(|frame| frame.key.clone());
-    if let Some(frame) = kept
-        && out.send(data(id, &frame)).await.is_err()
-    {
-        return;
-    }
+    // A `latest` topic's newest message with no room yet.
+    let mut waiting = kept;
     loop {
-        match receiver.recv().await {
+        if let Some(frame) = waiting.take() {
+            match offer(&sub.out, &sub.budget, sub.id, &frame) {
+                Err(Gone) => return,
+                Ok(true) => {}
+                Ok(false) if sub.latest => waiting = Some(frame),
+                Ok(false) => {}
+            }
+        }
+        let received = if waiting.is_some() {
+            tokio::select! {
+                received = receiver.recv() => received,
+                () = tokio::time::sleep(OFFER_AGAIN) => continue,
+            }
+        } else {
+            receiver.recv().await
+        };
+        match received {
             Ok(frame) => {
                 // Never the kept value again, nor one older than it.
                 if !frame.is_after(kept_key.as_ref()) {
                     continue;
                 }
-                if out.send(data(id, &frame)).await.is_err() {
+                if sub.latest {
+                    waiting = Some(frame);
+                } else if let Err(Gone) = offer(&sub.out, &sub.budget, sub.id, &frame) {
                     return;
                 }
             }
@@ -463,4 +614,116 @@ async fn forward(
 
 fn data(id: u32, frame: &Frame) -> Message {
     Message::binary(wire::message_data(id, frame.at_ns, &frame.payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame of `bytes` bytes, numbered `n` (its time).
+    fn frame(n: u64, bytes: usize) -> Arc<Frame> {
+        Arc::new(Frame {
+            at_ns: n,
+            payload: vec![b'x'; bytes],
+            key: None,
+        })
+    }
+
+    /// What a client that never reads has waiting: its data messages' bytes
+    /// and how many status messages.
+    fn waiting(queue: &mut mpsc::Receiver<Out>) -> (Vec<Out>, usize) {
+        let (mut data, mut status) = (Vec::new(), 0);
+        while let Ok(next) = queue.try_recv() {
+            if next.bytes > 0 {
+                data.push(next);
+            } else {
+                status += 1;
+            }
+        }
+        (data, status)
+    }
+
+    #[test]
+    fn a_budget_holds_no_more_than_it_has() {
+        let budget = Budget::default();
+        assert!(budget.take(MOST_QUEUED_BYTES - 10));
+        assert!(!budget.take(11));
+        assert!(budget.take(10));
+        budget.give(MOST_QUEUED_BYTES);
+        assert_eq!(budget.queued.load(Ordering::Acquire), 0);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_never_reads_holds_its_budget_and_no_more() {
+        let (out, mut queue) = mpsc::channel(QUEUED);
+        let budget = Arc::new(Budget::default());
+        let (sender, receiver) = broadcast::channel(64);
+        let forwarder = tokio::spawn(forward(
+            Subscription {
+                id: 1,
+                latest: false,
+                out,
+                budget: budget.clone(),
+            },
+            None,
+            receiver,
+            None,
+        ));
+        // 40 messages of 1 MiB: never waited for, so the forwarder keeps up.
+        for n in 0..40 {
+            sender.send(frame(n, 1024 * 1024)).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!forwarder.is_finished());
+        let queued = budget.queued.load(Ordering::Acquire);
+        assert!(queued <= MOST_QUEUED_BYTES, "{queued}");
+        let (data, status) = waiting(&mut queue);
+        assert_eq!(data.iter().map(|next| next.bytes).sum::<usize>(), queued);
+        assert_eq!(
+            data.len(),
+            7,
+            "8 MiB holds 7 messages of 1 MiB and their headers"
+        );
+        assert_eq!(budget.dropped.load(Ordering::Relaxed), 33);
+        assert_eq!(status, 1, "told once");
+        forwarder.abort();
+    }
+
+    #[tokio::test]
+    async fn a_latest_topics_newest_waits_for_room_and_goes() {
+        let (out, mut queue) = mpsc::channel(QUEUED);
+        let budget = Arc::new(Budget::default());
+        let (sender, receiver) = broadcast::channel(64);
+        let forwarder = tokio::spawn(forward(
+            Subscription {
+                id: 1,
+                latest: true,
+                out,
+                budget: budget.clone(),
+            },
+            None,
+            receiver,
+            None,
+        ));
+        for n in 0..20 {
+            sender.send(frame(n, 1024 * 1024)).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        // The client reads: what waited goes, and then the newest of all.
+        let (data, _) = waiting(&mut queue);
+        for next in &data {
+            budget.give(next.bytes);
+        }
+        let newest = tokio::time::timeout(Duration::from_secs(2), queue.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        // Message Data: opcode, subscription, then the time (the frame's number).
+        let Message::Binary(bytes) = &newest.message else {
+            panic!("a data message");
+        };
+        assert_eq!(u64::from_le_bytes(bytes[5..13].try_into().unwrap()), 19);
+        forwarder.abort();
+    }
 }
