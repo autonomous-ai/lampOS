@@ -156,7 +156,7 @@ def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
 
 
 def test_pub_puts_a_message_on_the_bus_and_bad_json_is_usage(capsys, bridge, at):
-    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "published on my/hello\n", "")
+    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", "")
     bridge.wait_for(lambda: bridge.published == [("my/hello", {"n": 1})])
     code, out, err = lm(capsys, "pub", "my/hello", "{n: 1}", "--lamp", at)
     assert (code, out) == (2, "") and err.startswith("lm: the message is not JSON")
