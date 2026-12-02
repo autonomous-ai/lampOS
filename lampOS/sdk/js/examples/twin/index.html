@@ -346,7 +346,41 @@ document.getElementById('copy').addEventListener('click', async () => {
     return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
   };
   fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then(async (table) => { if (table) (await import(withToken('/corner.js'))).createCorner({ view, table, ask }); })
+    .then(async (table) => {
+      if (!table) return;
+      (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
+      // The room around the lamp, when a MuJoCo body sends one: it is made at the first frame of the stream, so a page with no body
+      // behind it (no socket, no frames) shows the lamp alone as before: no walls, no floor, the desk disc and the camera untouched.
+      if (table.world) {
+        const { createWorld, connectWorld } = await import(withToken('/world.js'));
+        let room = null;
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          if (!room) {
+            room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
+            // The camera takes the room in once, like the film, and not after the viewer has moved it.
+            room.frame(camera, controls);
+          }
+          room.apply(frame);
+        });
+        // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
+        if (table.screenCamera && table.camera) {
+          let n = 0;
+          let held = null;                // the picture the wall shows: closed when the next takes its place, so none is kept
+          const next = async () => {
+            try {
+              window.twinSend?.({ type: 'camera_on' });
+              const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+              if (response.ok) {
+                const picture = await createImageBitmap(await response.blob());
+                if (room) { room.show(picture); held?.close(); held = picture; } else picture.close();
+              }
+            } catch { /* the wall stays as it was */ }
+            setTimeout(next, 250);
+          };
+          next();
+        }
+      }
+    })
     .catch(() => {});
 }
 
