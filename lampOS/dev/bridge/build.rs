@@ -1,8 +1,11 @@
-//! Mirror, the kit's viewer, is put into the binary: this writes one list of
-//! each file's path under `dev/mirror/dist/` (built by Mirror's own tools)
-//! and its bytes (`include_bytes!`), which `src/http.rs` serves. With no
-//! `dev/mirror/dist/` the list is empty and the bridge serves a one-line
-//! page saying so.
+//! Mirror, the kit's viewer, and the lamp library for deployed apps are put
+//! into the binary: this writes one list of each file's path and its bytes
+//! (`include_bytes!`) for each. Mirror's from `dev/mirror/dist/` (built by
+//! Mirror's own tools), which `src/http.rs` serves; the library's from
+//! `dev/python/src/lamp/` and its `websockets` from
+//! `dev/python/vendor/websockets/`, which `src/apps.rs` unpacks. Without
+//! them the lists are empty: the bridge serves a one-line page, and refuses
+//! a deploy.
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -36,10 +39,39 @@ fn main() {
         code.push_str(&format!("    ({name:?}, include_bytes!({path:?})),\n"));
     }
     code.push_str("];\n");
-    let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets it")).join("viewer_files.rs");
-    // Written only when it changed, so an unchanged Mirror rebuilds nothing.
-    if fs::read_to_string(&out).ok().as_deref() != Some(code.as_str()) {
-        fs::write(&out, code).expect("write Mirror's file list");
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets it"));
+    write_if_changed(&out.join("viewer_files.rs"), &code);
+
+    // The lamp library, as `lamp/…` and `websockets/…` under one folder.
+    let python = crate_dir.join("../python");
+    let mut library = Vec::new();
+    for (from, under) in [("src/lamp", "lamp/"), ("vendor/websockets", "websockets/")] {
+        let folder = python.join(from);
+        if folder.is_dir() {
+            println!("cargo:rerun-if-changed=../python/{from}");
+            collect(&folder, under, &mut library).expect("read dev/python");
+        }
+    }
+    if python.is_dir() {
+        println!("cargo:rerun-if-changed=../python");
+    }
+    library.retain(|(name, _)| !name.contains("__pycache__") && !name.ends_with(".pyc"));
+    library.sort();
+    let mut code = String::from(
+        "// Made by build.rs: the lamp library's files, by their path under its folder, and their bytes.\n\
+         pub static FILES: &[(&str, &[u8])] = &[\n",
+    );
+    for (name, path) in &library {
+        code.push_str(&format!("    ({name:?}, include_bytes!({path:?})),\n"));
+    }
+    code.push_str("];\n");
+    write_if_changed(&out.join("python_files.rs"), &code);
+}
+
+/// Written only when it changed, so what did not change rebuilds nothing.
+fn write_if_changed(path: &Path, code: &str) {
+    if fs::read_to_string(path).ok().as_deref() != Some(code) {
+        fs::write(path, code).expect("write a built-in file list");
     }
 }
 
