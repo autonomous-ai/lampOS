@@ -6,7 +6,7 @@
 //! time; a request it cannot send) the call fails: the client is told a
 //! `serviceCallFailure` with why, so every client raises it plainly.
 //!
-//! `think/fast` is a thin call too: one JSON line, `{"prompt", "system"?}`,
+//! `think/fast` is a thin call too: one JSON line, `{"prompt", "system"?, "persona"?}`,
 //! to lamp-tasks' think socket (`/run/lampos-tasks/think.sock` unless the
 //! bridge is told another), answered `{"text"}` or `{"error"}` as it comes.
 //! The bridge never looks for a key, token or relay itself: the lamp side
@@ -213,7 +213,7 @@ pub async fn call(
             )
             .await
         }
-        // `{"prompt", "system"?}` -> `{"text"}`, or `{"error"}`.
+        // `{"prompt", "system"?, "persona"?}` -> `{"text"}`, or `{"error"}`.
         Service::ThinkFast => {
             one_line(
                 &sockets.think_fast,

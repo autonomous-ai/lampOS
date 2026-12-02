@@ -169,6 +169,9 @@ pub mod owner_place;
 /// `docs/chosen-voice.md`).
 pub mod chosen_voice;
 
+/// Lamp's shared persona and setup wording, without file I/O.
+pub mod persona;
+
 /// Where a person's own ElevenLabs key and voice go: ElevenLabs' own API, or
 /// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (#8367, `docs/own-keys.md`).
 pub mod own_voice;
