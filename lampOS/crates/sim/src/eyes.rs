@@ -19,6 +19,19 @@ pub const SOCKET: &str = "eyes.sock";
 pub const STILL: &str = "look.jpg";
 /// A picture older than this is not what the lamp sees now (the voice's own bound for a working frame is one second).
 const FRESH: Duration = Duration::from_secs(2);
+/// How long `look.jpg` stays: the real lamp-eyes removes its still after 15 s, and on a host this one is a copy of a real camera's picture.
+const STILL_KEPT: Duration = Duration::from_secs(15);
+
+/// Removes `look.jpg` when it is older than [`STILL_KEPT`] at `now`.
+pub fn sweep(dir: &Path, now: SystemTime) {
+    let still = dir.join(STILL);
+    let old = std::fs::metadata(&still)
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|made| now.duration_since(made).unwrap_or_default() > STILL_KEPT);
+    if old {
+        let _ = std::fs::remove_file(&still);
+    }
+}
 
 /// The still with the id of the ask it was taken for, as a JPEG comment right after the start of the image (`lamp-look ID`).
 pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
@@ -97,11 +110,27 @@ pub fn start(dir: &Path) -> io::Result<PathBuf> {
     let _ = std::fs::remove_file(&path);
     let socket = UnixDatagram::bind(&path)?;
     let dir = dir.to_owned();
+    // A still of an earlier run is not this lamp's: gone at the start, and each one after 15 s (woken every second to look).
+    let _ = std::fs::remove_file(dir.join(STILL));
+    socket.set_read_timeout(Some(Duration::from_secs(1)))?;
     std::thread::Builder::new()
         .name("eyes-full-look".to_owned())
         .spawn(move || {
             let mut got = [0u8; 256];
-            while let Ok(length) = socket.recv(&mut got) {
+            loop {
+                sweep(&dir, SystemTime::now());
+                let length = match socket.recv(&mut got) {
+                    Ok(length) => length,
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) =>
+                    {
+                        continue;
+                    }
+                    Err(_) => break,
+                };
                 if let Some(yes) = permit(&got[..length]) {
                     PERMITTED_AT_MS.store(
                         if yes { unix_ms(SystemTime::now()) } else { 0 },
@@ -120,6 +149,9 @@ pub fn start(dir: &Path) -> io::Result<PathBuf> {
 mod tests {
     use super::*;
 
+    /// `PERMITTED_AT_MS` is the process's one: the tests that set it take turns.
+    static PERMIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("lamp-sim-eyes-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -137,6 +169,7 @@ mod tests {
 
     #[test]
     fn the_camera_is_open_for_a_second_and_a_half_after_a_yes_and_shut_by_a_no() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(permit(br#"{"camera":true}"#), Some(true));
         assert_eq!(permit(br#"{"camera":false}"#), Some(false));
         assert_eq!(permit(br#"{"look_full":3}"#), None);
@@ -183,7 +216,19 @@ mod tests {
     }
 
     #[test]
+    fn a_still_older_than_15_seconds_is_removed_and_a_new_one_is_kept() {
+        let dir = scratch("sweep");
+        std::fs::write(dir.join(STILL), b"x").unwrap();
+        sweep(&dir, SystemTime::now());
+        assert!(dir.join(STILL).exists(), "a new still stays");
+        sweep(&dir, SystemTime::now() + Duration::from_secs(16));
+        assert!(!dir.join(STILL).exists(), "after 15 s it is gone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_socket_answers_an_ask_with_a_still_of_its_id() {
+        let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
         let dir = scratch("socket");
         std::fs::write(dir.join("sight.jpg"), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
         let path = start(&dir).unwrap();
