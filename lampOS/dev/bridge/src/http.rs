@@ -162,7 +162,7 @@ fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 fn reply(status: &str, content_type: &str, body: &[u8], head_only: bool, extra: &str) -> Vec<u8> {
     let mut out = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\
-         Cache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\n\
+         Cache-Control: no-cache\r\n\
          X-Content-Type-Options: nosniff\r\n{extra}Connection: close\r\n\r\n",
         body.len()
     )
