@@ -1063,9 +1063,10 @@ this room" until someone asks to be recognised.
   distance in pixels), `turned` (its turn in degrees), `score` (the
   detector's), `print` (the print's time in ms), each `none` when not
   measured, and `path`, the way the check went (`identity::Path`: `found`,
-  `held`, `let_go` and the rest, as the recording names them; scholes-P1's
-  F3), said once the check has decided, so a journal shows why a name was
-  kept or let go. Numbers and the path only, never a name.
+  `held`, `let_go`, `mismatched` with LAMP_FACE_MISMATCH_LETS_GO, and the
+  rest, as the recording names them; scholes-P1's F3), said once the check
+  has decided, so a journal shows why a name was kept or let go. Numbers
+  and the path only, never a name.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/lampos-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
@@ -4388,6 +4389,21 @@ from what it returns: the known file, the familiar level on the bus, the
 faces from photos and the recording's path. What the loop does to the hold
 on every look and before a check (`Held::looked`, `Held::saw_near_at`,
 `Held::follow`, `Held::follow_near`) is unchanged, in place.
+
+**`LAMP_FACE_MISMATCH_LETS_GO=on`** (off unless set; scholes-P1, switches.md):
+while a name is held, on any hold (sticky, their own unbroken id, carried,
+away), a *clear* print whose likeness to the held person is under
+`who::HOLD_LIKENESS` (0.30), with nobody else enrolled matching it, is a
+clear mismatch; 3 in a row, with no clear print at or over 0.30 between
+them, let the held person go at once (path `mismatched`, written and told
+as a let-go). Another enrolled person matching keeps T4's two-look rule. A
+print is clear when the detector scored the near face at least 0.87, its
+eyes' marks are at least 8 of the picture's pixels apart, it is turned at
+most 30 degrees and tilted at most 10 (`identity::Gate::PRODUCT`,
+`identity::near`); a print not clear neither adds to the run nor ends it,
+and is decided as before. The limits come from the replay of the solo
+session and the dry run ([vision-eval.md](vision-eval.md), "The mismatch
+switch"): tuning data, not yet an exam. Said once at start when on.
 
 `lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
 steps on a laptop, in the loop's order: decode, detect, the passing ids
