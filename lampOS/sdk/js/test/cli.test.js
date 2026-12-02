@@ -72,5 +72,10 @@ test('lamp unpair with several lamps asks which, forgets one, and keeps the othe
   const unknown = lamp('unpair', 'lamp-zzz');
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /not paired with lamp-zzz/);
+  for (const odd of ['__proto__', 'constructor']) {
+    const refused = lamp('unpair', odd);
+    assert.equal(refused.status, 1, odd);
+    assert.match(refused.stderr, /not paired with/);
+  }
   rmSync(home, { recursive: true, force: true });
 });
