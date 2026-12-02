@@ -79,6 +79,25 @@ export class Keyring {
     renameSync(`${path}.new`, path);
   }
 
+  // Drop this computer's pairing with `lamp` (null when there is none). The lamp still lists this computer until its owner
+  // removes it in the app. The computer's key goes with the last pairing; with others left it stays.
+  forget(lamp) {
+    const pairings = this.pairings();
+    const gone = pairings[lamp];
+    if (!gone) return null;
+    delete pairings[lamp];
+    const path = join(this.folder, 'lamps.json');
+    if (Object.keys(pairings).length) {
+      rmSync(`${path}.new`, { force: true });
+      writeFileSync(`${path}.new`, JSON.stringify(pairings, null, 2), { mode: 0o600, flag: 'wx' });
+      renameSync(`${path}.new`, path);
+    } else {
+      rmSync(path, { force: true });
+      rmSync(join(this.folder, 'key'), { force: true });
+    }
+    return gone;
+  }
+
   // The pairing with `lamp`, or the only one there is.
   pairing(lamp) {
     const pairings = this.pairings();
