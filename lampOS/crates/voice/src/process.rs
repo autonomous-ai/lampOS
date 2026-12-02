@@ -3737,6 +3737,8 @@ fn second_route_worker_environment(
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
         crate::second_provider::net::CHAT_KEPT_ENVIRONMENT,
+        // One socket per line to the relay, read by the worker's services.
+        crate::second_provider::net::ONE_HOP_ENVIRONMENT,
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
         crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT,
@@ -5800,6 +5802,7 @@ mod tests {
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_KEPT_ENVIRONMENT
+                    || name == crate::second_provider::net::ONE_HOP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT
                     || name == crate::second_provider::STAGE_CLOCKS_ENVIRONMENT
@@ -6360,6 +6363,7 @@ mod tests {
                     "LAMP_VOICE_DAY_TALLY=on",
                     "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "LAMP_VOICE_ONE_HOP=on",
                     "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
