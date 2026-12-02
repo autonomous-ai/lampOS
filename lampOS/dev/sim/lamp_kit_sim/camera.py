@@ -72,4 +72,5 @@ async def stream(desk, bridge):
 
 
 if __name__ == "__main__":
-    render_stdin()
+    with contextlib.suppress(KeyboardInterrupt):
+        render_stdin()
