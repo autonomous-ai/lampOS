@@ -7878,6 +7878,10 @@ the same code for both writers.
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in
   `task-refusals-said.json`); a run asked by voice now is always answered.
+  One held back is still a refusal: it holds back the run's failed line
+  too, so a later no-net run that day tells nothing, never "… didn't
+  finish this time." as news (Seventh's P2 on #8706,
+  `a_no_net_run_whose_refusal_was_said_today_tells_nothing`).
   **Both lists stay readable (Reviewer-four's P3 on #8706):**
   `task-watch-told.json` and `task-refusals-said.json` are the two lists
   `task::ledger_change` keeps, read up to 64 KiB

@@ -58,7 +58,11 @@
 //!   skill (`LAMP_MADE_SKILL_ASKS`, built on another branch) plug in at
 //!   [`no_when`].
 //!
-//! Off, the make is byte for byte as before.
+//! Off, the make is as before, but for a task for the lamp's agent made
+//! through [`net_by_agent`] (`LAMP_TASK_NET` on, whatever this switch): its
+//! [`RUN`] prints [`SCRIPT`] as #8079 changed it, never
+//! [`SCRIPT_BEFORE_8079`]. With [`net_by_agent`] off too, it is byte for
+//! byte as before.
 use crate::made_skill::{self, Made, Refused};
 
 /// The switch, in lamp-voice alone: `on` only.

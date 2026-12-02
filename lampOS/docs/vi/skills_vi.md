@@ -4150,7 +4150,11 @@ cả hai người viết.
   đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
   một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
   nói (`task::refusal_said_today`, giữ trong `task-refusals-said.json`);
-  lần chạy vừa được hỏi bằng giọng nói luôn được trả lời. **Cả hai danh
+  lần chạy vừa được hỏi bằng giọng nói luôn được trả lời. Lời từ chối bị
+  giữ lại vẫn là từ chối: nó giữ lại cả câu báo lần chạy thất bại, nên lần
+  chạy không có mạng sau đó trong ngày không nói gì, không bao giờ báo
+  "… didn't finish this time." như tin mới (P2 của Seventh trên #8706,
+  `a_no_net_run_whose_refusal_was_said_today_tells_nothing`). **Cả hai danh
   sách luôn đọc được (P3 của Reviewer-four trên #8706):**
   `task-watch-told.json` và `task-refusals-said.json` là hai danh sách
   `task::ledger_change` giữ, đọc tối đa 64 KiB

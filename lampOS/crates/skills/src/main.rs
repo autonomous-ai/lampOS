@@ -6601,8 +6601,10 @@ fn hand_task(
         // same way as a told answer ([`asked_now`], #7894): at once to the
         // person who just asked by voice, behind the read's gate for a run
         // nobody asked; never the journal's words.
+        // One already said today is held back, still a refusal: the run's
+        // failed line stays held back with it (Seventh's P2 on #8706).
         let refused = refused.take();
-        if let Some(line) = refused {
+        if let Some(Some(line)) = refused {
             let told = lamp_skills::service_read::tell(
                 &[line.to_owned()],
                 asked_now(asked_at, unix_ms()),
@@ -6927,9 +6929,10 @@ fn lift_quiet(room: &mut LampRoom, asked: u64, ready: u64) -> Option<u64> {
 /// its agent found, at once with no read's gate to a run its owner
 /// (`owners`) asked by voice now, else behind it ([`asked_now`],
 /// [`lamp_skills::service_read::NOT_JUST_YOU`] first to another's ask, #7894); or, with `LAMP_SKILL_TASK_SURE`
-/// on (`sure`), why it didn't run (`failed`), unless a refusal was said
-/// (`refused`). The failure is said in the conversation that asked for the
-/// run while it goes on, a run now its owner asked by voice at `asked_at`
+/// on (`sure`), why it didn't run (`failed`), unless it was refused
+/// (`refused`): its refusal said, or held back as said today already. The
+/// failure is said in the conversation that asked for the run while it
+/// goes on, a run now its owner asked by voice at `asked_at`
 /// (`lamp_skills::task_sure::in_asking_conversation`), else as news
 /// (`lamp_skills::service_read::tell_failed`, #7363). `asked`: that ask
 /// with `LAMP_TOLD_WHEN_ASKED` on; either lifts the quiet ([`quiet_ask`]). The

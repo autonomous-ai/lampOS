@@ -1378,16 +1378,21 @@ pub const REFUSALS_SAID_FILE: &str = "task-refusals-said.json";
 /// A run asked by voice now is always answered: the person who just asked
 /// would hear nothing else. Each one said is kept in `state`'s
 /// [`REFUSALS_SAID_FILE`]; a ledger that can't be read says it, as before.
+///
+/// None: not such a refusal. Some(None): one already said today, held
+/// back, still a refusal, so the run's failed line stays held back with it
+/// (Seventh's P2 on #8706: else a watch every 90 minutes told "… didn't
+/// finish this time." as news all day). Some(Some(line)): to say.
 pub fn refusal_said_today(
     state: Option<&Path>,
     skill: &str,
     answer: &str,
     asked: bool,
     now_ms: u64,
-) -> Option<&'static str> {
+) -> Option<Option<&'static str>> {
     let line = refusal_said(answer)?;
     let Some(state) = state else {
-        return Some(line);
+        return Some(Some(line));
     };
     let said = ledger_change(
         state,
@@ -1402,7 +1407,7 @@ pub fn refusal_said_today(
             asked || !today
         },
     );
-    match said {
+    Some(match said {
         Ok(true) => Some(line),
         Ok(false) => {
             eprintln!(
@@ -1414,7 +1419,7 @@ pub fn refusal_said_today(
             eprintln!("lamp-skills: skill:{skill}: do.task: its refusal: {error}");
             Some(line)
         }
-    }
+    })
 }
 
 /// In `--state-dir`: the clock watches whose condition was told and hasn't
@@ -2602,23 +2607,27 @@ mod tests {
         let said = |skill: &str, asked: bool, at: u64| {
             refusal_said_today(state, skill, &no_net, asked, at)
         };
-        assert_eq!(said("bitcoin-watch", false, 1_000), Some(NO_NET_SAID));
+        assert_eq!(said("bitcoin-watch", false, 1_000), Some(Some(NO_NET_SAID)));
         for at in [1_000 + 90 * 60_000, 1_000 + 180 * 60_000, DAY_MS] {
-            assert_eq!(said("bitcoin-watch", false, at), None, "{at}");
+            // Held back, still a refusal (Seventh's P2 on #8706).
+            assert_eq!(said("bitcoin-watch", false, at), Some(None), "{at}");
         }
-        assert_eq!(said("bitcoin-watch", true, DAY_MS), Some(NO_NET_SAID));
-        assert_eq!(said("rain-watch", false, DAY_MS), Some(NO_NET_SAID));
+        assert_eq!(said("bitcoin-watch", true, DAY_MS), Some(Some(NO_NET_SAID)));
+        assert_eq!(said("rain-watch", false, DAY_MS), Some(Some(NO_NET_SAID)));
         // The voice's answer counts as today's: a day after it, again.
-        assert_eq!(said("bitcoin-watch", false, 2 * DAY_MS - 1), None);
-        assert_eq!(said("bitcoin-watch", false, 2 * DAY_MS), Some(NO_NET_SAID));
-        assert_eq!(said("bitcoin-watch", false, 3 * DAY_MS - 1), None);
+        assert_eq!(said("bitcoin-watch", false, 2 * DAY_MS - 1), Some(None));
+        assert_eq!(
+            said("bitcoin-watch", false, 2 * DAY_MS),
+            Some(Some(NO_NET_SAID))
+        );
+        assert_eq!(said("bitcoin-watch", false, 3 * DAY_MS - 1), Some(None));
         assert_eq!(
             refusal_said_today(state, "bitcoin-watch", r#"{"ok":true,"id":0}"#, false, 0),
             None
         );
         assert_eq!(
             refusal_said_today(None, "bitcoin-watch", &no_net, false, 0),
-            Some(NO_NET_SAID)
+            Some(Some(NO_NET_SAID))
         );
     }
 
@@ -2696,8 +2705,8 @@ mod tests {
         fs::write(state.join(REFUSALS_SAID_FILE), &over).unwrap();
         let no_net = json!({"ok": false, "error": NO_NET, "message": "no way out"}).to_string();
         let said = |at: u64| refusal_said_today(Some(state), "bitcoin-watch", &no_net, false, at);
-        assert_eq!(said(2_000), Some(NO_NET_SAID));
-        assert_eq!(said(3_000), None, "healed: said once a day again");
+        assert_eq!(said(2_000), Some(Some(NO_NET_SAID)));
+        assert_eq!(said(3_000), Some(None), "healed: said once a day again");
     }
 
     /// The bound on what [`ledger_change`] keeps (Reviewer-four's P3 on
