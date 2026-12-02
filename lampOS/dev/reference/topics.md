@@ -37,7 +37,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 |---|---|---|---|---|---|
 | [`body/gesture`](#topic-body-gesture) | `lamp_msgs/BodyGesture` | event | as it happens | none in 4 s | What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro… |
 | [`body/hand`](#topic-body-hand) | `lamp_msgs/Hand` | latest | as it happens | 13 a second | Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… |
-| [`body/joint_states`](#topic-body-joint_states) | `lamp_msgs/JointState` | latest | at least every 100 ms | 13 a second | ROS's `sensor_msgs/JointState`: `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1) and not ROS's newton metres. |
+| [`body/joint_states`](#topic-body-joint_states) | `lamp_msgs/JointState` | latest | at least every 100 ms | 13 a second | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/limits`](#topic-body-limits) | `lamp_msgs/BodyLimits` | latest | at least every 10 s | 1 in 4 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… |
 | [`body/stand_asked`](#topic-body-stand_asked) | `lamp_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `lamp_body/UnplugState` | latest | — | none in 4 s | — |
@@ -113,7 +113,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/JointState` v1 · **Kind** latest · **Rate** at least every 100 ms · **Seen** 13 a second
 
-ROS's `sensor_msgs/JointState`: `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1) and not ROS's newton metres. And `commanded` (rad), which ROS's has not
+Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. And `commanded` (rad), what each joint was last asked to be.
 
 - **Published by:** Body; the body (body.md, "On the bus")
 - **Listened to by:** the voice (`body_motion.rs`), Expression, the eyes, `lamp-peek`; recorded to measure how the lamp moves
@@ -773,7 +773,7 @@ Fields of `ImageRef` (`crates/msgs/src/lib.rs`):
 | `path` | string | — | The file that holds the frame: an absolute path. |
 | `width` | integer | px | Columns, in pixels. |
 | `height` | integer | px | Rows, in pixels. |
-| `encoding` | string | — | How the file is to be read: `jpeg`, or a ROS encoding such as `rgb8`. |
+| `encoding` | string | — | How the file is to be read: `jpeg`, or an uncompressed format such as `rgb8`. |
 | `stamp` | number | s since 1970 | When the frame was captured, not when this was sent: seconds since 1970. |
 
 Example values (made up from the type, not from a lamp):
@@ -1507,7 +1507,7 @@ Who is at the desk, what they are doing, and how the room is.
 | [`humans/doing`](#topic-humans-doing) | `lamp_msgs/HumanDoing` | latest | at least every 30 s; each good for 90 s | none in 4 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… |
 | [`humans/doing_more`](#topic-humans-doing_more) | `lamp_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `lamp_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
-| [`humans/faces/tracked`](#topic-humans-faces-tracked) | `lamp_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture as in ROS4HRI, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` w… |
+| [`humans/faces/tracked`](#topic-humans-faces-tracked) | `lamp_msgs/Faces` | latest | as it happens | 1.8 a second | A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mou… |
 | [`humans/familiar`](#topic-humans-familiar) | `lamp_msgs/HumanFamiliar` | latest | at least every 2 s; each good for 5 s | 2 in 4 s | How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. |
 | [`humans/hands/tracked`](#topic-humans-hands-tracked) | `lamp_msgs/HandTrack` | event | as it happens | none in 4 s | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. |
 | [`humans/hands/wanted`](#topic-humans-hands-wanted) | `lamp_msgs/HandsWanted` | latest | as it happens | 1 in 4 s | Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends; the eyes look for a hand only while it is true |
@@ -1631,7 +1631,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/Faces` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1.8 a second
 
-A list of faces: a passing id, a box in fractions of the picture as in ROS4HRI, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on; `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down as ROS has it; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
+A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on; `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -4869,7 +4869,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `lamp_msgs/Diagnostic` v1 · **Kind** event · **Rate** at least every 1 s · **Seen** 19 a second
 
-One part's health (`diagnostics`): ROS's `diagnostic_msgs/DiagnosticStatus` without `hardware_id`, of which one lamp has one.
+One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level.
 
 Fields of `Diagnostic` (`crates/msgs/src/lib.rs`):
 
@@ -5553,15 +5553,15 @@ One face in the camera's view.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `id` | string | — | A passing id, as in ROS4HRI: the same for as long as this face stays in view, and nobody's once it has gone. |
-| `xmin` | number | 0 to 1 | The face's box in the picture, each edge as a fraction of the picture from 0 to 1, with (0, 0) the top left corner: ROS4HRI's `hri_msgs/NormalizedRegionOfInterest2D`. |
+| `id` | string | — | A passing id: the same for as long as this face stays in view, and nobody's once it has gone. |
+| `xmin` | number | 0 to 1 | The face's box in the picture, each edge as a fraction of the picture from 0 to 1, with (0, 0) the top left corner. |
 | `ymin` | number | — | — |
 | `xmax` | number | — | — |
 | `ymax` | number | — | — |
 | `confidence` | number | 0 to 1 | How sure the detector is that this is a face, from 0 to 1. |
-| `yaw` | number (may be absent) | rad | How far the head is turned to one side, in radians, if that was estimated: 0 when it faces the camera, and more to the face's own left, which is counter-clockwise seen from above as ROS has yaw. |
+| `yaw` | number (may be absent) | rad | How far the head is turned to one side, in radians, if that was estimated: 0 when it faces the camera, and more to the face's own left, which is counter-clockwise seen from above. |
 | `facing` | boolean (may be absent) | — | Whether the face is turned to the lamp, if that was judged. |
-| `pitch` | number (may be absent) | rad | How far the head is tipped, in radians, if that was estimated: 0 level, positive tipped down, as ROS has pitch; π/2 when the marks could not be read (lost: never facing). |
+| `pitch` | number (may be absent) | rad | How far the head is tipped, in radians, if that was estimated: 0 level, positive tipped down; π/2 when the marks could not be read (lost: never facing). |
 | `looking` | boolean (may be absent) | — | Whether the eyes themselves look toward the lamp, if that was read: only for the face the eyes' Blendshape V2 read ran on, with `LAMP_EYES_PITCH_GAZE=on` (#7442). |
 | `speaking` | object, see [`Speaking`](#type-speaking) (may be absent) | — | Whether the face's mouth moves as a speaking mouth does, if the eyes were asked to judge it (`LAMP_EYES_SPEAKING=on`, docs/eyes.md, "Whether a face is speaking"). |
 | `follows` | string (may be absent) | — | The passing id of the face this one is taken to be, as the eyes followed it across a new track (`f3`), only with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on` (#4885). |
@@ -5652,7 +5652,7 @@ One joint's bounds and poses, as `BodyLimits` carries it, in the servo's own cou
 
 ### `KeyValue`
 
-One fact beside a part's health, both sides text as in ROS's `diagnostic_msgs/KeyValue`.
+One fact beside a part's health: a `key` and its `value`, both text.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
