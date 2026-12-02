@@ -1,9 +1,11 @@
 # Lamp hackathon · 4 December 2026
 
-**First-release kit:** bridge, Mirror, lampos-kit **0.1.32**, laptop programs,
+**First-release kit:** bridge, Mirror, lampos-kit **0.1.32 / 0.1.33**, laptop programs,
 topics/services, moves/light, think fast and think slow. **Coming later:** deploy,
 the skills framework, the simulator and generated reference. No team needs those
 components for this track.
+
+**Teams:** keep the [one-page quick card](QUICKCARD.md) beside your laptop.
 
 ## Organisers · preparation card
 
@@ -54,7 +56,7 @@ The program row reflects the first-release scope; the gesture list can vary by b
 
 | Item | What to plan for |
 | --- | --- |
-| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.32. Deployment onto the lamp is coming later. Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
+| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.32 or 0.1.33. Deployment onto the lamp is coming later. Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
 | Named gestures | Familiar examples are `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`; check `body/limits.gestures` for the current lamp's list. |
 | Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
 | Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
@@ -89,7 +91,7 @@ pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-h
 export LAMP=lamp-xxxx.local
 ```
 
-Check `lm --version`: this track uses `lm 0.1.32 (lampos-kit)`. If the lamp serves
+Check `lm --version`: this track uses `lm 0.1.32 (lampos-kit)` or `lm 0.1.33 (lampos-kit)`. If the lamp serves
 another version, ask the organiser to reconcile the handout and shelf.
 Without a lamp, prepare Python and read the [tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/tutorials/README.md);
 use an assigned lamp or the organiser's spare for the connection check. The
