@@ -8508,6 +8508,82 @@ mod tests {
         }
     }
 
+    /// Seventh's P2 on #8706: a clock watch every 90 minutes on a lamp
+    /// whose agent can't be given the internet, `LAMP_SKILL_TASK_SURE` on.
+    /// Each run is told as [`hand_task`] tells it: its refusal said, if
+    /// any, then [`tell_its_run`] with its failed line, held back by a
+    /// refusal. The first run of the day says the refusal; a later one that
+    /// day says nothing, and its held-back refusal still holds back its
+    /// failed line ("… didn't finish this time."), never told as news. A
+    /// run asked by voice says the refusal again.
+    #[test]
+    fn a_no_net_run_whose_refusal_was_said_today_tells_nothing() {
+        let dir = tempfile::Builder::new()
+            .prefix("nn")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let no_net =
+            json!({"ok": false, "error": lamp_skills::task::NO_NET, "message": "no way out"})
+                .to_string();
+        let failed = lamp_skills::task_sure::failed_line("price-watch", &Ok(no_net.clone()));
+        assert_eq!(
+            failed.as_deref(),
+            Some("Price watch didn't finish this time.")
+        );
+        // No owner's face enrolled: anything told as news is given up at
+        // once, and says so.
+        let mut room = LampRoom {
+            skill: "price-watch".into(),
+            say: dir.path().join("say.sock"),
+            services: dir.path().join("call.sock"),
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            known_file: None,
+            owner: None,
+            local_time: None,
+            quiet: None,
+            quiet_lifted: None,
+        };
+        let state = dir.path().join("state");
+        std::fs::create_dir(&state).unwrap();
+        // Whether its refusal is said aloud, and what `tell_its_run` told.
+        let mut run = |asked: bool, at: u64| {
+            let refused = lamp_skills::task::refusal_said_today(
+                Some(&state),
+                "price-watch",
+                &no_net,
+                asked,
+                at,
+            );
+            let said = format!("{refused:?}").contains(lamp_skills::task::NO_NET_SAID);
+            let told = tell_its_run(
+                "price-watch",
+                None,
+                failed.clone(),
+                refused.is_some(),
+                None,
+                None,
+                true,
+                true,
+                None,
+                &mut room,
+            );
+            (said, told)
+        };
+        assert_eq!(run(false, 1_000), (true, None), "the first run");
+        for later in 1..=15 {
+            assert_eq!(
+                run(false, 1_000 + later * 90 * 60_000),
+                (false, None),
+                "run {later} later that day"
+            );
+        }
+        assert_eq!(
+            run(true, 1_000 + 16 * 90 * 60_000),
+            (true, None),
+            "asked by voice"
+        );
+    }
+
     /// #5288's gate: a line on `voice/heard`, an event the bus keeps no
     /// latest of, reaches the read's gate as a voice heard just now
     /// (`LampRoom::seen`), so a skill's read waits a minute after it
