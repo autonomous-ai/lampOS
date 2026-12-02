@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # smoke.sh IMAGE: the container end to end (sim-2, 30 Nov): the image comes up with the ports on 127.0.0.1 only, the page answers with
-# its token, the pairing for a program on this computer lands in the mounted folder, and the host's own SDK (node, sdk/js) drives
+# no key (a foreign Host or Origin is refused), a program on this computer pairs the way it pairs with a real lamp (`pair` prints `lamp pair CODE --pin PIN --host --port`, the host's
+# own `lamp pair` takes it, and the code is nowhere in the container's output), and the host's own SDK (node, sdk/js) drives
 # the lamp through the published door: a gesture and a move of poses, each answered by the body. Exit 0 when all of it held.
 #   needs: docker, node 20.11 or newer, curl, python3. Two free ports on 127.0.0.1 (LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT, else the kernel's).
 set -u
 IMAGE=${1:?usage: smoke.sh IMAGE}
 HERE=$(cd "$(dirname "$0")/../.." && pwd)               # .../lampOS
 NAME=lampos-virtual-smoke-$$
-FOLDER=$(mktemp -d)
+FOLDER=$(mktemp -d)   # the host's own keyring (LAMPOS_HOME): this is where a user's program would be paired
 freeport() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}
 user=(); uid=1000; gid=1000
@@ -16,21 +17,39 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
-docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -v "$FOLDER:/pairing" "$IMAGE" >/dev/null || fail "docker run"
-for _ in $(seq 1 150); do [ -s "$FOLDER/pair.json" ] && break; sleep 0.5; done
-[ -s "$FOLDER/pair.json" ] || fail "no pair.json in the mounted folder after 75 s"
-echo "smoke: pairing written: $(tr -d '\n' < "$FOLDER/pair.json")"
-url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://127\.0\.0\.1:'$PAGE'/\?t=[^ ]+' | head -n 1)
-[ -n "$url" ] || fail "the page address was not printed"
-code=$(curl -s -o /dev/null -w '%{http_code}' "$url") ; [ "$code" = 200 ] || fail "the page answered $code"
-bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PAGE/") ; [ "$bad" != 200 ] || fail "the page answered without its token"
-echo "smoke: the page answers with its token ($code) and not without ($bad)"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" "$IMAGE" >/dev/null || fail "docker run"
+for _ in $(seq 1 150); do docker logs "$NAME" 2>&1 | grep -q 'Open this on this computer' && break; sleep 0.5; done
+url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | head -n 1)
+[ "$url" = "http://localhost:$PAGE/" ] || fail "the page address printed was not the plain http://localhost:$PAGE/ (got: $url)"
+# No key: the plain address works, as the host's browser sends it (Host: localhost:PAGE, the published port's number); another Host (DNS rebinding) or another
+# website's Origin is refused.
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$code" = 200 ] || fail "the plain page answered $code"
+bad=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$bad" = 403 ] || fail "a foreign Host was answered $bad"
+other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Origin: http://evil.example" "http://127.0.0.1:$PAGE/") ; [ "$other" = 403 ] || fail "a foreign Origin was answered $other"
+# The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): lamp-voice, lamp-controls and the
+# systemctl stand-in are in the image, and lamp-sim started the voice on the second route (the voice's own line about its model/speech).
+voice_up=""
+for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^lamp-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
+[ -n "$voice_up" ] || fail "lamp-voice did not start on the second route (it is in the image, with lamp-controls and a systemctl stand-in)"
+# And it stays up: the first try holds (a try that ended would say "did not start": the mic publisher's rescan once made every try end).
+sleep 12
+! docker logs "$NAME" 2>&1 | grep -q 'the real voice did not start' || fail "the real voice ended after it started"
+echo "smoke: the real voice started on the second route and held for 12 s (dummy key, no network)"
+echo "smoke: the plain page address answers without a key ($code); a foreign Host ($bad) and a foreign Origin ($other) are refused"
 # Not on the network: the door and the page are published on the host's loopback only.
 published=$(docker port "$NAME" | tr '\n' ' ')
 case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
 echo "smoke: published on loopback only: $published"
-# The host's own SDK, with nothing but LAMPOS_HOME pointing at the mounted folder's keyring.
+# A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
+line=""
+for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done
+printf '%s' "$line" | grep -qE "^lamp pair [0-9]{8} --pin [0-9a-f]{64} --host 127\.0\.0\.1 --port $DOOR --name smoke\$" || fail "pair did not print the real lamp's command (got: ${line:0:30}...)"
+code=$(printf '%s' "$line" | awk '{print $3}'); pin=$(printf '%s' "$line" | awk '{print $5}')
+! docker logs "$NAME" 2>&1 | grep -qF -e "$code" -e "$pin" || fail "the pairing code or pin is in the container's output (docker logs)"
 [ -d "$HERE/sdk/js/node_modules/ws" ] || (cd "$HERE/sdk/js" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in sdk/js"
+(cd "$FOLDER" && LAMPOS_HOME="$FOLDER/sdk" node "$HERE/sdk/js/src/cli.js" ${line#lamp } >/dev/null 2>&1) || fail "the host's own \`$(printf '%s' "$line" | cut -c1-24)...\` did not pair"
+echo "smoke: paired the way a real lamp is: the printed command, run on the host; the code and pin are not in docker logs"
+# The host's own SDK, with the keyring that pairing made.
 LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
 import { Lamp } from '$HERE/sdk/js/src/index.js';
 const lamp = await Lamp.connect();
