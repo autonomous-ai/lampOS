@@ -427,6 +427,32 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
     assert 0.25 < time.monotonic() - started < 1.5
 
 
+def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
+    # Builder #3's control (#9427): one kept value, then silence, must still end on time.
+    started = time.monotonic()
+    assert list(conn.listen("room/presence", seconds=0.5)) == [PRESENCE]
+    assert 0.45 <= time.monotonic() - started < 1.0
+    bridge.wait_for(lambda: bridge.subscribed() == [])  # it let its subscription go
+    stop = threading.Event()
+
+    def busy() -> None:
+        while not stop.wait(0.02):
+            bridge.emit("voice/heard", {"text": "hey lamp"})
+
+    threading.Thread(target=busy, daemon=True).start()
+    try:
+        started = time.monotonic()
+        heard = list(conn.listen("voice/heard", seconds=0.4))
+        assert 0.35 <= time.monotonic() - started < 0.8 and len(heard) >= 5
+    finally:
+        stop.set()
+    # The idle bound, shorter, still raises.
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="no message on room/presence within 0.3 s"):
+        list(conn.listen("room/presence", seconds=3, timeout=0.3))
+    assert time.monotonic() - started < 1.0
+
+
 def test_a_callers_timeout_bounds_the_wait_for_a_topic(bridge, conn):
     # The Reviewer's P2 on #9427 at f7dca162: the rescan grace (2.5 s) never outlasts the caller's
     # own timeout.

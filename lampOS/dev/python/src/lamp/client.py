@@ -207,17 +207,22 @@ class Lamp:
             self._check_open()
             return sorted(self._service_of)
 
-    def listen(self, topic: str, *, timeout: float | None = None, queue_size: int = 100) -> Listener:
+    def listen(
+        self, topic: str, *, seconds: float | None = None, timeout: float | None = None, queue_size: int = 100
+    ) -> Listener:
         """The messages on ``topic``, oldest first, as a blocking iterator of payload dicts.
 
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
-        gives only what comes after. ``timeout`` raises Timeout when no message comes for that long
-        (None waits for ever), and bounds the wait for a topic the bridge hasn't advertised yet
+        gives only what comes after. ``seconds`` ends the listening that long after it began,
+        messages or not; ``timeout`` raises Timeout when no message comes for that long (None
+        waits for ever). Each also bounds the wait for a topic the bridge hasn't advertised yet
         (2.5 s at most) before UnknownTopic. At most ``queue_size`` messages wait unread; past that
         the oldest are dropped and counted in ``.dropped``. Close it, or use it in a ``with``
         block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
         """
-        return Listener(self, self._attach((topic,), queue_size, deadline=_deadline(timeout)), timeout)
+        until = _deadline(seconds)
+        found_by = min((each for each in (until, _deadline(timeout)) if each is not None), default=None)
+        return Listener(self, self._attach((topic,), queue_size, deadline=found_by), timeout, until)
 
     def subscribe(
         self, topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100, timeout: float | None = None
@@ -866,11 +871,12 @@ class Lamp:
 class Listener:
     """The messages of one topic, oldest first: iterate it, and close it (or leave its ``with``)."""
 
-    def __init__(self, lamp: Lamp, inbox: _Inbox, timeout: float | None) -> None:
+    def __init__(self, lamp: Lamp, inbox: _Inbox, timeout: float | None, until: float | None = None) -> None:
         self.topic = inbox.topics[0]
         self._lamp = lamp
         self._inbox = inbox
-        self._timeout = timeout
+        self._timeout = timeout  # no message for this long: Timeout
+        self._until = until  # past this (time.monotonic): the listening ends
 
     @property
     def dropped(self) -> int:
@@ -882,7 +888,21 @@ class Listener:
 
     def __next__(self) -> Any:
         while True:
-            item = self._inbox.take(self._timeout)
+            wait, ends = self._timeout, False
+            if self._until is not None:
+                left = self._until - time.monotonic()
+                if left <= 0:
+                    self.close()
+                    raise StopIteration
+                if wait is None or left <= wait:
+                    wait, ends = left, True
+            try:
+                item = self._inbox.take(wait)
+            except Timeout:
+                if not ends:
+                    raise
+                self.close()  # its seconds are over, in silence
+                raise StopIteration from None
             if item is None:
                 raise StopIteration
             try:

@@ -19,7 +19,9 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
+import pytest
 from conftest import JOINTS, FakeAgent, lamp_bridge
 from fake_bridge import FakeBridge
 
@@ -112,18 +114,30 @@ def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkey
     assert bridge.violations == []
 
 
-def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkeypatch):
-    bridge, stop = guide_bridge()
+def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
+    """The guide's first program, as `python hello.py` runs it, its lamp the fake bridge; how long."""
     real = lamp.client.connect
 
     def connect(name: str, port: int = lamp.DEFAULT_PORT, *, timeout: float = 5.0) -> lamp.Lamp:
         return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
 
     monkeypatch.setattr(lamp.client, "connect", connect)
+    started = time.monotonic()
+    exec(compile(first_program(), str(GUIDE), "exec"), {"__name__": "__main__"})
+    return time.monotonic() - started
+
+
+def quiet_bridge() -> FakeBridge:
+    """A lamp that says its kept presence, then nothing."""
+    bridge = lamp_bridge()
+    bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
+    return bridge
+
+
+def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkeypatch):
+    bridge, stop = guide_bridge()
     try:
-        started = time.monotonic()
-        exec(compile(first_program(), str(GUIDE), "exec"), {"__name__": "__main__"})
-        took = time.monotonic() - started
+        took = run_first_program(bridge, monkeypatch)
     finally:
         stop.set()
         bridge.close()
@@ -133,6 +147,35 @@ def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkey
     assert 5 <= took < 7
     assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
     assert bridge.violations == []
+
+
+def test_the_first_program_ends_when_the_lamp_goes_quiet(capsys, monkeypatch):
+    # Builder #3's control (#9427): one kept value, then silence. Before, it never ended.
+    bridge = quiet_bridge()
+    try:
+        took = run_first_program(bridge, monkeypatch)
+    finally:
+        bridge.close()
+    assert capsys.readouterr().out.splitlines() == [
+        "{'someone': False, 'nobody_s': 4410}",
+        "(the lamp went quiet)",
+        "{'outcome': 'spoken'}",
+    ]
+    assert 2 <= took < 3.5
+    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
+
+
+def test_the_first_program_never_says_hello_after_a_disconnect(capsys, monkeypatch):
+    # Tests' point (#9427): the connection drops while it listens; it ends, saying why.
+    bridge = quiet_bridge()
+    threading.Timer(0.5, bridge.drop_clients).start()
+    try:
+        with pytest.raises(SystemExit) as ended:
+            run_first_program(bridge, monkeypatch)
+    finally:
+        bridge.close()
+    assert str(ended.value.code).startswith("no hello: the lamp's bridge at ws://127.0.0.1:")
+    assert bridge.calls == []
 
 
 if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts
