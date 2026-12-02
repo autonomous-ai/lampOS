@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 230 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 235 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -74,8 +74,13 @@ reference are Builder #3's.
   blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder; Pillow's
   block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a frame on
   this Mac, about 35 ms on the lamp). `think_slow` returns a SlowAnswer, a `str` with `.task_id`
-  and `.store`. `lamp.deployed()` reads `LAMP_APP`. A program's moves are named after
-  `LAMP_APP`, else its folder when its file is `main.py`. `lm --version`.
+  and `.store`. `lamp.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
+  #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
+  moves are named after `LAMP_APP`, else its folder when its file is `main.py`, else its file.
+  Each light a program asks for without a source has its own, `skill:NAME`, then
+  `skill:NAME#2` and on (the ring keeps one light a source: one glow's release took another's,
+  the second reader's P2 on #9479); a light given a source another of the program's holds
+  replaces it; a release once a light is over does nothing. `lm --version`.
 - **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
   `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
   field is sent only then, so a bridge from before answers as it did.

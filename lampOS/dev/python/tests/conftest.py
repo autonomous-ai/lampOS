@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import re
 import sys
 import threading
@@ -342,10 +343,11 @@ class FakeApps:
 
 @pytest.fixture(autouse=True)
 def no_default_lamp(monkeypatch):
-    """Each test begins as a fresh program does: no default connection, no moves sent, and no
-    file of its own (whatever ran pytest), so its moves are named "move"."""
+    """Each test begins as a fresh program does: no default connection, no moves sent, no light
+    asked for, and no file of its own (whatever ran pytest), so its moves are named "move"."""
     lamp._default = None
     monkeypatch.setattr(lamp.client, "_move_names", set())
+    monkeypatch.setattr(lamp.client, "_glow_numbers", itertools.count(1))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
     yield

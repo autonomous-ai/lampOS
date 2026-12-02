@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
 import time
 
 import pytest
@@ -84,3 +86,171 @@ def test_a_light_the_lamp_cant_show_is_refused_before_anything_is_sent(bridge, c
 def test_a_lamp_with_no_clock_says_so(bridge, conn):
     with pytest.raises(lamp.ServiceError, match="says no clock"):
         conn.light("warm", 3)  # this fake lamp has no expression/state
+
+
+class Ring:
+    """The ring's light requests as lamp-voice keeps them (crates/voice/src/ring_requests.rs,
+    Requests::take and shown_at, the person's own light aside): one request a source, its newest;
+    one that no longer holds (lamp_msgs Claim::holds_at) gives its source's back; the highest
+    priority held shows, the newest claim of equal priority, a renewal keeping its claim's place;
+    16 sources at most."""
+
+    PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
+
+    def __init__(self) -> None:
+        self.held: dict[str, tuple[dict, int]] = {}
+        self.taken = 0
+
+    @staticmethod
+    def holds(request: dict, now_us: int) -> bool:
+        return now_us < request["claim"]["until_us"] <= now_us + 30_000_000
+
+    def take(self, request: dict, now_us: int) -> None:
+        source = request["claim"]["source"]
+        before = self.held.pop(source, None)
+        renewed = before if before is not None and self.holds(before[0], now_us) else None
+        if not self.holds(request, now_us):
+            return  # given back
+        self.held = {each: held for each, held in self.held.items() if self.holds(held[0], now_us)}
+        if len(self.held) >= 16:
+            return
+        if renewed is None:
+            self.taken += 1
+        self.held[source] = (request, renewed[1] if renewed is not None else self.taken)
+
+    def shown(self, now_us: int) -> str | None:
+        holding = [held for held in self.held.values() if self.holds(held[0], now_us)]
+        if not holding:
+            return None
+        request, _ = max(holding, key=lambda held: (self.PRIORITIES.index(held[0]["claim"]["priority"]), held[1]))
+        return request["light"]["colour"]
+
+
+@pytest.fixture
+def ticking(bridge):
+    """The lamp's clock going on, as expression/state's stamp does on a lamp (every 200 ms there,
+    every 5 ms here), so a claim lapses on it."""
+    stop, began = threading.Event(), time.monotonic()
+
+    def tick() -> None:
+        while not stop.wait(0.005):
+            state = bridge.kept.get("expression/state")
+            if state is not None:
+                at = 5_000_000_000 + int((time.monotonic() - began) * 1e6)
+                bridge.kept["expression/state"] = dict(state, stamp=dict(state["stamp"], at_us=at))
+
+    thread = threading.Thread(target=tick, daemon=True)
+    thread.start()
+    yield
+    stop.set()
+    thread.join()
+
+
+def ringed(conn) -> callable:
+    """What the ring shows now, of every light/request this connection has sent, each taken just
+    after the latest time on the lamp's clock that this program had read when it went: after its
+    own (a give-back's until_us), as the ring takes what was asked before it."""
+    sent: list[tuple[int, dict]] = []
+    latest = [0]
+    publish, lamp_now = conn.publish, conn._lamp_now
+
+    def now() -> tuple[str, int]:
+        clock, at = lamp_now()
+        latest[0] = max(latest[0], at)
+        return clock, latest[0]
+
+    def recording(topic, message, *args, **kwargs):
+        if topic == "light/request":
+            sent.append((latest[0] + 1, message))
+        return publish(topic, message, *args, **kwargs)
+
+    conn._lamp_now, conn.publish = now, recording
+
+    def shown() -> str | None:
+        ring = Ring()
+        for at, request in list(sent):
+            ring.take(request, at)
+        return ring.shown(now()[1] + 1)
+
+    shown.sent = sent
+    return shown
+
+
+def test_a_light_released_under_another_shows_the_one_under_it_again(bridge, conn, ticking):
+    # The second reader's P2 on #9479 at cec4185b14, scenario 1: every light of a program had its
+    # one source, so the inner light's release took the outer one away, which held, as it said.
+    FakeBody(bridge).known_to(conn)
+    shown = ringed(conn)
+    outer = conn.light("warm", 3, seconds=8)
+    with conn.light("red", 5) as inner:
+        assert shown() == "red"
+        assert (outer._claim["source"], inner._claim["source"]) == ("skill:move", "skill:move#2")
+    assert shown() == "warm" and outer.held
+    outer.release()
+    assert shown() is None
+
+
+def test_lights_held_at_once_keep_their_places_at_each_renewal(bridge, conn, ticking, monkeypatch):
+    # Scenario 2: two lights held at once took turns on the ring, one at each renewal.
+    monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.4)
+    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    FakeBody(bridge).known_to(conn)
+    shown = ringed(conn)
+    first, second = conn.light("warm", 3), conn.light("red", 5)
+    seen = set()
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        seen.add(shown())
+        time.sleep(0.01)
+    assert seen == {"red"} and len(shown.sent) >= 8  # renewed, and the newest shown throughout
+    second.release()
+    assert shown() == "warm"
+    first.release()
+
+
+def test_a_release_after_a_light_is_over_takes_nothing(bridge, conn, ticking):
+    # Scenario 3: a light's release after its seconds ran out gave back its source, taking a newer
+    # light of it away. Over, it holds nothing to give back.
+    FakeBody(bridge).known_to(conn)
+    shown = ringed(conn)
+    over = conn.light("warm", 3, seconds=0.1)
+    time.sleep(0.2)
+    assert not over.held
+    newer = conn.light("red", 5)
+    count = len(shown.sent)
+    over.release()
+    assert len(shown.sent) == count and shown() == "red"
+    newer.release()
+    assert shown() is None
+
+
+def test_a_light_of_a_source_another_holds_replaces_it(bridge, conn, ticking, monkeypatch):
+    # One light a source, as the ring keeps them: a newer light given the same source replaces the
+    # older, which asks no more and gives back nothing, so the two never take turns.
+    monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.4)
+    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    FakeBody(bridge).known_to(conn)
+    shown = ringed(conn)
+    older = conn.light("warm", 3, source="skill:moth")
+    newer = conn.light("red", 5, source="skill:moth")
+    assert not older.held and newer.held
+    count = len(shown.sent)
+    older.release()  # nothing to give back: it would take the newer's
+    time.sleep(0.3)
+    assert shown() == "red"
+    assert all(request["light"]["colour"] == "red" for _, request in shown.sent[count:])
+    newer.release()
+    assert shown() is None
+
+
+def test_a_light_held_past_the_lamps_close_lapses_quietly(bridge, conn, monkeypatch, caplog):
+    # The reader's P3 on #9479: a light held when its program closed the connection said "couldn't
+    # be asked for again" at its next renewal. The program knows; the light lapses by itself.
+    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    FakeBody(bridge).known_to(conn)
+    glow = conn.light("warm", 3)
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        conn.close()
+        time.sleep(0.2)
+    assert [record.getMessage() for record in caplog.records if "light" in record.getMessage()] == []
+    assert glow._renewing is not None and not glow._renewing.is_alive()
