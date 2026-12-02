@@ -57,6 +57,18 @@ Reaching the bridge proves a connection, not that every sensor, model or
 actuator is ready. Mirror's drawing is an observation aid, not proof that a
 requested physical movement completed.
 
+## Python helpers
+
+Kit 0.1.28 adds these helpers alongside topics and service calls:
+
+| Call | What it does |
+| --- | --- |
+| `lamp.light(colour, level, seconds)` | Requests a temporary ring light at level 1–5, with `skill` priority by default. Returns a `Glow`; `.release()` or leaving its `with` block gives the light back. Omit `seconds` to hold it until released. Requires the lamp's clock from `expression/state`. |
+| `lamp.thumbnail(jpeg)` | Converts JPEG bytes or a frame's base64 text into 30 rows of 40 greyscale values (0–255), using block averages in pure Python. Optional `w` and `h` choose the output size; progressive JPEGs are unsupported. |
+| `lamp.deployed()` | Returns the app name from the bridge-provided `LAMP_APP`, or `None` when it is unset, as on a laptop. |
+
+Use `lm --version` to check your local kit version.
+
 ## Topics tell; services answer requests
 
 A **topic** carries messages for listeners: `room/presence` describes presence,
@@ -164,8 +176,9 @@ root with `lm deploy lampOS/dev/showcase/focus-buddy` (or use
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 
-The app supervisor is designed to restart an exited program, so a one-shot
-script can run repeatedly. Use `lm stop heartbeat` to stop it while keeping its
+The older bridge used for the reference captures restarts an exited program,
+so a one-shot script can run repeatedly on that version. Check the installed
+bridge's lifecycle policy. Use `lm stop heartbeat` to stop it while keeping its
 files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
 last 200 lines kept by `apps/logs`; add `-f` to follow new log events afterward.
 This service-held log history is separate from event-topic retention. Older

@@ -7,11 +7,22 @@ export LAMP=lamp-xxxx.local
 lm --help
 ```
 
-**Evidence:** except for `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
+**Evidence:** except for `move` and `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
+The `move` capture and local `--version` output use `lampos-kit 0.1.28`, client `cec4185b14`, 3 December; the move uses its test bridge/FakeBody and does not move a lamp.
 `find` injects label resolution and TCP success; `mirror` captures the browser-open request.
 Historical read-only excerpts come from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
 client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The `doctor` topic/service counts below are replaced by labelled placeholders; other captured fields are unchanged. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
 An [earlier implementation review](https://github.com/autonomous-ai/lampOS/pull/9427#issuecomment-7351747071) found startup/log handoff defects; this client includes repairs. These positive captures do not independently qualify all failure/race paths or replace that review.
+
+## `--version` · Check your installed kit
+
+Prints the local client version without connecting to a lamp. This capture is
+from kit 0.1.28; use `lm doctor` to compare it with the lamp's library.
+
+```console
+$ lm --version
+lm 0.1.28 (lampos-kit)
+```
 
 ## `find` · Find lamps on this network
 
@@ -103,15 +114,15 @@ Take a short walk, then return to one small task.
 
 ## `move` · Play your own poses
 
-Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI waits for the body's completion event and prints `played <name>` (`played move` with the default name); drops fail, reach limits warn. `--no-wait` prints dispatch only. A move name is like a file name: reuse it; new frames replace that name, with 64 names kept until body restart.
+Submits joint offsets in degrees from standing, with a named sequence. **Fake capture, kit 0.1.28.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI waits for the body's completion event and prints `played <name>` (`played move` with the default name); drops fail. With kit 0.1.28, a reach warning appears only when a frame drives a joint past its advertised reach; an out-of-range rest pose alone no longer triggers it. A warned completion adds `, each joint as far as it reaches`. The body still enforces its own limits. `--no-wait` prints dispatch only. A move name is like a file name: reuse it; new frames replace that name, with 64 names kept until body restart.
 
 On the tested hackathon lamp the base turns about ±22° from home (250 encoder counts each way), head pitch is about 13° up to 1° down from standing, and roll is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not yet show that admission cap. Other lamps may have different limits.
 
 A folded lamp may need 5–7 seconds to stand. On the tested lamp its first move is often dropped by the body's “a hand holds it” give-way rule, even with nobody touching it. The client diagnostic may omit that full reason. Ask the organiser to check the body before rerunning; do not automatically retry or disable the guard. A longer timeout does not override a refusal.
 
 ```console
-$ lm move '[[0,0,0,0,0],[0,0,-15,5,-5],[0,0,15,-5,5],[0,0,0,0,0]]' --step-ms 900 --name cli-curious
-played cli-curious
+$ lm move '[[0,0,0,0,0],[0,0,-15,5,-5],[0,0,15,-5,5],[0,0,0,0,0]]' --step-ms 900
+played move
 ```
 
 ## `mirror` · Open the lamp’s page
@@ -148,7 +159,7 @@ while True:
     time.sleep(1)
 ```
 
-Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB; the supervisor restarts exits. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
+Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. The older bridge used for these captures restarts exits; check the installed bridge's lifecycle policy before deploying a one-shot program. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
 
 For the focus-buddy showcase in the integration checkout, run `lm deploy lampOS/dev/showcase/focus-buddy` from the repository root (or `lm deploy dev/showcase/focus-buddy` from inside `lampOS/`).
 
@@ -170,7 +181,7 @@ heartbeat  running 0 s  4242  0
 
 ## `logs` · Read app output
 
-Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C, or `--seconds 1` follows for one second. Older bridges without `apps/logs` support new lines only with `-f`. History/follow race qualification is separate from this positive capture. **Fake capture.**
+Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C. In kit 0.1.28, `lm logs heartbeat -f --seconds 1` ends after one second even with `-f`; `--seconds 1` without `-f` also bounds following. Earlier kits could ignore `--seconds` when combined with `-f`. Older bridges without `apps/logs` support new lines only with `-f`. History/follow race qualification is separate from this positive capture. **Fake capture.**
 
 ```console
 $ lm logs heartbeat
@@ -209,4 +220,5 @@ removed heartbeat
 
 Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
+For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples).
