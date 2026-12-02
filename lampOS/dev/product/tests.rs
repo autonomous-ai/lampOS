@@ -50,7 +50,7 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
         Ok(true)
     })
     .unwrap();
-    assert!(calls.is_empty());
+    assert_eq!(calls, ["active lamp-bridge.service"]);
     let agent = p.units.join("lamp-control.service.d/agent.conf");
     fs::create_dir_all(agent.parent().unwrap()).unwrap();
     fs::write(&agent, "local agent").unwrap();
@@ -66,12 +66,8 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     assert!(!p.enabled().unwrap());
     assert_unwired(&p);
     assert!(!p.needs_reconcile());
-    assert_eq!(fs::read_to_string(agent).unwrap(), "local agent");
-    assert!(
-        !calls
-            .iter()
-            .any(|call| call.contains("lamp-control.service"))
-    );
+    assert!(!agent.exists());
+    assert!(calls.contains(&"restart lamp-control.service".into()));
     assert!(!calls.contains(&"stop lamp-control.service".into()));
     assert_eq!(
         calls
@@ -89,7 +85,7 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     assert_eq!(calls, ["stop lamp-bridge.service"]);
 }
 #[test]
-fn developer_upgrade_never_imports_connect_sdk_and_removes_old_links() {
+fn developer_upgrade_uses_existing_connect_sdk_choice_and_removes_old_links() {
     for connect_on in [false, true] {
         let (_root, p) = lamp();
         let control = p.units.join("lamp-control.service.d/developer.conf");
@@ -101,8 +97,8 @@ fn developer_upgrade_never_imports_connect_sdk_and_removes_old_links() {
         assert!(p.needs_reconcile());
         p.reconcile().unwrap();
         assert_unwired(&p);
-        assert!(!p.flag.exists());
-        assert!(!p.enabled().unwrap());
+        assert_eq!(p.flag.exists(), connect_on);
+        assert_eq!(p.enabled().unwrap(), connect_on);
         assert_eq!(control.exists(), connect_on);
         assert!(!p.needs_reconcile());
         p.reconcile().unwrap();
@@ -115,6 +111,7 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
         "daemon-reload",
         "restart lamp-eyes.service",
         "restart lamp-tasks.service",
+        "restart lamp-control.service",
         "restart lamp-bridge.service",
     ] {
         let (_root, p) = lamp();
@@ -183,12 +180,12 @@ fn developer_unlink_failure_never_restarts_a_reader_with_the_door_open() {
     assert!(p.pending.exists());
 }
 #[test]
-fn developer_product_unit_uses_validated_kit_flag_and_no_connect_sdk_or_provider_key() {
+fn developer_product_unit_uses_validated_connect_sdk_setting_and_no_provider_key() {
     let bridge = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../deploy/product/lamp-bridge.service"
     ));
-    assert!(bridge.contains("ConditionPathExists=/etc/lampOS/kit/on"));
+    assert!(bridge.contains(&format!("ConditionPathExists={FLAG}")));
     assert!(bridge.lines().any(|line| line == "User=lampos"));
     // The skills manage helper admits Bridge only in this product slice.
     assert_eq!(
@@ -199,7 +196,7 @@ fn developer_product_unit_uses_validated_kit_flag_and_no_connect_sdk_or_provider
         ["Slice=lampos-parts.slice"]
     );
     assert!(bridge.contains("ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check"));
-    assert!(!bridge.contains("developer.conf"));
+    assert!(!bridge.contains("ConditionPathExists=/etc/lampOS/kit/on"));
     assert!(!bridge.contains("Environment=LAMP_BRIDGE="));
     assert!(!bridge.contains("LoadCredential="));
     assert!(bridge.contains("StateDirectory=lampos-bridge\n"));
@@ -341,7 +338,7 @@ fn developer_already_off_cleans_old_dangling_wiring_before_reload() {
 }
 
 #[test]
-fn developer_flag_commit_cuts_recover_closed_without_touching_connect_sdk() {
+fn developer_setting_commit_cuts_recover_connect_sdk_and_kit_closed() {
     for committed in [false, true] {
         let (_root, p) = lamp();
         p.keep_debt(&Debt {
@@ -351,9 +348,6 @@ fn developer_flag_commit_cuts_recover_closed_without_touching_connect_sdk() {
         if committed {
             p.write(&p.flag, ON.as_bytes()).unwrap();
         }
-        let control = p.units.join("lamp-control.service.d/developer.conf");
-        fs::create_dir_all(control.parent().unwrap()).unwrap();
-        fs::write(&control, "Connect SDK setting").unwrap();
         let mut calls = vec![];
         p.change(false, &mut |args| {
             if args == ["daemon-reload"] {
@@ -367,14 +361,10 @@ fn developer_flag_commit_cuts_recover_closed_without_touching_connect_sdk() {
         assert_unwired(&p);
         assert!(!p.flag.exists());
         assert!(!p.pending.exists());
-        assert_eq!(fs::read_to_string(control).unwrap(), "Connect SDK setting");
+        assert!(!p.flag.exists());
         assert!(calls.contains(&"restart lamp-tasks.service".into()));
         assert!(calls.contains(&"try-restart lamp-eyes.service".into()));
-        assert!(
-            !calls
-                .iter()
-                .any(|call| call.contains("lamp-control.service"))
-        );
+        assert!(calls.contains(&"restart lamp-control.service".into()));
     }
 }
 
@@ -469,4 +459,21 @@ fn developer_non_directory_dropin_parent_is_preserved_without_kit_reconcile_debt
         assert_eq!(fs::read_to_string(foreign).unwrap(), "unrelated local file");
         assert!(!paths.enabled().unwrap());
     }
+}
+
+#[test]
+fn connect_sdk_already_on_but_bridge_stopped_is_reconciled_by_an_on_request() {
+    let (_root, paths) = lamp();
+    paths.write(&paths.flag, ON.as_bytes()).unwrap();
+    let mut calls = Vec::new();
+    paths
+        .change(true, &mut |args| {
+            calls.push(args.join(" "));
+            Ok(args != ["active", BRIDGE])
+        })
+        .unwrap();
+    assert_eq!(calls.first().unwrap(), "active lamp-bridge.service");
+    assert_eq!(calls.last().unwrap(), "restart lamp-bridge.service");
+    assert!(paths.enabled().unwrap());
+    assert!(!paths.pending.exists());
 }

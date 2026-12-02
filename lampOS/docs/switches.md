@@ -1524,19 +1524,21 @@ installations and older non-product manifests keep the off default. The
 settings allowlist, signed helper request and three-way local-edit policy
 are unchanged; see [updates](updates.md#product-service-units-and-settings-over-the-air).
 
-## Independent developer kit switch (#9438)
+## Connect SDK and the developer kit (#9438)
 
-| Switch | Product behavior |
-| --- | --- |
-| `/etc/lampOS/kit/on` | Off when missing or invalid. Root-owned regular file, 0644, exact `on\n`, in a root-owned 0755 directory. Only root's `lamp-setup kit on/off` changes it, under the updater lock. `lamp_msgs::kit::on()` is the shared fail-closed reader; `lamp_update::developer::on()` delegates to it. Bridge's `User=lampos` runs the same validation through read-only `lamp-setup kit check` as its ExecCondition. Reset clears the flag and recovery debt. |
+The app's existing Connect SDK (`control.set`) controls the kit. The sole
+choice is `/etc/systemd/system/lamp-control.service.d/developer.conf`, exactly
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`: root-owned regular0644 file in a
+root0755 directory. Missing/invalid means Off. `lamp_msgs::kit::on()` is the
+shared check; Bridge uses read-only `lamp-setup kit check` as ExecCondition.
+Root's optional `lamp-setup kit on|off` changes this same choice. The former
+`/etc/lampOS/kit/on` and environment opt-ins are ignored; no new app UI or user
+SSH is required.
 
-Connect SDK (`control.set`, `LAMP_CONTROL`) is separate: its on/off operations
-never change the kit flag, recover kit debt, or restart Bridge/Eyes/Tasks.
-Install and upgrade do not import Connect SDK into kit enablement. The app's
-own kit row is deferred; no kit mutation is exposed on its change socket.
-Camera permits and physical privacy remain authoritative. Eyes/Tasks runtime
-publication implementations are separate cuts and must use the shared kit
-reader; there is no shared developer.conf wiring or product environment opt-in.
-
-See [developer kit product lifecycle](developer-kit-product.md) for enable,
-disable, migration, reset, upgrade and failure recovery.
+The transition holds the updater lock, stops Bridge first, changes the setting,
+reloads and restores active Eyes/Tasks, restarts Control, then starts Bridge
+last for On. Off closes Bridge and the local-agent door before replying.
+Durable developer.pending recovery remains; reset removes both setting and
+debt. Installation preserves the existing app choice and creates no shared
+unit links. Camera permits, physical privacy and actuator bounds still apply.
+See [developer kit product lifecycle](developer-kit-product.md).

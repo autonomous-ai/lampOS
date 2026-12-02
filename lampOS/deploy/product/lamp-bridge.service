@@ -1,10 +1,10 @@
-# The independent root-controlled kit flag; Connect SDK does not enable it.
+# Connect SDK is the kit switch; the organiser CLI writes the same setting.
 # The read-only Setup check validates ownership, mode, type and content.
 [Unit]
 Description=lampOS developer bridge (lamp-bridge)
 PartOf=lampos.target
 ConditionPathExists=/var/lib/lampos-setup/done
-ConditionPathExists=/etc/lampOS/kit/on
+ConditionPathExists=/etc/systemd/system/lamp-control.service.d/developer.conf
 After=local-fs.target network-online.target lamp-eyes.service lamp-tasks.service
 StartLimitIntervalSec=600
 StartLimitBurst=5

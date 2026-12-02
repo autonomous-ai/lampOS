@@ -48,11 +48,11 @@ usage: lamp-setup COMMAND [OPTIONS]
       At start, before the lamp: finish a reset a power cut interrupted.
       Without --enable it only says whether one is unfinished.
   kit on|off
-      Root only: set or clear the independent developer kit switch under
+      Organisers (root): set or clear the same Connect SDK switch under
       the updater lock. Connect SDK in the app is unaffected.
   kit check
       Read-only, for the bridge unit: succeeds only for a valid root-owned
-      /etc/lampOS/kit/on flag (0644). Missing or invalid means off.
+      Connect SDK developer.conf (0644). Missing or invalid means off.
   change --config FILE [--bus-root PATH] [--enable]
       Root's helper for changes after setup (#1959): one request line on
       standard input from lamp-cloud, a name or the time zone, checked and

@@ -1,4 +1,5 @@
-//! Root's explicit kit switch. The app's change socket has no kit operation.
+//! Organisers can change the same Connect SDK setting without using the app.
+//! Both entry points use the shared updater-locked transition.
 use crate::change::Systemd;
 use lamp_update::{developer, records::Records};
 
