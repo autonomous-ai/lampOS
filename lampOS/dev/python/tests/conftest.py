@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+import sys
 import threading
 import time
 from typing import Any
@@ -24,6 +25,24 @@ JOINTS = {  # as lamp-body names them on the bus, in its servos' order
 STORE = "0123456789abcdef0123456789abcdef"
 ANSWER = "Sunny tomorrow, 24 C."
 EVENTS = "think/slow/events"
+# A standing lamp's body/limits and joints, as lamp-dbda said them (2 Dec, 22:40): the base turns
+# 480 counts each way from home, the head's pitch 150 up and 15 down, its roll 1; the arm's degrees
+# count from its stand. joint_states' positions are radians from each encoder's middle (2048).
+LIMITS = {
+    "joints": [
+        {"name": "base_yaw", "min": 1564, "max": 2524, "home": 2044},
+        {"name": "shoulder", "min": 1628, "max": 3061, "folded": 2048, "stand": 2641},
+        {"name": "elbow", "min": 1628, "max": 2999, "folded": 2048, "stand": 2579},
+        {"name": "head_roll", "min": 2046, "max": 2048, "home": 2047},
+        {"name": "head_pitch", "min": 1864, "max": 2029, "home": 2014},
+    ],
+    "speed": 300.0, "acceleration": 1800.0, "force": 600, "heat_stop": 69, "stands": True,
+}
+STANDING = {
+    "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
+    "position": [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393],
+    "velocity": [], "effort": [], "commanded": [],
+}
 
 
 def lamp_bridge(**options: Any) -> FakeBridge:
@@ -39,6 +58,79 @@ def lamp_bridge(**options: Any) -> FakeBridge:
         bridge.add_service("body/mood", lambda request: {"sent": True})
         bridge.add_service("think/fast", lambda request: {"text": "Time for a short walk."})
     return bridge
+
+
+def expression(asleep: bool) -> dict[str, Any]:
+    """expression/state as Expression says it (lamp_msgs/ExpressionState): ``asleep`` is what the
+    body's night latch reads."""
+    return {
+        "stamp": {"at_us": 1, "seq": 1}, "enabled": True,
+        "behaviours": ["sleeping"] if asleep else ["breathing"],
+        "missing": [], "warnings": [], "body": True, "light": True, "asleep": asleep,
+    }
+
+
+class FakeBody:
+    """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
+    (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
+    {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
+    an event: began, then over; or dropped, as a lamp asleep drops it seconds later, with "why"
+    only under the body's arbitration (lamp_msgs/BodyGesture). The body's own gestures come there
+    too. Its limits, its joints and whether the lamp sleeps are kept values, as a lamp keeps them:
+    body/limits, body/joint_states, expression/state and expression/sleep_claim (night-sleep on)."""
+
+    def __init__(
+        self,
+        bridge: FakeBridge,
+        *,
+        drop: bool = False,
+        why: str | None = None,
+        asleep: bool = False,
+        silent: bool = False,
+        after: float = 0.05,
+    ) -> None:
+        self.bridge = bridge
+        self.drop, self.why, self.silent, self.after = drop, why, silent, after
+        self.asked: list[Any] = []
+        bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
+        bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=LIMITS, kind="latest")
+        bridge.kept["body/joint_states"] = STANDING
+        bridge.add_topic("expression/state", "lamp_msgs/ExpressionState", kept=expression(asleep), kind="latest")
+        bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
+        bridge.remove_service("body/mood")
+        self.mood_id = bridge.add_service("body/mood", self._mood)
+
+    def known_to(self, conn: lamp.Lamp) -> FakeBody:
+        """Wait until a connection made before the body came sees it: its body/mood and topics."""
+        deadline = time.monotonic() + 3
+        while not (
+            conn._service_of.get("body/mood") == self.mood_id
+            and all(topic in conn._channel_of for topic in ("body/gesture", "body/limits", "expression/sleep_claim"))
+        ):
+            assert time.monotonic() < deadline, "the connection never saw the body"
+            time.sleep(0.005)
+        return self
+
+    def sleeps(self, asleep: bool) -> None:
+        self.bridge.kept["expression/state"] = expression(asleep)
+
+    def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
+        self.asked.append(request)
+        move = request.get("move")
+        name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
+        if name and not self.silent:
+            threading.Thread(target=self._play, args=(name,), daemon=True).start()
+        return {"sent": True}
+
+    def _play(self, name: str) -> None:
+        time.sleep(self.after)
+        self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
+        if self.drop:
+            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", **({"why": self.why} if self.why else {})})
+            return
+        self.bridge.emit("body/gesture", {"name": name, "state": "began"})
+        time.sleep(self.after)
+        self.bridge.emit("body/gesture", {"name": name, "state": "over"})
 
 
 class FakeAgent:
@@ -217,9 +309,12 @@ class FakeApps:
 
 
 @pytest.fixture(autouse=True)
-def no_default_lamp():
-    """Each test begins with no default connection, as a fresh script does."""
+def no_default_lamp(monkeypatch):
+    """Each test begins as a fresh program does: no default connection, no moves sent, and no
+    file of its own (whatever ran pytest), so its moves are named "move"."""
     lamp._default = None
+    monkeypatch.setattr(lamp.client, "_move_names", set())
+    monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     yield
     lamp.close()
     lamp._default = None

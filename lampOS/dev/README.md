@@ -8,16 +8,24 @@ section has a goal, the steps with their exact commands and the output you'll se
 
 ## 1. Set up
 
-**Goal:** `lm`, the lamp's command, and `lamp`, its Python library, on your laptop in a minute.
+**Goal:** `lm`, the lamp's command, and `lamp`, its Python library, on your laptop in a minute,
+from your lamp itself.
+
+Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
+laptop and your lamp share a network, and developer mode is on: turn it on in the app.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
+pip install --no-index --find-links http://lamp-1a2b.local:8765/pip/ --trusted-host lamp-1a2b.local --upgrade lampos-kit
 ```
 
-That's all. PyPI's `lamp` is someone else's, so it installs from GitHub. Your laptop and the lamp
-share a network, and the lamp's bridge is on in developer mode (coming in the kit's unit; until
-then the first builder starts it).
+That's all: your lamp serves its own library, so what you install is what it runs, and the same
+line upgrades it. Its name to pip is `lampos-kit`; in Python it is `import lamp`. No lamp yet?
+From GitHub, upgrading the same way:
+
+```sh
+pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
+```
 
 **Next:** find your lamp.
 
@@ -27,24 +35,29 @@ then the first builder starts it).
 
 <!-- checked: fake -->
 ```console
-$ lm find
+$ lm find lamp-1a2b
 lamp-1a2b.local  192.168.1.42
 $ export LAMP=lamp-1a2b.local
 $ lm call body/mood '{"gesture": "nod"}'
 sent: true
+played nod
 ```
 
-Your lamp just nodded. (On Windows, `set` for `export`; any `lm` command also takes `--lamp
-lamp-1a2b.local`.) Nothing found, or no nod? `lm doctor` checks each step, and says how to fix it:
+Your lamp just nodded: `sent` is the body taking it, `played` its word that it did. (On Windows,
+`set` for `export`; any `lm` command also takes `--lamp lamp-1a2b.local`.) At night your lamp
+sleeps and drops what it's asked, and `lm` says so: `the body dropped nod: the lamp is asleep`.
+Say "Hey Lamp" to wake it, then try again. Not found, or no nod? `lm doctor` checks each step,
+and says how to fix it:
 
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lamp 0.1.0
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.15
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 14 services
+ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
+ok    lampos-kit 0.1.15 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -69,6 +82,12 @@ service. Tilt the lamp's head by hand, and the drawing follows. The same, from y
 $ lm ls --services
 actions/call
 actions/tools
+apps/deploy
+apps/list
+apps/logs
+apps/remove
+apps/start
+apps/stop
 body/gaze
 body/mood
 eyes/who
@@ -91,7 +110,7 @@ average rate: 12.00 a second (window: 25)
 average rate: 12.17 a second (window: 38)
 ```
 
-`lm ls` lists the lamp's 118 topics and 14 services. `lm echo` prints a topic's messages as they
+`lm ls` lists the lamp's 118 topics and 20 services. `lm echo` prints a topic's messages as they
 come (Ctrl-C ends it): nobody has been at this desk for 4,410 seconds. `lm hz` says how often a
 topic speaks: the joints, twelve times a second.
 
@@ -138,6 +157,8 @@ closes the connection however it ends, Ctrl-C too. A say's answer is its outcome
 
 **Goal:** a line from the lamp's chat model, a task for its agent, and a move of your own.
 
+**Example output.** The model and the agent write their own words, so yours will differ:
+
 <!-- checked: fake -->
 ```console
 $ lm fast "Greet someone who just sat down, in one short sentence."
@@ -146,15 +167,30 @@ $ lm slow "Check tomorrow's weather here."
 step 1: call web_search
 step 2: reply
 Sunny tomorrow, 24 C.
-$ lm move '[[0,0,0,0,0],[12,0,0,0,0],[0,0,0,0,0]]' --step-ms 750
-sent: true
 ```
 
 **Think fast** is the chat model the voice uses: about a second, with no key on your laptop.
 **Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, each step as it
-goes, then its answer. A **move** is frames of degrees from standing: head pitch (up), head roll,
-base yaw (to the lamp's right), shoulder and elbow, from standing back to standing in 1.5 to 10
-seconds. Your words will differ; the agent's and the model's are their own.
+goes, then its answer.
+
+A **move** of your own: a look to the right, then to the left, with the head up a little.
+
+<!-- checked: fake -->
+```console
+$ lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
+played move
+```
+
+Each frame is degrees from standing: head pitch (up), head roll, base yaw (to the lamp's right),
+shoulder and elbow, 600 ms apart (`--step-ms`), from standing back to standing in 1.5 to 10
+seconds. The body keeps each joint within its reach on your lamp: the base turns freely, the head
+nods only a little (a few degrees up, barely any down), and `lm move` says which frame asks a
+joint for more than it can do. `played` is the body's word once the move is over.
+
+A move's name is like a file name: reuse it; changing the frames under the same name replaces the
+move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
+its moves `move` (`--name` for another) and `lamp.move` names a program's after its file, the same
+each run.
 
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
 **Next:** no lamp at hand?
@@ -190,7 +226,8 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
 | Think fast | `lamp.think_fast(prompt)` | `lm fast "..."` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
-| A move | `lamp.move(frames)` | `lm move '[[...]]'` |
+| A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
+| Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |
 | To see it all | | `lm mirror` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
@@ -202,13 +239,16 @@ can't run, and 3 when it can't reach the lamp.
 Start with `lm doctor`: it checks each step to the lamp, and says how to fix the one that fails.
 
 1. **`error: externally-managed-environment`** from pip: make and activate the venv first (1).
-2. **`... doesn't resolve`** or `nodename nor servname provided`: use the lamp's address from
-   `lm find` or your router's list of devices, as `--lamp 192.168.1.42`.
+   **`lampos-kit ... here is older than your lamp's`**: run the install line again; it upgrades.
+2. **`... doesn't resolve`** or `nodename nor servname provided`: check the name on the lamp's
+   label, or use its address from your router's list of devices, as `--lamp 192.168.1.42`.
 3. **`No route to host`** on macOS: allow your terminal (or IDE) under System Settings > Privacy &
    Security > Local Network, then open a new terminal. The browser asks on its own.
 4. **`no topic 'room/presense' on this lamp; did you mean 'room/presence'?`**: a typo; `lm ls`
    lists them. A topic you just published shows up within 2 seconds.
-5. **`outcome: dropped`**, or a gesture `dropped`: the lamp was busy (talking with someone, folded,
-   or private); try again. **`... failed: no such socket`**: that part of the lamp isn't running.
+5. **`the body dropped ...: the lamp is asleep`**: say "Hey Lamp" to wake it, then try again.
+   Another reason, or **`outcome: dropped`** from a say: the lamp was busy (talking with someone,
+   held by a hand, or private); try again. **`... failed: no such socket`**: that part of the lamp
+   isn't running.
 
 Foxglove also connects at `ws://lamp-1a2b.local:8765` (integration later).
