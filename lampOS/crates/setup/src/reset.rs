@@ -521,7 +521,9 @@ pub struct AgentFolder {
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
-/// whole: it holds the old Hermes's sessions, memories and keys.
+/// whole: it holds the old Hermes's sessions, memories and keys; so is the
+/// one a pin bump cut off before its rename left staged
+/// (`hermes_install::STAGE`), with the person's state carried into it.
 pub const AGENT_FOLDERS: [AgentFolder; 8] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
@@ -875,12 +877,14 @@ fn walk_agents(
             rustix::fs::fsync(&dir)?;
         }
     }
-    removed += usize::from(remove_whole(
-        root,
-        Path::new(lamp_update::hermes_install::ASIDE),
-        act,
-        steps,
-    )?);
+    // The Hermes moved aside, and the one a cut-off pin bump staged with
+    // the person's state carried into it (#9305), each removed whole.
+    for hermes in [
+        lamp_update::hermes_install::ASIDE,
+        lamp_update::hermes_install::STAGE,
+    ] {
+        removed += usize::from(remove_whole(root, Path::new(hermes), act, steps)?);
+    }
     // OpenClaw's staged trees, whole OpenClaw homes, and the receipt
     // beside them, each only when there (#7771).
     for staged in [OPENCLAW_NEXT, OPENCLAW_INTERRUPTED, OPENCLAW_INTERRUPTED_ID] {

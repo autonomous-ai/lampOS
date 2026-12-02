@@ -376,7 +376,10 @@ lamp-setup reset-now`). That unit, in this order:
    made once per lamp, it is the lamp's, not the person's. The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
-   keys, is removed whole, and so are OpenClaw's staged trees beside its
+   keys, is removed whole, and so is the Hermes a pin bump cut off before
+   its rename left staged (`/var/lib/lampos-hermes.new`,
+   `hermes_install::STAGE`, with the person's state carried into it,
+   #9305), and so are OpenClaw's staged trees beside its
    home, each only when there (#7771): the next install's
    `/var/lib/lampos-openclaw.next`, an interrupted switch's
    `/var/lib/lampos-openclaw.interrupted` and its receipt
