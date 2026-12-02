@@ -1511,3 +1511,25 @@ fn a_held_name_turn_is_told_no_owner_fact() {
         );
     }
 }
+
+/// S5 (#9389): a line the lamp begins itself to its owner (#9373's
+/// `lamp_line_of`, sticky, but no name the eyes hold) is told the owner's
+/// note, after a room's turn, with the rich note off and on.
+#[test]
+fn the_lamps_own_line_is_told_the_owners_note() {
+    let owner = crate::remember::person_id("Owner W");
+    for rich in RICH {
+        let (_, told) = told_after_the_owners(
+            rich,
+            &[
+                ScopeSnapshot::room(),
+                ScopeSnapshot::lamp_line_for_test(&owner),
+            ],
+        );
+        assert!(
+            told[1].contains(&format!("of {owner}")),
+            "{rich}: {}",
+            told[1]
+        );
+    }
+}
