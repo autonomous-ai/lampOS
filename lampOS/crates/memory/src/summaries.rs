@@ -14,7 +14,8 @@
 //! previous one. A summary rests on every item its job gave and on all the
 //! one it replaced rested on: any of those rows going (a forget of it or of
 //! what it rests on, its own expiry, forget everything, forgetting the
-//! person) takes the summary ([`gone`], from `days::erase`). Only a known
+//! person) takes the summary ([`gone`], from `days::erase`), and so does
+//! one found gone, forgotten under an older build ([`stale`]). Only a known
 //! person's own scope: the room, a rules scope and an unknown speaker are
 //! `bad_person`. A summary is never searched, listed or in the session note;
 //! `summary` reads it. No model is called here and nothing is spoken or
@@ -89,6 +90,7 @@ impl Days {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        stale(&tx)?;
         let previous = current(&tx, person)?;
         let mut input = json!({"job":"s0000000000000000000","person":person.as_str(),
             "most_bytes":cap,"previous":previous.as_ref().map(|(_, text)| text),"items":[]});
@@ -225,6 +227,7 @@ impl Days {
     /// summary section (#9389), never read out or listed.
     pub fn summary(&mut self, person: &Person) -> Result<Option<Value>> {
         known(person)?;
+        stale(&self.db)?;
         Ok(self
             .db
             .query_row(
@@ -252,6 +255,18 @@ impl Days {
 pub(crate) fn gone(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute(
         "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE j.value IN (SELECT rid FROM doomed))",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Every summary resting on a row no longer there goes: one a build with no
+/// summaries (an older one, after a put-back or a rollback) forgot passed
+/// [`gone`] over. At start-up (`Days::open`) and before a summary is told
+/// (`summary`, `summary_prepare`).
+pub(crate) fn stale(db: &rusqlite::Connection) -> Result<()> {
+    db.execute(
+        "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE NOT EXISTS (SELECT 1 FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.rid=j.value))",
         [],
     )?;
     Ok(())
