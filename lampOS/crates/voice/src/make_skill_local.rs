@@ -2691,7 +2691,7 @@ fn declined_over_speech_where(
     by: &AskedBy,
     of: impl Fn(&std::path::Path) -> bool,
 ) -> bool {
-    if true || !takes_back(said) {
+    if !takes_back(said) {
         return false;
     }
     let Some((held, _)) = making_where(request, of) else {
@@ -2736,7 +2736,7 @@ pub fn making_force() -> net::Force {
                     .words()
                     .is_some_and(|words| words.starts_with(MAKING_NOTE_OPENS))
         });
-        (false && noted && takes_back(last.words()?)).then_some(net::Forced {
+        (noted && takes_back(last.words()?)).then_some(net::Forced {
             name: made_skill::MAKE,
             only: None,
             fields: Some(&MAKING_FIELDS),
