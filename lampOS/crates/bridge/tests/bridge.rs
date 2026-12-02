@@ -621,3 +621,75 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
         assert!(Instant::now() < until, "no event");
     }
 }
+
+#[tokio::test]
+async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
+    const MOST: usize = 1024 * 1024;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let big = lamp.run.join("x/big.sock");
+    let _asked = fake_stream(&big, |line| {
+        if line.contains("exactly") {
+            // One line, its line end the last of the 1,048,576 bytes.
+            format!("{}\n", "a".repeat(MOST - 1))
+        } else if line.contains("json") {
+            format!("\"{}\"\n", "b".repeat(MOST + 10))
+        } else {
+            format!("{}\n", "a".repeat(MOST + 63))
+        }
+    });
+    let mut client = Client::connect(&lamp).await;
+    let whole = client
+        .call("lamp/socket", json!({"path": big, "line": "exactly"}))
+        .await
+        .unwrap();
+    assert_eq!(whole["lines"][0].as_str().unwrap().len(), MOST - 1);
+    assert_eq!(whole.get("timed_out"), None);
+    for line in ["over", "json"] {
+        assert_eq!(
+            client
+                .call("lamp/socket", json!({"path": big, "line": line}))
+                .await,
+            Err("reading the reply: the reply is over 1048576 bytes".to_owned()),
+            "{line}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_answer() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sockets = Sockets::under(&lamp.run);
+    std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
+    // Bound and never read: its queue fills.
+    let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
+    let filler = UnixDatagram::unbound().unwrap();
+    filler.set_nonblocking(true).unwrap();
+    let mut queued = 0;
+    while queued < 100_000 && filler.send_to(b"{}", &sockets.mood).is_ok() {
+        queued += 1;
+    }
+    let echo = lamp.run.join("x/echo.sock");
+    let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
+    let mut client = Client::connect(&lamp).await;
+    let asked = Instant::now();
+    let answer = client.call("body/mood", json!({"gesture": "nod"})).await;
+    assert!(answer.is_err(), "after {queued} queued: {answer:?}");
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
+    );
+    // Each further call fails in time too, and gives its place back.
+    for _ in 0..2 {
+        assert!(client.call("body/mood", json!({})).await.is_err());
+    }
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": echo, "line": {"still": true}})
+            )
+            .await,
+        Ok(json!({"lines": [{"still": true}]}))
+    );
+}
