@@ -1,9 +1,44 @@
-# Tutorial verification · 2 December 2026
+# Tutorial verification · 2–3 December 2026
 
 This is a verification record, not a release qualification. The pages started
 from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutorial
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+
+## 3 December0.1.20 verification and slow-progress wording
+
+[The portable probe/receipt archive](https://github.com/autonomous-ai/lampOS/tree/b48f89f850967f5e0cf109452eeba7835951c2e5/lampOS/dev/tests/evidence/20261203-real-020)
+records the next fresh lamp-served install: lampos-kit0.1.20 and
+websockets15.0.1. All eight installed package files match integration
+`cae700cfc00f9fff3f34276d113986d89cbc76c1`. The exact tutorial suite passed
+**28 tests in5.81s**, with xunit1 reporting and no warnings. The unchanged
+read-only pages1/2/7 passed in26.434/129.301/542.782ms. Their metadata receipt
+has page hashes but no separate before/after bridge identity pair; the bridge
+advanced fromcae700 to ca04d9d001 during this batch, so that read-only run is
+not independently pinned to either runtime head.
+
+Under the shared lamp lock, the exact lesson9 program returned a nonempty
+answer in2.860s on ca04d9d001/0.1.20, with **no on_step callbacks**. A direct
+class call returned an answer in2.093s with queued/working state callbacks;
+a separate CLI run returned queued/starting/working and its answer in2.285s.
+Neither supplies agent step-line coverage. Generated answer text was discarded;
+only kinds/states, durations and character counts are retained. Tasks may leave
+records; no explicit speech/motion command was sent, and autonomous Task news
+or acoustic output was not independently observed.
+
+The lead assigned the step-line producer to Builder#4. The ledger marks that
+coverage **WAIT**, preserving earlier missing-step observations. Lesson9 now
+states that quick answers may have no progress lines. It describes `on_state`
+accurately: lifecycle states such as queued/working, with completion represented
+by the returned answer; current0.1.20 does not emit a done state callback.
+All nine Python blocks and expected-output blocks are byte-identical to60bd72;
+only prose changes. The fake's two step lines are still clearly labelled as
+fixture output, not required output from every real task.
+
+Browser automation remains unavailable on this Mac (no native pipe or browser
+host). The lead assigned the Mirror preparation/check rows to the Mac3 tester
+for00:30–01:15; those results remain pending. No privacy/product setting, SSH,
+image/audio retention or live sensor replay was performed by this batch.
 
 ## Settled bridge install verification after 23:33
 
