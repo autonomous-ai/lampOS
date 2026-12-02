@@ -50,9 +50,9 @@ No ROS installation or robot experiment is claimed.
 - [Launching nodes][launch] teaches repeatable startup. Here an authorized
   organizer enables the independent kit with `sudo lamp-setup kit on` on the
   lamp; the app's Connect SDK does not enable it. The learner then connects to
-  its bridge. Deployment, the skills framework, simulator and generated
-  reference are **COMING LATER**, not prerequisites or a no-lamp route through
-  these first-release lessons.
+  its bridge. Deployment and the generated reference are in the first release,
+  but are not prerequisites for these lessons. Only the skills framework and
+  simulator are **COMING LATER**; these lessons require a lamp.
 
 ## Reported difficulties, and our response
 
