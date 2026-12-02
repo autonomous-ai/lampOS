@@ -74,7 +74,7 @@ jobs:
           python -m build dev/python --outdir "$RUNNER_TEMP/kit-dist"
           python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
           python -m pip check
-      - name: Check installed module, type marker and absence of a console script
+      - name: Check installed module, type marker and kit-only console scripts
         run: |
           cd "$RUNNER_TEMP"
           cat > kit-import-check.py <<'PY'
@@ -87,12 +87,13 @@ jobs:
           assert len(owners) == 1 and owners[0] != 'lampos'
           new = md.distribution(owners[0])
           assert new.read_text('top_level.txt').split() == ['lamp']
-          assert not [e for e in new.entry_points if e.group == 'console_scripts']
+          assert {e.name: e.value for e in new.entry_points if e.group == 'console_scripts'} == {
+              'lm': 'lamp.cli:main', 'lampctl': 'lamp.cli:main'}
           files = {Path(new.locate_file(f)).resolve() for f in new.files}
           assert Path(lamp.__file__).resolve() in files
           assert 'site-packages' in lamp.__file__
           assert not any(str(f).startswith(('lampos/', 'lampkit/')) for f in new.files)
-          print('installed lamp module; no SDK namespace or CLI installed')
+          print('installed lamp module and lm/lampctl; no SDK namespace or lamp CLI installed')
           PY
           python -I kit-import-check.py
       - name: Library tests and runnable guide examples, using the installed wheel
