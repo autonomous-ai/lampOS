@@ -19,6 +19,22 @@ pub struct Look {
     pub check: Option<Check>,
     #[serde(default)]
     pub taking: bool,
+    /// The faces found, as fractions of the picture, with the detector's
+    /// score; and which is the near face.
+    #[serde(default)]
+    pub faces: Vec<FaceBox>,
+    #[serde(default)]
+    pub near: Option<usize>,
+}
+
+/// A face's box as fractions of the picture, and the detector's score.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct FaceBox {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub score: f32,
 }
 
 /// A look's recognition check.
@@ -71,6 +87,8 @@ pub(crate) mod tests {
             path: path.map(str::to_owned),
             check: None,
             taking: false,
+            faces: Vec::new(),
+            near: None,
         }
     }
 
@@ -97,6 +115,8 @@ pub(crate) mod tests {
             "known":"P1","taking":false,"dropped":0}"#;
         let look: Look = serde_json::from_str(line).unwrap();
         assert_eq!(look.known.as_deref(), Some("P1"));
+        assert_eq!((look.faces.len(), look.near), (1, Some(0)));
+        assert_eq!(look.faces[0].height, 0.25);
         assert_eq!(look.check.unwrap().likeness[0], ("P1".to_owned(), 0.52));
     }
 }
