@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from urllib.request import urlopen
 
 import lamp
+import numpy as np
 import pytest
 from lamp_kit_sim.protocol import SUBPROTOCOL
 from lamp_kit_sim.world import RAD, STAND, Desk
@@ -139,20 +140,20 @@ def test_terminal_speech_and_motion(sim):
 def test_physics_uses_encoder_offsets_and_head_camera():
     d = Desk()
     try:
-        assert d.joints()["position"] == pytest.approx((STAND - 2048) * RAD)
+        assert d.joints()["commanded"] == pytest.approx((STAND - 2048) * RAD)
         d.mood(
             {
                 "move": {
                     "name": "axes",
-                    "frames": [[0] * 5, [-50, 20, 35, 5, 10], [0] * 5],
+                    "frames": [[0] * 5, [50, 20, 35, 5, 10], [0] * 5],
                     "step_ms": 800,
                 }
             }
         )
         for _ in range(8):
             d.advance(0.1)
-        expected = STAND + [35, 5, 10, 20, -50]
-        assert d.joints()["commanded"] == pytest.approx((expected - 2048) * RAD, abs=0.002)
+        expected = STAND + [35, 5, 10, 0, 50]
+        assert d.joints()["commanded"] == pytest.approx((expected - 2048) * RAD, abs=RAD/2)
         assert d.joints()["position"] == pytest.approx((expected - 2048) * RAD, abs=0.025)
         for _ in range(52):
             d.advance(0.1)
@@ -266,3 +267,58 @@ Desk.camera = fail_camera
         assert process.poll() is None
         assert c.call("think/fast", {"prompt": "after render failure"}, timeout=1)["text"]
         assert next(joints)["position"]
+
+
+def test_ft10_upward_move_at_held_pitch_has_zero_joint_span(tmp_path):
+    with (
+        running_sim(tmp_path) as (address, _),
+        lamp.connect(address) as c,
+        c.listen("body/gesture", timeout=4) as events,
+        c.listen("body/joint_states", timeout=3) as samples,
+    ):
+        c.think_fast("subscription fence")
+        profile = c.latest("body/limits")
+        assert profile["joints"][4] == {"name": "head_pitch", "home": 2014, "min": 1864, "max": 2029}
+        initial = next(samples)
+        assert round(initial["commanded"][4] / RAD + 2048) == 1696
+        assert c.move([[0] * 5, [12, 0, 0, 0, 0], [0] * 5], step_ms=750, name="ft-10") == {"sent": True}
+        assert [next(events)["state"], next(events)["state"]] == ["began", "over"]
+        for _ in range(21):
+            state = next(samples)
+            for field in ("position", "commanded"):
+                assert state[field] == initial[field]
+
+
+def test_five_axis_command_windows_and_return_from_outside():
+    d = Desk()
+    try:
+
+        def drive(goal):
+            d.goal = np.array(goal, dtype=float)
+            for _ in range(12):
+                d.advance(0.1)
+            return np.rint(np.array(d.joints()["commanded"]) / RAD + 2048).astype(int).tolist()
+
+        assert drive([0] * 5) == [1564, 1628, 1628, 2046, 1696]
+        # Returning toward the pitch window is legal even before reaching its edge.
+        assert drive([2044, 2641, 2579, 2047, 1760])[-1] == 1760
+        assert drive([0] * 5)[-1] == 1760
+        assert drive([4095] * 5) == [2524, 3061, 2999, 2048, 2029]
+        assert drive([0] * 5) == [1564, 1628, 1628, 2046, 1864]
+    finally:
+        d.close()
+
+
+def test_move_cannot_extend_a_gaze_already_past_gesture_yaw_reach():
+    d = Desk()
+    try:
+        for _ in range(2):
+            d.gaze({"face": {"x": 1, "y": 0}})
+            d.advance(0.1)
+        anchor = d.joints()["commanded"][0]
+        d.mood({"move": {"name": "look-more", "step_ms": 750, "frames": [ZERO, [0, 0, 100, 0, 0], ZERO]}})
+        for _ in range(8):
+            d.advance(0.1)
+            assert d.joints()["commanded"][0] == anchor
+    finally:
+        d.close()

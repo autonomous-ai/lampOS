@@ -30,6 +30,7 @@ SERVICES = [
 ]
 TOPICS = {
     "think/slow/events": ("json", "event"),
+    "body/limits": ("lamp_msgs/BodyLimits", "latest"),
     "body/joint_states": ("lamp_msgs/JointState", "latest"),
     "body/gesture": ("lamp_msgs/BodyGesture", "event"),
     "light/state": ("lamp_msgs/Light", "latest"),

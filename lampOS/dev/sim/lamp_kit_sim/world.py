@@ -19,10 +19,28 @@ from PIL import Image
 
 # Servo order on body/joint_states. The MuJoCo pitch is up-positive while
 # the bus reports every joint increasing with encoder counts from 2048.
-NAMES = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+# Build 17414, standing V2: body/limits and FT-10's held pitch command (#9444).
+# The head's reported home and its active standing command are different frames.
+BODY_LIMITS = {
+    "joints": [
+        {"name": "base_yaw", "min": 1564, "max": 2524, "home": 2044},
+        {"name": "shoulder", "min": 1628, "max": 3061, "folded": 2048, "stand": 2641},
+        {"name": "elbow", "min": 1628, "max": 2999, "folded": 2048, "stand": 2579},
+        {"name": "head_roll", "min": 2046, "max": 2048, "home": 2047},
+        {"name": "head_pitch", "min": 1864, "max": 2029, "home": 2014},
+    ],
+    "speed": 300.0,
+    "acceleration": 1800.0,
+    "force": 600,
+    "heat_stop": 69,
+    "stands": True,
+}
+NAMES = [joint["name"] for joint in BODY_LIMITS["joints"]]
+MIN_COUNTS = np.array([joint["min"] for joint in BODY_LIMITS["joints"]])
+MAX_COUNTS = np.array([joint["max"] for joint in BODY_LIMITS["joints"]])
+STAND = np.array([joint.get("stand", joint.get("home")) for joint in BODY_LIMITS["joints"]])
+STAND[4] = 1696  # Active pitch command at full height in the recorded trace.
 JOINTS = ["base_yaw", "base_pitch", "elbow_pitch", "wrist_roll", "wrist_pitch"]
-HOME = np.array([2028, 2048, 1946, 2085, 1817])
-STAND = np.array([2028, 2621, 2558, 2085, 1817])
 SIGN = np.array([1, 1, 1, 1, -1])
 RAD = 2 * math.pi / 4096
 # body/mood move frames are offsets from STAND, in pitch, roll, yaw, shoulder, elbow order.
@@ -96,6 +114,10 @@ class Desk:
         self.dadr = [int(self.model.joint(j).dofadr[0]) for j in JOINTS]
         self.act = [self.model.actuator("act_" + j).id for j in JOINTS]
         mujoco.mj_resetDataKeyframe(self.model, self.data, self.model.key("stand").id)
+        self.stand_angles = self.data.ctrl[self.act].copy()
+        # FT-10 starts from a held pose. Let gravity settle before publishing the first encoder reading.
+        mujoco.mj_step(self.model, self.data, nstep=1000)
+        self.data.time = 0.0
         self.update_geometry()
         self.goal = STAND.copy().astype(float)
         self.motion = None
@@ -143,9 +165,13 @@ class Desk:
                 raise ValueError("expected gesture or move")
             offsets = np.array([[0] * 5, GESTURES.get(name, GESTURES["nod"]), [0] * 5])
             step = 450
+        # Native body.rs over_of: with this profile's one-count roll and no app reach,
+        # gestures add no roll over the standing pose.
+        offsets[:, 3] = 0
+        anchor = self.motion[3][0] if self.motion else self.goal.copy()
         if self.motion:
             self.events.append({"name": self.motion[0], "state": "dropped", "why": "superseded"})
-        self.motion = (name, self.data.time, step / 1000, STAND + offsets)
+        self.motion = (name, self.data.time, step / 1000, anchor + offsets)
         self.events.append({"name": name, "state": "began"})
 
     def gaze(self, request):
@@ -159,8 +185,15 @@ class Desk:
         ):
             raise ValueError("expected normalized face x and y")
         if not self.motion:
-            self.goal[[0, 4]] += [face["x"] * 160, face["y"] * 100]
-            self.goal = np.clip(self.goal, STAND - 480, STAND + 480)
+            wanted = self.goal.copy()
+            wanted[[0, 4]] += [face["x"] * 160, face["y"] * 100]
+            self.goal = self.bounded_goal(wanted)
+
+    def bounded_goal(self, wanted):
+        held = STAND + (self.data.ctrl[self.act] - self.stand_angles) * SIGN / RAD
+        # Permit holding an existing out-of-window command and travel back toward the window.
+        # A direct clip to MIN_COUNTS would jump the held FT-10 head by 168 counts at rest.
+        return np.clip(wanted, np.minimum(MIN_COUNTS, held), np.maximum(MAX_COUNTS, held))
 
     def advance(self, seconds):
         # Use the model's 2 ms integrator, retaining the fractional step between ticks.
@@ -178,26 +211,35 @@ class Desk:
                     self.motion = None
                 else:
                     self.goal = poses[i] + (t - i) * (poses[i + 1] - poses[i])
+                    self.goal[0] = np.clip(
+                        self.goal[0],
+                        min(STAND[0] - REACH[2], poses[0, 0]),
+                        max(STAND[0] + REACH[2], poses[0, 0]),
+                    )
             phase = self.data.time % 36
             self.present = 4 <= phase < 25
             self.data.mocap_pos[0] = (
                 [0.28 * math.cos(phase / 4), -0.65, -0.17] if self.present else [5, -5, 0]
             )
-            target = np.clip((self.goal - HOME) * SIGN * RAD, -math.pi / 2, math.pi / 2)
             ctrl = self.data.ctrl[self.act]
+            self.goal = self.bounded_goal(self.goal)
+            target = self.stand_angles + (self.goal - STAND) * SIGN * RAD
             self.data.ctrl[self.act] = ctrl + np.clip(
                 target - ctrl, -math.radians(250) * h, math.radians(250) * h
             )
             mujoco.mj_step(self.model, self.data)
 
     def joints(self):
-        zero = (HOME - 2048) * RAD
+        def encoder_radians(angles):
+            counts = np.rint(STAND + (angles - self.stand_angles) * SIGN / RAD)
+            return ((counts - 2048) * RAD).tolist()
+
         return {
             "name": NAMES,
-            "position": (zero + self.data.qpos[self.qadr] * SIGN).tolist(),
+            "position": encoder_radians(self.data.qpos[self.qadr]),
             "velocity": (self.data.qvel[self.dadr] * SIGN).tolist(),
             "effort": [],
-            "commanded": (zero + self.data.ctrl[self.act] * SIGN).tolist(),
+            "commanded": encoder_radians(self.data.ctrl[self.act]),
         }
 
     def faces(self):
