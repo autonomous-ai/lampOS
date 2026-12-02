@@ -140,6 +140,31 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").
 
+## Who is at the desk
+
+`LAMP_DESK_OWNER_HOLD=on` in the voice's unit (#9372, off unless set):
+`crate::at_desk` holds who is at the lamp's desk, V1's `current_user`
+(`hal/.../faceid/perception.py` `current_user_with_age`) rebuilt for a
+personal lamp, with the owner first.
+
+| Who | While |
+|---|---|
+| The owner (the onboarding file's `owner`) | their face is named, and for 5 min (`DESK_HOLD`) after it was last named, whoever came since |
+| A known person, the one named last | the same, with no owner held |
+| Someone unknown | the latest look saw a face the eyes named nobody for, within 30 s (`known_faces::GONE_AFTER`), with nobody known held |
+| Nobody | otherwise |
+
+It is fed by the face cache's own refresh (`memory_scope::FaceCache`: the
+one known face it names and the faces the eyes count in view), so there is
+no new reader. It holds memory ids and times only, in the voice's memory,
+never on disk, and a privacy change empties it. V1 kept a friend for an hour
+and a stranger for 30 min, and let whoever came last win; here the owner
+ranks first and 5 min is the lead's call. By itself it changes no memory
+scope, answer or keep. Its uses are their own switches: the lamp's own lines
+in the owner's scope (#9373), a faceless line's keep for an owner within
+5 min (#9374), and the owner's memory told only with their face in a fresh
+look (#9375).
+
 ## Light out when you leave
 
 `skills/light-out/skill.toml`, in `lamp-skills`' schema
