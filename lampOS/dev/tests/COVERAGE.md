@@ -315,8 +315,9 @@ Separately, [Builder 2's simulator receipt][SIMFT10] at `9c0c23d5441afe3e2bcae55
 [The committed run identity and probe archive][REAL020] records the fresh
 lamp-served0.1.20 client with websockets15.0.1; all eight installed source files
 match `cae700cfc00f9fff3f34276d113986d89cbc76c1`. The initial version wascae700;
-the bridge advanced to **ca04d9d001** before app/slow/read-surface checks, whose
-own before/after versions are recorded. The exact tutorial suite passed
+the bridge advanced to **ca04d9d001** before app/slow/read-surface checks.
+The app receipt records only a pre-run version; slow and read-surface receipts
+record their own before/after versions. The exact tutorial suite passed
 **28 tests in5.81s** with matching source fixtures. The unchanged read-only
 pages1/2/7 passed in26.434/129.301/542.782ms, but that page receipt lacks its own
 version pair: it is not independently pinned to one of those bridge heads.
