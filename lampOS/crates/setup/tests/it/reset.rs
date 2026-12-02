@@ -1553,10 +1553,12 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 8] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 9] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
+    // The Hermes a cut-off pin bump staged, removed whole (#9305).
+    ("/var/lib/lampos-hermes.new", "reset::forget_agents"),
     ("/var/lib/lampos-openclaw", "reset::forget_agents"),
     // OpenClaw's staged trees, whole OpenClaw homes, and an interrupted
     // switch's receipt, each removed whole (the first builder, #7771).
@@ -3591,6 +3593,25 @@ fn a_reset_removes_the_hermes_moved_aside() {
     assert_eq!(reset::forget_agents(&root.0).unwrap(), 1);
     assert!(fs::symlink_metadata(&aside).is_err());
     assert_eq!(fs::read(root.path("outside/keep")).unwrap(), b"keep");
+    assert_eq!(reset::forget_agents(&root.0).unwrap(), 0);
+}
+
+/// The Hermes a pin bump stages beside the serving one
+/// (`hermes_install::STAGE`) carries the person's Hermes state while it is
+/// verified; a bump cut off before its rename leaves it there, so a reset
+/// removes it whole, as the one moved aside (#9305).
+#[test]
+fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
+    let root = Root::new();
+    let stage = root.path("var/lib/lampos-hermes.new");
+    assert_eq!(
+        lamp_update::hermes_install::STAGE,
+        "/var/lib/lampos-hermes.new"
+    );
+    fs::create_dir_all(stage.join(".hermes/sessions")).unwrap();
+    fs::write(stage.join(".hermes/sessions/s1.json"), b"{}").unwrap();
+    assert!(reset::forget_agents(&root.0).unwrap() > 0);
+    assert!(fs::symlink_metadata(&stage).is_err());
     assert_eq!(reset::forget_agents(&root.0).unwrap(), 0);
 }
 
