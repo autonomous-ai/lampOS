@@ -1,5 +1,5 @@
-//! The independent root-owned kit flag, shared by every runtime reader.
-//! Connect SDK and environment variables do not participate in this choice.
+//! The app's Connect SDK choice, shared by every kit runtime reader.
+//! The organiser CLI writes this same setting; there is no second opt-in.
 use std::{
     fs,
     io::{self, Read},
@@ -7,8 +7,8 @@ use std::{
     path::Path,
 };
 
-pub const FLAG: &str = "/etc/lampOS/kit/on";
-pub const ON: &str = "on\n";
+pub const FLAG: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
+pub const ON: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
 
 /// The live gate. Missing, unreadable or untrusted flags are always Off.
 pub fn on() -> bool {
@@ -46,8 +46,8 @@ pub fn read(flag: &Path, owner: u32) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The lampos service account must be able to traverse the kit directory and
-/// its configuration parent. Do not open up an existing closed /etc/lampOS.
+/// The lampos service account must be able to traverse the developer drop-in directory and
+/// its systemd configuration parent. Do not open an existing closed folder.
 pub fn check_folder(flag: &Path, owner: u32) -> io::Result<()> {
     let folder = flag
         .parent()

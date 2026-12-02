@@ -1,4 +1,4 @@
-//! The root-controlled kit switch, independent of the app's Connect SDK.
+//! Connect SDK and the organiser CLI share the same developer setting.
 //! One atomic flag is authoritative; interrupted transitions recover closed.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -8,13 +8,14 @@ use std::{
 };
 
 pub use lamp_msgs::kit::{FLAG, ON};
-pub const PENDING: &str = "/etc/lampOS/kit/pending";
+pub const PENDING: &str = "/etc/systemd/system/lamp-control.service.d/developer.pending";
+pub const CONTROL: &str = "lamp-control.service";
 pub const BRIDGE: &str = "lamp-bridge.service";
 pub const READERS: [&str; 3] = [BRIDGE, "lamp-eyes.service", "lamp-tasks.service"];
 pub const RESTART: [&str; 2] = ["lamp-eyes.service", "lamp-tasks.service"];
 const OLD_TARGET: &str = "../lamp-control.service.d/developer.conf";
 
-/// Fail closed. No environment variable or app setting can enable the kit.
+/// One fail-closed check of the setting written by Connect SDK or the CLI.
 pub fn on() -> bool {
     lamp_msgs::kit::on()
 }
@@ -26,7 +27,7 @@ struct Debt {
 }
 impl Debt {
     fn verb(&self, unit: &str) -> &'static str {
-        if self.restore.iter().any(|name| name == unit) {
+        if unit == CONTROL || self.restore.iter().any(|name| name == unit) {
             "restart"
         } else {
             "try-restart"
@@ -44,13 +45,20 @@ pub struct Paths {
     owner: u32,
 }
 impl Paths {
-    pub fn under(root: &Path) -> Self {
+    pub fn new(flag: &Path) -> Self {
+        let folder = flag.parent().expect("developer setting has a parent");
+        let units = folder.parent().expect("developer folder has a parent");
         Self {
-            flag: root.join(FLAG.trim_start_matches('/')),
-            units: root.join("etc/systemd/system"),
-            pending: root.join(PENDING.trim_start_matches('/')),
-            owner: fs::metadata(root).map(|meta| meta.uid()).unwrap_or(0),
+            flag: flag.to_owned(),
+            units: units.to_owned(),
+            pending: folder.join("developer.pending"),
+            owner: fs::metadata(units).map(|meta| meta.uid()).unwrap_or(0),
         }
+    }
+    pub fn under(root: &Path) -> Self {
+        let mut paths = Self::new(&root.join(FLAG.trim_start_matches('/')));
+        paths.owner = fs::metadata(root).map(|meta| meta.uid()).unwrap_or(0);
+        paths
     }
     pub fn installed(&self) -> bool {
         self.units.join(BRIDGE).is_file()
@@ -93,7 +101,7 @@ impl Paths {
     pub fn needs_reconcile(&self) -> bool {
         READERS.iter().any(|unit| !self.reader_absent(unit))
     }
-    /// Never import Connect SDK state or create links. Preserve foreign wiring,
+    /// Keep the existing Connect SDK choice and create no links. Preserve foreign wiring,
     /// and attempt every owned link even when a different reader conflicts.
     pub fn reconcile(&self) -> io::Result<()> {
         let mut failure = None;
@@ -156,7 +164,8 @@ impl Paths {
     }
     /// Called by root under the updater lock. Stop Bridge first, commit the
     /// flag, reload and restore readers, then start Bridge last. Failure closes
-    /// the flag and retains durable recovery debt. Connect SDK is never touched.
+    /// the shared setting and retains durable recovery debt. The app and organiser
+    /// CLI enter this same transition; neither has a separate override.
     pub fn change(
         &self,
         on: bool,
@@ -167,10 +176,19 @@ impl Paths {
         if on {
             was_on.as_ref().map_err(ToString::to_string)?;
         }
-        if on && was_on.as_ref().is_ok_and(|on| *on) && !pending && !self.needs_reconcile() {
+        if on
+            && was_on.as_ref().is_ok_and(|on| *on)
+            && !pending
+            && !self.needs_reconcile()
+            && run(&["active", BRIDGE])?
+        {
             return Ok(());
         }
-        let change = was_on.unwrap_or(true) || on || pending || self.needs_reconcile();
+        let change = was_on.unwrap_or(true)
+            || on
+            || pending
+            || self.needs_reconcile()
+            || self.flag.with_file_name("agent.conf").exists();
         let mut debt = self.debt()?;
         if !change {
             self.keep_debt(&debt)?;
@@ -193,10 +211,12 @@ impl Paths {
                     .map_err(|error| error.to_string())?;
             } else {
                 self.remove(&self.flag).map_err(|error| error.to_string())?;
+                self.remove(&self.flag.with_file_name("agent.conf"))
+                    .map_err(|error| error.to_string())?;
                 self.reconcile().map_err(|error| error.to_string())?;
             }
             run(&["daemon-reload"])?;
-            for unit in RESTART {
+            for unit in RESTART.into_iter().chain([CONTROL]) {
                 run(&[debt.verb(unit), unit])?;
             }
             if on {
@@ -210,6 +230,9 @@ impl Paths {
             if let Err(error) = self.remove(&self.flag) {
                 failures.push(error.to_string());
             }
+            if let Err(error) = self.remove(&self.flag.with_file_name("agent.conf")) {
+                failures.push(error.to_string());
+            }
             if let Err(error) = self.reconcile() {
                 failures.push(error.to_string());
             }
@@ -220,8 +243,12 @@ impl Paths {
             if let Err(error) = &reload {
                 failures.push(error.clone());
             }
-            for unit in RESTART {
-                let result = if reload.is_ok() && !self.flag.exists() && self.reader_absent(unit) {
+            for unit in RESTART.into_iter().chain([CONTROL]) {
+                let result = if reload.is_ok()
+                    && !self.flag.exists()
+                    && !self.flag.with_file_name("agent.conf").exists()
+                    && self.reader_absent(unit)
+                {
                     run(&[debt.verb(unit), unit])
                 } else {
                     Err("kit closure was not removed and reloaded".into())

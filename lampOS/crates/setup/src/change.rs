@@ -29,9 +29,9 @@
 //!   it changed the voice is restarted when it rests between turns (5 s, at
 //!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
-//!   write and answer On, then restart [`CONTROL_UNIT`] when unlocked.
-//!   Off closes before answering. The independent kit flag and its readers
-//!   are untouched. Control is restarted so
+//!   with the kit installed, apply its shared switch and reader restarts
+//!   under the updater lock before replying. Older installations keep their
+//!   existing Control-only path. Control is restarted so
 //!   its local product sockets remain available with the network door shut;
 //! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
 //!   lamp-peek's drop-in ([`MONITOR_DROPIN`], `LAMP_PEEK=monitor`), as
@@ -128,8 +128,8 @@ pub const EARS_UNIT: &str = "lamp-ears.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// lamp-control's drop-in while developer access is on.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
-/// Connect SDK only. The independent kit flag is never read or written here.
-pub const CONTROL_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
+/// One authoritative setting for Connect SDK and the kit.
+pub const CONTROL_DROPIN_TEXT: &str = lamp_msgs::kit::ON;
 /// The unit started and stopped with the owner's dev monitor (#5883).
 pub const PEEK_UNIT: &str = "lamp-peek.service";
 /// lamp-peek's drop-in while the dev monitor is on.
@@ -1501,6 +1501,24 @@ pub fn close_before_answer(
 ) -> Option<(Value, Option<Done>)> {
     if !enabled {
         return None;
+    }
+    let developer = lamp_update::developer::Paths::new(&config.control_dropin);
+    if developer.installed()
+        && let Ok(Change::Control(on)) = parse(line.trim_end_matches(['\n', '\r']), config)
+    {
+        let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
+            Ok(lock) => lock,
+            Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
+        };
+        return Some(
+            match developer.change(on, &mut |args| match args {
+                ["active", unit] => systemd.active(unit),
+                _ => systemd.systemctl(args).map(|()| true),
+            }) {
+                Ok(()) => (json!({"done": {"on": on, "closed": !on}}), None),
+                Err(why) => (json!({"refused": why}), None),
+            },
+        );
     }
     let there = |path: &Path| fs::symlink_metadata(path).is_ok();
     // Developer access off removes the agent's drop-in too: its socket is
