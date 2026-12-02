@@ -107,8 +107,10 @@ def services() -> list[str]:
     return _the_lamp().services()
 
 
-def listen(topic: str, *, timeout: float | None = None, queue_size: int = 100) -> Listener:
-    return _the_lamp().listen(topic, timeout=timeout, queue_size=queue_size)
+def listen(
+    topic: str, *, seconds: float | None = None, timeout: float | None = None, queue_size: int = 100
+) -> Listener:
+    return _the_lamp().listen(topic, seconds=seconds, timeout=timeout, queue_size=queue_size)
 
 
 def subscribe(
