@@ -239,7 +239,11 @@ fn each_fold_is_observed_once_and_the_end_sends_only_the_rest() {
     assert_eq!(closed(&fixture, &end), json!([]));
     ended.push(end.0["conversation"].clone());
     assert_eq!(
-        ended.iter().collect::<BTreeSet<_>>().len(),
+        ended
+            .iter()
+            .map(|c| c.to_string())
+            .collect::<BTreeSet<_>>()
+            .len(),
         ended.len(),
         "{ended:?}"
     );
