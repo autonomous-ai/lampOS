@@ -47,6 +47,8 @@ Expected output (device-dependent fields are shown in angle brackets):
 Move datagram sent; observe the body before claiming it played
 ```
 
+A move name is like a file name: reuse it. Keep `tutorial-turn` when editing these frames; the same name replaces the earlier move instead of consuming another name.
+
 Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals after the move begins. Startup or standing can delay that beginning. This example uses yaw because pitch has a small reach and may be clamped on some lamps; changing the joint does not repair that limitation. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. A sleeping or otherwise constrained lamp can drop a delivered move later; `sent: true` and exit 0 do not mean it played. If it stays folded or no matching lifecycle appears, stop and check that it is awake and standing before continuing. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
 
 ## Summary
