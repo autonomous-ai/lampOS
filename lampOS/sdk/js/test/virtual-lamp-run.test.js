@@ -81,3 +81,39 @@ test('an explicit --glb stands in for a missing default model; with none given t
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('--body mujoco: the python and the model are named to try.js; without tools/mujoco or with another body it says so', linux, () => {
+  const root = mkdtempSync(join(tmpdir(), 'vl-mj-'));
+  try {
+    const lampOS = join(root, 'lampOS');
+    put(lampOS, 'sdk/js/examples/twin/try.js', 'console.log("ARGS " + JSON.stringify(process.argv.slice(2)));\n');
+    mkdirSync(join(lampOS, 'tools'));
+    copyFileSync(script, join(lampOS, 'tools/virtual-lamp.sh'));
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    for (const part of ['lamp-sim', 'lamp-body', 'lamp-control', 'lamp-skills']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
+    const glb = join(root, 'lamp.glb');
+    writeFileSync(glb, 'glTF-bytes');
+    const go = (env, ...args) => spawnSync('bash', [join(lampOS, 'tools/virtual-lamp.sh'), '--glb', glb, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, LAMPOS_VIRTUAL_BIN: bin, ...env } });
+    // no tools/mujoco in this checkout: said, exit 2
+    const none = go({}, '--body', 'mujoco');
+    assert.equal(none.status, 2);
+    assert.match(none.stderr, /--body mujoco needs tools\/mujoco/);
+    put(lampOS, 'tools/mujoco/world/mujoco_body.py', '');
+    put(lampOS, 'tools/mujoco/lamp/build_assets.py', '');
+    // a python and a model you already have: nothing is installed or built, and try.js is given both
+    const ok = go({ LAMPOS_VIRTUAL_MUJOCO_PY: '/opt/py/bin/python', LAMPOS_VIRTUAL_MUJOCO_XML: '/opt/model/lamp.xml' }, '--body', 'mujoco', '--no-open');
+    assert.equal(ok.status, 0, ok.stderr);
+    const args = JSON.parse(ok.stdout.split('\n').find((l) => l.startsWith('ARGS ')).slice(5));
+    for (const pair of [['--body', 'mujoco'], ['--mujoco-python', '/opt/py/bin/python'], ['--mujoco-xml', '/opt/model/lamp.xml']]) assert.equal(args[args.indexOf(pair[0]) + 1], pair[1]);
+    // the default body adds nothing
+    const sim = go({}, '--no-open');
+    assert.equal(sim.status, 0, sim.stderr);
+    assert.ok(!sim.stdout.includes('--mujoco'));
+    const bad = go({}, '--body', 'gazebo');
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /--body is sim or mujoco/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
