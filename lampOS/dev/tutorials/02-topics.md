@@ -50,7 +50,7 @@ Sample 3 joints: 5
 Latest available: True
 ```
 
-In Mirror, type `body/joint_states` into **Filter topics** and expand its row. Positions are radians, paired with the message’s `name` array; do not assume the order used by `lamp.move`. If the topic is absent or silent, `UnknownTopic`/`Timeout` is a useful diagnosis: confirm the bridge/body are running. `latest()` can return `None`; it does not create a measurement.
+In Mirror, type `body/joint_states` into **Filter topics** and expand its row. Positions are radians from each encoder’s centre (count 2048), paired with the message’s `name` array; do not assume the order used by `lamp.move`. Mirror’s Lamp pane converts these into degrees from standing, using its joint signs and standing offsets from `body/limits`. `lamp.move` also takes degrees from standing. Merely converting the raw radians to degrees will not reproduce the Lamp pane’s angles; compare the raw message in the Topics pane instead. If the topic is absent or silent, `UnknownTopic`/`Timeout` is a useful diagnosis: confirm the bridge/body are running. `latest()` can return `None`; it does not create a measurement.
 
 ## Summary
 

@@ -47,7 +47,7 @@ Expected output (device-dependent fields are shown in angle brackets):
 Move datagram sent; observe the body before claiming it played
 ```
 
-Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. Do not enlarge the move to debug a refusal.
+Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. A sleeping or otherwise constrained lamp can drop a delivered move later; `sent: true` and exit 0 do not mean it played. If it stays folded or no matching lifecycle appears, stop and ask the holder to confirm it is awake and ready. Do not enlarge the move, automatically wake the lamp, or resend to debug a refusal.
 
 ## Summary
 

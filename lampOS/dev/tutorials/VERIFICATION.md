@@ -25,6 +25,20 @@ and the three-second silent-camera path. Command: the pytest command below with
 lamp or browser run. The older page-7 live receipt below has a different program
 hash and does not qualify this updated page or current native event semantics.
 
+## Browser-persona wording corrections
+
+The first-timer run recorded FT-7: filtering the newly published topic after the
+program exited showed **nothing yet**. Page 4 now describes the advertisement
+and uses the program's fresh matching nonce as readback evidence; it no longer
+promises an event remains available to a late Mirror subscriber. The code is
+unchanged. FT-3 exposed the raw-joint versus Mirror coordinate confusion: page 2
+now distinguishes encoder-centred radians from signed degrees relative to
+standing, checked against Mirror `08f09f9be4` `src/lamp.ts:13–49` and the current
+Python move helper. Page 6 explicitly says a sleeping/constrained body can drop
+a delivered move later and directs a stopped attempt to the holder, without a
+retry or automatic wake. These are wording corrections, not a new device pass.
+Persona evidence: `/Users/autonomous/lamp-tools/lamp-sdk/e2e/BUGS.md` on Mac 2.
+
 ## Earlier verification before the camera correction
 
 On Mac 2, macOS, Python 3.12, installed package (not editable/source import):

@@ -56,7 +56,7 @@ Read back my fresh message
 Topic: tutorial/hello/run_<random>
 ```
 
-The random suffix is different every run. Filter that exact topic in Mirror to see your JSON. The first `ready` value cannot satisfy the readback. The current client waits briefly for a newly published topic to be advertised; a discovery timeout is a failure, not a reason to publish onto a sensor topic.
+The random suffix is different every run. Filter that exact topic in Mirror to find its advertisement. This topic does not keep a value: if Mirror subscribes after the program exits, its row can say **nothing yet**. The console’s fresh matching nonce is the readback evidence; the row alone is not. Do not rerun just to make an old message appear. The first `ready` value cannot satisfy the readback. The current client waits briefly for a newly published topic to be advertised; a discovery timeout is a failure, not a reason to publish onto a sensor topic.
 
 ## Summary
 
