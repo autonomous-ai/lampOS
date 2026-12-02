@@ -4277,6 +4277,18 @@ night away).
   again after the next quiet. A timeout or an unread reply is applied as an
   empty proposal, which closes the job with nothing kept, so nothing is
   retried in a loop. A refused prepare lets that day go.
+- **One more try (`LAMP_NIGHTLY_RETRY_ONCE=on`, off unless set, #9378):** a
+  day's call that timed out or whose reply did not read is not applied at
+  once: like a call stopped by speech, nothing is applied and the day waits,
+  and Days gives the same job back at the next look that finds the lamp
+  quiet with the slide open. That second call counts against the same
+  night's calls, bytes and tokens (spent, it waits for the next night). A
+  second failure of the same job applies it empty and closes it, as with the
+  switch off; there is never a third call. The count is per job and in the
+  voice's memory only: a restart forgets it, with the pending days. The
+  journal has one line a retry, counts only (`nightly: the model's call timed
+  out; asked once more after the next quiet; tonight C of 16 calls, …`).
+  Weekly chapters are not retried. Off, nothing changes, byte for byte.
 - **The journal:** one line a step, `nightly: applied, accepted N (kind n,
   …), dropped N (…), reasons …; tonight C of 16 calls, …`: counts per kind
   and drop reason only, never a word of the day, the proposal or a
@@ -4291,7 +4303,8 @@ night away).
   counts per kind.
 - **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
   batches; the call, byte and token caps and a new night; speech and the
-  slide during a call; a timeout and an unread reply; the switches passed
+  slide during a call; a timeout and an unread reply; one more try after a
+  failure, closed empty after a second, within the caps; the switches passed
   through; counts-only journal) and `nightly_prompt::tests`, against fixed
   Days answers as the contract has them (the memory side is a separate
   pull request).
