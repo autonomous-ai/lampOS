@@ -1,3 +1,42 @@
+## 2026-12-02 — runbook ready; concepts and all CLI commands submitted
+
+- #9441 `47478f7bb5` has two independent document READ-OKs:
+  Reviewer-three c7349646696 and Tests c7349688875. ARM64 46906683937
+  and Clippy 46906684363 passed; 23,389 native tests passed, 133 skipped.
+  All completed checkouts use merge75bc3d6940 and the document matches its
+  source head byte-for-byte. READY c7350075271; NEXT TRAIN c7350076333.
+  Final release/dev-mode fields, None/no-sample clarity and the real event
+  rehearsal remain before handout distribution. No physical pass is implied.
+- #9429 `a98630ef03` also has green ARM64 46907114827 and Clippy
+  46907114871 (same native counts), merge5bab8366b9, all14 source files
+  byte-equal. Reviewer c7349486606 clears all own HOLDs; Reviewer-three's
+  current-head read remains pending at this entry. Examples pass134 tests
+  plus59 subtests on the newer452,16a and836 clients as well as f7d/9078.
+- New #9443 is draft #9446, `577e1c2d01`, two files only: concepts.md
+  (141 lines) and cli.md (199). Body/senses/brains, topic/service and retained
+  event distinctions, Mermaid diagram, sim limits and laptop/deployed apps;
+  all17 current CLI commands have examples and captured output. Six app
+  commands and corrected sent publication output use client16a9db483c.
+  FakeApps returns service fixtures without launching a process; that limit
+  is explicit. The85-byte displayed app equals the submitted capture file.
+- Real read-only excerpts are attributed to First c7349422009, client452,
+  bridge665d03eb/Mirror08f09f9b/product17414; private presence was omitted.
+  CLI forms, exact output/excerpts, shell syntax, Markdown links, fences,
+  whitespace and line limits checked. Mermaid manually inspected. Three
+  initial Reviewer P3s were clarified: service names versus topic types,
+  raw call exit0 versus payload outcome, and the holder bridge's slow stub.
+  Current-head reads/CI remain pending; source and captures are archived at
+  `/private/tmp/third-kit9418-20261202/guide-9443-577e1c2d01`.
+- While following the linked guide, reproduced its5-second first program
+  hanging past7s on silent presence (c7349756340). First fixed it in836:
+  independent exact-snippet runs finish in2.143s silent,5.117s flowing,
+  and0.111s disconnected with no say. Confirmation c7350055205. No source
+  edits to First's client or guide. The one concepts helper completed and
+  was closed; no owned helpers remain.
+- The owner's new deadline is3Dec09:00; #9443 reads are due02:00. First's
+  developer agents own the real01:00–07:00 end-to-end/deploy runs. Third
+  still has no lamp and has made no device change or direct merge.
+
 ## 2026-12-02 — kit cookbook, event contract and runbook
 
 - #9429 now `a98630ef03`, with the owner's #9420 cookbook request:
