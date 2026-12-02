@@ -46,6 +46,19 @@ impl Lamp {
         before: impl FnOnce(&Bus, &Path),
         library: Option<Vec<(String, Vec<u8>)>>,
     ) -> Self {
+        Self::start_configured(before, |config| {
+            if let Some(library) = library {
+                config.apps.library = library;
+            }
+        })
+        .await
+    }
+
+    /// With its configuration as `configure` leaves it.
+    async fn start_configured(
+        before: impl FnOnce(&Bus, &Path),
+        configure: impl FnOnce(&mut Config),
+    ) -> Self {
         static MADE: AtomicU32 = AtomicU32::new(0);
         let root = PathBuf::from(format!(
             "/tmp/lbr-it-{}-{}",
@@ -62,9 +75,7 @@ impl Lamp {
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
         config.apps.root = root.join("apps");
-        if let Some(library) = library {
-            config.apps.library = library;
-        }
+        configure(&mut config);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
@@ -708,6 +719,107 @@ async fn a_plain_get_on_the_same_port_is_mirrors_page() {
         .unwrap();
     let answer = String::from_utf8_lossy(&answer);
     assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+}
+
+/// The whole answer to a request of `head` on the port, read to its close.
+async fn http(lamp: &Lamp, head: &str) -> (String, Vec<u8>) {
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let end = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap();
+    let body = answer.split_off(end + 4);
+    (String::from_utf8(answer).unwrap(), body)
+}
+
+#[tokio::test]
+async fn the_lamp_library_installs_from_the_port_as_wheels() {
+    let pyproject = "[project]\nname = \"lamp\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n\
+                     dependencies = [\"websockets>=15,<17\"]\n\n[project.scripts]\nlm = \"lamp.cli:main\"\n";
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = vec![
+                ("lamp/__init__.py".into(), b"".to_vec()),
+                ("lamp/cli.py".into(), b"def main():\n    pass\n".to_vec()),
+                (
+                    "websockets/version.py".into(),
+                    b"tag = version = commit = \"15.0.1\"\n".to_vec(),
+                ),
+            ];
+            config.apps.pyproject = Some(pyproject.as_bytes().to_vec());
+        },
+    )
+    .await;
+    // The page pip's `--find-links` reads, the lamp named as it was asked.
+    let (head, page) = http(
+        &lamp,
+        "GET /pip/ HTTP/1.1\r\nHost: lamp-0000.local:8765\r\n\r\n",
+    )
+    .await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Content-Type: text/html; charset=utf-8\r\n"),
+        "{head}"
+    );
+    let page = String::from_utf8(page).unwrap();
+    assert!(
+        page.contains("pip install --no-index --find-links http://lamp-0000.local:8765/pip/ --trusted-host lamp-0000.local --upgrade lamp"),
+        "{page}"
+    );
+    let (href, sha256) = page
+        .split("href=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .find(|href| href.starts_with("/pip/lamp-0.1.0-py3-none-any.whl#sha256="))
+        .and_then(|href| href.split_once("#sha256="))
+        .expect("a link to the lamp wheel with its sha256");
+    assert!(
+        page.contains("/pip/websockets-15.0.1-py3-none-any.whl#sha256="),
+        "{page}"
+    );
+    // The wheel, whole, as its link's hash says.
+    let (head, wheel) = http(&lamp, &format!("GET {href} HTTP/1.1\r\nHost: lamp\r\n\r\n")).await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(head.contains("Content-Type: application/zip\r\n"), "{head}");
+    assert!(
+        head.contains(&format!("Content-Length: {}\r\n", wheel.len())),
+        "{head}"
+    );
+    assert!(wheel.starts_with(b"PK\x03\x04"), "a zip");
+    use sha2::Digest as _;
+    let hex: String = sha2::Sha256::digest(&wheel)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(hex, sha256);
+    // HEAD: the same head, no body.
+    let (head, body) = http(&lamp, &format!("HEAD {href} HTTP/1.1\r\n\r\n")).await;
+    assert!(head.contains(&format!("Content-Length: {}\r\n", wheel.len())) && body.is_empty());
+    // PEP 503's simple index of the same wheels.
+    let (head, simple) = http(&lamp, "GET /pip/simple/lamp/ HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        String::from_utf8(simple)
+            .unwrap()
+            .contains(&format!("href=\"{href}#sha256={sha256}\""))
+    );
+    let (head, _) = http(&lamp, "GET /pip/no-such.whl HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+}
+
+#[tokio::test]
+async fn without_the_lamp_library_pip_finds_nothing() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(Vec::new())).await;
+    let (head, body) = http(&lamp, "GET /pip/ HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+    assert_eq!(body, b"the lamp library isn't built into this bridge\n");
 }
 
 #[tokio::test]
