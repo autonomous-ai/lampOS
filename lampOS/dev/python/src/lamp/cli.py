@@ -1,0 +1,624 @@
+"""lm: your lamp from a terminal, ROS-style and short, on the `lamp` library (`lampctl` is the
+same command by a longer name).
+
+    lm find                                       the lamps on this network
+    lm doctor                                     check the way to your lamp; say how to fix it
+    lm mirror                                     open Mirror in your browser
+    lm ls [--topics | --services]                 every topic (with its type) and service
+    lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
+    lm hz body/joint_states                       how often a topic says something
+    lm pub my/hello '{"n": 1}'                    put a message on the lamp's bus
+    lm call voice/say '{"text": "Hi"}'            call a service, and print its answer
+    lm fast "A warm one-line hello"               think fast: the voice's chat model
+    lm slow "Check tomorrow's weather"            think slow: the lamp's agent, step by step
+    lm move '[[0,0,0,0,0],[12,0,0,0,0],[0,0,0,0,0]]'   a move in degrees from standing
+    lm deploy nudge.py                            run a program on the lamp (a file, or a folder)
+    lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
+
+Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
+for scripts. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import json
+import os
+import socket
+import struct
+import sys
+import time
+import webbrowser
+from collections import deque
+from collections.abc import Callable, Sequence
+from typing import Any
+from urllib.parse import urlsplit
+
+from . import client
+from .errors import LampError, NotConnected, Timeout
+
+OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
+# How long `lm echo --once` waits for its message unless --timeout says otherwise.
+_ONCE_WITHIN = 5.0
+# How long `lm pub` listens, after sending, for the bridge to say it refused the message.
+_REFUSAL_WITHIN = 0.5
+
+# mDNS: the lamp's own name (lamp-xxxx.local) is announced by avahi with these services: V1's
+# _autonomous._tcp (scripts/provision/setup.sh), and _lampos._tcp, planned (docs/control.md).
+_MDNS = ("224.0.0.251", 5353)
+_SERVICES = ("_autonomous._tcp.local", "_lampos._tcp.local")
+_PTR, _SRV, _A = 12, 33, 1
+
+
+class _Usage(Exception):
+    """A command line that can't be run as given: exit 2."""
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)  # argparse says what's wrong and exits 2 itself
+    try:
+        return args.run(args)
+    except _Usage as error:
+        return _fail(USAGE, str(error))
+    except NotConnected as error:
+        return _fail(UNREACHABLE, str(error))
+    except LampError as error:  # a call failed, timed out, or named nothing on the lamp
+        return _fail(FAILED, str(error))
+    except KeyboardInterrupt:  # Ctrl-C is how echo, hz and a watch end
+        return OK
+    except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
+        return OK
+
+
+def _parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
+    common.add_argument("--lamp", default=argparse.SUPPRESS, help="host[:port] of the lamp (default: $LAMP)")
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON, for scripts")
+    name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "lm"
+    parser = argparse.ArgumentParser(
+        prog=name if name in ("lm", "lampctl") else "lm",
+        description="Your lamp from a terminal, ROS-style: topics, services, think, move, Mirror.",
+        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.",
+    )
+    parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
+    parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    def command(name: str, run: Callable[[argparse.Namespace], int], text: str) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, parents=[common], help=text, description=text)
+        sub.set_defaults(run=run)
+        return sub
+
+    find = command("find", _find, "find the lamps on this network (mDNS)")
+    find.add_argument("--seconds", type=float, default=2.0, help="how long to listen for answers (default 2)")
+    command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
+    command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
+    ls = command("ls", _ls, "every topic, with its type, and every service")
+    only = ls.add_mutually_exclusive_group()
+    only.add_argument("--topics", action="store_true", help="the topics alone")
+    only.add_argument("--services", action="store_true", help="the services alone")
+    echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
+    echo.add_argument("topic")
+    echo.add_argument("--once", action="store_true", help="print one message, then end")
+    echo.add_argument(
+        "--timeout", type=float, default=None,
+        help=f"end, as a failure, after this long with no message (with --once: {_ONCE_WITHIN:g} s)",
+    )
+    hz = command("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
+    hz.add_argument("topic")
+    hz.add_argument("--window", type=int, default=100, help="how many messages the rate is taken over")
+    hz.add_argument("--seconds", type=float, default=None, help="end after this long")
+    pub = command("pub", _pub, "put one message on the lamp's bus")
+    pub.add_argument("topic")
+    pub.add_argument("message", help="the message, as JSON")
+    call = command("call", _call, "call a service and print its answer")
+    call.add_argument("service")
+    call.add_argument("request", nargs="?", default="{}", help="the request, a JSON object (default {})")
+    call.add_argument("--timeout", type=float, default=30.0, help="seconds to wait (default 30)")
+    fast = command("fast", _fast, "think fast: a line from the voice's chat model, in about a second")
+    fast.add_argument("prompt")
+    fast.add_argument("--system", default=None, help="the part it plays")
+    fast.add_argument("--timeout", type=float, default=30.0, help="seconds to wait (default 30)")
+    slow = command("slow", _slow, "think slow: a task for the lamp's agent, each step, then its answer")
+    slow.add_argument("task")
+    slow.add_argument("--timeout", type=float, default=600.0, help="seconds to wait (default 600)")
+    move = command("move", _move, "play a move: frames of degrees from standing")
+    move.add_argument("frames", help="JSON frames of head pitch, head roll, base yaw, shoulder, elbow")
+    move.add_argument("--step-ms", type=int, default=600, help="milliseconds between frames (default 600)")
+    move.add_argument("--name", default="move", help="the move's name (default move)")
+    move.add_argument("--timeout", type=float, default=30.0, help="seconds to wait (default 30)")
+    deploy = command("deploy", _deploy, "run a program on the lamp: a file, or a folder with main.py")
+    deploy.add_argument("path", help="the program: a .py file, or a folder")
+    deploy.add_argument("--name", default=None, help="its name on the lamp (default: the file's or folder's)")
+    deploy.add_argument("--entry", default=None, help="the file to run (default: the file itself, or main.py)")
+    deploy.add_argument("--timeout", type=float, default=60.0, help="seconds to wait (default 60)")
+    command("apps", _apps, "the programs on the lamp, and how each is")
+    logs = command("logs", _logs, "a program's output: what it says from now on")
+    logs.add_argument("name")
+    logs.add_argument("-f", "--follow", action="store_true", help="go on until Ctrl-C")
+    logs.add_argument("--seconds", type=float, default=3.0, help="without -f, how long to listen (default 3)")
+    for verb, run, text in (
+        ("start", _start, "start a program on the lamp"),
+        ("stop", _stop, "stop a program on the lamp; it stays there"),
+        ("rm", _rm, "stop a program and remove it from the lamp"),
+    ):
+        command(verb, run, text).add_argument("name")
+    return parser
+
+
+# The commands.
+
+
+def _find(args: argparse.Namespace) -> int:
+    lamps = _browse(args.seconds)
+    if not lamps:
+        return _fail(
+            FAILED,
+            "no lamp answered by mDNS here: a lamp is named lamp- and four letters or digits, such as "
+            "lamp-75c9.local, which your router's list of devices also shows, so try "
+            "lm ls --lamp lamp-xxxx.local",
+        )
+    if args.json:
+        _print_json(lamps)
+    else:
+        width = max(len(found["name"]) for found in lamps)
+        for found in lamps:
+            print(f"{found['name']:<{width}}  {found['address']}")
+    return OK
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    """As ros2 doctor: each check on the way to the lamp, and a one-line fix for each that fails."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    checks: list[dict[str, Any]] = []
+
+    def check(ok: bool, said: str, fix: str = "") -> bool:
+        checks.append({"ok": ok, "said": said, **({"fix": fix} if not ok else {})})
+        return ok
+
+    def done(code: int) -> int:
+        _report(checks, args.json)
+        return code
+
+    try:
+        sockets = version("websockets")
+    except PackageNotFoundError:
+        sockets = "missing"
+    major = int(sockets.split(".")[0]) if sockets[:1].isdigit() else 0
+    python = ".".join(str(part) for part in sys.version_info[:3])
+    from . import __version__
+
+    code = OK
+    if not check(
+        sys.version_info >= (3, 10) and 15 <= major < 17,
+        f"python {python}, websockets {sockets}, lamp {__version__}",
+        "in this venv: pip install 'websockets>=15,<17' (Python 3.10 or newer)",
+    ):
+        code = FAILED
+    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    if not check(bool(target), f"the lamp: {target}" if target else "no lamp given",
+                 "lm find lists the lamps here; then --lamp lamp-xxxx.local, or export LAMP=lamp-xxxx.local"):
+        return done(USAGE)
+    parts = urlsplit(client._url(target, client.DEFAULT_PORT))
+    host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
+    try:
+        address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+    except OSError as error:
+        linux = "; on Linux, .local names need avahi and nss-mdns" if host.endswith(".local") and sys.platform.startswith("linux") else ""
+        check(False, f"{host} doesn't resolve ({error})", f"use the lamp's IP address, from lm find or your router's list of devices{linux}")
+        return done(UNREACHABLE)
+    check(True, f"{host} is {address}" if address != host else f"the address is {address}")
+    try:
+        socket.create_connection((address, port), timeout=3).close()
+    except OSError as error:
+        said, fix = _port_trouble(error)
+        check(False, f"{_hostport(address, port)} {said}", fix)
+        return done(UNREACHABLE)
+    check(True, f"{_hostport(address, port)} takes connections")
+    try:
+        with client.connect(_hostport(address, port), timeout=5) as lamp:
+            name, protocol = lamp.server_info.get("name", "a bridge"), lamp.protocol
+            topics, services = lamp.topics(), lamp.services()
+    except LampError as error:
+        check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
+        return done(UNREACHABLE)
+    check(True, f"the bridge answers: {name}, {protocol}, {len(topics)} topics, {len(services)} services")
+    return done(code)
+
+
+def _port_trouble(error: OSError) -> tuple[str, str]:
+    """What a refused or failed connection to the bridge's port says, and its fix."""
+    if isinstance(error, ConnectionRefusedError):
+        return "refuses connections: nothing listens there", "the bridge is off: it runs in developer mode (until the kit's unit, the first builder starts it)"
+    if isinstance(error, TimeoutError):
+        return "doesn't answer within 3 s", "check that the lamp is on, and on the same network as this computer"
+    if error.errno == errno.EHOSTUNREACH and _on_macos():
+        return "is out of reach: No route to host", "allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network, then open a new terminal"
+    if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+        return f"is out of reach: {error.strerror}", "this computer and the lamp are on different networks: join the lamp's Wi-Fi"
+    return f"can't be reached: {error}", "check that the lamp is on, and on the same network as this computer"
+
+
+def _on_macos() -> bool:
+    return sys.platform == "darwin"
+
+
+def _hostport(address: str, port: int) -> str:
+    return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
+
+
+def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
+    if as_json:
+        _print_json(checks)
+        return
+    for each in checks:
+        print(f"{'ok  ' if each['ok'] else 'FAIL'}  {each['said']}")
+        if not each["ok"]:
+            print(f"      fix: {each['fix']}")
+    failed = sum(not each["ok"] for each in checks)
+    print("all good: lm ls lists what the lamp has" if not failed else f"{failed} to fix")
+
+
+def _mirror(args: argparse.Namespace) -> int:
+    parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
+    host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
+    try:
+        socket.create_connection((host, port), timeout=3).close()
+    except OSError as error:
+        raise NotConnected(f"can't reach the lamp's bridge at {parts.netloc}: {error}") from None
+    page = f"http://{parts.netloc}/"
+    webbrowser.open(page)
+    _print_json({"mirror": page}) if args.json else print(page)
+    return OK
+
+
+def _ls(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp:
+        topics = [] if args.services else lamp.topics()
+        services = [] if args.topics else lamp.services()
+    if args.json:
+        _print_json(topics if args.topics else services if args.services else {"topics": topics, "services": services})
+        return OK
+    both = not (args.topics or args.services)
+    indent = "  " if both else ""
+    width = max((len(each["topic"]) for each in topics), default=0)
+    if not args.services:
+        if both:
+            print("topics:")
+        for each in topics:
+            print(f"{indent}{each['topic']:<{width}}  {each['type']}")
+    if not args.topics:
+        if both:
+            print("services:")
+        for each in services:
+            print(f"{indent}{each}")
+    return OK
+
+
+def _echo(args: argparse.Namespace) -> int:
+    # --once never waits for ever: a topic that keeps no value, or a bridge that doesn't send it,
+    # may say nothing for a long time.
+    timeout = args.timeout if args.timeout is not None else (_ONCE_WITHIN if args.once else None)
+    with _connect(args) as lamp, lamp.listen(args.topic, timeout=timeout) as messages:
+        for message in messages:
+            if args.json:
+                _print_json(message)
+            else:
+                print(_readable(message))
+                print("---", flush=True)
+            if args.once:
+                break
+    return OK
+
+
+def _hz(args: argparse.Namespace) -> int:
+    if args.window < 2:
+        raise _Usage("--window is at least 2 messages")
+    times: deque[float] = deque(maxlen=args.window)
+    with _connect(args) as lamp, lamp.listen(args.topic, timeout=0.2, queue_size=10_000) as messages:
+        started = time.monotonic()
+        report = started + 1.0
+        while args.seconds is None or time.monotonic() < started + args.seconds:
+            try:
+                next(messages)
+                times.append(time.monotonic())
+            except Timeout:
+                pass
+            if time.monotonic() >= report:
+                report += 1.0
+                rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 and times[-1] > times[0] else None
+                if args.json:
+                    _print_json({"topic": args.topic, "rate_hz": None if rate is None else round(rate, 3), "window": len(times)})
+                elif rate is None:
+                    print("no new messages", flush=True)
+                else:
+                    print(f"average rate: {rate:.2f} a second (window: {len(times)})", flush=True)
+    return OK
+
+
+def _pub(args: argparse.Namespace) -> int:
+    # The protocol never confirms a message: it is "sent". A refusal the bridge says in a status
+    # (one naming the topic, within a moment) is reported, and fails the command.
+    message = _json_arg(args.message, "the message")
+    why = client.topic_problem(args.topic)
+    if why is not None:
+        raise _Usage(why)
+    with _connect(args) as lamp:
+        sent_at = time.monotonic()
+        lamp.publish(args.topic, message)
+        refused: list[str] = []
+        deadline = time.monotonic() + _REFUSAL_WITHIN
+        while time.monotonic() < deadline and not refused:
+            refused = [text for text in lamp._said_since(sent_at) if args.topic in text or "not advertised" in text]
+            time.sleep(0.02)
+    if refused:
+        return _fail(FAILED, f"the bridge refused it: {refused[0]}")
+    _print_json({"sent": args.topic}) if args.json else print(f"sent on {args.topic}")
+    return OK
+
+
+def _call(args: argparse.Namespace) -> int:
+    request = _json_arg(args.request, "the request")
+    if not isinstance(request, dict):
+        raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'")
+    with _connect(args) as lamp:
+        answer = lamp.call(args.service, request, timeout=args.timeout)
+    _print_json(answer) if args.json else print(_readable(answer))
+    return OK
+
+
+def _fast(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp:
+        text = lamp.think_fast(args.prompt, args.system, timeout=args.timeout)
+    _print_json({"text": text}) if args.json else print(text)
+    return OK
+
+
+def _slow(args: argparse.Namespace) -> int:
+    def step(each: dict[str, Any]) -> None:
+        if args.json:
+            _print_json({"step": each})
+        else:
+            print(f"step {each.get('n')}: {each.get('kind')} {each.get('tool') or ''}".rstrip(), flush=True)
+
+    with _connect(args) as lamp:
+        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout)
+    if args.json:
+        _print_json({"answer": answer})
+    else:
+        print(answer if answer is not None else "(finished, with no answer)")
+    return OK
+
+
+def _move(args: argparse.Namespace) -> int:
+    frames = _json_arg(args.frames, "the frames")
+    try:
+        client.move_counts(frames)  # its shape is checked before anything is sent
+    except (TypeError, ValueError) as error:
+        raise _Usage(f"{error}") from None
+    with _connect(args) as lamp:
+        answer = lamp.move(frames, step_ms=args.step_ms, name=args.name, timeout=args.timeout)
+    _print_json(answer) if args.json else print(_readable(answer))
+    return OK
+
+
+def _deploy(args: argparse.Namespace) -> int:
+    try:  # what would be sent is checked before anything connects
+        files, entry, size = client.app_files(args.path, args.entry)
+        name = client.app_name(args.path) if args.name is None else args.name
+    except (OSError, ValueError) as error:
+        raise _Usage(str(error)) from None
+    if not client._APP_NAME.fullmatch(name):
+        raise _Usage(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
+    with _connect(args) as lamp:
+        done = lamp.deploy(args.path, name, entry, timeout=args.timeout)
+    if args.json:
+        _print_json(done)
+    else:
+        print(f"deployed {name}: {len(files)} file{'s' if len(files) != 1 else ''}, {_size(size)}, runs {entry}")
+        print(f"started {name}; lm logs {name} -f shows what it says")
+    return OK
+
+
+def _apps(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp:
+        found = lamp.apps()
+    if args.json or not isinstance(found, list):
+        _print_json(found) if args.json else print(_readable(found))
+        return OK
+    if not found:
+        print("no programs on this lamp: lm deploy puts one there")
+        return OK
+    columns = ("name", "state", "pid", "started", "restarts", "last_exit")
+    rows = [[_cell(each.get(column)) if isinstance(each, dict) else "" for column in columns] for each in found]
+    widths = [max(len(column), *(len(row[at]) for row in rows)) for at, column in enumerate(columns)]
+    for row in [list(columns), *rows]:
+        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    return OK
+
+
+def _logs(args: argparse.Namespace) -> int:
+    with _connect(args) as lamp, lamp.logs(args.name, timeout=0.2) as lines:
+        until = None if args.follow else time.monotonic() + args.seconds
+        while until is None or time.monotonic() < until:
+            try:
+                line = next(lines)
+            except Timeout:
+                continue
+            if args.json:
+                _print_json(line)
+            elif isinstance(line, dict) and "line" in line:
+                print(("stderr: " if line.get("stream") == "stderr" else "") + str(line["line"]), flush=True)
+            else:
+                print(line if isinstance(line, str) else _readable(line), flush=True)
+    return OK
+
+
+def _start(args: argparse.Namespace) -> int:
+    return _app_verb(args, "start_app", "started")
+
+
+def _stop(args: argparse.Namespace) -> int:
+    return _app_verb(args, "stop_app", "stopped")
+
+
+def _rm(args: argparse.Namespace) -> int:
+    return _app_verb(args, "remove_app", "removed")
+
+
+def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
+    with _connect(args) as lamp:
+        answer = getattr(lamp, method)(args.name)
+    _print_json(answer) if args.json else print(f"{done} {args.name}")
+    return OK
+
+
+# Helpers.
+
+
+def _size(size: int) -> str:
+    return f"{size} bytes" if size < 1024 else f"{size / 1024:.1f} KiB" if size < 1024 * 1024 else f"{size / 1048576:.1f} MiB"
+
+
+def _cell(value: Any) -> str:
+    return "" if value is None else value if isinstance(value, str) else json.dumps(value)
+
+
+def _target(args: argparse.Namespace) -> str:
+    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    if not target:
+        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here")
+    return target
+
+
+def _connect(args: argparse.Namespace) -> client.Lamp:
+    return client.connect(_target(args))
+
+
+def _json_arg(text: str, what: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise _Usage(f"{what} is not JSON ({error}); quote it, such as '{{\"n\": 1}}'") from None
+
+
+def _print_json(value: Any) -> None:
+    print(json.dumps(value, ensure_ascii=False), flush=True)
+
+
+def _readable(value: Any, indent: str = "") -> str:
+    """A message as plain lines: `key: value`, nested keys indented, long text and lists cut."""
+    if isinstance(value, dict) and value:
+        lines = []
+        for key, item in value.items():
+            if isinstance(item, dict) and item:
+                lines.append(f"{indent}{key}:")
+                lines.append(_readable(item, indent + "  "))
+            else:
+                lines.append(f"{indent}{key}: {_scalar(item)}")
+        return "\n".join(lines)
+    return indent + _scalar(value)
+
+
+def _scalar(value: Any) -> str:
+    if isinstance(value, str):
+        return f"<{len(value)} characters>" if len(value) > 120 else (value if value else '""')
+    text = json.dumps(value, ensure_ascii=False)
+    if len(text) > 160:
+        return f"<{len(value)} values>" if isinstance(value, list) else text[:160] + "..."
+    return text
+
+
+def _name() -> str:
+    name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    return name if name in ("lm", "lampctl") else "lm"
+
+
+def _fail(code: int, sentence: str) -> int:
+    print(f"{_name()}: {sentence}", file=sys.stderr)
+    return code
+
+
+# mDNS, with nothing but the standard library: one question for each service, sent from a port of
+# its own, so each lamp answers it directly (RFC 6762, 6.7); its answer names its host.
+
+
+def _browse(seconds: float) -> list[dict[str, str]]:
+    found: dict[str, dict[str, str]] = {}
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        sock.settimeout(0.2)
+        try:
+            for service in _SERVICES:
+                sock.sendto(_mdns_question(service), _MDNS)
+        except OSError:
+            return []  # no network to ask
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                data, (address, _) = sock.recvfrom(9000)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            for name in _hosts(data):
+                found.setdefault(name, {"name": name, "address": address})
+    return sorted(found.values(), key=lambda each: each["name"])
+
+
+def _mdns_question(name: str) -> bytes:
+    return struct.pack("!6H", 0, 0, 1, 0, 0, 0) + _encode_name(name) + struct.pack("!HH", _PTR, 1)
+
+
+def _encode_name(name: str) -> bytes:
+    labels = [label.encode() for label in name.strip(".").split(".")]
+    return b"".join(bytes([len(label)]) + label for label in labels) + b"\0"
+
+
+def _hosts(data: bytes) -> set[str]:
+    """The .local host names an mDNS answer gives for the lamp's services: each SRV record's
+    target, or, with none, each instance's name (avahi names it after its host)."""
+    try:
+        _, _, questions, *counts = struct.unpack_from("!6H", data)
+        offset = 12
+        for _ in range(questions):
+            _, offset = _read_name(data, offset)
+            offset += 4
+        targets: set[str] = set()
+        instances: set[str] = set()
+        for _ in range(sum(counts)):
+            name, offset = _read_name(data, offset)
+            kind, _, _, length = struct.unpack_from("!HHIH", data, offset)
+            offset += 10
+            if kind == _SRV:
+                targets.add(_read_name(data, offset + 6)[0].lower())
+            elif kind == _PTR and name.lower() in _SERVICES:
+                instances.add(_read_name(data, offset)[0].split(".")[0].lower() + ".local")
+            offset += length
+        return targets or instances
+    except (struct.error, ValueError, IndexError, UnicodeDecodeError):
+        return set()
+
+
+def _read_name(data: bytes, offset: int) -> tuple[str, int]:
+    labels: list[str] = []
+    end = None
+    for _ in range(128):  # a name that points in a loop is no name
+        length = data[offset]
+        if length & 0xC0 == 0xC0:
+            end = end if end is not None else offset + 2
+            offset = ((length & 0x3F) << 8) | data[offset + 1]
+            continue
+        if length == 0:
+            return ".".join(labels), end if end is not None else offset + 1
+        labels.append(data[offset + 1 : offset + 1 + length].decode())
+        offset += 1 + length
+    raise ValueError("a name that never ends")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
