@@ -6,12 +6,12 @@ from __future__ import annotations
 import errno
 import json
 import socket
-import struct
+import subprocess
 import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent
+from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent, FakeBody
 from fake_bridge import FakeBridge
 
 import lamp
@@ -22,7 +22,7 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
     code, out, _ = lm(capsys, "doctor", "--lamp", at)
     lines = out.splitlines()
     assert code == 0
-    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", lamp {lamp.__version__}" in lines[0]
+    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", lampos-kit {lamp.__version__}" in lines[0]
     assert lines[1:] == [
         f"ok    the lamp: {at}",
         "ok    the address is 127.0.0.1",
@@ -42,7 +42,7 @@ def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):
     code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-0000.local")
     assert code == 3
     assert "FAIL  lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)" in out
-    assert "      fix: use the lamp's IP address, from lm find or your router's list of devices" in out
+    assert "      fix: check the name on the lamp's label, lamp- and four letters or digits; or use its IP address" in out
 
 
 def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
@@ -64,7 +64,7 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
     code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: the bridge is off: it runs in developer mode" in out
+    assert "fix: the bridge is off: turn on developer mode in the app" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -82,7 +82,47 @@ def test_doctor_without_a_lamp_says_lm_find(capsys, monkeypatch):
     monkeypatch.delenv("LAMP", raising=False)
     code, out, _ = lm(capsys, "doctor")
     assert code == 2
-    assert "FAIL  no lamp given\n      fix: lm find lists the lamps here" in out
+    assert "FAIL  no lamp given\n      fix: your lamp's name is on its label: --lamp lamp-xxxx.local" in out
+
+
+def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(capsys):
+    # FT-5: the same install command kept an old copy. The lamp's own version, from its serverInfo
+    # or the wheel its bridge serves at /pip/, against this one.
+    older = FakeBridge(metadata={"lamp_library": "0.1.999"})
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
+    finally:
+        older.close()
+    assert code == 1
+    assert f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
+    assert (
+        "      fix: pip install --no-index --find-links http://127.0.0.1:%d/pip/ --trusted-host 127.0.0.1 --upgrade lampos-kit" % older.port
+    ) in out
+    page = '<a href="/pip/lampos_kit-0.1.1-py3-none-any.whl#sha256=00">lampos_kit-0.1.1-py3-none-any.whl</a>'
+    serving = FakeBridge(pip_page=page)
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{serving.port}")
+    finally:
+        serving.close()
+    assert code == 0 and f"note  lampos-kit {lamp.__version__} here is newer than your lamp's 0.1.1: what you deploy runs 0.1.1" in out
+    same = FakeBridge(metadata={"lamp_library": lamp.__version__})
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
+    finally:
+        same.close()
+    assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
+
+
+def test_doctor_says_the_lamp_is_asleep_without_failing(capsys, bridge, at):
+    # FT-2: at night the body dropped every nod and move, and lm doctor said "all good".
+    FakeBody(bridge, asleep=True)
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 0
+    assert out.splitlines()[-3:] == [
+        "note  the lamp is asleep (night-sleep holds the body): it drops gestures and moves until it wakes",
+        '      fix: say "Hey Lamp" to wake it',
+        "all good: lm ls lists what the lamp has",
+    ]
 
 
 def lm(capsys, *argv: str) -> tuple[int, str, str]:
@@ -268,11 +308,75 @@ def test_slow_says_a_failed_task_with_exit_1(capsys, bridge, at):
     assert (code, err) == (1, "lm: the lamp's agent failed on task 42: not_sent\n")
 
 
-def test_move_sends_degrees_as_the_bodys_counts(capsys, bridge, at):
-    code, out, _ = lm(capsys, "move", "[[0,0,0,0,0],[12,0,0,0,0],[0,0,0,0,0]]", "--step-ms", "750", "--name", "look-up", "--lamp", at)
-    assert (code, out) == (0, "sent: true\n")
-    frames = [[0, 0, 0, 0, 0], [-137, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
-    assert bridge.calls == [("body/mood", {"move": {"name": "look-up", "step_ms": 750, "frames": frames}})]
+LOOK = "[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]"
+
+
+def test_move_sends_degrees_as_the_bodys_counts_and_says_it_played(capsys, bridge, at):
+    body = FakeBody(bridge)
+    code, out, err = lm(capsys, "move", LOOK, "--name", "look", "--lamp", at)
+    assert (code, out, err) == (0, "played look\n", "")
+    frames = [[0, 0, 0, 0, 0], [-34, 0, 171, 0, 0], [0, 0, 0, 0, 0], [-34, 0, -171, 0, 0], [0, 0, 0, 0, 0]]
+    assert body.asked == [{"move": {"name": "look", "step_ms": 600, "frames": frames}}]
+    code, out, _ = lm(capsys, "move", LOOK, "--json", "--lamp", at)
+    assert (code, json.loads(out)) == (0, {"name": "move", "state": "over"})
+    assert lm(capsys, "move", LOOK, "--no-wait", "--lamp", at) == (0, "sent: true\n", "")
+
+
+def test_move_says_when_the_body_dropped_it_and_why(capsys, bridge, at):
+    # FT-2: at night the body took every move and dropped it 7 s later; lm said "sent: true".
+    body = FakeBody(bridge, drop=True, asleep=True)
+    code, out, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, out) == (1, "")
+    assert err == (
+        "lm: the lamp is asleep (night-sleep holds the body): it may drop move\n"
+        "lm: the body dropped move: the lamp is asleep (night-sleep holds the body)\n"
+    )
+    body.sleeps(False)
+    body.why = "dropped: busy, conversation"
+    code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, err) == (1, "lm: the body dropped move: busy, conversation\n")
+    body.why = None  # a new name past the body's 64 is dropped so, on a body before #8999
+    code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, err) == (1, (
+        "lm: the body dropped move: the body gave no reason; if this name is new to it, it may keep 64 move names "
+        "already, and drop each new one: reuse a move's name, or restart the body (a restarted body starts folded, "
+        "and stands for its first gesture)\n"
+    ))
+    body.why = 'dropped: move "move": 64 moves of other names were sent already, none of a new name until the body restarts'
+    code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, err) == (1, (
+        'lm: the body dropped move: move "move": 64 moves of other names were sent already, none of a new name until '
+        "the body restarts: reuse a move's name, or restart the body (a restarted body starts folded, and stands for "
+        "its first gesture)\n"
+    ))
+    body.silent = True
+    code, _, err = lm(capsys, "move", LOOK, "--timeout", "0.3", "--lamp", at)
+    assert (code, err) == (1, "lm: the body said nothing of move within 0.3 s: it may not have played\n")
+
+
+def test_move_says_a_joint_asked_past_its_reach(capsys, bridge, at):
+    # FT-10: +12 degrees of the head's pitch said "over" and moved nothing. The body keeps each
+    # joint to its reach (body/limits): lm says which frame asks more, and of which joint.
+    FakeBody(bridge)
+    code, out, err = lm(capsys, "move", "[[0,0,0,0,0],[20,5,15,0,0],[0,0,0,0,0]]", "--step-ms", "750", "--lamp", at)
+    assert (code, out) == (0, "played move, each joint as far as it reaches\n")
+    assert err == (
+        "lm: frame 1 asks head_pitch for 20.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): "
+        "it goes only as far as it reaches\n"
+        "lm: frame 1 asks head_roll for +5.0°, past its reach on this lamp (-0.1° to +0.1° from standing): "
+        "it goes only as far as it reaches\n"
+    )
+
+
+def test_call_on_body_mood_says_whether_the_gesture_played(capsys, bridge, at):
+    body = FakeBody(bridge)
+    assert lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--lamp", at) == (0, "sent: true\nplayed nod\n", "")
+    code, out, _ = lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--json", "--lamp", at)
+    assert (code, [json.loads(line) for line in out.splitlines()]) == (0, [{"sent": True}, {"name": "nod", "state": "over"}])
+    # A mood has no gesture to wait for; --no-wait sends a gesture without waiting.
+    assert lm(capsys, "call", "body/mood", '{"mood": "calm", "level": 0.5}', "--lamp", at) == (0, "sent: true\n", "")
+    body.silent = True
+    assert lm(capsys, "call", "body/mood", '{"gesture": "nod"}', "--no-wait", "--lamp", at) == (0, "sent: true\n", "")
 
 
 def test_a_bad_move_is_usage_before_anything_connects(capsys, monkeypatch):
@@ -288,6 +392,10 @@ def test_mirror_opens_the_lamps_page(capsys, at, monkeypatch):
     monkeypatch.setattr(cli.webbrowser, "open", opened.append)
     assert lm(capsys, "mirror", "--lamp", at) == (0, f"http://{at}/\n", "")
     assert opened == [f"http://{at}/"]
+    # RD-7: a script (--json), or a terminal with no browser (--no-open), gets the address alone.
+    assert lm(capsys, "mirror", "--json", "--lamp", at) == (0, json.dumps({"mirror": f"http://{at}/"}) + "\n", "")
+    assert lm(capsys, "mirror", "--no-open", "--lamp", at) == (0, f"http://{at}/\n", "")
+    assert opened == [f"http://{at}/"]
 
 
 def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
@@ -301,6 +409,19 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     monkeypatch.delenv("LAMP", raising=False)
     code, _, err = lm(capsys, "ls")
     assert code == 2 and err == "lm: which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here\n"
+    # RD-7: a --lamp that is no address is usage (2), not "can't connect" (3).
+    for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
+        code, out, err = lm(capsys, "ls", "--lamp", wrong)
+        assert (code, out) == (2, "") and err == f"lm: {wrong!r} is not a lamp's address: a name or an IP, with :port if it has its own\n"
+
+
+def test_with_json_a_failure_is_json_too(capsys, bridge, at):
+    # RD-7: with --json, failures were plain text on stderr only: a script got no JSON error.
+    code, out, err = lm(capsys, "call", "voice/sya", "--json", "--lamp", at)
+    said = "no service 'voice/sya' on this lamp; did you mean 'voice/say'?"
+    assert (code, json.loads(out), err) == (1, {"error": said, "exit": 1}, f"lm: {said}\n")
+    code, out, _ = lm(capsys, "ls", "--json", "--lamp", "host:port:x")
+    assert code == 2 and json.loads(out)["exit"] == 2
 
 
 def test_a_command_line_argparse_refuses_is_exit_2(capsys):
@@ -312,36 +433,89 @@ def test_a_command_line_argparse_refuses_is_exit_2(capsys):
     assert raised.value.code == 2
 
 
-def test_find_lists_what_answers_or_says_how_to_find_a_lamp(capsys, monkeypatch):
-    monkeypatch.setattr(cli, "_browse", lambda seconds: [{"name": "lamp-75c9.local", "address": "192.168.1.42"}])
-    assert lm(capsys, "find") == (0, "lamp-75c9.local  192.168.1.42\n", "")
-    code, out, _ = lm(capsys, "find", "--json")
-    assert json.loads(out) == [{"name": "lamp-75c9.local", "address": "192.168.1.42"}]
-    monkeypatch.setattr(cli, "_browse", lambda seconds: [])
+def test_find_resolves_the_name_from_the_label_and_tries_its_port(capsys, monkeypatch):
+    # The lamp announces no service yet (coordinator, 2 Dec): lm find takes the name on its label.
+    resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.42", port))]
+        if host == "lamp-0000.local":
+            raise socket.gaierror(8, "nodename nor servname provided, or not known")
+        return resolve(host, port, *args, **kwargs)
+
+    class Reached:
+        def close(self) -> None:
+            pass
+
+    def create_connection(address, *args, **kwargs):
+        if address == ("192.168.1.42", 8765):
+            return Reached()
+        return connect(address, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(cli.socket, "create_connection", create_connection)
+    monkeypatch.delenv("LAMP", raising=False)
+    assert lm(capsys, "find", "lamp-1a2b") == (0, "lamp-1a2b.local  192.168.1.42\n", "")
+    code, out, _ = lm(capsys, "find", "lamp-1a2b.local", "--json")
+    assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "192.168.1.42", "port": 8765}])
+    monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # with no name, the lamp lm talks to
+    assert lm(capsys, "find") == (0, "lamp-1a2b.local  192.168.1.42\n", "")
+    code, out, err = lm(capsys, "find", "lamp-0000")
+    assert (code, out) == (3, "")
+    assert err.startswith("lm: lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)\n      fix: check the name on the lamp's label")
+
+
+def test_find_with_no_name_says_where_the_name_is(capsys, monkeypatch):
+    monkeypatch.delenv("LAMP", raising=False)
+    monkeypatch.setattr(cli, "_cached_lamps", lambda: [])
     code, out, err = lm(capsys, "find")
-    assert (code, out) == (1, "") and "lamp-75c9.local" in err and err.count("\n") == 1
+    assert (code, out) == (1, "")
+    assert err == "lm: Lamps answer to their own name, lamp-xxxx.local, printed on the lamp's label. Try: lm doctor --lamp lamp-xxxx.local\n"
 
 
-def _name(name: str) -> bytes:
-    return b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + b"\0"
+def test_find_on_a_mac_shows_the_systems_own_error_and_the_local_network_fix(capsys, monkeypatch):
+    # FT-9: lm find hid macOS's "No route to host" and said "no lamp answered" in 0.2 s.
+    def no_route(*args, **kwargs):
+        raise OSError(errno.EHOSTUNREACH, "No route to host")
+
+    monkeypatch.setattr(cli.socket, "create_connection", no_route)
+    monkeypatch.setattr(cli, "_on_macos", lambda: True)
+    code, out, err = lm(capsys, "find", "127.0.0.1")
+    assert (code, out) == (3, "")
+    assert err == (
+        "lm: 127.0.0.1 is 127.0.0.1, but 127.0.0.1:8765 is out of reach: No route to host\n"
+        "      fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network, then open a new terminal\n"
+    )
 
 
-def test_an_mdns_answer_names_the_lamps_host():
-    # An answer as avahi gives it for _autonomous._tcp: the PTR to the instance, then its SRV
-    # (whose target ends in a pointer back to "local") and the host's address.
-    header = struct.pack("!6H", 0, 0x8400, 0, 1, 0, 2)
-    service = _name("_autonomous._tcp.local")
-    instance = _name("lamp-75c9._autonomous._tcp.local")
-    ptr = service + struct.pack("!HHIH", 12, 1, 120, len(instance)) + instance
-    local_at = len(header) + service.index(b"\x05local")
-    target = bytes([9]) + b"lamp-75c9" + struct.pack("!H", 0xC000 | local_at)
-    srv_data = struct.pack("!HHH", 0, 0, 80) + target
-    srv = instance + struct.pack("!HHIH", 33, 0x8001, 120, len(srv_data)) + srv_data
-    a = _name("lamp-75c9.local") + struct.pack("!HHIH", 1, 0x8001, 120, 4) + bytes([192, 168, 1, 42])
-    answer = header + ptr + srv + a
-    assert cli._hosts(answer) == {"lamp-75c9.local"}
-    # With no SRV, the instance's own name says the host, as avahi names it after the host.
-    assert cli._hosts(struct.pack("!6H", 0, 0x8400, 0, 1, 0, 0) + ptr) == {"lamp-75c9.local"}
-    assert cli._hosts(b"\x00\x01garbage") == set()
-    question = cli._mdns_question("_autonomous._tcp.local")
-    assert cli._read_name(question, 12) == ("_autonomous._tcp.local", 12 + len(service))
+def test_find_reads_lamp_names_from_avahis_cache(monkeypatch):
+    listed = (
+        "+;wlan0;IPv4;lamp-dbda;_ssh._tcp;local\n"
+        "+;wlan0;IPv4;Living room speaker;_airplay._tcp;local\n"
+        "+;eth0;IPv6;LAMP-06C1;_autonomous._tcp;local\n"
+    )
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/avahi-browse")
+    monkeypatch.setattr(cli.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, listed, ""))
+    assert cli._cached_lamps() == ["lamp-06c1.local", "lamp-dbda.local"]
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert cli._cached_lamps() == []
+
+
+def test_call_prints_a_whole_answer_each_item_a_line(capsys, bridge, at):
+    # RD-2: lm call cut any list past 160 characters to a count, so `tools: <18 values>`.
+    tools = [{"name": f"tool_{n}", "description": "Look a thing up on the web, and say what it found."} for n in range(18)]
+    bridge.add_service("actions/tools", lambda request: {"tools": tools, "count": 18, "tags": ["web", "home"]})
+    code, out, _ = lm(capsys, "call", "actions/tools", "--lamp", at)
+    lines = out.splitlines()
+    assert code == 0 and lines[:4] == [
+        "tools:",
+        "  - name: tool_0",
+        "    description: Look a thing up on the web, and say what it found.",
+        "  - name: tool_1",
+    ]
+    assert lines[-2:] == ["count: 18", 'tags: ["web", "home"]'] and len(lines) == 1 + 2 * 18 + 2
+    # Only a very long text, an image's base64, is said by its length.
+    bridge.add_service("eyes/who", lambda request: {"image": "x" * 50_000, "note": "y" * 500})
+    code, out, _ = lm(capsys, "call", "eyes/who", "--lamp", at)
+    assert (code, out) == (0, "image: <50000 characters>\nnote: " + "y" * 500 + "\n")

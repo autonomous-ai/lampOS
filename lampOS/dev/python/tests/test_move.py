@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
+import sys
+import time
 
 import pytest
+from conftest import STANDING, FakeBody
 
 import lamp
 
@@ -94,3 +98,111 @@ def test_what_every_move_keeps_is_checked_and_reach_is_left_to_the_body(bridge, 
     # Past any lamp's reach: still sent; the body judges and says so on body/gesture.
     assert conn.move([[0, 0, 0, 0, 0], [0, 0, 0, 0, 170], [0, 0, 0, 0, 0]], step_ms=750) == {"sent": True}
     assert bridge.calls[1][1]["move"]["frames"][1] == [0, 0, 0, 0, 1934]
+
+
+LOOK = [[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]]
+
+
+def test_a_move_waited_for_returns_the_bodys_word_once_it_is_over(bridge, conn):
+    # FT-2 and FT-8: "sent: true" said only that the body had it; a drop came 7 s later, unseen.
+    body = FakeBody(bridge).known_to(conn)
+    assert conn.move(LOOK, name="look", wait=True) == {"name": "look", "state": "over"}
+    assert body.asked == [{"move": {"name": "look", "step_ms": 600, "frames": lamp.move_counts(LOOK)}}]
+    lamp.connect("127.0.0.1", bridge.port)  # the module waits the same way
+    assert lamp.move(LOOK, wait=True) == {"name": "move", "state": "over"}
+
+
+def test_a_move_the_body_dropped_raises_saying_why(bridge, conn):
+    body = FakeBody(bridge, drop=True, why="dropped: busy, conversation").known_to(conn)
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: busy, conversation$"):
+        conn.move(LOOK, name="look", wait=True)
+    body.why, body.after = None, 0.3  # as a lamp asleep drops it: later, and saying nothing
+    body.sleeps(True)
+    with pytest.raises(lamp.ServiceError, match=re.escape("the body dropped look: the lamp is asleep (night-sleep holds the body)")):
+        conn.move(LOOK, name="look", wait=True)
+    body.why = "dropped: asleep"
+    with pytest.raises(lamp.ServiceError, match=re.escape("the body dropped look: the lamp is asleep (night-sleep holds the body)")):
+        conn.move(LOOK, name="look", wait=True)
+    body.why = None
+    body.sleeps(False)
+    with pytest.raises(lamp.ServiceError, match="the body dropped look: the body gave no reason"):
+        conn.move(LOOK, name="look", wait=True)
+
+
+def test_a_move_the_body_says_nothing_of_times_out(bridge, conn):
+    FakeBody(bridge, silent=True).known_to(conn)
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="the body said nothing of look within 0.4 s: it may not have played"):
+        conn.move(LOOK, name="look", wait=True, timeout=0.4)
+    assert time.monotonic() - started < 1.0
+
+
+def test_waiting_needs_the_bodys_word(bridge, conn, monkeypatch):
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.1)
+    with pytest.raises(lamp.ServiceError, match="says nothing of its gestures"):
+        conn.move(LOOK, wait=True)
+    assert bridge.calls == []  # nothing sent that couldn't be followed
+
+
+def test_a_frame_past_a_joints_reach_is_a_warning(bridge, conn, caplog):
+    # FT-10: the body keeps each joint to its reach (body/limits); a frame past it played "over"
+    # and moved nothing. Said by joint and frame, from the lamp's own limits.
+    FakeBody(bridge).known_to(conn)
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        assert conn.move([[0, 0, 0, 0, 0], [20, 0, 15, 0, 0], [-3, 0, -50, 40, 0], [0, 0, 0, 0, 0]]) == {"sent": True}
+    said = [record.getMessage() for record in caplog.records]
+    assert said == [
+        "lamp: frame 1 asks head_pitch for 20.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): it goes only as far as it reaches",
+        "lamp: frame 2 asks base_yaw for 50.0° left, past its reach on this lamp (42.2° left to 42.2° right from standing): it goes only as far as it reaches",
+        "lamp: frame 2 asks shoulder for +40.0°, past its reach on this lamp (-89.0° to +36.9° from standing): it goes only as far as it reaches",
+    ]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        conn.move(LOOK)
+    assert caplog.records == []
+
+
+def test_a_joint_outside_its_reach_now_is_a_warning(bridge, conn, caplog):
+    # FT-10's cause: the head sat at 1697 counts, outside its own 1864 to 2029.
+    FakeBody(bridge).known_to(conn)
+    bridge.kept["body/joint_states"] = dict(STANDING, position=[-0.0138, 0.7731, 0.6765, -0.0092, -0.5384])
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        conn.move(LOOK)
+    assert [record.getMessage() for record in caplog.records] == [
+        "lamp: head_pitch is at 27.9° up now, outside its reach (1.3° down to 13.2° up from standing): the body may not move it"
+    ]
+
+
+def test_a_programs_moves_are_named_after_it_the_same_each_run(bridge, conn, monkeypatch):
+    # TEAM-10: the body keeps one move a name and 64 names until it restarts; a new name each run
+    # filled it, and every later move was dropped. A program's moves are named after its file.
+    body = FakeBody(bridge).known_to(conn)
+    for first, name in (
+        ("/home/me/kit/Peek Left.py", "peek-left"),
+        ("06-move.py", "06-move"),
+        ("", "move"),  # a prompt
+        ("-c", "move"),
+        ("/x/site-packages/pytest/__main__.py", "move"),
+        ("/x/ipykernel_launcher.py", "move"),
+        ("/x/" + "a" * 40 + ".py", "a" * 32),
+    ):
+        monkeypatch.setattr(sys, "argv", [first])
+        assert lamp.client.program_move_name() == name
+    monkeypatch.setattr(sys, "argv", ["/home/me/peek.py"])
+    conn.move(LOOK)
+    conn.move(LOOK, wait=True)
+    assert [asked["move"]["name"] for asked in body.asked] == ["peek", "peek"]
+
+
+def test_a_program_sending_many_move_names_is_told(bridge, conn, caplog):
+    FakeBody(bridge).known_to(conn)
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        for n in range(10):
+            conn.move(LOOK, name=f"look-{n}")
+            conn.move(LOOK, name="look-0")  # a name again is no new one
+    said = [record.getMessage() for record in caplog.records]
+    assert said == [
+        "lamp: this program has sent moves of 9 names; the body keeps 64 at most, each until it restarts, and drops a "
+        "new one past that: a move's name is like a file name: reuse it; changing the frames under the same name "
+        "replaces the move"
+    ]

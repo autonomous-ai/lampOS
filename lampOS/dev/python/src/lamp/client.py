@@ -22,6 +22,7 @@ import numbers
 import os
 import re
 import stat
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -82,6 +83,26 @@ MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
 _MOVE_NAME = re.compile(r"[a-z0-9_-]{1,32}")
 _STEP_MS = (40, 1000)
 _MOVE_MS = (1500, 10000)
+# The body's word on each gesture and move (lamp_msgs/BodyGesture, an event): began, over or
+# dropped, by name, with why when the body says one.
+_GESTURES = "body/gesture"
+# How far past a joint's least or most a goal or a pose may be, in counts, before it is said:
+# a degree's rounding, and a servo's jitter.
+_PAST_REACH = 2
+_OUTSIDE_REACH = 20
+# The words for each way a joint goes, positive first; the others are said with a sign.
+_WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
+# The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
+# body keeps one sent move a name"): a program that sends moves of this many names is told, once
+# at each.
+_MOST_MOVE_NAMES = 64
+_MANY_MOVE_NAMES = (9, _MOST_MOVE_NAMES)
+_move_names: set[str] = set()  # the names this program has sent moves of
+_move_names_lock = threading.Lock()
+_NAME_IS_KEPT = (
+    "a move's name is like a file name: reuse it; changing the frames under the same name replaces "
+    "the move"
+)
 # Which way each joint's degrees go against its encoder counts, the body's own signs (docs/control.md,
 # "One convention for every joint's degrees"; lamp-school's body.ts WAY): the head's pitch is positive
 # up, which is fewer counts; the roll, the base's yaw (to the lamp's right), the shoulder and the
@@ -98,7 +119,8 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lam
     """Connect to the bridge on the lamp at ``host``: ws://host:8765.
 
     ``timeout`` bounds the start: reaching the lamp, the WebSocket handshake and the bridge's
-    serverInfo. Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge.
+    serverInfo. Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge,
+    and ValueError for a ``host`` that is no name or address.
     """
     return Lamp(_url(host, port), timeout=timeout)
 
@@ -489,20 +511,179 @@ class Lamp:
             self._detach(inbox)
 
     def move(
-        self, frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move", *, timeout: float | None = 30.0
+        self,
+        frames: Iterable[Iterable[float]],
+        step_ms: int = 600,
+        name: str | None = None,
+        *,
+        wait: bool = False,
+        timeout: float | None = 30.0,
     ) -> Any:
         """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
         lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
         to the lamp's right), ``step_ms`` apart.
 
-        Sent to body/mood in the body's encoder counts; its answer is {"sent": true}. The body plays
-        a move only as it plays its own gestures: one that begins and ends standing ([0, 0, 0, 0, 0]),
-        lasts 1.5 to 10 s, has frames 40 to 1,000 ms apart and a name not one of its own gestures
-        (1 to 32 of a-z, 0-9, - and _), all checked here first (ValueError), and keeps to each
-        joint's reach and speed, which the body judges: one it can't play it drops on body/gesture.
+        Sent to body/mood in the body's encoder counts; its answer is {"sent": true}, which says
+        only that the body has it. The body plays a move only as it plays its own gestures: one
+        that begins and ends standing ([0, 0, 0, 0, 0]), lasts 1.5 to 10 s, has frames 40 to 1,000
+        ms apart and a name not one of its own gestures (1 to 32 of a-z, 0-9, - and _), all
+        checked here first (ValueError); each joint's reach and speed the body judges. A frame
+        past what a joint reaches on this lamp (body/limits) is logged as a warning: the joint
+        goes only as far as it reaches.
+
+        A move's name is like a file name: reuse it; changing the frames under the same name
+        replaces the move. The body keeps one move a name, and 64 names until it restarts, past
+        which it drops each new one: ``name`` is this program's file's own (peek.py: peek), or
+        "move", unless given, never a new one each run.
+
+        With ``wait``, like a ROS action client, it waits for the body's word on body/gesture and
+        returns it once the move is over ({"name": ..., "state": "over"}); ServiceError when the
+        body dropped it, saying why (the lamp asleep, busy, held by a hand), and Timeout when the
+        body said nothing of it within ``timeout``. The body may drop a move seconds after taking it.
         """
+        name = program_move_name() if name is None else name
         request = move_request(frames, step_ms, name)
-        return self.call("body/mood", request, timeout=timeout)
+        _count_move_name(name)
+        for note in self._reach_notes(request["move"]["frames"]):
+            log.warning("lamp: %s", note)
+        if not wait:
+            return self.call("body/mood", request, timeout=timeout)
+        return self._played(request, name, timeout)
+
+    def _played(
+        self,
+        request: dict[str, Any],
+        name: str,
+        timeout: float | None,
+        on_sent: Callable[[Any], Any] | None = None,
+    ) -> dict[str, Any]:
+        """Ask the body (body/mood) for a gesture or a move named ``name``, and wait for its word
+        on body/gesture: the over event; ServiceError when it was dropped, saying why; Timeout when
+        none came within ``timeout``. ``on_sent(answer)`` once the body has it."""
+        deadline = _deadline(timeout)
+        appear_by = time.monotonic() + _RESCAN_WAIT
+        if deadline is not None:
+            appear_by = min(appear_by, deadline)
+        try:  # listening first: the body's word is an event, kept nowhere
+            inbox = self._attach((_GESTURES,), 100, appear_by=appear_by)
+        except UnknownTopic:
+            raise ServiceError(
+                f"this lamp says nothing of its gestures (no {_GESTURES}), so whether {name} played can't "
+                "be known: send it without waiting"
+            ) from None
+        try:
+            left = _left(deadline)
+            answer = self._ask("body/mood", request, None if left is None else max(0.0, left))
+            if not (isinstance(answer, dict) and answer.get("sent") is True):
+                raise ServiceError(f"the body didn't take {name}: {answer!r}")
+            if on_sent is not None:
+                on_sent(answer)
+            began = False
+            while True:
+                left = _left(deadline)
+                if left is not None and left <= 0:
+                    if began:
+                        raise Timeout(f"{name} began, and wasn't over within {timeout:g} s")
+                    raise Timeout(f"the body said nothing of {name} within {timeout:g} s: it may not have played")
+                try:
+                    item = inbox.take(left)
+                except Timeout:
+                    continue
+                if item is None:
+                    raise self._gone()
+                try:
+                    event = json.loads(item[2])
+                except ValueError:
+                    continue
+                if not isinstance(event, dict) or event.get("name") != name:
+                    continue  # another's gesture, or the body's own
+                state = event.get("state")
+                if state == "began":
+                    began = True
+                elif state == "over":
+                    return event
+                elif state == "dropped":
+                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request)}")
+        finally:
+            self._detach(inbox)
+
+    def _why_dropped(self, event: dict[str, Any], move: bool = False) -> str:
+        """Why the body dropped a gesture or a move: its own words when it says them (a move it
+        refused, #8999; the rest only under its arbitration, #940), else whether the lamp sleeps,
+        else that it gave none, and for a move, what that may be."""
+        restarted = "reuse a move's name, or restart the body (a restarted body starts folded, and stands for its first gesture)"
+        why = event.get("why")
+        if isinstance(why, str) and why.strip():
+            said = why.strip()
+            said = said[len("dropped: "):] if said.startswith("dropped: ") else said
+            if said == "asleep":
+                return self._asleep() or "the lamp is asleep"
+            return f"{said}: {restarted}" if "until the body restarts" in said else said
+        asleep = self._asleep()
+        if asleep:
+            return asleep
+        if move:
+            return (
+                f"the body gave no reason; if this name is new to it, it may keep {_MOST_MOVE_NAMES} move "
+                f"names already, and drop each new one: {restarted}"
+            )
+        return "the body gave no reason"
+
+    def _asleep(self) -> str | None:
+        """Whether the lamp sleeps now, as its body's night latch reads it (expression/state:
+        enabled and asleep), said with the skill that holds its nights (expression/sleep_claim);
+        None while awake, or on a lamp that doesn't say."""
+        state = self._kept("expression/state")
+        if not (isinstance(state, dict) and state.get("enabled") is True and state.get("asleep") is True):
+            return None
+        claim = self._kept("expression/sleep_claim")
+        skill = claim.get("skill") if isinstance(claim, dict) and claim.get("on") is True else None
+        return f"the lamp is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the lamp is asleep"
+
+    def _kept(self, topic: str, within: float = 1.0) -> Any:
+        """A topic's kept value; None, at once, on a lamp without the topic."""
+        with self._cond:
+            self._check_open()
+            there = topic in self._channel_of
+        if not there:
+            return None
+        try:
+            return self.latest(topic, timeout=within)
+        except UnknownTopic:  # gone as it was asked
+            return None
+
+    def _reach_notes(self, counts: list[list[int]]) -> list[str]:
+        """What a move (in the body's counts) asks past a joint's reach on this lamp, by its
+        body/limits (each joint's least and most, and the pose its degrees count from: the head's
+        and base's home, the arm's stand), and a joint it moves that sits outside its reach now
+        (body/joint_states): warnings, since the body goes only as far as a joint reaches."""
+        limits = self._kept("body/limits")
+        joints = limits.get("joints") if isinstance(limits, dict) else None
+        if not isinstance(joints, list):
+            return []
+        bounds = {each.get("name"): each for each in joints if isinstance(each, dict)}
+        state = self._kept("body/joint_states")
+        names, positions = (state.get("name"), state.get("position")) if isinstance(state, dict) else (None, None)
+        now = dict(zip(names, positions)) if isinstance(names, list) and isinstance(positions, list) else {}
+        notes = []
+        for column, joint in enumerate(MOVE_JOINTS):
+            asked = [frame[column] for frame in counts]
+            each = bounds.get(joint) or {}
+            zero = each.get("home") if each.get("home") is not None else each.get("stand")
+            low, high = each.get("min"), each.get("max")
+            if not any(asked) or not all(_whole(value) for value in (zero, low, high)):
+                continue
+            reach = f"{_said_range(joint, low - zero, high - zero)} from standing"
+            past = [(frame, offset) for frame, offset in enumerate(asked) if not low - _PAST_REACH <= zero + offset <= high + _PAST_REACH]
+            if past:
+                frame, offset = max(past, key=lambda each: max(low - zero - each[1], each[1] - (high - zero)))
+                notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this lamp ({reach}): it goes only as far as it reaches")
+            at = now.get(joint)
+            if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at):
+                counted = 2048 + at * 4096 / (2 * math.pi)  # radians from the encoder's middle
+                if not low - _OUTSIDE_REACH <= counted <= high + _OUTSIDE_REACH:
+                    notes.append(f"{joint} is at {_said(joint, counted - zero)} now, outside its reach ({reach}): the body may not move it")
+        return notes
 
     # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
 
@@ -1497,6 +1678,52 @@ def move_request(frames: Iterable[Iterable[float]], step_ms: int = 600, name: st
     return {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
 
 
+def program_move_name() -> str:
+    """The name this program's moves have when it gives none: its file's (peek.py: peek), as a-z,
+    0-9, - and _, the same each run; "move" where there is none (python -c, a prompt, a notebook)."""
+    first = sys.argv[0] if sys.argv else ""
+    stem = Path(first).stem if first else ""
+    name = re.sub(r"[^a-z0-9_-]+", "-", stem.lower()).strip("-")[:32].strip("-")
+    return "move" if name in ("", "c", "__main__", "ipykernel_launcher") else name
+
+
+def _count_move_name(name: str) -> None:
+    """Keep count of the names this program sends moves of, and say so when they grow many: the
+    body keeps 64, each until it restarts."""
+    with _move_names_lock:
+        new = name not in _move_names
+        _move_names.add(name)
+        count = len(_move_names)
+    if new and count in _MANY_MOVE_NAMES:
+        log.warning(
+            "lamp: this program has sent moves of %d names; the body keeps %d at most, each until it "
+            "restarts, and drops a new one past that: %s",
+            count,
+            _MOST_MOVE_NAMES,
+            _NAME_IS_KEPT,
+        )
+
+
+def _said(joint: str, counts: float) -> str:
+    """Counts from a joint's standing pose as degrees, said its own way: 3.0° up, 15.0° right."""
+    degrees = counts * _MOVE_WAY[MOVE_JOINTS.index(joint)] * _DEGREES_A_COUNT
+    ways = _WAYS.get(joint)
+    if ways is None:
+        return f"{degrees:+.1f}°"
+    return f"{abs(degrees):.1f}° {ways[0] if degrees >= 0 else ways[1]}"
+
+
+def _said_range(joint: str, low: float, high: float) -> str:
+    """A joint's reach, from its least to its most in counts from standing, as degrees in order."""
+    way = _MOVE_WAY[MOVE_JOINTS.index(joint)]
+    first, last = sorted((low, high), key=lambda counts: counts * way)
+    return f"{_said(joint, first)} to {_said(joint, last)}"
+
+
+def _whole(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _check_sentence(text: Any, what: str, example: str) -> None:
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f'{what} is a sentence, such as "{example}"')
@@ -1518,26 +1745,40 @@ def _round_half_up(x: float) -> int:
 
 def _url(host: str, port: int) -> str:
     """ws://host:port from a lamp's name or address: "lamp-xxxx.local", "192.168.1.42",
-    "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", or a whole ws:// URL."""
+    "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", or a whole ws:// URL. ValueError
+    for what is none of these."""
     host = str(host).strip()
     if "://" in host:
         return host
+    wrong = ValueError(f"{host!r} is not a lamp's address: a name or an IP, with :port if it has its own")
     if host.startswith("["):  # [IPv6] or [IPv6]:port
         inside, _, rest = host[1:].partition("]")
-        if rest[:1] == ":" and rest[1:].isdigit():
-            return f"ws://[{inside}]:{int(rest[1:])}"
-        return f"ws://[{inside}]:{int(port)}"
+        if not _is_ip(inside, 6) or (rest and not (rest[:1] == ":" and _is_port(rest[1:]))):
+            raise wrong
+        return f"ws://[{inside}]:{int(rest[1:]) if rest else int(port)}"
     if host.count(":") == 1:  # name:port
         name, _, number = host.partition(":")
-        if not number.isdigit():
-            raise NotConnected(f"{host!r} is not a lamp's address: a name or an IP, with :port if it has its own")
+        if not name or not _is_port(number):
+            raise wrong
         return f"ws://{name}:{int(number)}"
-    try:
-        if ipaddress.ip_address(host).version == 6:
-            host = f"[{host}]"
-    except ValueError:
-        pass
+    if ":" in host:
+        if not _is_ip(host, 6):
+            raise wrong
+        host = f"[{host}]"
+    elif not host or any(each.isspace() or each in "/?#@[]" for each in host):
+        raise wrong
     return f"ws://{host}:{int(port)}"
+
+
+def _is_ip(text: str, version: int) -> bool:
+    try:
+        return ipaddress.ip_address(text).version == version
+    except ValueError:
+        return False
+
+
+def _is_port(text: str) -> bool:
+    return text.isdigit() and 0 < int(text) < 65536
 
 
 def _encode(value: Any, what: str) -> bytes:

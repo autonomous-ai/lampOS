@@ -22,15 +22,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import JOINTS, FakeAgent, lamp_bridge
+from conftest import STANDING, FakeAgent, FakeBody, lamp_bridge
 from fake_bridge import FakeBridge
 
 import lamp
-from lamp import cli
+from lamp import _version, cli
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"
 NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
-SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # what lm find answers here
+SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as lm find finds it
 
 
 def first_program() -> str:
@@ -64,8 +64,9 @@ def console_steps(page: Path) -> list[tuple[str, str, str]]:
 
 def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     """A fake bridge with what the guide uses: presence and the joints saying something, the body
-    nodding, think fast's line, and think slow's task (#9433's shapes)."""
+    nodding and moving, think fast's line, and think slow's task (#9433's shapes)."""
     bridge = lamp_bridge()
+    FakeBody(bridge)
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.remove_service("think/fast")
     bridge.add_service("think/fast", lambda request: {"text": "Welcome back! Your desk missed you."})
@@ -76,13 +77,41 @@ def guide_bridge() -> tuple[FakeBridge, threading.Event]:
         nobody, tick = 4410, 0
         while not stop.wait(0.05):
             tick += 1
-            bridge.emit("body/joint_states", JOINTS)
+            bridge.emit("body/joint_states", STANDING)
             if tick % 5 == 0:
                 nobody += 1
                 bridge.emit("room/presence", {"someone": False, "nobody_s": nobody}, keep=True)
 
     threading.Thread(target=alive, daemon=True).start()
     return bridge, stop
+
+
+def found_here(monkeypatch: Any) -> None:
+    """The guide's lamp, lamp-1a2b.local, is 192.168.1.42 here, and its port answers."""
+    resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
+
+    class Reached:
+        def close(self) -> None:
+            pass
+
+    def getaddrinfo(host: str, port: int, *args: Any, **kwargs: Any) -> Any:
+        if host == SEEN["name"]:
+            return [(cli.socket.AF_INET, cli.socket.SOCK_STREAM, 6, "", (SEEN["address"], port))]
+        return resolve(host, port, *args, **kwargs)
+
+    def create_connection(address: Any, *args: Any, **kwargs: Any) -> Any:
+        return Reached() if address[0] == SEEN["address"] else connect(address, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(cli.socket, "create_connection", create_connection)
+
+
+def test_the_install_lines_are_the_lamps_own_and_githubs_and_upgrade():
+    # One install line everywhere (the coordinator, 2 Dec): from the lamp itself, which serves the
+    # library at /pip/, and from GitHub with no lamp yet; each upgrades an older copy (FT-5).
+    blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
+    lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
+    assert lines == [_version.install_line("lamp-1a2b.local"), f'pip install --upgrade "{_version.FROM_GITHUB}"']
 
 
 def test_every_console_block_says_how_it_is_checked():
@@ -93,7 +122,7 @@ def test_every_console_block_says_how_it_is_checked():
 def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkeypatch):
     bridge, stop = guide_bridge()
     monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")  # the guide's `export LAMP=...`
-    monkeypatch.setattr(cli, "_browse", lambda seconds: [SEEN])
+    found_here(monkeypatch)
     monkeypatch.setattr(cli.webbrowser, "open", lambda page: True)
     checker = doctest.OutputChecker()
     try:

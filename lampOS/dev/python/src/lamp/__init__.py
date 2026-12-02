@@ -13,7 +13,8 @@
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     lamp.think_fast("A warm one-line hello")     # the voice's chat model, about 1 s
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
-    lamp.move([[0, 0, 0, 0, 0], [15, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750)  # degrees from standing
+    lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
+              wait=True)                         # degrees from standing: a look right, then left
     other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
     lamp.close()
 
@@ -30,10 +31,9 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from . import client
+from ._version import __version__
 from .client import DEFAULT_PORT, MOVE_JOINTS, Lamp, Listener, Subscription, move_counts
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
-
-__version__ = "0.1.0"
 
 __all__ = [
     "DEFAULT_PORT",
@@ -47,6 +47,7 @@ __all__ = [
     "Timeout",
     "UnknownService",
     "UnknownTopic",
+    "__version__",
     "apps",
     "call",
     "close",
@@ -142,9 +143,14 @@ def think_slow(
 
 
 def move(
-    frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move", *, timeout: float | None = 30.0
+    frames: Iterable[Iterable[float]],
+    step_ms: int = 600,
+    name: str | None = None,
+    *,
+    wait: bool = False,
+    timeout: float | None = 30.0,
 ) -> Any:
-    return _the_lamp().move(frames, step_ms, name, timeout=timeout)
+    return _the_lamp().move(frames, step_ms, name, wait=wait, timeout=timeout)
 
 
 def deploy(

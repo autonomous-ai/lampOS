@@ -1,4 +1,4 @@
-# lampOS dev: handoff (2 Dec 2026, updated 23:10 GMT+7)
+# lampOS dev: handoff (2 Dec 2026, updated 23:55 GMT+7)
 
 The Python library `lamp`, its command `lm`, deploy's laptop side, and the start page, handed to
 the team builder `eighth`, who owns the pull request (#9427) and upkeep from here. Branch
@@ -10,8 +10,10 @@ reference are Builder #3's.
 
 ## Done
 
-- `python/`: distribution and module `lamp` 0.1.0, Python 3.10+, one dependency
-  (`websockets>=15,<17`), commands `lm` and `lampctl` (the same).
+- `python/`: the distribution `lampos-kit` (never PyPI's `lamp`, another project), imported as
+  `lamp`, version 0.1.<n> (`src/lamp/_version.py` and `pyproject.toml`, which the bridge reads;
+  `tests/test_version.py` fails when the library changes without the next n). Python 3.10+, one
+  dependency (`websockets>=15,<17`), commands `lm` and `lampctl` (the same).
   - `src/lamp/client.py`: `Lamp`: `topics`, `services`, `listen`, `subscribe`, `latest`,
     `publish`, `call`, `think_fast`, `think_slow`, `move`, `deploy`, `apps`, `logs`,
     `start_app`, `stop_app`, `remove_app`, `close` and `with`. `src/lamp/wire.py`: the framing.
@@ -19,19 +21,22 @@ reference are Builder #3's.
     `$LAMP`) makes the default connection the module's functions use.
   - `src/lamp/cli.py`: `lm find`, `doctor`, `mirror`, `ls`, `echo`, `hz`, `pub`, `call`, `fast`,
     `slow`, `move`, `deploy`, `apps`, `logs`, `start`, `stop`, `rm`; `--lamp` or `LAMP`,
-    `--json`; exit 0 ok, 1 the call failed, 2 usage, 3 can't connect. `python -m lamp` too.
+    `--json` (failures too, as `{"error", "exit"}`); exit 0 ok, 1 the call failed, 2 usage, 3
+    can't connect. `python -m lamp` too.
   - `vendor/websockets/`: websockets 15.0.1's Python source, from its PyPI sdist (sha256
     82544de0…828dee), with its BSD licence; no C speedups. The bridge embeds it beside
     `src/lamp/`, so a program deployed on the lamp (Python 3.11, no websockets) imports `lamp`.
   - `tests/`: `fake_bridge.py`, the server side from the spec, with the bridge's apps/* services
     in `conftest.py`; 122 tests, including a deployed program run as the bridge would run it.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
-- `README.md`: the start page: install, `lm find`, a nod at the first command, `lm doctor`,
-  Mirror and `lm`, a 10-line first program, think and move; every `$ lm` line checked.
+- `README.md`: the start page: install from the lamp itself (its bridge serves the wheels at
+  `/pip/`), or from GitHub with no lamp yet; `lm find` by the label's name, a nod and the body's
+  word on it, `lm doctor`, Mirror and `lm`, a 10-line first program, think and move; every `$ lm`
+  line checked, and the install lines against `_version.py`.
 
 ## Test status
 
-- 122 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`); the floor run is Python
+- 159 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -72,7 +77,15 @@ reference are Builder #3's.
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
   unknown with an error, and holds one deadline throughout.
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
-  signs exactly as lamp-school's `toCounts` does; the body judges reach and speed.
+  signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
+  1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
+  reach (`body/limits`), or a joint outside it now (`body/joint_states`), is a warning. With
+  `wait=True` (`lm move` and `lm call body/mood` with a gesture wait by default, `--no-wait`
+  not), the body's word on `body/gesture`: `over` returns, `dropped` raises `ServiceError` with
+  its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
+  `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
+  nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
+  for `lm`), never anew each run: the body keeps 64 names until it restarts.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
@@ -81,6 +94,12 @@ reference are Builder #3's.
   `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
   `follow=True` each new one after, never one twice; `lm logs` the same with `-f`, marking
   `[stderr]` and `[bridge]` lines.
+
+- **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
+  announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
+  on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
+  `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
+  to upgrade; it notes a lamp asleep without failing.
 
 ## For the bridge's author
 
@@ -92,5 +111,8 @@ reference are Builder #3's.
    with the program's folder as cwd and `LAMP=127.0.0.1:8765`.
 2. **A log line's shape:** `lm logs` reads `{"stream", "line", "ts"}` (a plain string works too),
    and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).
-3. **Steps without words:** `on_step` sees what the agent did, never its arguments or results:
+3. **The library's version in serverInfo:** `metadata.lamp_library`, `[project] version` of
+   `dev/python/pyproject.toml` (pip.rs reads it already). `lm doctor` reads it, and meanwhile
+   the wheel's name at `/pip/`.
+4. **Steps without words:** `on_step` sees what the agent did, never its arguments or results:
    the bus keeps them off (#9231).
