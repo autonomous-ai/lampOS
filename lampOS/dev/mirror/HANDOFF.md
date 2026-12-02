@@ -39,11 +39,21 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   (words still coming in italics, replaced as they grow), and `voice/state`.
 - **Topics:** every topic with its type, rate and latest value on one line; a click opens it as pretty JSON (long
   strings such as base64 cut short); a filter. Sound topics are read only while open or listened to. A topic that
-  goes stays greyed with its last value, and is read again when it comes back.
-- **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a status
-  from the bridge that names the topic or its channel replaces it with "refused by the bridge: <why>", and the next
-  publish advertises the topic again. **Call a service** (pick one, JSON in, the reply and its time shown; examples
-  for `voice/say`, `body/mood`, `think/fast`, `think/slow` and others).
+  goes stays greyed with its last value, and is read again when it comes back. A subscription the bridge refused
+  says so in its row ("refused by the bridge: <why> · asked again in N s") and is asked for again after 1 s, 2 s,
+  4 s and so on, at most 30 s apart, until it is taken (`src/link.ts` `answer`, `refusalOf`).
+- **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a
+  refusal replaces it with "refused by the bridge: <why>". A status is matched only to what it names, in
+  lamp-bridge's own words (dev/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
+  taken…" and "channel N is advertised already" name the page's own channel N (the channel is let go and advertised
+  anew with the next publish); "a message on T is not JSON" names a publish on T; "there is no channel N" names the
+  bridge's channel N, so a subscription, never a publish; "T: <why>" answers what the page sent on T in the last
+  5 s: a subscribe or else an advertise if it is an error, a publish if it is a warning, nothing if nothing was.
+  **Call a service** (pick one, JSON in, the reply and its time shown; examples for `voice/say`, `body/mood`,
+  `think/fast`, `think/slow` and others). The service chosen (the first offered until the person picks another) is
+  kept through a lost link; while it is not advertised, none is selected (it is listed "(not advertised)") and Call
+  refuses: "<service> is not advertised now: nothing was called".
+- **A lamp model that cannot be loaded** is said in the lamp's note in red, and stays said while the joints go on.
 
 ## Topics, fields and what Mirror sends (for the bridge's builder)
 
@@ -90,12 +100,16 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
   advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It says `light/drawn` as
-  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). It serves `dist/`, so
-  build first.
-- `npm test`: Node's own tests of the player, the Listen button, the capture age and the refusal matcher, with no
-  browser (`tests/unit/`, 25 tests).
+  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it).
+  `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
+  to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
+  channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
+  this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
+  127.0.0.1, never from another origin. It serves `dist/`, so build first.
+- `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
+  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 29 tests).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Ten tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Fourteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
@@ -107,7 +121,13 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   second (the state said every half second meanwhile), and 3 s after it is last said the ring is warm again (Mirror
   reading `light/state` only fails this); a null, an empty and a wrong drawn light leave the warm light current; the
   bridge gone, the warm light is said not to be current, and is current again when it is back; a drawn light alone,
-  never said again, turns "not current" with no message. `tests/mirror.spec.ts`:
+  never said again, turns "not current" with no message; and a code reader's batch on the integration (cae700cf),
+  each failing on the page before its fix: voice/say chosen with an edited request stays chosen through a bridge
+  restart and is called, is "(not advertised)" with Call refusing when the bridge comes back without it, and is
+  chosen again after; a lamp.glb answered 404 keeps "could not be loaded" in the note while the joints are read; a
+  refused subscribe to air/state is said in its row and taken on its third asking, and a refused subscribe to a
+  topic the page has just published on leaves the publish "sent"; and the fake refuses another origin with 403.
+  `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
   the filter works, `dev/echo` returns its request, a publish on `mirror/test` comes back as a topic, captions
