@@ -1,3 +1,25 @@
+## 2026-12-02 — TEAM-10 repeated gesture names
+
+- #9429 `d69e3779b1` reuses kit-curious instead of allocating random
+  names. Names are like file names: reuse them, run one copy at a time.
+  The existing pose/speed/guard values are unchanged.
+- Callback receipt time bounds the five-second submission window; began
+  must precede over. A stale standalone over cannot hide a current drop.
+  Both queues are bounded; feedback loss and duplicate begins fail closed.
+  Payloads lack request IDs/source times, so delayed old pairs and other
+  senders sharing a name remain ambiguous; README states that limit.
+- Installed836 suite:141 tests plus59 subtests pass in15.84s. New cases
+  cover65 serial runs using one name, old callbacks, stale over, refusal,
+  duplicate begin, overflow and bounded silence. The same65-run regression
+  against a8ce fails at run65 on the fake name cap. Initial old-callback
+  fixture raced subscription; wait_for readiness repaired that test before
+  the final full pass. Syntax/header/line/shell/whitespace checks pass.
+- New reads and holder rerun requested; prior gesture measurement covers
+  unchanged poses only. No device access by Third. Install command remains
+  pending First's settled lampos-kit rename head; tutorials belong to Tests.
+  #9446's logs/apps captures also need the settled9427 fix (Reviewer reports
+  changed history semantics at349cfd1f62, implementation HOLD still active).
+
 ## 2026-12-02 — first-timer corrections and measured gesture
 
 - #9429 is now `a8ce8adafa`: recipe 4 keeps head axes still and uses
