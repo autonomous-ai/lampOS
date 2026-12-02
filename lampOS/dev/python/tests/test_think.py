@@ -1,18 +1,19 @@
-"""Think fast (think/fast) and think slow (think/slow, followed on tasks/step and tasks/status)."""
+"""Think fast (think/fast), and think slow (think/slow, followed on the bridge's think/slow/events,
+in the shapes of #9433)."""
 
 from __future__ import annotations
 
 import time
 
 import pytest
-from conftest import ANSWER, FakeAgent
+from conftest import ANSWER, EVENTS, STORE, FakeAgent
 
 import lamp
 
 
 def test_think_fast_returns_the_text(bridge, conn):
-    assert conn.think_fast("A warm one-line hello", system="You are a desk conn.") == "Time for a short walk."
-    assert bridge.calls == [("think/fast", {"prompt": "A warm one-line hello", "system": "You are a desk conn."})]
+    assert conn.think_fast("A warm one-line hello", system="You are a desk lamp.") == "Time for a short walk."
+    assert bridge.calls == [("think/fast", {"prompt": "A warm one-line hello", "system": "You are a desk lamp."})]
 
 
 def test_think_fast_raises_on_an_error_answer(bridge, conn):
@@ -24,87 +25,94 @@ def test_think_fast_raises_on_an_error_answer(bridge, conn):
         conn.think_fast("Hi")
 
 
-def test_think_slow_follows_the_steps_and_returns_the_agents_answer(bridge, conn):
-    FakeAgent(bridge)
+def test_think_slow_follows_its_events_and_returns_the_finished_answer(bridge, conn):
+    agent = FakeAgent(bridge)
     _until(lambda: "think/slow" in conn.services())
     steps = []
     assert conn.think_slow("Check tomorrow's weather", on_step=steps.append, timeout=5) == ANSWER
-    assert bridge.calls[0] == ("think/slow", {"task": "Check tomorrow's weather"})
-    # Its own steps only, without step 0 (the task as handed over).
-    assert [(step["task"], step["n"], step["kind"]) for step in steps] == [(7, 1, "call"), (7, 2, "reply")]
+    # Builder #3's probe (#9418, #9429): it listens to think/slow/events before the call (the
+    # fake bridge counts a call before it as a violation), and asks with exactly {"task"}.
+    assert agent.requests == [{"task": "Check tomorrow's weather"}]
+    # Its own task's steps, each the lamp's tasks/step message, not another task's.
+    assert [(step["task"], step["n"], step["kind"], step["tool"]) for step in steps] == [
+        (42, 1, "call", "web_search"),
+        (42, 2, "reply", ""),
+    ]
+    bridge.wait_for(lambda: bridge.subscribed() == [])
+    # It follows think/slow/events alone: no tasks/step or tasks/status of its own any more.
+    named = {channel["id"]: channel["topic"] for channel in bridge.channels.values()}
+    asked = {named[each["channelId"]] for message in bridge.ops if message["op"] == "subscribe" for each in message["subscriptions"]}
+    assert asked == {EVENTS}
+
+
+def test_think_slow_never_takes_another_stores_task_of_the_same_number(bridge, conn):
+    # Builder #3's probe (#9418): a store made again counts its tasks from 1 again. Both task_id
+    # and store must match: another store's finished task 42 is never this one's answer.
+    FakeAgent(bridge, other_store_first=True)
+    _until(lambda: "think/slow" in conn.services())
+    assert conn.think_slow("Check tomorrow's weather", timeout=5) == ANSWER
+
+
+def test_think_slow_times_out_on_another_stores_answer_alone(bridge, conn):
+    FakeAgent(bridge, other_store_first=True, ends=False)
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.Timeout, match="did not finish task 42 within 0.4 s"):
+        conn.think_slow("Check tomorrow's weather", timeout=0.4)
+
+
+@pytest.mark.parametrize(
+    ("end", "error", "said"),
+    [
+        ("failed", "not_sent", "the lamp's agent failed on task 42: not_sent"),
+        ("stopped", "cancelled", "the lamp's agent stopped on task 42: cancelled"),
+        ("needs_input", None, "stopped on task 42 to ask for more"),
+        ("unknown", "tracking timed out; the agent may still be working", "lost track of task 42: tracking timed out; .* don't hand it over again"),
+    ],
+)
+def test_think_slow_says_each_end_that_is_not_an_answer(bridge, conn, end, error, said):
+    FakeAgent(bridge, end=end, error=error)
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.ServiceError, match=said):
+        conn.think_slow("Check tomorrow's weather", timeout=5)
     bridge.wait_for(lambda: bridge.subscribed() == [])
 
 
-def test_think_slow_keeps_the_callers_deadline_after_the_task_settles(bridge, conn):
-    # Reviewer-three's P2 on #9427: settled with no words, the 1 s grace and two 5 s reads
-    # outran timeout=0.05. Here lamp-tasks answers too late for it.
-    FakeAgent(bridge, words_on_bus=False, answer_delay=0.5)
+def test_think_slow_keeps_the_callers_deadline_while_the_agent_works(bridge, conn):
+    FakeAgent(bridge, delay=1.0)
     _until(lambda: "think/slow" in conn.services())
     started = time.monotonic()
-    with pytest.raises(lamp.Timeout, match="finished task 7, but its answer did not come within 0.05 s"):
-        conn.think_slow("Synthetic test", timeout=0.05)
-    assert time.monotonic() - started < 0.3
-
-
-def test_think_slow_waits_for_a_trailing_reply_only_within_its_deadline(bridge, conn):
-    FakeAgent(bridge, reply_step=False, answer_delay=0.5)  # settles with no reply step at all
-    _until(lambda: "think/slow" in conn.services())
-    started = time.monotonic()
-    with pytest.raises(lamp.Timeout, match="finished task 7"):
-        conn.think_slow("Synthetic test", timeout=0.4)
-    assert 0.35 < time.monotonic() - started < 0.7
-
-
-def test_think_slow_asks_lamp_tasks_at_once_when_the_reply_came_without_words(bridge, conn):
-    FakeAgent(bridge, words_on_bus=False)  # as the bus carries steps (#9231): no reply's words
-    _until(lambda: "think/slow" in conn.services())
-    started = time.monotonic()
-    assert conn.think_slow("Check tomorrow's weather", timeout=5) == ANSWER
-    assert time.monotonic() - started < 0.5  # not the 1 s grace for words that never come
-
-
-@pytest.mark.parametrize("names_store", [True, False])
-def test_think_slow_never_takes_another_stores_answer(bridge, conn, names_store):
-    # Builder #3's probe (#9418): the task settled as task 7 in store A, and the reads of its
-    # answer came from store B, made again since. Its store comes from think/slow (#9419's
-    # "store") or from its settled status.
-    FakeAgent(bridge, words_on_bus=False, names_store=names_store, reads_from="f" * 32)
-    _until(lambda: "think/slow" in conn.services())
-    with pytest.raises(lamp.ServiceError, match="made again before task 7's answer was read"):
-        conn.think_slow("Check tomorrow's weather", timeout=5)
-
-
-def test_think_slow_asks_lamp_tasks_when_the_bus_carries_no_words(bridge, conn):
-    FakeAgent(bridge, words_on_bus=False)
-    _until(lambda: "think/slow" in conn.services())
-    started = time.monotonic()
-    assert conn.think_slow("Check tomorrow's weather", timeout=5) == ANSWER
-    assert time.monotonic() - started < 3
-    asked = [request["op"] for service, request in bridge.calls if service == "tasks/call"]
-    assert asked == ["get_task", "get_observation"]
-
-
-def test_think_slow_follows_a_step_topic_that_appears_after_it_starts(bridge, conn):
-    FakeAgent(bridge, step_topic_later=True)
-    _until(lambda: "think/slow" in conn.services())
-    steps = []
-    assert conn.think_slow("Check tomorrow's weather", on_step=steps.append, timeout=5) == ANSWER
-    assert [step["n"] for step in steps] == [1, 2]
-
-
-def test_think_slow_raises_when_the_task_failed(bridge, conn):
-    FakeAgent(bridge, state="failed", words_on_bus=False)
-    _until(lambda: "think/slow" in conn.services())
-    with pytest.raises(lamp.ServiceError, match="failed on task 7"):
-        conn.think_slow("Check tomorrow's weather", timeout=5)
-
-
-def test_think_slow_times_out_and_lets_its_topics_go(bridge, conn):
-    FakeAgent(bridge, settles=False)
-    _until(lambda: "think/slow" in conn.services())
-    with pytest.raises(lamp.Timeout, match="did not finish task 7"):
-        conn.think_slow("Check tomorrow's weather", timeout=0.5)
+    with pytest.raises(lamp.Timeout, match="did not finish task 42 within 0.3 s; it goes on on the lamp"):
+        conn.think_slow("Check tomorrow's weather", timeout=0.3)
+    assert time.monotonic() - started < 0.6
     bridge.wait_for(lambda: bridge.subscribed() == [])
+
+
+def test_think_slow_says_an_uncertain_handover_and_not_to_send_it_again(bridge, conn):
+    FakeAgent(bridge, uncertain=True)
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.ServiceError, match="confirmation outcome unknown for .*listen for its events before resubmitting"):
+        conn.think_slow("Check tomorrow's weather", timeout=5)
+
+
+def test_think_slow_on_a_bridge_without_its_events(bridge, conn, monkeypatch):
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.05)
+    bridge.add_service("think/slow", lambda request: {"task_id": "42", "store": STORE})
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.ServiceError, match=f"has no {EVENTS}"):
+        conn.think_slow("Check tomorrow's weather", timeout=5)
+    assert bridge.calls == []  # nothing handed over that couldn't be followed
+
+
+def test_think_slow_on_a_bridge_whose_think_slow_is_not_in_yet(bridge, conn):
+    bridge.add_topic(EVENTS, "json", kind="event")
+
+    def not_yet(request):
+        raise RuntimeError("not yet")
+
+    bridge.add_service("think/slow", not_yet)
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.ServiceError, match="think/slow failed: not yet"):
+        conn.think_slow("Check tomorrow's weather", timeout=5)
 
 
 def _until(ready, timeout: float = 3.0) -> None:

@@ -80,8 +80,10 @@ class FakeBridge:
 
     # The lamp's side: what a test makes happen.
 
-    def add_topic(self, topic: str, schema_name: str = "json", *, kept: Any = None) -> int:
-        """A topic appears on the bus (the bridge's rescan found it): advertised to every client."""
+    def add_topic(self, topic: str, schema_name: str = "json", *, kept: Any = None, kind: str | None = None) -> int:
+        """A topic appears on the bus (the bridge's rescan found it): advertised to every client,
+        with its bus kind as the bridge says it ("lamp_kind": "latest", "event" or "unknown"), or
+        without one, as a bridge before it."""
         with self.lock:
             channel = {
                 "id": next(self._ids),
@@ -91,6 +93,8 @@ class FakeBridge:
                 "schemaEncoding": "jsonschema",
                 "schema": "{}",
             }
+            if kind is not None:
+                channel["lamp_kind"] = kind
             self.channels[channel["id"]] = channel
             if kept is not None:
                 self.kept[topic] = kept
