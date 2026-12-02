@@ -464,6 +464,11 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
             "LAMP_SKILLS_DIR".to_owned(),
             dir.join("skills-tools").display().to_string(),
         ),
+        // The lamp's executive (lamp-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
+        (
+            "LAMP_ACTIONS_DIR".to_owned(),
+            dir.join("actions").display().to_string(),
+        ),
     ]
 }
 
@@ -3197,6 +3202,10 @@ mod tests {
         assert!(set.contains(&(
             "LAMP_SKILLS_DIR".to_owned(),
             "/lamp/dir/skills-tools".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_ACTIONS_DIR".to_owned(),
+            "/lamp/dir/actions".to_owned()
         )));
     }
 
