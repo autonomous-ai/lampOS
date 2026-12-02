@@ -22,7 +22,7 @@ then freeze the downloads. This draft does not designate a release.
   around an awake, standing lamp. A `sent` reply alone does not prove motion.
 - [ ] **Label each lamp and matching card with its `.local` name.** Record its
   table/team. Confirm the physical label before running any program.
-- [ ] **Prepare downloads.** Cache the tested kit ZIP. Supply a starter ZIP that
+- [ ] **Prepare downloads.** Verify each lamp’s `/pip/` shelf and cache the tested wheel/dependencies and kit ZIP. Supply a starter ZIP that
   extracts as `examples/` in the team's folder. Use the start guide’s install line below;
   PyPI’s unrelated `lamp` is not this client. Freeze the tested download for the event. Rehearse on a
   clean laptop and pre-download if installation cannot fit the ten-minute track.
@@ -48,17 +48,25 @@ separate local-network prompt too.
 **0–2 minutes:** join the organiser's LAN. Match your lamp's physical label and
 card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
 
-**2–5 minutes:** use the same install line as the start guide; it will change
-to the lamp-served wheel when available. Extract the starter ZIP as `examples/`.
+**2–5 minutes:** install `lampos-kit` from your lamp, matching the start guide.
+`import lamp` and `lm` are unchanged. Extract the starter ZIP as `examples/`.
 
 ```sh
 mkdir -p lamp-hackathon
 cd lamp-hackathon
 python3 -m venv .venv
 source .venv/bin/activate
-pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
+pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 export LAMP=lamp-xxxx.local
 ```
+
+No-lamp preparation fallback (internet required):
+
+```sh
+pip install --upgrade 'https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python'
+```
+
+Use the sim guide and `LAMP=localhost`; this does not qualify the venue lamp.
 
 **5–7 minutes:** connect and read one value; this program finishes by itself.
 
@@ -80,7 +88,9 @@ python examples/new_gesture.py
 ```
 
 Expect a base turn and small arm sway, then a matching `body/gesture` result.
-A refusal prints its reason; ask the organiser. Change one small pose value and
+A refusal or timeout prints a diagnostic; ask the organiser. A folded lamp
+stands first (5–7 seconds); the recipe waits up to20seconds. Reuse its move
+name like a file name, and run one copy at a time. Change one small pose value and
 explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/third/kit-examples-9418/lampOS/dev/examples/README.md)
 has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.
@@ -88,7 +98,7 @@ remote work may continue. Stop programs before changing lamps.
 | Symptom | Next step |
 |---|---|
 | Python: `No route to host` on macOS | Enable Local Network for the app launching Python; retry on the same LAN. Browser/curl access does not prove Python's permission. |
-| Slow `pip install` | Use the ZIP URL above rather than Git clone, or ask for the cached kit. Downloads can take a minute or more; stay in the venv. |
+| Slow `pip install` | Check your lamp name and LAN for its `/pip/` wheel shelf; ask for the organiser’s cached kit if unavailable. Stay in the venv. |
 | `UnknownTopic` after publishing | Allow the bridge's 2-second rescan, check `lamp.topics()`, then retry the subscription once. Do not repeat an actuator command. |
 | Fast unavailable; memory fails | Ask the organiser whether `think.sock` is installed. `memory/call` is not open in this cut. Continue with the first-program track. |
 | Blank Mirror | Allow the browser's local-network prompt and reload; then ask the organiser to check the bridge/Mirror and browser graphics support. |
