@@ -21,16 +21,17 @@ JOINTS = {  # as lamp-body names them on the bus, in its servos' order
 }
 STORE = "0123456789abcdef0123456789abcdef"
 ANSWER = "Sunny tomorrow, 24 C."
+EVENTS = "think/slow/events"
 
 
 def lamp_bridge(**options: Any) -> FakeBridge:
     """A fake bridge with some of a lamp's topics (two keeping a value) and services."""
     bridge = FakeBridge(**options)
-    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE)
-    bridge.add_topic("body/joint_states", "lamp_msgs/JointState")
-    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612})
-    bridge.add_topic("voice/heard")
-    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []})
+    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE, kind="latest")
+    bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
+    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
+    bridge.add_topic("voice/heard", "lamp_msgs/Speech", kind="event")
+    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
     if "services" in bridge.capabilities:
         bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
         bridge.add_service("body/mood", lambda request: {"sent": True})
@@ -39,82 +40,94 @@ def lamp_bridge(**options: Any) -> FakeBridge:
 
 
 class FakeAgent:
-    """think/slow and tasks/call on a fake bridge, as lamp-tasks and the lamp's agent would answer:
-    task 7 takes a step, replies and settles, on the lamp's own tasks/step and tasks/status."""
+    """think/slow as the bridge gives it (Builder #4's #9433, lampOS/dev/bridge/src/slow.rs at
+    0cd5ab1110; the shape accepted on #9419): the request is exactly {"task"}, the answer
+    {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
+    on the bridge-made think/slow/events, which keeps none: each
+    {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
+    lamp's own tasks/step message, without words), a finished one with its "answer" and
+    "untrusted": true; failed and stopped may say an "error", needs_input none, and unknown ends
+    the watch only with an "error"."""
 
     def __init__(
         self,
         bridge: FakeBridge,
         *,
-        words_on_bus: bool = True,
-        state: str = "idle",
-        settles: bool = True,
-        step_topic_later: bool = False,
-        reply_step: bool = True,
-        answer_delay: float = 0.0,
-        names_store: bool = False,
-        reads_from: str = STORE,
+        end: str = "finished",
+        error: str | None = None,
+        answer: str = ANSWER,
+        ends: bool = True,
+        delay: float = 0.0,
+        other_store_first: bool = False,
+        uncertain: bool = False,
     ) -> None:
         self.bridge = bridge
-        self.words_on_bus = words_on_bus
-        self.state = state
-        self.settles = settles
-        self.step_topic_later = step_topic_later
-        self.reply_step = reply_step  # False: the task settles with no reply step at all
-        self.answer_delay = answer_delay  # how long lamp-tasks takes to answer tasks/call
-        self.names_store = names_store  # think/slow answers {"task_id", "store"}, as #9419 will
-        self.reads_from = reads_from  # the store lamp-tasks' reads come from: another after a reset
-        self.task: str | None = None
-        if not step_topic_later:
-            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep")
+        self.end = end  # the final state: finished, failed, stopped, needs_input or unknown
+        self.error = error
+        self.answer = answer
+        self.ends = ends  # False: the task never ends here
+        self.delay = delay  # how long the agent works before its end
+        self.other_store_first = other_store_first  # a store made again has its own task 42 too
+        self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
+        self.requests: list[Any] = []
+        bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
         bridge.add_service("think/slow", self._start)
-        bridge.add_service("tasks/call", self._tasks_call)
 
-    def _start(self, request: dict[str, Any]) -> dict[str, Any]:
-        self.task = request["task"]
+    def _start(self, request: Any) -> dict[str, Any]:
+        self.requests.append(request)
+        if not isinstance(request, dict) or set(request) != {"task"}:
+            raise RuntimeError("expected {task: string}")
+        if EVENTS not in self.bridge.subscribed():
+            self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
-        return {"task_id": 7, "store": STORE} if self.names_store else {"task_id": 7}
+        if self.uncertain:
+            raise RuntimeError(f"confirmation outcome unknown for {STORE}:42; listen for its events before resubmitting")
+        return {"task_id": "42", "store": STORE}
 
-    def _step(self, n: int, kind: str, tool: str = "", result: str = "", **more: Any) -> dict[str, Any]:
+    def _event(self, state: str, *, store: str = STORE, task_id: str = "42", **more: Any) -> dict[str, Any]:
+        return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
+
+    def _step(self, n: int, kind: str, tool: str = "", **more: Any) -> dict[str, Any]:
+        # A tasks/step message as the bus carries it (#9231): its args and result without words.
         return {
-            "task": 7,
+            "task": 42,
             "engine": "openclaw",
             "n": n,
             "at_unix_ms": int(time.time() * 1000),
             "kind": kind,
             "tool": tool,
             "args": "",
-            "result": result,
+            "result": "",
             "store_id": STORE,
             **more,
         }
 
     def _work(self) -> None:
-        bridge = self.bridge
-        if self.step_topic_later:  # lamp-tasks makes tasks/step at the lamp's first step
-            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep")
-            bridge.wait_for(lambda: "tasks/step" in bridge.subscribed())
-        bridge.emit("tasks/step", self._step(0, "prompt", result=self.task or ""))
-        bridge.emit("tasks/step", dict(self._step(1, "call", "web_search"), task=6))  # another task's
-        bridge.emit("tasks/step", self._step(1, "call", "web_search", ok=True))
-        if self.reply_step:
-            bridge.emit("tasks/step", self._step(2, "reply", result=ANSWER if self.words_on_bus else ""))
-        if self.settles:
-            settled = {"task": 7, "engine": "openclaw", "state": self.state, "settled": True, "at_unix_ms": 1}
-            status = {"store_id": STORE, "run": 1, "tasks": [], "settled": [settled]}
-            bridge.emit("tasks/status", status, keep=True)
+        def emit(event: dict[str, Any]) -> None:
+            self.bridge.emit(EVENTS, event)
 
-    def _tasks_call(self, request: dict[str, Any]) -> dict[str, Any]:
-        # lamp-tasks' get_task and get_observation, as #9400's test stand-in answers them.
-        time.sleep(self.answer_delay)
-        # Every answer of lamp-tasks names its store (docs/tasks.md: "Success includes ok, store_id").
-        if request.get("op") == "get_task" and request.get("id") == 7:
-            observations = [{"id": 1, "state": "working"}, {"id": 2, "state": "idle"}]
-            return {"ok": True, "store_id": self.reads_from, "observations": observations}
-        if request.get("op") == "get_observation" and request.get("observation_id") == 2:
-            answer = ANSWER if self.reads_from == STORE else "Another store's task 7: not this answer."
-            return {"ok": True, "store_id": self.reads_from, "data": {"state": "idle", "answer": f"  {answer}  "}}
-        return {"ok": False, "error": "no_such_task"}
+        time.sleep(0.01)  # the bridge says queued once it has answered
+        if self.uncertain:
+            emit(self._event("unknown", error="agent handoff outcome is uncertain; do not blindly resubmit"))
+            return
+        emit(self._event("queued"))
+        emit(self._event("queued", task_id="41"))  # another task's
+        if self.other_store_first:  # the same number in another store: never this task's
+            other = "f" * 32
+            emit(self._event("finished", store=other, answer="Another store's task 42: not this answer.", untrusted=True))
+        emit(self._event("unknown"))  # prepared, not yet handed over: no error, so not an end
+        emit(self._event("starting"))
+        emit(self._event("working", step=self._step(1, "call", "web_search", ok=True)))
+        emit(self._event("working", step=self._step(2, "reply")))
+        if not self.ends:
+            return
+        time.sleep(self.delay)
+        if self.end == "finished":
+            emit(self._event("finished", answer=self.answer, untrusted=True))
+        elif self.error:
+            emit(self._event(self.end, error=self.error))
+        else:
+            emit(self._event(self.end))
 
 
 @pytest.fixture(autouse=True)

@@ -23,3 +23,9 @@ class UnknownService(LampError, LookupError):
 
 class ServiceError(LampError):
     """The lamp could not carry out a call: the bridge's serviceCallFailure, or a task that failed."""
+
+
+# A traceback names them as they are used: lamp.UnknownTopic, not lamp.errors.UnknownTopic.
+for _error in (LampError, NotConnected, Timeout, UnknownTopic, UnknownService, ServiceError):
+    _error.__module__ = "lamp"
+del _error

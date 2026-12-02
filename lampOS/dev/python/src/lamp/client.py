@@ -45,13 +45,12 @@ _CONTROLS = 4096
 _MAX_MESSAGE = 64 * 1024 * 1024
 # How long close() gives what was published to go out.
 _FLUSH = 2.0
-# think_slow(): how long a finished task's reply step may trail its finished status.
-_REPLY_GRACE = 1.0
 # How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet:
 # it rescans the bus every 2 s.
 _RESCAN_WAIT = 2.5
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
-_STEPS, _STATUS = "tasks/step", "tasks/status"
+# The bridge's own channel of think slow's events (#9419), advertised from its start.
+_THINK_SLOW_EVENTS = "think/slow/events"
 
 # A move's joints, in the order of its frames (crates/body/src/moves.rs).
 MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
@@ -190,7 +189,8 @@ class Lamp:
     def listen(self, topic: str, *, timeout: float | None = None, queue_size: int = 100) -> Listener:
         """The messages on ``topic``, oldest first, as a blocking iterator of payload dicts.
 
-        The bridge sends the topic's kept value first, when it has one. ``timeout`` raises Timeout
+        A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
+        gives only what comes after. ``timeout`` raises Timeout
         when no message comes for that long (None waits for ever). At most ``queue_size`` messages
         wait unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
@@ -208,16 +208,20 @@ class Lamp:
         return Subscription(self, topic, self._attach((topic,), queue_size), fn)
 
     def latest(self, topic: str, *, timeout: float = 1.0) -> Any:
-        """The topic's kept value, or None when it has none within ``timeout`` seconds.
+        """The topic's kept value, or None.
 
-        A topic listened to here answers with its newest message at once. Otherwise the bridge is
-        asked: it sends the kept value first on subscribing. A topic that keeps no value answers with
-        its next message, if one comes in time.
+        Only a topic of the bridge's kind ``latest`` keeps one: listened to here, its newest message
+        comes at once; else the bridge is asked, and sends it first on subscribing. An ``event``
+        topic keeps nothing: None at once. A topic whose kind the bridge doesn't say is asked the
+        same way, and answers with what comes first within ``timeout`` seconds, or None.
         """
         with self._cond:
             self._check_open()
+            kind = self._kind(topic)
             listened = self._topics.get(topic)
-            item = listened.last if listened is not None else None
+            item = listened.last if listened is not None and kind == "latest" else None
+        if kind == "event":
+            return None
         if item is not None:
             return _decode(item)
         inbox = self._attach((topic,), 1)
@@ -326,43 +330,40 @@ class Lamp:
     ) -> str | None:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
-        Like a ROS action client: ``on_step(step)`` is called with each step the agent takes, the
-        lamp's own ``tasks/step`` message (``n``, ``kind`` call, reply or error, ``tool``, ``ok``),
-        and the agent's answer is returned once ``tasks/status`` says the task settled. Returns the
-        answer text, or None when the lamp gave none. An agent that stopped to ask returns its
-        question. Raises ServiceError when the task failed or was stopped, and Timeout after
-        ``timeout`` seconds (the task goes on on the lamp).
+        Like a ROS action client. It listens to the bridge's ``think/slow/events`` before handing
+        the task over, then follows its own task's events, matched by both ``task_id`` and
+        ``store`` (#9419): ``on_step(step)`` is called with each step the agent takes, the lamp's
+        own ``tasks/step`` message without its words (``n``, ``kind`` call, reply or error,
+        ``tool``, ``ok``), and the answer comes with the ``finished`` event. Returns the answer, the
+        agent's own words (untrusted text), or None when it finished without any. Raises
+        ServiceError when the task failed, was stopped, stopped to ask for more, or was lost track
+        of (it may still run on the lamp: don't hand it over again), and Timeout after ``timeout``
+        seconds, while the task goes on on the lamp.
         """
         if not isinstance(task, str) or not task.strip():
             raise ValueError("a task is a sentence, such as \"Check tomorrow's weather\"")
         deadline = None if timeout is None else time.monotonic() + timeout
-        # Follow both topics before the task starts, so no step and no end is missed. Either may not
-        # exist yet (lamp-tasks makes tasks/step at a lamp's first step): it is followed once it does.
-        inbox = self._attach((_STEPS, _STATUS), 1000, must_exist=False)
+        # Listen before the task is handed over: the events are a stream the bridge keeps nothing
+        # of, and a task can be queued, or done, the moment it is taken.
         try:
-            started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0) or 0.0))
+            inbox = self._attach((_THINK_SLOW_EVENTS,), 1000)
+        except UnknownTopic:
+            raise ServiceError(
+                f"this lamp's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
+            ) from None
+        try:
+            started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
             task_id = started.get("task_id") if isinstance(started, dict) else None
-            if task_id is None:
+            store = started.get("store") if isinstance(started, dict) else None
+            if task_id is None or store is None:
                 why = started.get("error") if isinstance(started, dict) else None
                 raise ServiceError(f"think/slow: {why}" if why else f"think/slow started no task: {started!r}")
-            # The task's store, kept from start to finish: lamp-tasks numbers tasks per store, and a
-            # store made again counts from 1, so a number alone may name another store's task.
-            # think/slow names it ("store", #9419); else the task's settled status does.
-            store = started.get("store") or started.get("store_id")
-            reply: str | None = None  # the last reply step's words, when the bus carries them
-            wordless = False  # a reply step came without its words: the bus keeps them off (#9231)
-            settled: dict[str, Any] | None = None
-            grace = 0.0
-            while settled is None or (reply is None and _settled_answer(settled) is None):
-                if settled is not None and wordless:
-                    break  # its words will not come on the bus: ask lamp-tasks below, at once
-                limit = deadline if settled is None else grace
-                left = _left(limit)
+            # Both, from start to finish: lamp-tasks numbers tasks per store, and a store made
+            # again counts from 1 again, so a number alone may name another store's task.
+            task_id, store = str(task_id), str(store)
+            while True:
+                left = _left(deadline)
                 if left is not None and left <= 0:
-                    if settled is not None and not _past(deadline):
-                        break  # finished with no reply step seen: ask lamp-tasks below
-                    if settled is not None:
-                        raise Timeout(f"the lamp's agent finished task {task_id}, but its answer did not come within {timeout:g} s")
                     raise Timeout(
                         f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
                         "it goes on on the lamp"
@@ -373,51 +374,20 @@ class Lamp:
                     continue
                 if item is None:
                     raise self._gone()
-                topic, _, payload = item
                 try:
-                    message = json.loads(payload)
+                    event = json.loads(item[2])
                 except ValueError:
                     continue
-                if not isinstance(message, dict):
-                    continue
-                if topic == _STEPS:
-                    if not _same_task(message, task_id, store) or message.get("kind") == "prompt":
-                        continue  # another task's step, or step 0, the task as handed over
-                    if message.get("kind") == "reply":
-                        if _text(message.get("result")):
-                            reply = _text(message.get("result"))
-                        else:
-                            wordless = True
-                    if on_step is not None:
-                        on_step(message)
-                elif settled is None and (store is None or message.get("store_id") in (None, store)):
-                    for each in message.get("settled") or []:
-                        if isinstance(each, dict) and each.get("task") == task_id:
-                            settled = each
-                            store = store or message.get("store_id")
-                            # A reply step may trail the status a little: wait for it, never
-                            # past the caller's own deadline.
-                            grace = time.monotonic() + _REPLY_GRACE
-                            if deadline is not None:
-                                grace = min(grace, deadline)
+                if not isinstance(event, dict) or str(event.get("task_id")) != task_id or event.get("store") != store:
+                    continue  # another task's, or another store's task of the same number
+                done, answer = _think_slow_end(event, task_id)
+                if done:
+                    return answer
+                step = event.get("step")
+                if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
+                    on_step(step)
         finally:
             self._detach(inbox)
-        state = settled.get("state")
-        answer = _settled_answer(settled) or reply
-        if answer is None and state in ("idle", "needs_input"):
-            try:
-                answer = self._observed_answer(task_id, store, deadline)
-            except Timeout:
-                if deadline is not None:
-                    raise Timeout(
-                        f"the lamp's agent finished task {task_id}, but its answer did not come within {timeout:g} s"
-                    ) from None
-                answer = None  # no deadline of the caller's: lamp-tasks was only slow to say
-        if state in ("failed", "stopped"):
-            raise ServiceError(
-                f"the lamp's agent {state} on task {task_id}" + (f": {answer}" if answer else "")
-            )
-        return answer
 
     def move(
         self, frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move", *, timeout: float | None = 30.0
@@ -484,9 +454,11 @@ class Lamp:
                 listened = self._topics.setdefault(topic, _Topic())
                 listened.inboxes.append(inbox)
                 self._sync(topic)
-                if listened.last is not None:
+                if listened.last is not None and self._kind(topic) == "latest":
                     # Already listened to here: the bridge sent its kept value once, to the first
-                    # listener, so this one gets the newest the connection has had, first.
+                    # listener, so this one gets it now: the newest message of a topic that keeps
+                    # its newest. An event topic's past messages are never replayed, nor those
+                    # of a topic whose kind the bridge doesn't say.
                     inbox.offer(listened.last)
             if self._why is not None:  # its subscribe overflowed the control queue
                 raise self._gone()
@@ -665,6 +637,13 @@ class Lamp:
                 self._sync(topic)
             self._cond.notify_all()
 
+    def _kind(self, topic: str) -> str:
+        """The bus kind the bridge says a topic's channel is (``lamp_kind``): ``latest`` (it keeps
+        its newest value), ``event``, or ``unknown`` when not said. Holding self._cond."""
+        channel = self._channels.get(self._channel_of.get(topic, -1))
+        kind = channel.get("lamp_kind") if channel is not None else None
+        return kind if kind in ("latest", "event") else "unknown"
+
     def _forget_channel(self, channel_id: int) -> str:
         """Drop a channel; another of its topic, if any, takes its place. Holding self._cond."""
         topic = self._channels.pop(channel_id)["topic"]
@@ -791,42 +770,6 @@ class Lamp:
                 break
             self._cond.wait(_SLICE if left is None else min(left, _SLICE))
         return ready()
-
-    def _observed_answer(self, task_id: Any, store: str | None, deadline: float | None) -> str | None:
-        """A finished task's answer from lamp-tasks itself, as lamp-control's task.done reads it
-        (#9400): get_task's newest observation, then get_observation's data.answer, through the
-        bridge's tasks/call, each within ``deadline`` (and 5 s), and each from the task's own
-        ``store``: a read from another store (made again since) raises ServiceError, as its task
-        of the same number is not this one. None when the lamp offers no tasks/call or says
-        nothing; Timeout when the deadline comes first."""
-        if "tasks/call" not in self.services():
-            return None
-        seen = self._tasks_read(task_id, store, deadline, {"op": "get_task", "id": task_id})
-        observations = seen.get("observations") if seen is not None else None
-        ids = [o.get("id") for o in observations or [] if isinstance(o, dict)]
-        ids = [each for each in ids if isinstance(each, int) and not isinstance(each, bool)]
-        if not ids:
-            return None
-        request = {"op": "get_observation", "id": task_id, "observation_id": max(ids)}
-        observed = self._tasks_read(task_id, store, deadline, request)
-        data = observed.get("data") if observed is not None else None
-        return _text(data.get("answer")) if isinstance(data, dict) else None
-
-    def _tasks_read(self, task_id: Any, store: str | None, deadline: float | None, request: dict[str, Any]) -> dict[str, Any] | None:
-        """One read of lamp-tasks through tasks/call: its answer, or None when it has none to give."""
-        try:
-            answer = self.call("tasks/call", request, timeout=max(0.0, _left(deadline, cap=5.0)))
-        except (ServiceError, UnknownService):
-            return None  # no answer to be had; a timeout or a lost connection still says so
-        if not isinstance(answer, dict):
-            return None
-        said = answer.get("store_id")
-        if store is not None and said is not None and said != store:
-            raise ServiceError(
-                f"the lamp's tasks store was made again before task {task_id}'s answer was read "
-                f"(it was in store {str(store)[:8]}, now {str(said)[:8]}): its answer is gone"
-            )
-        return answer
 
 
 class Listener:
@@ -1197,10 +1140,6 @@ def _url(host: str, port: int) -> str:
     return f"ws://{host}:{int(port)}"
 
 
-def _past(deadline: float | None) -> bool:
-    return deadline is not None and time.monotonic() >= deadline
-
-
 def _encode(value: Any, what: str) -> bytes:
     try:
         return json.dumps(value, separators=(",", ":"), allow_nan=False).encode()
@@ -1231,14 +1170,25 @@ def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
     return f"no {kind} {name!r} on this lamp; {hint}"
 
 
-def _same_task(step: dict[str, Any], task_id: Any, store: Any) -> bool:
-    return step.get("task") == task_id and (store is None or step.get("store_id") in (None, store))
-
-
-def _settled_answer(settled: dict[str, Any]) -> str | None:
-    """The answer a finished status carries, if the lamp puts one there: DESIGN says the answer
-    "comes with the finished status" without naming its field, so either name is read."""
-    return _text(settled.get("answer")) or _text(settled.get("result"))
+def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | None]:
+    """Whether a think slow event ends its task (#9419's states), and its answer: the finished
+    one's words, or None. Raises ServiceError for a task failed, stopped, stopped to ask for
+    more, or lost track of. (False, None) while it goes on: queued, starting, working, and
+    unknown with no error (lamp-tasks has the task, not yet handed to the agent)."""
+    state = event.get("state")
+    why = event.get("error")
+    said = f": {why}" if isinstance(why, str) and why else ""
+    if state == "finished":
+        return True, _text(event.get("answer"))
+    if state in ("failed", "stopped"):
+        raise ServiceError(f"the lamp's agent {state} on task {task_id}{said}")
+    if state == "needs_input":
+        raise ServiceError(f"the lamp's agent stopped on task {task_id} to ask for more, which think slow can't answer yet")
+    if state == "unknown" and said:
+        raise ServiceError(
+            f"think slow lost track of task {task_id}{said}; it may still run on the lamp, so don't hand it over again"
+        )
+    return False, None
 
 
 def _text(value: Any) -> str | None:
