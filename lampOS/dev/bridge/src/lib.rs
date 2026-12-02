@@ -1,6 +1,7 @@
 //! `lamp-bridge`: the lamp's bus and service sockets, opened to a laptop
 //! over Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON
-//! encoding), and the viewer's page, on one port (8765, every interface).
+//! encoding), and Mirror, the kit's viewer, on one port (8765, every
+//! interface).
 //! The contract is the developer kit's design (lamp-sdk `DESIGN.md`, 2 Dec
 //! 2026): the product owner's "like ROS", fully open ("this is sdk. fully
 //! open"): no pairing, grant, consent step or content filter. Developer mode
@@ -18,8 +19,9 @@
 //! - **Publishing**: a client's channel is published on the bus as source
 //!   `bridge`, kind `latest` where the topic is declared so, else `event`.
 //! - **Services** are the lamp's sockets ([`services`]).
-//! - **HTTP**: a plain GET is the viewer's page ([`http`]); a WebSocket
-//!   upgrade is the protocol, its subprotocol said back as browsers require.
+//! - **HTTP**: a plain GET is Mirror's page ([`http`], built in from
+//!   `dev/mirror/dist/`); a WebSocket upgrade is the protocol, its
+//!   subprotocol said back as browsers require.
 mod channels;
 mod client;
 mod feeds;
