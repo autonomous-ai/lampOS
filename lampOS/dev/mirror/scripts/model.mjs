@@ -22,7 +22,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { compactPrimitive, dedup, prune, quantize, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { MODEL, place } from '../../../../lamp-school/scripts/model.mjs';
+import { MODEL, place } from '../../../lamp-school/scripts/model.mjs';
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** How far a simplified part may stray from its own shape, in metres, collapses running across normal seams
