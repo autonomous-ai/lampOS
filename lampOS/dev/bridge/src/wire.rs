@@ -210,6 +210,11 @@ pub struct ClientChannel {
     pub id: u32,
     pub topic: String,
     pub encoding: String,
+    /// `latest` for a topic that keeps its newest value for a new listener,
+    /// `event` for one that doesn't; unsaid, as the bus declares it (else
+    /// `event`). An extra field, as `advertise`'s `lamp_kind` is.
+    #[serde(default)]
+    pub lamp_kind: Option<String>,
 }
 
 /// A text message from a client.
@@ -375,6 +380,7 @@ mod tests {
                 id: 3,
                 topic: "my/topic".into(),
                 encoding: "json".into(),
+                lamp_kind: None,
             }]))
         );
         assert_eq!(

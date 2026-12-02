@@ -53,7 +53,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -93,6 +93,10 @@ pub struct Config {
     pub camera_fresh: Duration,
     /// Where deployed apps live and how they run.
     pub apps: AppsConfig,
+    /// How long a topic a client brought onto the bus stays a channel once
+    /// no client publishes on it: 10 s, past a deployed app's first
+    /// restarts.
+    pub unpublished_for: Duration,
 }
 
 impl Config {
@@ -104,6 +108,7 @@ impl Config {
             camera_every: Duration::from_millis(200),
             camera_fresh: Duration::from_secs(2),
             apps: AppsConfig::default(),
+            unpublished_for: Duration::from_secs(10),
         }
     }
 }
@@ -112,6 +117,8 @@ impl Config {
 pub(crate) struct Shared {
     pub config: Config,
     pub channels: Mutex<channels::Table>,
+    /// Who publishes the topics clients made ([`channels::ClientTopics`]).
+    pub client_topics: Mutex<channels::ClientTopics>,
     /// Counts each change of the channels, for every client to catch up.
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
@@ -128,6 +135,12 @@ pub(crate) struct Shared {
 impl Shared {
     pub fn channels(&self) -> std::sync::MutexGuard<'_, channels::Table> {
         self.channels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn client_topics(&self) -> std::sync::MutexGuard<'_, channels::ClientTopics> {
+        self.client_topics
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn lamp_address(&self) -> &str {
@@ -172,6 +185,7 @@ pub async fn serve(
     let port = listener.local_addr()?.port();
     let shared = Arc::new(Shared {
         channels: Mutex::new(channels::Table::new()),
+        client_topics: Mutex::default(),
         changed: watch::Sender::new(0),
         feeds: feeds::Feeds::default(),
         slow: slow::Jobs::default(),
@@ -231,6 +245,15 @@ impl Drop for Slot {
     }
 }
 
+/// Whether something besides this bridge publishes `topic` now.
+fn published_elsewhere(bus: &Bus, topic: &str) -> bool {
+    bus.publishers(topic).is_ok_and(|sources| {
+        sources
+            .iter()
+            .any(|source| source.name != feeds::NAME || source.pid != std::process::id())
+    })
+}
+
 /// Read the bus's topics again every `rescan`.
 async fn rescan(shared: Arc<Shared>) {
     let mut every = tokio::time::interval(shared.config.rescan);
@@ -244,7 +267,22 @@ async fn rescan(shared: Arc<Shared>) {
 
 async fn rescan_once(shared: &Arc<Shared>) {
     let bus = shared.config.bus.clone();
-    let Ok(Some(found)) = tokio::task::spawn_blocking(move || channels::scan(&bus)).await else {
+    // The topics clients made that nobody publishes now: left out, unless
+    // something besides this bridge publishes one.
+    let unpublished = shared
+        .client_topics()
+        .unpublished(Instant::now(), shared.config.unpublished_for);
+    let scanned = tokio::task::spawn_blocking(move || {
+        channels::scan(&bus).map(|found| {
+            found
+                .into_iter()
+                .filter(|found| {
+                    !unpublished.contains(&found.topic) || published_elsewhere(&bus, &found.topic)
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    let Ok(Some(found)) = scanned.await else {
         return;
     };
     if shared.channels().update(&found) {
