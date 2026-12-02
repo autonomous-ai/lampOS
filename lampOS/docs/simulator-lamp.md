@@ -159,7 +159,7 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
 `lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
-one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. The door (7731, for
+one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
 through `-p`. A program of yours pairs the way it pairs with a real lamp, `lamp pair CODE --pin PIN --host 127.0.0.1 --port 7731 [--name NAME]` (sdk/js/README.md): the

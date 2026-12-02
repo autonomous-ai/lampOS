@@ -40,6 +40,7 @@ const fakeDoc = () => {
   const make = () => {
     const node = { hidden: false, src: '', handlers: {}, children: [], classList: { toggle: () => true, add() {}, remove() {} } };
     node.append = (...c) => node.children.push(...c);
+    node.insertBefore = (child, ref) => { const at = node.children.indexOf(ref); node.children.splice(at < 0 ? node.children.length : at, 0, child); };
     node.replaceChildren = (...c) => { node.children = c; };
     node.remove = () => {};
     node.addEventListener = (type, fn) => { node.handlers[type] = fn; };

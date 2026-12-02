@@ -648,15 +648,6 @@ server.listen(port, '127.0.0.1', () => {
     published.listen(port, publishOn);
   }
   if (lan && !lanIp) console.log('no network address found: the twin is served on this computer only (127.0.0.1)');
-  if (publishOn) {
-    const published = createServer();
-    published.keepAliveTimeout = IDLE_MS;
-    published.headersTimeout = IDLE_MS + 5000;
-    published.on('clientError', dropBadClient);
-    published.on('request', (...handed) => server.emit('request', ...handed));
-    published.on('upgrade', (...handed) => server.emit('upgrade', ...handed));
-    published.listen(port, publishOn);
-  }
   if (!lanIp) return;
   const network = createServer();
   network.keepAliveTimeout = IDLE_MS;

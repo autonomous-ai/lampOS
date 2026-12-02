@@ -15,7 +15,8 @@
 # The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
 # browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
 # only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
-#   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it
+#   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
+#                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
 set -euo pipefail
@@ -38,7 +39,11 @@ if [ "$build" = 1 ]; then
   root="$(cd "$here/.." && pwd)"
   [ -f "$root/robots/lamp/hardware/cad/glb/lamp.glb" ] && ! head -c 40 "$root/robots/lamp/hardware/cad/glb/lamp.glb" | grep -q git-lfs \
     || { echo "virtual-lamp-docker: the lamp's 3D model is a Git LFS pointer: run \`git lfs pull\` first" >&2; exit 2; }
-  docker build -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
+  # One rustc needs about 3 GB: with Docker Desktop's default 6 GB two at a time fit, four ran out of memory. LAMPOS_BUILD_JOBS=N sets it.
+  mem_kb="$(docker info --format '{{.MemTotal}}' 2>/dev/null | awk '{print int($1/1024)}')"
+  jobs="${LAMPOS_BUILD_JOBS:-$(awk -v kb="${mem_kb:-0}" 'BEGIN{j=int(kb/1024/1024/3); if(j<1)j=1; if(j>4)j=4; print j}')}"
+  echo "virtual-lamp-docker: building with $jobs parallel compile jobs (Docker has ${mem_kb:-?} KB of memory; LAMPOS_BUILD_JOBS=N to change)" >&2
+  docker build --build-arg "JOBS=$jobs" -f "$here/tools/virtual-lamp/Dockerfile" -t "$image" "$root"
 fi
 
 # `pair`: a fresh code from the running lamp, one line (the command a real lamp takes), shown here only.
