@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fake_bridge import FakeBridge
 
-import lampkit
+import lamp
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
 JOINTS = {
@@ -104,6 +104,15 @@ class FakeAgent:
         return {"ok": False, "error": "no_such_task"}
 
 
+@pytest.fixture(autouse=True)
+def no_default_lamp():
+    """Each test begins with no default connection, as a fresh script does."""
+    lamp._default = None
+    yield
+    lamp.close()
+    lamp._default = None
+
+
 @pytest.fixture
 def bridge():
     bridge = lamp_bridge()
@@ -113,6 +122,7 @@ def bridge():
 
 
 @pytest.fixture
-def lamp(bridge):
-    with lampkit.connect("127.0.0.1", bridge.port, timeout=3) as lamp:
-        yield lamp
+def conn(bridge):
+    """A connection to the fake bridge; the first one open, so the module's default too."""
+    with lamp.connect("127.0.0.1", bridge.port, timeout=3) as conn:
+        yield conn

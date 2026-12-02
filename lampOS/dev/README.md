@@ -11,6 +11,8 @@ On your laptop (Python 3.10 or newer):
 pip install "git+https://github.com/autonomous-ai/lampOS@first/kit-python#subdirectory=lampOS/dev/python"
 ```
 
+PyPI's `lamp` is someone else's, so for now install from GitHub only.
+
 On the lamp, turn on developer mode and start the bridge: `(one command, filled in when lamp-bridge ships)`
 
 ## Open Mirror
@@ -26,9 +28,9 @@ System Settings → Privacy & Security → Local Network, or Python can't reach 
 asks on its own.
 
 ```python
-import lampkit
+import lamp
 
-lamp = lampkit.connect("lamp-xxxx.local")   # your lamp's name or address
+lamp.connect("lamp-xxxx.local")             # your lamp's name or address, or set LAMP and connect()
 lamp.topics()                               # [{"topic": "room/presence", "type": "lamp_msgs/RoomPresence"}, ...]
 lamp.services()                             # ["body/mood", "think/fast", "think/slow", "voice/say", ...]
 for m in lamp.listen("room/presence"): ...  # each message as a dict, as it comes
@@ -36,11 +38,12 @@ lamp.subscribe("body/joint_states", print)  # or a function called with each one
 lamp.latest("air/state")                    # the kept value, or None
 lamp.publish("my/topic", {"x": 1})          # any topic; a new one is made
 lamp.call("voice/say", {"text": "Hello"})   # {"outcome": "spoken"}
-lamp.close()                                # or: with lampkit.connect(...) as lamp:
+other = lamp.connect("lamp-yyyy.local")     # a second lamp: other.listen(...), other.call(...)
+lamp.close()                                # or: with lamp.connect("lamp-xxxx.local"):
 ```
 
-Errors are `lampkit.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
-all `lampkit.LampError`. Runnable examples, each `python <file> <lamp address>`, are in
+Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`, all
+`lamp.LampError`. Runnable examples, each `python <file> lamp-xxxx.local`, are in
 [python/examples](python/examples); `joint_states.py` prints where the lamp's joints are.
 
 ## Reflexes, think fast, think slow
