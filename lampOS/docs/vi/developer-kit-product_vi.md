@@ -70,3 +70,7 @@ sẵn sàng hay thu hồi riêng tư trên thiết bị. Bridge bản đầu ch�
 `--version`. `memory/call` vẫn bị từ chối rõ ràng; socket 0600 thuộc
 lampos-memory. Không đổi quyền memory và không tính dịch vụ này là đã kiểm
 chứng tích hợp thành công.
+
+Bản xuất chẩn đoán đếm các dòng nhật ký Bridge bị bỏ qua dưới `lamp-bridge`
+trong `left-out.json`, khớp danh sách unit sản phẩm. Nội dung các dòng này
+vẫn bị loại bỏ.
