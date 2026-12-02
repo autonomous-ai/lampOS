@@ -25,3 +25,47 @@ From the repo root, run the simulator tests with:
 ```sh
 uv run --python 3.12 --project lampOS/dev/sim --with pytest --with-editable ./lampOS/dev/python python -m pytest lampOS/dev/sim/tests
 ```
+
+## Showcase topics and temporary light
+
+The simulator advertises `ears/classes`, `room/activity`, `voice/state` and
+`expression/state` with the real `lamp_msgs` types and `latest` kind. It sends
+sound scores every 500 ms, room/voice state every second, and expression state
+every 200 ms. Expression's `stamp` uses this simulator session's clock ID,
+host-monotonic microseconds and an increasing sequence. Use that stamp for a
+light claim; a clock ID from a previous simulator session is ignored.
+
+`light/state` is the person's lasting setting. `light/request` is an event: its
+claim selects a temporary light by priority and original arrival order among
+equals. Renewing a claim keeps its place. Requests lapse after their
+`until_us` (at most 30 seconds ahead); expired requests release their light.
+`light/drawn` reports the selected output, including restoration to the lasting
+setting. A new `light/command` suppresses older below-person claims, including
+continuous renewals. At most 16 sources are held. Pattern, pixel and fade fields
+are validated, but render as their representative steady light: breathing,
+pixel pulses and smooth fades are not simulated. Expiry is checked on the
+physics loop, so it is subject to host scheduling latency.
+
+The scene now supplies music scores and paired claps. Its short sittings never
+establish the real two-minute posture baseline: `room/activity` remains
+`at_desk` or `away`, with `baseline: false`. `room/stood_up` reports the actual
+21-second synthetic sitting. To demonstrate the unchanged `see-you` program's
+long-sitting action, use its `--now` option; the default scene does not simulate
+a 30-minute sitting. Start `hello-nod` before a fresh simulator's first arrival
+at four seconds, since subsequent short absences do not meet its minute-away
+gate. For a short focus-buddy demonstration, publish `{"minutes":0.05}` on its
+`focus/start` topic. This exercises focus → break-time, not its full 25-minute
+focus or two-minute departure/return cycle.
+
+The six `apps/*` services are advertised but return `serviceCallFailure` with
+`not in the sim`, as does `think/slow`; no application process or agent is run.
+The slow-thinking starter and plan-evening therefore demonstrate their explicit
+unsupported-service path, not a completed plan. Run programs on your laptop
+against `LAMP=localhost`. Unknown or unsupported named gestures emit `dropped`
+instead of silently playing a nod. Custom move admission and the FT-10 joint
+windows remain unchanged. Simulated speech does not reproduce native quiet,
+expiry or audio-drain policy, and optional provider calls are outside these
+local checks.
+
+Contracts were checked against `dev/reference` and the message definitions in
+`first/kit-integration` at `3649ae31a974bd9252efee827475304403cbdfda`.

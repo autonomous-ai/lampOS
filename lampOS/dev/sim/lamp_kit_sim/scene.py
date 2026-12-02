@@ -7,13 +7,9 @@ def activity(t):
         away = int(phase - 25 if phase >= 25 else phase + (60 if t < 36 else 11))
         return {"state": "away", "for_s": away, "sitting_s": 0, "baseline": False}
     since = int(phase - 4)
-    if phase < 15:
-        state, start = "at_desk", 4
-    elif phase < 21:
-        state, start = "head_down", 15
-    else:
-        state, start = "at_desk", 21
-    return {"state": state, "for_s": int(phase - start), "sitting_s": since, "baseline": since >= 5}
+    # This short sitting never establishes the real two-minute posture baseline.
+    return {"state": "at_desk", "for_s": since, "sitting_s": since, "baseline": False}
+
 
 
 def music_playing(t):
