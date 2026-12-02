@@ -4,6 +4,7 @@ same command by a longer name).
     lm find lamp-1a2b                             your lamp, by the name on its label
     lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
+    lm fake                                       no lamp yet: a pretend one here; export LAMP as it says
     lm ls [--topics | --services]                 every topic (with its type) and service
     lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
     lm hz body/joint_states                       how often a topic says something
@@ -147,6 +148,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         help="the time for each lamp, its name's lookups and every address all told (default 3)",
     )
     command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
+    fake = command("fake", _fake, "no lamp yet: a pretend lamp on this computer, until Ctrl-C; export LAMP as it says")
+    fake.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
     ls = command("ls", _ls, "every topic, with its type, and every service")
@@ -596,6 +599,38 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
             print(f"      fix: {each['fix']}")
     failed = sum(not each["ok"] for each in checks)
     print("all good: lm ls lists what the lamp has" if not failed else f"{failed} to fix")
+
+
+def _fake(args: argparse.Namespace) -> int:
+    """A pretend lamp, lamp.testing's, on this computer until Ctrl-C: the bridge with a lamp's
+    topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
+    lamp's clock), the ring's word on each light, and the agent (think slow). Nothing moves or
+    speaks. It prints the line that points lm and programs at it (the Mac 3 teams' run: a game
+    and a focus buddy built against it before any lamp)."""
+    from . import testing  # websockets' server: only here
+
+    try:
+        bridge = testing.lamp_bridge(port=args.port)
+    except OSError as error:
+        return _fail(FAILED, f"no pretend lamp on port {args.port}: {error}", args.json)
+    testing.FakeBody(bridge)
+    testing.FakeRing(bridge)
+    testing.FakeAgent(bridge)
+    at = f"127.0.0.1:{bridge.port}"
+    try:
+        if args.json:
+            _print_json({"lamp": at})
+        else:
+            print(f"export LAMP={at}", flush=True)
+            print(f"{_name()}: a pretend lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
+                  "body/limits), the ring's word on lights, think fast and slow; nothing moves or speaks. "
+                  "Ctrl-C ends it", file=sys.stderr, flush=True)
+        while True:  # in slices: Ctrl-C's SIGINT may come to any of the fake's threads (macOS), and
+            time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
+    except KeyboardInterrupt:  # how it ends
+        return OK
+    finally:
+        bridge.close()
 
 
 def _mirror(args: argparse.Namespace) -> int:

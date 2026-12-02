@@ -10,10 +10,9 @@ import threading
 import time
 
 import pytest
-from conftest import JOINTS, PRESENCE, FakeAgent, lamp_bridge
-from fake_bridge import NO_ANSWER, FakeBridge
 
 import lamp
+from lamp.testing import JOINTS, NO_ANSWER, PRESENCE, FakeAgent, FakeBridge, lamp_bridge
 
 
 def until(ready, timeout: float = 3.0) -> None:
@@ -942,3 +941,28 @@ def test_a_topic_published_as_latest_keeps_its_newest_for_who_listens_later(brid
     with caplog.at_level(logging.WARNING, logger="lamp"):
         conn.publish("voice/heard", {"text": "hi"}, latest=True)
         until(lambda: any("voice/heard is declared event: it keeps no value" in each.getMessage() for each in caplog.records))
+
+
+
+def test_flush_waits_until_what_was_published_has_gone_out(bridge, conn, monkeypatch):
+    # The second Mac 3 team: publish only queues its message; a readback at once found nothing.
+    conn.flush()  # nothing sent: at once
+    held = threading.Event()
+    send = conn._ws.send
+
+    def slow(frame, *args, **kwargs):
+        held.wait(5)  # the network, slow
+        return send(frame, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", slow)
+    conn.publish("team/score", {"n": 1})
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="waited more than 0.2 s to go out"):
+        conn.flush(timeout=0.2)
+    assert 0.15 < time.monotonic() - started < 1.0
+    held.set()
+    conn.flush(timeout=5)
+    until(lambda: ("team/score", {"n": 1}) in bridge.published)
+    conn.close()
+    with pytest.raises(lamp.NotConnected):
+        conn.flush()

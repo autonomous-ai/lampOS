@@ -10,9 +10,9 @@ import threading
 import time
 
 import pytest
-from conftest import LIMITS, LIMITS_APP_REACH, LIMITS_WITH_REACH, STANDING, FakeBody
 
 import lamp
+from lamp.testing import LIMITS, LIMITS_APP_REACH, LIMITS_WITH_REACH, STANDING, FakeBody
 
 # Each pose and the counts lamp-school's toCounts (lamp-school/src/lamp/body.ts) gives for it, worked
 # out by Node from its own expression, Math.round((deg * WAY[i]) / (360 / 4096)) with WAY
