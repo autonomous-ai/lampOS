@@ -165,6 +165,11 @@ class Lamp:
             return not self._open
 
     @property
+    def protocol(self) -> str:
+        """The protocol the bridge speaks, as the WebSocket handshake agreed it: foxglove.websocket.v1."""
+        return str(self._ws.subprotocol)
+
+    @property
     def server_info(self) -> dict[str, Any]:
         """The bridge's serverInfo: name, capabilities, supportedEncodings, metadata, sessionId."""
         with self._cond:
