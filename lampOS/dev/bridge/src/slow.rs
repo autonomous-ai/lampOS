@@ -233,7 +233,7 @@ async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), Stri
         let reply = ask(
             &trusted,
             &json!({"op":"prepare", "guard":guard(&status, &format!("{nonce}-prepare"))?,
-            "target":"lamp", "text":text}),
+            "target":"lamp", "text":text, "no_news":true}),
         )
         .await;
         if reply["ok"] == false && reply["error"] == "conflict" && attempt + 1 < GUARD_TRIES {
@@ -613,6 +613,7 @@ mod tests {
                 "prepare" => {
                     assert!(trusted);
                     assert_eq!(request["target"], "lamp");
+                    assert_eq!(request["no_news"], true);
                     assert_eq!(request["text"], "Check tomorrow's weather");
                     assert_eq!(request["guard"]["store_id"], STORE);
                     assert_eq!(request["guard"]["revision"], 0);

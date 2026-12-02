@@ -7747,6 +7747,7 @@ mod tests {
             text: "What's on my calendar?".into(),
             target: LAMP_TARGET.into(),
             session: None,
+            no_news: false,
             engine: None,
         };
         let voice = engine.handle(&spoken, &clock(0), true).unwrap();
@@ -7773,6 +7774,7 @@ mod tests {
             text: "Tidy my notes.".into(),
             target: LAMP_TARGET.into(),
             session: None,
+            no_news: false,
             engine: None,
         };
         let replayed = engine.replays(&own);
@@ -9964,6 +9966,7 @@ mod tests {
                     text: "What's on my calendar?".into(),
                     target: LAMP_TARGET.into(),
                     session: None,
+                    no_news: false,
                     engine: None,
                 },
                 &clock(0),
@@ -10517,6 +10520,7 @@ mod tests {
                         text,
                         target: LAMP_TARGET.into(),
                         session: None,
+                        no_news: false,
                         engine: None,
                     },
                     &boot(0),
