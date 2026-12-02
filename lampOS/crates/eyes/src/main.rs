@@ -3564,6 +3564,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }),
                                         now: checked,
                                         takeover_score: lamp_eyes::who::takeover_score_on(),
+                                        bars: lamp_eyes::identity::Bars::PRODUCT,
                                     },
                                     |print| {
                                         who.unconfirmed
