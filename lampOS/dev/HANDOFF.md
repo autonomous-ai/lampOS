@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 186 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 188 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -67,6 +67,9 @@ reference are Builder #3's.
   256 data frames and 4,096 control frames wait; a call's deadline covers its sending and its
   answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
   connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
+- **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
+  `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
+  field is sent only then, so a bridge from before answers as it did.
 - **Calls:** a bridge fault (`serviceCallFailure`) raises `ServiceError`; a program's own answer
   comes back as it came, a say's being its outcome. A call given up (its timeout, Ctrl-C) while
   its request still waits to go out is taken out of the queue, never sent ("it was never sent,

@@ -137,3 +137,20 @@ def _until(ready, timeout: float = 3.0) -> None:
     while not ready():
         assert time.monotonic() < deadline, "waited in vain"
         time.sleep(0.005)
+
+
+def test_think_fast_answers_as_the_lamp_unless_told_not_to(bridge, conn):
+    # The owner's call (3 Dec): think fast speaks as the lamp by default (#9464's think/fast takes
+    # "persona", default true). "persona" is sent only when turned off, so an older bridge or
+    # Tasks answers as it did.
+    assert conn.think_fast("A warm hello") == "Time for a short walk."
+    assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
+    conn.think_fast("Label this: tea", system="Answer with one word.", persona=False)
+    assert bridge.calls[-1] == ("think/fast", {"prompt": "Label this: tea", "system": "Answer with one word.", "persona": False})
+    conn.think_fast("A warm hello", system="One sentence.", persona=True)
+    assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello", "system": "One sentence."})
+    with pytest.raises(TypeError, match="persona is True"):
+        conn.think_fast("A warm hello", persona="no")  # type: ignore[arg-type]
+    lamp.connect("127.0.0.1", bridge.port)
+    lamp.think_fast("Label this: tea", persona=False)
+    assert bridge.calls[-1] == ("think/fast", {"prompt": "Label this: tea", "persona": False})
