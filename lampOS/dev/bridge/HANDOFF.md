@@ -60,8 +60,10 @@ design says.
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
 - **Up to 256 topics at once** (all clients together) and 192 subscriptions per
-  client, so one client never holds every feed: Mirror subscribes to every
-  topic (118 on a lamp on 2 Dec; the bus could name about 141). The 256 holds exactly: a feed's thread counts until it
+  client, so one client never holds every feed. Mirror subscribes on demand
+  (#9490): a topic while its row is open, the camera while its pane is
+  (it subscribed to every topic before: 118 on a lamp on 2 Dec; the bus
+  could name about 141). The 256 holds exactly: a feed's thread counts until it
   has ended, a let-go one too, and a feed let go a moment ago is taken back,
   socket and kept value as they were, while its thread still runs (a page
   loaded again subscribes to the same topics at once). Each feed thread has a
