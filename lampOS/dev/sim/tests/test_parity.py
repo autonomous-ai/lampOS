@@ -1,7 +1,7 @@
 """Reported simulator/native mismatches, with real client wire controls."""
 
-from concurrent.futures import ThreadPoolExecutor
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import lamp
 import pytest
@@ -49,14 +49,19 @@ def test_higher_priority_can_interrupt_lower_priority():
 
 
 def test_two_waiting_clients_refuse_second_without_cancelling_first(tmp_path):
-    with running_sim(tmp_path) as (address, _), lamp.connect(address) as first, lamp.connect(address) as second:
-        with first.listen("body/gesture", timeout=3) as events, ThreadPoolExecutor(1) as pool:
-            first.think_fast("subscription fence")
-            frames = [[0] * 5, [0, 0, 5, 0, 0], [0] * 5]
-            played = pool.submit(first.move, frames, step_ms=1000, name="first", wait=True, timeout=4)
-            assert next(events) == {"name": "first", "state": "began"}
-            start = time.monotonic()
-            with pytest.raises(lamp.ServiceError, match="busy, conversation"):
-                second.move(frames, step_ms=1000, name="second", wait=True, timeout=3)
-            assert time.monotonic() - start < 1  # refusal target: no wait for the active move
-            assert played.result(timeout=4) == {"name": "first", "state": "over"}
+    with (
+        running_sim(tmp_path) as (address, _),
+        lamp.connect(address) as first,
+        lamp.connect(address) as second,
+        first.listen("body/gesture", timeout=3) as events,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        first.think_fast("subscription fence")
+        frames = [[0] * 5, [0, 0, 5, 0, 0], [0] * 5]
+        played = pool.submit(first.move, frames, step_ms=1000, name="first", wait=True, timeout=4)
+        assert next(events) == {"name": "first", "state": "began"}
+        start = time.monotonic()
+        with pytest.raises(lamp.ServiceError, match="busy, conversation"):
+            second.move(frames, step_ms=1000, name="second", wait=True, timeout=3)
+        assert time.monotonic() - start < 1  # refusal target: no wait for the active move
+        assert played.result(timeout=4) == {"name": "first", "state": "over"}
