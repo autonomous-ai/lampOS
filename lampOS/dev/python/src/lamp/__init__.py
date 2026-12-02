@@ -12,6 +12,11 @@
     lamp.publish("my/topic", {"x": 1})
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     lamp.say("Hello")                            # the same, word for word, tried again if not made in time
+    with lamp.light("warm", 3):                  # the ring warm at level 3, given back at the block's end
+        ...
+    lamp.thumbnail(frame["data"])                # a camera frame as 30 rows of 40 greys, pure Python
+    lamp.deployed()                              # this app's name, when it runs on the lamp; else None
+    lamp.__version__                             # this library's version, as lm --version says it
     lamp.think_fast("A warm one-line hello")     # answers as the lamp, about 1 s (persona=False: a plain model call)
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
     lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
@@ -33,17 +38,21 @@ from typing import Any
 
 from . import client
 from ._version import __version__
-from .client import DEFAULT_PORT, MOVE_JOINTS, Lamp, Listener, Subscription, move_counts
+from .client import COLOURS, DEFAULT_PORT, MOVE_JOINTS, Glow, Lamp, Listener, SlowAnswer, Subscription, deployed, move_counts
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
+from .jpeg import thumbnail
 
 __all__ = [
+    "COLOURS",
     "DEFAULT_PORT",
+    "Glow",
     "MOVE_JOINTS",
     "Lamp",
     "LampError",
     "Listener",
     "NotConnected",
     "ServiceError",
+    "SlowAnswer",
     "Subscription",
     "Timeout",
     "UnknownService",
@@ -54,7 +63,9 @@ __all__ = [
     "close",
     "connect",
     "deploy",
+    "deployed",
     "latest",
+    "light",
     "listen",
     "logs",
     "move",
@@ -68,6 +79,7 @@ __all__ = [
     "subscribe",
     "think_fast",
     "think_slow",
+    "thumbnail",
     "topics",
 ]
 
@@ -132,6 +144,12 @@ def publish(topic: str, msg: Any) -> None:
 
 def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: float | None = 30.0) -> Any:
     return _the_lamp().call(service, request, timeout=timeout)
+
+
+def light(
+    colour: str, level: int, seconds: float | None = None, *, source: str | None = None, priority: str = "skill"
+) -> Glow:
+    return _the_lamp().light(colour, level, seconds, source=source, priority=priority)
 
 
 def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITHIN) -> Any:
@@ -199,7 +217,7 @@ def close() -> None:
 
 # The module's functions say what the Lamp's methods say.
 for _name in (
-    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "say", "think_fast", "think_slow", "move",
+    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "light", "say", "think_fast", "think_slow", "move",
     "deploy", "apps", "logs", "start_app", "stop_app", "remove_app",
 ):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__

@@ -106,10 +106,17 @@ _MOVE_MS = (1500, 10000)
 # it (one lost fails the wait: it may have been the drop).
 _GESTURES = "body/gesture"
 _GESTURE_EVENTS = 1000
-# How far past a joint's least or most a goal or a pose may be, in counts, before it is said:
-# a degree's rounding, and a servo's jitter.
+# How far past a joint's least or most a frame's goal may be, in counts, before it is said: a
+# degree's rounding.
 _PAST_REACH = 2
-_OUTSIDE_REACH = 20
+# The light a program may ask for (lamp_msgs::Light): the ring's ten colours, and levels 1 to 5.
+COLOURS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm")
+_BRIGHTEST = 5
+# A light/request holds 30 s at most past the lamp's now (Claim::MOST_US): one held longer is
+# asked again, each time for _LIGHT_HOLD, every _LIGHT_RENEW, so it lapses soon after a program ends.
+_LIGHT_HOLD = 10.0
+_LIGHT_RENEW = 4.0
+_LIGHT = "light/request"
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
 # The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
@@ -475,6 +482,52 @@ class Lamp:
                 self._outbox.withdraw(number)
         return pending.outcome()
 
+    def light(
+        self,
+        colour: str,
+        level: int,
+        seconds: float | None = None,
+        *,
+        source: str | None = None,
+        priority: str = "skill",
+    ) -> Glow:
+        """Light the lamp's ring: ``colour``, one of yellow, red, green, blue, cyan, purple, orange,
+        pink, white and warm, at ``level`` 1 (the dimmest) to 5, for ``seconds`` (None: until
+        released). It is asked for on light/request as the body's arbitration reads it (a claim:
+        who asks, how much it matters, until when on the lamp's own clock, read from
+        expression/state); a claim holds 30 s at most, so one held longer is asked again while
+        held, and lapses a few seconds after the program ends. ``source`` names who asks (the
+        program's own name, as skill:NAME, unless given) and ``priority`` how much it matters,
+        one of idle, skill, conversation, safety and person: as a skill, it gives way to talk.
+
+        Returns a Glow: ``.release()``, or leaving its ``with`` block, gives the light back to
+        what it was. ValueError for another colour or level; ServiceError on a lamp that says no
+        clock (no expression/state)."""
+        if colour not in COLOURS:
+            raise ValueError(f"a colour is one of {', '.join(COLOURS)}; not {colour!r}")
+        if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= _BRIGHTEST:
+            raise ValueError(f"a level is 1 (the dimmest) to {_BRIGHTEST}; not {level!r}")
+        if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0):
+            raise ValueError(f"seconds is a number above 0, or None until released; not {seconds!r}")
+        if priority not in PRIORITIES:
+            raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
+        source = f"skill:{program_move_name()}" if source is None else source
+        _check_source(source)
+        glow = Glow(self, {"source": source, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds)
+        glow._ask()
+        return glow
+
+    def _lamp_now(self) -> tuple[str, int]:
+        """The lamp's own clock now, (clock_id, microseconds), from expression/state's stamp, a
+        moment old at most (said every 200 ms) and moved on by the time since it came."""
+        received = time.monotonic()
+        state = self._kept("expression/state")
+        stamp = state.get("stamp") if isinstance(state, dict) else None
+        clock, at = (stamp.get("clock_id"), stamp.get("at_us")) if isinstance(stamp, dict) else (None, None)
+        if not isinstance(clock, str) or not _whole(at):
+            raise ServiceError("this lamp says no clock (no expression/state stamp), so its light can't be asked for")
+        return clock, at + int((time.monotonic() - received) * 1e6)
+
     def say(self, text: str, *, retries: int = 1, timeout: float | None = _SAY_WITHIN) -> Any:
         """Say ``text`` aloud, word for word (voice/say, exact), and return its outcome:
         {"outcome": "spoken"}, or "dropped", "refused" or "muted", with "why".
@@ -541,6 +594,10 @@ class Lamp:
         seconds, while the task goes on on the lamp. ``on_state(state, seconds)`` is called as the
         task's state changes (queued, starting, working) and every 10 s it stays one, with the
         seconds since it was handed over: a job of minutes is never silent.
+
+        The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
+        ``.store``. The lamp may also say a finished task's news by itself, aloud, unless the
+        kit's tasks are kept from its news (#9461).
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -606,7 +663,7 @@ class Lamp:
                     continue  # another task's, or another store's task of the same number
                 done, answer = _think_slow_end(event, task_id)
                 if done:
-                    return answer
+                    return None if answer is None else SlowAnswer(answer, task_id=task_id, store=store)
                 state = event.get("state")
                 if on_state is not None and state in _PROGRESS_STATES and state != state_said:
                     state_said, said_at = str(state), time.monotonic()
@@ -846,8 +903,9 @@ class Lamp:
     def _reach_notes(self, counts: list[list[int]], deadline: float | None = None) -> list[str]:
         """What a move (in the body's counts) asks past a joint's reach on this lamp, by its
         body/limits (each joint's least and most, and the pose its degrees count from: the head's
-        and base's home, the arm's stand), and a joint it moves that sits outside its reach now
-        (body/joint_states): warnings, since the body goes only as far as a joint reaches."""
+        and base's home, the arm's stand): warnings, since the body goes only as far as a joint
+        reaches. Only a joint a frame drives past its reach: a lamp at rest may sit outside a
+        joint's window (folded), and moves from there as usual (the team's run, 3 Dec)."""
         def within() -> float:  # each read a second at most, never past the caller's deadline
             left = _left(deadline, cap=1.0)
             return 1.0 if left is None else max(0.01, left / 2)
@@ -857,9 +915,6 @@ class Lamp:
         if not isinstance(joints, list):
             return []
         bounds = {each.get("name"): each for each in joints if isinstance(each, dict)}
-        state = self._kept("body/joint_states", within())
-        names, positions = (state.get("name"), state.get("position")) if isinstance(state, dict) else (None, None)
-        now = dict(zip(names, positions)) if isinstance(names, list) and isinstance(positions, list) else {}
         notes = []
         for column, joint in enumerate(MOVE_JOINTS):
             asked = [frame[column] for frame in counts]
@@ -873,11 +928,6 @@ class Lamp:
             if past:
                 frame, offset = max(past, key=lambda each: max(low - zero - each[1], each[1] - (high - zero)))
                 notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this lamp ({reach}): it goes only as far as it reaches")
-            at = now.get(joint)
-            if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at):
-                counted = 2048 + at * 4096 / (2 * math.pi)  # radians from the encoder's middle
-                if not low - _OUTSIDE_REACH <= counted <= high + _OUTSIDE_REACH:
-                    notes.append(f"{joint} is at {_said(joint, counted - zero)} now, outside its reach ({reach}): the body may not move it")
         return notes
 
     # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
@@ -2013,13 +2063,8 @@ def move_request(
     where it has them, before anything is sent."""
     if priority is not None and priority not in PRIORITIES:
         raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
-    if source is not None and (
-        not isinstance(source, str)
-        or not source
-        or len(source.encode()) > _MOST_SOURCE_BYTES
-        or any(unicodedata.category(each) == "Cc" for each in source)  # C0, DEL and C1, as Rust's is_control
-    ):
-        raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
+    if source is not None:
+        _check_source(source)
     if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral):
         raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
     if not _STEP_MS[0] <= step_ms <= _STEP_MS[1]:
@@ -2045,11 +2090,22 @@ def move_request(
 
 
 def program_move_name() -> str:
-    """The name this program's moves have when it gives none: its file's (peek.py: peek), as a-z,
-    0-9, - and _, the same each run; "move" where there is none (python -c, a prompt, a notebook)."""
-    first = sys.argv[0] if sys.argv else ""
-    stem = Path(first).stem if first else ""
-    name = re.sub(r"[^a-z0-9_-]+", "-", stem.lower()).strip("-")[:32].strip("-")
+    """The name this program's moves have when it gives none, the same each run, as a-z, 0-9, -
+    and _: its name as an app on the lamp (LAMP_APP, which the bridge sets); else its file's
+    (peek.py: peek), or its folder's when the file is main.py (moth/main.py: moth), as every
+    deployed folder's is; "move" where there is none (python -c, a prompt, a notebook)."""
+
+    def named(text: str) -> str:
+        return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-")[:32].strip("-")
+
+    app = named(os.environ.get("LAMP_APP", ""))
+    if app:
+        return app
+    first = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
+    stem = first.stem if first is not None else ""
+    if stem in ("main", "__main__") and first is not None:
+        stem = first.resolve().parent.name
+    name = named(stem)
     return "move" if name in ("", "c", "__main__", "ipykernel_launcher") else name
 
 
@@ -2098,6 +2154,101 @@ def _not_rendered(answer: Any) -> bool:
     outcome, why = str(answer.get("outcome") or ""), str(answer.get("why") or answer.get("reason") or "")
     said = f"{outcome}: {why}" if why else outcome
     return said.startswith("refused") and "not rendered" in said
+
+
+def _check_source(source: Any) -> None:
+    """Who asks, as the body takes it (moves.rs Source::new, arbitration's Claim): 1 to 64 bytes of
+    text, and no character Rust's is_control calls a control (C0, DEL and C1)."""
+    if (
+        not isinstance(source, str)
+        or not source
+        or len(source.encode()) > _MOST_SOURCE_BYTES
+        or any(unicodedata.category(each) == "Cc" for each in source)
+    ):
+        raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
+
+
+def deployed() -> str | None:
+    """The name this program runs under as an app deployed on the lamp (LAMP_APP, which the
+    bridge sets for what it runs); None anywhere else, such as on a laptop."""
+    return os.environ.get("LAMP_APP") or None
+
+
+class SlowAnswer(str):
+    """think_slow()'s answer: the agent's own words (untrusted text), a ``str`` as before, which
+    also says which task it was: ``task_id`` and ``store`` (lamp-tasks numbers tasks per store)."""
+
+    task_id: str
+    store: str
+
+    def __new__(cls, text: str, *, task_id: str, store: str) -> SlowAnswer:
+        answer = super().__new__(cls, text)
+        answer.task_id, answer.store = task_id, store
+        return answer
+
+
+class Glow:
+    """A light asked for with Lamp.light(): held (asked again while held) until its seconds are
+    over or ``release()``, which gives the ring back to what it showed. A ``with`` block releases
+    it at its end."""
+
+    def __init__(self, lamp: Lamp, claim: dict[str, str], light: dict[str, Any], seconds: float | None) -> None:
+        self._lamp = lamp
+        self._claim = claim
+        self._light = light
+        self._ends = None if seconds is None else time.monotonic() + seconds
+        self._done = threading.Event()
+        self._lock = threading.Lock()  # an asking again and the giving back, one at a time
+        self._renewing: threading.Thread | None = None
+
+    def _ask(self) -> None:
+        """Ask for it until the earlier of its end and _LIGHT_HOLD from now; renewed while held."""
+        left = None if self._ends is None else self._ends - time.monotonic()
+        if left is not None and left <= 0:
+            self._done.set()
+            return
+        hold = _LIGHT_HOLD if left is None else min(left, _LIGHT_HOLD)
+        with self._lock:
+            if self._done.is_set():  # given back as it was about to be asked again
+                return
+            clock, now = self._lamp._lamp_now()
+            claim = dict(self._claim, clock_id=clock, until_us=now + int(hold * 1e6))
+            self._lamp.publish(_LIGHT, {"claim": claim, "light": self._light})
+        if (left is None or left > hold) and self._renewing is None:
+            self._renewing = threading.Thread(target=self._renew, name="lamp light", daemon=True)
+            self._renewing.start()
+
+    def _renew(self) -> None:
+        while not self._done.wait(_LIGHT_RENEW):
+            try:
+                self._ask()
+            except LampError as error:  # the lamp gone: the light lapses by itself
+                log.warning("lamp: the light couldn't be asked for again: %s", error)
+                return
+
+    @property
+    def held(self) -> bool:
+        """Whether it is still held: neither released nor over."""
+        return not self._done.is_set() and (self._ends is None or time.monotonic() < self._ends)
+
+    def release(self) -> None:
+        """Give the light back: it is asked for until now, which no longer holds, so the ring shows
+        what it would without it. Again, nothing more."""
+        with self._lock:
+            if self._done.is_set():
+                return
+            self._done.set()
+            try:
+                clock, now = self._lamp._lamp_now()
+                self._lamp.publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
+            except LampError as error:  # the lamp gone: what was asked lapses by itself
+                log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
+
+    def __enter__(self) -> Glow:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.release()
 
 
 def _check_sentence(text: Any, what: str, example: str) -> None:

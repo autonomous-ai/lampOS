@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 212 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 230 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -67,6 +67,15 @@ reference are Builder #3's.
   256 data frames and 4,096 control frames wait; a call's deadline covers its sending and its
   answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
   connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
+- **Helpers (the hackathon team's asks, 3 Dec):** `lamp.light(colour, level, seconds=None)` asks
+  for the ring on `light/request`, its claim on the lamp's clock (`expression/state`'s stamp),
+  asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
+  (a claim until now). `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail from its
+  blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder; Pillow's
+  block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a frame on
+  this Mac, about 35 ms on the lamp). `think_slow` returns a SlowAnswer, a `str` with `.task_id`
+  and `.store`. `lamp.deployed()` reads `LAMP_APP`. A program's moves are named after
+  `LAMP_APP`, else its folder when its file is `main.py`. `lm --version`.
 - **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
   `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
   field is sent only then, so a bridge from before answers as it did.

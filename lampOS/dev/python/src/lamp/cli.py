@@ -122,6 +122,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     )
     parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     def command(name: str, run: Callable[[argparse.Namespace], int], text: str) -> argparse.ArgumentParser:
@@ -897,7 +898,7 @@ def _ago(seconds: float) -> str:
 def _logs(args: argparse.Namespace) -> int:
     # As docker logs: the lines the bridge keeps, then, following, each new one.
     follow = args.follow or args.seconds is not None
-    until = None if args.follow or args.seconds is None else time.monotonic() + args.seconds
+    until = None if args.seconds is None else time.monotonic() + args.seconds  # it bounds -f too
     # The lines said lately, by stream, time and text: after a reconnect the bridge gives its kept
     # lines again, and those already said, a run at their start, are left out; nothing else is.
     said: deque[tuple[Any, ...]] = deque(maxlen=_SAID_LINES)
