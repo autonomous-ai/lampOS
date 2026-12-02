@@ -1544,6 +1544,16 @@ idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the
 rest as before under the same cap, from the same candidates
 ([the rule](memory-days.md#request-contract)). An older memory refuses it.
+With `"rich":true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal,
+off), a known person's session note may be up to `max_bytes` (the voice's
+`LAMP_MEMORY_NOTE_BYTES`, default 16,384, at most 32,768; the room's stays
+1,200) and carries their summary in its own `"summary"` field (their latest
+weekly chapter, else their newest talk note, at most 8,192 bytes), told as
+background and never listed; every note's facts are ranked promises and
+dated first, then kind weight times recency, at most 32
+([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
+is unchanged byte for byte; an older memory refuses it and the session has
+no note.
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
