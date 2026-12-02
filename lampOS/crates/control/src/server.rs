@@ -109,8 +109,12 @@ pub const QUIET_MAX: Duration = Duration::from_secs(120);
 /// (the Reviewer-lead's P2 on #3778: a silent peer held a task and an fd for
 /// good).
 pub const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
-/// The most connections at once, from anyone.
-pub const CONNECTIONS_MAX: usize = 32;
+/// The most connections at once, from anyone. 128 (was 32, 3 Dec 2026) for
+/// up to 128 paired computers ([`crate::pairing::CLIENTS_MAX`]): measured on
+/// 3 Dec at idle, 128 TLS WebSocket connections held ~21.7 MB of lamp-control's
+/// memory (about 170 kB each, one thread, nothing per connection but its
+/// buffers).
+pub const CONNECTIONS_MAX: usize = 128;
 /// The most connections at once from one address. 16 (was 4, 3 Dec 2026,
 /// the owner's decision): each OpenClaw run starts a `lamp-mcp` that stays
 /// connected, and host apps reach the door as 127.0.0.1 through the
@@ -5210,12 +5214,12 @@ mod tests {
     /// The owner's decision of 3 Dec 2026: one address holds 16 connections
     /// (each OpenClaw run keeps a `lamp-mcp` connected, and host apps come in
     /// as 127.0.0.1 through the container's door relay), the 17th is refused
-    /// and a place given back is taken again; another address is not
-    /// counted against it, and the total stays 32.
+    /// and a place given back is taken again; each other address has its own
+    /// 16, up to the total of 128 (8 addresses), and no further.
     #[test]
     fn one_address_holds_sixteen_connections_and_the_seventeenth_is_refused() {
         assert_eq!(PER_PEER_MAX, 16);
-        assert_eq!(CONNECTIONS_MAX, 32);
+        assert_eq!(CONNECTIONS_MAX, 128);
         let door = Door::new(
             "lamp-test",
             "Lamp",
@@ -5224,27 +5228,76 @@ mod tests {
             None,
         );
         let shared = Shared::new(door, Box::new(crate::session::Unrouted), String::new());
-        let local: std::net::IpAddr = "127.0.0.1".parse().unwrap();
-        let other: std::net::IpAddr = "192.168.1.9".parse().unwrap();
+        let address = |n: u8| -> std::net::IpAddr { format!("192.168.1.{n}").parse().unwrap() };
         let mut held: Vec<_> = (0..PER_PEER_MAX)
             .map(|n| {
                 shared
-                    .admit(local)
+                    .admit(address(1))
                     .unwrap_or_else(|| panic!("place {n} refused"))
             })
             .collect();
-        assert!(shared.admit(local).is_none(), "the 17th of one address");
-        // Another address has its own 16, up to the total of 32.
-        let others: Vec<_> = (0..PER_PEER_MAX)
-            .map(|_| shared.admit(other).expect("another address's place"))
-            .collect();
-        assert!(shared.admit(other).is_none());
-        let third: std::net::IpAddr = "192.168.1.10".parse().unwrap();
-        assert!(shared.admit(third).is_none(), "past the total of 32");
-        // A place given back is taken again.
+        assert!(
+            shared.admit(address(1)).is_none(),
+            "the 17th of one address"
+        );
+        // Seven more addresses have their own 16 each: 8 x 16 = the total of 128.
+        let mut others = Vec::new();
+        for n in 2..=8 {
+            for _ in 0..PER_PEER_MAX {
+                others.push(shared.admit(address(n)).expect("another address's place"));
+            }
+            assert!(shared.admit(address(n)).is_none());
+        }
+        assert!(shared.admit(address(9)).is_none(), "past the total of 128");
+        // A place given back is taken again, by its own address or another's.
         held.pop();
-        assert!(shared.admit(local).is_some());
+        assert!(shared.admit(address(9)).is_some());
         drop(others);
+    }
+
+    /// 128 computers paired (`CLIENTS_MAX`, the owner's decision of 3 Dec 2026),
+    /// each with the longest name (64 characters of 4 bytes) and every grant:
+    /// the owner's app lists them with `{"clients": true}`, and lamp-cloud
+    /// reads that answer's line only up to `cloud::control::ANSWER_MOST` (256 KiB
+    /// since 128 computers; 64 KiB held only 16): past it the list would be cut
+    /// and the app would show none. The longest case is 65 KB, so a quarter of it.
+    #[test]
+    fn the_computers_list_of_128_fits_what_the_app_reads() {
+        assert_eq!(crate::pairing::CLIENTS_MAX, 128);
+        let mut clients = crate::pairing::Clients::default();
+        let name = "\u{1F4BB}".repeat(crate::protocol::CLIENT_NAME_MAX_CHARS);
+        for n in 0..crate::pairing::CLIENTS_MAX {
+            let mut key = [0u8; 32];
+            key[0] = n as u8;
+            key[1] = 1;
+            clients
+                .add(
+                    &name,
+                    &key,
+                    crate::protocol::Grant::ALL.iter().copied().collect(),
+                    1_800_000_000 + n as u64,
+                )
+                .expect("room for 128");
+        }
+        let door = Door::new("lamp-test", "Lamp", [0; 32], clients, None);
+        let shared = Shared::new(door, Box::new(crate::session::Unrouted), String::new());
+        let answer = admin_answer(
+            &shared,
+            r#"{"clients": true}"#,
+            false,
+            crate::app_yes::Peer::Other,
+        );
+        assert_eq!(answer["clients"].as_array().map(Vec::len), Some(128));
+        let line = answer.to_string();
+        eprintln!(
+            "the list of 128 computers, longest names, every grant: {} bytes",
+            line.len()
+        );
+        assert!(
+            line.len() < 256 * 1024 / 2,
+            "{} bytes: past half of what lamp-cloud reads",
+            line.len()
+        );
     }
 
     /// A refused address is logged at once and then once a minute, each
