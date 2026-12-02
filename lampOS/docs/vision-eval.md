@@ -188,7 +188,14 @@ the next day, and strangers who are not pictures.
   and nobody is known until the look after the last one taking prints.
   It writes `DIR/replay/` (owner-only): `looks.jsonl` in the recording's
   format, and copies of `timeline.jsonl` and the people file, so `score
-  DIR/replay` scores the replay as it scores the lamp.
+  DIR/replay` scores the replay as it scores the lamp. It also writes
+  `checks.jsonl`: per check, the near face's detector score, eye distance,
+  turn and tilt, its likeness and path, for tuning. `--gate
+  after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG` turns
+  `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
+  unit with the switch on uses the product's); "The mismatch switch"
+  below. Give each replay its own `--out` when others replay the same
+  recording.
 - **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path
@@ -269,6 +276,70 @@ What it found, and what changed:
   under the 0.363 bar while the hold kept the name. (The bands first counted
   290 checks: looks recorded after a session's end, the time the person was
   away, were read too. They are left out now; a hand count agreed.)
+
+## The mismatch switch (`LAMP_FACE_MISMATCH_LETS_GO`), tuned 2 December 2026
+
+The first identity fix measured on the replay (scholes-P1; eyes.md, "The
+identity decision"; switches.md). **Tuning data only**: one person (PA, in
+glasses), the solo session (25 min) and the dry run's two parts; the exam
+is a later recording, scored once on the locked test set.
+
+**What it fixes.** In each of the solo session's three 30 s holds of a
+generated face printed on A4, held at PA's place in front of PA's face, the
+lamp kept "PA" in every look (276 looks; paths mostly `held`): the paper
+sat on PA's own unbroken passing id, which the sticky hold keeps whatever
+the print. Its prints were clear (detector 0.88 to 0.93, eyes 13 to 15
+pixels apart, turned 7 to 20 degrees, tilted 0 to 3) and 0.12 to 0.30 like
+PA, 14 or 15 such prints in a row in each hold. PA's own prints under 0.30
+were mostly not clear (scored under 0.87, or turned past 30 degrees), and
+the clear ones came alone: the longest run of them was 1 at a score of
+0.87 or more, 2 at 0.85.
+
+**Labels.** In each `back_N` step PA lowered the paper before pressing
+Enter, so the seconds before the stamp were labelled the screen's while
+PA's own face showed. Scored here on refined labels: the seat is empty
+from the start of the step after each `screen_N_hold` (`back_N`, `go`),
+so the generated face's seat is its 30 s hold and nothing of PA's is
+labelled the screen's. On the runner's labels the lamp scores 3 wrong
+events, 124 s, and the chosen candidate 3 events, 7 s, every one of them
+in `back_1` and `back_2`, PA's own face named under the screen's label.
+
+**Candidates** (solo session on refined labels; the dry run's parts
+together; K clear prints in a row under L = 0.30, the hold's own bar):
+
+| Candidate | Wrong name | Held facing | Turned/covered | Work | Flicker /10 min | Fake faces let go, s after the stamp | Dry run |
+|---|---|---|---|---|---|---|---|
+| Today (the lamp; the replay, switch off, the same to the look) | 3 events, 75 s | 96.2 % | 100 % | 100 % | 0.60 | never, never, never | 0 wrong, 100 %, 100 %, flicker 0 |
+| Unclear prints taken as none, any limits | 0 to 3 events | 92.8 to 93.6 % | 94.8 to 100 % | 99.3 % | 5.4 to 6.6 | 0 to 4.9, or never | facing 94.9 %, flicker 17.3 |
+| K 3, score ≥ 0.87, before forgetting T7 | 0 | 96.2 % | 100 % | 100 % | 1.20 | 0.0, 0.6, 0.0 | unchanged |
+| K 2, score ≥ 0.85, before forgetting T7 | 0 | 96.2 % | 94.8 % | 100 % | 1.80 | 0.0, 0.0, 0.0 | unchanged |
+| K 2, score ≥ 0.87 | 0 | 96.2 % | 100 % | 100 % | 0.60 | 0.0, 0.0, 0.0 | unchanged |
+| K 3, score ≥ 0.85 | 0 | 96.2 % | 100 % | 100 % | 0.60 | 0.0, 0.6, 0.0 | unchanged |
+| **K 3, score ≥ 0.87 (chosen, the product's limits)** | **0** | **96.2 %** | **100 %** | **100 %** | **0.60** | **0.0, 0.6, 0.0** | **unchanged** |
+
+The eyes, turn and tilt limits (8 to 10 pixels, 30 to 40 degrees, 10 to 25
+degrees) and L from 0.30 to 0.35 changed nothing on this data. Two designs
+were dropped on it: taking an unclear print as no print (the first rows:
+many of PA's best prints, 0.6 to 0.8 alike, come from faces the working
+picture's marks call turned 90 degrees with the eyes 4 to 9 pixels apart,
+so refusing them stopped the hold renewing), and letting go without
+forgetting that PA matched recently (the third hold's paper then printed
+0.303 and T7 rematched it as PA for 6.7 s, counted as a flicker).
+
+**Chosen:** K 3, a clear print scored at least 0.87 with the eyes at
+least 8 pixels apart, turned at most 30 degrees and tilted at most 10, L
+0.30; a mismatch's let-go forgets T7's recent match. Measured from the
+paper's first clear print, the fake faces went in 1.4, 6.4 (PA's own face
+showed again in between; 2.1 s once the paper was steady) and 1.2 s; on
+the original timeline's stamps, 0.0, 0.6 and 0.0 s. K 2 lets go faster
+(0.6, 4.3, 0.6 s from the first clear print) with one fewer print of
+margin for the owner, whose longest run here was 1; it is the next
+candidate if a real swap takes over 5 s.
+
+**Not shown:** another person, a real stranger, a second enrolled person
+(T4 with the switch), other light, a person without glasses, the switch on
+a lamp (only the replay ran it; with it off the replay equals the lamp to
+the look on all three recordings).
 
 ## What was not shown
 
