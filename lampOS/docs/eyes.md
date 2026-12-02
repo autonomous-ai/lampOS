@@ -4267,9 +4267,25 @@ under `deploy/` for the word.
 - **People:** a recording's participants are remembered in the people file
   given with `--people`; run it with a file of its own, never the lamp's.
 
-Not yet shown on a lamp: built and tested on a Mac (the recording's own
-tests), checked by Clippy for Linux ARM64 and built for it with
-`cargo zigbuild`; the loop's hooks are Linux-only code and have not run.
+Shown on lamp-6baf in the identity dry run, 2 December 2026: 4,183 looks,
+none dropped
+([verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)).
+
+## The identity decision (`identity.rs`, scholes-P1)
+
+Who is held after a recognition check is one library function,
+`lamp_eyes::identity::check`, so that a replay of recorded looks runs the
+code the lamp runs. It takes the decision's state (the people, the recent
+matches, the hold, the takeover and the one known), the check's print and
+near face (passing id, detector score, centre across) and the check's time,
+and decides as the look loop did: matched, matched again at the lower bar
+(T7), a takeover's first look (T4), held through a miss, away (T3), let go,
+kept with no print (sure or unsure), or cleared. It reads no clock; it says
+its own journal lines in the same order. The loop makes the side effects
+from what it returns: the known file, the familiar level on the bus, the
+faces from photos and the recording's path. What the loop does to the hold
+on every look and before a check (`Held::looked`, `Held::saw_near_at`,
+`Held::follow`, `Held::follow_near`) is unchanged, in place.
 
 ## Running it
 
