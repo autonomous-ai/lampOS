@@ -206,3 +206,14 @@ def test_a_program_sending_many_move_names_is_told(bridge, conn, caplog):
         "new one past that: a move's name is like a file name: reuse it; changing the frames under the same name "
         "replaces the move"
     ]
+
+
+def test_an_earlier_moves_over_never_ends_the_wait_for_this_one(bridge, conn):
+    # Builder #3's P2 on #9427 at 2450d01675: an over of an earlier send of the same name, told
+    # after this request, ended the wait as "over", hiding this move's drop.
+    body = FakeBody(bridge, stale=True, drop=True).known_to(conn)
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: "):
+        conn.move(LOOK, name="look", wait=True)
+    body.drop = False  # and played: its own began, then its over
+    assert conn.move(LOOK, name="look", wait=True) == {"name": "look", "state": "over"}
+

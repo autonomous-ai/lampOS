@@ -60,6 +60,8 @@ _RESCAN_WAIT = 2.5
 _UPLOAD_FLOOR = 32 * 1024
 # A program's lines a follower holds unread (the bridge keeps its last 200).
 _LOG_LINES = 1000
+# How long say() waits before saying again what the voice couldn't make in time.
+_SAY_AGAIN_AFTER = 2.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
@@ -423,6 +425,25 @@ class Lamp:
                 self._calls.pop(call_id, None)
         return pending.outcome()
 
+    def say(self, text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
+        """Say ``text`` aloud, word for word (voice/say, exact), and return its outcome:
+        {"outcome": "spoken"}, or "dropped", "refused" or "muted", with "why".
+
+        A refusal because the speech wasn't made in time ("not rendered", a slow night) is tried
+        again after about 2 s, ``retries`` times; any other refusal (paused, muted, private) never
+        is, nor a say that was dropped. Each try has its own ``timeout``.
+        """
+        _check_sentence(text, "a text to say", "Hello from my laptop!")
+        if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
+            raise ValueError(f"retries is a whole number, 0 or more, not {retries!r}")
+        answer = self.call("voice/say", {"text": text, "exact": True}, timeout=timeout)
+        for _ in range(retries):
+            if not _not_rendered(answer):
+                break
+            time.sleep(_SAY_AGAIN_AFTER)
+            answer = self.call("voice/say", {"text": text, "exact": True}, timeout=timeout)
+        return answer
+
     def think_fast(self, prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
         """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast)."""
         _check_sentence(prompt, "a prompt", "A warm one-line hello")
@@ -572,6 +593,9 @@ class Lamp:
                 "be known: send it without waiting"
             ) from None
         try:
+            # Only what the body says after this request is its word on it: an earlier send of the
+            # same name may still be told of (Builder #3's P2 on #9427 at 2450d01675).
+            inbox.clear()
             left = _left(deadline)
             answer = self._ask("body/mood", request, None if left is None else max(0.0, left))
             if not (isinstance(answer, dict) and answer.get("sent") is True):
@@ -598,9 +622,9 @@ class Lamp:
                 if not isinstance(event, dict) or event.get("name") != name:
                     continue  # another's gesture, or the body's own
                 state = event.get("state")
-                if state == "began":
+                if state == "began":  # the first after the send is this one's, the name being fixed
                     began = True
-                elif state == "over":
+                elif state == "over" and began:  # an over with no began since the send is an earlier one's
                     return event
                 elif state == "dropped":
                     raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request)}")
@@ -1402,6 +1426,11 @@ class _Inbox:
             self._overlap.clear()  # past what was kept: no copy of it is still to come
         return False
 
+    def clear(self) -> None:
+        """Let go of every message waiting: what came before now isn't wanted."""
+        with self._cond:
+            self._items.clear()
+
     def close(self) -> None:
         with self._cond:
             self.closed = True
@@ -1750,6 +1779,16 @@ def _said_range(joint: str, low: float, high: float) -> str:
 
 def _whole(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _not_rendered(answer: Any) -> bool:
+    """Whether a say was refused only because its speech wasn't made in time ("refused", why "not
+    rendered: not within 6 s"): the one refusal worth trying again."""
+    if not isinstance(answer, dict):
+        return False
+    outcome, why = str(answer.get("outcome") or ""), str(answer.get("why") or answer.get("reason") or "")
+    said = f"{outcome}: {why}" if why else outcome
+    return said.startswith("refused") and "not rendered" in said
 
 
 def _check_sentence(text: Any, what: str, example: str) -> None:

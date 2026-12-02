@@ -88,9 +88,11 @@ class FakeBody:
         asleep: bool = False,
         silent: bool = False,
         after: float = 0.05,
+        stale: bool = False,
     ) -> None:
         self.bridge = bridge
         self.drop, self.why, self.silent, self.after = drop, why, silent, after
+        self.stale = stale  # an earlier send of the same name is told of first: its over
         self.asked: list[Any] = []
         bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
         bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=LIMITS, kind="latest")
@@ -123,6 +125,8 @@ class FakeBody:
         return {"sent": True}
 
     def _play(self, name: str) -> None:
+        if self.stale:
+            self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
         if self.drop:

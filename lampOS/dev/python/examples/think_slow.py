@@ -17,8 +17,8 @@ def main(address: str | None = None) -> None:
     with lamp.connect(address):
         answer = lamp.think_slow("Check tomorrow's weather where I am.", on_step=show)
         print(answer)
-        if answer:
-            lamp.call("voice/say", {"text": answer})
+        if answer:  # word for word, and again after 2 s if the voice couldn't make it in time
+            print(lamp.say(answer))
 
 
 if __name__ == "__main__":
