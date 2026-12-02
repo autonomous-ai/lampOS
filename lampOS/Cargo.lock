@@ -2320,6 +2320,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-bridge"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "lamp-bus",
+ "lamp-msgs",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "lamp-bus"
 version = "0.1.0"
 dependencies = [
