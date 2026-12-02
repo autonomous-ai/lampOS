@@ -1046,82 +1046,62 @@ mod tests {
         ));
     }
 
-    /// `hal/recordings/NAME.csv` of each built-in clip (#8153), as the
+    /// Each built-in clip and its `hal/recordings/NAME.csv` (#8153), as the
     /// generator names them (`tools/generate_clips.py`).
     const RECORDINGS: [(&str, &str); 21] = [
-        ("nod", include_str!("../../../../hal/recordings/nod.csv")),
-        (
-            "headshake",
-            include_str!("../../../../hal/recordings/headshake.csv"),
-        ),
-        (
-            "greeting",
-            include_str!("../../../../hal/recordings/greeting.csv"),
-        ),
-        (
-            "laugh",
-            include_str!("../../../../hal/recordings/laugh.csv"),
-        ),
-        ("shy", include_str!("../../../../hal/recordings/shy.csv")),
-        (
-            "stretching",
-            include_str!("../../../../hal/recordings/stretching.csv"),
-        ),
-        ("idle", include_str!("../../../../hal/recordings/idle.csv")),
-        (
-            "acknowledge",
-            include_str!("../../../../hal/recordings/acknowledge.csv"),
-        ),
-        (
-            "curious",
-            include_str!("../../../../hal/recordings/curious.csv"),
-        ),
-        (
-            "happy",
-            include_str!("../../../../hal/recordings/happy_wiggle.csv"),
-        ),
-        ("caring", include_str!("../../../../hal/recordings/sad.csv")),
-        (
-            "surprised",
-            include_str!("../../../../hal/recordings/shock.csv"),
-        ),
-        (
-            "confused",
-            include_str!("../../../../hal/recordings/confused.csv"),
-        ),
-        (
-            "sleepy",
-            include_str!("../../../../hal/recordings/sleepy.csv"),
-        ),
-        (
-            "excited",
-            include_str!("../../../../hal/recordings/excited.csv"),
-        ),
-        (
-            "scanning",
-            include_str!("../../../../hal/recordings/scanning.csv"),
-        ),
-        (
-            "dance_chill",
-            include_str!("../../../../hal/recordings/music_chill.csv"),
-        ),
-        (
-            "dance_groove",
-            include_str!("../../../../hal/recordings/music_groove.csv"),
-        ),
-        (
-            "dance_hype",
-            include_str!("../../../../hal/recordings/music_hype.csv"),
-        ),
-        (
-            "dance_waltz",
-            include_str!("../../../../hal/recordings/music_waltz.csv"),
-        ),
-        (
-            "dance_jazz",
-            include_str!("../../../../hal/recordings/music_jazz.csv"),
-        ),
+        ("nod", "nod"),
+        ("headshake", "headshake"),
+        ("greeting", "greeting"),
+        ("laugh", "laugh"),
+        ("shy", "shy"),
+        ("stretching", "stretching"),
+        ("idle", "idle"),
+        ("acknowledge", "acknowledge"),
+        ("curious", "curious"),
+        ("happy", "happy_wiggle"),
+        ("caring", "sad"),
+        ("surprised", "shock"),
+        ("confused", "confused"),
+        ("sleepy", "sleepy"),
+        ("excited", "excited"),
+        ("scanning", "scanning"),
+        ("dance_chill", "music_chill"),
+        ("dance_groove", "music_groove"),
+        ("dance_hype", "music_hype"),
+        ("dance_waltz", "music_waltz"),
+        ("dance_jazz", "music_jazz"),
     ];
+
+    /// The recordings, read at run time, not `include_str!`: `hal/` is
+    /// outside lampOS/, so a lampOS-only copy must still build these tests
+    /// (#9220). None there, with the reason said; CI has the whole
+    /// repository, so a missing recording fails there.
+    fn recordings() -> Option<Vec<(&'static str, String)>> {
+        let manifest = std::env::var_os("CARGO_MANIFEST_DIR").map_or_else(
+            || std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+            std::path::PathBuf::from,
+        );
+        let dir = manifest.join("../../../hal/recordings");
+        let read = RECORDINGS
+            .iter()
+            .map(|(clip, file)| {
+                let csv = std::fs::read_to_string(dir.join(format!("{file}.csv"))).ok()?;
+                Some((*clip, csv))
+            })
+            .collect::<Option<Vec<_>>>();
+        if read.is_none() {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "{} is missing in CI",
+                dir.display()
+            );
+            eprintln!(
+                "skipped: {} is not in this copy (lampOS without the repository root)",
+                dir.display()
+            );
+        }
+        read
+    }
 
     /// #8153 (the lead, 20 Nov): level 5 plays each built-in clip for all
     /// of its V1 recording, not only the stretch V2 cut (2 to 9 s): its
@@ -1136,8 +1116,11 @@ mod tests {
     fn level_five_plays_each_clip_for_all_of_its_v1_recording() {
         let ceiling = Some(1_000.0);
         let mut whole = 0;
+        let Some(recordings) = recordings() else {
+            return;
+        };
         for clip in crate::clips::ALL {
-            let (_, csv) = RECORDINGS
+            let (_, csv) = recordings
                 .iter()
                 .find(|(name, _)| *name == clip.name)
                 .unwrap();
@@ -1248,8 +1231,11 @@ mod tests {
     /// Prints each joint the cap holds (`cargo test -- --nocapture`).
     #[test]
     fn level_five_swings_no_joint_past_v1() {
+        let Some(recordings) = recordings() else {
+            return;
+        };
         for clip in crate::clips::ALL {
-            let (_, csv) = RECORDINGS
+            let (_, csv) = recordings
                 .iter()
                 .find(|(name, _)| *name == clip.name)
                 .unwrap();
