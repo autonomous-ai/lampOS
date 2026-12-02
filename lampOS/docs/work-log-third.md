@@ -1,3 +1,26 @@
+## 2026-12-03 — SDK 0.1.24 fixture and observed reach correction
+
+- Lead's0.1.24 integration failures reproduced: three tests crash the writer
+  hook on removed _SendMarks._inbox; the fake's boundary wait then fails.
+  #9429/e1b16cf1ff observes the actual inbox through Lamp._attach, echoes
+  supplied source, and checks ServiceError/no success with handler/schedule/
+  loss-count controls instead of diagnostic words. No wording freeze needed.
+  Full143tests+59subtests pass17.36s on installed5b0fcfe07b/0.1.24 with
+  thread warnings treated as errors. The3cases pass on0.1.22; oldbf2 still
+  fails false-success overflow while2controls pass. Runtime recipes unchanged.
+- Lead c7354254340 withdrew reach finding7: real lamp refuses341yawcounts
+  at250 despite enabled app/map switches. My ac93 wide-admission assumption
+  was incorrect for this fixture. #9460/d0d85793c6 restores200/200/250/350/350
+  admission and documents the observed result. Test accepts250/refuses251/341;
+  playback guards/priority fixes stay. Full166tests pass26.51s on0.1.24,
+  Ruff/diff pass. Initial test sampled too coarsely to see750ms apex; fixed
+  the sampler to each2ms physics step, retained initial log.
+- Reviewer READ-OK23c c7354027505 cleared named-priority HOLD before this
+  correction; fresh reads required for both new heads. No physical or14-program
+  rerun claimed. Lead's01:14 recipe drops came from body give-way (a hand
+  holds it), not recipe logic; previous00:06 folded/standing successes retain
+  their original pairing. No device action by Third.
+
 ## 2026-12-03 — named simulator priority HOLD repaired
 
 - Reviewer c7353899670 found that named gestures were forced to conversation,
