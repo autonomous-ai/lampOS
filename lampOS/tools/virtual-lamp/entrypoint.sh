@@ -50,7 +50,13 @@ fi
 # (--page-audio: a container has neither), the key comes from the mounted keys folder (lamp-sim keys set relay), and with no key lamp-sim
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
 voice=(--no-speaker)
-if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
+# The real voice is asked for only when there is a key for it (the mounted keys file, or LAMPOS_VOICE_* in the environment): with none, lamp-sim would fall back
+# to its stand-in voice, and the page would be told a real voice runs and keep the browser's voice quiet: the lamp would say nothing at all.
+haskey=no; [ -s "$KEYS_HOME/.config/lampos/voice-keys.toml" ] && haskey=yes; [ -z "$(env | grep -m1 '^LAMPOS_VOICE_')" ] || haskey=yes
+if [ "${LAMP_VOICE:-on}" = on ]; then
+  voice+=(--page-audio --controls)
+  [ "$haskey" = yes ] && voice+=(--real-voice=second)
+fi
 # The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
 agent=()
 OC=/var/lib/lampos-openclaw
