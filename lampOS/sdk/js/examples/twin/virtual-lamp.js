@@ -235,7 +235,7 @@ export async function start(options, log = console.log) {
       // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
       // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
       ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
-      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
