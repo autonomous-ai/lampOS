@@ -3,8 +3,8 @@
 //! encoding), and Mirror, the kit's viewer, on one port (8765, every
 //! interface).
 //! The contract is the developer kit's design (lamp-sdk `DESIGN.md`, 2 Dec
-//! 2026): the product owner's "like ROS", fully open ("this is sdk. fully
-//! open"): no pairing, grant, consent step or content filter. Developer mode
+//! 2026): fully open ("this is sdk. fully open"): no pairing, grant,
+//! consent step or content filter. Developer mode
 //! on the lamp is the only switch, and it is outside this program: started
 //! by hand, or by a unit behind `LAMP_BRIDGE=on` (none in the product yet).
 //!
