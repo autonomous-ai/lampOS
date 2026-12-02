@@ -157,9 +157,10 @@ personal lamp, with the owner first.
 It is fed by the face cache's own refresh (`memory_scope::FaceCache`: the
 one known face it names and the faces the eyes count in view), so there is
 no new reader. Only a fresh match names anyone at the desk: a name the eyes
-only hold (`LAMP_FACE_STICKY`'s held mark, as on a guest's face swapped in
-where the owner's was) is no naming, and its face in view counts as one the
-eyes named nobody for (`Desk::saw_marked`, S5 on #9374). It holds memory
+only hold, sticky or unsure (`LAMP_FACE_STICKY`'s held mark, as on a guest's
+face swapped in where the owner's was, or the unsure hold's name moved aside,
+#5738; `memory_scope::Naming`), is no naming, and its face in view counts as
+one the eyes named nobody for (`Desk::saw_marked`, S5 on #9374). It holds memory
 ids and times only, in the voice's memory, never on disk, and a privacy
 change empties it. V1 kept a friend for an hour and a stranger for 30 min,
 and let whoever came last win; here the owner ranks first and 5 min is the
