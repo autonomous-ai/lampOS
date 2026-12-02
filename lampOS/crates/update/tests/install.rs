@@ -9643,6 +9643,22 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
     assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
 }
 
+#[test]
+fn developer_kit_install_wires_one_choice_and_reinstall_repairs_missing_links() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let paths = lamp_update::developer::Paths::under(&lamp.root);
+    assert!(!paths.control.exists());
+    for unit in lamp_update::developer::READERS {
+        assert!(fs::read_link(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_ok());
+    }
+    let broken = paths.units.join("lamp-tasks.service.d/developer-kit.conf");
+    fs::remove_file(&broken).unwrap();
+    lamp.install().unwrap();
+    assert!(fs::read_link(broken).is_ok());
+    assert!(!paths.control.exists());
+}
+
 /// lamp-control's state folder keeps the owner's yes to a skill's task
 /// (#6305, `lamp_control::task_yes`), from which #6304's one-run token is
 /// minted. Every other product unit that runs as `lampos`, as lamp-control
@@ -10578,20 +10594,4 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
             "{owner} is not a product unit"
         );
     }
-}
-
-#[test]
-fn developer_kit_install_wires_one_choice_and_reinstall_repairs_missing_links() {
-    let mut lamp = Lamp::new(188, &[]);
-    lamp.install().unwrap();
-    let paths = lamp_update::developer::Paths::under(&lamp.root);
-    assert!(!paths.control.exists());
-    for unit in lamp_update::developer::READERS {
-        assert!(fs::read_link(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_ok());
-    }
-    let broken = paths.units.join("lamp-tasks.service.d/developer-kit.conf");
-    fs::remove_file(&broken).unwrap();
-    lamp.install().unwrap();
-    assert!(fs::read_link(broken).is_ok());
-    assert!(!paths.control.exists());
 }
