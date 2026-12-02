@@ -1,3 +1,27 @@
+## 2026-12-02 — corrected owner observations ready for the train
+
+- Child #9218 at `2e4d7f9a38` is ready on `lamp-voice`, default-off.
+  Tests c7329630520 and Reviewer c7329750875 each independently resolve
+  their own required-face HOLD, with no row needed for this landing.
+  Their full checks and limits are retained; overlapping reviewer filters
+  are not added as distinct totals. The 16 local gates and source proof
+  from the previous entry remain unchanged.
+- ARM64 46770737158, Linux Clippy 46770737153 and all current-head
+  workflows pass. Native result:
+  Summary [ 658.837s] 23289 tests run: 23289 passed (1 slow, 1 leaky), 133
+  skipped
+  Completed release/build/test and Clippy checkout logs identify
+  merge `649d5fe1d0`; its entire tree equals the tested
+  child on landed parent `0a90113e4`. Raw skips and slow/leak diagnostics
+  remain recorded. Release artifact metadata is retained without installing.
+- Native/read archive `actions9218-face-cut-ci-20261202-2e4d7f9a38` under
+  `/Users/d/lamp-research`, manifest
+  `9a2b97eb356150ff253f60f1cb908a71078830942cc96d78248bd5200986752f`.
+  NEXT TRAIN: https://github.com/autonomous-ai/lampOS/pull/9218#issuecomment-7330435864
+  Queue: https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7330441086
+  First/bot owns integration. This does not activate reporting or qualify
+  holder content/CPU/device-latency work. No device or direct merge.
+
 ## 2026-12-02 — receipt parent landed; required-face observation cut repaired
 
 - Parent #9168 landed on `lamp-voice` at `0a90113e4`. All five patches and
