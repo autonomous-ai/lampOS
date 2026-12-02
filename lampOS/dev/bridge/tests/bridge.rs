@@ -59,6 +59,18 @@ impl Lamp {
         before: impl FnOnce(&Bus, &Path),
         configure: impl FnOnce(&mut Config),
     ) -> Self {
+        Self::start_until(before, configure, std::future::pending())
+            .await
+            .0
+    }
+
+    /// The same, a bridge that stops when `stop` completes: the handle ends
+    /// once its `serve` has returned.
+    async fn start_until(
+        before: impl FnOnce(&Bus, &Path),
+        configure: impl FnOnce(&mut Config),
+        stop: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> (Self, tokio::task::JoinHandle<std::io::Result<()>>) {
         static MADE: AtomicU32 = AtomicU32::new(0);
         let root = PathBuf::from(format!(
             "/tmp/lbr-it-{}-{}",
@@ -79,13 +91,16 @@ impl Lamp {
         configure(&mut config);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
-        Self {
-            root,
-            bus,
-            run,
-            address,
-        }
+        let served = tokio::spawn(lamp_bridge::serve(listener, config, stop));
+        (
+            Self {
+                root,
+                bus,
+                run,
+                address,
+            },
+            served,
+        )
     }
 }
 
@@ -2098,6 +2113,131 @@ async fn a_redeploy_finishes_though_its_caller_leaves() {
         .call("apps/remove", json!({"name": "redo"}))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn apps_calls_are_bounded_across_clients_that_come_and_go() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let folder = lamp.root.join("apps/slow");
+    let mut first = Client::connect(&lamp).await;
+    first
+        .call(
+            "apps/deploy",
+            deploy_request("slow", "main.py", &[("main.py", &family("ignores"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    // Its stop takes 2 s (both ignore SIGTERM), and every later call waits.
+    first.send_call("apps/stop", json!({"name": "slow"})).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Clients come, each asks five times at once, and goes.
+    let mut refused = 0;
+    for _ in 0..4 {
+        let mut client = Client::connect(&lamp).await;
+        let calls: Vec<u32> = {
+            let mut calls = Vec::new();
+            for _ in 0..5 {
+                calls.push(
+                    client
+                        .send_call("apps/stop", json!({"name": "slow"}))
+                        .await
+                        .1,
+                );
+            }
+            calls
+        };
+        let until = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < until {
+            if let Ok(Event::Json(json)) =
+                tokio::time::timeout(Duration::from_millis(50), client.next()).await
+                && json["op"] == "serviceCallFailure"
+                && calls.contains(&(json["callId"].as_u64().unwrap() as u32))
+            {
+                assert_eq!(
+                    json["message"],
+                    "8 apps calls are under way already; try again once one has ended"
+                );
+                refused += 1;
+            }
+        }
+    }
+    // The first call and seven more hold the eight places; the other twelve
+    // were refused, though their callers went.
+    assert_eq!(refused, 20 - 7, "admitted past the bound");
+    drop(first);
+    // Those taken still run to their end, one at a time.
+    let mut client = Client::connect(&lamp).await;
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "slow").await.unwrap();
+        if state["state"] == "stopped" {
+            break;
+        }
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    client
+        .call("apps/remove", json!({"name": "slow"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn nothing_of_an_app_starts_after_the_bridge_has_stopped() {
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let (lamp, served) = Lamp::start_until(
+        |_, _| {},
+        |config| config.apps.library = fake_library(),
+        async move {
+            let _ = stopped.await;
+        },
+    )
+    .await;
+    let folder = lamp.root.join("apps/late");
+    let mut client = Client::connect(&lamp).await;
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("late", "main.py", &[("main.py", &family("runs"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    let (leader, child) = generations(&folder)[0];
+    // A redeploy waits for the old version's child (2 s), its caller goes,
+    // and the bridge is stopped meanwhile.
+    let new = "import time\nopen('ran', 'w').write('new')\nwhile True:\n    time.sleep(0.1)\n";
+    client
+        .send_call(
+            "apps/deploy",
+            deploy_request("late", "main.py", &[("main.py", new)]),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(client);
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), served)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+    // Nothing of the app runs, nor starts later: the new version never ran.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        !folder.join("ran").exists(),
+        "the new version started after the bridge stopped"
+    );
+    assert!(
+        !running(leader) && !running(child),
+        "the old version ended with the bridge"
+    );
 }
 
 #[tokio::test]
