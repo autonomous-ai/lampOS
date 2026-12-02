@@ -9911,8 +9911,9 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 }
 
 /// [`turn_hits_note`] with the switch on: the kept list and the journal's
-/// search asked at once, in the same scope, each within [`HITS_WITHIN`] of
-/// the same start, so the turn waits no longer than it did. A journal read
+/// search asked one after the other, in the same scope, both within
+/// [`HITS_WITHIN`] of the same start, so the turn waits no longer than it
+/// did: the kept list first, the search in what is left. A journal read
 /// later than that is let go and the kept things are told alone. The kept
 /// things first, as [`hits_note_counted`] tells them, then
 /// [`HITS_JOURNAL_NOTE`] and the lines ([`journal_told`]), then whose they
@@ -9935,17 +9936,16 @@ fn hits_with_journal(
             "limit":HITS_JOURNAL_ASKED,"max_bytes":HITS_JOURNAL_BYTES}),
         person,
     );
-    let (kept, journal) = std::thread::scope(|scope| {
-        // No thread to spare: the kept things alone, as off.
-        let journal = std::thread::Builder::new()
-            .name("lamp-hits-journal".into())
-            .spawn_scoped(scope, || {
-                bounded_exchange_up_to(socket, &search, HITS_WITHIN, HITS_ANSWER_BYTES)
-            })
-            .ok();
-        let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
-        (kept, journal.and_then(|read| read.join().ok().flatten()))
-    });
+    // The kept list first, the search after it in what is left of
+    // [`HITS_WITHIN`]: the memory answers one client at a time, so a search
+    // asked beside it could hold the kept list past its bound (the
+    // Reviewer-lead's P2 on #9393).
+    let started = Instant::now();
+    let kept = kept_hits(socket, person, heard, now_unix_ms, zone);
+    let journal = HITS_WITHIN
+        .checked_sub(started.elapsed())
+        .filter(|left| !left.is_zero())
+        .and_then(|left| bounded_exchange_up_to(socket, &search, left, HITS_ANSWER_BYTES));
     let (told, texts, count) = match kept {
         Some((told, texts, count)) => (Some(told), texts, count),
         None => (None, vec![], HitsCount::default()),
@@ -9972,7 +9972,9 @@ fn hits_with_journal(
 /// its exchanges in the memory's order, of the last [`HITS_JOURNAL_DAYS`]
 /// days, none of `thread` (the conversation going on) and none holding
 /// every word of a kept thing told (`kept`: the exchange it was kept from,
-/// or one saying it again, already told above), at most [`HITS_JOURNAL`].
+/// or one saying it again, already told above) unless a side holding them
+/// says no where the kept thing does not ([`says_no`]: a correction), at
+/// most [`HITS_JOURNAL`].
 /// Each tells its side that shares the most words with what was heard,
 /// the person's on a tie, cut to [`HIT_CHARS`], with who said it (they,
 /// someone here for the room's, or you, the lamp) and when; one sharing
@@ -9990,10 +9992,10 @@ fn journal_told(
         return None;
     }
     let wanted = hit_words(heard);
-    let kept: Vec<Vec<String>> = kept
+    let kept: Vec<(Vec<String>, Vec<String>)> = kept
         .iter()
-        .map(|text| hit_words(text))
-        .filter(|words| !words.is_empty())
+        .map(|text| (hit_words(text), says_no(text)))
+        .filter(|(words, _)| !words.is_empty())
         .collect();
     let mut count = HitsCount::default();
     let lines: Vec<String> = answer
@@ -10011,10 +10013,17 @@ fn journal_told(
             }
             let sides = ["heard", "said"].map(|side| entry[side].as_str().unwrap_or("").trim());
             let words = sides.map(hit_words);
-            if kept.iter().any(|thing| {
+            let no = sides.map(says_no);
+            if kept.iter().any(|(thing, its_no)| {
                 thing
                     .iter()
                     .all(|word| words.iter().any(|side| side.contains(word)))
+                    // A side with a no the kept thing lacks corrects it
+                    // (the Reviewer-lead's P3 on #9393).
+                    && !(0..2).any(|at| {
+                        thing.iter().any(|word| words[at].contains(word))
+                            && no[at].iter().any(|word| !its_no.contains(word))
+                    })
             }) {
                 return None;
             }
@@ -10038,6 +10047,17 @@ fn journal_told(
         })
         .collect();
     (!lines.is_empty()).then(|| (lines.join("\n"), count))
+}
+
+/// The words of `text` that say no: [`crate::skill_named::NEGATIONS`] and
+/// "anymore" ("no longer" holds "no"). A journal line holding every word of
+/// a kept thing but one of these it lacks ("I don't drink tea anymore" for
+/// "drink tea") corrects it, never says it again ([`journal_told`]).
+fn says_no(text: &str) -> Vec<String> {
+    crate::known_faces::lower_words(text)
+        .into_iter()
+        .filter(|word| word == "anymore" || crate::skill_named::NEGATIONS.contains(&word.as_str()))
+        .collect()
 }
 
 /// A turn's journal lines counted (#9390), said after
