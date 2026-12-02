@@ -2974,4 +2974,28 @@ mod tests {
         );
         assert_eq!(unknown["error"], "bad_request");
     }
+
+    /// A `p-` scope that is no person's id never takes one of the
+    /// `PENDING_MOST` places (#9396, Fifth's P3).
+    #[test]
+    fn nightly_pending_gives_its_places_to_known_ids_only() {
+        let mut s = Scratch::new("pending-places");
+        s.1.append(&Person::new("p-guest").unwrap(), NOW, "Hello.", "Hi.", &[])
+            .unwrap();
+        for n in 0..PENDING_MOST {
+            let id = format!("p-{n:016x}");
+            s.1.append(
+                &Person::new(&id).unwrap(),
+                NOW - DAY_MS,
+                "Hello.",
+                "Hi.",
+                &[],
+            )
+            .unwrap();
+        }
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        let listed = pending["pending"].as_array().unwrap();
+        assert_eq!(listed.len(), PENDING_MOST as usize, "{pending}");
+        assert!(!pending.to_string().contains("p-guest"));
+    }
 }
