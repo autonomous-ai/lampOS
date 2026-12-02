@@ -2667,17 +2667,22 @@ const TAKES_BACK: &[&str] = &[
 /// "don't", "do not" or "never" never is ("Don't, don't make it.":
 /// Sixth's P2 1 on #9405).
 pub fn takes_back(said: &str) -> bool {
-    let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
-    TAKES_BACK.iter().any(|phrase| {
-        let phrase: Vec<&str> = phrase.split(' ').collect();
-        words.windows(phrase.len()).enumerate().any(|(at, window)| {
-            window
-                .iter()
-                .zip(&phrase)
-                .all(|(word, want)| word.as_str() == *want)
-                && !(at > 0 && TURNED_ROUND.contains(&words[at - 1].as_str()))
+    said.replace('\u{2019}', "'")
+        .split(['.', '!', '?', ';'])
+        .any(|sentence| {
+            let words = crate::not_speech::plain_words(sentence);
+            TAKES_BACK.iter().any(|phrase| {
+                let phrase: Vec<&str> = phrase.split(' ').collect();
+                let negation = phrase[0] == "do" || TURNED_ROUND.contains(&phrase[0]);
+                words.windows(phrase.len()).enumerate().any(|(at, window)| {
+                    window
+                        .iter()
+                        .zip(&phrase)
+                        .all(|(word, want)| word.as_str() == *want)
+                        && (negation || !(at > 0 && TURNED_ROUND.contains(&words[at - 1].as_str())))
+                })
+            })
         })
-    })
 }
 
 /// Words that, right before a phrase of [`TAKES_BACK`], turn it round.
@@ -2727,9 +2732,15 @@ fn declined_over_speech_where(
     if !takes_back(said) {
         return false;
     }
-    let Some((held, _, _)) = making_where(request, of) else {
+    let Some((held, made_in, _)) = making_where(request, of) else {
         return false;
     };
+    if made_in != over {
+        eprintln!(
+            "lamp-voice: request {request}: a decline said over another answer than the make's: the make goes on (#7912)"
+        );
+        return false;
+    }
     let id = format!("{MAKING_ID}{held}");
     if making_no_refused(&id, request, by).is_some() {
         return false;

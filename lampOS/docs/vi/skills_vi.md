@@ -1878,14 +1878,17 @@ sau:
     Một reader duy nhất quyết định một câu có rút lại lần tạo không
     (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
     that", "cancel that", "don't make"; dấu nháy cong đọc như nháy thẳng,
-    và một cụm đứng ngay sau "don't", "never", "won't"… thì không tính:
-    "Don't forget it, make it fifty."); một lệnh dừng trơn ("Stop.",
+    và một cụm đứng ngay sau "don't", "never", "won't"… trong cùng một câu
+    thì không tính: "Don't forget it, make it fifty."; còn "Don't. Don't
+    make it." và một cụm rút lại vốn là "don't" thì vẫn tính); một lệnh dừng trơn ("Stop.",
     "Okay, stop.") thì không bao giờ (First trên #7570). Khi note của lần
     tạo đã được báo, câu như vậy buộc vòng 1 gọi `make_skill` chỉ với
     `approve_id`, `answer` và `request` (`make_skill_local::making_force`):
     các từ chỉ quyết định là phải gọi; câu trả lời, không hay thay đổi, vẫn
     do model phán. Nói đè lên câu trả lời của đèn (`LAMP_SPOKEN_STOP_ENDS`),
-    nơi model không được hỏi, cùng reader đó bỏ lần tạo theo đường của câu
+    nơi model không được hỏi, cùng reader đó bỏ lần tạo, chỉ khi lệnh dừng
+    cắt hoặc theo ngay câu trả lời của chính lần tạo đó (request đã nhờ
+    tạo; đè lên câu trả lời khác thì "never mind" là nói về câu đó), theo đường của câu
     "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
     đèn nói "Okay, I won't make it." (`WONT_MAKE_LINE`, render trước theo
     ngôn ngữ của chủ) thay cho "Okay, I'll stop there."; một lệnh dừng trơn
