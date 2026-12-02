@@ -4,6 +4,8 @@ import time
 
 from conftest import calls, published
 
+NOD = {"gesture": "nod", "source": "skill:hello-nod", "priority": "skill"}
+
 
 def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
     program = run("hello-nod")  # the desk has been empty for 10 minutes
@@ -11,7 +13,7 @@ def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
     assert calls(fake, "body/mood") == []  # the kept "nobody" is no arrival
     fake.arrive("face")
     program.wait_for(lambda: calls(fake, "body/mood"), timeout=5, what="a nod")
-    assert calls(fake, "body/mood") == [{"gesture": "nod"}]
+    assert calls(fake, "body/mood") == [NOD]  # asked as a skill's, so a conversation beginning ends it
     glow = published(fake, "light/request")[-1]
     assert glow["light"] == {"on": True, "colour": "warm", "level": 3}
     assert glow["claim"]["clock_id"] == fake.clock_id and glow["claim"]["priority"] == "skill"
@@ -19,6 +21,7 @@ def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
     assert 7e6 < glow["claim"]["until_us"] - lamp_now_us <= 10e6  # about 10 s, on the lamp's clock
     time.sleep(2)
     assert len(calls(fake, "body/mood")) == 1  # once, not every second while you stay
+    assert program.alive()
 
 
 def test_hello_nod_lets_short_absences_and_voices_pass(fake, run):
@@ -34,6 +37,7 @@ def test_hello_nod_lets_short_absences_and_voices_pass(fake, run):
     fake.arrive("voice")  # heard, not seen: no nod at a voice in the room
     time.sleep(2.5)
     assert calls(fake, "body/mood") == [], program.lines
+    assert program.alive()  # it listened all along, not crashed at its start
 
 
 def test_clap_light_toggles_on_a_pair_of_claps_only(fake, run):
@@ -46,6 +50,7 @@ def test_clap_light_toggles_on_a_pair_of_claps_only(fake, run):
     fake.clap(peak_db=-45)
     time.sleep(1.5)
     assert published(fake, "light/command") == []
+    assert program.alive()
     fake.clap()
     time.sleep(0.4)
     fake.clap()

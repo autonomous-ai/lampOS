@@ -51,4 +51,4 @@ for sound in lamp.listen("ears/sudden"):             # a sound that rose suddenl
 - Three claps for one level brighter (`level + 1`, up to 5).
 - Fade instead of switching: a `light/request` with `fade_ms` (as in hello-nod) that dims over 3 s.
 
-Tested on the fake bridge, the sim and the real lamp: `../../REPORT.md`.
+Its tests, on the kit's fake bridge: `../tests/test_reflexes.py` (`pytest tests` in the showcase folder).

@@ -8,7 +8,8 @@ for presence in lamp.listen("room/presence"):        # about once a second
         away_s = presence["nobody_s"]                # nobody here, for this many seconds
         continue
     if away_s and away_s >= 60 and presence.get("by") == "face":     # back, after a minute or more
-        lamp.call("body/mood", {"gesture": "nod"})   # a small nod
+        lamp.call("body/mood", {"gesture": "nod",    # a small nod, asked as a skill's: it gives way to talk
+                                "source": "skill:hello-nod", "priority": "skill"})
         clock = lamp.latest("expression/state")["stamp"]              # the lamp's own clock
         lamp.publish("light/request", {              # a warm glow that gives your light back by itself
             "claim": {"source": "skill:hello-nod", "priority": "skill",
