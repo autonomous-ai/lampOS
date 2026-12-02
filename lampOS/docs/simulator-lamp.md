@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH`, `LAMP_BODY_TURN_REACH` (the map's turn tables for the yaw and the roll), the product unit's `--gaze-reach 480,120`, and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
@@ -187,13 +187,13 @@ Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the 
 
 | asked | `lamp.look(...)` (from the pose, the lease's look reach) | `lamp.joints(lease, 0, ...)` (from home, the app's reach) |
 |---|---|---|
-| yaw 60 / 120 | yaw 22 | yaw 22 |
+| yaw 60 / 120 | yaw 22 | yaw 22 (since 2 Dec evening: the map's turn reach, below) |
 | pitch -60 (down) | -1.3 | -60 |
 | pitch +80 (up) | 13.2 | 22.6 |
 
 - **A plain `look` stays near the pose.** It is held to the lease's look reach, the product unit's `--reach 150,15,1,250`, so it suits a glance, not a far look.
 - **A far look goes from home.** For a look far down, an app uses `joints` from home, which goes as far as the reach map allows at the lamp's height.
-- **The base turns 22 degrees each way.** That is 250 counts either side of home, on a product lamp as here; a wider turn waits for the body's turn reach (`LAMP_BODY_TURN_REACH`, not yet in the product).
+- **The base and the head's tilt (yaw and roll) go as far as the map's turn tables.** lamp-sim passes the product unit's `--gaze-reach 480,120`, so the body says a yaw of 42.2 degrees each way (480 counts) before anything holds it; a real lamp says the same. It also passes `LAMP_BODY_TURN_REACH=on`. While a computer holds the body on a lamp that stands, `get body` and the panel's Joints then give the yaw and the roll the reach map's own turn runs (`turn.safe_yaw_runs`, `turn.safe_roll_runs`). Measured on the laptop's virtual lamp, 2 Dec, after a nod under a hold: yaw -94.0 to 100.1 degrees and roll -100.2 to 92.1; `joints` yaw ±40 and roll ±15 are taken unclamped. Before this, they were 22 degrees and 0.1 degrees (`--reach 150,15,1,250`'s yaw 250 and roll 1 counts). The map judges each with the other at home, and each servo's own range still holds.
 
 App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
 it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
