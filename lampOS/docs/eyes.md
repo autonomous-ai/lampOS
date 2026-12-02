@@ -2898,13 +2898,27 @@ bus the journal says so once and nothing is written. Code:
   publisher is kept alive while the camera is shut, so a subscriber sees
   the topic late, not its source gone.
 - **The camera closed** (not permitted, failed, reopened at another size):
-  the file is removed at once, with the sight file, and nothing is said
-  until the next frame, which goes as soon as it comes; a frame read as the
-  permission ends is never written (the permission is checked again just
-  before each write). The eyes' runtime
-  folder is emptied when they stop. So the stream follows the camera's own
-  rule ("When the camera is open"): it runs exactly while the microphone
-  may listen, and a mute ends it.
+  the file, and anything left beside it, is removed at once, with the sight
+  file, and nothing is said until the next frame, which goes as soon as it
+  comes. A removal that fails is tried again at every turn of the eyes
+  until it works. The eyes' runtime folder is emptied when they stop. So
+  the stream follows the camera's own rule ("When the camera is open"): it
+  runs while the microphone may listen, and a mute ends it.
+- **Only under the permission it was read under** (#9426). Each frame
+  carries the permission's hold from its read (the same on both sides of
+  its dequeue, as the frame link's; a frame read across a change carries
+  none and is passed over). The hold is asked again before the write,
+  before the rename and before the message: a hold that has ended, or been
+  given again as another, at any of them leaves nothing of that frame, nor
+  of the one before it, beside the file or in place, and nothing is said.
+  At every turn the eyes also remove a frame kept under a hold that has
+  since ended or changed. What this can't undo: a reader that opened the
+  file before its removal keeps what it read, and a hold that ends between
+  the last ask and the message itself lets that one message out, naming a
+  file the next turn removes.
+- **A failed write.** A frame written in part, or not put in place (a full
+  memory folder, a rename that fails), is removed from beside the file at
+  once; the frame before it stays in place while the camera is open.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
   at most four times a second. The sight file and the looks are unchanged.
@@ -2923,7 +2937,11 @@ bus the journal says so once and nothing is written. Code:
   (`camera_image::tests`: a frame said on a temporary bus root with its file
   renamed into place at 0640 and decodable, the next held for 250 ms, a cut
   frame not said, the file gone at a close; with the switch off or the bus
-  off, nothing declared, written or said). On a lamp, `lamp-bus tap
+  off, nothing declared, written or said; a failed rename leaving nothing
+  beside the file, at once and after the close; a failed removal tried
+  again each turn; the hold ended or changed before the write, before the
+  rename or before the message, and at a turn, leaving nothing and saying
+  nothing; and `kept::tests` for the same at the file's level). On a lamp, `lamp-bus tap
   camera/image` should show a message at least every 500 ms, the file at its
   path should decode as a JPEG of that moment, and the eyes' ten-second line
   should show no change in their time a look.
