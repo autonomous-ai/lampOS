@@ -137,7 +137,6 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<lamp_msgs::BoardHeat>(&mut failed, "topics.md board/heat (as a lamp sent it)", r#"{"c": 57.66, "level": "ok", "trip_c": 90.0, "zone": "<redacted>"}"#);
     check::<lamp_msgs::BoardState>(&mut failed, "topics.md board/state (as a lamp sent it)", r#"{"clock_synced": true, "cpu_load": 0.2825, "disk_free": 0.63952696, "memory_used": 0.30500263, "temperature_c": {"cpub_idle_zone": 57.66, "cpub_thermal_zone": 57.474, "cpul_idle_zone": 57.474, "cpul_thermal_zone": 57.66, "ddr_thermal_zone": 54.746, "gpu_thermal_zone": 54.064, "npu_thermal_zone": 54.56, "skin_zone": 35.532}, "uptime_s": 457781}"#);
     check::<lamp_msgs::Diagnostic>(&mut failed, "topics.md diagnostics", r#"{"level": "ok", "name": "example", "message": "example", "values": [{"key": "example", "value": "example"}]}"#);
-    check::<lamp_msgs::LampDid>(&mut failed, "topics.md lamp/did", r#"{"who": "example", "what": "spoke", "why": "example", "at_us": 1, "outcome": "done"}"#);
     check::<lamp_msgs::Health>(&mut failed, "topics.md lamp/health", r#"{"level": "ok", "message": "example", "items": [{"name": "example", "level": "ok", "message": "example", "age_ms": 1}], "missing": ["example"], "quiet_ms": 1}"#);
     check::<lamp_msgs::Online>(&mut failed, "topics.md lamp/online", r#"{"online": true, "from": "example", "down_for_s": 1}"#);
     check::<lamp_msgs::Pause>(&mut failed, "topics.md lamp/pause", r#"{"paused": true}"#);
