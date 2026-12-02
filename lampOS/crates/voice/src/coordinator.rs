@@ -491,8 +491,10 @@ fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'stat
     (holds, Some(line))
 }
 
-/// The bus subscriber name of the duck's hold's own hearing of the name.
-const HOLD_NAMES_SOURCE: &str = "voice-hold";
+/// The bus subscriber name of the duck's hold's own hearing of the name:
+/// `[a-z][a-z0-9_]{0,31}` only, or the bus refuses it (lamp-9adf, 3 Dec
+/// 02:30: "voice-hold" was refused and the hold was never in force).
+const HOLD_NAMES_SOURCE: &str = "voice_hold";
 
 /// Whether the duck's hold reads `name/heard` itself (#9247): the duck set
 /// and no other reader of it, as under `LAMP_SIMPLE_CALL`, where

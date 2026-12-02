@@ -862,6 +862,21 @@ fn the_ducks_hold_needs_the_name_and_the_stop_listener() {
     }
 }
 
+/// The bus takes a subscriber named `[a-z][a-z0-9_]{0,31}` only: on
+/// lamp-9adf (3 Dec 02:30) "voice-hold" was refused, so the hold read no name
+/// and was never in force (#9247's row, arm S refused by its own guard).
+#[test]
+fn the_ducks_hold_has_a_name_the_bus_takes() {
+    let name = HOLD_NAMES_SOURCE;
+    assert!((1..=32).contains(&name.len()), "{name}");
+    assert!(name.as_bytes()[0].is_ascii_lowercase(), "{name}");
+    assert!(
+        name.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+        "{name}"
+    );
+}
+
 /// Under `LAMP_SIMPLE_CALL`, the product's setup, `LAMP_SECOND_LOOK` is
 /// always off (`second_look::on` goes through `unless_simple`), so the hold
 /// reads the name itself: on Finn on 2 Dec it read none, and was never in
