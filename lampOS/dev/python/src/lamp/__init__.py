@@ -47,15 +47,21 @@ __all__ = [
     "Timeout",
     "UnknownService",
     "UnknownTopic",
+    "apps",
     "call",
     "close",
     "connect",
+    "deploy",
     "latest",
     "listen",
+    "logs",
     "move",
     "move_counts",
     "publish",
+    "remove_app",
     "services",
+    "start_app",
+    "stop_app",
     "subscribe",
     "think_fast",
     "think_slow",
@@ -139,6 +145,32 @@ def move(
     return _the_lamp().move(frames, step_ms, name, timeout=timeout)
 
 
+def deploy(
+    path: str | os.PathLike[str], name: str | None = None, entry: str | None = None, *, timeout: float | None = 60.0
+) -> dict[str, Any]:
+    return _the_lamp().deploy(path, name, entry, timeout=timeout)
+
+
+def apps(*, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().apps(timeout=timeout)
+
+
+def logs(name: str, *, timeout: float | None = None) -> Listener:
+    return _the_lamp().logs(name, timeout=timeout)
+
+
+def start_app(name: str, *, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().start_app(name, timeout=timeout)
+
+
+def stop_app(name: str, *, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().stop_app(name, timeout=timeout)
+
+
+def remove_app(name: str, *, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().remove_app(name, timeout=timeout)
+
+
 def close() -> None:
     """Close the default connection, if there is one; the next connect() makes a new default."""
     connection = _default
@@ -148,7 +180,8 @@ def close() -> None:
 
 # The module's functions say what the Lamp's methods say.
 for _name in (
-    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow", "move"
+    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow", "move",
+    "deploy", "apps", "logs", "start_app", "stop_app", "remove_app",
 ):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
 del _name

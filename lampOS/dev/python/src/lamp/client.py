@@ -9,6 +9,7 @@ the lamp.
 
 from __future__ import annotations
 
+import base64
 import collections
 import difflib
 import ipaddress
@@ -17,9 +18,12 @@ import json
 import logging
 import math
 import numbers
+import os
+import re
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
@@ -51,6 +55,17 @@ _RESCAN_WAIT = 2.5
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
+
+# A bus topic's name (crates/bus/src/name.rs, ROS's rule): tokens of [a-z][a-z0-9_]{0,31} joined
+# by /, 96 bytes at most, none of them the names a topic's own folder uses.
+_TOKEN = re.compile(r"[a-z][a-z0-9_]{0,31}")
+_FOLDER_NAMES = frozenset({"subs", "latest", "pubs", "declaration"})
+_MOST_TOPIC_BYTES = 96
+_TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most, none of them subs, latest, pubs or declaration"
+
+# A program to run on the lamp (DESIGN, "Deploy"): its name, and all its files at most 5 MiB.
+_APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
+_MOST_APP_BYTES = 5 * 1024 * 1024
 
 # A move's joints, in the order of its frames (crates/body/src/moves.rs).
 MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
@@ -95,6 +110,7 @@ class Lamp:
         self._subscribed: dict[int, str] = {}  # subscription id -> topic
         self._publishing: dict[str, int] = {}  # topic -> the client channel that publishes it
         self._calls: dict[int, _Call] = {}
+        self._said: collections.deque[tuple[float, int, str]] = collections.deque(maxlen=64)  # statuses
         self._next_subscription = itertools.count(1)
         self._next_channel = itertools.count(1)
         self._next_call = itertools.count(1)
@@ -245,12 +261,16 @@ class Lamp:
         return None if item is None else _decode(item)
 
     def publish(self, topic: str, msg: Any) -> None:
-        """Publish ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs do.
+        """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs publish.
 
-        The bridge puts it on the lamp's bus as source ``bridge``. Any topic: a new one is made.
+        The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
+        keeps the bus's rule (ROS's: lower-case tokens joined by /), checked here first: ValueError
+        otherwise. The protocol never confirms a message: one the bridge refuses comes back as a
+        status, logged on the ``lamp`` logger.
         """
-        if not isinstance(topic, str) or not topic:
-            raise ValueError("a topic is a name such as 'my/topic'")
+        why = topic_problem(topic)
+        if why is not None:
+            raise ValueError(why)
         payload = _encode(msg, "the message")
         with self._cond:
             self._check_open()
@@ -422,6 +442,47 @@ class Lamp:
             raise TypeError(f"a move's name is a string, not {type(name).__name__}")
         request = {"move": {"name": name, "step_ms": int(step_ms), "frames": move_counts(frames)}}
         return self.call("body/mood", request, timeout=timeout)
+
+    # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
+
+    def deploy(
+        self, path: str | os.PathLike[str], name: str | None = None, entry: str | None = None, *, timeout: float | None = 60.0
+    ) -> dict[str, Any]:
+        """Run a program on the lamp: a file, or a folder with its entry (main.py), 5 MiB at most.
+
+        Its files go to the bridge (apps/deploy), which keeps them and starts it (apps/start):
+        Python 3 on the lamp, with ``lamp`` importable and LAMP set, so ``lamp.connect()`` with no
+        host reaches the lamp it runs on; it is restarted when it ends. ``name`` is the file's or
+        the folder's own, as a-z, 0-9 and -. Returns what was sent and the bridge's two answers.
+        """
+        files, entry, size = app_files(path, entry)
+        name = app_name(path) if name is None else name
+        if not _APP_NAME.fullmatch(name):
+            raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
+        deployed = self.call("apps/deploy", {"name": name, "entry": entry, "files": files}, timeout=timeout)
+        started = self.call("apps/start", {"name": name}, timeout=timeout)
+        return {"name": name, "entry": entry, "files": len(files), "bytes": size, "deployed": deployed, "started": started}
+
+    def apps(self, *, timeout: float | None = 30.0) -> Any:
+        """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}]."""
+        return self.call("apps/list", {}, timeout=timeout)
+
+    def logs(self, name: str, *, timeout: float | None = None) -> Listener:
+        """A program's output, line by line as it comes (the bridge's ``apps/<name>/log``): an event
+        stream, so what it said before you listen isn't given."""
+        return self.listen(f"apps/{name}/log", timeout=timeout)
+
+    def start_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
+        """Start a program deployed on the lamp (apps/start)."""
+        return self.call("apps/start", {"name": name}, timeout=timeout)
+
+    def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
+        """Stop a program on the lamp; it stays deployed (apps/stop)."""
+        return self.call("apps/stop", {"name": name}, timeout=timeout)
+
+    def remove_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
+        """Stop a program on the lamp and remove it, files and all (apps/remove)."""
+        return self.call("apps/remove", {"name": name}, timeout=timeout)
 
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail."""
@@ -622,7 +683,16 @@ class Lamp:
 
     def _on_status(self, message: dict[str, Any]) -> None:
         level = _LEVELS.get(message.get("level"), logging.WARNING)  # type: ignore[arg-type]
-        log.log(level, "the lamp says: %s", message.get("message", ""))
+        text = str(message.get("message", ""))
+        log.log(level, "the lamp says: %s", text)
+        with self._cond:
+            self._said.append((time.monotonic(), level, text))
+            self._cond.notify_all()
+
+    def _said_since(self, since: float, level: int = logging.WARNING) -> list[str]:
+        """What the bridge's statuses of ``level`` or worse said since ``since`` (time.monotonic)."""
+        with self._cond:
+            return [text for at, said_level, text in self._said if at >= since and said_level >= level]
 
     def _on_remove_status(self, message: dict[str, Any]) -> None:
         log.debug("lamp: the lamp took back statuses %s", message.get("statusIds"))
@@ -1094,6 +1164,55 @@ class _Call:
         if self._error is not None:
             raise _fresh(self._error)
         return self._answer
+
+
+def topic_problem(name: Any) -> str | None:
+    """Why ``name`` can't be a bus topic, in the bus's own words, or None when it can."""
+    if not isinstance(name, str):
+        return f"a topic is a name such as 'my/topic', not {type(name).__name__}"
+    if len(name.encode()) <= _MOST_TOPIC_BYTES and all(
+        _TOKEN.fullmatch(part) and part not in _FOLDER_NAMES for part in name.split("/")
+    ):
+        return None
+    shown = name[:48] + ("..." if len(name) > 48 else "")
+    return f"topic {json.dumps(shown)} is not a topic: {_TOPIC_RULE}"
+
+
+def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[dict[str, str], str, int]:
+    """A program's files as the bridge takes them ({path in its folder: base64}), its entry, and its
+    size: a file alone, or a folder's files, but hidden ones, __pycache__, .pyc and links."""
+    root = Path(path)
+    found: dict[str, Path] = {}
+    if root.is_file():
+        found[root.name] = root
+        entry = entry or root.name
+    elif root.is_dir():
+        for folder, folders, names in os.walk(root):  # never into a linked folder
+            folders[:] = sorted(each for each in folders if not each.startswith(".") and each != "__pycache__")
+            for each in sorted(names):
+                file = Path(folder, each)
+                if each.startswith(".") or each.endswith(".pyc") or file.is_symlink() or not file.is_file():
+                    continue
+                found[file.relative_to(root).as_posix()] = file
+        entry = entry or "main.py"
+    else:
+        raise FileNotFoundError(f"no file or folder {str(path)!r}")
+    if entry not in found:
+        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or lm deploy --entry)")
+    size = sum(file.stat().st_size for file in found.values())
+    if size > _MOST_APP_BYTES:
+        raise ValueError(f"the program is {size:,} bytes: 5 MiB at most")
+    return {each: base64.b64encode(file.read_bytes()).decode("ascii") for each, file in found.items()}, entry, size
+
+
+def app_name(path: str | os.PathLike[str]) -> str:
+    """A program's name from its file or folder: lower case, with - for what isn't a-z or 0-9."""
+    place = Path(path)
+    base = place.stem if place.is_file() else place.resolve().name
+    name = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:32].strip("-")
+    if not name:
+        raise ValueError("give the program a name (name=, or lm deploy --name)")
+    return name
 
 
 def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
