@@ -17,7 +17,7 @@ On the lamp, turn on developer mode and start the bridge: `(one command, filled 
 
 ## Open Mirror
 
-Open Mirror: http://<lamp>:8765 in any browser, with nothing to install. It shows the lamp in 3D
+Open Mirror: `http://<lamp>:8765` in any browser, with nothing to install. It shows the lamp in 3D
 moving as the real one moves, its camera, its microphone, and every topic's live value, with a box
 to publish and a box to call a service.
 
@@ -80,7 +80,8 @@ reports each step and returns the answer ([think_slow.py](python/examples/think_
 ```python
 answer = lamp.think_slow("Check tomorrow's weather where I am.",
                          on_step=lambda step: print(step["n"], step["kind"], step["tool"]))
-lamp.call("voice/say", {"text": answer})
+if answer:
+    lamp.call("voice/say", {"text": answer})
 ```
 
-Foxglove also connects at ws://<lamp>:8765 (integration later).
+Foxglove also connects at `ws://<lamp>:8765` (integration later).
