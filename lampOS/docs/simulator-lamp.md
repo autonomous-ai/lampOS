@@ -181,6 +181,25 @@ starts the voice with a dummy key and an address that never resolves, and it sta
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
+How far the head goes in the container is how far it goes on a product lamp. The container's body has the virtual lamp's own reach map and
+the app's reach (`get body` says `app_reach: true`), so a far move is clamped, not refused, and its `done` says `clamped:true` with where the head got to.
+Measured in the container (2 Dec, image `lampos-virtual:try` at d1abb79a30, the body leased and stood by a nod):
+
+| asked | `lamp.look(...)` (from the pose, the lease's look reach) | `lamp.joints(lease, 0, ...)` (from home, the app's reach) |
+|---|---|---|
+| yaw 60 / 120 | yaw 22 | yaw 22 |
+| pitch -60 (down) | -1.3 | -60 |
+| pitch +80 (up) | 13.2 | 22.6 |
+
+- **A plain `look` stays near the pose.** It is held to the lease's look reach, the product unit's `--reach 150,15,1,250`, so it suits a glance, not a far look.
+- **A far look goes from home.** For a look far down, an app uses `joints` from home, which goes as far as the reach map allows at the lamp's height.
+- **The base turns 22 degrees each way.** That is 250 counts either side of home, on a product lamp as here; a wider turn waits for the body's turn reach (`LAMP_BODY_TURN_REACH`, not yet in the product).
+
+App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
+it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd
+unit under its own user, and the container has no systemd and runs as one user, so lamp-control is started without the helper's socket.
+Skills push and run as on a lamp (`lamp skill push`, `lamp skill list`); an app is tried on a lamp.
+
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
 `tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's
 arm from the twin's kinematics and the CAD, its head camera and the person stand-in in a room, physics at 500 Hz. `try.js` /
