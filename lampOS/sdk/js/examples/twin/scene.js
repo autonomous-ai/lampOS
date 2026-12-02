@@ -229,12 +229,16 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
   // base is not skinned, so the ray is true), so it sits on whatever the CAD's top is. `pressButton(true|false)` sinks and lights it while a finger is
   // on it; `pickButton` is a circle on the screen as the head's is.
   const BUTTON = { x: 0.78, z: 0.78, radius: 0.016 };
-  const buttonAt = new THREE.Vector3(box.min.x + (box.max.x - box.min.x) * BUTTON.x, 0, box.min.z + (box.max.z - box.min.z) * BUTTON.z);
-  const dropRay = new THREE.Raycaster(new THREE.Vector3(buttonAt.x, box.max.y + 1, buttonAt.z), new THREE.Vector3(0, -1, 0));
   const baseMeshes = [];
   gltf.scene.traverse((node) => { if (node.isMesh && !node.isSkinnedMesh) baseMeshes.push(node); });
-  const onBase = dropRay.intersectObjects(baseMeshes, false)[0];
-  buttonAt.y = onBase ? onBase.point.y : box.min.y + (box.max.y - box.min.y) * 0.2;
+  // The point on the base's top at a share (0 to 1) of the box's width and depth, found by dropping a ray on the base's parts.
+  const topAt = (fx, fz) => {
+    const at = new THREE.Vector3(box.min.x + (box.max.x - box.min.x) * fx, 0, box.min.z + (box.max.z - box.min.z) * fz);
+    const hit = new THREE.Raycaster(new THREE.Vector3(at.x, box.max.y + 1, at.z), new THREE.Vector3(0, -1, 0)).intersectObjects(baseMeshes, false)[0];
+    at.y = hit ? hit.point.y : box.min.y + (box.max.y - box.min.y) * 0.2;
+    return at;
+  };
+  const buttonAt = topAt(BUTTON.x, BUTTON.z);
   const buttonMaterial = new THREE.MeshStandardMaterial({ color: 0xdedbd5, roughness: 0.35, emissive: 0xffa060, emissiveIntensity: 0 });
   const buttonMesh = new THREE.Mesh(new THREE.SphereGeometry(BUTTON.radius, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), buttonMaterial);
   buttonMesh.scale.y = 0.35;
@@ -295,5 +299,71 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
     return Math.hypot(x - circle.x, y - circle.y) <= Math.max(circle.r, 16) ? middle : null;
   };
 
-  return { lightSpot, pickSpot, pickHead, pickButton, pressButton, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS };
+  // The lamp's voice, as the page's audio says it (audio.js: 'off' | 'listening' | 'muted' | 'denied' | 'speaking'; index.html passes them on).
+  // Listening: a small microphone mark in the shade's opening that breathes slowly, as a listening thing does. Muted: the mark struck through and
+  // still, red. Denied: struck through, amber. Speaking: soft rings open from the speaker's grille on the base, one after another. Nothing moves
+  // unprompted but these (the lamp's own motion is the body's).
+  const micTexture = (slash) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.strokeStyle = g.fillStyle = '#fff';
+    g.lineWidth = 9;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.roundRect(48, 18, 32, 56, 16);
+    g.fill();
+    g.beginPath();
+    g.arc(64, 62, 30, 0.15 * Math.PI, 0.85 * Math.PI);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(64, 94);
+    g.lineTo(64, 110);
+    g.moveTo(46, 110);
+    g.lineTo(82, 110);
+    g.stroke();
+    if (slash) {
+      g.strokeStyle = '#fff';
+      g.lineWidth = 11;
+      g.beginPath();
+      g.moveTo(24, 16);
+      g.lineTo(104, 112);
+      g.stroke();
+    }
+    return new THREE.CanvasTexture(c);
+  };
+  const micOn = new THREE.Sprite(new THREE.SpriteMaterial({ map: micTexture(false), color: 0xffffff, transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
+  const micOff = new THREE.Sprite(new THREE.SpriteMaterial({ map: micTexture(true), color: 0xff5040, transparent: true, opacity: 0, depthTest: false, toneMapped: false }));
+  for (const mark of [micOn, micOff]) {
+    mark.scale.setScalar(0.05);
+    mark.position.set(RING.centre[0], RING.y - 0.01, RING.centre[1]);   // the middle of the shade's opening, where the lamp's face is
+    mark.renderOrder = 12;
+    if (head) head.add(mark);
+  }
+  const grille = topAt(0.15, 0.55);
+  const speakRings = [0, 1, 2].map(() => {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(grille).y += size * 0.002;
+    ring.renderOrder = 9;
+    scene.add(ring);
+    return ring;
+  });
+  // `look` is voice-look.js's: { mark: 'listening' | 'muted' | 'denied' | 'off', rings, dim }; the microphone and the speech are kept apart.
+  let voice = { mark: 'off', rings: false, dim: false };
+  const setVoice = (look) => { voice = look; };
+  const voiceTick = () => {
+    const t = performance.now() / 1000;
+    micOn.material.opacity = voice.mark === 'listening' ? (voice.dim ? 0.5 : 0.72 + 0.25 * Math.sin((t * Math.PI * 2) / 2.6)) : 0;
+    micOff.material.opacity = voice.mark === 'muted' || voice.mark === 'denied' ? 0.9 : 0;
+    micOff.material.color.set(voice.mark === 'denied' ? 0xffb020 : 0xff5040);
+    speakRings.forEach((ring, i) => {
+      const phase = voice.rings ? (((t / 1.4) + i / speakRings.length) % 1) : -1;
+      ring.visible = phase >= 0;
+      if (phase >= 0) { ring.scale.setScalar(size * (0.012 + 0.07 * phase)); ring.material.opacity = 0.7 * (1 - phase); }
+    });
+  };
+  scene.onBeforeRender = voiceTick;
+
+  return { setVoice, lightSpot, pickSpot, pickHead, pickButton, pressButton, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS };
 }

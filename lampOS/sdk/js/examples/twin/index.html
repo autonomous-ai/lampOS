@@ -176,7 +176,7 @@ const keep = () => {
   try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal: kept })); } catch { /* private window */ }
 };
 
-const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
+const { setVoice, lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
   ...(await import(withToken('/pick.js'))),
   view,
   model,
@@ -189,6 +189,16 @@ const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 600);
 }
+// The page's audio says what it is doing on window.twinEvents (audio.js: listening, muted, denied, speaking, off); the scene shows it (a mark
+// on the shade, rings from the speaker). Made here if not there yet, so audio.js, started later, shares it.
+window.twinEvents ??= new EventTarget();
+const { createVoiceLook } = await import(withToken('/voice-look.js'));
+const voiceLook = createVoiceLook();
+const showVoice = () => setVoice(voiceLook.look());
+for (const name of ['listening', 'muted', 'denied', 'off']) window.twinEvents.addEventListener(name, () => { voiceLook.setCapture(name); showVoice(); });
+window.twinEvents.addEventListener('speaking', () => { voiceLook.setPlaying(true); showVoice(); });
+// ('idle' is the speech ending: the microphone's mark stays as audio.js says it.)
+window.twinEvents.addEventListener('idle', () => { voiceLook.setPlaying(false); const state = window.twinAudio?.state?.() ?? 'off'; if (state !== 'speaking') voiceLook.setCapture(state); showVoice(); });
 status.textContent = `the lamp: ${model.hardware}, ${model.chain.join(' → ')}; origins ${model.measured.origins}`;
 // Each joint turns its bone about its axis by sign × (deg − zero), after rest.
 const shown = Object.fromEntries(model.joints.map((j) => [j.name, 0]));
