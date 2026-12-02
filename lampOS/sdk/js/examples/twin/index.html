@@ -675,7 +675,7 @@ function connect() {
       // `deg` is null until the body has said its limits (its homes): the
       // twin keeps the joint where it was and says so.
       const known = typeof joint.deg === 'number';
-      if (known && !row.dragging()) { wanted[name] = joint.deg; track[name].push(performance.now(), joint.deg); asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
+      if (known && !row.dragging()) { wanted[name] = joint.deg; if (!data.again) track[name].push(performance.now(), joint.deg); asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
       row.now.textContent = known ? `${joint.deg.toFixed(1)}°` : 'no home yet';
       row.now.classList.toggle('moving', joint.moving);
       const temp = joint.temp_c === undefined ? '' : ` · ${joint.temp_c} °C`;

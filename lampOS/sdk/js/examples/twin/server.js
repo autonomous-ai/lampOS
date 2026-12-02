@@ -143,7 +143,8 @@ if (ringFile) {
     before = text;
     if (!lastRaw) return;
     last = withRing(lastRaw);
-    tell({ type: 'state', state: last });
+    // The body's report is the same one, only the ring changed: the page redraws the ring and does not take it for a new report.
+    tell({ type: 'state', state: last, again: true });
   }, 100).unref();
 }
 // What the body will do with each joint (`get body`'s min_deg / max_deg), read at the start and again when it changes (standing or
