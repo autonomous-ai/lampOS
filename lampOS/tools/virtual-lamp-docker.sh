@@ -22,6 +22,7 @@
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
 #                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
 #                  memory/tasks: its work folder and lamp-tasks' store), so what you told it is still known after a restart. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
+#   tools/virtual-lamp-docker.sh forget-session    (lamp stopped) clear the agent's conversation, keep its notes and memory
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
 #   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
@@ -67,6 +68,15 @@ if [ "${1:-}" = sim ]; then
   dir="$(docker exec "$name" sh -c 'ls -dt /lamp/current/.lampsim-try-* 2>/dev/null | head -n 1')"
   [ -n "$dir" ] || { echo "virtual-lamp-docker: the lamp is not up yet (its folder is not there): wait for its start line, then try again" >&2; exit 1; }
   exec docker exec "$name" lamp-sim "$@" "$dir"
+fi
+# `forget-session`: the agent's conversation is cleared and its NOTES are kept: the lamp must be stopped. What is removed is OpenClaw's sessions (memory/openclaw-state/agents) and lamp-tasks' store (the
+# kept session's pointer and its records, memory/tasks/store); MEMORY.md, USER.md and memory/ in the agent's work folder (memory/tasks/harnesses/...) and the voice's memory stay. Delete the whole
+# $LAMPOS_VIRTUAL_HOME/memory folder to make the lamp forget everything.
+if [ "${1:-}" = forget-session ]; then
+  if docker ps --format '{{.Names}}' | grep -qx "$name"; then echo "virtual-lamp-docker: stop the lamp ($name) first: its session is in use" >&2; exit 1; fi
+  rm -rf "$folder/memory/openclaw-state/agents" "$folder/memory/tasks/store" "$folder/memory/thread.json"
+  echo "virtual-lamp-docker: the agent's conversation is cleared; its notes and the voice's memory are kept ($folder/memory)"
+  exit 0
 fi
 door="${LAMPOS_DOOR_PORT:-7731}"; page="${LAMPOS_PAGE_PORT:-8737}"
 for port in "$door" "$page"; do
