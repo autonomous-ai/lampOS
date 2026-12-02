@@ -72,8 +72,9 @@ export class Link {
 
   private socket: WebSocket | null = null;
   private wanted = new Map<string, Set<Listener>>();      // topic -> who reads it (kept across connections)
-  /** This connection's subscriptions; `heard` once a message came on one, the bridge's acceptance of it. */
-  private subscriptions = new Map<number, { topic: string; channel: number; sentAt: number; heard: boolean }>();
+  /** This connection's subscriptions. One is the bridge's only once a message came on it (`heard`): Foxglove's
+      protocol acknowledges nothing, and a refusal may come at any time, so none is taken for bound by time alone. */
+  private subscriptions = new Map<number, { topic: string; channel: number; heard: boolean }>();
   private byTopic = new Map<string, number>();             // topic -> its subscription id, this connection
   private published = new Map<string, number>();          // topic -> the channel this page advertised for it
   private pending = new Map<number, Pending>();
@@ -271,7 +272,7 @@ export class Link {
       if (!channel) continue;
       const id = this.nextId++;
       this.byTopic.set(topic, id);
-      this.subscriptions.set(id, { topic, channel: channel.id, sentAt: now, heard: false });
+      this.subscriptions.set(id, { topic, channel: channel.id, heard: false });
       asks.push({ id, channelId: channel.id });
       this.sentOn(topic).subscribe = now;
       if (refusal) refusal.retriedAt = now;
@@ -306,8 +307,9 @@ export class Link {
       it refused (it is let go and asked for again later), or a publish it refused (said by onRefused). A status that
       names a channel names it as the bridge numbers it: the page's own for an advertise or a publish ("channel N
       was not advertised"), the bridge's for a subscribe ("there is no channel N"). One that names a topic answers
-      what was sent on that topic lately: a subscribe or an advertise if an error, a publish if a warning; one that
-      answers nothing sent lately is taken for nothing. */
+      what was sent on that topic lately: a subscribe or an advertise if an error, a publish if a warning; else, if
+      an error, a subscription to the topic not yet heard from, however long ago it was sent (a refusal can come
+      late); else nothing. A refusal for room names nothing: it is taken for every subscription not yet heard from. */
   private answer(level: number, words: string) {
     const now = this.now();
     const lately = (at: number | undefined) => at !== undefined && now - at <= ANSWERED_WITHIN_MS;
@@ -332,11 +334,11 @@ export class Link {
       return;
     }
     if (/^\d+ subscriptions are held already, the most$/.test(words)) {
-      // (the bridge is full and does not say which subscription it refused; any batch sent lately may hold it. So
-      // each subscription sent lately and not yet heard from is taken for refused: let go, with an unsubscribe in
-      // case the bridge holds it after all, which it takes quietly if it does not, and asked for again later, as any
-      // refused one, until it is taken or nobody reads it. One heard from is the bridge's.)
-      const unheard = [...this.subscriptions].filter(([, at]) => !at.heard && now - at.sentAt <= ANSWERED_WITHIN_MS).map(([id]) => id);
+      // (the bridge is full and does not say which subscription it refused, nor when it was asked: any subscription not
+      // yet heard from may be it, however long ago it was sent. Each is taken for refused: let go, with an unsubscribe
+      // in case the bridge holds it after all, which it takes quietly if it does not, and asked for again later, as any
+      // refused one, until it is taken or nobody reads it. One heard from is the bridge's, and is left.)
+      const unheard = [...this.subscriptions].filter(([, at]) => !at.heard).map(([id]) => id);
       if (unheard.length) this.send({ op: 'unsubscribe', subscriptionIds: unheard });
       for (const id of unheard) this.refuseSubscription(id, words);
       return;
@@ -348,8 +350,10 @@ export class Link {
     if (!topic) return;
     const sent = this.sent.get(topic) ?? {};
     const subscription = this.byTopic.get(topic);
-    if (level >= 2 && subscription !== undefined && lately(sent.subscribe)) this.refuseSubscription(subscription, words);
+    const unheard = subscription !== undefined && this.subscriptions.get(subscription)?.heard === false;
+    if (level >= 2 && unheard && lately(sent.subscribe)) this.refuseSubscription(subscription, words);
     else if (level >= 2 && this.published.has(topic) && lately(sent.advertise)) this.refusePublish(topic, words, true);
+    else if (level >= 2 && unheard) this.refuseSubscription(subscription, words);
     else if (level === 1 && this.published.has(topic) && lately(sent.publish)) this.refusePublish(topic, words, false);
   }
 
