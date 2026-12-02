@@ -240,4 +240,79 @@ mod tests {
         assert_eq!(now(), AtDesk::Nobody);
         assert!(DESK.lock().unwrap().people.is_empty());
     }
+
+    fn secs(base: Instant, secs: u64) -> Instant {
+        base + Duration::from_secs(secs)
+    }
+
+    /// #9374: the owner turned away, no face in view since: a line 2 min
+    /// after they were last named is theirs, one 6 min after is the room's.
+    #[test]
+    fn a_faceless_line_is_the_owners_within_five_minutes_of_last_seen() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(desk.owner_away(secs(base, 120), OWNER), "away 2 min");
+        assert!(desk.owner_away(secs(base, 300), OWNER), "away 5 min");
+        assert!(!desk.owner_away(secs(base, 301), OWNER), "past 5 min");
+        assert!(!desk.owner_away(secs(base, 360), OWNER), "away 6 min");
+        // Never named: nobody's.
+        assert!(!Desk::new().owner_away(base, OWNER));
+    }
+
+    /// #9374: a face the eyes named nobody for, seen since the owner was last
+    /// named (or beside them then), makes the line the room's, even once it
+    /// has gone; the owner named alone again after it makes it theirs again.
+    #[test]
+    fn a_stranger_seen_since_the_owner_makes_the_line_the_rooms() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 5), None, Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(!desk.owner_away(secs(base, 120), OWNER), "a stranger since");
+        let mut beside = Desk::new();
+        beside.saw(base, Some(OWNER), Some(2));
+        beside.saw(secs(base, 10), None, Some(0));
+        assert!(
+            !beside.owner_away(secs(base, 60), OWNER),
+            "beside the owner"
+        );
+        desk.saw(secs(base, 20), Some(OWNER), Some(1));
+        assert!(
+            desk.owner_away(secs(base, 120), OWNER),
+            "the owner alone again"
+        );
+    }
+
+    /// #9374: another known face named since the owner was last named makes
+    /// the line not the owner's; one named before it does not.
+    #[test]
+    fn another_known_face_seen_since_makes_the_line_not_the_owners() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 30), Some(ELVIS), Some(1));
+        desk.saw(secs(base, 40), None, Some(0));
+        assert!(!desk.owner_away(secs(base, 120), OWNER), "Elvis since");
+        let mut before = Desk::new();
+        before.saw(base, Some(ELVIS), Some(1));
+        before.saw(secs(base, 30), Some(OWNER), Some(1));
+        before.saw(secs(base, 40), None, Some(0));
+        assert!(before.owner_away(secs(base, 120), OWNER), "Elvis before");
+    }
+
+    /// #9374: `LAMP_OWNER_AWAY_KEEP` off, or on without the desk's own
+    /// switch, keeps no line for the owner.
+    #[test]
+    fn off_no_line_is_kept_for_the_owner() {
+        set_owner_away_for_test(false);
+        set_on_for_test(true);
+        assert_eq!(owner_away(), None, "off");
+        set_owner_away_for_test(true);
+        set_on_for_test(false);
+        assert_eq!(owner_away(), None, "no desk held");
+        set_owner_away_for_test(false);
+    }
 }

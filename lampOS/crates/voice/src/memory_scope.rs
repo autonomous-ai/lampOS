@@ -2047,6 +2047,74 @@ mod tests {
         revoked.revoke();
         assert!(!lease.read_by_one_face(), "revoked");
     }
+    /// `LAMP_OWNER_AWAY_KEEP` (#9374): a room's line kept for the owner away
+    /// keeps (a correction among them) and journals as the owner's, and its
+    /// reads stay the room's. It is no one-face line: no yes, rename or
+    /// reminder read is theirs by it, and a forget on it reaches the owner's
+    /// only to be refused there, as on a one-face line. A narrow ends it; a
+    /// line admitted as someone's, held, carried, narrowed, revoked or
+    /// already a face's keep takes none.
+    #[test]
+    fn a_line_kept_for_the_owner_away_keeps_theirs_and_reads_the_rooms() {
+        let key = |request| RequestKey {
+            worker: BootId::new([93; 16]).unwrap(),
+            session: 1,
+            request,
+        };
+        let owner = crate::remember::person_id("Owner Away O");
+        let room = RequestScope::new(key(937_401), ScopeSnapshot::room());
+        let lease = room.lease();
+        assert_eq!(lease.keeps_for(crate::remember::REMEMBER), None);
+        assert!(lease.keep_for_owner_away(&owner));
+        assert_eq!(lease.kept_for_owner_away(), Some(owner.as_str()));
+        assert_eq!(lease.scope(), Some(&ScopeSnapshot::room()), "reads");
+        for (name, reached) in [
+            (crate::remember::REMEMBER, Some(owner.clone())),
+            (crate::remember::FORGET, Some(owner.clone())),
+            (crate::remember::RECALL, None),
+            (crate::remember::FORGET_EVERYTHING, None),
+        ] {
+            assert_eq!(lease.keeps_for(name), reached, "{name}");
+        }
+        assert_eq!(one_face_record(937_401), Some(owner.clone()), "journal");
+        assert_eq!(one_face_line(937_401), Some(owner.clone()));
+        assert_eq!(lease.kept_by_one_face(), None, "no one-face line");
+        assert!(!lease.by_one_face());
+        assert_eq!(lease.reached_by_one_face(crate::remember::REMEMBER), None);
+        assert!(!lease.forgets_need_mouth(), "a correction runs");
+        lease.narrow_to_room();
+        assert_eq!(lease.keeps_for(crate::remember::REMEMBER), None, "narrowed");
+        assert_eq!(lease.kept_for_owner_away(), None);
+        assert_eq!(one_face_record(937_401), None, "nor journalled as theirs");
+        let a_id = crate::remember::person_id("Owner Away A");
+        let own = RequestScope::new(key(937_402), ScopeSnapshot::of("Owner Away A"));
+        let held = RequestScope::new(key(937_403), ScopeSnapshot::held_of("Owner Away A"));
+        let carried = RequestScope::new(key(937_404), ScopeSnapshot::room());
+        assert!(carried.lease().carry_conversation(&owner));
+        let narrowed = RequestScope::new(key(937_405), ScopeSnapshot::room());
+        narrowed.lease().narrow_to_room();
+        let named_late = RequestScope::new(key(937_406), ScopeSnapshot::room());
+        assert!(named_late.lease().keep_for_one_face(&a_id));
+        let revoked = RequestScope::new(key(937_407), ScopeSnapshot::room());
+        let revoked_lease = revoked.lease();
+        revoked.revoke();
+        for (what, lease) in [
+            ("someone's", own.lease()),
+            ("held", held.lease()),
+            ("carried", carried.lease()),
+            ("narrowed", narrowed.lease()),
+            ("a face's keep", named_late.lease()),
+            ("revoked", revoked_lease),
+        ] {
+            assert!(!lease.keep_for_owner_away(&owner), "{what}");
+            assert_eq!(lease.kept_for_owner_away(), None, "{what}");
+        }
+        assert_eq!(
+            named_late.lease().keeps_for(crate::remember::REMEMBER),
+            Some(a_id),
+            "the face named late keeps"
+        );
+    }
     /// `LAMP_PERSON_SCOPE_ONE_FACE` (reviewer-three's P1 on #4584, option
     /// 2): a line A's only by the one-face rule reads the room's, and only
     /// its keep is A's. A narrow after it ends the keep; a revoked line, or
