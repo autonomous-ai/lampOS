@@ -822,12 +822,16 @@ async fn lines_known(
         if let Some(named_lines) = named_lines {
             let observation = named_lines(line)
                 .and_then(|held| Some((crate::known_faces::FaceObservation::read(&path)?, held)));
-            let held = observation.as_ref().is_some_and(|(_, held)| *held);
+            let naming = if observation.as_ref().is_some_and(|(_, held)| *held) {
+                crate::memory_scope::Naming::HeldSticky
+            } else {
+                crate::memory_scope::Naming::Fresh
+            };
             cache.replace_marked(
                 cache.begin_refresh(),
                 observation.map(|(observation, _)| observation),
                 None,
-                held,
+                naming,
             );
         }
         let done = Arc::new(AtomicBool::new(false));

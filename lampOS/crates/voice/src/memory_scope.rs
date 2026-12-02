@@ -116,6 +116,46 @@ pub fn gap_from(var: impl Fn(&str) -> Option<String>) -> Option<Gap> {
     gap_of(on(NO_FACE_HOLD_ENVIRONMENT), on(GAP_ENVIRONMENT))
 }
 
+/// How a look's name came (S5 on #9374): freshly matched, or held. A held
+/// name is read, kept and answered as each hold has it, but is never a
+/// naming at the desk (`at_desk::Desk::saw_marked`): its face in view is a
+/// face the eyes named nobody for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Naming {
+    /// The known file, with no held mark: the eyes match the face now.
+    Fresh,
+    /// The eyes' held mark beside it (`LAMP_FACE_STICKY`,
+    /// `known_faces::held_mark`): the scope is sticky
+    /// ([`ScopeSnapshot::sticky`]).
+    HeldSticky,
+    /// The eyes' unsure hold (#5738): the name moved aside, read by the face
+    /// cache alone (`speaking_faces::known_or_held`).
+    HeldUnsure,
+}
+
+impl Naming {
+    /// How a look beside the eyes' `known` file names, and the file its name
+    /// is read from. With `sticky` (`LAMP_FACE_STICKY` on), the held mark is
+    /// read before the name, so a match's write never reads as held after it.
+    pub fn read(known: &std::path::Path, sticky: bool) -> (Self, std::path::PathBuf) {
+        let held = sticky && crate::known_faces::held_mark(known);
+        let from = crate::speaking_faces::known_or_held(known);
+        let naming = if held {
+            Self::HeldSticky
+        } else if from.as_path() != known {
+            Self::HeldUnsure
+        } else {
+            Self::Fresh
+        };
+        (naming, from)
+    }
+
+    /// Whether the name is held, not freshly matched.
+    pub fn held(self) -> bool {
+        self != Self::Fresh
+    }
+}
+
 /// Room is an explicit valid scope, distinct from a revoked request.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScopeSnapshot {
@@ -585,12 +625,13 @@ impl FaceCache {
         observation: Option<FaceObservation>,
         faces_in_view: Option<usize>,
     ) -> bool {
-        self.replace_marked(token, observation, faces_in_view, false)
+        self.replace_marked(token, observation, faces_in_view, Naming::Fresh)
     }
 
-    /// [`Self::replace_seen`], told whether the eyes hold the observed name
-    /// rather than match it (`held_name`: `LAMP_FACE_STICKY`, the eyes' held
-    /// mark, `known_faces::held_mark`). A held name is theirs, sticky
+    /// [`Self::replace_seen`], told how the eyes name the observed face
+    /// ([`Naming`]). Any held name is never a naming at the desk (S5). One
+    /// held by the eyes' held mark (`LAMP_FACE_STICKY`,
+    /// [`Naming::HeldSticky`]) is theirs, sticky
     /// ([`ScopeSnapshot::sticky`]): read, kept and journalled as theirs,
     /// with a face in view or none (the plan's accepted risk, the owner's
     /// call on #7933, 20 Nov 01:55, overruling the near-face condition of
@@ -602,7 +643,7 @@ impl FaceCache {
         token: RefreshToken,
         observation: Option<FaceObservation>,
         faces_in_view: Option<usize>,
-        held_name: bool,
+        naming: Naming,
     ) -> bool {
         let current = || {
             token.generation != u64::MAX
@@ -636,8 +677,8 @@ impl FaceCache {
                 scope: ScopeSnapshot {
                     person: Some(person),
                     held: false,
-                    sticky: held_name,
-                    eyes_held: held_name,
+                    sticky: naming == Naming::HeldSticky,
+                    eyes_held: naming == Naming::HeldSticky,
                 },
                 valid_until: observation.valid_until(),
                 seen_until: observation.valid_until(),
@@ -681,16 +722,17 @@ impl FaceCache {
         let named = next.is_some();
         // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
         // look: the known face named now, if any, and the faces in view. A
-        // sticky name is held, not matched: never a naming at the desk (S5).
-        // A privacy change since `current()` above may have forgotten the
-        // desk before this feeds it: checked again after, forgotten again.
+        // held name, sticky or unsure, is not matched: never a naming at the
+        // desk (S5). A privacy change since `current()` above may have
+        // forgotten the desk before this feeds it: checked again after,
+        // forgotten again.
         #[cfg(test)]
         if let Some(hook) = BEFORE_DESK_SAW.take() {
             hook(self);
         }
         crate::at_desk::saw(
             next.as_ref().and_then(|face| face.scope.person.as_deref()),
-            held_name,
+            naming.held(),
             faces_in_view,
         );
         if !current() && crate::at_desk::on() {
@@ -3887,7 +3929,7 @@ mod tests {
             cache.begin_refresh(),
             Some(observation),
             faces_in_view,
-            true
+            Naming::HeldSticky
         ));
         std::fs::remove_file(path).unwrap();
         until
