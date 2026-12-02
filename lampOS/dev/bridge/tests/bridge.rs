@@ -1038,6 +1038,40 @@ async fn the_lamp_library_installs_from_the_port_as_wheels() {
 }
 
 #[tokio::test]
+async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = vec![("lamp/__init__.py".into(), Vec::new())];
+            config.apps.pyproject =
+                Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.1.0\"\n".to_vec());
+        },
+    )
+    .await;
+    let (version, commit) = (lamp_bridge::version::VERSION, lamp_bridge::version::COMMIT);
+    let fields = json!({
+        "bridge_version": version,
+        "bridge_commit": commit,
+        "library": "lampos-kit",
+        "library_version": "0.1.0",
+    });
+    // In serverInfo's metadata, beside the bus's root, every value a string.
+    let client = Client::connect(&lamp).await;
+    let mut metadata = client.info["metadata"].as_object().unwrap().clone();
+    assert!(metadata.remove("bus_root").unwrap().is_string());
+    assert_eq!(Value::Object(metadata), fields);
+    assert!(!commit.is_empty());
+    // And on GET /version.
+    let (head, body) = http(&lamp, "GET /version HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Content-Type: application/json\r\n"),
+        "{head}"
+    );
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), fields);
+}
+
+#[tokio::test]
 async fn without_the_lamp_library_pip_finds_nothing() {
     let lamp = Lamp::start_with(|_, _| {}, Some(Vec::new())).await;
     let (head, body) = http(&lamp, "GET /pip/ HTTP/1.1\r\n\r\n").await;

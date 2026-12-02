@@ -23,6 +23,9 @@
 //!   `dev/mirror/dist/`), or under `/pip/` the lamp library as wheels for a
 //!   laptop's pip ([`pip`]); a WebSocket upgrade is the protocol, its
 //!   subprotocol said back as browsers require.
+//! - **Versions**: the bridge's version and build commit and the built-in
+//!   library's, in `serverInfo`'s `metadata` and on `GET /version`
+//!   ([`version`]).
 mod apps;
 mod channels;
 mod client;
@@ -31,6 +34,7 @@ mod http;
 mod pip;
 pub mod services;
 pub mod slow;
+pub mod version;
 mod wire;
 
 #[doc(hidden)]
@@ -247,7 +251,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         return;
     };
     if !head.websocket {
-        http::answer(stream, &head, || shared.apps.wheels(&shared.config.apps)).await;
+        http::answer(stream, &head, &shared.apps, &shared.config.apps).await;
         return;
     }
     let config = WebSocketConfig::default()

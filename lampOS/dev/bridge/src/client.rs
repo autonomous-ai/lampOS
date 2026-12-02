@@ -329,7 +329,8 @@ impl Client {
     /// `serverInfo`, every channel and every service.
     async fn hello(&mut self) {
         let root = self.shared.config.bus.root().display().to_string();
-        let info = wire::server_info(&self.shared.session, &root);
+        let versions = crate::version::fields(&self.shared.config.apps);
+        let info = wire::server_info(&self.shared.session, &root, versions);
         self.send(&info).await;
         self.catch_up().await;
         let services: Vec<wire::OfferedService<'_>> = Service::ALL

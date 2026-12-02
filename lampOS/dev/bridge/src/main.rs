@@ -154,7 +154,9 @@ async fn run(options: Options) -> io::Result<()> {
         .await
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", options.address)))?;
     eprintln!(
-        "lamp-bridge: serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        "lamp-bridge {} ({}): serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        lamp_bridge::version::VERSION,
+        lamp_bridge::version::COMMIT,
         options.address,
         bus.root().display(),
         options.run.display()

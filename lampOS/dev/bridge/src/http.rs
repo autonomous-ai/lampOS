@@ -3,9 +3,14 @@
 //! `dev/mirror/dist/`); `/` is its `index.html`. Without Mirror built in, `/`
 //! is a one-line page
 //! saying so. Under `/pip` it is the lamp library as wheels for a laptop's
-//! pip (`crate::pip`). A request that asks for a WebSocket is the protocol's
+//! pip (`crate::pip`); `/version` is what this bridge is, as JSON
+//! (`crate::version`). A request that asks for a WebSocket is the protocol's
 //! (`crate::client`), told apart before anything is read.
-use crate::pip::{self, Wheel};
+use crate::{
+    apps::{Apps, AppsConfig},
+    pip, version,
+};
+use serde_json::Value;
 use std::io;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -95,19 +100,20 @@ pub fn parse(head: &[u8]) -> Option<Head> {
     })
 }
 
-/// Take the request's head from the connection, answer it and close.
-/// `wheels` are asked for only by a request under `/pip`.
-pub async fn answer<'a>(mut stream: TcpStream, head: &Head, wheels: impl FnOnce() -> &'a [Wheel]) {
+/// Take the request's head from the connection, answer it and close. The
+/// library `config` gives deployed apps is the one `/pip` and `/version`
+/// tell of.
+pub async fn answer(mut stream: TcpStream, head: &Head, apps: &Apps, config: &AppsConfig) {
     let mut taken = vec![0; head.length];
     if stream.read_exact(&mut taken).await.is_err() {
         return;
     }
-    let _ = stream.write_all(&respond(head, wheels)).await;
+    let _ = stream.write_all(&respond(head, apps, config)).await;
     let _ = stream.shutdown().await;
 }
 
 /// The whole response to the request `head`.
-pub fn respond<'a>(head: &Head, wheels: impl FnOnce() -> &'a [Wheel]) -> Vec<u8> {
+pub fn respond(head: &Head, apps: &Apps, config: &AppsConfig) -> Vec<u8> {
     let head_only = head.method == "HEAD";
     if head.method != "GET" && !head_only {
         return reply(
@@ -119,7 +125,14 @@ pub fn respond<'a>(head: &Head, wheels: impl FnOnce() -> &'a [Wheel]) -> Vec<u8>
         );
     }
     let path = head.target.split(['?', '#']).next().unwrap_or("/");
-    if let Some((status, kind, body)) = pip::serve(path, head.host.as_deref(), wheels) {
+    if path == "/version" {
+        let mut body = Value::Object(version::fields(config)).to_string();
+        body.push('\n');
+        return reply("200 OK", "application/json", body.as_bytes(), head_only, "");
+    }
+    if let Some((status, kind, body)) =
+        pip::serve(path, head.host.as_deref(), || apps.wheels(config))
+    {
         return reply(status, kind, &body, head_only, "");
     }
     match file(path) {
@@ -200,11 +213,34 @@ pub fn content_type(name: &str) -> &'static str {
 mod tests {
     use super::*;
 
-    /// The answer to `method` on `target`, with no wheels to serve.
+    /// The answer to `method` on `target`, with no library to serve.
     fn respond(method: &str, target: &str) -> Vec<u8> {
         let head =
             parse(format!("{method} {target} HTTP/1.1\r\nHost: lamp\r\n\r\n").as_bytes()).unwrap();
-        super::respond(&head, || &[])
+        let config = AppsConfig {
+            library: Vec::new(),
+            pyproject: None,
+            ..AppsConfig::default()
+        };
+        super::respond(&head, &Apps::default(), &config)
+    }
+
+    #[test]
+    fn version_is_what_the_bridge_is_as_json() {
+        let answer = String::from_utf8(respond("GET", "/version")).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(
+            head.contains("Content-Type: application/json\r\n"),
+            "{head}"
+        );
+        let fields: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(fields["bridge_version"], version::VERSION);
+        assert_eq!(fields["bridge_commit"], version::COMMIT);
+        assert!(
+            fields.get("library").is_none(),
+            "no library built in here: {fields}"
+        );
     }
 
     #[test]
