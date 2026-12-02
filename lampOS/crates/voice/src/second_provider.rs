@@ -20170,7 +20170,8 @@ type RunsAnyway = (net::ToolCall, Option<String>);
 /// whose answer, said whole, asks nothing ([`asks_anything`]: no `?`) is not
 /// dropped but taken to run anyway (the memory owner's call Q1 of 1 Dec on
 /// #8654, "Run it anyway"): returned, for the turn's end to run through
-/// [`run_held_call`]. One that asks anything else is still dropped.
+/// [`run_held_call`]. One that asks anything else is still dropped, and so
+/// is a `forget_everything` or `forget_my_face` ([`runs_anyway`]).
 fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Option<RunsAnyway> {
     let Ok(mut hold) = shared.held_forget.lock() else {
         return None;
@@ -20213,8 +20214,14 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
         // all: run anyway, never dropped (Q1). An answer that asks them
         // something else ("Which one do you mean?") drops it below, never
         // run on the model's guess before they reply (the Reviewer-lead's
-        // P2 on #8654, 1 Dec).
-        Some(answer) if held.face_yes && one_face_forgets_on_yes() && !asks_anything(answer) => {
+        // P2 on #8654, 1 Dec). Never a `forget_everything` or
+        // `forget_my_face`, which only their yes runs ([`runs_anyway`]).
+        Some(answer)
+            if held.face_yes
+                && one_face_forgets_on_yes()
+                && runs_anyway(&held.call.name)
+                && !asks_anything(answer) =>
+        {
             let held = hold.held.take()?;
             return Some((held.call, held.line));
         }
@@ -20233,6 +20240,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
             "lamp-voice second: request {request}: face-hold: dropped: {} ({}) (LAMP_ONE_FACE_FORGETS_ON_YES)",
             match answer {
                 Some(answer) if asks_anything(answer) => "asked_other",
+                Some(_) if !runs_anyway(&held.call.name) => "needs_yes",
                 Some(_) => "no_ask",
                 None => "unfinished",
             },
@@ -20241,6 +20249,14 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
     }
     hold.held = None;
     None
+}
+
+/// Whether a call held for a yes by their face may run anyway when its
+/// answer asks nothing ([`settle_held_forget`]): a forget of one thing or a
+/// correction. `forget_everything` and `forget_my_face` never are, only
+/// their yes runs them (Fifth's HOLD, P2, on #9329).
+fn runs_anyway(name: &str) -> bool {
+    name != crate::remember::FORGET_EVERYTHING && name != crate::known_faces::FORGET
 }
 
 /// Whether the lamp's answer asks them anything: a `?` or `？` in it.
@@ -26940,7 +26956,8 @@ async fn answer(
     // A forget held in this turn stands only on its answer said whole; one
     // held for a yes by their face whose answer asked nothing runs anyway
     // (the memory owner's call Q1 of 1 Dec on #8654), through the held
-    // yes's own guards. The model does not hear its result in this turn.
+    // yes's own guards, never a `forget_everything` or `forget_my_face`
+    // ([`runs_anyway`]). The model does not hear its result in this turn.
     if let Some((call, line)) = settle_held_forget(
         shared,
         request,
