@@ -8,6 +8,7 @@ import json
 import socket
 import struct
 import threading
+import time
 
 import pytest
 from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent
@@ -153,6 +154,81 @@ def test_hz_says_how_often_a_topic_speaks(capsys, bridge, at):
     assert code == 0
     rate = float(out.splitlines()[0].split()[2])
     assert 10 <= rate <= 30, out
+
+
+def test_hz_counts_no_kept_value_and_says_nothing_until_it_has_a_rate(capsys, bridge, at):
+    # RD-7: room/presence (kept, then 1 a second) read 1.82, then 1.43 a second; and a 1 a second
+    # topic said "no new messages" in its first second though one came.
+    stop = threading.Event()
+
+    def each_second():
+        while not stop.wait(0.4):
+            bridge.emit("room/presence", PRESENCE)
+
+    threading.Thread(target=each_second, daemon=True).start()
+    try:
+        code, out, _ = lm(capsys, "hz", "room/presence", "--seconds", "2.3", "--lamp", at)
+    finally:
+        stop.set()
+    lines = out.splitlines()
+    assert code == 0 and lines and "no new messages" not in out, out
+    assert all(2.0 <= float(line.split()[2]) <= 3.0 for line in lines), out  # 2.5 a second
+
+
+def test_echo_and_hz_wait_their_timeout_for_a_topic_to_come(capsys, bridge, at, monkeypatch):
+    # RD-4: `lm echo rosdev/mirror --timeout 25` said "no topic" after 2.8 s; lm hz after 0.2 s.
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.1)
+
+    def comes_later(topic: str) -> None:
+        def come() -> None:
+            bridge.add_topic(topic, kind="event")
+            bridge.wait_for(lambda: topic in bridge.subscribed())
+            for _ in range(12):
+                bridge.emit(topic, {"n": 1})
+                time.sleep(0.1)
+
+        threading.Timer(0.5, come).start()
+
+    comes_later("my/late")
+    assert lm(capsys, "echo", "my/late", "--once", "--timeout", "3", "--lamp", at) == (0, "n: 1\n---\n", "")
+    comes_later("my/late_too")
+    code, out, _ = lm(capsys, "hz", "my/late_too", "--timeout", "3", "--seconds", "1.8", "--lamp", at)
+    assert code == 0 and "average rate" in out, out
+    code, _, err = lm(capsys, "hz", "qq/zz", "--seconds", "0.3", "--lamp", at)
+    assert (code, err) == (1, "lm: no topic 'qq/zz' on this lamp; lm ls --topics lists them\n")
+
+
+def test_usage_errors_are_one_line_and_exit_2_before_anything_connects(capsys, monkeypatch):
+    # RD-3: `lm move ... --step-ms 0` and `lm slow ''` crashed with a traceback, after connecting.
+    monkeypatch.delenv("LAMP", raising=False)  # no lamp: each is said before connecting
+    look_up = "[[0,0,0,0,0],[5,0,0,0,0],[0,0,0,0,0]]"
+    for argv, said in (
+        (["move", look_up, "--step-ms", "0"], "step_ms 0 is not from 40 to 1000"),
+        (["move", look_up], "it lasts 1200 ms (3 frames, 600 ms apart), not 1500 to 10000"),
+        (["move", "[[0,0,0,0,0],[5,0,0,0,0]]", "--step-ms", "750"], "a move begins and ends standing"),
+        (["move", look_up, "--step-ms", "750", "--name", "Look Up"], "'Look Up' is not a move's name"),
+        (["slow", ""], "a task is a sentence, such as \"Check tomorrow's weather\""),
+        (["slow", "  "], "a task is a sentence"),
+        (["fast", ""], 'a prompt is a sentence, such as "A warm one-line hello"'),
+    ):
+        code, out, err = lm(capsys, *argv)
+        assert (code, out) == (2, ""), argv
+        assert err == f"lm: {said}\n" or (err.startswith("lm: ") and said in err and err.count("\n") == 1), (argv, err)
+
+
+def test_a_value_the_library_refuses_is_usage_not_a_traceback(capsys, bridge, at):
+    # Any ValueError is a usage error: here a message JSON can't carry (NaN), refused unsent.
+    code, out, err = lm(capsys, "pub", "my/hello", "NaN", "--lamp", at)
+    assert (code, out) == (2, "") and err.startswith("lm: the message must be JSON") and err.count("\n") == 1
+    assert bridge.published == []
+
+
+def test_a_timeout_or_seconds_not_above_0_is_usage(capsys):
+    for argv in (["echo", "a/b", "--timeout", "0"], ["hz", "a/b", "--seconds", "-1"], ["call", "a/b", "--timeout", "nan"]):
+        with pytest.raises(SystemExit) as raised:
+            cli.main(argv)
+        assert raised.value.code == 2
+        assert "is not a number of seconds above 0" in capsys.readouterr().err
 
 
 def test_pub_puts_a_message_on_the_bus_and_bad_json_is_usage(capsys, bridge, at):

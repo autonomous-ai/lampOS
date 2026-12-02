@@ -75,6 +75,7 @@ class FakeBridge:
             0,
             subprotocols=[subprotocol] if subprotocol else None,  # type: ignore[list-item]
             compression=None,
+            max_size=16 * 1024 * 1024,  # as lamp-bridge takes (dev/bridge/src/lib.rs, MOST_MESSAGE)
         )
         self.port: int = self._server.socket.getsockname()[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)

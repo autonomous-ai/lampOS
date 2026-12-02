@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import collections
 import difflib
+import errno
 import ipaddress
 import itertools
 import json
@@ -20,6 +21,7 @@ import math
 import numbers
 import os
 import re
+import stat
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -49,9 +51,14 @@ _CONTROLS = 4096
 _MAX_MESSAGE = 64 * 1024 * 1024
 # How long close() gives what was published to go out.
 _FLUSH = 2.0
-# How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet:
-# it rescans the bus every 2 s.
+# How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet,
+# when not told how long: it rescans the bus every 2 s.
 _RESCAN_WAIT = 2.5
+# A big request (a program's files) is given this many bytes a second to go out, a slow Wi-Fi's,
+# before its answer's own timeout starts.
+_UPLOAD_FLOOR = 32 * 1024
+# A program's lines a follower holds unread (the bridge keeps its last 200).
+_LOG_LINES = 1000
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
@@ -69,6 +76,12 @@ _MOST_APP_BYTES = 5 * 1024 * 1024
 
 # A move's joints, in the order of its frames (crates/body/src/moves.rs).
 MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
+# What the body plays of a move sent whole, before its reach (crates/body/src/moves.rs, check_reach):
+# a name of 1 to 32 of a-z, 0-9, - and _, frames 40 to 1,000 ms apart, 1.5 to 10 s from the first
+# frame to the last, beginning and ending standing.
+_MOVE_NAME = re.compile(r"[a-z0-9_-]{1,32}")
+_STEP_MS = (40, 1000)
+_MOVE_MS = (1500, 10000)
 # Which way each joint's degrees go against its encoder counts, the body's own signs (docs/control.md,
 # "One convention for every joint's degrees"; lamp-school's body.ts WAY): the head's pitch is positive
 # up, which is fewer counts; the roll, the base's yaw (to the lamp's right), the shoulder and the
@@ -215,14 +228,17 @@ class Lamp:
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
         gives only what comes after. ``seconds`` ends the listening that long after it began,
         messages or not; ``timeout`` raises Timeout when no message comes for that long (None
-        waits for ever). Each also bounds the wait for a topic the bridge hasn't advertised yet
-        (2.5 s at most) before UnknownTopic. At most ``queue_size`` messages wait unread; past that
-        the oldest are dropped and counted in ``.dropped``. Close it, or use it in a ``with``
-        block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
+        waits for ever). A topic the bridge hasn't advertised yet is waited for, as ROS's echo
+        waits for a node to start: up to ``timeout``, or 2.5 s (the bridge's rescan) without one,
+        never past ``seconds``; then UnknownTopic. At most ``queue_size`` messages wait unread;
+        past that the oldest are dropped and counted in ``.dropped``. Close it, or use it in a
+        ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
         """
         until = _deadline(seconds)
-        found_by = min((each for each in (until, _deadline(timeout)) if each is not None), default=None)
-        return Listener(self, self._attach((topic,), queue_size, deadline=found_by), timeout, until)
+        appear_by = _deadline(timeout) if timeout is not None else time.monotonic() + _RESCAN_WAIT
+        if until is not None:
+            appear_by = min(appear_by, until)
+        return Listener(self, self._attach((topic,), queue_size, appear_by=appear_by), timeout, until)
 
     def subscribe(
         self, topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100, timeout: float | None = None
@@ -230,12 +246,12 @@ class Lamp:
         """Call ``fn(message)`` for each message on ``topic``, oldest first, on a thread of its own.
 
         ``fn`` may call the lamp. An exception in it is logged and the next message still comes.
-        ``timeout`` bounds the wait for a topic the bridge hasn't advertised yet (2.5 s at most)
-        before UnknownTopic. Returns a Subscription; close() it to stop.
+        A topic the bridge hasn't advertised yet is waited for up to ``timeout``, or 2.5 s (the
+        bridge's rescan) without one; then UnknownTopic. Returns a Subscription; close() it to stop.
         """
         if not callable(fn):
             raise TypeError("subscribe() takes a function to call with each message")
-        return Subscription(self, topic, self._attach((topic,), queue_size, deadline=_deadline(timeout)), fn)
+        return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
 
     def latest(self, topic: str, *, timeout: float = 1.0) -> Any:
         """The topic's kept value, or None.
@@ -244,7 +260,7 @@ class Lamp:
         comes at once; else the bridge is asked, and sends it first on subscribing. An ``event``
         topic keeps nothing: None at once. A topic whose kind the bridge doesn't say is asked the
         same way, and answers with what comes first within ``timeout`` seconds, or None. A topic
-        not there within ``timeout`` (2.5 s at most) raises UnknownTopic.
+        not there within ``timeout`` raises UnknownTopic.
         """
         deadline = time.monotonic() + timeout
         with self._cond:
@@ -256,7 +272,7 @@ class Lamp:
             return None
         if item is not None:
             return _decode(item)
-        inbox = self._attach((topic,), 1, deadline=deadline)
+        inbox = self._attach((topic,), 1, appear_by=deadline)
         try:
             item = inbox.take(max(0.0, deadline - time.monotonic()))
         except Timeout:
@@ -270,9 +286,14 @@ class Lamp:
 
         The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
         keeps the bus's rule (ROS's: lower-case tokens joined by /), checked here first: ValueError
-        otherwise. The protocol never confirms a message: one the bridge refuses comes back as a
-        status, logged on the ``lamp`` logger.
+        otherwise. It is queued and goes out in order; a connection that fails as it goes out
+        ends, and the next call says why (NotConnected). The protocol never confirms a message:
+        one the bridge refuses comes back as a status, logged on the ``lamp`` logger.
         """
+        self._publish(topic, msg)
+
+    def _publish(self, topic: str, msg: Any) -> int:
+        """publish(), and the number of its frame, which _went_out() waits for."""
         why = topic_problem(topic)
         if why is not None:
             raise ValueError(why)
@@ -302,7 +323,19 @@ class Lamp:
                     "advertise",
                     channel,
                 )
-        self._send(wire.client_message_data(channel, payload))
+        number = self._outbox.put_data(wire.client_message_data(channel, payload), None)
+        if not number:
+            raise self._gone()
+        return number
+
+    def _went_out(self, number: int, within: float) -> None:
+        """Wait until the frame ``number`` has gone out whole, handed to the network: at most
+        ``within`` seconds, then Timeout. NotConnected when the connection failed first."""
+        gone_out = self._outbox.wait_sent(number, time.monotonic() + within)
+        if gone_out is None:
+            raise Timeout(f"it waited more than {within:g} s to go out: the connection is backed up")
+        if not gone_out:
+            raise self._gone()
 
     def call(
         self, service: str, request: Mapping[str, Any] | None = None, *, timeout: float | None = 30.0
@@ -313,6 +346,14 @@ class Lamp:
         isn't sent and answered within ``timeout`` seconds (None waits for ever), NotConnected
         when the connection ends first.
         """
+        return self._ask(service, request, timeout)
+
+    def _ask(
+        self, service: str, request: Mapping[str, Any] | None, timeout: float | None, *, upload: bool = False
+    ) -> Any:
+        """call(). With ``upload``, a big request (a program's files): ``timeout`` is its answer's
+        alone, from when it has gone out, and going out is given the time it needs at
+        _UPLOAD_FLOOR bytes a second on top."""
         deadline = None if timeout is None else time.monotonic() + timeout
         if request is None:
             request = {}
@@ -332,13 +373,27 @@ class Lamp:
                 raise LampError(f"{service} takes {encoding}; this library speaks JSON")
             call_id = next(self._next_call)
             pending = self._calls[call_id] = _Call(service, service_id)
+        frame = wire.service_call_request(service_id, call_id, "json", payload)
+        allowance = None if timeout is None else timeout + len(frame) / _UPLOAD_FLOOR
         try:
-            # One deadline for both: waiting for room to send it, then for its answer.
-            sent = self._outbox.put_data(wire.service_call_request(service_id, call_id, "json", payload), deadline)
-            if sent is None:
+            # One deadline for both, waiting for room to send it and then for its answer, unless
+            # it's an upload: then it has its allowance to go out, and the answer its timeout after.
+            sending_by = _deadline(allowance) if upload else deadline
+            number = self._outbox.put_data(frame, sending_by)
+            if number is None:
                 raise Timeout(f"{service} could not be sent within {timeout:g} s: the connection is backed up")
-            if not sent:
+            if not number:
                 raise self._gone()
+            if upload:
+                gone_out = self._outbox.wait_sent(number, sending_by)
+                if gone_out is None:
+                    raise Timeout(
+                        f"{service}'s {len(frame):,} bytes didn't go out within {allowance:.0f} s: "
+                        "the network is too slow, or the lamp went away"
+                    )
+                if not gone_out:
+                    raise self._gone()
+                deadline = _deadline(timeout)
             if not pending.wait_until(deadline):
                 raise Timeout(f"{service} did not answer within {timeout:g} s")
         finally:
@@ -348,6 +403,7 @@ class Lamp:
 
     def think_fast(self, prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
         """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast)."""
+        _check_sentence(prompt, "a prompt", "A warm one-line hello")
         request: dict[str, Any] = {"prompt": prompt}
         if system is not None:
             request["system"] = system
@@ -376,13 +432,16 @@ class Lamp:
         of (it may still run on the lamp: don't hand it over again), and Timeout after ``timeout``
         seconds, while the task goes on on the lamp.
         """
-        if not isinstance(task, str) or not task.strip():
-            raise ValueError("a task is a sentence, such as \"Check tomorrow's weather\"")
+        _check_sentence(task, "a task", "Check tomorrow's weather")
         deadline = None if timeout is None else time.monotonic() + timeout
         # Listen before the task is handed over: the events are a stream the bridge keeps nothing
-        # of, and a task can be queued, or done, the moment it is taken.
+        # of, and a task can be queued, or done, the moment it is taken. The bridge makes the
+        # channel at its start: a rescan's wait at most, never past the caller's deadline.
+        appear_by = time.monotonic() + _RESCAN_WAIT
+        if deadline is not None:
+            appear_by = min(appear_by, deadline)
         try:
-            inbox = self._attach((_THINK_SLOW_EVENTS,), 1000, deadline=deadline)
+            inbox = self._attach((_THINK_SLOW_EVENTS,), 1000, appear_by=appear_by)
         except UnknownTopic:
             if _left(deadline) is not None and _left(deadline) <= 0:  # the caller's time ran out first
                 raise Timeout(
@@ -438,14 +497,11 @@ class Lamp:
 
         Sent to body/mood in the body's encoder counts; its answer is {"sent": true}. The body plays
         a move only as it plays its own gestures: one that begins and ends standing ([0, 0, 0, 0, 0]),
-        lasts 1.5 to 10 s, keeps to each joint's reach and speed, and has a name not one of its own
-        gestures (1 to 32 of a-z, 0-9, - and _). One it can't play it refuses on body/gesture.
+        lasts 1.5 to 10 s, has frames 40 to 1,000 ms apart and a name not one of its own gestures
+        (1 to 32 of a-z, 0-9, - and _), all checked here first (ValueError), and keeps to each
+        joint's reach and speed, which the body judges: one it can't play it drops on body/gesture.
         """
-        if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral) or step_ms <= 0:
-            raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
-        if not isinstance(name, str):
-            raise TypeError(f"a move's name is a string, not {type(name).__name__}")
-        request = {"move": {"name": name, "step_ms": int(step_ms), "frames": move_counts(frames)}}
+        request = move_request(frames, step_ms, name)
         return self.call("body/mood", request, timeout=timeout)
 
     # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
@@ -458,24 +514,79 @@ class Lamp:
         Its files go to the bridge (apps/deploy), which keeps them and starts it (apps/start):
         Python 3 on the lamp, with ``lamp`` importable and LAMP set, so ``lamp.connect()`` with no
         host reaches the lamp it runs on; it is restarted when it ends. ``name`` is the file's or
-        the folder's own, as a-z, 0-9 and -. Returns what was sent and the bridge's two answers.
+        the folder's own, as a-z, 0-9 and -. Each file is read once, and the 5 MiB counts the bytes
+        read. ``timeout`` is how long each of the bridge's two answers may take, counted from when
+        the files have gone out: their upload is given the time it needs on a slow network.
+        Returns what was sent and the bridge's two answers.
         """
         files, entry, size = app_files(path, entry)
         name = app_name(path) if name is None else name
         if not _APP_NAME.fullmatch(name):
             raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
-        deployed = self.call("apps/deploy", {"name": name, "entry": entry, "files": files}, timeout=timeout)
-        started = self.call("apps/start", {"name": name}, timeout=timeout)
+        return self._deploy(name, entry, files, size, timeout=timeout)
+
+    def _deploy(
+        self, name: str, entry: str, files: dict[str, str], size: int, *, timeout: float | None
+    ) -> dict[str, Any]:
+        """deploy() of files already read (app_files): sent as they are, never read again."""
+        deployed = self._ask("apps/deploy", {"name": name, "entry": entry, "files": files}, timeout, upload=True)
+        started = self._ask("apps/start", {"name": name}, timeout)
         return {"name": name, "entry": entry, "files": len(files), "bytes": size, "deployed": deployed, "started": started}
 
     def apps(self, *, timeout: float | None = 30.0) -> Any:
         """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}]."""
         return self.call("apps/list", {}, timeout=timeout)
 
-    def logs(self, name: str, *, timeout: float | None = None) -> Listener:
-        """A program's output, line by line as it comes (the bridge's ``apps/<name>/log``): an event
-        stream, so what it said before you listen isn't given."""
-        return self.listen(f"apps/{name}/log", timeout=timeout)
+    def logs(self, name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
+        """A program's output, oldest first, a line a message: {"stream": "stdout", "stderr" or
+        "bridge" (the bridge's own: started, exited, restarting), "line", "ts"} (seconds since 1970,
+        by the lamp's clock).
+
+        It begins with the last 200 lines the bridge keeps (apps/logs) and ends there, like
+        ``docker logs``; with ``follow`` it goes on with each new line as it comes, until closed,
+        and ``timeout`` raises Timeout when none comes for that long. ServiceError when no program
+        of that name is deployed.
+        """
+        topic = f"apps/{name}/log"
+        inbox: _Inbox | None = None
+        with self._cond:
+            self._check_open()
+            there = topic in self._channel_of
+        if follow and there:  # listening before asking for what it said: no line falls between
+            inbox = self._attach((topic,), _LOG_LINES)
+        try:
+            kept = self._kept_lines(name, follow)
+            if follow and inbox is None:  # a program deployed a moment ago: its channel comes now
+                inbox = self._attach((topic,), _LOG_LINES)
+        except BaseException:
+            if inbox is not None:
+                self._detach(inbox)
+            raise
+        items = [(topic, "json", json.dumps(line, separators=(",", ":")).encode()) for line in kept]
+        if inbox is None:
+            inbox = _Inbox((topic,), max(1, len(items)))
+            inbox.finish(items)
+        else:
+            inbox.put_first(items)
+        return Listener(self, inbox, timeout)
+
+    def _kept_lines(self, name: str, follow: bool) -> list[Any]:
+        """The lines the bridge keeps of a program (apps/logs); none from a bridge before it, when
+        following."""
+        with self._cond:
+            keeps = "apps/logs" in self._service_of
+        if not keeps:
+            if follow:
+                return []
+            raise UnknownService(
+                "this lamp's bridge keeps no lines of its programs (it has no apps/logs); "
+                "logs(name, follow=True) gives each new one"
+            )
+        answer = self.call("apps/logs", {"name": name})
+        lines = answer.get("lines") if isinstance(answer, dict) else None
+        if not isinstance(lines, list):
+            raise ServiceError(f"apps/logs answered no lines: {answer!r}")
+        return lines
 
     def start_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Start a program deployed on the lamp (apps/start)."""
@@ -517,25 +628,17 @@ class Lamp:
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
     def _attach(
-        self, topics: Iterable[str], size: int, *, must_exist: bool = True, deadline: float | None = None
+        self, topics: Iterable[str], size: int, *, must_exist: bool = True, appear_by: float | None = None
     ) -> _Inbox:
+        """A new inbox for ``topics``, subscribed. A topic not advertised yet is waited for until
+        ``appear_by`` (time.monotonic(); None: the bridge's next rescan), then UnknownTopic."""
         if size < 1:
             raise ValueError("queue_size is at least 1")
         topics = tuple(topics)
         with self._cond:
             self._check_open()
-            if must_exist and any(topic not in self._channel_of for topic in topics):
-                # A topic just made (a publish a moment ago) is found at the bridge's next rescan,
-                # every 2 s: wait for it a little before calling it unknown, never past the caller's
-                # own deadline.
-                wait_until = time.monotonic() + _RESCAN_WAIT
-                if deadline is not None:
-                    wait_until = min(wait_until, deadline)
-                self._wait(lambda: all(topic in self._channel_of for topic in topics), wait_until)
-                self._check_open()
-                for topic in topics:
-                    if topic not in self._channel_of:
-                        raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+            if must_exist:
+                self._appear(topics, appear_by)
             inbox = _Inbox(topics, size)
             for topic in topics:
                 listened = self._topics.setdefault(topic, _Topic())
@@ -550,6 +653,27 @@ class Lamp:
             if self._why is not None:  # its subscribe overflowed the control queue
                 raise self._gone()
         return inbox
+
+    def _appear(self, topics: tuple[str, ...], by: float | None) -> None:
+        """Wait until every topic is advertised: a topic just made (a publish a moment ago, a
+        program started) is found at the bridge's next rescan, every 2 s. At most until ``by``
+        (None: _RESCAN_WAIT from now), then UnknownTopic. Holding self._cond."""
+        if all(topic in self._channel_of for topic in topics):
+            return
+        self._wait(
+            lambda: all(topic in self._channel_of for topic in topics),
+            time.monotonic() + _RESCAN_WAIT if by is None else by,
+        )
+        self._check_open()
+        for topic in topics:
+            if topic not in self._channel_of:
+                raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+
+    def _wait_for_topic(self, topic: str, within: float | None) -> None:
+        """Wait for ``topic`` to be advertised, ``within`` seconds (None: the bridge's rescan)."""
+        with self._cond:
+            self._check_open()
+            self._appear((topic,), _deadline(within))
 
     def _detach(self, inbox: _Inbox) -> None:
         inbox.close()
@@ -616,24 +740,33 @@ class Lamp:
         except Exception:  # already gone
             pass
 
-    def _send(self, frame: bytes) -> None:
-        """Queue a data frame, waiting for room: called without self._cond."""
-        if not self._outbox.put_data(frame, None):
-            raise self._gone()
-
     def _write(self) -> None:
         while True:
-            frame = self._outbox.next()
-            if frame is None:
+            taken = self._outbox.next()
+            if taken is None:
                 return
+            frame, number = taken
             try:
                 self._ws.send(frame)
-            except Exception as e:  # the connection is gone: the reader says why and ends it all
-                log.debug("lamp: a send failed: %s", e)
-                self._outbox.close()
+            except ConnectionClosedOK:
+                self._lost(NotConnected(f"the lamp's bridge at {self.url} closed the connection"))
                 return
-            finally:
-                self._outbox.sent()
+            except ConnectionClosed as e:
+                self._lost(NotConnected(f"the connection to {self.url} was lost ({e})"))
+                return
+            except Exception as e:
+                self._lost(NotConnected(f"the connection to {self.url} failed as a message went out: {e}"))
+                return
+            self._outbox.sent(number)
+
+    def _lost(self, why: NotConnected) -> None:
+        """A frame couldn't go out, so this connection can carry nothing more: end it, saying why,
+        and nothing still queued goes. Not holding self._cond."""
+        with self._cond:
+            if self._open and not self._closing and self._why is None:
+                self._why = why
+        self._outbox.close()  # before the end: what waits for its frame sees why at once
+        self._abort()
 
     # Reading: the reader thread handles each message the bridge sends.
 
@@ -1042,6 +1175,24 @@ class _Inbox:
                 self._items.clear()
             self._cond.notify_all()
 
+    def finish(self, items: list[Item]) -> None:
+        """These messages, and then the end: an inbox of what was, with nothing to come."""
+        with self._cond:
+            self._items.extend(items)
+            self._ended = True
+            self._cond.notify_all()
+
+    def put_first(self, items: list[Item]) -> None:
+        """Put ``items`` before every message waiting, and leave out each one waiting that is
+        among them: a line both kept and sent live as it was asked for comes once."""
+        with self._cond:
+            if self.closed or self._ended:
+                return
+            given = {_canonical(payload) for _, _, payload in items}
+            later = [item for item in self._items if _canonical(item[2]) not in given]
+            self._items = collections.deque([*items, *later])
+            self._cond.notify_all()
+
     def close(self) -> None:
         with self._cond:
             self.closed = True
@@ -1056,8 +1207,9 @@ class _Outbox:
     listen-and-close loop doesn't grow the queue while the writer stalls."""
 
     def __init__(self, room: int, controls: int) -> None:
-        # (kind, key, frame): kind is None for a data frame, else the control's op and its id.
-        self._frames: collections.deque[tuple[str | None, int, str | bytes]] = collections.deque()
+        # (kind, key, frame, number): kind is None for a data frame, else the control's op and its
+        # id; every frame is numbered as it is queued, and they go out in that order.
+        self._frames: collections.deque[tuple[str | None, int, str | bytes, int]] = collections.deque()
         self._room = room
         self._controls_room = controls
         self._data = 0
@@ -1065,26 +1217,30 @@ class _Outbox:
         self._cond = threading.Condition(threading.Lock())
         self._closed = False
         self._sending = False
+        self._numbers = itertools.count(1)
+        self._went_out = 0  # the number of the last frame handed whole to the network
 
-    def put_data(self, frame: bytes, deadline: float | None) -> bool | None:
-        """Queue a data frame, waiting for room until ``deadline`` (None: for ever). True once
-        queued, False once closed, None when the deadline came first. The deadline is checked
-        under the lock just before the frame goes in, room or not: a frame whose budget is spent
-        (already, while it waited for the lock, or while it was made) is never queued."""
+    def put_data(self, frame: bytes, deadline: float | None) -> int | None:
+        """Queue a data frame, waiting for room until ``deadline`` (None: for ever). Its number
+        once queued (wait_sent() waits for it), 0 once closed, None when the deadline came first.
+        The deadline is checked under the lock just before the frame goes in, room or not: a frame
+        whose budget is spent (already, while it waited for the lock, or while it was made) is
+        never queued."""
         with self._cond:
             while True:
                 if self._closed:
-                    return False
+                    return 0
                 left = _left(deadline)
                 if left is not None and left <= 0:
                     return None
                 if self._data < self._room:
                     break
                 self._cond.wait(_SLICE if left is None else min(left, _SLICE))
-            self._frames.append((None, 0, frame))
+            number = next(self._numbers)
+            self._frames.append((None, 0, frame, number))
             self._data += 1
             self._cond.notify_all()
-            return True
+            return number
 
     def put_control(self, kind: str, key: int, frame: str) -> bool:
         """Queue a control frame, never waiting. False when the control queue is full."""
@@ -1095,7 +1251,7 @@ class _Outbox:
                 return True  # the bridge never heard of it: neither goes
             if self._controls >= self._controls_room:
                 return False
-            self._frames.append((kind, key, frame))
+            self._frames.append((kind, key, frame, next(self._numbers)))
             self._controls += 1
             self._cond.notify_all()
             return True
@@ -1106,7 +1262,7 @@ class _Outbox:
             return self._take_back(kind, key)
 
     def _take_back(self, kind: str, key: int) -> bool:
-        for index, (queued, queued_key, _) in enumerate(self._frames):
+        for index, (queued, queued_key, _, _) in enumerate(self._frames):
             if queued == kind and queued_key == key:
                 del self._frames[index]
                 self._controls -= 1
@@ -1114,26 +1270,41 @@ class _Outbox:
                 return True
         return False
 
-    def next(self) -> str | bytes | None:
-        """The next frame to send; None once closed."""
+    def next(self) -> tuple[str | bytes, int] | None:
+        """The next frame to send, and its number; None once closed."""
         with self._cond:
             while not self._frames and not self._closed:
                 self._cond.wait()
             if self._closed:
                 return None
             self._sending = True
-            kind, _, frame = self._frames.popleft()
+            kind, _, frame, number = self._frames.popleft()
             if kind is None:
                 self._data -= 1
             else:
                 self._controls -= 1
             self._cond.notify_all()
-            return frame
+            return frame, number
 
-    def sent(self) -> None:
+    def sent(self, number: int) -> None:
+        """The frame ``number`` went out whole."""
         with self._cond:
             self._sending = False
+            self._went_out = number
             self._cond.notify_all()
+
+    def wait_sent(self, number: int, deadline: float | None) -> bool | None:
+        """Wait until the frame ``number`` has gone out whole: True; False when the queue closed
+        first (the connection ended, or a frame failed to go out); None at the deadline."""
+        with self._cond:
+            while self._went_out < number:
+                if self._closed:
+                    return False
+                left = _left(deadline)
+                if left is not None and left <= 0:
+                    return None
+                self._cond.wait(_SLICE if left is None else min(left, _SLICE))
+            return True
 
     def flush(self, timeout: float) -> None:
         """Wait until every queued frame was handed to the socket, or ``timeout``."""
@@ -1200,7 +1371,10 @@ def topic_problem(name: Any) -> str | None:
 
 def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[dict[str, str], str, int]:
     """A program's files as the bridge takes them ({path in its folder: base64}), its entry, and its
-    size: a file alone, or a folder's files, but hidden ones, __pycache__, .pyc and links."""
+    size: a file alone, or a folder's plain files, but hidden ones, __pycache__, .pyc and links.
+
+    Each file is read once, into what is sent, and the 5 MiB holds on the bytes read: a file that
+    grows as it is read is never sent past it, and the size said is what is sent."""
     root = Path(path)
     found: dict[str, Path] = {}
     if root.is_file():
@@ -1219,10 +1393,39 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         raise FileNotFoundError(f"no file or folder {str(path)!r}")
     if entry not in found:
         raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or lm deploy --entry)")
-    size = sum(file.stat().st_size for file in found.values())
-    if size > _MOST_APP_BYTES:
-        raise ValueError(f"the program is {size:,} bytes: 5 MiB at most")
-    return {each: base64.b64encode(file.read_bytes()).decode("ascii") for each, file in found.items()}, entry, size
+    files: dict[str, str] = {}
+    size = 0
+    for each, file in found.items():
+        data = _read_plain(file, _MOST_APP_BYTES - size, follow=file is root)
+        if data is None:  # since it was found, a link or a pipe took its place: never sent
+            continue
+        size += len(data)
+        files[each] = base64.b64encode(data).decode("ascii")
+    if entry not in files:
+        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or lm deploy --entry)")
+    return files, entry, size
+
+
+def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
+    """A plain file's bytes, read once, at most ``room`` of them: ValueError past that. None for
+    what isn't a plain file now: a pipe, a folder, or a link (unless ``follow``, for the one file a
+    program names itself). Opened without waiting for a writer, then checked by what was opened."""
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    if not follow:
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(file, flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:  # a link, opened without following it
+            return None
+        raise
+    with open(descriptor, "rb") as opened:
+        if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
+            return None
+        data = opened.read(room + 1)
+    if len(data) > room:
+        raise ValueError(f"the program is over 5 MiB ({_MOST_APP_BYTES:,} bytes): 5 MiB at most")
+    return data
 
 
 def app_name(path: str | os.PathLike[str]) -> str:
@@ -1268,6 +1471,43 @@ def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
             row.append(_round_half_up(float(value) * way / _DEGREES_A_COUNT))
         counts.append(row)
     return counts
+
+
+def move_request(frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move") -> dict[str, Any]:
+    """The body/mood request of a move, {"move": {name, step_ms, frames}} in the body's counts,
+    once it keeps what the body asks of every move it plays (check_reach in the body's moves.rs),
+    but each joint's reach and speed, which only the lamp knows: ValueError or TypeError, in the
+    body's own words where it has them, before anything is sent."""
+    if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral):
+        raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
+    if not _STEP_MS[0] <= step_ms <= _STEP_MS[1]:
+        raise ValueError(f"step_ms {step_ms} is not from {_STEP_MS[0]} to {_STEP_MS[1]}: the milliseconds between frames")
+    if not isinstance(name, str):
+        raise TypeError(f"a move's name is a string, not {type(name).__name__}")
+    if not _MOVE_NAME.fullmatch(name):
+        raise ValueError(f"{name!r} is not a move's name: 1 to 32 of a-z, 0-9, - and _")
+    counts = move_counts(frames)
+    if counts[0] != [0] * 5 or counts[-1] != [0] * 5:
+        raise ValueError("a move begins and ends standing: its first and last frames are [0, 0, 0, 0, 0]")
+    lasts = (len(counts) - 1) * int(step_ms)
+    if not _MOVE_MS[0] <= lasts <= _MOVE_MS[1]:
+        raise ValueError(
+            f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}"
+        )
+    return {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
+
+
+def _check_sentence(text: Any, what: str, example: str) -> None:
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError(f'{what} is a sentence, such as "{example}"')
+
+
+def _canonical(payload: bytes) -> str | None:
+    """A JSON payload in one spelling, to tell the same message sent two ways."""
+    try:
+        return json.dumps(json.loads(payload), sort_keys=True)
+    except ValueError:
+        return None
 
 
 def _round_half_up(x: float) -> int:
