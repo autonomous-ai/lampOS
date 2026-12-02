@@ -282,10 +282,12 @@ fn servo(dir: &Path) -> std::io::Result<()> {
 /// Servos found folded at the body counts' home (lamp-fc4b's, or lamp-75c9's): base
 /// yaw, shoulder, elbow, head roll, head pitch.
 fn found_bus(counts: &lamp_sim::servo::Counts) -> std::io::Result<Bus> {
-    // The limits the servos store: all 0..=4095 unless `LAMP_SIM_SERVO_RANGES` says (README).
-    let ranges =
-        lamp_sim::servo::ranges_from(std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref())
-            .map_err(std::io::Error::other)?;
+    // The limits the servos store: a real lamp's spans around this body's home unless `LAMP_SIM_SERVO_RANGES` says (README).
+    let ranges = lamp_sim::servo::stored_ranges_from(
+        std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref(),
+        counts,
+    )
+    .map_err(std::io::Error::other)?;
     Ok(Bus::new(counts.found, ranges))
 }
 
@@ -856,15 +858,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
 fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
+    // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
+    // so a computer's hold and look go as far as on that lamp and no farther. The map is written here, this user's, and taken by
+    // `--reach-map-owner-self on` (the body's opt-in for the virtual lamp; no product unit passes it).
+    let map = lamp_sim::reach::write_map(dir, &counts)?;
     let mut command = watched(bin.join("lamp-body"));
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
+        .env("LAMP_BODY_REACH_MAP", "on")
+        .env("LAMP_BODY_APP_REACH", "on")
+        .env("LAMP_BODY_REACH_MAP_FILE", &map)
         .args([
             "--device",
             &d("servo"),
             "--unit-id",
-            "lamp-sim",
+            lamp_sim::reach::UNIT,
             "--lock-directory",
             &d("locks"),
         ])
@@ -920,6 +929,7 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         "--lease-holder-uid",
         &rustix::process::getuid().as_raw().to_string(),
     ]);
+    command.args(["--reach-map-owner-self", "on"]);
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1020,6 +1030,37 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (`LAMP_BODY_REACH_MAP=on`, the file
+    /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.
+    #[test]
+    fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
+        let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let env: std::collections::HashMap<_, _> = command
+            .get_envs()
+            .filter_map(|(key, value)| {
+                Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned()))
+            })
+            .collect();
+        assert_eq!(env["LAMP_BODY_REACH_MAP"], "on");
+        assert_eq!(env["LAMP_BODY_APP_REACH"], "on");
+        let map = dir.join(lamp_sim::reach::FILE);
+        assert_eq!(env["LAMP_BODY_REACH_MAP_FILE"], map.display().to_string());
+        let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+        let after = |flag: &str| {
+            args.iter()
+                .position(|arg| *arg == flag)
+                .map(|at| args[at + 1])
+        };
+        assert_eq!(after("--reach-map-owner-self"), Some("on"));
+        assert_eq!(after("--unit-id"), Some(lamp_sim::reach::UNIT));
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&map).unwrap()).unwrap();
+        assert_eq!(written["unit"], lamp_sim::reach::UNIT);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn each_folder_names_its_own_lamp() {
