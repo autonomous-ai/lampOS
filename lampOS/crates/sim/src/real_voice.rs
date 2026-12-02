@@ -564,9 +564,17 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
             // `ReferenceLate` within a minute (seen on lamp-sim: ~56 s).
             // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
-            // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery needs duplex.
+            // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
+            // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`LAMP_CUT_IN_*`,
+            // `LAMP_FIRST_WORDS`, `LAMP_ASKER_FIRST`), which stay out here with the other feature switches.
             "--turn-taking".to_owned(),
             "duplex".to_owned(),
+            // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window
+            // (`V1_END_SILENCE_BLOCKS`), which made every turn here 0.6 s slower than a lamp's. The product's `--endpoint
+            // smart-turn-fast` is left out: it needs the `lamp-turn-end` worker and its pinned model beside the executable, which
+            // a laptop's binary folder does not have, and without them every pause is the silence window's anyway.
+            "--end-silence-ms".to_owned(),
+            "600".to_owned(),
             "--reference-clock".to_owned(),
             "capture".to_owned(),
             "--reference-recovery".to_owned(),
@@ -1755,7 +1763,12 @@ mod tests {
             .find(|line| line.starts_with("ExecStart="))
             .unwrap();
         let words: Vec<&str> = exec.split_whitespace().collect();
-        for flag in ["--turn-taking", "--reference-clock", "--reference-recovery"] {
+        for flag in [
+            "--turn-taking",
+            "--end-silence-ms",
+            "--reference-clock",
+            "--reference-recovery",
+        ] {
             let theirs = words
                 .iter()
                 .position(|w| *w == flag)
@@ -1804,6 +1817,8 @@ mod tests {
                 "plug:test_dev".to_owned(),
                 "--turn-taking".to_owned(),
                 "duplex".to_owned(),
+                "--end-silence-ms".to_owned(),
+                "600".to_owned(),
                 "--reference-clock".to_owned(),
                 "capture".to_owned(),
                 "--reference-recovery".to_owned(),
@@ -1840,7 +1855,6 @@ mod tests {
             "--noise-suppression",
             "--endpoint",
             "--playout-start-ms",
-            "--end-silence-ms",
             "--failure-notice-dir",
             "--pins",
         ] {
