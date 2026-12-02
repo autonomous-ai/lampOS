@@ -7,8 +7,9 @@ In five minutes your lamp nods at your first command; in ten, it runs your first
 section has a goal, the steps with their exact commands and sample output, and what's next.
 
 **First release:** the bridge, Mirror, lampos-kit **0.1.33**, topics, services, moves,
-light and fast/slow thinking. Programs run on your laptop. Deploy, the skills framework,
-the simulator and generated reference are **coming later**; they are not needed here.
+light, fast/slow thinking and the generated reference. Programs run on your laptop, or on
+the lamp itself with `lm deploy`. The skills framework and the simulator are **coming
+later**; they are not needed here.
 
 ## 1. Set up
 
@@ -234,9 +235,11 @@ See [tutorial 4](tutorials/04-publish.md) for a complete program and readback.
 - [Tutorials](tutorials/): step by step, from your first topic to your first reflex.
 - [Cookbook](examples/): whole programs to run and change.
 - [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
-- [The `lm` command guide](cli.md): core commands apply here; deploy commands are coming later.
-- **Coming later:** the generated library/topic reference, deploy, the skills framework and the simulator.
-  Links to those components elsewhere in the checkout do not make them part of this release.
+- [The `lm` command guide](cli.md): every command, including `lm deploy` to run your program
+  on the lamp.
+- [Reference](reference/): every topic and service, generated from the lamp's sources.
+- **Coming later:** the skills framework and the simulator. Links to those components
+  elsewhere in the checkout do not make them part of this release.
 - [Hackathon runbook](HACKATHON.md): organiser and team checklists.
 
 | You want | In Python | With `lm` |
