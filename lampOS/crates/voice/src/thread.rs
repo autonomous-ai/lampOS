@@ -272,6 +272,13 @@ pub const KEPT_ARGS_BYTES: usize = 256;
 pub const KEPT_CALL_ID: &str = "kept-";
 
 impl Exchange {
+    /// A line the lamp began itself, the room's (#9364): the answer to a
+    /// written note (a skill's say, a reminder, task news), said aloud to
+    /// whoever was in the room.
+    fn lamp_began(&self) -> bool {
+        self.whose.is_none() && self.written.is_some()
+    }
+
     /// Its calls as [`Recent::calls`] gives them.
     fn kept_calls(&self) -> Vec<KeptCall> {
         self.calls
@@ -2404,7 +2411,10 @@ impl Thread {
                 let kept_theirs = told.lines
                     && exchange.whose.is_none()
                     && exchange.kept_for.as_deref() == Some(person);
-                (theirs || rooms || kept_theirs)
+                // A line the lamp began itself, whenever said within the
+                // window ([`RoomTold::lamps`]).
+                let lamps = told.lamps && exchange.lamp_began();
+                (theirs || rooms || kept_theirs || lamps)
                     && now.saturating_duration_since(exchange.at) <= within
                     && (exchange.lamp.chars().any(char::is_alphanumeric) || exchange.unheard)
                     && !exchange.let_go
