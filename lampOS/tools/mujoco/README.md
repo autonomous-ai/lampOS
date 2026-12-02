@@ -51,9 +51,15 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   again holds it where it is then, never a snap to a goal from before. Under overload the room never jumps more than
   0.12 s at once: a longer stall (or the time between two links) is not caught up, so the room then runs behind the
   wall clock by that much. Both sockets are mode 0600, and a line over 4096 bytes drops the link.
-- **The room:** a desk with a mug and a book, walls, and a person stand-in (a capsule and a head) that walks in at
-  `--walk FROM,STOP` simulated seconds and stops 1.6 m in front of the lamp, 0.55 m to its right. `DIR/people` says 1
-  while it is in the room (lamp-sim's eyes' stand-in reads it).
+- **Faces for the gaze** (`DIR/gaze.sock`, five times a second): where the person stand-in's head is in the head
+  camera's picture, from the world's own geometry (no detector), in lamp-eyes' shape (`{"face":{"x","y","size",
+  "turned"}}` or `{"face":null}`), to the lamp-body `lamp-sim run` starts with `--gaze-socket` and `--gaze 428,341`
+  (this camera's turn, checked by a test). The body turns to it in small corrections, and only while the lamp
+  listens or speaks.
+- **The room:** a desk with a mug and a book, and walls. The person stand-in (a capsule and a head) is **off unless
+  `--stand-in` is given**: nobody walks in, `DIR/people` stays 0 and presence comes from the voice. With `--stand-in` it walks in at
+  `--walk FROM,STOP` simulated seconds and stops 1.6 m in front of the lamp, 0.55 m to its right; `DIR/people` says 1
+  while it is in the room (lamp-sim's eyes' stand-in reads it). `world/run.sh` (the demo) starts it with `--stand-in`.
 - **Sight:** the head camera's render goes to `DIR/sight.jpg` (lamp-control's `--sight-file`) about 10 times a second,
   only while lamp-sim says the eyes want a picture.
 - **The world stream** (`DIR/world-stream.sock`): the room for the twin page. One JSON line per frame at 25 Hz to every
@@ -61,8 +67,9 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   `{"v":1,"t":ms,"person":null|{"x","z","yaw","height"},"objects":[{"id","kind","size","x","y","z","yaw","color"}],"screen":{"on":false}}`.
   - Units are metres in the lamp-base frame (x to the lamp's right, y up, z toward its front); yaw is in degrees.
   - The twin server bridges it to the page's `/world.ws`. It never carries a camera picture.
-- **The screen** (`--screen-camera DEVICE`, off unless given): a monitor on a stand in front of the desk, facing the lamp,
-  shows that camera live (`/dev/video0` on Linux), so the head camera, and the eyes after it, see a real picture in the
+- **The screen** (`--screen-camera DEVICE`, off unless given; `--screen-feed` takes a page's pictures the same way): the WHOLE
+  front wall the lamp faces, floor to ceiling and side wall to side wall, shows that camera live, a picture cover-fitted (its
+  aspect kept, scaled to cover the wall, the overflow cropped at the edges, no dark bands) (`/dev/video0` on Linux), so the head camera, and the eyes after it, see a real picture in the
   simulated room. ffmpeg reads the device, and only the newest frame is kept, in memory. The world stream says only
   `"screen": {"on": true}` and lists the screen as an object; it never carries the picture.
   **PRIVATE:** the camera shows the room and people. A video recorded with the screen on (`run.sh` with
