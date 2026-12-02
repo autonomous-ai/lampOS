@@ -44,6 +44,10 @@ class LampError(Exception):
         self.retry_ms = retry_ms
 
     def __str__(self) -> str:
+        if not self.why:
+            # The lamp sent no words (an older lamp, or a part that only says no): say what that means, not "refused: ".
+            hint = self.what_to_do or "the lamp gave no reason: check the call's arguments against the SDK README"
+            return f"{self.code}: the lamp gave no reason. {hint}"
         return f"{self.code}: {self.why}"
 
     @property

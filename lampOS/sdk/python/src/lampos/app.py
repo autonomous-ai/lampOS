@@ -10,7 +10,7 @@ An app's folder, as a developer keeps it:
       skills/gym-tips/SKILL.md, skill.toml, ...
 
 `app.json` holds the manifest's own fields (name, title, version,
-min_build, runtime, grants, net, logs, npu, phrases, triggers, settings,
+min_build, runtime, grants, net, logs, npu, phrases, triggers, help, settings,
 skills, assets). `name` may be left out (the folder's), and so may `skills`
 and `assets` (the folders under skills/ and the WAV files under assets/).
 `pack` adds `format`, `kind` and `files` and writes the tar the Store
@@ -74,7 +74,7 @@ ASSET_WINDOW = 240
 # The manifest's fields, in the order `pack` writes them.
 FIELDS = (
     "format", "kind", "name", "title", "version", "min_build", "runtime", "grants", "net", "logs",
-    "npu", "phrases", "triggers", "settings", "skills", "assets", "files",
+    "npu", "phrases", "triggers", "help", "settings", "skills", "assets", "files",
 )
 REQUIRED = ("format", "kind", "name", "title", "version", "min_build", "runtime", "grants", "triggers", "files")
 TOPS = ("src", "assets", "skills")
@@ -197,6 +197,49 @@ def _setting(setting: object) -> str | None:
     return None
 
 
+MOST_HELP_BYTES, MOST_HELP_LINES, MOST_HELP_LANGUAGES = 300, 3, 8
+_HELP_REFUSED = set('<>`*[]{}"\u201c\u201d')
+_LANG_FIRST = re.compile(r"^[a-z]{2,3}$")
+_LANG_REST = re.compile(r"^[a-z0-9]{2,8}$")
+
+
+def _language_ok(key: str) -> bool:
+    """A language key as the Store takes it (`app_help::language_ok`): `en`, `vi`, `pt-br`, `zh-hant`."""
+    first, *rest = key.split("-")
+    return bool(_LANG_FIRST.match(first)) and len(rest) <= 2 and all(_LANG_REST.match(part) for part in rest)
+
+
+def _help_errors(help_: object) -> list[str]:
+    """`help` as the lamp and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
+    link. Empty is no help."""
+    if not isinstance(help_, dict):
+        return ["help is {language: text}, for example {\"en\": \"Say hello and it nods.\"}"]
+    if not help_:
+        return []
+    if "en" not in help_:
+        return ["help: en is required when help is given"]
+    if len(help_) > MOST_HELP_LANGUAGES:
+        return [f"help: at most {MOST_HELP_LANGUAGES} languages"]
+    for language, text in help_.items():
+        if not isinstance(language, str) or not _language_ok(language):
+            return [f"help: {language!r} is not a language key (en, vi, pt-br)"]
+        if not isinstance(text, str):
+            return [f"help.{language}: text"]
+        if not text or len(text.encode()) > MOST_HELP_BYTES:
+            return [f"help.{language}: 1 to {MOST_HELP_BYTES} bytes"]
+        if len(text.split("\n")) > MOST_HELP_LINES:
+            return [f"help.{language}: at most {MOST_HELP_LINES} lines"]
+        if any(ch != "\n" and (ord(ch) < 32 or 127 <= ord(ch) < 160) for ch in text):
+            return [f"help.{language}: no control characters"]
+        found = next((ch for ch in text if ch in _HELP_REFUSED), None)
+        if found is not None:
+            return [f'help.{language}: no quotes, markup or links (found "{found}")']
+        if any("://" in word or word.lower().startswith("www.") for word in text.split()):
+            return [f"help.{language}: no quotes, markup or links (found a link)"]
+    return []
+
+
 def manifest_errors(manifest: object) -> list[str]:
     """The manifest's own rules, as `app_package::check_manifest` holds them
     (no files): each line is one refusal."""
@@ -262,6 +305,7 @@ def manifest_errors(manifest: object) -> list[str]:
     errors.extend(f"{MANIFEST}: {why}" for why in _phrases("triggers", triggers, MOST_TRIGGERS))
     if (phrases or triggers) and "hear" not in held:
         say("phrases and triggers need the hear grant")
+    errors.extend(f"{MANIFEST}: {why}" for why in _help_errors(manifest.get("help", {})))
     settings = manifest.get("settings", [])
     if not isinstance(settings, list) or len(settings) > MOST_SETTINGS:
         say(f"settings: a list of at most {MOST_SETTINGS}")
