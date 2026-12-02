@@ -19,6 +19,14 @@ export function pairHint(table) {
   return { lead: 'No app paired yet? In its folder, with the code and pin the lamp shows:', line: PAIR_LINE };
 }
 
+/** What a code from "add a computer" gives, said next to it: its grants (the twin's answer), and how to ask for the camera, the microphone or the
+ *  speaker, which a code from the page never gives (a terminal's `pair --grants`, as with a real lamp's app). */
+export function grantsNote(grants) {
+  const names = String(grants ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+  const gives = names.length ? `It gives ${names.join(', ')}.` : 'It gives the default grants.';
+  return `${gives} No camera, microphone or speaker: for those, in a terminal, the launcher that started this lamp: pair --grants body,light,camera (tools/virtual-lamp-docker.sh or tools/virtual-lamp.sh).`;
+}
+
 const clip = (text, size = 90) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
 
 /** A message from the twin's link (`twin-message`) in a plain line: `{ kind, text }`, or null when it is not for the strip. */
@@ -88,17 +96,19 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
   const codeBox = Object.assign(doc.createElement('div'), { className: 'pair', hidden: true });
   const codeLine = Object.assign(doc.createElement('code'), { textContent: '' });
   const codeNote = Object.assign(doc.createElement('div'), { className: 'note' });
-  codeBox.append(codeLine, codeNote);
+  const codeGrants = Object.assign(doc.createElement('div'), { className: 'note', hidden: true });
+  codeBox.append(codeLine, codeNote, codeGrants);
   root.insertBefore(codeBox, pair);
   let codeTimer = null;
-  const clearCode = () => { clearInterval(codeTimer); codeTimer = null; codeLine.textContent = ''; codeBox.hidden = true; };
+  const clearCode = () => { clearInterval(codeTimer); codeTimer = null; codeLine.textContent = ''; codeGrants.hidden = true; codeBox.hidden = true; };
   win.addEventListener('twin-pairing', (event) => {
-    const { line, error, valid_ms: valid } = event.detail ?? {};
+    const { line, error, valid_ms: valid, grants } = event.detail ?? {};
     clearCode();
     codeBox.hidden = false;
     if (!line) { codeNote.textContent = error ?? 'no code'; return; }
     const until = now() + (Number(valid) || 300_000);
     codeLine.textContent = line;
+    codeGrants.textContent = grantsNote(grants); codeGrants.hidden = false;
     const tick = () => { const left = until - now(); if (left <= 0) return clearCode(); codeNote.textContent = `the same command as for a real lamp; run it where your program is (${Math.ceil(left / 60000)} min left, once)`; };
     tick(); codeTimer = setInterval(tick, 5000);
   });
