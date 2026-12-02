@@ -14,6 +14,10 @@ product owner's rule). The contract is the developer kit's design,
 
     lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR]
 
+Build it with `LAMP_BRIDGE_COMMIT=<commit>` to name the commit it is built from;
+without, a build in a git checkout names its `HEAD`, and one outside git says
+`unknown` (`/version`, below).
+
 `--bus-root` defaults to `LAMP_BUS_ROOT`, else `/run/lampos-bus`. `--run` (default
 `/run`) is where the lamp's runtime folders are: every service socket and the
 eyes' sight file are found under it as the product's units name them (so a
@@ -233,6 +237,19 @@ design says.
     process given the pid is left alone, and so is init's group and the
     bridge's own. A removal or redeploy ends what is left too. The pidfile
     goes once none of the group is left.
+- **Versions** (`src/version.rs`, for `lm doctor` and the developer agents,
+  RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
+  (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
+  at build time, else git's `HEAD` to 10 hex digits, else `unknown`; `build.rs`
+  reads git again after a checkout or a commit), and with the library built in
+  `library` and `library_version`, its distribution's name and version as
+  `dev/python/pyproject.toml` gives them at build time: `lm doctor` says from
+  them which GitHub release line of the library matches the lamp. Every value
+  a string, as Foxglove's metadata is; a Foxglove client passes the extras by.
+  `GET /version` answers the same fields as JSON (`application/json`), e.g.
+  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"lampos-kit","library_version":"0.1.32"}`.
+  The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
+  No wheels and no `/pip/`: installing the library from the lamp was dropped.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, no CORS header);
@@ -257,7 +274,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 36 unit + 2 cli + 46 end-to-end + 1 reference-examples, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 39 unit + 2 cli + 47 end-to-end + 1 reference-examples, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 

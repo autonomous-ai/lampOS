@@ -1371,6 +1371,57 @@ async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
 }
 
+/// The whole answer to a request of `head` on the port, read to its close.
+async fn http(lamp: &Lamp, head: &str) -> (String, Vec<u8>) {
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let end = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap();
+    let body = answer.split_off(end + 4);
+    (String::from_utf8(answer).unwrap(), body)
+}
+
+#[tokio::test]
+async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = vec![("lamp/__init__.py".into(), Vec::new())];
+            config.apps.pyproject =
+                Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.1.0\"\n".to_vec());
+        },
+    )
+    .await;
+    let (version, commit) = (lamp_bridge::version::VERSION, lamp_bridge::version::COMMIT);
+    let fields = json!({
+        "bridge_version": version,
+        "bridge_commit": commit,
+        "library": "lampos-kit",
+        "library_version": "0.1.0",
+    });
+    // In serverInfo's metadata, beside the bus's root, every value a string.
+    let client = Client::connect(&lamp).await;
+    let mut metadata = client.info["metadata"].as_object().unwrap().clone();
+    assert!(metadata.remove("bus_root").unwrap().is_string());
+    assert_eq!(Value::Object(metadata), fields);
+    assert!(!commit.is_empty());
+    // And on GET /version.
+    let (head, body) = http(&lamp, "GET /version HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Content-Type: application/json\r\n"),
+        "{head}"
+    );
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), fields);
+}
+
 #[tokio::test]
 async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
     let lamp = Lamp::start(|_, _| {}).await;

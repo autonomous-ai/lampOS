@@ -23,6 +23,9 @@
 //!   `dev/mirror/dist/`); a WebSocket upgrade is the protocol, its
 //!   subprotocol said back as browsers require. Browser connections are
 //!   taken only from the bridge's own pages and local tools ([`origin`]).
+//! - **Versions**: the bridge's version and build commit and the built-in
+//!   library's, in `serverInfo`'s `metadata` and on `GET /version`
+//!   ([`version`]).
 mod apps;
 mod channels;
 mod client;
@@ -31,6 +34,7 @@ mod http;
 pub mod origin;
 pub mod services;
 pub mod slow;
+pub mod version;
 mod wire;
 
 #[doc(hidden)]
@@ -297,7 +301,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         return;
     };
     if !head.websocket {
-        http::answer(stream, &head).await;
+        http::answer(stream, &head, &shared.config.apps).await;
         return;
     }
     let config = WebSocketConfig::default()
