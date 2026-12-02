@@ -300,6 +300,32 @@ enum Extra {
         #[serde(default)]
         day_to: Option<String>,
     },
+    /// Nightly summaries (#9395): a known person's previous summary and
+    /// current items (`Days::summary_prepare`). `owner` and `feelings` are
+    /// off unless sent.
+    SummaryPrepare {
+        #[serde(default)]
+        person: Who,
+        #[serde(default)]
+        owner: bool,
+        #[serde(default)]
+        feelings: bool,
+    },
+    /// Nightly summaries (#9395): the model's one summary, checked
+    /// (`Days::summary_apply`).
+    SummaryApply {
+        #[serde(default)]
+        person: Who,
+        job: String,
+        #[serde(default)]
+        proposal: Value,
+    },
+    /// Nightly summaries (#9395): a known person's current summary
+    /// (`Days::summary`).
+    Summary {
+        #[serde(default)]
+        person: Who,
+    },
     /// A forget a known person asked that may reach nothing kept (the
     /// voice's `forget {about}`): their exchanges of today said before it
     /// are not read by the night (`Days::forget_mark`, El's option 2 on
@@ -1283,6 +1309,20 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             };
             json!({"ok":true,"chapters":store.chapters(&one(person)?, days)?})
         }
+        Extra::SummaryPrepare {
+            person,
+            owner,
+            feelings,
+        } => match store.summary_prepare(&one(person)?, owner, feelings)? {
+            Some(input) => json!({"ok":true,"input":input}),
+            None => json!({"ok":true,"reason":"nothing"}),
+        },
+        Extra::SummaryApply {
+            person,
+            job,
+            proposal,
+        } => store.summary_apply(&one(person)?, &job, &proposal)?,
+        Extra::Summary { person } => json!({"ok":true,"summary":store.summary(&one(person)?)?}),
         Extra::ForgetMark { person } => {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
@@ -1567,6 +1607,9 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "weekly_prepare",
             "weekly_apply",
             "chapters",
+            "summary_prepare",
+            "summary_apply",
+            "summary",
             "forget_mark",
             "role_set",
             "role_end",
