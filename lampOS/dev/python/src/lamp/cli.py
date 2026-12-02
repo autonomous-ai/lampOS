@@ -370,9 +370,14 @@ def _doctor(args: argparse.Namespace) -> int:
 
 def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
     """The library the lamp's bridge carries, by its version: as its serverInfo says it
-    (metadata.lamp_library), or as the wheel it serves at /pip/ is named; None from a bridge that
-    says neither."""
-    said = (lamp.server_info.get("metadata") or {}).get("lamp_library")
+    (metadata's ``library_version``, with ``library`` its distribution, as the bridge's
+    version.rs gives them and GET /version too; an earlier draft's ``lamp_library`` after), or as
+    the wheel it serves at /pip/ is named; None from a bridge that says none of these."""
+    metadata = lamp.server_info.get("metadata") or {}
+    named, said = metadata.get("library"), metadata.get("library_version")
+    if isinstance(said, str) and said and named in (None, DISTRIBUTION):
+        return said
+    said = metadata.get("lamp_library")
     if isinstance(said, str) and said:
         return said
     import urllib.request
