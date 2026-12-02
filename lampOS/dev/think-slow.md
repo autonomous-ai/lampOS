@@ -102,8 +102,9 @@ separate switches.
 
 ## Latency and verification
 
-The no-news choice adds no I/O, wait, polling or worker; Voice checks metadata
-already read and skips unnecessary result reads. The target for warm service
+On updated Tasks, the no-news choice adds no I/O, wait, polling or worker;
+Voice checks metadata already read and skips unnecessary result reads. The
+older-parser fallback adds one prepare exchange with the existing 2 s deadline. The target for warm service
 admission remains below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
