@@ -43,6 +43,9 @@ pub struct Advertised<'a> {
     pub topic: &'a str,
     pub schema_name: &'a str,
     pub schema: &'a str,
+    /// `latest`, `event` or `unknown`: the bus declaration's kind, an extra
+    /// field a Foxglove client ignores.
+    pub kind: &'a str,
 }
 
 /// One service as `advertiseServices` tells it.
@@ -74,6 +77,7 @@ pub fn advertise(channels: &[Advertised<'_>]) -> Value {
                 "schemaName": channel.schema_name,
                 "schemaEncoding": JSON_SCHEMA,
                 "schema": channel.schema,
+                "lamp_kind": channel.kind,
             })
         })
         .collect();
