@@ -45,15 +45,15 @@ with lamp.connect(timeout=5):
 
 ### 3. Check the result
 
-Expected output (device-dependent fields are shown in angle brackets):
+Illustrative output when the agent reports progress (angle brackets stand for text that varies):
 
 ```text
-Step: call
-Step: reply
-Final: Take a short stretch break.
+Step: <agent progress text>
+Step: <agent progress text>
+Final: <final answer>
 ```
 
-The output above comes from the Python fake-agent fixture with a fixed desk-break answer; it is not a recorded real-agent response. Real steps and wording vary, and a quick answer may print only the final line. The current Python helper follows `think/slow/events`, matching both task ID and store; the fake verifies that contract. A production walkthrough needs the matching bridge and a real agent. State updates and final completion do not prove that agent progress lines were emitted. Timeout/Ctrl-C/closing the client does not cancel a remote task. Do not automatically resubmit it; check the existing task’s state before starting another. This tutorial deliberately does not speak an agent’s answer.
+The lines above illustrate the format, not a recorded response or a required number of steps. The callback prints the agent’s reported progress text, falling back to its event kind when no text is supplied. The Python fake-agent fixture checks that fallback and a fixed desk-break answer; a separate check supplies progress text. Real steps and wording vary, and a quick answer may print only the final line. The current Python helper follows `think/slow/events`, matching both task ID and store; the fake verifies that contract. A production walkthrough needs the matching bridge and a real agent. State updates and final completion do not prove that agent progress lines were emitted. Timeout/Ctrl-C/closing the client does not cancel a remote task. Do not automatically resubmit it; check the existing task’s state before starting another. This tutorial deliberately does not speak an agent’s answer.
 
 ## Summary
 
