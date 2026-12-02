@@ -74,6 +74,9 @@ struct FakeMemory {
     /// Weekly answers in order; when empty, `"reason":"nothing"`.
     weeklies: Arc<Mutex<VecDeque<Value>>>,
     weekly_lines: Arc<Mutex<Vec<Value>>>,
+    /// The `nightly_pending` answer; none when unset.
+    pendings: Arc<Mutex<Option<Value>>>,
+    pending_asked: Arc<Mutex<Vec<Value>>>,
 }
 impl FakeMemory {
     fn with(answers: Vec<Value>) -> Self {
@@ -89,6 +92,9 @@ impl FakeMemory {
     }
     fn weekly_lines(&self) -> Vec<Value> {
         self.weekly_lines.lock().unwrap().clone()
+    }
+    fn pending_lines(&self) -> Vec<Value> {
+        self.pending_asked.lock().unwrap().clone()
     }
 }
 impl Memory for FakeMemory {
@@ -122,6 +128,10 @@ impl Memory for FakeMemory {
                 .pop_front()
                 .unwrap_or_else(|| json!({"ok":true,"reason":"nothing"})),
         )
+    }
+    fn pending(&mut self, line: &Value) -> Option<Value> {
+        self.pending_asked.lock().unwrap().push(line.clone());
+        self.pendings.lock().unwrap().clone()
     }
 }
 
@@ -990,4 +1000,158 @@ fn a_workers_recall_is_told_chapters_only_as_its_environment_says() {
         assert!(output.status.success(), "{nightly} {chapters}: {said}");
         assert!(said.contains("1 passed"), "the child ran no test: {said}");
     }
+}
+
+/// 2026-10-14 10:00 UTC: the morning after YESTERDAY_MS, past the night's
+/// hours.
+const DAYTIME_MS: u64 = NOON_MS + 86_400_000 - 2 * 3_600_000;
+
+/// The night with [`ANY_QUIET_ENVIRONMENT`] on, at `at`.
+fn any_quiet(memory: FakeMemory, lamp: FakeLamp, at: u64) -> (FakeNight, Logged) {
+    let (mut night, logged) = night(memory, lamp, FakeModel::answering(PROPOSAL), at);
+    night.any_quiet = true;
+    (night, logged)
+}
+
+#[test]
+fn with_any_quiet_a_missed_night_is_sorted_at_a_daytime_quiet_window() {
+    assert_eq!(ANY_QUIET_ENVIRONMENT, "LAMP_NIGHTLY_ANY_QUIET");
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(memory.prepared()[0]["day"], "2026-10-13");
+    // A day not over yet waits, whatever the hour.
+    let today = FakeLamp::hearing(&[(ANNA, DAYTIME_MS - 3_600_000)]);
+    let (mut early, _) = any_quiet(FakeMemory::default(), today, DAYTIME_MS);
+    assert_eq!(early.step(), Step::NoWork);
+    assert_eq!(early.waiting(), 1);
+    // A week over follows the same gate.
+    let weeks = FakeMemory::default();
+    *weeks.weeklies.lock().unwrap() = vec![
+        week_input("w3"),
+        json!({"ok":true,"accepted":1,"reasons":{},"id":9}),
+    ]
+    .into();
+    let (mut chapter, _) = weekly(
+        weeks,
+        &[(ANNA, LAST_WEEK_MS)],
+        FakeModel::answering(CHAPTER),
+        true,
+    );
+    chapter.any_quiet = true;
+    chapter.clock = Box::new(|| DAYTIME_MS);
+    assert!(matches!(chapter.step(), Step::Chapter { kept: true, .. }));
+}
+
+#[test]
+fn with_any_quiet_nothing_runs_while_someone_talks_or_the_slide_is_closed() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let loud = anna_yesterday();
+    loud.loud.store(true, Ordering::SeqCst);
+    let (mut talking, _) = any_quiet(memory.clone(), loud, DAYTIME_MS);
+    assert_eq!(talking.step(), Step::Waiting);
+    let private = anna_yesterday();
+    private.closed.store(true, Ordering::SeqCst);
+    let (mut slid, _) = any_quiet(memory.clone(), private, DAYTIME_MS);
+    assert_eq!(slid.step(), Step::Waiting);
+    assert!(memory.prepared().is_empty());
+    // Speech during a daytime call still drops it at once.
+    let lamp = anna_yesterday();
+    let mut model = FakeModel::answering(PROPOSAL);
+    model.delay = Duration::from_secs(30);
+    let seen = lamp.clone();
+    model.during = Some(Box::new(move || {
+        seen.stirs.fetch_add(1, Ordering::SeqCst);
+    }));
+    let (mut night, _) = night(memory.clone(), lamp, model, DAYTIME_MS);
+    night.any_quiet = true;
+    assert_eq!(night.step(), Step::Stopped);
+    assert!(memory.applied().is_empty());
+}
+
+#[test]
+fn with_any_quiet_the_budget_is_per_local_day_with_the_same_caps() {
+    assert_eq!(Bounds::default().calls, NIGHT_CALLS);
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, true),
+        input(ANNA, "n2", 3, 4, false),
+    ]);
+    let at = Arc::new(AtomicU64::new(NIGHT_MS));
+    let (mut night, _) = any_quiet(memory, anna_yesterday(), NIGHT_MS);
+    let clock = at.clone();
+    night.clock = Box::new(move || clock.load(Ordering::SeqCst));
+    night.bounds.calls = 1;
+    // The night spends the day's budget; the daytime of that same day has
+    // none left.
+    assert!(matches!(night.step(), Step::Applied(_)));
+    at.store(DAYTIME_MS, Ordering::SeqCst);
+    assert_eq!(night.step(), Step::Spent);
+    // The next local day has its caps again.
+    at.store(DAYTIME_MS + 86_400_000, Ordering::SeqCst);
+    assert!(matches!(night.step(), Step::Applied(_)));
+}
+
+#[test]
+fn with_any_quiet_a_restart_rebuilds_who_talked_from_days() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    *memory.pendings.lock().unwrap() = Some(json!({"ok":true,"pending":[
+        {"person":ANNA,"day":"2026-10-13"},
+        {"person":"everyone","day":"2026-10-13"},
+        {"person":BINH,"day":"2026-10-01"},
+        {"person":BINH,"day":"not a day"}
+    ]}));
+    // A fresh run: nobody heard since it started.
+    let (mut night, logged) = any_quiet(memory.clone(), FakeLamp::default(), DAYTIME_MS);
+    night.rebuild();
+    assert_eq!(
+        memory.pending_lines(),
+        vec![json!({"op":"nightly_pending","days_back":DAYS_BACK})]
+    );
+    // Only Anna's day: the room and a day past DAYS_BACK are let go.
+    assert_eq!(night.waiting(), 1);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(
+        memory.prepared(),
+        vec![json!({"op":"nightly_prepare","person":ANNA,"day":"2026-10-13","after_id":0})]
+    );
+    for line in logged.lock().unwrap().iter() {
+        assert!(!line.contains(ANNA) && !line.contains(BINH), "{line}");
+    }
+}
+
+#[test]
+fn an_older_memory_answers_unknown_op_and_the_night_goes_on_as_today() {
+    for answer in [
+        Some(json!({"ok":false,"error":"unknown_op"})),
+        None,
+        Some(json!({"ok":true})),
+    ] {
+        let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+        *memory.pendings.lock().unwrap() = answer;
+        let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
+        night.rebuild();
+        assert_eq!(memory.pending_lines().len(), 1);
+        // Who the eyes saw talk in this run is still passed.
+        assert_eq!(night.waiting(), 1);
+        assert!(matches!(night.step(), Step::Applied(_)));
+    }
+}
+
+#[test]
+fn off_the_any_quiet_switch_the_hours_hold_and_days_is_never_asked() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    *memory.pendings.lock().unwrap() =
+        Some(json!({"ok":true,"pending":[{"person":BINH,"day":"2026-10-13"}]}));
+    let (mut night, _) = night(
+        memory.clone(),
+        anna_yesterday(),
+        FakeModel::answering(PROPOSAL),
+        DAYTIME_MS,
+    );
+    assert!(!night.any_quiet);
+    night.rebuild();
+    assert!(memory.pending_lines().is_empty());
+    assert_eq!(night.waiting(), 1);
+    assert_eq!(night.step(), Step::Waiting);
+    assert!(memory.prepared().is_empty());
 }
