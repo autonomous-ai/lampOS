@@ -23,6 +23,7 @@ from test_conformance import conformance
 class Producer:
     def __init__(self, path, response):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.socket.bind(str(path))
         self.socket.listen()
@@ -65,7 +66,7 @@ class Producer:
 
 
 @pytest.fixture
-def host_bridge():
+def host_bridge(monkeypatch):
     binary = Path(os.environ.get("LAMP_BRIDGE_BIN", "/nonexistent/lamp-bridge"))
     assert binary.is_file() and os.access(binary, os.X_OK), "Set LAMP_BRIDGE_BIN to the built Rust bridge"
     package = importlib.import_module("lamp")
@@ -74,6 +75,10 @@ def host_bridge():
         run = root / "run"
         speech = Producer(run / "lampos-say/say.sock", {"outcome": "spoken"})
         fast = Producer(run / "lampos-tasks/think.sock", {"text": "OK"})
+        tasks = Producer(run / "lampos-tasks/request.sock", {"store_id": "fake", "summary": {}})
+        # --run remaps service adapters, but lamp/socket forwards absolute paths unchanged.
+        monkeypatch.setitem(conformance.REQUESTS, "lamp/socket", {
+            **conformance.REQUESTS["lamp/socket"], "path": str(tasks.path)})
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
@@ -100,7 +105,16 @@ def host_bridge():
                         pytest.fail("bridge did not serve HTTP within 10 seconds")
                     threading.Event().wait(0.02)
             client = package.connect("127.0.0.1", port=port, timeout=3)
-            yield client, speech, fast, page
+            call = client.call
+
+            def private_call(service, request, **kwargs):
+                if service == "lamp/socket":
+                    # Refuse before forwarding, even if a later edit restores a host path.
+                    assert request["path"] == str(tasks.path), "socket target must belong to fixture"
+                return call(service, request, **kwargs)
+
+            monkeypatch.setattr(client, "call", private_call)
+            yield client, speech, fast, tasks, page
         finally:
             if client is not None:
                 client.close()
@@ -116,11 +130,12 @@ def host_bridge():
                 log.close()
                 speech.close()
                 fast.close()
+                tasks.close()
             assert code == 0, "bridge shutdown failed"
 
 
 def test_http_advertisement_and_fresh_publish_readback(host_bridge):
-    client, _, _, page = host_bridge
+    client, _, _, _, page = host_bridge
     assert page  # HTTP delivery only: this is not a non-placeholder Mirror UI qualification.
     assert set(conformance.REQUIRED_SERVICES) <= set(client.services())
     report = conformance.Report(lambda _: None)
@@ -130,7 +145,7 @@ def test_http_advertisement_and_fresh_publish_readback(host_bridge):
 
 
 def test_real_client_forwards_say_and_think_fast_to_private_producers(host_bridge):
-    client, speech, fast, _ = host_bridge
+    client, speech, fast, _, _ = host_bridge
     assert client.call("voice/say", {"text": "Hello"}, timeout=3) == {"outcome": "spoken"}
     assert client.think_fast("Reply OK", timeout=3) == "OK"
     assert speech.requests[-1]["text"] == "Hello"
@@ -139,7 +154,7 @@ def test_real_client_forwards_say_and_think_fast_to_private_producers(host_bridg
 
 
 def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
-    client, _, fast, _ = host_bridge
+    client, _, fast, tasks, _ = host_bridge
     fast.response = {"error": "PRIVATE_PRODUCER_ERROR"}
     lines = []
     result = conformance.run(client, observe_seconds=0.03, timeout=3, slow_timeout=3, emit=lines.append)
@@ -147,9 +162,48 @@ def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
     rows = {r["check"]: r for r in result["rows"]}
     assert rows["publish/readback"]["status"] == "PASS"
     assert rows["service/voice/say"]["status"] == "PASS"
+    assert rows["service/tasks/call"]["status"] == "PASS"
+    assert rows["service/lamp/socket"]["status"] == "PASS"
+    assert tasks.requests == [{"op": "status"}, {"op": "status"}]
     for service in ("memory/call", "think/fast", "think/slow"):
         assert rows["service/" + service]["status"] == "FAIL"
     assert "PRIVATE_PRODUCER_ERROR" not in "\n".join(lines) + json.dumps(result)
+
+
+@pytest.mark.parametrize("path", ["/run/lampos-tasks/request.sock", "/tmp/unrelated.sock"])
+def test_fixture_refuses_non_fixture_socket_before_forwarding(host_bridge, path):
+    client, _, _, tasks, _ = host_bridge
+    with pytest.raises(AssertionError, match="socket target must belong to fixture"):
+        client.call("lamp/socket", {**conformance.REQUESTS["lamp/socket"], "path": path})
+    assert tasks.requests == []
+
+
+@pytest.mark.parametrize("service,relative,reply,status,expected_request", [
+    ("memory/call", "lampos-memory/memory.sock", {"ok": True, "people": []}, "PASS", {"op": "status"}),
+    ("memory/call", "lampos-memory/memory.sock", {"ok": True, "people": "not-an-array"}, "FAIL", {"op": "status"}),
+    ("memory/call", "lampos-memory/memory.sock", {"ok": True}, "FAIL", {"op": "status"}),
+    ("actions/call", "lampos-actions/call.sock",
+     {"ok": True, "level": {"volume": 25, "raw": 20, "max_volume": 80}}, "PASS",
+     {"op": "call", "name": "volume_level", "args": {}}),
+    ("actions/call", "lampos-actions/call.sock", {"ok": True, "level": "not-a-level"}, "FAIL",
+     {"op": "call", "name": "volume_level", "args": {}}),
+    ("actions/call", "lampos-actions/call.sock", {"ok": True}, "FAIL",
+     {"op": "call", "name": "volume_level", "args": {}}),
+])
+def test_real_client_runner_validates_native_reply_fields(host_bridge, service, relative, reply, status, expected_request):
+    client, _, _, tasks, _ = host_bridge
+    producer = Producer(tasks.path.parent.parent / relative, reply)
+    try:
+        result = conformance.run(client, observe_seconds=0.03, timeout=3, slow_timeout=3,
+                                 emit=lambda _: None)
+        row = next(row for row in result["rows"] if row["check"] == "service/" + service)
+        assert row["status"] == status
+        assert row["detail"] == ("validated_reply" if status == "PASS" else "unexpected_or_error_reply")
+        assert producer.requests == [expected_request]
+        assert tasks.requests == [{"op": "status"}, {"op": "status"}]
+        assert not result["passed"]  # Other required producers are deliberately absent.
+    finally:
+        producer.close()
 
 
 def test_cli_dead_endpoint_returns_nonzero_and_writes_failure(tmp_path):

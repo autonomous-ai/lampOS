@@ -49,6 +49,14 @@ def successful(service, reply):
         return reply.get("sent") is True
     if service.endswith("/tools"):
         return isinstance(reply.get("tools"), list)
+    if service == "actions/call":
+        # volume_level returns actions::sound::Level, whose three fields are u8.
+        level = reply.get("level")
+        return (reply.get("ok") is True and isinstance(level, dict)
+                and all(type(level.get(field)) is int and 0 <= level[field] <= 255
+                        for field in ("volume", "raw", "max_volume")))
+    if service == "memory/call":
+        return reply.get("ok") is True and isinstance(reply.get("people"), list)
     if service == "eyes/who":
         return isinstance(reply.get("people"), list)
     if service == "schedule/call":
