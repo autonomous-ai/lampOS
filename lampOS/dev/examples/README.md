@@ -65,8 +65,11 @@ presence demonstration, not a replacement for the product's greeting policy.
   **encoder counts**, not degrees or joint-state radians. `new_gesture.py` shows
   small degree poses and calls `lamp.move`, which converts counts and joint signs
   (pitch positive up, yaw to the lamp’s right; 4096 counts per turn).
-  Four frames 600 ms apart last 1.8 seconds, with zero first/last frames. Native
-  reach, speed, hand and arbitration guards apply; see [body moves](../../docs/body.md#moves-from-files).
+  Four frames 600 ms apart last 1.8 seconds, with zero first/last frames.
+  Each invocation uses a distinct valid name, so an older run cannot complete it.
+  The body keeps at most 64 distinct sent move names per process; a later refusal
+  is reported, not retried. Native reach, speed, hand and arbitration guards
+  apply; see [body moves](../../docs/body.md#moves-from-files).
 - `voice/say` uses `exact: true` and `quiet: true` for a literal line, with a
   five-second admission expiry. The examples check its terminal `outcome`.
   Model answers must fit the voice service's 900 UTF-8 byte limit and contain no
@@ -86,7 +89,10 @@ input stops. Nothing automatically reconnects or replays actuator requests.
 ## Recording format
 
 The recorder writes a fresh file and refuses to overwrite one. Optional topic
-arguments after the filename select 1–8 JSON topics. Keep private recordings
+arguments after the filename select 1–8 JSON topics. Their final prefixed names
+must satisfy the native 96-byte topic limit, 32-byte lowercase tokens starting
+with a letter, and the reserved-token rules. Unreplayable names are rejected
+before opening a recording or publishing any replay row. Keep private recordings
 local. The file is a JSON object with `seconds: 60` and `messages`, each
 `[receipt_seconds, original_topic, payload]`. It includes startup retained values
 if delivered, then callback receipts during the window; it is not historical
