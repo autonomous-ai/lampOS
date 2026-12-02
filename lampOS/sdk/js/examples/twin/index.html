@@ -33,6 +33,7 @@
   .joint .servo-reach.said { color: var(--accent); }
   .moving { color: var(--accent); }
   /* STOP: always in view, on every layout, over everything; one press (or Esc) ends what the page sends. */
+  body.plain #stopbar { display: none; }
   #stopbar { position: fixed; top: 8px; right: 8px; z-index: 1000; display: flex; gap: 8px; align-items: center; }
   #stopbtn { background: #d9302c; color: #fff; border: 3px solid #fff; border-radius: 10px; font: 700 22px/1 system-ui, sans-serif; letter-spacing: .06em; padding: 14px 26px; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.6); }
   #stopbtn:focus-visible { outline: 3px solid #ffd54f; }
@@ -497,7 +498,7 @@ const pressStop = () => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop_all' })); else stopSaid('STOP pressed but this page is not connected to the twin: close the page process (Ctrl-C) to stop it.', false);
 };
 document.getElementById('stopbtn').addEventListener('click', pressStop);
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') pressStop(); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !document.body.classList.contains('plain')) pressStop(); });
 document.getElementById('givebtn').addEventListener('click', () => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'give_back' })); stopSaid('Letting go…', false, false); });
 document.getElementById('resumebtn').addEventListener('click', () => { stopped = false; document.getElementById('stopsaid').classList.remove('on'); if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resume' })); });
 window.twinSend = send;
