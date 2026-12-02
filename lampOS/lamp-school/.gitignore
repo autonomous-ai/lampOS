@@ -6,3 +6,4 @@ playwright-report/
 data/deepseek.key
 # the lamp's model, 22 MB: put here by scripts/model.mjs, kept once in the repository's large-file store
 public/lamp.glb
+exports/

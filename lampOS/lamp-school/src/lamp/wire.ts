@@ -2,6 +2,7 @@
 //
 //   GET  /api/health                 -> Health
 //   POST /api/chats                  -> { id }        a new chat, to teach one new move
+//   POST /api/play <lamp move file>  -> { ok }        play it on the lamp beside the page, where one is set (health.lamp)
 //   POST /api/chats/<id>/say {text, ai?}  -> text/event-stream: one `data: <ChatEvent as JSON>` a line pair, ending
 //                                       with {type:"done"}; the page hanging up stops the lamp's turn. `ai`: the AI
 //                                       the person chose (an Ai's id); left out, the backend's usual one
@@ -34,6 +35,8 @@ export type Health = {
   /** Every AI offered here, in the picker's order, and the one a person who has chosen nothing is answered by. */
   ais?: Ai[];
   ai?: string;
+  /** A lamp is set beside the page (LAMP_SCHOOL_LAMP): a move played here is played on it too. */
+  lamp?: boolean;
 };
 
 export type ChatEvent =
