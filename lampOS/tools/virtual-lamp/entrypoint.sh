@@ -36,7 +36,7 @@ for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoc
 voice=(--no-speaker)
 if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --lan-address "$IP" "${voice[@]}" ${body[@]+"${body[@]}"} "$@" \
+  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
 stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; exit 0; }

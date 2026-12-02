@@ -54,6 +54,14 @@ const token = newToken();
 // token in the URL. `--stim-dir DIR` (with `--lamp-sim PATH`) is the try-it app: a panel that drives the lamp
 // through this SDK connection, stimuli buttons that run `lamp-sim <verb> ... DIR`, and a log of the lamp's events.
 const lan = Boolean(options.lan);
+// --no-key: the page and its links need no `?t=` key (the virtual lamp, which nobody else's lamp or microphone hangs on): still loopback only, still the Host
+// check (a page reached under another name, DNS rebinding) and still the page's own Origin on every link and on any request that names one (another website open
+// in the same browser). A page for a real lamp, or on the network, keeps its key: asked for with either, the twin does not start.
+const keyless = Boolean(options['no-key']);
+if (keyless && (lan || options.real)) {
+  console.error('--no-key is for the virtual lamp on this computer only: not with --lan or --real');
+  process.exit(2);
+}
 const stimDir = options['stim-dir'];
 // `--real`: a real lamp, paired in the keyring that `LAMP_TRY_KEYRING` names (set by try.js, read once here, never printed):
 // the same panel with no stimuli (they are lamp-sim verbs), a banner, and rows that say why they cannot run. `--camera` /
@@ -421,6 +429,14 @@ if (lanChoice?.error && options['lan-address'] !== undefined) {
 }
 const lanIp = lanChoice?.address;
 const lanHost = lanIp ? `${lanIp}:${port}` : undefined;
+// --publish-on IP (a container's own address, with --no-key): the page is also served there, because Docker's `-p 127.0.0.1:N:N` reaches the container on that
+// address, not on its loopback. The Host and Origin checks stay the loopback ones (`localhost:N`, `127.0.0.1:N`: what the host's browser sends), so
+// the page is still this computer's only, and the key is still dropped only for it.
+const publishOn = options['publish-on'];
+if (publishOn !== undefined && (!keyless || lan)) {
+  console.error('--publish-on goes with --no-key (a container), not with --lan');
+  process.exit(2);
+}
 let cameraAskedAt = 0;
 // A page that works for seconds between two requests (it parses a 22 MB lamp model, slowly on a loaded computer) reuses its
 // connection; Node closes an idle one after 5 s (6 s on Node 24), and a request that races that close is aborted in the browser
@@ -428,8 +444,14 @@ let cameraAskedAt = 0;
 // open for two minutes instead (the headers timeout above it, as Node asks).
 const IDLE_MS = 120_000;
 const server = createServer((request, response) => {
-  if (lan && !hostOk(request.headers.host, port, lanHost)) {
+  if ((lan || keyless) && !hostOk(request.headers.host, port, lanHost)) {
     response.writeHead(403).end('not the address the twin printed\n');
+    return;
+  }
+  // (a browser says where a request comes from: another website's image, script or fetch is `cross-site` and not a page being opened)
+  const crossSite = request.headers['sec-fetch-site'] === 'cross-site' && request.headers['sec-fetch-dest'] !== 'document';
+  if (keyless && ((request.headers.origin !== undefined && !originOk(request.headers.origin, port, lanHost)) || crossSite)) {
+    response.writeHead(403).end('not the page\'s own origin\n');
     return;
   }
   // The target parsed once, here: one that is not a URL is a bad request (never a throw), before anything else.
@@ -443,7 +465,7 @@ const server = createServer((request, response) => {
     response.writeHead(200, { 'content-type': vendored[pathname], 'cache-control': 'public, max-age=3600' }).end(readFileSync(here(`.${pathname}`)));
     return;
   }
-  if (!tokenOk(request.url, token)) {
+  if (!keyless && !tokenOk(request.url, token)) {
     response.writeHead(403).end('the twin needs the URL it printed, with its token\n');
     return;
   }
@@ -484,7 +506,7 @@ server.on('clientError', dropBadClient);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 server.on('upgrade', (request, socket, head) => {
   const path = parseUrl(request.url)?.pathname;
-  if ((path !== '/live' && !((path === '/world.ws' || path === '/screen.ws') && stimDir)) || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
+  if ((path !== '/live' && !((path === '/world.ws' || path === '/screen.ws') && stimDir)) || (!keyless && !tokenOk(request.url, token)) || !originOk(request.headers.origin, port, lanHost) || ((lan || keyless) && !hostOk(request.headers.host, port, lanHost))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
   }
@@ -596,8 +618,17 @@ if (real) {
 server.keepAliveTimeout = IDLE_MS;
 server.headersTimeout = IDLE_MS + 5000;
 server.listen(port, '127.0.0.1', () => {
-  console.log(`the twin: http://localhost:${port}/?t=${token}`);
+  console.log(`the twin: http://localhost:${port}/${keyless ? '' : `?t=${token}`}`);
   if (lan && !lanIp) console.log('no network address found: the twin is served on this computer only (127.0.0.1)');
+  if (publishOn) {
+    const published = createServer();
+    published.keepAliveTimeout = IDLE_MS;
+    published.headersTimeout = IDLE_MS + 5000;
+    published.on('clientError', dropBadClient);
+    published.on('request', (...handed) => server.emit('request', ...handed));
+    published.on('upgrade', (...handed) => server.emit('upgrade', ...handed));
+    published.listen(port, publishOn);
+  }
   if (!lanIp) return;
   const network = createServer();
   network.keepAliveTimeout = IDLE_MS;

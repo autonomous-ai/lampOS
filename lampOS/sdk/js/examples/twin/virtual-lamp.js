@@ -54,7 +54,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -154,6 +154,7 @@ export async function start(options, log = console.log) {
   // The camera wall draws the picture the page asks the twin for, which the twin gives to a lamp that has the camera grant: with the MuJoCo body that
   // camera is the body's own head camera (lamp-sim opens no host camera), so asking for it adds nothing a page could not see.
   if (options.body === 'mujoco' && options['screen-camera'] && !options.flags.some((f) => f === '--camera' || f.startsWith('--camera='))) options.flags.push('--camera=always');
+  const lanOn = options.flags.includes('--lan') || options['lan-address'] !== undefined;
   if (options.body !== undefined && options.body !== 'sim' && options.body !== 'mujoco') throw new Error(`--body is sim or mujoco, not ${options.body}`);
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
@@ -186,7 +187,7 @@ export async function start(options, log = console.log) {
       } finally { clearTimeout(late); }
       mujoco = ['--mujoco', join(dir, 'world.sock')];
     }
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
@@ -200,7 +201,10 @@ export async function start(options, log = console.log) {
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
       ...(screenSock ? ['--screen-camera', '--screen-sock', screenSock] : []),
       ...(options.flags.includes('--stand-in') ? ['--stand-in'] : []),
-      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      // The page is for this computer only and needs no key, unless --lan (or --lan-address) puts it on the network: then it keeps its key.
+      // In a container (--publish-on its own address) Docker's published port reaches the page there: the Host and Origin checks stay loopback's.
+      ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key', ...(options['publish-on'] ? ['--publish-on', options['publish-on']] : [])]),
+      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
@@ -210,9 +214,9 @@ export async function start(options, log = console.log) {
       let timer;
       twin.stdout.on('data', (chunk) => {
         text += chunk;
-        const local = /http:\/\/localhost:\d+\/\?t=\S+/.exec(text)?.[0];
+        const local = /http:\/\/localhost:\d+\/(?:\?t=\S+)?(?=\s)/.exec(text)?.[0];
         const network = /on your network: (http:\/\/[\d.]+:\d+\/\?t=\S+)/.exec(text)?.[1];
-        if (local && (network || !tryApp)) resolve({ local, network });
+        if (local && (network || !lanOn)) resolve({ local, network });
         else if (local) timer ??= setTimeout(() => resolve({ local }), 1500);
       });
       twin.on('close', (code) => reject(new Error(`the twin ended (${code})`)));
