@@ -1,0 +1,28 @@
+{
+  "name": "lamp-mirror",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Mirror: the lamp's own page, served by lamp-bridge at http://<lamp>:8765/. The 3D lamp moving as the real one does, its camera, microphone and captions, and every topic.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "model": "node scripts/model.mjs",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@types/three": "0.187.0",
+    "meshoptimizer": "1.1.1",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  }
+}
