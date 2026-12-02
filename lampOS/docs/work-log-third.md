@@ -1,3 +1,22 @@
+## 2026-12-03 — shared move loss regression restored
+
+- Reviewer held#9429 at4ef (c7352449539): shared f57 waiter ignored known
+  inbox loss. Reproduced actual100-entry overflow losing a refusal yet
+  returning over. Restored behavioral regression locally, red onf57.
+- First published b95/lampos-kit0.1.20. New#9429 head51d49a00c5 adds that
+  regression and minimum version; recipe source unchanged. Test adapts to
+  actual capacity without shrinking it: f57 sends101into100; b95 sends1001
+  into1000. Both lose exactly1; old fails, new rejects known loss. Injection
+  follows the waiter's send-boundary clear. One service call, no retries.
+- Full139tests+59subtests pass on installedb95 in17.06s. Independent read/
+  HOLD lift and new CI requested, not inferred. First verified4ef twice from
+  standing with0.1.17 via the lamp shelf (c7352591448); folded was not tested.
+  Requested planned0.1.20 physical rerun at the new head.
+- #9460 received Reviewer READ-OK at6b3 (c7352756614), simulator only:
+  independent native/wire checks plus33supplied/Ruff pass. Optional claim
+  source NBSP/ZWJ difference is nonblocking; second read remains pending.
+  No physical or fourteen-program rerun is attributed to that review.
+
 ## 2026-12-02 — folded wait, wheel install, guides and TEAM-5 first cut
 
 - First's d69 holder run found folded standing takes5–7seconds. Recipe#9429
