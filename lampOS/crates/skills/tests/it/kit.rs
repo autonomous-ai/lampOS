@@ -5,12 +5,16 @@
 //! and `lamp-skills check`'s rules, held by the kit's two examples.
 use lamp_skills::{
     PUSHED_FROM, Pushed, load_each_with,
-    package::{self, Asker, KIT_OFF, NOT_THE_KITS, Pushes, kit_check, pack, sha256_hex},
+    package::{
+        self, Asker, KIT_OFF, MOST_PUSHED_BYTES, NOT_THE_KITS, Pushes, kit_check, kit_check_in,
+        pack, sha256_hex,
+    },
 };
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    process::Command,
     time::{Duration, SystemTime},
 };
 
@@ -446,4 +450,184 @@ fn the_kits_two_examples_pushed_load_as_the_running_program_loads_them() {
     assert_eq!(slow.pushed_by.as_deref(), Some("developer kit"));
     let step = slow.task_step().expect("a task for the lamp's agent");
     assert_eq!(step.run, "scripts/main.py");
+}
+
+#[test]
+fn a_folder_that_packs_past_the_helpers_limit_is_neither_ready_nor_put_on() {
+    let lamp = lamp();
+    // Files within 1 MiB in all, as lm and the bridge take them, whose
+    // package is past it: each file in it takes a header and is padded.
+    let folder = skill(
+        &lamp.dir.path().join("src"),
+        "desk-notes",
+        "version = \"1.0.0\"\ntool = \"desk_notes\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say one note.\"\n",
+    );
+    fs::create_dir_all(folder.join("notes")).unwrap();
+    for at in 0..300 {
+        fs::write(folder.join(format!("notes/{at:03}.txt")), "n".repeat(3_300)).unwrap();
+    }
+    let files: u64 = fs::read_dir(folder.join("notes"))
+        .unwrap()
+        .map(|entry| entry.unwrap().metadata().unwrap().len())
+        .sum();
+    assert!(files < MOST_PUSHED_BYTES, "{files}");
+    let not = kit_check(&lamp.skills, &folder).unwrap_err();
+    let bytes = fs::read(pack(&folder, &lamp.dir.path().join("out")).unwrap()).unwrap();
+    assert_eq!(
+        not,
+        format!(
+            "packed, it is {} bytes, over the {MOST_PUSHED_BYTES} a push from the kit may be: make its folder smaller",
+            bytes.len()
+        )
+    );
+    // The helper holds the same package to the same limit, in the same words.
+    let sha = sha256_hex(&bytes);
+    fs::write(lamp.kit.join(format!("{sha}.tar")), &bytes).unwrap();
+    let refused = install(&lamp, &sha);
+    assert_eq!(
+        refused["refused"],
+        format!("not installed: {not}"),
+        "{refused}"
+    );
+    assert!(!lamp.dev.join("desk-notes").exists());
+}
+
+/// [`KNOCK`] with a `[stop]` function named `stop`.
+fn knock_stopped_by(stop: &str) -> String {
+    format!(
+        "{KNOCK}[stop]\ntool = \"{stop}\"\nabout = \"When the person asks the lamp to stop saying hello at a knock.\"\n"
+    )
+}
+
+#[test]
+fn a_kit_push_never_takes_a_function_a_skill_on_the_lamp_has() {
+    // Earlier by name than the one there, it would take the function from
+    // it as the running program loads them; later, it would not load.
+    for (first, then) in [("zeta-texts", "alpha-knock"), ("alpha-texts", "zeta-knock")] {
+        let lamp = lamp();
+        let sha = staged(&lamp, first, TEXTS);
+        assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+        let sha = staged(&lamp, then, &knock_stopped_by("desk_texts"));
+        let refused = install(&lamp, &sha);
+        let why = refused["refused"].as_str().unwrap_or_default();
+        assert!(
+            why.starts_with(&format!(
+                "not installed: its tool \"desk_texts\" is the installable skill {first}'s: \
+                 a function the model calls is one skill's"
+            )),
+            "{refused}"
+        );
+        assert!(!lamp.dev.join(then).exists());
+        // The skill there still loads, its function its own.
+        let there = loaded(&lamp, first).unwrap();
+        assert_eq!(there.tool.as_deref(), Some("desk_texts"));
+        // A check with the developer folder says the same, nothing put on.
+        let source = lamp.dir.path().join("src").join(then);
+        let checked = kit_check_in(&lamp.skills, Some(&lamp.dev), &source).unwrap_err();
+        assert_eq!(format!("not installed: {checked}"), why);
+        // Its own name and function, it goes on.
+        let sha = staged(&lamp, then, &knock_stopped_by("knock_quiet"));
+        assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+        assert!(kit_check_in(&lamp.skills, Some(&lamp.dev), &source).is_ok());
+    }
+}
+
+#[test]
+fn a_kit_push_replaces_its_own_and_its_function_with_it() {
+    let lamp = lamp();
+    let sha = staged(&lamp, "desk-texts", TEXTS);
+    assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+    // The same skill again, a new version: its function is its own.
+    let sha = staged(
+        &lamp,
+        "desk-texts",
+        &TEXTS.replace("Say you will.", "Say you will, now."),
+    );
+    assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+    assert_eq!(
+        loaded(&lamp, "desk-texts").unwrap().tool.as_deref(),
+        Some("desk_texts")
+    );
+}
+
+#[test]
+fn the_kits_list_says_what_the_running_program_loads() {
+    let lamp = lamp();
+    let sha = staged(&lamp, "zeta-texts", TEXTS);
+    assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+    // A paired computer's push put on after it with its function: earlier
+    // by name, the running program gives the function to the computer's.
+    let computer = skill(
+        &lamp.dev,
+        "alpha-mac",
+        "version = \"1.0.0\"\ntool = \"desk_texts\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
+    );
+    fs::write(
+        computer.join(PUSHED_FROM),
+        r#"{"computer":"studio","client":"c_1","sha256":"","at_unix_ms":0}"#,
+    )
+    .unwrap();
+    assert!(loaded(&lamp, "alpha-mac").is_ok());
+    let why = loaded(&lamp, "zeta-texts").unwrap_err();
+    let listed = ask(&lamp, r#"{"list_kit": {}}"#, Asker::Bridge, true);
+    let kit = &listed["done"][0];
+    assert_eq!(kit["name"], "zeta-texts", "{listed}");
+    assert_eq!(kit["on"], false, "{listed}");
+    assert_eq!(kit["loads"], why.as_str(), "{listed}");
+    assert!(why.contains("alpha-mac"), "{why}");
+    // What it is, though it does not load now.
+    assert_eq!(kit["version"], "1.0.0");
+    assert_eq!(kit["tool"], "desk_texts");
+}
+
+#[test]
+fn check_with_the_product_units_environment_holds_a_skill_as_the_running_program() {
+    let program = env!("CARGO_BIN_EXE_lamp-skills");
+    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    let said = Command::new(program)
+        .env_clear()
+        .arg("environment")
+        .arg("--units")
+        .arg(&product)
+        .output()
+        .unwrap();
+    assert!(said.status.success(), "{said:?}");
+    let environment: BTreeMap<String, String> = serde_json::from_slice(&said.stdout).unwrap();
+    assert_eq!(environment["LAMP_AGENT_SERVICES"], "on");
+    // A task skill whose script reads the owner's mail: the product's
+    // lamp-skills takes it, with its linked services on.
+    let lamp = lamp();
+    let folder = skill(
+        &lamp.dir.path().join("src"),
+        "mail-brief",
+        "version = \"1.0.0\"\ntool = \"mail_brief\"\nasks = [\"brief my mail\"]\ngrants = [\"gmail-read\"]\n\
+         [permissions]\nspeak = true\n[[do]]\ntask = { task = \"Tell my new mail in a line\", run = \"scripts/main.py\" }\n",
+    );
+    fs::create_dir_all(folder.join("scripts")).unwrap();
+    fs::write(folder.join("scripts/main.py"), "print('mail')\n").unwrap();
+    let check = |environment: &BTreeMap<String, String>| {
+        let mut command = Command::new(program);
+        command
+            .env_clear()
+            .envs(environment)
+            .arg("check")
+            .arg("--dir")
+            .arg(&lamp.skills)
+            .arg("--dev-dir")
+            .arg(&lamp.dev)
+            .arg(&folder);
+        command.output().unwrap()
+    };
+    let bare = check(&BTreeMap::new());
+    assert_eq!(bare.status.code(), Some(1), "{bare:?}");
+    assert!(
+        String::from_utf8_lossy(&bare.stdout).contains("\"gmail-read\" is not a grant"),
+        "{bare:?}"
+    );
+    let product_said = check(&environment);
+    assert!(product_said.status.success(), "{product_said:?}");
+    assert!(
+        String::from_utf8_lossy(&product_said.stdout).contains("mail-brief 1.0.0: ready to push"),
+        "{product_said:?}"
+    );
 }

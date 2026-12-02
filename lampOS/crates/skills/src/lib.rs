@@ -46,6 +46,7 @@ pub mod knowledge;
 pub mod known;
 pub mod limits;
 pub mod package;
+pub mod product_env;
 pub mod relay_share;
 pub mod remind;
 pub mod requested_audio;
@@ -7185,6 +7186,24 @@ pub fn load_each_with(
     root: &Path,
     pushed: Option<Pushed>,
 ) -> Vec<(PathBuf, Result<Skill, String>)> {
+    let folders = pushed.map(|pushed| folders_in(pushed.dir));
+    load_each_among(
+        root,
+        pushed
+            .zip(folders.as_deref())
+            .map(|(pushed, folders)| (folders, pushed.picture_yes)),
+    )
+}
+
+/// [`load_each_with`] with the developer folder's skill folders given as
+/// `folders`, in the order the running program takes them (by their
+/// names), with the pushed skills the owner said yes to seeing the
+/// picture: what the lamp would load with a skill put among them, before it
+/// is (`package::install_kit_at`, `package::kit_check_in`).
+pub fn load_each_among(
+    root: &Path,
+    pushed: Option<(&[PathBuf], &BTreeSet<String>)>,
+) -> Vec<(PathBuf, Result<Skill, String>)> {
     let mut loaded: Vec<(PathBuf, Result<Skill, String>)> = folders_in(root)
         .into_iter()
         .map(|folder| {
@@ -7229,8 +7248,8 @@ pub fn load_each_with(
             Err(_) => apart_group_in(folder),
         })
         .collect();
-    if let Some(pushed) = pushed {
-        for folder in folders_in(pushed.dir) {
+    if let Some((folders, picture_yes)) = pushed {
+        for folder in folders.iter().cloned() {
             let name = folder
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned());
@@ -7286,7 +7305,7 @@ pub fn load_each_with(
                     // the kit turned on, kept by its install.
                     if skill.permissions.sees_picture()
                         && !kit
-                        && !pushed.picture_yes.contains(&skill.name)
+                        && !picture_yes.contains(&skill.name)
                     {
                         skill.enabled = false;
                     }

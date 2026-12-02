@@ -513,6 +513,43 @@ fn append(builder: &mut tar::Builder<Vec<u8>>, path: &str, bytes: &[u8]) -> Resu
         .map_err(|error| format!("{path}: {error}"))
 }
 
+/// The package of `files`, the skill `name` at `version`: its manifest, the
+/// signature `sign` gives for the manifest's bytes if any, then each file
+/// under `name/`, each written as [`append`] writes it, so the same skill
+/// packs to the same bytes. The manifest's bytes and the package's.
+fn package_bytes(
+    name: &str,
+    version: &str,
+    files: &Files,
+    sign: impl FnOnce(&[u8]) -> Result<Option<Vec<u8>>, String>,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let manifest = Manifest {
+        format: FORMAT,
+        name: name.to_owned(),
+        version: version.to_owned(),
+        files: files
+            .iter()
+            .map(|(path, bytes)| Entry {
+                path: path.clone(),
+                size: bytes.len() as u64,
+                sha256: sha256_hex(bytes),
+            })
+            .collect(),
+    };
+    let mut json = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
+    json.push(b'\n');
+    let mut builder = tar::Builder::new(Vec::new());
+    append(&mut builder, MANIFEST, &json)?;
+    if let Some(signature) = sign(&json)? {
+        append(&mut builder, SIGNATURE, &signature)?;
+    }
+    for (path, bytes) in files {
+        append(&mut builder, &format!("{name}/{path}"), bytes)?;
+    }
+    let bytes = builder.into_inner().map_err(|error| error.to_string())?;
+    Ok((json, bytes))
+}
+
 /// Packs the installable skill folder `dir` as `NAME-VERSION.tar` in `out`,
 /// for the Store: the skill must load, say its version, and be installable
 /// (a core skill comes with the lamp, never as a package). The package is
@@ -591,35 +628,16 @@ pub fn pack_signed_by(
         ));
     };
     let files = read_folder(dir)?;
-    let manifest = Manifest {
-        format: FORMAT,
-        name: skill.name.clone(),
-        version: version.clone(),
-        files: files
-            .iter()
-            .map(|(path, bytes)| Entry {
-                path: path.clone(),
-                size: bytes.len() as u64,
-                sha256: sha256_hex(bytes),
-            })
-            .collect(),
-    };
-    let mut json = serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?;
-    json.push(b'\n');
-    let mut builder = tar::Builder::new(Vec::new());
-    append(&mut builder, MANIFEST, &json)?;
-    if let Some(key) = key {
-        let signature = if author {
-            author_signature_for(&json, key)?
-        } else {
-            signature_for(&json, key)?
-        };
-        append(&mut builder, SIGNATURE, &signature)?;
-    }
-    for (path, bytes) in &files {
-        append(&mut builder, &format!("{}/{path}", skill.name), bytes)?;
-    }
-    let bytes = builder.into_inner().map_err(|error| error.to_string())?;
+    let (json, bytes) = package_bytes(&skill.name, &version, &files, |json| {
+        key.map(|key| {
+            if author {
+                author_signature_for(json, key)
+            } else {
+                signature_for(json, key)
+            }
+        })
+        .transpose()
+    })?;
     fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
     let path = out.join(format!("{}-{version}.tar", skill.name));
     // Whole or not at all.
@@ -1366,6 +1384,19 @@ pub const PUSH_PACKAGE: &str = "package.tar";
 pub const PUSH_WITHIN_MS: u64 = 60_000;
 /// The most bytes of a pushed package (#3869): 1 MiB.
 pub const MOST_PUSHED_BYTES: u64 = 1024 * 1024;
+
+/// Why the developer kit's package of `len` bytes is past what the manage
+/// helper takes ([`MOST_PUSHED_BYTES`], of the package, never of its files
+/// alone: a file in it takes a header and is padded), or none. The one
+/// limit and the one sentence of both `lamp-skills check` ([`kit_check`])
+/// and the helper's install ([`install_kit_at`]).
+pub fn kit_package_too_big(len: u64) -> Option<String> {
+    (len > MOST_PUSHED_BYTES).then(|| {
+        format!(
+            "packed, it is {len} bytes, over the {MOST_PUSHED_BYTES} a push from the kit may be: make its folder smaller"
+        )
+    })
+}
 
 /// [`PUSH_INDEX`], as `lamp-control` writes it.
 #[derive(Debug, Deserialize)]
@@ -2387,15 +2418,51 @@ fn kit_from(sha256: &str, at_unix_ms: u64) -> Result<Vec<u8>, String> {
     Ok(json)
 }
 
-/// The skill of `files` named `name`, loaded as the running program loads
-/// a kit skill from the developer folder, beside the skills folder
-/// `skills`: in a hidden place in `beside` with its kit
-/// [`super::PUSHED_FROM`], so every load check holds (a name, a tool or a
-/// group a skill there has refuses it) but the protocol's grant limit
-/// ([`super::kit_refuses`]), then [`Skill::made_refuses`]. The place is
-/// deleted whatever the result.
+/// Why a kit skill `name` may not go into the developer folder `dev`, or
+/// none: a computer's push of that name stays that computer's, and a folder
+/// there that is no push is left as it is. The kit's own is replaced.
+fn kit_name_refuses(dev: &Path, name: &str) -> Option<String> {
+    match pushed_from(&dev.join(name)) {
+        Some(from) if from.client == KIT_CLIENT => None,
+        Some(from) => Some(format!(
+            "the computer {} pushed a skill called {name} to this lamp: \
+             the kit never takes its place; remove it there first, or give yours another name",
+            from.computer
+        )),
+        None if fs::symlink_metadata(dev.join(name)).is_ok() => Some(format!(
+            "{} is there and is no push: left as it is",
+            dev.join(name).display()
+        )),
+        None => None,
+    }
+}
+
+/// The functions the model may call of `skill`: its tool and its `[stop]`.
+fn functions_of(skill: &Skill) -> Vec<&str> {
+    skill
+        .tool
+        .iter()
+        .map(String::as_str)
+        .chain(skill.stop.as_ref().map(|stop| stop.tool.as_str()))
+        .collect()
+}
+
+/// The skill of `files` named `name`, loaded as the running program would
+/// load it once it is a kit skill in the developer folder `dev`, beside the
+/// skills folder `skills`: put in a hidden place in `beside` with its kit
+/// [`super::PUSHED_FROM`], and loaded with every skill on the lamp, the
+/// developer folder's in the running program's order with it among them in
+/// place of the kit's own of its name ([`super::load_each_among`]). So
+/// every load check holds (a name, a tool or a group a skill there has
+/// refuses it) but the protocol's grant limit ([`super::kit_refuses`]),
+/// then [`Skill::made_refuses`]; and a skill that loads now and would not
+/// beside it, its function taken (a pushed skill earlier by name than it),
+/// refuses it too, so a push never turns another skill off. With no
+/// developer folder (`lamp-skills check` on a computer of one's own), the
+/// skills folder alone. The place is deleted whatever the result.
 fn kit_loaded(
     skills: &Path,
+    dev: Option<&Path>,
     beside: &Path,
     name: &str,
     files: &Files,
@@ -2417,20 +2484,46 @@ fn kit_loaded(
             fs::write(&at, bytes).map_err(failed)?;
         }
         fs::write(folder.join(super::PUSHED_FROM), from_json).map_err(failed)?;
-        let none = BTreeSet::new();
-        let pushed = super::Pushed {
-            dir: &checking,
-            picture_yes: &none,
+        let (now, yes) = match dev {
+            Some(dev) => (super::folders_in(dev), picture_yes(dev)),
+            None => (Vec::new(), BTreeSet::new()),
         };
-        super::load_each_with(skills, Some(pushed))
-            .into_iter()
-            .find(|(path, _)| path == &folder)
-            .map(|(_, loaded)| loaded)
+        let mut among: Vec<PathBuf> = now
+            .iter()
+            .filter(|other| other.file_name() != Some(std::ffi::OsStr::new(name)))
+            .cloned()
+            .collect();
+        among.push(folder.clone());
+        among.sort_by(|one, other| one.file_name().cmp(&other.file_name()));
+        let mut after: BTreeMap<PathBuf, Result<Skill, String>> =
+            super::load_each_among(skills, Some((&among, &yes)))
+                .into_iter()
+                .collect();
+        let skill = after
+            .remove(&folder)
             .unwrap_or_else(|| Err("it was not found where it was put".into()))
             .and_then(|skill| match skill.made_refuses() {
                 Some(why) => Err(why.to_owned()),
                 None => Ok(skill),
-            })
+            })?;
+        let before = super::load_each_among(skills, Some((&now, &yes)));
+        for (other, loads) in before {
+            let (Ok(had), Some(Err(_))) = (loads, after.get(&other)) else {
+                continue;
+            };
+            let mine = functions_of(&skill);
+            let tool = functions_of(&had)
+                .into_iter()
+                .find(|tool| mine.contains(tool))
+                .unwrap_or_default()
+                .to_owned();
+            return Err(format!(
+                "its tool {tool:?} is the installable skill {}'s: a function the model calls is one skill's, \
+                 and {} was on the lamp first",
+                had.name, had.name
+            ));
+        }
+        Ok(skill)
     })();
     let _ = fs::remove_dir_all(&checking);
     checked
@@ -2444,8 +2537,18 @@ fn kit_loaded(
 /// as the running program loads a kit skill, the rules a package is held
 /// to ([`pack`]'s: a version, a new skill's bounds, a skill a trigger starts
 /// telling only through the lamp's answer), and never a name of the lamp's
-/// own skills. The skill, or why not, in plain words.
+/// own skills; and the package a push sends held to the helper's limit
+/// ([`kit_package_too_big`]). The skill, or why not, in plain words.
 pub fn kit_check(skills: &Path, dir: &Path) -> Result<Skill, String> {
+    kit_check_in(skills, None, dir)
+}
+
+/// [`kit_check`], and with the developer folder `dev` (the running
+/// program's, `LAMP_SKILLS_DEV_DIR` on a lamp) every rule of the folder the
+/// helper's install holds too: never a computer's push of its name, and
+/// never a function a skill there has, nor one that would turn a skill
+/// there off ([`kit_loaded`]).
+pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Skill, String> {
     let dir = fs::canonicalize(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let name = dir
         .file_name()
@@ -2459,6 +2562,9 @@ pub fn kit_check(skills: &Path, dir: &Path) -> Result<Skill, String> {
     }
     let files = read_folder(&dir)?;
     if let Some(why) = lamp_holds(skills, &name) {
+        return Err(why);
+    }
+    if let Some(why) = dev.and_then(|dev| kit_name_refuses(dev, &name)) {
         return Err(why);
     }
     let toml = files
@@ -2486,13 +2592,18 @@ pub fn kit_check(skills: &Path, dir: &Path) -> Result<Skill, String> {
     let _ = fs::remove_dir_all(&beside);
     fs::create_dir_all(&beside).map_err(|error| format!("{}: {error}", beside.display()))?;
     let from_json = kit_from(&"0".repeat(64), 0)?;
-    let loaded = kit_loaded(skills, &beside, &name, &files, &from_json);
+    let loaded = kit_loaded(skills, dev, &beside, &name, &files, &from_json);
     let _ = fs::remove_dir_all(&beside);
     let skill = loaded?;
-    if skill.version.is_none() {
+    let Some(version) = skill.version.as_deref() else {
         return Err(format!(
             "{name}'s skill.toml says no version: a push carries one, as version = \"1.0.0\""
         ));
+    };
+    // The package a push sends, held to the helper's own limit.
+    let (_, package) = package_bytes(&skill.name, version, &files, |_| Ok(None))?;
+    if let Some(why) = kit_package_too_big(package.len() as u64) {
+        return Err(why);
     }
     Ok(skill)
 }
@@ -2590,6 +2701,9 @@ pub fn install_kit_at(
             PUSH_WITHIN_MS / 1000
         ));
     }
+    if let Some(why) = kit_package_too_big(meta.len()) {
+        return Err(format!("not installed: {why}"));
+    }
     let bytes =
         read_small(&path, MOST_PUSHED_BYTES).map_err(|why| format!("not installed: {why}"))?;
     if sha256_hex(&bytes) != sha256 {
@@ -2614,26 +2728,12 @@ pub fn install_kit_at(
         return Err(format!("not installed: {why}"));
     }
     let held = locked_within(dev, wait)?;
-    match pushed_from(&dev.join(&name)) {
-        Some(from) if from.client == KIT_CLIENT => {}
-        Some(from) => {
-            return Err(format!(
-                "not installed: the computer {} pushed a skill called {name} to this lamp: \
-                 the kit never takes its place; remove it there first, or give yours another name",
-                from.computer
-            ));
-        }
-        None if fs::symlink_metadata(dev.join(&name)).is_ok() => {
-            return Err(format!(
-                "not installed: {} is there and is no push: left as it is",
-                dev.join(&name).display()
-            ));
-        }
-        None => {}
+    if let Some(why) = kit_name_refuses(dev, &name) {
+        return Err(format!("not installed: {why}"));
     }
     let files = std::mem::take(&mut package.files);
     let from_json = kit_from(sha256, now_unix_ms).map_err(|why| format!("not installed: {why}"))?;
-    let skill = kit_loaded(skills, dev, &name, &files, &from_json)
+    let skill = kit_loaded(skills, Some(dev), dev, &name, &files, &from_json)
         .map_err(|why| format!("not installed: {why}"))?;
     let asks = grants_asked(&skill);
     let swept = swept(dev);
@@ -2758,19 +2858,42 @@ fn kit_request(
         }
         "list_kit" => {
             let offs = super::read_names(&state.join(super::OFF_FILE)).unwrap_or_default();
+            // Each as the running program loads it with every other skill on
+            // the lamp: one whose function another took first is not on, and
+            // says why.
+            let yes = picture_yes(dev);
+            let mut loaded: BTreeMap<PathBuf, Result<Skill, String>> = super::load_each_with(
+                skills,
+                Some(super::Pushed {
+                    dir: dev,
+                    picture_yes: &yes,
+                }),
+            )
+            .into_iter()
+            .collect();
             let listed: Vec<serde_json::Value> = pushed_by_client(dev, KIT_CLIENT)
                 .into_iter()
                 .map(|(name, from)| {
-                    let loaded = super::load(&dev.join(&name));
+                    let folder = dev.join(&name);
+                    let loads = loaded
+                        .remove(&folder)
+                        .unwrap_or_else(|| super::load(&folder));
+                    // What it is, said even when it does not load now.
+                    let alone = loads
+                        .as_ref()
+                        .is_err()
+                        .then(|| super::load(&folder).ok())
+                        .flatten();
+                    let shown = loads.as_ref().ok().or(alone.as_ref());
                     let on =
-                        loaded.as_ref().is_ok_and(|skill| skill.enabled) && !offs.contains(&name);
+                        loads.as_ref().is_ok_and(|skill| skill.enabled) && !offs.contains(&name);
                     serde_json::json!({
                         "name": name,
-                        "version": loaded.as_ref().ok().and_then(|skill| skill.version.clone()),
-                        "tool": loaded.as_ref().ok().and_then(|skill| skill.tool.clone()),
+                        "version": shown.and_then(|skill| skill.version.clone()),
+                        "tool": shown.and_then(|skill| skill.tool.clone()),
                         "sha256": from.sha256,
                         "on": on,
-                        "loads": loaded.as_ref().err(),
+                        "loads": loads.as_ref().err(),
                         "pushed_at": utc_text(from.at_unix_ms),
                         "pushed_at_unix_ms": from.at_unix_ms,
                     })

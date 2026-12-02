@@ -50,7 +50,8 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) [--tasks-socket PATH] (or LAMP_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N] [--trust-clock]\n       \
                      lamp-skills test SKILL_DIR...\n       \
-                     lamp-skills check [--dir DIR] SKILL_DIR...\n       \
+                     lamp-skills check [--dir DIR] [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) SKILL_DIR...\n       \
+                     lamp-skills environment [--units DIR]\n       \
                      lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
                      lamp-skills list [--dir DIR]\n       \
@@ -217,6 +218,7 @@ fn main() -> ExitCode {
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
+        Some("environment") => return environment(&given[1..]),
         Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
             return manage(command, &given[1..]);
         }
@@ -393,12 +395,24 @@ fn test(dirs: &[String]) -> ExitCode {
 /// how it starts; or why not. Exit 1 when one is not ready, 2 for usage.
 fn check(given: &[String]) -> ExitCode {
     let mut dir = PathBuf::from(SKILLS_DIR);
+    // The developer folder, as the running program is given it: a push is
+    // held to the skills there too (`package::kit_check_in`). Run with the
+    // product unit's environment, as the developer kit's bridge runs it,
+    // the product's.
+    let mut dev: Option<PathBuf> = std::env::var_os(DEV_DIR_ENVIRONMENT).map(PathBuf::from);
     let mut folders = Vec::new();
     let mut given = given.iter();
     while let Some(word) = given.next() {
         match word.as_str() {
             "--dir" => match given.next() {
                 Some(value) => dir = value.into(),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--dev-dir" => match given.next() {
+                Some(value) => dev = Some(value.into()),
                 None => {
                     eprintln!("{USAGE}");
                     return ExitCode::from(2);
@@ -417,7 +431,7 @@ fn check(given: &[String]) -> ExitCode {
     }
     let mut ready = true;
     for folder in &folders {
-        match package::kit_check(&dir, folder) {
+        match package::kit_check_in(&dir, dev.as_deref(), folder) {
             Ok(skill) => println!("{}", package::kit_said(&skill)),
             Err(why) => {
                 println!("{}: not ready: {why}", folder.display());
@@ -429,6 +443,39 @@ fn check(given: &[String]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// `environment [--units DIR]`: what the product's `lamp-skills.service`
+/// under `DIR` (the lamp's units by default) gives the running program, as
+/// one JSON object of name to value on the standard output
+/// (`lamp_skills::product_env`). The developer kit's bridge checks and packs
+/// a skill with exactly it. Exit 1 with no unit there, 2 for usage.
+fn environment(given: &[String]) -> ExitCode {
+    let mut units = PathBuf::from(lamp_skills::product_env::UNITS);
+    let mut given = given.iter();
+    while let Some(word) = given.next() {
+        match (word.as_str(), given.next()) {
+            ("--units", Some(value)) => units = value.into(),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    match lamp_skills::product_env::of_unit(&units) {
+        Ok(set) => {
+            let object: serde_json::Map<String, serde_json::Value> = set
+                .into_iter()
+                .map(|(name, value)| (name, serde_json::Value::String(value)))
+                .collect();
+            println!("{}", serde_json::Value::Object(object));
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("lamp-skills: environment: {why}");
+            ExitCode::FAILURE
+        }
     }
 }
 
