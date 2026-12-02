@@ -206,12 +206,16 @@ const ghostShown = { ...shown };
 let bodyReach = null;
 const limits = {};
 const asked = { ...shown };
+const { createTrack } = await import(withToken('/playback.js'));
+const track = Object.fromEntries(model.joints.map((joint) => [joint.name, createTrack()])); // each joint's reports, as they arrived
 let lightSet = false; // an app has set the lamp's light (the MuJoCo room draws it warm until then)
 function pose() {
   for (const joint of model.joints) {
     const bone = bones[joint.name];
     if (!bone) continue;
-    shown[joint.name] += (wanted[joint.name] - shown[joint.name]) * 0.35; // ease between 12.5 Hz frames
+    // The body's reports (12.5 a second) are drawn as a line through them, a little in the past (playback.js); a joint moved by a slider or a stand-in pose eases as before.
+    const played = track[joint.name].at(performance.now());
+    if (played !== null) shown[joint.name] = played; else shown[joint.name] += (wanted[joint.name] - shown[joint.name]) * 0.35;
     const { zero_deg, sign } = cal[joint.name];
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...joint.axis), THREE.MathUtils.degToRad(sign * (shown[joint.name] - zero_deg)));
     bone.quaternion.copy(rest[joint.name]).multiply(turn);
@@ -281,7 +285,7 @@ for (const name of model.chain) {
   slider.addEventListener('input', () => {
     const deg = held();
     asked[name] = deg;
-    wanted[name] = body(name, deg);
+    wanted[name] = body(name, deg); track[name].reset();
     showServoReach(name);
     const now = performance.now();
     if (now - sentAt < 40) return; // 25 a second at most
@@ -352,7 +356,6 @@ document.getElementById('copy').addEventListener('click', async () => {
         const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera), standIn: Boolean(table.standIn) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
-        window.twinView = { camera, controls }; // so a screenshot can look at the wall
         room.frame(camera, controls);
         // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
         let moved = false; let wide = false; let gliding = null; let last = performance.now();
@@ -667,7 +670,7 @@ function connect() {
       // `deg` is null until the body has said its limits (its homes): the
       // twin keeps the joint where it was and says so.
       const known = typeof joint.deg === 'number';
-      if (known && !row.dragging()) { wanted[name] = joint.deg; asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
+      if (known && !row.dragging()) { wanted[name] = joint.deg; track[name].push(performance.now(), joint.deg); asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
       row.now.textContent = known ? `${joint.deg.toFixed(1)}°` : 'no home yet';
       row.now.classList.toggle('moving', joint.moving);
       const temp = joint.temp_c === undefined ? '' : ` · ${joint.temp_c} °C`;
@@ -692,7 +695,7 @@ function connect() {
       // until it stands: the lamp is drawn as it would greet you, and not as a heap.
       const nearHome = (name) => typeof joints[name]?.deg === 'number' && Math.abs(joints[name].deg) < 8;
       if (window.twinRoom && (folded || (!limits.shoulder?.pose && nearHome('shoulder') && nearHome('elbow')))) {
-        for (const [name, fallback] of [['shoulder', 50], ['elbow', 45]]) { const stand = limits[name]?.pose?.stand; wanted[name] = typeof stand === 'number' ? stand : fallback; asked[name] = wanted[name]; }
+        for (const [name, fallback] of [['shoulder', 50], ['elbow', 45]]) { const stand = limits[name]?.pose?.stand; track[name].reset(); wanted[name] = typeof stand === 'number' ? stand : fallback; asked[name] = wanted[name]; }
       }
       document.getElementById('resting').hidden = window.twinRoom ? true : !folded;
     }
