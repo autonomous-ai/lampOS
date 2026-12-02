@@ -84,12 +84,22 @@ const jointsList = $('#joints');
 const lightChip = $('#light-chip');
 let lamp: LiveLamp | null = null;
 let modelReady: Promise<boolean>;
+/** Why the lamp cannot be drawn, once that is known: said in its note for good, over whatever the joints do. */
+let modelFailed = '';
+const showModelFailed = (why: string) => {
+  modelFailed ||= why;
+  lampNote.textContent = modelFailed;
+  lampNote.dataset.error = 'true';
+};
 try {
-  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), (message) => { lampNote.textContent = message; });
+  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed);
   lampNote.textContent = 'bringing in the model';
-  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, () => false);
+  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, (error: unknown) => {
+    showModelFailed(`The lamp could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
 } catch (error) {
-  lampNote.textContent = error instanceof Error ? error.message : String(error);
+  showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
@@ -137,12 +147,13 @@ const TINT_CSS: Record<string, string> = {
   yellow: '#ffcc00', red: '#ff2a2a', green: '#1fff3a', blue: '#2f6bff', cyan: '#00e5ff', purple: '#a000ff', orange: '#ff6a00',
   pink: '#ff5a8a', white: '#fff0dc', warm: '#ff9a1f',
 };
-modelReady.then((ok) => { if (ok) lampNote.textContent = 'waiting for body/joint_states'; });
+modelReady.then((ok) => { if (ok && !modelFailed) lampNote.textContent = 'waiting for body/joint_states'; });
 window.setInterval(() => {
   if (!lamp) return;
   const said = lamp.said(), age = lamp.age();
   said.forEach((degrees, i) => { jointCells[i].textContent = Number.isFinite(age) ? `${degrees.toFixed(1)}°` : '–'; });
-  if (lampNote.textContent === 'bringing in the model') return;
+  // (the joints go on being read; the note keeps saying the lamp could not be drawn)
+  if (modelFailed || lampNote.textContent === 'bringing in the model') return;
   lampNote.textContent = !Number.isFinite(age) ? 'waiting for body/joint_states' : age < 1 ? `live · ${rateOf('body/joint_states')}` : `no joint states for ${Math.round(age)} s`;
   lampNote.dataset.stale = String(age >= 1);
   lampPane.dataset.stale = String(age >= 1);
@@ -282,7 +293,7 @@ type Row = {
   topic: string; channel: Channel; heavy: boolean; open: boolean; gone: boolean;
   latest: unknown; bytes: number; count: number; times: number[]; last: number; changed: boolean;
   element: HTMLElement; rate: HTMLElement; preview: HTMLElement; body: HTMLPreElement; head: HTMLButtonElement; type: HTMLElement;
-  stop: (() => void) | null;
+  stop: (() => void) | null; refused: boolean;
 };
 const rows = new Map<string, Row>();
 const WINDOW_MS = 3000;
@@ -331,7 +342,7 @@ function rowFor(channel: Channel): Row {
   element.append(head, body);
   const row: Row = {
     topic: channel.topic, channel, heavy: isSound(channel), open: false, gone: false, latest: undefined, bytes: 0, count: 0, times: [], last: 0,
-    changed: false, element, rate, preview, body, head, type, stop: null,
+    changed: false, element, rate, preview, body, head, type, stop: null, refused: false,
   };
   if (row.heavy) preview.textContent = 'sound blocks · open to watch';
   head.addEventListener('click', () => {
@@ -363,6 +374,20 @@ function watch(row: Row, on: boolean) {
 }
 
 function draw(row: Row) {
+  // (a subscription the bridge refused is said, with when it is asked for again, until it is taken)
+  const refusal = row.stop ? link.refusalOf(row.topic) : null;
+  row.element.classList.toggle('refused', refusal !== null);
+  if (refusal) {
+    row.refused = true;
+    row.rate.textContent = 'refused';
+    row.preview.textContent = `refused by the bridge: ${refusal.why} · ${refusal.retryInMs ? `asked again in ${Math.ceil(refusal.retryInMs / 1000)} s` : 'asked again'}`;
+    return;
+  }
+  if (row.refused) {
+    row.refused = false;
+    row.changed = true;
+    if (row.count === 0) row.preview.textContent = row.heavy ? 'sound blocks · open to watch' : '';
+  }
   row.rate.textContent = row.count ? rateOf(row.topic) : row.stop ? 'nothing yet' : '–';
   if (!row.changed) return;
   row.changed = false;
@@ -470,22 +495,37 @@ const EXAMPLES: Record<string, unknown> = {
 let edited = false;
 callBody.addEventListener('input', () => { edited = true; });
 const example = (name: string) => JSON.stringify(EXAMPLES[name] ?? (/echo/.test(name) ? { hello: 'mirror' } : {}), null, 1).replace(/\n\s*/g, ' ');
-callService.addEventListener('change', () => { if (!edited) callBody.value = example(callService.value); });
-link.onServices = () => {
+/** The service the person calls: the first offered until they choose another. It is kept through a lost link and
+    through a bridge that comes back without it: then none is selected (it is listed as not advertised) and Call
+    refuses, rather than another service taking a request written for this one. */
+let chosenService = '';
+callService.addEventListener('change', () => {
+  if (!callService.value) return;
+  chosenService = callService.value;
+  if (!edited) callBody.value = example(chosenService);
+  syncServices();
+});
+function syncServices() {
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
-  const was = callService.value;
-  if (names.join('\n') !== [...callService.options].map((option) => option.value).join('\n')) {
-    callService.replaceChildren(...names.map((name) => new Option(name, name)));
-    callService.value = names.includes(was) ? was : (names[0] ?? '');
-    if (!edited && callService.value !== was) callBody.value = example(callService.value);
+  if (!chosenService && names.length) {
+    chosenService = names[0];
+    if (!edited) callBody.value = example(chosenService);
   }
+  const missing = chosenService !== '' && !names.includes(chosenService);
+  const options = [...(missing ? [new Option(`${chosenService} (not advertised)`, '')] : []), ...names.map((name) => new Option(name, name))];
+  if (options.map((option) => option.text).join('\n') !== [...callService.options].map((option) => option.text).join('\n')) callService.replaceChildren(...options);
+  callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
-};
+}
+link.onServices = syncServices;
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
   callNote.dataset.bad = 'true';
-  if (!name) { callNote.textContent = 'the lamp offers no services yet'; return; }
+  if (!name) {
+    callNote.textContent = chosenService ? `${chosenService} is not advertised now: nothing was called` : 'the lamp offers no services yet';
+    return;
+  }
   let request: unknown;
   try {
     request = JSON.parse(callBody.value || '{}');

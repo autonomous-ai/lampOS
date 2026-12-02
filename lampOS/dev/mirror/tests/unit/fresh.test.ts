@@ -1,10 +1,9 @@
-// A camera picture's age by the lamp's clock, the light the lamp shows, and a publish refusal named by the bridge
-// (`npm test`).
+// A camera picture's age by the lamp's clock, and the light the lamp shows (`npm test`). A bridge's refusals:
+// link.test.ts.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge, lightOf } from '../../src/fresh.ts';
-import { refers } from '../../src/link.ts';
 
 const WALL = 1_796_000_000_000; // this computer's time, ms since 1970
 const ns = (ms: number) => BigInt(Math.round(ms)) * 1_000_000n;
@@ -63,15 +62,6 @@ test('the clock keeps the quickest delivery of the last minute only', () => {
   assert.equal(zero.lampNowMs(WALL), null, 'a frame with no time says nothing of the clock');
 });
 
-test("a bridge's refusal is matched to the topic or the channel it names", () => {
-  assert.equal(refers('invalid//topic: not a topic name', 'invalid//topic', 3), true);
-  assert.equal(refers('channel 7 was not advertised', 'my/topic', 7), true);
-  assert.equal(refers('channel 70 was not advertised', 'my/topic', 7), false);
-  assert.equal(refers('channel 17: only json is taken, not cbor', 'my/topic', 7), false);
-  assert.equal(refers('a message on my/topic is not JSON', 'my/topic', 1), true);
-  assert.equal(refers('a message on my/topic/deeper is not JSON', 'my/topic', 1), false);
-  assert.equal(refers('lamp-bridge does not serve fetchAsset', 'my/topic', 1), false);
-});
 
 const person = { on: true, colour: 'warm', level: 3 };
 const glow = { on: true, colour: 'purple', level: 4 };
