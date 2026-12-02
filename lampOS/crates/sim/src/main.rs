@@ -410,7 +410,10 @@ impl VoicePlan {
         }
         // The voice's own say socket is the lamp's (DIR/say.sock, where lamp-control asks), as the product's lamp-voice.service sets LAMP_SAY and
         // LAMP_SAY_SOCKET: a line a computer or a skill says is spoken by the real voice (its relay speech, played in the page), not by lamp-sim's stand-in.
-        launch.set.retain(|(name, _)| name != "LAMP_SAY_SOCKET");
+        launch
+            .set
+            .retain(|(name, _)| name != "LAMP_SAY_SOCKET" && name != "LAMP_SAY");
+        launch.set.push(("LAMP_SAY".to_owned(), "on".to_owned()));
         launch.set.push((
             "LAMP_SAY_SOCKET".to_owned(),
             self.dir.join("say.sock").display().to_string(),
