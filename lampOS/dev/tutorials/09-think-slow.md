@@ -1,61 +1,64 @@
-<!-- checked: fake -->
-# 9. Think slow
+# Follow a slow task
 
-**Goal:** Hand a task to the lamp's agent, follow its steps, and get its answer, like a ROS action.
+## Goal
 
-**Time:** 10 minutes
+Follow progress and wait for the agent’s final text.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-Thinking slow is the lamp's agent, OpenClaw or Hermes, whichever your lamp runs: it searches,
-reads and uses its tools, for seconds to minutes. `lamp.think_slow` hands it the task, calls your
-function with each step the agent takes (the lamp's own `tasks/step` topic), and returns the answer
-once the task is done (`tasks/status`).
+A slow task is like an action: admission, progress, then completion. `think_slow` owns task correlation. An accepted task ID alone is not an answer.
 
-## Prerequisites
+## Before you start
 
-[8. Think fast](08-think-fast.md).
+Finish [Think fast](08-think-fast.md). This page is **fake-only until #9419/#9433 and the Python event contract are integrated and qualified**. The current bridge first cut has a stub; do not treat its advertised service as readiness. An actual task may use tools and leave a task record.
 
 ## Tasks
 
-### 1 Hand it a task
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> def show(step):
-...     print("step", step["n"], step["kind"], step["tool"])
-...
->>> answer = lamp.think_slow("Check tomorrow's weather where I am.", on_step=show)
-step 1 call web_search
-step 2 reply
->>> answer
-'Sunny tomorrow, 24 C.'
+Use the fake verification command from the [tutorial map](README.md) for now. Do not run this page against the current lamp until its integration blocker is resolved.
+
+### 2. Run the program
+
+Save this as `09-think-slow.py` in your working folder, then run `.venv/bin/python 09-think-slow.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+
+def progress(step):
+    print("Step:", step.get("kind", "unknown"))
+
+
+with lamp.connect(timeout=5):
+    answer = lamp.think_slow(
+        "Reply with one sentence about a short desk break. Do not use tools, change files or contact anyone.",
+        on_step=progress,
+        timeout=30,
+    )
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError("No final answer; do not treat admission as completion")
+    print("Final:", answer.strip())
 ```
 
-Each step is the agent's own: a `call` of a tool, its `reply`, or an `error`. The steps say what it
-does; the answer, in the agent's words, comes once it is done.
+### 3. Check the result
 
-### 2 Then say it
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> lamp.call("voice/say", {"text": answer})
-{'outcome': 'spoken'}
+```text
+Step: call
+Step: reply
+Final: Take a short stretch break.
 ```
 
-### 3 How long it may take
-
-`lamp.think_slow` waits up to 10 minutes; `timeout=` gives it less. When the time runs out, or on
-`Ctrl+C`, it stops waiting and raises `lamp.Timeout`, while the agent goes on with the task on the
-lamp. A task that fails or is stopped raises `lamp.ServiceError`, with why.
+The output above comes from the Python fake-agent fixture with a fixed desk-break answer; it is not a recorded real-agent response. Real steps and wording vary. A production walkthrough remains blocked on the integrated task/event contract. Timeout/Ctrl-C/closing the client does not cancel a remote task. Do not automatically resubmit it; ask the holder to inspect the task first. This tutorial deliberately does not speak an agent’s answer.
 
 ## Summary
 
-`lamp.think_slow(task, on_step=None, timeout=600)` gives the agent a task and returns its answer,
-reporting each step on the way.
+You distinguished progress from final completion and kept long work separate from a reflex.
 
 ## Next steps
 
-Recording topics and playing them back comes later. Meanwhile, the
-[examples](../python/examples) put these pieces together.
+Return to the [tutorial map](README.md). Recording/replay is an optional later exercise: use the bounded recorder in [the starter examples](../examples/README.md), on a separately authorized recording window. Never replay room sensor data onto live sensor or actuator topics.

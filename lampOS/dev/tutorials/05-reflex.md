@@ -1,67 +1,70 @@
-<!-- checked: fake -->
-# 5. Your first reflex: presence → nod
+# Your first reflex: presence to nod
 
-**Goal:** Make the lamp greet you with a nod when you come back to the desk, in a few lines that
-react to a topic.
+## Goal
 
-**Time:** 10 minutes
+Request one nod when the room changes from empty to occupied.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-A reflex is your program reacting to a topic within milliseconds: the lamp sees someone, and your
-code acts. `lamp.subscribe` calls a function of yours with each message, on its own thread, so the
-function may call the lamp itself.
+A reflex reacts locally to a message; it does not need a language model. Presence can come from several sensors. The reflex dispatch target is under 100 ms from the qualifying message arriving at Python to the outgoing nod request, excluding sensor detection, transport and body motion. It is not a named person or proof that someone is looking at the lamp.
 
-A living thing greets you once when you come back, not each time you look up. `room/presence`
-says `someone` while a face was seen or a voice heard in the last 20 seconds, so `someone` turning
-from `False` to `True` is an arrival.
+## Before you start
 
-## Prerequisites
-
-[4. Publish your own topic](04-publish.md). Someone to step away from the desk and come back.
+Finish [Publish](04-publish.md). A holder-cleared lamp with room around it. For this verification, synthetic presence is sent only by the fake bridge; never forge `room/presence` on a real lamp.
 
 ## Tasks
 
-### 1 Write the reflex
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> away = False
->>> def on_presence(presence):
-...     global away
-...     if presence["someone"] and away:
-...         print("welcome back:", lamp.call("body/mood", {"gesture": "nod"}))
-...     away = not presence["someone"]
-...
+Start the program, leave the desk until presence becomes empty, then return within its 60-second window. An occupied sample already kept at startup must not trigger the nod.
+
+### 2. Run the program
+
+Save this as `05-reflex.py` in your working folder, then run `.venv/bin/python 05-reflex.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import time
+import lamp
+
+with lamp.connect(timeout=5):
+    deadline = time.monotonic() + 60
+    saw_empty = False
+    with lamp.listen("room/presence", timeout=2, queue_size=8) as messages:
+        next(messages)  # Ignore the startup value; it may be kept from before this program.
+        print("Waiting for empty, then occupied (up to 60 seconds)")
+        for message in messages:
+            if time.monotonic() >= deadline:
+                print("No transition in the window")
+                break
+            if message.get("someone") is False:
+                saw_empty = True
+            elif saw_empty and message.get("someone") is True:
+                reply = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
+                if reply.get("sent") is not True:
+                    raise RuntimeError("Nod request was not delivered")
+                print("One nod requested")
+                break
+        else:
+            raise RuntimeError("Presence stream ended before the transition")
 ```
 
-### 2 Turn it on, and come back to the desk
+### 3. Check the result
 
-Turn it on, step away for half a minute, then come back. As the lamp sees you, it nods once, and
-Python prints:
+Expected output (device-dependent fields are shown in angle brackets):
 
-<!-- fake: emit room/presence {"someone": false, "nobody_s": 30} -->
-<!-- fake: emit room/presence {"someone": true, "nobody_s": 0, "by": "face"} -->
-```pycon
->>> reflex = lamp.subscribe("room/presence", on_presence)
-welcome back: {'sent': True}
+```text
+Waiting for empty, then occupied (up to 60 seconds)
+One nod requested
 ```
 
-### 3 Turn it off
-
-```pycon
->>> reflex.close()
-```
+The success output requires the false→true transition after startup. If messages stop for two seconds, `Timeout` ends the program; if messages continue without the transition, it stops after about 60 seconds. Missing/unknown presence is not treated as an empty room. This finite example never loops into repeated nods. Payloads do not expose source age through this API: do not use this as a safety or identity gate.
 
 ## Summary
 
-A reflex is a function on a topic, `lamp.subscribe(topic, fn)`. Keep it small and kind: one nod
-for an arrival.
+You used state and a transition to avoid nodding for every occupied-room sample.
 
 ## Next steps
 
-[6. Move the lamp](06-move.md). For a whole program, see
-[sitting_nudge.py](../python/examples/sitting_nudge.py): after two hours at the desk, the lamp
-stretches and suggests a break.
+Continue with [move](06-move.md).
