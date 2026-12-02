@@ -1,0 +1,485 @@
+[
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "G3b"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "none: needs a hand tilting the lamp",
+  "time": "2026-12-03 01:55 +07",
+  "outcome": {
+   "status": "BLOCKED",
+   "reason": "not-run",
+   "exit_code": null,
+   "observations": "Needs a hand on the lamp; nobody present. At e4a901b15d the guide no longer has this step: README line 78 says \"Watch the joint values and topic updates; don't move the lamp by hand to test the drawing.\" (54b9af09 line 65 said \"Tilt the lamp's head by hand, and the drawing follows.\"). Supplementary, not a hand test: Mirror Lamp pane yaw followed the T06 turn 2.0->4.7->3.1 deg; Mirror's yaw/pitch/roll zero is its built-in STAND [1900,2044,2015,2639,2570], so yaw reads +2.5 deg at body/limits home 2044."
+  },
+  "evidence_url": {
+   "mirror-t06.log": "5435877a274c05d654f36e537c9c12f401e3bb39f960cbf38ad8bdb455fd8c35"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T02.1"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "Mirror http://127.0.0.1:18765/, Filter topics = body/joint_states, kept visible while 02-topics.py ran",
+  "time": "2026-12-03 01:47:58 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": null,
+   "observations": "2 of 129 rows (body/joint_states, demo/replay/body/joint_states); row preview is a JSON object (name/position/velocity/effort/commanded), 12-15 Hz, updating while Python ran"
+  },
+  "evidence_url": {
+   "mirror-t02.log": "cccd2c35188e7d5d56f56bca678b9dd983aefe58c06aa27ce931df08487c14e7",
+   "t02-1-filter-joint-states.png": "6d3d266e68901cdc1b505eec6509456337cfb799b7dfd732bca90d88a7cf5b38"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T02.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 02-topics.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda)); then Mirror row expanded",
+  "time": "2026-12-03 01:47:59 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "exit 0 in 0.267 s; output exactly: Joint topic: True / Sample 1-3 joints: 5 / Latest available: True. Expanded row shows name array + radians; Lamp pane pitch 13.2 roll -0.2 yaw 2.5 shoulder -1.3 elbow -2.1 deg (shoulder/elbow match body/limits stand; yaw/pitch use Mirror's built-in STAND, not body/limits as the page says)"
+  },
+  "evidence_url": {
+   "t02-program.txt": "03bb8211b7353a484d2ff3b07e1f1a451e9d01e98db305ef3587fc2ae2da82e8",
+   "mirror-t02.log": "cccd2c35188e7d5d56f56bca678b9dd983aefe58c06aa27ce931df08487c14e7",
+   "t02-3-expanded-row.png": "530d6aeb15ef94e40c63ecf8edbf100669424153175e539d81da6fbf375eebcc"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T03.1"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "Mirror Call a service list read (Call not pressed)",
+  "time": "2026-12-03 01:48:53 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": null,
+   "observations": "20 services listed incl. voice/say and body/mood; reply box empty"
+  },
+  "evidence_url": {
+   "mirror-t03.log": "ddf9a53bf28b73cf7413a0d39a5b921ec932217fd1b60ff7f95703b056ab2679",
+   "t03-1-call-pane.png": "bb4f9fa2899cda2faa8250a5741de3cb0e15482927011b6b1b0ef97a120c9aba"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T03.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 03-services.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda)) under the lamp lock, at 01:50:25 and once more at 01:53:52 for playback evidence",
+  "time": "2026-12-03 01:50:25 / 01:53:52 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "Both runs exit 0 (1.539 s / 1.542 s): Speech outcome: spoken / Nod datagram sent: True. Nod began 01:50:27.048 over 01:50:30.129 (3.08 s), rerun 01:53:54.142-01:53:57.225; spans shoulder 11.25, elbow 16.79, head_pitch 7.21 deg; lamp-body 'gesture nod taken: it plays' ... 'gesture over'. Heard: lamp-voice logs no line per say; ears/level burst -52 -> -20.2 dB at 01:53:53.42-.93 ending 0.2 s before 'spoken' (own_voice false, speaker/audio 0 msgs). After each nod the give-way rule fired with nobody there: 'left where a hand put it [0, 0, 0]; stopped pushing without moving [22, 0, 0, 0, 0]' and 'met resistance and stopped pushing; so far [548, 0, 0] ... loads [140, 28, 0]' (body/hand pushed true 01:54:01.140-01:54:03.060)."
+  },
+  "evidence_url": {
+   "t03-program.txt": "5ba0682ea87ddcbb118e48a48220277242db151256576d69dfd814aae0515c86",
+   "t03-program-rerun.txt": "8bfd1f0a55f42f029aecfbfcfddc461e0ae8e6ef1d438a1e5127b8bc9c3db685",
+   "holdA-summary.txt": "d12d6624cc357f80bc0b8ae7f9b6d309aa9d71bc48a1bb3eb89bdc7542aa5f95",
+   "holdA2-summary.txt": "6af3ea10b7799a8a003dde21f5deb0f617d7ed78ca28cc84cdeee888f93a81f9",
+   "holdA2-ears-level-say.txt": "b8b51b710c3dcfadf07adda5853cf3a4cfeb70e89d767d01ef5b50452325e307",
+   "journal-body-t03.txt": "972de7d4365fcaa03d281317b6b10eb1aa3cf0c2970a984ea91c35138dcbea1c",
+   "journal-voice-t03-window.txt": "20303d7e6d84e42c91373ba283b633d0201c1879fbc5a08c0354cdab30b46ca2"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot",
+   "speech evidence is the lamp's own mic level, not a listener",
+   "T03 spoken twice (rerun once for evidence)"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T04.1"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/lm ls before/after 04-publish.py",
+  "time": "2026-12-03 01:39 / 01:57 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "only change: + tutorial/hello/run_ba89063d (129 -> 130 topics); no sensor/actuator topic touched"
+  },
+  "evidence_url": {
+   "topics-diff.txt": "61089a1ebd1b2df3231f4185ab23c068ecb6c79be502f4387e28ff11e717c9d4",
+   "ls-topics-before.txt": "77b626ddb4d7d4f1f9d45cfdf190e9d8cd18a6c07e3e3e9f263b00ee995056d6",
+   "ls-topics-after.txt": "a0e54ebb7f6e7b3861e296f03437d458b061821b49b0c5037c69602961250514"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T04.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 04-publish.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda)) under the lamp lock; Mirror open during the run, then Filter topics = the printed topic",
+  "time": "2026-12-03 01:50:43 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "exit 0 in 1.941 s: Read back my fresh message / Topic: tutorial/hello/run_ba89063d. Mirror: 1 of 130, row type json, 'nothing yet' as the page predicts"
+  },
+  "evidence_url": {
+   "t04-program.txt": "9c186acb9d99a94ff44e08b5037171b1be659b5dc57608565abdf806587b9c38",
+   "mirror-t04.log": "78f71498cd2b2b7dcb09f5e65bb242b56ede26d37884c5524ccdf34e9cfcc56e",
+   "t04-3-filter-own-topic.png": "f3909172d799d9272e03ef7b515b53c4ce9c773e9d8636724497f8a40f650c2c"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T05.1",
+   "T05.2",
+   "T05.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 05-reflex.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda)) under the lamp lock; tester: /Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/lm pub room/presence '{\"someone\": true, \"nobody_s\": 0}' at 01:55:00.218",
+  "time": "2026-12-03 01:54:57 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "PRESENCE PUBLISHED BY THE TESTER. Startup kept value someone:false (nobody_s 436), so the kept-occupied guard was not exercised; real empty samples at 1 Hz; tester message arrived 01:55:00.451 (no 'by' field); 'One nod requested' 01:55:00.455; nod began 01:55:00.477, over 01:55:03.555; one nod only; program exit 0 in 2.471 s; pub exit 0 in 0.687 s ('sent on room/presence'). lamp-body: 'gesture nod taken: it plays' then 'left where a hand put it [0, 0, 0]; stopped pushing without moving [24, 0, 0, 0, 0]'."
+  },
+  "evidence_url": {
+   "t05-program.txt": "d3ab719f142557be88e17638b7e8b8c352d130ae7c59f38d75038d854813b39e",
+   "t05-tester-publish.txt": "0110dbbcd113855a9a69a7914a1da4daf8a6cc3b406f5a2977fa86c7af7dce8a",
+   "holdB-presence-gesture.txt": "56a9fc091256f2956484932ca1315ab8fcd0a0e27d058e7cf9befaac3bd976d9",
+   "journal-body-t05.txt": "7e4855395cf5e4343dc4297f1a14a91b90512a53c628d75b1b9f9bd9aa9d27ca",
+   "journal-body-holdB.txt": "4f6f2d08d58cc29b5e0b538f8e4ebb84cd5f81915afcb8ecd6b7634a043a6c46"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot",
+   "page says: do not publish fake presence onto the real lamp; done on the first builder's instruction",
+   "skills/visits may record a visit at 01:55; the body keeps a standing lamp up 120 s after presence"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T06.1"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "prepare checks: lm doctor, expression/state, body/joint_states, frames read; supporting step-2 run 06-move.py under the lock",
+  "time": "2026-12-03 01:55:13 +07",
+  "outcome": {
+   "status": "BLOCKED",
+   "reason": "not-run",
+   "exit_code": 0,
+   "observations": "Space check needs a person (nobody present, camera not viewed). Remote parts pass: awake (asleep false), standing (no folded note; shoulder 0.884, elbow 0.775 rad), frames [0,0,0,0,0],[0,0,3,0,0],[0,0,0,0,0]. Supporting run: exit 0 in 0.346 s; 'tutorial-turn taken: it plays'; began 01:55:21.136 over 01:55:23.156; commanded peak count 2077 (+2.9 deg from home 2044); measured 2038 -> 2068 -> 2050 (2.64 deg excursion, settled +0.5 deg); other joints 0.00 span; Mirror body/gesture began/over. Product moves around it: 'called' gesture 01:55:10.9 from a false wake ('the lamp's name was heard (score 0.97) ... -48.0 dBFS') and a Thinking look to 2104 at 01:55:28."
+  },
+  "evidence_url": {
+   "holdB-doctor.txt": "c43270a45cb02719c4ddcfb89fb84e67b677b00b1550b64fd6579c5e84e62de4",
+   "t06-program.txt": "d7b64a90c65cc6ea17c843abb3849fb2164145b707c64e7d6c504a0a01083045",
+   "holdB-yaw-trace.txt": "e798bb160e7c22e8af44a888a214180b210ba47e37b0c55d64250aa41fb615f2",
+   "mirror-t06.log": "5435877a274c05d654f36e537c9c12f401e3bb39f960cbf38ad8bdb455fd8c35",
+   "t06-before.png": "b28d16af475d863356ff235133d64a57ca9a8257f661bfb86c7c774ee50d510d",
+   "t06-after.png": "6c2cb8ac47d730a70a441be4da6cc478e74d8a4ab8a6296118e216dfdefcff3d",
+   "journal-voice-holdB.txt": "ba16d050600ac21ec0b97861c9aa8ef817bdcd51da1d1e084e2e21e5b3711a18"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T07.1"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "Mirror Camera pane read via DOM (frames, size, note); Listen state read; never clicked",
+  "time": "2026-12-03 01:49:28 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": null,
+   "observations": "Camera pane live 320x240, 1.1-1.7 Hz, frames loaded, not stale (content covered, never saved); Listen aria-pressed=false, label Listen, mic2/audio selected"
+  },
+  "evidence_url": {
+   "mirror-t07.log": "dc61c965fa4638d74eb50ee0b9089573cc432e6dc52459596bee111e463df9a5",
+   "t07-1-mirror-camera-covered.png": "3750867f8e509926ba459891fa32462856c6b8d90c705667bd4095dd75941fc0",
+   "t07-1-sound-controls.png": "7eed7040600a973af9a3e9d2817f1acb6f585cff8b99298e2277499cda7dac47"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T07.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 07-camera-and-mic.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda))",
+  "time": "2026-12-03 01:49:29 +07",
+  "outcome": {
+   "status": "PASS",
+   "reason": "observed-success",
+   "exit_code": 0,
+   "observations": "exit 0 in 0.910 s: JPEG bytes: 4699 / Audio topic: mic2/audio / Sample rate: 16000 / Channels: 1 / PCM bytes: 640; Mirror camera kept showing frames (2 -> 6 loaded), Listen stayed off"
+  },
+  "evidence_url": {
+   "t07-program.txt": "01392925372f1970ca5aefc1917240fdabbc05eea21333e236def86535d0bede",
+   "mirror-t07.log": "dc61c965fa4638d74eb50ee0b9089573cc432e6dc52459596bee111e463df9a5",
+   "t07-3-mirror-camera-covered.png": "339b34fa4618bcd12a1a3c173af06c2af0eb264658cd95afd7e76635a918cf55"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot"
+  ]
+ },
+ {
+  "schema": "lamp-kit-coverage/1",
+  "row_ids": [
+   "T08.1",
+   "T08.2",
+   "T08.3"
+  ],
+  "environment": "real-lamp",
+  "source_heads": {
+   "guide": "e4a901b15d7b05b7377e26fe5e19026418ed3112 (tutorial/README bytes match git objects)",
+   "client": "lampos-kit 0.1.23 from the lamp's /pip/ (source SHA unknown)",
+   "bridge": "e4a901b15d (GET /version bridge_commit)",
+   "mirror": "e4a901b15d dist",
+   "producer": "product build 17414, commit 88c2bbca99db27e83ee45eb4c050eef608427cd2 (update/status)"
+  },
+  "installed_heads": {
+   "client": "lampos-kit 0.1.23, macOS Python 3.12.10, websockets 15.0.1",
+   "lamp_build": "17414 / 88c2bbca99db27e83ee45eb4c050eef608427cd2",
+   "bridge": "binary sha256 not read on the lamp; /version reports e4a901b15d 0.1.0 (local build artifact ed8575dc9c5be874884bed531997d085220de9e59619776b912afaf400a28599, install unattested)",
+   "mirror": "served index.html c5a2f340bcc28714ea12305f3a3f17f80dcd188f12833b3de23b779662876aef, assets/mirror.js b5e20dea06cc80c6de9f900f928c219fa9b35565bec697e0ddfbfd7b8c49866f (= e4a901b15d dist)",
+   "sim": "not used"
+  },
+  "command": "/Users/autonomous/lamp-tools/lamp-sdk/pip-from-lamp-venv/bin/python -I 08-think-fast.py (cwd ~/lamp-tools/lamp-sdk/e2e/real-batch-1203/work, LAMP=127.0.0.1:18765 (SSH tunnel to lamp-dbda)), once more at 01:50:19",
+  "time": "2026-12-03 01:50:06 +07",
+  "outcome": {
+   "status": "BLOCKED",
+   "reason": "reproduced-failure",
+   "exit_code": 1,
+   "observations": "lamp.ServiceError: think/fast failed: no such socket (exit 1 in 0.170 s; rerun exit 1 in 0.193 s). think/fast is advertised (20 services). Program has no voice/say or tool; no voice/said during the run."
+  },
+  "evidence_url": {
+   "t08-program.txt": "2910bc4d21416bad2cba259f379903c7f271dbafd9375d9e495e474fb9d76a71",
+   "t08-program-rerun.txt": "4326f0f8e81ed655203e612ce40405bbc527b0b1e4047d6952eeaa67d2f18dda",
+   "t08-bus.jsonl": "f7f54ca7a0213bb377bf15677a9c2183d98a2bbe620b80ca0468535998028c25"
+  },
+  "limits": [
+   "SSH tunnel at 127.0.0.1:18765 instead of lamp-xxxx.local (known deviation)",
+   "no person at the desk (night); no human visual/aural observation",
+   "Mirror driven by Playwright headless Chrome; camera pane and captions covered in every screenshot",
+   "the lamp's product build does not run the think-fast service yet"
+  ]
+ }
+]
