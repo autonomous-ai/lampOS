@@ -14,7 +14,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
     lamp.publish("my/topic", {"x": 1})                   # any topic
 ```
 
-**Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises (`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read.
+**Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises (`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.
 
 **Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#topic-apps-deploy)).
 
@@ -653,25 +653,25 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
-| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | at least every 500 ms | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured |
-| [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 5 a second while the eyes' camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
+| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second on a lamp (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured |
+| [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
-| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | not seen on the lamp read | One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a cla… |
+| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a cla… |
 | [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR… |
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
 | [`eyes/camera_closed`](#topic-eyes-camera_closed) | `lamp_msgs/CameraClosed` | latest | as it happens | none in 4 s | The eyes' receipt for a camera close the voice asked about (`{"close_receipt":N}`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device returned without a f… |
 | [`mic1/audio`](#topic-mic1-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `lamp_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
-| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. |
+| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `lamp_msgs/Audio` | event | at least every 20 ms | off on a product lamp | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. |
 | [`name/heard`](#topic-name-heard) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began. |
 | [`name/near`](#topic-name-near) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | A hearing that reached `lamp-name --near`'s lower bar (`LAMP_NAME_NEAR`), when it is over: its highest score, and how long before this was sent it reached that bar. |
 | [`name/rising`](#topic-name-rising) | `lamp_msgs/NameHeard` | event | as it happens | none in 4 s | The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. |
-| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | not seen on the lamp read | "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… |
+| [`stop/heard`](#topic-stop-heard) | `lamp_msgs/StopHeard` | event | as it happens | off on a product lamp | "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many m… |
 
 <a id="topic-air-state"></a>
 
@@ -759,7 +759,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/image`
 
-**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** at least every 500 ms · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second on a lamp (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
 The absolute path of the newest frame's file, its width, height and encoding, and when it was captured
 
@@ -792,7 +792,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/jpeg`
 
-**Type** `foxglove.CompressedImage` · **Kind** event · **Rate** about 5 a second while the eyes' camera is open · **Seen** not seen on the lamp read
+**Type** `foxglove.CompressedImage` · **Kind** event · **Rate** about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open · **Seen** not seen on the lamp read
 
 The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:"camera", data:<base64 JPEG>, format:"jpeg"}`.
 
@@ -1164,7 +1164,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `ears/body`
 
-**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing is told until a bar is measured (docs/switches.md)
 
 One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a class's measured bar; no audio, no words, no name; stays on the lamp, in no list the cloud, telemetry, the usage reports, memory or the voice reads; only with `LAMP_EARS_BODY_SOUNDS=on` (#7685, ears.md "Body sounds")
 
@@ -1364,7 +1364,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `mic2/sleep_audio`
 
-**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for the lamp's name alone
 
 The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. The voice publishes only while every subscriber is the name listener (`lamp-name --sleep-source`); any other stops it. `sleep_audio_topics()` lists it (name.md)
 
@@ -1475,7 +1475,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `stop/heard`
 
-**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/StopHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `lamp-name --stop-least` (docs/stop-word.md)
 
 "Stop", "wait" or "hold on" was heard in what the microphone hears, by `lamp-name`'s `stop.onnx` with `--stop-least` (off unless set): the score at the step it first reached the bar, and how many milliseconds before this was sent. Said at once; a sign, never proof (#828, stop-word.md)
 
@@ -2994,13 +2994,13 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
 | [`light/command`](#topic-light-command) | `lamp_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
-| [`light/drawn`](#topic-light-drawn) | `lamp_msgs/Light` | latest | — | 1.2 a second | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
+| [`light/drawn`](#topic-light-drawn) | `lamp_msgs/Light` | latest | — | 1.2 a second | What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only. |
 | [`light/mark`](#topic-light-mark) | `lamp_msgs/RingMark` | event | as it happens | none in 4 s | A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr… |
 | [`light/mark_drawn`](#topic-light-mark_drawn) | `lamp_msgs/RingMarkDrawn` | event | as it happens | none in 4 s | The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. |
 | [`light/outranked`](#topic-light-outranked) | `lamp_msgs/LightOutranked` | event | as it happens | none in 4 s | A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's… |
 | [`light/reached`](#topic-light-reached) | `lamp_msgs/LightReached` | event | as it happens | none in 4 s | A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and… |
 | [`light/request`](#topic-light-request) | `lamp_msgs/LightRequest` | event | as it happens | none in 4 s | A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… |
-| [`light/state`](#topic-light-state) | `lamp_msgs/Light` | latest | at least every 1 s | 1.2 a second | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
+| [`light/state`](#topic-light-state) | `lamp_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`. |
 | [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
 | [`output/caps`](#topic-output-caps) | `lamp_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
 
@@ -3038,6 +3038,8 @@ Example, as a lamp sent it (redacted):
 ### `light/drawn`
 
 **Type** `lamp_msgs/Light` · **Kind** latest · **Rate** — · **Seen** 1.2 a second · **Declared** by its publisher outside `lamp-msgs`' catalogues
+
+What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only.
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
@@ -3227,6 +3229,8 @@ Example values (made up from the type, not from a lamp):
 ### `light/state`
 
 **Type** `lamp_msgs/Light` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1.2 a second
+
+The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`.
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
