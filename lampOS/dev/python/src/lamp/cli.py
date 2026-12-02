@@ -405,11 +405,12 @@ class _Reached:
 
 def _reach(host: str, port: int, within: float) -> _Reached:
     """Try ``host``'s port at each address it resolves to, in turn, as connecting does, until one
-    takes a connection, all within one deadline, ``within`` seconds. A .local name's IPv4
-    addresses are asked for first, alone (a lamp answers mDNS's A question and not AAAA, and a
-    system asking both waits 5 s for the second); only when every one of them fails, or there
-    are none, is the name asked for all its addresses, IPv6 too, and those not tried yet are.
-    OSError when the name resolves to nothing at all."""
+    takes a connection, every connection within one deadline, ``within`` seconds. A .local
+    name's IPv4 addresses are asked for first, alone (a lamp answers mDNS's A question and not
+    AAAA, and a system asking both waits 5 s for the second); only when every one of them fails,
+    or there are none, and time is left, is the name asked for all its addresses, IPv6 too, and
+    those not tried yet are. A name lookup itself can't be cut short; none starts once the time
+    is spent. OSError when the name resolves to nothing at all."""
     deadline = time.monotonic() + within
     reached = _Reached()
     failures: list[tuple[str, OSError]] = []
@@ -451,6 +452,10 @@ def _reach(host: str, port: int, within: float) -> _Reached:
                 return reached
         except OSError:
             pass  # no IPv4 address: the usual way
+        if time.monotonic() >= deadline:  # the time is spent: no fallback lookup starts
+            if not failures:
+                failures.append((host, TimeoutError(f"no time was left within {within:g} s")))
+            return failed()
     try:
         everything = lookup(socket.AF_UNSPEC)
     except OSError:
