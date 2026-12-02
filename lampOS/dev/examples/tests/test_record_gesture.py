@@ -1,5 +1,8 @@
 """Finite recordings and real-client motion requests; no lamp or motors involved."""
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 import threading
 import time
@@ -18,8 +21,8 @@ def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
     bridge.add_service("body/mood", mood)
     demo.main()
     request = bridge.calls[0][1]
-    assert request["move"]["frames"] == [[0]*5, [-46, 0, -34, 0, 0], [-23, 0, 34, 0, 0], [0]*5]
-    assert request["move"]["step_ms"] == 600
+    assert request["move"]["frames"] == [[0]*5, [0, 0, -171, 57, -57], [0, 0, 171, -57, 57], [0]*5]
+    assert request["move"]["step_ms"] == 900
     assert "'state': 'over'" in capsys.readouterr().out
     assert not bridge.violations
 
@@ -38,6 +41,21 @@ def test_move_reports_body_refusal(bridge, load):
     bridge.add_service("body/mood", mood)
     with pytest.raises(RuntimeError, match="held"):
         load("new_gesture").main()
+
+
+@pytest.mark.parametrize("reason", ["held", "busy with another move"])
+def test_gesture_cli_refusal_is_one_line_without_traceback(bridge, load, reason):
+    def mood(request):
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": reason})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    script = load("new_gesture").__file__
+    ran = subprocess.run([sys.executable, script], env=dict(os.environ, LAMP=f"127.0.0.1:{bridge.port}"),
+                         capture_output=True, text=True, timeout=8)
+    assert ran.returncode == 1
+    assert ran.stderr == f"Body declined the move: {reason}\n"
+    assert "Traceback" not in ran.stdout + ran.stderr and "dropped" not in ran.stdout
+    assert len(bridge.calls) == 1 and not bridge.violations
 
 
 def test_record_multiple_topics_and_replay_separate_names(bridge, load, tmp_path, monkeypatch):
