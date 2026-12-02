@@ -31,7 +31,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
 - Real, unchanged, on the host: `lamp-control`, `lamp-bus`, `lamp-msgs`, `lamp-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
-- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals).
+- Real body logic: `lamp-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by lamp-sim, the V1 map with the virtual lamp's frame), `LAMP_BODY_APP_REACH` and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
   (b) Linux v1: a simulated STS3215 servo (packets in docs/hardware-contract.md) on a pty,
