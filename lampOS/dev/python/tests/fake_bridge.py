@@ -72,6 +72,7 @@ class FakeBridge:
         self.clients: list[Client] = []
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
+        self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the lamp hears it
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
         self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
@@ -305,8 +306,27 @@ class FakeBridge:
                 # publisher there, so it says why in an error status and takes no channel.
                 client.refused.add(cid)
                 client.json({"op": "status", "level": 2, "message": f"{channel['topic']}: {self.refused_topics[channel['topic']]}"})
+            elif (why := self._kind_refused(channel)) is not None:
+                client.refused.add(cid)  # as lamp-bridge at 9df893894e (#9491): said, no channel
+                client.json({"op": "status", "level": 2, "message": why})
             else:
                 client.channels[cid] = channel
+
+    def _kind_refused(self, channel: dict[str, Any]) -> str | None:
+        """Why lamp-bridge refuses a client channel's ``lamp_kind`` (#9491, first/kit-topics at
+        9df893894e, client.rs advertise): a word but latest or event, or the other kind than the
+        bus declares the topic. None when it takes it (no lamp_kind: the bus's own, else event)."""
+        asked = channel.get("lamp_kind")
+        if asked is None:
+            return None
+        if asked not in ("latest", "event"):
+            return f"channel {channel['id']}: lamp_kind is latest or event, not {asked}"
+        declared = next((each.get("lamp_kind") for each in self.channels.values() if each["topic"] == channel["topic"]), None)
+        if asked == "latest" and declared == "event":
+            return f"{channel['topic']} is declared event: it keeps no value"
+        if asked == "event" and declared == "latest":
+            return f"{channel['topic']} is declared latest: it keeps its value"
+        return None
 
     def _on_binary(self, client: Client, data: bytes) -> None:
         if not data:
@@ -326,12 +346,15 @@ class FakeBridge:
                 self._violation(client, "a published message that is not JSON")
                 return
             topic = advertised["topic"]
+            latest = advertised.get("lamp_kind") == "latest"  # a topic it keeps the newest of (#9491)
             with self.lock:
                 self.published.append((topic, payload))
                 # The bridge puts it on the bus; its next rescan finds a new topic (here at once).
                 if not any(c["topic"] == topic for c in self.channels.values()):
-                    self.add_topic(topic, advertised["schemaName"])
-            self.emit(topic, payload)
+                    self.add_topic(topic, advertised["schemaName"], kind=advertised.get("lamp_kind"))
+            self.emit(topic, payload, keep=latest)
+            for hear in list(self.on_publish):
+                hear(topic, payload)
         elif data[0] == 0x02 and len(data) >= 13:  # service call request
             service_id, call_id, length = struct.unpack_from("<III", data, 1)
             encoding = data[13 : 13 + length].decode()

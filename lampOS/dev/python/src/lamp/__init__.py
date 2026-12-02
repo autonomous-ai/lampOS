@@ -14,13 +14,14 @@
     lamp.say("Hello")                            # the same, word for word, tried again if not made in time
     with lamp.light("warm", 3):                  # the ring warm at level 3, given back at the block's end
         ...
-    lamp.thumbnail(frame["data"])                # a camera frame as 30 rows of 40 greys, pure Python
+    lamp.thumbnail(frame)                        # a camera frame as 30 rows of 40 greys, pure Python
     lamp.deployed()                              # this app's name, when it runs on the lamp; else None
     lamp.__version__                             # this library's version, as lm --version says it
     lamp.think_fast("A warm one-line hello")     # answers as the lamp, about 1 s (persona=False: a plain model call)
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
-    lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
-              wait=True)                         # degrees from standing: a look right, then left
+    lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]])
+                                                 # degrees from standing: a look right, then left; played
+    lamp.gesture("nod")                          # one of the body's own (GESTURES), waited for as a move
     other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
     lamp.close()
 
@@ -38,13 +39,14 @@ from typing import Any
 
 from . import client
 from ._version import __version__
-from .client import COLOURS, DEFAULT_PORT, MOVE_JOINTS, Glow, Lamp, Listener, SlowAnswer, Subscription, deployed, move_counts
+from .client import COLOURS, DEFAULT_PORT, GESTURES, MOVE_JOINTS, Glow, Lamp, Listener, SlowAnswer, Subscription, deployed, move_counts
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 from .jpeg import thumbnail
 
 __all__ = [
     "COLOURS",
     "DEFAULT_PORT",
+    "GESTURES",
     "Glow",
     "MOVE_JOINTS",
     "Lamp",
@@ -64,6 +66,7 @@ __all__ = [
     "connect",
     "deploy",
     "deployed",
+    "gesture",
     "latest",
     "light",
     "listen",
@@ -138,8 +141,8 @@ def latest(topic: str, *, timeout: float = 1.0) -> Any:
     return _the_lamp().latest(topic, timeout=timeout)
 
 
-def publish(topic: str, msg: Any) -> None:
-    _the_lamp().publish(topic, msg)
+def publish(topic: str, msg: Any, *, latest: bool = False) -> None:
+    _the_lamp().publish(topic, msg, latest=latest)
 
 
 def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: float | None = 30.0) -> Any:
@@ -147,9 +150,15 @@ def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: flo
 
 
 def light(
-    colour: str, level: int, seconds: float | None = None, *, source: str | None = None, priority: str = "skill"
+    colour: str,
+    level: int,
+    seconds: float | None = None,
+    *,
+    source: str | None = None,
+    priority: str = "skill",
+    wait: bool = True,
 ) -> Glow:
-    return _the_lamp().light(colour, level, seconds, source=source, priority=priority)
+    return _the_lamp().light(colour, level, seconds, source=source, priority=priority, wait=wait)
 
 
 def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITHIN) -> Any:
@@ -174,7 +183,7 @@ def move(
     step_ms: int = 600,
     name: str | None = None,
     *,
-    wait: bool = False,
+    wait: bool = True,
     timeout: float | None = 30.0,
     priority: str | None = None,
     source: str | None = None,
@@ -182,10 +191,21 @@ def move(
     return _the_lamp().move(frames, step_ms, name, wait=wait, timeout=timeout, priority=priority, source=source)
 
 
+def gesture(
+    name: str, *, wait: bool = True, timeout: float | None = 30.0, priority: str | None = None, source: str | None = None
+) -> Any:
+    return _the_lamp().gesture(name, wait=wait, timeout=timeout, priority=priority, source=source)
+
+
 def deploy(
-    path: str | os.PathLike[str], name: str | None = None, entry: str | None = None, *, timeout: float | None = 60.0
+    path: str | os.PathLike[str],
+    name: str | None = None,
+    entry: str | None = None,
+    *,
+    timeout: float | None = 60.0,
+    always: bool = False,
 ) -> dict[str, Any]:
-    return _the_lamp().deploy(path, name, entry, timeout=timeout)
+    return _the_lamp().deploy(path, name, entry, timeout=timeout, always=always)
 
 
 def apps(*, timeout: float | None = 30.0) -> Any:

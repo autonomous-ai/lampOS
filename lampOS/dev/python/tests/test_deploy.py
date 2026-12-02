@@ -455,3 +455,56 @@ def test_deploy_from_the_module_uses_the_default_connection(apps, bridge, tmp_pa
     assert [each["name"] for each in lamp.apps()] == ["nudge"]
     request = next(request for service, request in bridge.calls if service == "apps/deploy")
     assert json.loads(json.dumps(request)) == {"name": "nudge", "entry": "nudge.py", "files": {"nudge.py": base64.b64encode(b"pass\n").decode()}}
+
+
+def test_deploy_asks_for_restart_always_only_when_told(apps, bridge, conn, tmp_path):
+    # #9447 (first/kit-deploy at bc96d910ed): the bridge starts a program again only after a
+    # failure, an exit 0 being the program done, unless it was deployed with restart "always".
+    # Only "always" is ever sent: a bridge before it ignores the field and restarts every program.
+    (tmp_path / "hello.py").write_text("print('hi')\n")
+    conn.deploy(tmp_path / "hello.py")
+    lamp.connect("127.0.0.1", bridge.port)
+    lamp.deploy(tmp_path / "hello.py", always=True)  # the module's, on its default lamp
+    sent = [request for service, request in bridge.calls if service == "apps/deploy"]
+    assert "restart" not in sent[0] and sent[1]["restart"] == "always"
+
+
+def test_a_program_that_exits_0_is_finished_unless_deployed_always(apps, conn, tmp_path):
+    # The RC1 developer's run (3 Dec): a program that asked, spoke and exited 0 was started again
+    # for ever. Finished now, and started again only when asked.
+    apps.starts = "finishes"
+    (tmp_path / "hello.py").write_text("print('done for today')\n")
+    done = conn.deploy(tmp_path / "hello.py")
+    assert done["started"]["state"] == "finished" and done["started"]["last_exit"]["code"] == 0
+    assert [app["state"] for app in conn.apps()] == ["finished"]
+    assert conn.start_app("hello")["state"] == "finished"  # started again, it does its work and ends
+    again = conn.deploy(tmp_path / "hello.py", always=True)
+    assert again["started"]["state"] == "restarting" and again["started"]["last_exit"]["code"] == 0
+
+
+def test_lm_deploy_start_and_apps_say_a_finished_program_is_done(capsys, bridge, tmp_path, monkeypatch):
+    apps = FakeApps(bridge)
+    at = f"127.0.0.1:{bridge.port}"
+    assert lm(capsys, "deploy", str(program(tmp_path / "nudge", **{"main.py": "print('hi')\n"})), "--lamp", at)[0] == 0
+    apps.starts = "finishes"
+    (tmp_path / "hello.py").write_text("print('done')\n")
+    assert lm(capsys, "deploy", str(tmp_path / "hello.py"), "--lamp", at) == (0, (
+        "deployed hello: 1 file, 14 bytes, runs hello.py\n"
+        "started hello, and it has finished already (exit 0); lm logs hello shows what it said\n"
+    ), "")
+    apps.apps["nudge"]["started"] = 1_796_224_000.0
+    apps.apps["hello"]["last_exit"]["at"] = 1_796_224_009.4
+    monkeypatch.setattr(cli, "_now", lambda: 1_796_224_014.6)
+    assert lm(capsys, "apps", "--lamp", at) == (0, (  # the new state in its column, the rest in theirs
+        "name   state         pid   restarts  last exit\n"
+        "nudge  running 14 s  4242  0\n"
+        "hello  finished            0         code 0, 5 s ago\n"
+    ), "")
+    monkeypatch.setattr(cli, "_now", time.time)
+    assert lm(capsys, "start", "hello", "--lamp", at) == (0, "started hello, and it has finished already (exit 0)\n", "")
+    code, out, _ = lm(capsys, "logs", "hello", "--lamp", at)
+    assert out.splitlines()[-2:] == ["[bridge] exited with code 0", "[bridge] finished (exit 0): not started again until apps/start"]
+    # Deployed --always, an exit 0 starts it again: one that ends as it starts says so.
+    code, out, err = lm(capsys, "deploy", "--always", str(tmp_path / "hello.py"), "--lamp", at)
+    assert code == 1 and re.fullmatch(r"lm: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see lm logs hello\n", err)
+    assert [request.get("restart") for service, request in bridge.calls if service == "apps/deploy"] == [None, None, "always"]
