@@ -29,18 +29,19 @@ SERVICES = [
     "lamp/socket",
 ]
 TOPICS = {
-    "body/joint_states": ("JointState", "latest"),
-    "body/gesture": ("BodyGesture", "event"),
-    "light/state": ("Light", "latest"),
-    "light/command": ("Light", "latest"),
-    "room/presence": ("RoomPresence", "latest"),
-    "air/state": ("AirState", "latest"),
-    "voice/heard": ("Speech", "event"),
-    "voice/said": ("Speech", "event"),
+    "think/slow/events": ("json", "event"),
+    "body/joint_states": ("lamp_msgs/JointState", "latest"),
+    "body/gesture": ("lamp_msgs/BodyGesture", "event"),
+    "light/state": ("lamp_msgs/Light", "latest"),
+    "light/command": ("lamp_msgs/Light", "latest"),
+    "room/presence": ("lamp_msgs/RoomPresence", "latest"),
+    "air/state": ("lamp_msgs/AirState", "latest"),
+    "voice/heard": ("lamp_msgs/Speech", "event"),
+    "voice/said": ("lamp_msgs/Speech", "event"),
     "camera/jpeg": ("foxglove.CompressedImage", "event"),
-    "humans/faces/tracked": ("Faces", "latest"),
-    "ears/level": ("RoomSound", "latest"),
-    "ears/sudden": ("SuddenSound", "event"),
+    "humans/faces/tracked": ("lamp_msgs/Faces", "latest"),
+    "ears/level": ("lamp_msgs/RoomSound", "latest"),
+    "ears/sudden": ("lamp_msgs/SuddenSound", "event"),
 }
 
 
@@ -107,7 +108,7 @@ class Bridge:
         self.kept = {}
         self.session = str(time.time_ns())
         for topic, (schema, kind) in TOPICS.items():
-            self.advertise(topic, schema if topic == "camera/jpeg" else "lamp_msgs/" + schema, kind)
+            self.advertise(topic, schema, kind)
 
     def advertise(self, topic, schema="json", kind="unknown"):
         if not isinstance(topic, str) or not topic or len(topic) > 256:
