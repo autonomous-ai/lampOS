@@ -859,3 +859,31 @@ def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypat
     code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
     assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
     assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+def test_lm_logs_follow_ends_after_its_seconds(capsys, bridge, at):
+    # The team's run: lm logs NAME -f --seconds 70 never ended; --seconds bounds -f.
+    apps = FakeApps(bridge)
+    apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
+    apps.files["nudge"], apps.kept["nudge"] = {}, [{"line": "hi", "stream": "stdout", "ts": 1.0}]
+    bridge.add_topic("apps/nudge/log", "json", kind="event")
+    ended: list[tuple[int, str, str]] = []
+    started = time.monotonic()
+    running = threading.Thread(target=lambda: ended.append(lm(capsys, "logs", "nudge", "-f", "--seconds", "0.5", "--lamp", at)), daemon=True)
+    running.start()
+    running.join(5)
+    assert ended and ended[0][:2] == (0, "hi\n") and time.monotonic() - started < 2
+
+
+def test_lm_move_says_plainly_played_when_no_joint_was_driven_past_its_reach(capsys, bridge, at):
+    # The team's run: "played move, each joint as far as it reaches" for a 3° move, after a warning
+    # about the head's rest pose.
+    FakeBody(bridge)
+    bridge.kept["body/joint_states"] = dict(STANDING, position=[-0.0138, 0.7731, 0.6765, -0.0092, -0.5384])
+    assert lm(capsys, "move", LOOK, "--lamp", at) == (0, "played move\n", "")
+
+
+def test_lm_version_says_the_librarys(capsys):
+    with pytest.raises(SystemExit) as ended:
+        cli.main(["--version"])
+    assert ended.value.code == 0 and capsys.readouterr().out == f"lm {lamp.__version__} (lampos-kit)\n"
