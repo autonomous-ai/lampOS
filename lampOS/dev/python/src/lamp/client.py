@@ -65,6 +65,10 @@ _SAY_AGAIN_AFTER = 2.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
+# The states of a task on its way that think_slow() says as they change, and how often it says a
+# state again while the task stays in it (RD-8: a 168 s job said nothing).
+_PROGRESS_STATES = ("queued", "starting", "working")
+_PROGRESS_EVERY = 10.0
 
 # A bus topic's name (crates/bus/src/name.rs, ROS's rule): tokens of [a-z][a-z0-9_]{0,31} joined
 # by /, 96 bytes at most, none of them the names a topic's own folder uses.
@@ -462,6 +466,7 @@ class Lamp:
         task: str,
         on_step: Callable[[dict[str, Any]], Any] | None = None,
         timeout: float | None = 600.0,
+        on_state: Callable[[str, float], Any] | None = None,
     ) -> str | None:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
@@ -473,7 +478,9 @@ class Lamp:
         agent's own words (untrusted text), or None when it finished without any. Raises
         ServiceError when the task failed, was stopped, stopped to ask for more, or was lost track
         of (it may still run on the lamp: don't hand it over again), and Timeout after ``timeout``
-        seconds, while the task goes on on the lamp.
+        seconds, while the task goes on on the lamp. ``on_state(state, seconds)`` is called as the
+        task's state changes (queued, starting, working) and every 10 s it stays one, with the
+        seconds since it was handed over: a job of minutes is never silent.
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -503,6 +510,8 @@ class Lamp:
             # Both, from start to finish: lamp-tasks numbers tasks per store, and a store made
             # again counts from 1 again, so a number alone may name another store's task.
             task_id, store = str(task_id), str(store)
+            handed = said_at = time.monotonic()
+            state_said: str | None = None
             while True:
                 left = _left(deadline)
                 if left is not None and left <= 0:
@@ -510,9 +519,16 @@ class Lamp:
                         f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
                         "it goes on on the lamp"
                     )
+                wait = left
+                if on_state is not None and state_said is not None:  # its next "still at it"
+                    tick = max(0.0, said_at + _PROGRESS_EVERY - time.monotonic())
+                    wait = tick if wait is None else min(wait, tick)
                 try:
-                    item = inbox.take(left)
+                    item = inbox.take(wait)
                 except Timeout:
+                    if on_state is not None and state_said is not None and time.monotonic() - said_at >= _PROGRESS_EVERY:
+                        said_at = time.monotonic()
+                        on_state(state_said, said_at - handed)
                     continue
                 if item is None:
                     raise self._gone()
@@ -525,6 +541,10 @@ class Lamp:
                 done, answer = _think_slow_end(event, task_id)
                 if done:
                     return answer
+                state = event.get("state")
+                if on_state is not None and state in _PROGRESS_STATES and state != state_said:
+                    state_said, said_at = str(state), time.monotonic()
+                    on_state(state_said, said_at - handed)
                 step = event.get("step")
                 if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
                     on_step(step)
@@ -663,6 +683,32 @@ class Lamp:
         claim = self._kept("expression/sleep_claim")
         skill = claim.get("skill") if isinstance(claim, dict) and claim.get("on") is True else None
         return f"the lamp is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the lamp is asleep"
+
+    def _stance(self) -> list[tuple[str, str]]:
+        """Notes on how the lamp stands now, each with what to do: asked by voice to stand lower
+        than made (body/stand_asked's share under 100: its moves play low, and some are dropped),
+        or folded (its shoulder by its fold, in body/joint_states against body/limits: it stands
+        for its first gesture or move)."""
+        notes = []
+        asked = self._kept("body/stand_asked")
+        share = asked.get("share") if isinstance(asked, dict) else None
+        if _whole(share) and 0 < share < 100:
+            notes.append((
+                f"your lamp was asked to stand at {share}% of its height: its moves play low, and it may drop some",
+                "ask it to stand up tall again, by voice",
+            ))
+        limits = self._kept("body/limits")
+        joints = limits.get("joints") if isinstance(limits, dict) else None
+        shoulder = next((each for each in joints if isinstance(each, dict) and each.get("name") == "shoulder"), None) if isinstance(joints, list) else None
+        state = self._kept("body/joint_states")
+        if shoulder and isinstance(state, dict) and isinstance(state.get("name"), list) and isinstance(state.get("position"), list):
+            at = dict(zip(state["name"], state["position"])).get("shoulder")
+            folded, stand = shoulder.get("folded"), shoulder.get("stand")
+            if isinstance(at, (int, float)) and _whole(folded) and _whole(stand) and stand != folded:
+                counted = 2048 + at * 4096 / (2 * math.pi)
+                if abs(counted - folded) < abs(stand - folded) / 4:
+                    notes.append(("your lamp is folded: it stands up for its first gesture or move, which takes a moment", ""))
+        return notes
 
     def _kept(self, topic: str, within: float = 1.0) -> Any:
         """A topic's kept value; None, at once, on a lamp without the topic."""

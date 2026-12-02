@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 162 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 166 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -76,7 +76,10 @@ reference are Builder #3's.
   confirms a message; a refusal the bridge states in a status fails it (exit 1).
 - **think_slow (#9433):** subscribes to `think/slow/events` first, matches both `task_id` and
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
-  unknown with an error, and holds one deadline throughout.
+  unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
+  state as it changes (queued, starting, working) and every 10 s it stays one; `lm slow` prints
+  them. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
+  "not rendered".
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
   1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
@@ -104,7 +107,8 @@ reference are Builder #3's.
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
-  to upgrade; it notes a lamp asleep without failing.
+  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  under 100) or folded.
 
 ## For the bridge's author
 
