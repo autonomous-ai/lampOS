@@ -88,9 +88,19 @@ python examples/new_gesture.py
 ```
 
 Expect a base turn and small arm sway, then a matching `body/gesture` result.
-A refusal or timeout prints a diagnostic; ask the organiser. A folded lamp
-stands first (5–7 seconds); the recipe waits up to20seconds. Reuse its move
-name like a file name, and run one copy at a time. Change one small pose value and
+A refusal or timeout prints a diagnostic; ask the organiser. A folded lamp may
+need 5–7 seconds to stand; the recipe waits up to 20 seconds. On the tested
+hackathon lamp, the first move from folded is often dropped by the body's
+“a hand holds it” give-way rule, even with nobody touching it. Waiting longer
+does not override that refusal: ask the organiser to check the body before
+rerunning; do not automatically retry or disable the guard.
+
+On that lamp the base turns about ±22° from home (250 encoder counts each way),
+the head pitches about 13° up to 1° down from standing, and roll is fixed.
+The body refuses yaw beyond 250 counts; `body/limits` does not yet report that
+admission cap. These are the observed lamp's limits, not a promise for every
+lamp. Reuse the move name like a file name, and run one copy at a time.
+Change one small pose value and
 explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/third/kit-examples-9418/lampOS/dev/examples/README.md)
 has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.
