@@ -1074,6 +1074,18 @@ pub fn aim_from_home(aim: [f32; 2], home: [u16; 3], home_now: [f32; 3]) -> [f32;
 }
 
 impl Asked {
+    /// Local input ownership for the optional name cue. A sleeping breath or
+    /// ordinary expression remains governed by its existing rules.
+    pub fn name_ack_allowed(&self) -> bool {
+        self.expression.is_some()
+            && !self.held
+            && !self.still
+            && !self.paused
+            && !self.unplug
+            && !self.asleep
+            && !self.held_by_test
+    }
+
     /// What a paused lamp is asked: nothing, and it sees nobody. With no
     /// look at all, a face counted before the pause kept it standing for
     /// good (lamp-52e6, 2026-10-15, still up six minutes into a pause). A
@@ -1746,6 +1758,11 @@ pub struct Sample {
 /// yaw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Glimpse {
+    /// Local cue eligibility after motion arbitration and mechanical guards.
+    /// False during recovery/wait templates too. Only feedback to intake;
+    /// it changes neither the bus format nor the ordinary expression path.
+    #[serde(skip)]
+    pub name_ack_allowed: bool,
     pub step: u64,
     pub mood: Mood,
     pub goals: [u16; 3],
@@ -4327,6 +4344,7 @@ fn woke_from(
 /// the joints read now and the goals of the head and base in force.
 fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) -> Glimpse {
     Glimpse {
+        name_ack_allowed: false,
         step,
         unplug_safe: false,
         unplug_unsafe: None,
@@ -10026,6 +10044,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut glimpse = Glimpse {
+            name_ack_allowed: asked_now.name_ack_allowed()
+                && (!gesturing || shifting)
+                && mood != Mood::Reading
+                && leaving.is_none()
+                && !kept_down
+                && !slumped
+                && !blind
+                && !relaxed
+                && !held.iter().any(|held| *held)
+                && !stalled_hand.iter().any(|left| *left > 0)
+                && stalls[0].hold.is_none()
+                && !bus.left[Joint::WristPitch.index()]
+                && !asleep[0]
+                && !tipping
+                && !reach_holds
+                && !reach_releasing,
             gesture_began: began_now && playing.is_some(),
             unplug_safe: false,
             unplug_unsafe: None,
@@ -10134,9 +10168,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             home: Some(home),
             app_reach: app,
         };
-        if !unplug_latched {
-            watch(&glimpse);
-        }
         // A joint pushing at a goal it does not reach, and not moving, is
         // told to stop: its goal becomes where it is. Never torque off.
         // The joints told so on this step, in servo order.
@@ -10194,6 +10225,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
             }
+        }
+        // A hold first established above must consume the cue before the
+        // next intake. Otherwise its lift can look like a new desired
+        // pitch to Stall::holding and release the hold before watch sees it.
+        // Keep the observed goals/counters as sampled; only this local
+        // permission includes the stop detected during this very step.
+        glimpse.name_ack_allowed &= !stopped_pushing.iter().any(|stopped| *stopped);
+        if !unplug_latched {
+            watch(&glimpse);
         }
         let mut surprise = None;
         for joint in Joint::ALL {
@@ -10859,6 +10899,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // person was asked to push does not collapse.
                 let released: &[Joint] = if by_hand { &COMMANDED } else { &Joint::ALL };
                 let template = Glimpse {
+                    name_ack_allowed: false,
                     released: report.released.len().try_into().unwrap_or(u16::MAX),
                     limp: true,
                     hand: false,

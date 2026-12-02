@@ -80,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             sequence += 1;
             let request = ExpressionBody {
+                name_ack: None,
                 lease: ExpressionLease {
                     clock_id: clock_id.clone(),
                     session_id: session_id.clone(),

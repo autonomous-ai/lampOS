@@ -111,6 +111,18 @@ fn read_privacy_muted(bus: &Bus) -> bool {
     }
 }
 
+// The silent physical cue needs current permission, not just the legacy
+// physical-mute compatibility policy used by head touch and night behavior.
+fn read_name_ack_permission(
+    bus: Option<&Bus>,
+    clock: &str,
+    now_us: u64,
+    wall_ms: u64,
+) -> Option<lamp_msgs::MicrophonePrivacy> {
+    let message = bus?.latest(lamp_msgs::MicrophonePrivacy::TOPIC).ok()??;
+    lamp_msgs::MicrophonePrivacy::from_message(&message, clock, now_us, wall_ms).ok()
+}
+
 /// The skill's claim on the night's sleep (#940), if `message` is a valid
 /// one from lamp-skills said within [`lamp_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
 /// of `now_us` on this host's monotonic clock. Anything else is no claim.
@@ -256,6 +268,23 @@ pub fn unix_ms() -> u64 {
         .map_or(0, |elapsed| {
             elapsed.as_millis().min(u64::MAX as u128) as u64
         })
+}
+
+/// Name uses a private process clock, so only its wall age can be adapted.
+/// The experiment rejects even slightly future wall stamps instead of letting
+/// the legacy adapter's tolerance turn them into a fresh physical cue.
+fn name_ack_message_fresh(message: &Message, wall_ms: u64) -> bool {
+    let h = &message.header;
+    h.source == "name"
+        && h.kind == lamp_bus::Kind::Event
+        && h.enc == "json"
+        && h.seq > 0
+        && !h.boot.is_empty()
+        && !message.expired
+        && !message.publisher_restarted
+        && message.gap == 0
+        && h.at_unix_ms <= wall_ms
+        && wall_ms - h.at_unix_ms < crate::name_ack::DELIVERY_US / 1_000
 }
 
 /// Adapt older topics with millisecond wall-clock age, never their private
@@ -556,9 +585,11 @@ pub struct Service {
     mood: Option<(Bus, Option<u64>, Option<lamp_bus::Message>)>,
     /// The liveliness last said in the journal (`lamp_msgs::MoodTaken`).
     mood_said: lamp_msgs::MoodTaken,
-    /// With `--head-touch`, where `voice/privacy` is read at each request
-    /// from the head: a closed privacy switch is no look up (#711).
+    /// With head touch or the name experiment, where privacy is checked:
+    /// a closed switch permits neither a look up nor a name cue.
     privacy: Option<Bus>,
+    /// The silent cue checks privacy at every final planning boundary.
+    name_ack_on: bool,
     /// The clock was last found not set: said once until it is.
     clock_unset: bool,
     /// The keeper's pause (`lamp/pause`), read as the body reads it: paused,
@@ -605,9 +636,19 @@ impl Service {
             "expression",
         )?;
         let lock = owner_lock(bus.root())?;
-        let engine = Engine::new(catalogue, enabled, clock)
+        let ack_score = lamp_body::name_ack::configured_score();
+        if lamp_body::name_ack::enabled() {
+            eprintln!(
+                "lamp-expression: silent name acknowledgement score={ack_score:?}; no score means no cue; replay and desk qualification required (#9315)"
+            );
+        }
+        let mut engine = Engine::new(catalogue, enabled, clock)
+            .map(|engine| engine.with_name_ack_score(ack_score))
             .and_then(|engine| engine.with_session_id(state.boot().to_owned()))
             .map_err(|error| invalid(error.to_string()))?;
+        if lamp_body::name_ack::enabled() {
+            engine.set_name_ack_permission(0, None);
+        }
         Ok(Self {
             engine,
             clock: clock.to_owned(),
@@ -648,7 +689,8 @@ impl Service {
             online: None,
             mood: None,
             mood_said: lamp_msgs::MoodTaken::default(),
-            privacy: None,
+            privacy: lamp_body::name_ack::enabled().then(|| bus.clone()),
+            name_ack_on: lamp_body::name_ack::enabled(),
             clock_unset: false,
             pause: lamp_body::pause_in::PauseIn::on(bus.clone()),
             paused: false,
@@ -789,10 +831,21 @@ impl Service {
         self
     }
 
+    fn refresh_name_ack_permission(&mut self, now_us: u64, wall_ms: u64) {
+        if !self.name_ack_on {
+            return;
+        }
+        let permission =
+            read_name_ack_permission(self.privacy.as_ref(), &self.clock, now_us, wall_ms);
+        self.engine
+            .set_name_ack_permission(now_us, permission.as_ref());
+    }
+
     /// The clock is injected here too: tests can use real sockets without
     /// sleeping through any behavior. Each valid topic has a bounded budget.
     pub fn step(&mut self, now: impl Fn() -> u64, wall_ms: u64) -> Output {
         let began = now();
+        self.refresh_name_ack_permission(began, wall_ms);
         if let Some(energy) = self.energy.as_mut() {
             self.engine.set_energy(energy.level());
         }
@@ -907,6 +960,21 @@ impl Service {
                 // Slow draining must age observations rather than renew them.
                 let observed_wall_ms =
                     wall_ms.saturating_add(received.saturating_sub(began) / 1_000);
+                // This is separate from the legacy physical-mute policy.
+                // Renew it after voice inputs and before this new cue.
+                if self.name_ack_on && message.header.topic == NameHeard::TOPIC {
+                    let permission = read_name_ack_permission(
+                        self.privacy.as_ref(),
+                        &self.clock,
+                        received,
+                        observed_wall_ms,
+                    );
+                    self.engine
+                        .set_name_ack_permission(received, permission.as_ref());
+                }
+                let allow_name_ack = !self.name_ack_on
+                    || message.header.topic != NameHeard::TOPIC
+                    || name_ack_message_fresh(&message, observed_wall_ms);
                 let parsed = input_from_message(
                     &message,
                     received,
@@ -916,7 +984,7 @@ impl Service {
                 );
                 let accepted = parsed.and_then(|value| {
                     self.engine
-                        .ingest(received, value)
+                        .ingest_with_name_ack(received, value, allow_name_ack)
                         .map_err(|error| invalid(error.to_string()))
                 });
                 match accepted {
@@ -976,12 +1044,21 @@ impl Service {
             }
         }
         // Read privacy again at the final planning boundary.
-        if (self.engine.looking_up() || self.rest.is_some())
+        if (self.name_ack_on || self.engine.looking_up() || self.rest.is_some())
             && let Some(bus) = &self.privacy
         {
             self.engine.set_privacy_muted(read_privacy_muted(bus));
         }
-        let at_us = now();
+        let at_us = if self.name_ack_on {
+            let checked_at = now();
+            self.refresh_name_ack_permission(
+                checked_at,
+                wall_ms.saturating_add(checked_at.saturating_sub(began) / 1_000),
+            );
+            now()
+        } else {
+            now()
+        };
         // Paused by the keeper: no new request to the body or the light;
         // those already sent run out with their leases.
         let paused = self.pause.paused();
@@ -1451,6 +1528,178 @@ mod unplug_tests {
         fixture.step(unix_ms());
         assert!(fixture.service.counts.output_errors > 0);
         assert!(!fixture.ack());
+    }
+
+    #[test]
+    fn name_ack_checks_privacy_without_head_touch_or_a_rest_request() {
+        for mode in 0..8 {
+            let mut fixture =
+                Fixture::with_initial_voice(true, false, Catalogue::builtin(), false, false);
+            let mut engine = Engine::new(Catalogue::builtin(), true, "test")
+                .unwrap()
+                .with_name_ack_score(Some(0.99));
+            let stamp = ClockStamp {
+                clock_id: "test".into(),
+                at_us: 1_000_000,
+                sequence: 1,
+            };
+            for input in [
+                Input::Voice(VoiceTiming {
+                    stamp: stamp.clone(),
+                    session_id: "01".repeat(16),
+                    turn: 1,
+                    request: 1,
+                    state: lamp_msgs::Voice::Listening,
+                    accepting_input: true,
+                    event: lamp_msgs::VoiceEvent::State,
+                    first_audio_us: None,
+                }),
+                Input::Joints {
+                    stamp: stamp.clone(),
+                    value: lamp_msgs::JointState {
+                        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                        position: vec![0.0; 5],
+                        commanded: vec![],
+                        velocity: vec![],
+                        effort: vec![],
+                    },
+                },
+                Input::Light {
+                    stamp: stamp.clone(),
+                    value: Light::new(true, "warm", 2).unwrap(),
+                },
+                Input::Name {
+                    stamp,
+                    value: NameHeard {
+                        score: 1.0,
+                        ago_ms: 0,
+                    },
+                },
+            ] {
+                engine.ingest(1_000_000, input).unwrap();
+            }
+            fixture.service.engine = engine;
+            fixture.service.name_ack_on = true;
+            fixture.service.privacy = Some(fixture.bus.clone());
+            let mut privacy = fixture
+                .bus
+                .publisher_declared(
+                    lamp_msgs::MicrophonePrivacy::TOPIC,
+                    &lamp_msgs::MicrophonePrivacy::declaration(),
+                    "voice",
+                )
+                .unwrap();
+            let issued = if mode == 4 { 950_000 } else { 1_000_000 };
+            let no_slide = matches!(mode, 3 | 7);
+            let mut lease = lamp_msgs::MicrophonePrivacy {
+                stamp: ClockStamp {
+                    clock_id: "test".into(),
+                    at_us: issued,
+                    sequence: 1,
+                },
+                session_id: privacy.boot().to_owned(),
+                controller_boot: if mode == 5 { "02" } else { "01" }.repeat(16),
+                microphone_generation: 1,
+                observed_us: issued,
+                expires_at_us: issued + 50_000,
+                permitted: !matches!(mode, 1..=3),
+                physical_muted: (!no_slide).then_some(mode == 1),
+                no_slide,
+            };
+            lease.check().unwrap();
+            if mode != 6 {
+                privacy.publish_json(issued, &lease).unwrap();
+            }
+            assert_eq!(
+                fixture.step(unix_ms()).light.unwrap().name_ack,
+                if matches!(mode, 0 | 7) {
+                    Some(0.0)
+                } else {
+                    None
+                },
+                "mode {mode}: open, physical close, software deny, no-slide deny, expired, foreign controller, absent, no-slide open"
+            );
+            if matches!(mode, 0 | 7) {
+                assert!(
+                    fixture
+                        .service
+                        .engine
+                        .tick(1_020_000)
+                        .light
+                        .unwrap()
+                        .name_ack
+                        .unwrap()
+                        > 0.0
+                );
+                // A renewed permit cannot hide either an expired interval
+                // or a microphone generation change while still permitted.
+                let at = if mode == 0 { 1_060_000 } else { 1_030_000 };
+                lease.stamp.at_us = at;
+                lease.stamp.sequence = 2;
+                lease.observed_us = at;
+                lease.expires_at_us = at + 50_000;
+                if mode == 7 {
+                    lease.microphone_generation += 1;
+                }
+                privacy.publish_json(at, &lease).unwrap();
+                assert_eq!(
+                    fixture
+                        .service
+                        .step(|| at, unix_ms())
+                        .light
+                        .unwrap()
+                        .name_ack,
+                    None
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn name_ack_does_not_retime_a_future_delayed_or_foreign_name() {
+        let valid = Message {
+            header: lamp_bus::Header {
+                topic: NameHeard::TOPIC.into(),
+                kind: lamp_bus::Kind::Event,
+                enc: "json".into(),
+                type_name: Some(NameHeard::TYPE.into()),
+                source: "name".into(),
+                boot: "0123456789abcdef".into(),
+                seq: 1,
+                // Private process time is deliberately unrelated to wall age.
+                at_us: 900_000_000,
+                at_unix_ms: 1_000,
+                expires_ms: None,
+                clock: None,
+            },
+            payload: br#"{"score":1.0,"ago_ms":0}"#.to_vec(),
+            gap: 0,
+            publisher_restarted: false,
+            expired: false,
+        };
+        assert!(name_ack_message_fresh(&valid, 1_099));
+        assert!(!name_ack_message_fresh(&valid, 999));
+        assert!(!name_ack_message_fresh(&valid, 1_100));
+        // These observations still reach the legacy night path under its
+        // existing tolerance; only the new immediate cue is disqualified.
+        for wall in [999, 1_150] {
+            assert!(matches!(
+                input_from_message(&valid, 1_000_000, wall, "test", 1).unwrap(),
+                Input::Name { .. }
+            ));
+        }
+        for bad in 0..4 {
+            let mut message = valid.clone();
+            match bad {
+                0 => message.header.source = "replay".into(),
+                1 => message.gap = 1,
+                2 => message.publisher_restarted = true,
+                _ => message.expired = true,
+            }
+            assert!(!name_ack_message_fresh(&message, 1_000));
+        }
     }
 }
 

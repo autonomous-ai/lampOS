@@ -55,6 +55,17 @@ fn sleeping_with(catalogue: Catalogue) -> Lamp {
     lamp
 }
 
+#[test]
+fn silent_name_ack_does_not_add_a_perk_to_night_waking() {
+    let mut lamp = sleeping_with(speech_gated());
+    lamp.engine = lamp.engine.with_name_ack_score(Some(0.99));
+    lamp.name();
+    lamp.run(SECOND, |output, _| {
+        assert!(!named(output, "silent name acknowledgement"));
+        assert_eq!(output.light.as_ref().and_then(|l| l.name_ack), None);
+    });
+}
+
 /// The ring's resting breath at `now_us` (`crates/voice/src/ring_face.rs`).
 fn ring(now_us: u64) -> f64 {
     let seconds = (now_us % 3_600_000_000) as f64 / 1e6;

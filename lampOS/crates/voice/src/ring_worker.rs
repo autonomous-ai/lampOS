@@ -75,6 +75,8 @@ pub struct Senses {
     /// Expression's night sleep, for the asleep face at rest (#3748): only
     /// with `LAMP_NIGHT_ASLEEP_FACE=on` ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
+    /// Silent name cue, instantiated only with the exact shared opt-in.
+    pub name_ack: Option<crate::ring_name_ack::RingNameAck>,
     /// An update's breath and its one look after (#7516): only with
     /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
@@ -308,16 +310,6 @@ pub fn run_continuous(
                 None
             }
         });
-    let head =
-        bus_root.filter(|_| head_touch).and_then(|root| {
-            match crate::ring_head::RingHead::on(root) {
-                Ok(head) => Some(head),
-                Err(error) => {
-                    eprintln!("lamp-voice ring: the head's hand cannot be read: {error}");
-                    None
-                }
-            }
-        });
     // No switch of its own: Mood is off unless `LAMP_MOOD=on`, and with no
     // fresh mood the face breathes as before.
     let mood = bus_root.and_then(|root| match crate::ring_mood::RingMood::on(root) {
@@ -331,6 +323,26 @@ pub fn run_continuous(
         .filter(|_| lamp_body::unplug::enabled())
         .map(crate::ring_unplug::RingUnplug::on)
         .transpose()?;
+    let name_ack = bus_root
+        .filter(|_| lamp_body::name_ack::enabled())
+        .and_then(|root| {
+            boot_clock()
+                .and_then(|clock| {
+                    crate::ring_name_ack::RingNameAck::on(root, &clock, controller_boot, head_touch)
+                })
+                .ok()
+        });
+    // With name cues enabled, their intake also supplies the head state and
+    // latches each observed hold before a later release can overwrite it.
+    let head = bus_root
+        .filter(|_| head_touch && name_ack.is_none())
+        .and_then(|root| match crate::ring_head::RingHead::on(root) {
+            Ok(head) => Some(head),
+            Err(error) => {
+                eprintln!("lamp-voice ring: the head's hand cannot be read: {error}");
+                None
+            }
+        });
     let night = bus_root
         .filter(|_| crate::ring_night::enabled())
         .map(crate::ring_night::RingNight::on)
@@ -364,6 +376,7 @@ pub fn run_continuous(
         caps,
         unplug,
         night,
+        name_ack,
         update,
         button,
         reset,
@@ -556,6 +569,7 @@ fn controls(
     remaining: &mut usize,
     lapse: &mut Lapse,
     capture_hold: &mut Option<(u64, bool, u64)>,
+    disqualified: &mut impl FnMut(),
 ) -> io::Result<bool> {
     while *remaining > 0 {
         let Some(command) = link.receive_control()? else {
@@ -571,6 +585,9 @@ fn controls(
                 }
                 if capture_hold.is_some_and(|(old, _, _)| old > token) {
                     continue;
+                }
+                if held {
+                    disqualified();
                 }
                 let finished_at_us = if let Some((old, _, finished)) = *capture_hold
                     && old == token
@@ -601,6 +618,7 @@ fn controls(
                 return Ok(true);
             }
             Control::Authority { snapshot } => {
+                let previous = guard.state();
                 if guard.state().is_some_and(|current| {
                     current.revision() == snapshot.revision() && current != snapshot
                 }) {
@@ -625,6 +643,7 @@ fn controls(
                     // lease: blank now, and paint nothing until one newer than
                     // it installs. The ring goes on.
                     Err(AuthorityError::ExpiredState) => {
+                        disqualified();
                         // Blanked once: the ring is dark from the first, and
                         // more writes would only add to a bus under stress.
                         if lapse.late.is_none() {
@@ -649,6 +668,15 @@ fn controls(
                         continue;
                     }
                     Err(error) => return Err(io::Error::other(error)),
+                }
+                if !snapshot.listening_ready(now())
+                    || snapshot.playback().is_some()
+                    || (snapshot.owner().is_some() && !snapshot.input_active())
+                    || previous.is_some_and(|old| {
+                        old.owner() != snapshot.owner() || old.generation() != snapshot.generation()
+                    })
+                {
+                    disqualified();
                 }
                 if let Some(receipt) = ring.install_authority(snapshot).map_err(io::Error::other)? {
                     blanked(link, receipt)?;
@@ -708,6 +736,7 @@ fn service(
         mut mood,
         mut unplug,
         mut night,
+        mut name_ack,
         mut update,
         mut button,
         mut reset,
@@ -757,6 +786,11 @@ fn service(
             &mut budget,
             &mut lapse,
             &mut capture_hold,
+            &mut || {
+                if let Some(ack) = name_ack.as_mut() {
+                    ack.cancel(monotonic_us());
+                }
+            },
         )? {
             return Ok(());
         }
@@ -788,7 +822,9 @@ fn service(
         }
         // The head is optional input: read after revocation and expiry, and
         // only a bounded few at a time (#849 review).
-        if let Some(head) = head.as_mut() {
+        if let Some(held) = name_ack.as_ref().and_then(|ack| ack.hand(at)) {
+            face.hand(held);
+        } else if let Some(head) = head.as_mut() {
             face.hand(head.tick(at));
         }
         if at.saturating_sub(peak_said_at) >= RING_SAID_WINDOW_US {
@@ -831,8 +867,36 @@ fn service(
             &mut budget,
             &mut lapse,
             &mut capture_hold,
+            &mut || {
+                if let Some(ack) = name_ack.as_mut() {
+                    ack.cancel(monotonic_us());
+                }
+            },
         )? {
             return Ok(());
+        }
+        // This is a nonblocking, fixed-size read, after both control drains.
+        // Even a held/dark pass consumes the cue so it cannot resume late.
+        let ack_allowed = budget > 0
+            && !lapse.dark()
+            && !ran_out
+            && !capture_hold.is_some_and(|(_, held, _)| held)
+            && face.lit().on
+            && light.as_ref().is_none_or(|light| {
+                light.held().is_none()
+                    && light.pixels().is_none()
+                    && light.pattern().is_none()
+                    && light.fade().is_none()
+            });
+        if let Some(ack) = name_ack.as_mut() {
+            ack.tick_face(
+                monotonic_us(),
+                controller_boot,
+                guard.state(),
+                ack_allowed,
+                &face,
+                Mood::Resting,
+            );
         }
         if capture_hold.is_some_and(|(_, held, _)| held) {
             if let Some(frame) = pending.take() {
@@ -917,10 +981,39 @@ fn service(
                             .as_ref()
                             .filter(|_| face.lit().on && warning.is_none())
                             .and_then(|unplug| unplug.prepare(at));
+                        let acknowledgement = name_ack.as_mut().and_then(|ack| {
+                            ack.tick_face(
+                                at,
+                                controller_boot,
+                                guard.state(),
+                                ack_allowed
+                                    && warning.is_none()
+                                    && presentation.is_none()
+                                    && frame.phase == RingPhase::Listening
+                                    && frame.mood() == Mood::Listening,
+                                &face,
+                                frame.mood(),
+                            )
+                        });
                         let marked = marks.as_mut().is_some_and(|marks| marks.shown(at));
                         let pixels = warning.unwrap_or_else(|| {
                             let pixels = presentation.as_ref().map_or_else(
-                                || draw(&mut face, &frame, at, ceiling.get()),
+                                || {
+                                    if acknowledgement.is_none() {
+                                        draw(&mut face, &frame, at, ceiling.get())
+                                    } else {
+                                        if frame.listening {
+                                            face.hum_frame(frame.permit.owner().turn(), at);
+                                        }
+                                        face.render_name_ack(
+                                            frame.mood(),
+                                            frame.level,
+                                            at,
+                                            ceiling.get(),
+                                            acknowledgement,
+                                        )
+                                    }
+                                },
                                 |presentation| presentation.pixels,
                             );
                             if marked {
@@ -1041,6 +1134,21 @@ fn service(
                 .as_ref()
                 .filter(|_| face.lit().on && warning.is_none())
                 .and_then(|unplug| unplug.prepare(at));
+            let acknowledgement = name_ack.as_mut().and_then(|ack| {
+                ack.tick_face(
+                    at,
+                    controller_boot,
+                    guard.state(),
+                    ack_allowed
+                        && warning.is_none()
+                        && presentation.is_none()
+                        && face.lit().on
+                        && face.rests_on_its_light(at)
+                        && matches!(look, crate::ring_update::Look::Plain),
+                    &face,
+                    Mood::Resting,
+                )
+            });
             if let RestWins::Warning(pixels) = rest_wins(warning, presentation.is_some()) {
                 rested = false;
                 ring.show_resting(&pixels, ceiling)
@@ -1068,7 +1176,8 @@ fn service(
                     }
                 }
             } else {
-                let mut pixels = face.render(Mood::Resting, 0, at, ceiling.get());
+                let mut pixels =
+                    face.render_name_ack(Mood::Resting, 0, at, ceiling.get(), acknowledgement);
                 pixels = crate::ring_update::scaled(&pixels, update_share, ceiling.get());
                 // Asleep at night, the asleep face eases in; the person's
                 // light, on, wins, as at a hand's sleep (#3748).
@@ -1375,6 +1484,90 @@ mod drawn_tests {
         fn write_frame(&mut self, _: &lamp_ring::EncodedFrame) -> io::Result<()> {
             self.0 += 1;
             Ok(())
+        }
+    }
+
+    #[test]
+    fn name_ack_control_drain_latches_revoke_and_hold_before_restoration() {
+        use std::collections::VecDeque;
+        struct Queued(VecDeque<Control>);
+        impl RingLink for Queued {
+            fn receive_control(&mut self) -> io::Result<Option<Control>> {
+                Ok(self.0.pop_front())
+            }
+            fn receive_frame(&mut self) -> io::Result<Option<RingFrame>> {
+                Ok(None)
+            }
+            fn publish(&mut self, _: WorkerEvent) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        for held in [false, true] {
+            let boot = crate::process::new_boot().unwrap();
+            let mut owner = Controller::new(boot, now());
+            let ready = |owner: &mut Controller| {
+                owner
+                    .set_microphone_permission(now(), Permission::Allowed)
+                    .unwrap();
+                let until = MonoTime::from_micros(monotonic_us() + 400_000);
+                owner
+                    .set_capture(now(), CaptureState::RetainingUntil(until))
+                    .unwrap();
+                owner
+                    .set_admission(now(), AdmissionState::OpenUntil(until))
+                    .unwrap();
+                owner.snapshot(now()).unwrap()
+            };
+            let initial = ready(&mut owner);
+            let commands = if held {
+                vec![
+                    Control::RingHold {
+                        token: 1,
+                        held: true,
+                    },
+                    Control::RingHold {
+                        token: 2,
+                        held: false,
+                    },
+                ]
+            } else {
+                owner
+                    .set_microphone_permission(now(), Permission::Denied)
+                    .unwrap();
+                let denied = owner.snapshot(now()).unwrap();
+                let restored = ready(&mut owner);
+                vec![
+                    Control::Authority { snapshot: denied },
+                    Control::Authority { snapshot: restored },
+                ]
+            };
+            let mut guard = BoundaryGuard::new(boot, now());
+            guard.install(now(), initial).unwrap();
+            let mut ring = GuardedRing::new(Sink(0), boot).unwrap();
+            ring.install_authority(initial).unwrap();
+            let mut cancelled = false;
+            let mut budget = CONTROL_BUDGET;
+            let mut capture_hold = None;
+            assert!(
+                !controls(
+                    &mut Queued(commands.into()),
+                    &mut ring,
+                    &mut guard,
+                    &mut budget,
+                    &mut Lapse::default(),
+                    &mut capture_hold,
+                    &mut || {
+                        cancelled = true;
+                    }
+                )
+                .unwrap()
+            );
+            assert!(
+                cancelled,
+                "loss must be visible even though the drain finishes ready"
+            );
+            assert!(guard.state().unwrap().listening_ready(now()));
+            assert!(!capture_hold.is_some_and(|(_, held, _)| held));
         }
     }
 

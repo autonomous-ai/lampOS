@@ -387,6 +387,14 @@ pub struct Engine {
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
+    name_ack: crate::name_ack::Ack,
+    name_ack_since: u64,
+    name_ack_refence: bool,
+    // Pure/replay callers supply trusted inputs. Live Service replaces this
+    // with a fresh, controller-bound microphone lease at each boundary.
+    name_ack_permitted: bool,
+    name_ack_permit_until: Option<u64>,
+    name_ack_permission_generation: Option<u64>,
     /// The character's energy level (`lamp_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
@@ -487,6 +495,12 @@ impl Engine {
             routine: None,
             routine_paused: false,
             privacy_muted: false,
+            name_ack: Default::default(),
+            name_ack_since: 0,
+            name_ack_refence: false,
+            name_ack_permitted: true,
+            name_ack_permit_until: None,
+            name_ack_permission_generation: None,
             energy: 0,
             sleep_claim: None,
         })
@@ -507,6 +521,83 @@ impl Engine {
         }
         self.session_id = session_id;
         Ok(self)
+    }
+
+    /// Configure the silent name experiment with an explicitly qualified score.
+    /// None leaves the planner unchanged. This neither admits speech nor wakes it.
+    pub fn with_name_ack_score(mut self, score: Option<f32>) -> Self {
+        self.name_ack.configure(score);
+        self
+    }
+
+    fn fence_name_ack(&mut self, now_us: u64) {
+        self.name_ack.clear();
+        self.name_ack_since = self.name_ack_since.max(now_us);
+    }
+
+    /// Live-only permission for this cue; the legacy physical-mute policy
+    /// for head touch and night behavior is intentionally independent.
+    pub(crate) fn set_name_ack_permission(
+        &mut self,
+        now_us: u64,
+        permission: Option<&lamp_msgs::MicrophonePrivacy>,
+    ) {
+        let permitted = permission.is_some_and(|permission| {
+            permission.permitted
+                && permission.fresh_at(&self.clock_id, now_us)
+                && self
+                    .voice
+                    .as_ref()
+                    .is_some_and(|voice| voice.session_id == permission.controller_boot)
+        });
+        let generation = permission.map(|permission| permission.microphone_generation);
+        if !permitted
+            || permitted != self.name_ack_permitted
+            || self
+                .name_ack_permit_until
+                .is_some_and(|until| now_us >= until)
+            || self
+                .name_ack_permission_generation
+                .is_some_and(|old| generation != Some(old))
+        {
+            self.fence_name_ack(now_us);
+        }
+        self.name_ack_permitted = permitted;
+        self.name_ack_permit_until = permission.map(|permission| permission.expires_at_us);
+        self.name_ack_permission_generation = generation;
+    }
+
+    fn name_ack_eligible(&self, now_us: u64) -> bool {
+        self.enabled
+            && self.name_ack_permitted
+            && self
+                .name_ack_permit_until
+                .is_none_or(|until| now_us < until)
+            && self.fault.is_none()
+            && !self.cancelled
+            && !self.privacy_muted
+            && !self.offline
+            && !self.routine_paused
+            && !self.held()
+            && self.joints_fresh(now_us)
+            && !self.concentrating(now_us)
+            && self
+                .life
+                .as_ref()
+                .is_none_or(|life| !life.asleep() && life.voice_asleep(now_us) != Some(true))
+            && self.voice.as_ref().is_some_and(|voice| {
+                voice.accepting_input
+                    && (!self.retired_turn || voice.state == Voice::Resting)
+                    && (voice.event == VoiceEvent::State
+                        || (voice.state == Voice::Resting && voice.event == VoiceEvent::Finished))
+                    && matches!(voice.state, Voice::Resting | Voice::Listening)
+                    && now_us.saturating_sub(voice.stamp.at_us)
+                        < self.catalogue.timing.voice_stale_us
+            })
+            && !self
+                .playout
+                .iter()
+                .any(|frame| frame.start_us <= now_us && now_us < frame.end_us)
     }
 
     pub fn clock_id(&self) -> &str {
@@ -637,6 +728,9 @@ impl Engine {
     /// The keeper's current pause is checked before intake and again before
     /// planning. A resume never revives an episode cancelled by that pause.
     pub fn set_rest_paused(&mut self, now_us: u64, paused: bool) {
+        if paused || self.routine_paused != paused {
+            self.fence_name_ack(now_us);
+        }
         self.routine_paused = paused;
         self.sync_routine(now_us);
     }
@@ -736,6 +830,12 @@ impl Engine {
     }
 
     fn advance(&mut self, now_us: u64) -> Result<(), Error> {
+        // Inspect old evidence before an intake can replace it. A fresh joint
+        // sample after a stall must not conceal the intervening lease loss.
+        if self.name_ack_refence || !self.name_ack_eligible(now_us) {
+            self.fence_name_ack(now_us);
+            self.name_ack_refence = false;
+        }
         if self.now.is_some_and(|last| now_us < last) {
             self.fault = Some("clock moved backwards; restart expression with the new clock");
             self.clear_transients();
@@ -813,6 +913,7 @@ impl Engine {
     }
 
     fn clear_transients(&mut self) {
+        self.fence_name_ack(self.now.unwrap_or(0));
         self.reset_rest(self.now.unwrap_or(0));
         self.activity = None;
         self.has_speech = false;
@@ -903,6 +1004,10 @@ impl Engine {
     /// is drawn as not ready (#830). The voice's ring shows the offline
     /// breath; the work light does not say "go ahead".
     pub fn set_offline(&mut self, offline: bool) {
+        if offline || self.offline != offline {
+            self.name_ack.clear();
+            self.name_ack_refence = true;
+        }
         self.offline = offline;
     }
 
@@ -934,6 +1039,10 @@ impl Engine {
     /// Whether the privacy switch is closed, as `voice/privacy` says at a
     /// request from the head (#711): a tap then gets no look up.
     pub fn set_privacy_muted(&mut self, muted: bool) {
+        if muted || self.privacy_muted != muted {
+            self.name_ack.clear();
+            self.name_ack_refence = true;
+        }
         self.privacy_muted = muted;
         if let Some(life) = &mut self.life {
             life.set_privacy_muted(muted);
@@ -954,14 +1063,30 @@ impl Engine {
     }
 
     pub fn ingest(&mut self, now_us: u64, input: Input) -> Result<(), Error> {
-        let result = self.ingest_checked(now_us, input);
+        self.ingest_with_name_ack(now_us, input, true)
+    }
+
+    /// Transport qualification applies only to the new cue. Existing night
+    /// name handling keeps its own age and speech-evidence rules unchanged.
+    pub(crate) fn ingest_with_name_ack(
+        &mut self,
+        now_us: u64,
+        input: Input,
+        allow_name_ack: bool,
+    ) -> Result<(), Error> {
+        let result = self.ingest_checked(now_us, input, allow_name_ack);
         if result.is_err() {
             self.rejected = self.rejected.saturating_add(1);
         }
         result
     }
 
-    fn ingest_checked(&mut self, now_us: u64, input: Input) -> Result<(), Error> {
+    fn ingest_checked(
+        &mut self,
+        now_us: u64,
+        input: Input,
+        allow_name_ack: bool,
+    ) -> Result<(), Error> {
         self.advance(now_us)?;
         input.check()?;
         let wrong_protocol = match &input {
@@ -1117,6 +1242,14 @@ impl Engine {
             // accepted Activity, never transcript text or plain Listening.
             Input::Heard { .. } | Input::Said { .. } => {}
             Input::Name { stamp, value } => {
+                if allow_name_ack {
+                    let eligible = self.name_ack_eligible(now_us)
+                        && crate::name_ack::onset_us(stamp.at_us, value.ago_ms).is_some_and(
+                            |onset| onset >= self.voice_since.max(self.name_ack_since),
+                        );
+                    self.name_ack
+                        .observe(now_us, stamp.at_us, value.ago_ms, value.score, eligible);
+                }
                 if let Some(life) = &mut self.life {
                     life.name(now_us, stamp.at_us, value.ago_ms);
                 }
@@ -1165,6 +1298,11 @@ impl Engine {
         self.update_rest_eligibility(now_us);
         self.marks[stream] = Some((stamp.at_us, stamp.sequence));
         self.sync_routine(now_us);
+        // Several observations may be drained before the next tick. Latch
+        // cancellation even if a later observation restores readiness.
+        if !self.name_ack_eligible(now_us) {
+            self.fence_name_ack(now_us);
+        }
         Ok(())
     }
 
@@ -1486,6 +1624,9 @@ impl Engine {
     /// skipping time skips obsolete gestures rather than playing them late.
     pub fn tick(&mut self, now_us: u64) -> Output {
         let _ = self.advance(now_us);
+        if !self.name_ack_eligible(now_us) {
+            self.fence_name_ack(now_us);
+        }
         self.sequence = match self.sequence.checked_add(1) {
             Some(value) => value,
             None => {
@@ -1881,6 +2022,14 @@ impl Engine {
                 self.interruption = None;
             }
         }
+        let ack_eligible = self.name_ack_eligible(now_us) && !asleep && !body_playing;
+        if !ack_eligible {
+            self.fence_name_ack(now_us);
+        }
+        let name_ack = self.name_ack.share(now_us, ack_eligible);
+        if name_ack.is_some_and(|share| share > 0.0) {
+            state.behaviours.push("silent name acknowledgement".into());
+        }
         offsets = clamp(offsets, self.catalogue.limits);
         if concentrating {
             offsets = BodyOffsets::ZERO;
@@ -1909,6 +2058,7 @@ impl Engine {
             None
         };
         let body = (self.enabled && joints_fresh).then(|| ExpressionBody {
+            name_ack: name_ack.filter(|_| !concentrating),
             lease: lease.clone(),
             offsets,
             hold: concentrating,
@@ -1916,6 +2066,7 @@ impl Engine {
         });
         let light = if self.enabled {
             self.light.clone().map(|setting| ExpressionLight {
+                name_ack: name_ack.filter(|_| setting.on),
                 lease,
                 brightness: if setting.on {
                     brightness.clamp(0.0, 1.0)

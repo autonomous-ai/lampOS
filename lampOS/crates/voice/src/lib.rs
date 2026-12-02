@@ -218,6 +218,7 @@ pub mod ring_head;
 pub mod ring_light;
 pub mod ring_mark;
 pub mod ring_mood;
+pub mod ring_name_ack;
 pub mod ring_night;
 pub mod ring_requests;
 pub mod ring_sight;

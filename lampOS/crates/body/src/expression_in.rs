@@ -148,9 +148,28 @@ pub struct ExpressionIn {
     requests: Requests,
     from_bus: mpsc::Receiver<ExpressionBody>,
     said_refused: u64,
+    name_ack: Option<crate::name_ack_in::NameAckIn>,
 }
 
 impl ExpressionIn {
+    #[cfg(test)]
+    pub(crate) fn test_input(now: u64, enabled: bool) -> Self {
+        let (_, from_bus) = mpsc::sync_channel(4);
+        Self {
+            requests: Requests::new("boot"),
+            from_bus,
+            said_refused: 0,
+            name_ack: enabled.then(|| crate::name_ack_in::NameAckIn::test_active(now)),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_publish(&mut self, now: u64, amplitude: Option<f32>) {
+        if let Some(ack) = self.name_ack.as_mut() {
+            ack.test_publish(now, amplitude);
+        }
+    }
+
     /// Listening, if the environment says `on` and the bus and this
     /// machine's boot identity can be had. Otherwise `say` is told why,
     /// once, and the body goes on without.
@@ -203,7 +222,16 @@ impl ExpressionIn {
                     }
                 }
             })?;
+        // The experiment adds no reader, filesystem reads or altered offsets
+        // unless its independent switch is exactly on. Failure stays silent
+        // for the cue and preserves all legacy expression output.
+        let name_ack = if crate::name_ack::enabled() {
+            crate::name_ack_in::NameAckIn::on(bus.root(), clock_id).ok()
+        } else {
+            None
+        };
         Ok(Self {
+            name_ack,
             requests: Requests::new(clock_id),
             from_bus,
             said_refused: 0,
@@ -214,6 +242,13 @@ impl ExpressionIn {
     /// (`lamp_ipc::monotonic_us`). Never waits.
     pub fn offsets(&mut self, now_us: u64, say: impl Fn(&str)) -> Option<[f32; 3]> {
         while let Ok(request) = self.from_bus.try_recv() {
+            // Consume every observed hold, even when a release is already in
+            // this drain. A final unheld snapshot cannot erase cancellation.
+            if request.hold
+                && let Some(ack) = self.name_ack.as_mut()
+            {
+                ack.cancel(now_us);
+            }
             if let Err(why) = self.requests.take(request, now_us)
                 && self.requests.refused > self.said_refused
                 && (self.requests.refused <= 3 || self.requests.refused.is_power_of_two())
@@ -226,6 +261,23 @@ impl ExpressionIn {
             }
         }
         self.requests.offsets(now_us)
+    }
+
+    /// Apply the optional cue only after the caller has arbitrated pause,
+    /// unplug, sleep and the control lease. Ordinary expression is unchanged.
+    pub fn apply_name_ack(&mut self, now_us: u64, asked: &mut crate::body::Asked) {
+        if let Some(ack) = self.name_ack.as_mut() {
+            asked.expression = ack.apply(now_us, asked.expression, asked.name_ack_allowed());
+        }
+    }
+
+    /// Consume a cue hidden by the servo loop's own arbitration. The watch
+    /// callback runs before the next intake, so even a single suppressed step
+    /// cannot resume the same cue when a gesture or mechanical hold ends.
+    pub fn observe_motion(&mut self, now_us: u64, allowed: bool) {
+        if !allowed && let Some(ack) = self.name_ack.as_mut() {
+            ack.cancel(now_us);
+        }
     }
 
     /// Whether stillness is asked now.
@@ -243,6 +295,7 @@ mod tests {
 
     fn request(session: &str, sequence: u64, issued_us: u64, pitch: f64) -> ExpressionBody {
         ExpressionBody {
+            name_ack: None,
             lease: ExpressionLease {
                 clock_id: "boot".into(),
                 session_id: session.into(),
@@ -377,5 +430,154 @@ mod tests {
         assert!(requests.offsets(now + 40 * MS).is_some());
         // A plain request after it ends the stillness.
         assert!(!requests.holding(now + 40 * MS));
+    }
+
+    #[test]
+    fn disabled_output_preserves_all_legacy_offsets_even_with_a_cue_field() {
+        let (send, from_bus) = mpsc::sync_channel(4);
+        let mut input = ExpressionIn {
+            requests: Requests::new("boot"),
+            from_bus,
+            said_refused: 0,
+            name_ack: None,
+        };
+        let at = 1_000_000;
+        let mut ordinary = request("planner", 1, at, 0.1);
+        ordinary.offsets.head_roll = -0.05;
+        send.send(ordinary.clone()).unwrap();
+        let expected = input.offsets(at, |_| {});
+        ordinary.lease.sequence += 1;
+        ordinary.name_ack = Some(1.0);
+        send.send(ordinary).unwrap();
+        assert_eq!(input.offsets(at + 1, |_| {}), expected);
+    }
+
+    #[test]
+    fn hold_then_release_in_one_drain_consumes_the_active_head_cue() {
+        let (send, from_bus) = mpsc::sync_channel(4);
+        let at = 1_000_000;
+        let mut input = ExpressionIn {
+            requests: Requests::new("boot"),
+            from_bus,
+            said_refused: 0,
+            name_ack: Some(crate::name_ack_in::NameAckIn::test_active(at)),
+        };
+        let ordinary = request("planner", 1, at, 0.1);
+        let mut reference = Requests::new("boot");
+        reference.take(ordinary.clone(), at).unwrap();
+        let baseline = reference.offsets(at).unwrap();
+        send.send(ordinary.clone()).unwrap();
+        let mut asked = crate::body::Asked {
+            expression: input.offsets(at, |_| {}),
+            ..crate::body::Asked::default()
+        };
+        input.apply_name_ack(at, &mut asked);
+        let cue = asked.expression.unwrap();
+        assert!(cue[0] < baseline[0]);
+        assert_eq!(cue[1..], baseline[1..]);
+        let mut held = ordinary.clone();
+        held.lease.sequence = 2;
+        held.hold = true;
+        send.send(held).unwrap();
+        let mut released = ordinary;
+        released.lease.sequence = 3;
+        send.send(released).unwrap();
+        for now in [at + 1, at + 2] {
+            asked.expression = input.offsets(now, |_| {});
+            input.apply_name_ack(now, &mut asked);
+            assert_eq!(asked.expression, Some(baseline));
+            assert!(!input.holding(now));
+        }
+    }
+
+    #[test]
+    fn local_suppression_consumes_cue_without_changing_ordinary_expression() {
+        use crate::body::Asked;
+        let at = 1_000_000;
+        let baseline = [12.0, -9.0, 3.5];
+        for reason in ["lease", "pause", "unplug", "sleep", "hand", "still"] {
+            let (_send, from_bus) = mpsc::sync_channel(4);
+            let mut input = ExpressionIn {
+                requests: Requests::new("boot"),
+                from_bus,
+                said_refused: 0,
+                name_ack: Some(crate::name_ack_in::NameAckIn::test_active(at)),
+            };
+            let plain = Asked {
+                expression: Some(baseline),
+                ..Asked::default()
+            };
+            let mut asked = plain;
+            input.apply_name_ack(at, &mut asked);
+            assert!(asked.expression.unwrap()[0] < baseline[0], "{reason}");
+            asked = plain;
+            match reason {
+                "lease" => asked.held = true,
+                "pause" => asked.paused = true,
+                "unplug" => asked.unplug = true,
+                "sleep" => asked.asleep = true,
+                "hand" => asked.held_by_test = true,
+                "still" => asked.still = true,
+                _ => unreachable!(),
+            }
+            input.apply_name_ack(at + 10_000, &mut asked);
+            assert_eq!(asked.expression, Some(baseline), "{reason}");
+            // No new hearing, planner frame or ordinary rearm. The original
+            // plan remains fresh throughout this 40 ms interruption.
+            asked = plain;
+            input.apply_name_ack(at + 40_000, &mut asked);
+            assert_eq!(asked.expression, Some(baseline), "{reason}");
+        }
+    }
+
+    #[test]
+    fn servo_arbitration_feedback_consumes_cue_before_release_intake() {
+        let at = 1_000_000;
+        let baseline = [12.0, -9.0, 3.5];
+        let (_send, from_bus) = mpsc::sync_channel(4);
+        let mut input = ExpressionIn {
+            requests: Requests::new("boot"),
+            from_bus,
+            said_refused: 0,
+            name_ack: Some(crate::name_ack_in::NameAckIn::test_active(at)),
+        };
+        let plain = crate::body::Asked {
+            expression: Some(baseline),
+            ..crate::body::Asked::default()
+        };
+        let mut asked = plain;
+        input.apply_name_ack(at, &mut asked);
+        assert!(asked.expression.unwrap()[0] < baseline[0]);
+        // A gesture or mechanical hold wins in the loop after intake. Its
+        // watch callback consumes the cue before the next intake, even if
+        // motion is already eligible again on that next step.
+        input.observe_motion(at + 10_000, false);
+        input.observe_motion(at + 20_000, true);
+        asked = plain;
+        input.apply_name_ack(at + 40_000, &mut asked);
+        assert_eq!(asked.expression, Some(baseline));
+    }
+
+    #[test]
+    fn disabled_cue_preserves_expression_through_all_motion_feedback() {
+        let (_send, from_bus) = mpsc::sync_channel(4);
+        let mut input = ExpressionIn {
+            requests: Requests::new("boot"),
+            from_bus,
+            said_refused: 0,
+            name_ack: None,
+        };
+        for expression in [None, Some([12.0, -9.0, 3.5])] {
+            for allowed in [false, true] {
+                let mut asked = crate::body::Asked {
+                    expression,
+                    held: !allowed,
+                    ..crate::body::Asked::default()
+                };
+                input.observe_motion(1_000_000, allowed);
+                input.apply_name_ack(1_000_000, &mut asked);
+                assert_eq!(asked.expression, expression);
+            }
+        }
     }
 }

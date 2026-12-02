@@ -24668,3 +24668,311 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
         "{pitch} for the edge's {edge:.2}: {said:?}"
     );
 }
+
+/// Same final intake/watch wiring as lamp-body, driven by simulated time.
+/// Renewal of amplitude frames is one uninterrupted cue, not a new hearing.
+fn name_ack_suppression_run(
+    reason: &str,
+    enabled: bool,
+    feedback: bool,
+    rearm: bool,
+) -> (BodyReport, Vec<(Duration, Glimpse)>) {
+    use crate::expression_in::ExpressionIn;
+    use std::cell::RefCell;
+    const BOOT_US: u64 = 1_000_000;
+    static MOVE: Clip = Clip {
+        name: "name-ack-suppression",
+        step_ms: 100,
+        frames: &[
+            [0; 5],
+            [8, 0, 0, 0, 0],
+            [16, 0, 0, 0, 0],
+            [8, 0, 0, 0, 0],
+            [0; 5],
+        ],
+    };
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(18_000));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    if reason == "mechanical" {
+        // The real give-way path, not Asked::held_by_test: the base meets
+        // resistance and is held for EASE_STEPS after it stops pushing.
+        lamp.strains = vec![(ms(8_000), ms(8_200), YAW, 300)];
+    }
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let input = RefCell::new(ExpressionIn::test_input(BOOT_US, enabled));
+    let mut gesture_sent = false;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 60)),
+        || {
+            let at = time.get();
+            let now = BOOT_US + at.as_micros() as u64;
+            // A moving ordinary expression keeps the head awake, so the
+            // positive control exercises the cue rather than a sleeping joint.
+            let ordinary = [20.0 * (at.as_secs_f32() * 8.0).sin(), -9.0, 30.0];
+            let mut asked = Asked {
+                expression: Some(ordinary),
+                ..Asked::default()
+            };
+            let suppressed = (ms(8_000)..ms(8_400)).contains(&at);
+            match reason {
+                "lease" if suppressed => {
+                    asked.held = true;
+                    asked.still = true;
+                    asked.expression = None;
+                }
+                "pause" if suppressed => asked = Asked::PAUSED,
+                "unplug" if suppressed => {
+                    asked = Asked {
+                        unplug: true,
+                        ..Asked::PAUSED
+                    }
+                }
+                "hand" if suppressed => asked.held_by_test = true,
+                "gesture" if at >= ms(8_000) && !gesture_sent => {
+                    gesture_sent = true;
+                    asked.gesture = Some(&MOVE);
+                }
+                _ => {}
+            }
+            let cue_at = if reason == "mechanical" {
+                ms(9_900)
+            } else {
+                ms(8_220)
+            };
+            let amplitude =
+                (at >= cue_at && !(rearm && (ms(14_000)..ms(14_100)).contains(&at))).then_some(1.0);
+            let mut input = input.borrow_mut();
+            input.test_publish(now, amplitude);
+            input.apply_name_ack(now, &mut asked);
+            asked
+        },
+        |glimpse| {
+            if feedback {
+                input.borrow_mut().observe_motion(
+                    BOOT_US + seen_at.get().as_micros() as u64,
+                    glimpse.name_ack_allowed,
+                );
+            }
+            seen.push((seen_at.get(), *glimpse));
+        },
+    );
+    (report, seen)
+}
+
+#[test]
+fn name_ack_run_alive_consumes_suppressed_cues_and_allows_a_new_rearmed_cue() {
+    let ms = Duration::from_millis;
+    for reason in ["lease", "pause", "unplug", "gesture", "hand", "mechanical"] {
+        let (plain_report, plain) = name_ack_suppression_run(reason, false, true, false);
+        let (cue_report, cue) = name_ack_suppression_run(reason, true, true, false);
+        assert_eq!(
+            plain_report.stop,
+            Stop::Cancelled,
+            "{reason}: {plain_report:?}"
+        );
+        assert_eq!(cue_report.stop, Stop::Cancelled, "{reason}: {cue_report:?}");
+        let goals = |seen: &[(Duration, Glimpse)]| {
+            seen.iter()
+                .map(|(at, step)| (*at, step.goals, step.arm_goals))
+                .collect::<Vec<_>>()
+        };
+        // Every goal, including after release, is the exact cue-off result.
+        assert_eq!(goals(&cue), goals(&plain), "resumed after {reason}");
+        assert!(
+            cue.iter()
+                .any(|(at, step)| *at >= ms(8_000) && !step.name_ack_allowed),
+            "{reason}"
+        );
+        if reason == "gesture" {
+            assert!(
+                cue.iter()
+                    .any(|(_, step)| step.gesture == Some("name-ack-suppression"))
+            );
+        }
+        if reason == "hand" {
+            assert!(cue.iter().any(|(_, step)| step.hand));
+        }
+        if reason == "mechanical" {
+            assert!(cue_report.eased[2] > 0, "{cue_report:?}");
+        }
+        let (new_report, new) = name_ack_suppression_run(reason, true, true, true);
+        assert_eq!(new_report.stop, Stop::Cancelled, "{reason}: {new_report:?}");
+        assert!(
+            new.iter()
+                .zip(&plain)
+                .any(|((at, step), (plain_at, plain))| {
+                    at == plain_at
+                        && (ms(14_100)..ms(14_700)).contains(at)
+                        && step.goals[0] != plain.goals[0]
+                }),
+            "a fresh rearmed cue must work after {reason}"
+        );
+    }
+}
+
+#[test]
+fn name_ack_run_alive_gesture_counterfactual_requires_servo_feedback() {
+    let (_, plain) = name_ack_suppression_run("gesture", false, true, false);
+    let (_, old) = name_ack_suppression_run("gesture", true, false, false);
+    // Without post-arbitration feedback the same cue changes real pitch
+    // goals as soon as the short gesture finishes. The fixed run above
+    // compares every goal with the cue-off baseline instead.
+    assert!(
+        old.iter()
+            .zip(&plain)
+            .any(|((at, step), (plain_at, plain))| {
+                at == plain_at
+                    && (Duration::from_millis(8_400)..Duration::from_millis(8_800)).contains(at)
+                    && step.gesture.is_none()
+                    && step.goals[0] != plain.goals[0]
+            })
+    );
+}
+
+/// The reviewer's #9379 real-stall fixture. A full cue is 22.8 counts,
+/// above a hold's 20-count wake threshold. Arrival is aligned to the first
+/// intake after detection; this is not an uninterrupted ramp or hardware UX.
+fn name_ack_first_stall_run(
+    cue_at: Option<Duration>,
+    override_feedback: Option<(Duration, bool)>,
+    rearm: bool,
+) -> (BodyReport, Vec<(Duration, Glimpse)>) {
+    use crate::expression_in::ExpressionIn;
+    use std::cell::RefCell;
+    const BOOT_US: u64 = 1_000_000;
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(16_000));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.hand = Some((ms(8_000), ms(12_000), PITCH, 1835.0));
+    lamp.strains = vec![(ms(8_000), ms(12_000), PITCH, 130)];
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let input = RefCell::new(ExpressionIn::test_input(BOOT_US, true));
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 60)),
+        || {
+            let at = time.get();
+            let now = BOOT_US + at.as_micros() as u64;
+            // After the hand is gone, a genuine ordinary request releases
+            // the hold. The original small oscillation stays inside its
+            // wake threshold and would intentionally keep holding forever.
+            let swing = if at < ms(13_000) { 8.0 } else { 40.0 };
+            let mut asked = Asked {
+                expression: Some([-30.0 + swing * (at.as_secs_f32() * 8.0).sin(), 0.0, 0.0]),
+                ..Asked::default()
+            };
+            let amplitude = cue_at
+                .filter(|start| at >= *start)
+                .filter(|_| !(rearm && (ms(14_000)..ms(14_100)).contains(&at)))
+                .map(|_| 1.0);
+            let mut input = input.borrow_mut();
+            input.test_publish(now, amplitude);
+            input.apply_name_ack(now, &mut asked);
+            asked
+        },
+        |glimpse| {
+            // Only the counterfactual changes gate permission at this
+            // boundary; the observed servo snapshot stays intact.
+            let allowed = override_feedback
+                .filter(|(at, _)| *at == seen_at.get())
+                .map_or(glimpse.name_ack_allowed, |(_, allowed)| allowed);
+            input
+                .borrow_mut()
+                .observe_motion(BOOT_US + seen_at.get().as_micros() as u64, allowed);
+            seen.push((seen_at.get(), *glimpse));
+        },
+    );
+    (report, seen)
+}
+
+#[test]
+fn name_ack_first_stall_cancels_before_next_intake_and_rearms_after_recovery() {
+    let ms = Duration::from_millis;
+    let (report, baseline) = name_ack_first_stall_run(None, None, false);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.stalls[0], 1, "must reach an actual pitch stall");
+    // Public counters describe the previously sampled state. Detection is
+    // one snapshot before the count appears; local permission must already
+    // be false at that earlier boundary.
+    let first = baseline.iter().position(|(_, g)| g.stalls[0] > 0).unwrap();
+    assert!(baseline[first - 2].1.name_ack_allowed);
+    let boundary = baseline[first - 1].0;
+    assert!(!baseline[first - 1].1.name_ack_allowed);
+    assert_eq!(baseline[first].1.goals[0], 1835);
+    let cue_at = boundary + ms(1);
+    let goals = |seen: &[(Duration, Glimpse)]| {
+        seen.iter()
+            .map(|(at, g)| (*at, g.goals, g.arm_goals))
+            .collect::<Vec<_>>()
+    };
+    let (cue_report, cue) = name_ack_first_stall_run(Some(cue_at), None, false);
+    assert_eq!(cue_report.stop, Stop::Cancelled);
+    assert_eq!(cue_report.stalls, report.stalls);
+    assert_eq!(goals(&cue), goals(&baseline), "no replay after the stall");
+
+    // The reviewer's manual boundary cancellation equals production
+    // feedback over the entire run, including after release.
+    let (_, cancelled) = name_ack_first_stall_run(Some(cue_at), Some((boundary, false)), false);
+    assert_eq!(goals(&cancelled), goals(&baseline));
+    // Restore the previous eligible feedback at just this boundary. The
+    // cue undoes the fresh hold before the next callback can cancel it.
+    let (_, old) = name_ack_first_stall_run(Some(cue_at), Some((boundary, true)), false);
+    let differences = old
+        .iter()
+        .zip(&baseline)
+        .filter(|((at, old), (_, plain))| {
+            *at >= cue_at && *at < cue_at + ms(300) && old.goals != plain.goals
+        })
+        .count();
+    assert_eq!(differences, 15, "old ordering must reproduce the review");
+
+    let (fresh_report, fresh) = name_ack_first_stall_run(Some(cue_at), None, true);
+    assert_eq!(fresh_report.stop, Stop::Cancelled);
+    assert_eq!(fresh_report.stalls, report.stalls);
+    let before_rearm = |seen: &[(Duration, Glimpse)]| {
+        seen.iter()
+            .filter(|(at, _)| *at < ms(14_100))
+            .map(|(at, g)| (*at, g.goals, g.arm_goals))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(before_rearm(&fresh), before_rearm(&baseline));
+    assert!(
+        fresh
+            .iter()
+            .zip(&baseline)
+            .any(|((at, fresh), (_, plain))| {
+                (ms(14_100)..ms(14_700)).contains(at)
+                    && fresh.name_ack_allowed
+                    && fresh.goals[0] != plain.goals[0]
+            }),
+        "a new cue must work after recovery and an ordinary rearm frame"
+    );
+}

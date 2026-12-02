@@ -6,6 +6,7 @@ mod alive;
 mod catalogue;
 mod engine;
 pub mod local_time;
+mod name_ack;
 pub mod replay;
 pub mod runtime;
 mod speaking;

@@ -605,6 +605,7 @@ impl Asker {
         let now = lamp_ipc::monotonic_us();
         self.sequence += 1;
         let request = ExpressionBody {
+            name_ack: None,
             lease: ExpressionLease {
                 clock_id: self.clock_id.clone(),
                 session_id: self.session_id.clone(),

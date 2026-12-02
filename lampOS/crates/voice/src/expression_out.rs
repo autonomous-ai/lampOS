@@ -651,6 +651,18 @@ impl ExpressionOut {
     /// this machine's boot identity can be had. Otherwise it is said once
     /// and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
+        Self::from_environment_with_session(None)
+    }
+
+    /// The opt-in physical cue must bind its observations to the same owner
+    /// boot the ring receives over its authority channel. Legacy sessions
+    /// keep their invocation/restart identity when the experiment is off.
+    pub fn from_environment_for_owner(boot: lamp_turn_owner::BootId) -> Option<Self> {
+        let session = lamp_body::name_ack::enabled().then(|| crate::process::boot_text(boot));
+        Self::from_environment_with_session(session.as_deref())
+    }
+
+    fn from_environment_with_session(session: Option<&str>) -> Option<Self> {
         if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -659,7 +671,9 @@ impl ExpressionOut {
             let base = std::env::var("INVOCATION_ID").unwrap_or_else(|_| {
                 format!("voice-{}-{}", std::process::id(), lamp_ipc::monotonic_us())
             });
-            let session_id = session_named(&base, STARTS.fetch_add(1, Ordering::Relaxed));
+            let session_id = session
+                .map(str::to_owned)
+                .unwrap_or_else(|| session_named(&base, STARTS.fetch_add(1, Ordering::Relaxed)));
             Self::on(&bus, clock_id.trim(), &session_id)
         });
         match made {
