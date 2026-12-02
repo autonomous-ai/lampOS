@@ -28,6 +28,10 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 const QUEUED: usize = 1024;
 /// Service calls under way at once for one client; one more is refused.
 const CALLS_AT_ONCE: usize = 16;
+/// Subscriptions one client may hold at once: every topic, as Mirror
+/// subscribes, and the bridge's own; the topics behind them are shared, one
+/// bus subscriber each ([`feeds::MOST_FEEDS`] in all).
+const MOST_SUBSCRIPTIONS: usize = feeds::MOST_FEEDS;
 /// A ping this often, so a client that went away without a word is found.
 const PING_EVERY: Duration = Duration::from_secs(20);
 /// At most one warning this often about what a client sent wrong.
@@ -226,6 +230,11 @@ impl Client {
         if self.subscriptions.contains_key(&id) {
             self.status(wire::ERROR, &format!("subscription {id} is in use already"))
                 .await;
+            return;
+        }
+        if self.subscriptions.len() >= MOST_SUBSCRIPTIONS {
+            let why = format!("{MOST_SUBSCRIPTIONS} subscriptions are held already, the most");
+            self.status(wire::ERROR, &why).await;
             return;
         }
         let Some(channel) = self.shared.channels().get(channel) else {
