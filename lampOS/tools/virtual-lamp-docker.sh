@@ -46,6 +46,13 @@ tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 if [ "${1:-}" = keys ]; then
   exec docker run --rm -it ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
-exec docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
+# The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
+# (macOS: /var/db/timezone/zoneinfo/Asia/Bangkok; Linux: /usr/share/zoneinfo/...), else /etc/timezone, else timedatectl. Odd characters: none passed.
+tz="${TZ:-}"
+if [ -z "$tz" ]; then link="$(readlink /etc/localtime 2>/dev/null || true)"; case "$link" in */zoneinfo/*) tz="${link#*/zoneinfo/}";; esac; fi
+[ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
+[ -n "$tz" ] || tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+case "$tz" in ""|*[!A-Za-z0-9_+/-]*) tzarg=();; *) tzarg=(-e "TZ=$tz");; esac
+exec docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
   -v "$folder:/pairing" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
