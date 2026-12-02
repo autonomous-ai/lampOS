@@ -8,8 +8,8 @@
 //            base_pitch, elbow_pitch, wrist_pitch, wrist_roll, Level 1, Level 6), and the bones' rest poses
 //   dropped  texture coordinates (no material has a texture) and the armature's one animation (the stage turns the
 //            bones itself)
-//   reduced  each part simplified to within ERROR_M of its own shape, and parts smaller than that left out
-//            (meshoptimizer, an absolute error in metres); normals and weights quantized (KHR_mesh_quantization,
+//   reduced  each part simplified to within ERROR_M of its own shape, its shading kept, and parts smaller than that
+//            left out (meshoptimizer, an absolute error in metres); normals and weights quantized (KHR_mesh_quantization,
 //            which three's GLTFLoader reads with no decoder: the stage makes its own loader, so a compressed
 //            model, which needs a decoder, would not load)
 // It writes public/lamp.glb, which is committed (Vite copies it into dist/). `npm run model` remakes it; the page's
@@ -25,10 +25,15 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { MODEL, place } from '../../../../lamp-school/scripts/model.mjs';
 
 const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-/** How far a simplified part may stray from its own shape, in metres. 1.5 mm with collapses across normal seams
-    ('Permissive') gave 17,581 triangles and 496 KB on 2 Dec (0.5 mm without it: 96,390 and 3.2 MB). Not yet looked
-    at on the page: check the shade's face and the base at Mirror's size before keeping it. */
-const ERROR_M = 0.0015;
+/** How far a simplified part may stray from its own shape, in metres, collapses running across normal seams
+    ('Permissive') with a turned normal counted against them (NORMAL_WEIGHT). Measured on 2 Dec, from 459,168
+    triangles: 1.5 mm and 0.1 gave 22,256 triangles and 612 KB, and drawn by the stage it is hard to tell from the full
+    model (the arm, the base's grille, the shade's face and ring); with no weight, 17,581 and 496 KB, but dark smudges on
+    the arm and a torn base top; 0.5 mm with no Permissive, 96,390 and 3.2 MB. MIRROR_MODEL_ERROR_M and
+    MIRROR_MODEL_NORMAL_WEIGHT try others. */
+const ERROR_M = Number(process.env.MIRROR_MODEL_ERROR_M) || 0.0015;
+/** How much a turned normal counts against a collapse: what keeps a hard edge's shading. */
+const NORMAL_WEIGHT = Number(process.env.MIRROR_MODEL_NORMAL_WEIGHT ?? 0.1);
 /** Where the full model is put while this runs (not committed: see .gitignore). */
 const FULL = join(here, '.model', `lamp-${MODEL.sha256.slice(0, 16)}.glb`);
 const OUT = join(here, 'public', 'lamp.glb');
@@ -58,7 +63,11 @@ for (const mesh of root.listMeshes()) {
     if (!indices || !position) continue;
     const source = Uint32Array.from(indices.getArray());
     before += source.length / 3;
-    const [kept] = MeshoptSimplifier.simplify(source, Float32Array.from(position.getArray()), 3, 0, ERROR_M, ['ErrorAbsolute', 'Prune', 'Permissive']);
+    const positions = Float32Array.from(position.getArray()), normal = prim.getAttribute('NORMAL');
+    const flags = ['ErrorAbsolute', 'Prune', 'Permissive'];
+    const [kept] = normal && NORMAL_WEIGHT > 0
+      ? MeshoptSimplifier.simplifyWithAttributes(source, positions, 3, Float32Array.from(normal.getArray()), 3, [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT], null, 0, ERROR_M, flags)
+      : MeshoptSimplifier.simplify(source, positions, 3, 0, ERROR_M, flags);
     if (kept.length === 0) {
       // (a part smaller than the error: a screw, a pin, a component on a board inside the base)
       mesh.removePrimitive(prim);
