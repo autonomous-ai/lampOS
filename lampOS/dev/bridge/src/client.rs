@@ -513,7 +513,13 @@ impl Client {
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
             let answered = if service.is_app() {
-                crate::apps::Apps::call(&shared, service.name(), request).await
+                // An apps call runs to its end on a task of its own, its
+                // caller there or gone: a redeploy cut part way would leave
+                // the old version stopped and the new one not started.
+                let (shared, name) = (shared.clone(), service.name());
+                tokio::spawn(async move { crate::apps::Apps::call(&shared, name, request).await })
+                    .await
+                    .unwrap_or_else(|_| Err("the apps call ended unfinished".into()))
             } else {
                 services::call(service, &shared.config.sockets, request).await
             };
