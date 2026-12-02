@@ -41,7 +41,12 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   strings such as base64 cut short); a filter. Sound topics are read only while open or listened to. A topic that
   goes stays greyed with its last value, and is read again when it comes back. A subscription the bridge refused
   says so in its row ("refused by the bridge: <why> · asked again in N s") and is asked for again after 1 s, 2 s,
-  4 s and so on, at most 30 s apart, until it is taken (`src/link.ts` `answer`, `refusalOf`).
+  4 s and so on, at most 30 s apart, until it is taken, while someone reads it and the bridge advertises it: a row
+  closed, or a topic taken back, cancels its retry (a topic advertised again is asked for afresh), and no retry
+  timer is ever set at no delay. "N subscriptions are held already, the most" names no subscription, and more than
+  one subscribe may be out: every subscription sent in the last 5 s and not yet heard from is then let go (with an
+  unsubscribe, which the bridge takes quietly for one it does not hold) and asked for again; one a message came on is
+  the bridge's (`src/link.ts` `answer`, `refusalOf`, `retryLater`).
 - **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a
   refusal replaces it with "refused by the bridge: <why>". A status is matched only to what it names, in
   lamp-bridge's own words (dev/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
@@ -107,9 +112,11 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
   127.0.0.1, never from another origin. It serves `dist/`, so build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
-  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 29 tests).
+  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 32 tests;
+  the Reviewer's #9470 probes among them: a refused row closed, or its topic taken back, sets no timer over 1.6 s
+  and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Fourteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Fifteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
@@ -126,7 +133,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   restart and is called, is "(not advertised)" with Call refusing when the bridge comes back without it, and is
   chosen again after; a lamp.glb answered 404 keeps "could not be loaded" in the note while the joints are read; a
   refused subscribe to air/state is said in its row and taken on its third asking, and a refused subscribe to a
-  topic the page has just published on leaves the publish "sent"; and the fake refuses another origin with 403.
+  topic the page has just published on leaves the publish "sent"; and the fake refuses another origin with 403; and
+  a refused mic2/audio row closed before its retry sets no timer over the next 1.6 s (259 at no delay before the fix).
   `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
