@@ -3,13 +3,14 @@ night): the program connects here, and gets the REAL lamp for everything (its se
 clock, body/gesture, voice/state, every publish forwarded), except the senses a scenario scripts:
 room/presence, room/activity and room/stood_up. Nothing scripted ever reaches the real lamp's bus.
 
-usage: python tests/relay_lamp.py SCENARIO [--lamp 127.0.0.1:18765]  (prints PORT n: the port to use as LAMP)
+usage: LAMP=<your lamp> python tests/relay_lamp.py SCENARIO [--lamp <your lamp>]  (prints PORT n: the port to use as LAMP)
 scenarios: claps (two clap pairs on ears/sudden, at 3 s and 8 s; ears/sudden scripted), present (a face at the desk all along), arrive (empty desk 10 min, a face at 6 s), round (a face at the desk from the start; it
 leaves at FOCUS+20 s for 8 s and comes back), leave (a 50-minute sitting ends at 6 s, to the left)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import threading
 import time
@@ -17,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import lamp  # noqa: E402
-from fake_bridge import FakeBridge  # noqa: E402
+from fake_lamp import FakeBridge  # noqa: E402  (the kit's own fake bridge)
 
 SCRIPTED = {"room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
             "room/stood_up": "lamp_msgs/StoodUp"}
@@ -118,11 +119,13 @@ def scenario_leave(relay: Relay) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("scenario", choices=("claps", "present", "arrive", "round", "leave"))
-    parser.add_argument("--lamp", default="127.0.0.1:18765")
+    parser.add_argument("--lamp", default=os.environ.get("LAMP"), help="the real lamp (default: $LAMP)")
     parser.add_argument("--fast", help="answer think/fast here with this line (the lamp has none yet)")
     parser.add_argument("--leave-at", type=float, default=40)
     parser.add_argument("--back-at", type=float, default=48)
     args = parser.parse_args()
+    if not args.lamp:
+        parser.error("which lamp? set LAMP or give --lamp")
     relay = Relay(args.lamp, scripted_sounds=args.scenario == "claps", fast=args.fast)
     print(f"relay: on port {relay.port}, the real lamp at {args.lamp}, scenario {args.scenario}", flush=True)
     print(f"PORT {relay.port}", flush=True)

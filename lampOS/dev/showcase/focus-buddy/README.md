@@ -1,6 +1,6 @@
 # Focus buddy
 
-**Level 6 · Advanced · deploy: it runs on the lamp all day** · `focus-buddy/main.py`, 111 lines
+**Level 6 · Advanced · deploy: it runs on the lamp all day** · `focus-buddy/main.py`, 132 lines
 
 ## What you'll see the lamp do
 
@@ -8,13 +8,14 @@ Sit down and settle: its light breathes once, softly. After 25 minutes it stretc
 
 ## Features it uses
 
-`lm deploy`, `lm apps`, `lm logs -f`, `lm stop`, `lm rm`; topics of its own (`focus/state` it tells, `focus/start` it takes); `room/activity`, `light/request`, `lamp.move`.
+`lm deploy`, `lm apps`, `lm logs -f`, `lm stop`, `lm rm`; topics of its own (`focus/state` it tells, `focus/start` it takes, checked); `room/activity`, `light/request`, moves asked as a skill's.
 
 ## Run it
 
 ```sh
 export LAMP=lamp-xxxx.local
-lm deploy programs/focus-buddy && lm apps && lm logs focus-buddy -f
+cd ..                                       # the showcase folder
+lm deploy focus-buddy && lm apps && lm logs focus-buddy -f
 lm pub focus/start '{"minutes": 25}'      # a round now
 lm echo focus/state                         # what it is doing
 lm stop focus-buddy; lm rm focus-buddy
@@ -27,18 +28,21 @@ lm stop focus-buddy; lm rm focus-buddy
 - You sit down and settle (2 minutes at the desk): its light breathes once, softly.
 - After 25 minutes of focus it stretches itself, and a soft light goes once round the ring: break time.
 - Take a break and come back: a small, proud wiggle and a warm glow. Then the next round.
-It never speaks. Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
-Deploy it: lm deploy programs/focus-buddy, then lm apps and lm logs focus-buddy."""
+It never speaks, and its moves give way the moment someone talks to the lamp.
+Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
+Deploy it from the showcase folder: lm deploy focus-buddy, then lm apps and lm logs focus-buddy -f."""
+import math
 import time
 
 import lamp
 
 SETTLE_MIN, FOCUS_MIN, BREAK_MIN = 2, 25, 2                  # settling in, a round of focus, a real break
 BREAK_WAIT_MIN, LONG_AWAY_MIN, GONE_S = 10, 45, 120           # no break taken; a new start; unseen = gone
+ROUND_MIN = (0.1, 180)                                       # the rounds focus/start may ask for, in minutes
 AT_DESK = ("at_desk", "leaning_in", "head_down")              # room/activity's states at the desk
 STRETCH = [[0, 0, 0, 0, 0], [0, 0, 0, 5, 5], [0, 0, 0, 10, 10], [0, 0, 0, 10, 10], [-4, 0, -4, 5, 5], [0, 0, 0, 0, 0]]
 PROUD = [[0, 0, 0, 0, 0], [0, 0, 6, 4, 4], [-3, 0, -6, 4, 4], [0, 0, 6, 4, 4], [0, 0, 0, 0, 0]]
-seen, starts = {}, []
+seen, asked = {}, {}                                          # the newest of each topic; the round asked for
 
 
 def fresh(topic, within=3.0):
@@ -73,6 +77,23 @@ def glow(colour, seconds, kind):
     lamp.publish("light/request", request)
 
 
+def move(frames, step_ms):
+    """A move of ours, under one name, asked as a skill's: the body ends it the moment someone talks."""
+    lamp.call("body/mood", {"move": {"name": "focus-buddy", "step_ms": step_ms, "frames": lamp.move_counts(frames)},
+                            "source": "skill:focus-buddy", "priority": "skill"})
+
+
+def ask(message):
+    """A round asked on focus/start, {"minutes": 0.1 to 180}: the newest wins; anything else is let go."""
+    minutes = message.get("minutes") if isinstance(message, dict) else None
+    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not math.isfinite(minutes) \
+            or not ROUND_MIN[0] <= minutes <= ROUND_MIN[1]:
+        if not (isinstance(message, dict) and message.get("ready")):  # not our own hello, which made the topic
+            print(f'focus/start takes {{"minutes": {ROUND_MIN[0]} to {ROUND_MIN[1]}}}, not {str(message)[:80]}', flush=True)
+        return
+    asked["minutes"] = float(minutes)
+
+
 def tell(phase, **more):
     print(time.strftime("%H:%M:%S"), phase, *(f"{k}={v}" for k, v in more.items()), flush=True)
     lamp.publish("focus/state", dict(phase=phase, **more))
@@ -87,9 +108,9 @@ for name in ("room/activity", "room/presence", "light/state", "expression/state"
 lamp.subscribe("body/gesture", lambda m: print("  body:", m["name"], m["state"], m.get("why", ""), flush=True)
                if m.get("name") == "focus-buddy" else None)
 lamp.publish("focus/start", {"ready": True})                  # makes our command topic, then listens to it
-lamp.subscribe("focus/start", lambda m: starts.append(m) if "minutes" in m else None, timeout=5)
+lamp.subscribe("focus/start", ask, timeout=5)
 
-phase, since, last_here, here_since, focus_min, asked = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
+phase, since, last_here, here_since, focus_min, by_ask = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
 tell(phase)
 while True:
     time.sleep(1)
@@ -97,21 +118,22 @@ while True:
     last_here, here_since = (now, here_since or now) if here else (last_here, None)
     gone = now - last_here                                    # how long nobody has been at the desk
     try:
-        if starts:                                            # a round asked for from the laptop
-            focus_min, last_here, phase, since, asked = float(starts.pop()["minutes"]), now, "focus", now, True
+        minutes = asked.pop("minutes", None)
+        if minutes is not None:                               # a round asked for from the laptop
+            focus_min, last_here, phase, since, by_ask = minutes, now, "focus", now, True
             tell(phase, minutes=focus_min, asked=True)
         elif phase == "away" and here:
             phase, since = "settling", now
             tell(phase)
-        elif phase in ("settling", "focus") and gone > GONE_S and not asked:
+        elif phase in ("settling", "focus") and gone > GONE_S and not by_ask:
             phase = "away"
             tell(phase)
         elif phase == "settling" and now - since >= SETTLE_MIN * 60:
             glow(None, 6, "breathe")                          # one soft breath: I'm with you
-            phase, since, focus_min, asked = "focus", now, FOCUS_MIN, False
+            phase, since, focus_min, by_ask = "focus", now, FOCUS_MIN, False
             tell(phase, minutes=focus_min)
         elif phase == "focus" and now - since >= focus_min * 60 and free():
-            lamp.move(STRETCH, step_ms=700, name="focus-buddy")     # it stretches itself: your cue
+            move(STRETCH, 700)                                # it stretches itself: your cue
             glow(None, 6, "pulse")                            # and a soft light goes once round the ring
             phase, since = "break time", now
             tell(phase)
@@ -123,7 +145,7 @@ while True:
             tell(phase, minutes=focus_min, kept_working=True)
         elif phase == "on break" and here_since and now - here_since >= 3:
             if free():
-                lamp.move(PROUD, step_ms=450, name="focus-buddy")   # back from a break: a proud wiggle
+                move(PROUD, 450)                              # back from a break: a proud wiggle
                 glow("warm", 8, "breathe")
             phase, since = "settling", now
             tell(phase, back_from_break=True)
@@ -139,7 +161,7 @@ while True:
 ## How it works
 
 1. A small state machine over `room/activity`: away, settling (2 min), focus (25), break time, on break, back.
-2. Each change goes on its own topic `focus/state` (Mirror and `lm echo` show it); `focus/start` starts a round from your laptop.
+2. Each change goes on its own topic `focus/state` (Mirror and `lm echo` show it); `focus/start` starts a round from your laptop: 0.1 to 180 minutes, the newest asked wins, anything else is said and let go.
 3. Deployed, the lamp runs it supervised (started again if it ends), and its prints are what `lm logs` shows.
 
 ## Try changing
@@ -147,4 +169,4 @@ while True:
 - 50/10 rounds instead of 25/5: the constants at the top.
 - Tell another program: a second program that listens to `focus/state` and keeps your day's count.
 
-Tested on the fake bridge, the sim and the real lamp: `../../REPORT.md`.
+Its tests, on the kit's fake bridge: `../tests/test_focus_buddy.py` (`pytest tests` in the showcase folder).
