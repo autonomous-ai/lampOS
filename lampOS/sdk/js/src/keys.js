@@ -83,8 +83,8 @@ export class Keyring {
   // removes it in the app. The computer's key goes with the last pairing; with others left it stays.
   forget(lamp) {
     const pairings = this.pairings();
+    if (!Object.hasOwn(pairings, lamp)) return null; // an id such as `__proto__` is not a pairing
     const gone = pairings[lamp];
-    if (!gone) return null;
     delete pairings[lamp];
     const path = join(this.folder, 'lamps.json');
     if (Object.keys(pairings).length) {
