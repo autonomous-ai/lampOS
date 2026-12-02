@@ -135,6 +135,8 @@ class Keyring:
 
     def remember(self, pairing: Pairing) -> None:
         pairings = self.pairings()
+        # A lamp that restarted has a new id at the same host and port: the old pairing there is dead and `hello` would pick it.
+        pairings = {lamp: p for lamp, p in pairings.items() if (p.host, p.port) != (pairing.host, pairing.port)}
         pairings[pairing.lamp] = pairing
         self._own_folder()
         path = self._path()
