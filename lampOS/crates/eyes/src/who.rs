@@ -1119,6 +1119,12 @@ impl People {
     /// Whose print this is, and how alike: the best match at or over
     /// [`SAME_PERSON`], or nobody.
     pub fn who(&self, print: &[f32]) -> Option<(String, f32)> {
+        self.who_at(print, SAME_PERSON)
+    }
+
+    /// [`People::who`] at another bar than [`SAME_PERSON`] (the replay's
+    /// tuning, `identity::Bars`).
+    pub fn who_at(&self, print: &[f32], bar: f32) -> Option<(String, f32)> {
         self.people
             .iter()
             .filter_map(|person| {
@@ -1131,7 +1137,7 @@ impl People {
                     })
                     .map(|best| (person.name.clone(), best))
             })
-            .filter(|(_, best)| *best >= SAME_PERSON)
+            .filter(|(_, best)| *best >= bar)
             .max_by(|a, b| a.1.total_cmp(&b.1))
     }
 
@@ -2353,6 +2359,10 @@ pub struct Held {
     /// When a look last saw the held face on its own or followed id
     /// ([`Held::saw_near_at`]): [`FOLLOW_GAP`] counts from it.
     box_seen_at: Option<Instant>,
+    /// [`HOLD_LIKENESS`] and [`STICKY_HOLD`], unless the replay's tuning
+    /// sets others ([`Held::holds_at`], [`Held::sticky_for`]).
+    hold_likeness: f32,
+    sticky_hold: Duration,
 }
 
 /// What a check with no print does with the one known ([`Held::unprinted`]).
@@ -2397,7 +2407,23 @@ impl Held {
             follow_gap: false,
             held_box: None,
             box_seen_at: None,
+            hold_likeness: HOLD_LIKENESS,
+            sticky_hold: STICKY_HOLD,
         }
+    }
+
+    /// The likeness that still keeps the one known through a miss, for the
+    /// replay's tuning; [`HOLD_LIKENESS`] otherwise.
+    pub fn holds_at(mut self, likeness: f32) -> Self {
+        self.hold_likeness = likeness;
+        self
+    }
+
+    /// How long the sticky hold lasts from the held face's last sighting,
+    /// for the replay's tuning; [`STICKY_HOLD`] otherwise.
+    pub fn sticky_for(mut self, hold: Duration) -> Self {
+        self.sticky_hold = hold;
+        self
     }
 
     /// With `on` (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and [`Held::sticky`], a
@@ -2503,7 +2529,7 @@ impl Held {
             return self.keeps(now);
         }
         self.kept_at
-            .is_some_and(|at| now.saturating_duration_since(at) < STICKY_HOLD)
+            .is_some_and(|at| now.saturating_duration_since(at) < self.sticky_hold)
     }
 
     /// With [`Held::sticky`], their face was seen at `now` on its own or
@@ -2755,7 +2781,7 @@ impl Held {
                 .matched_id
                 .as_deref()
                 .is_some_and(|matched| id == Some(matched));
-        let holds = |likeness: f32| likeness >= HOLD_LIKENESS || on_their_id;
+        let holds = |likeness: f32| likeness >= self.hold_likeness || on_their_id;
         self.keeps(now)
             && likeness.is_some_and(holds)
             && self.matched_id.as_deref().is_none_or(|matched| {
@@ -2801,7 +2827,7 @@ impl Held {
             .map_or_else(|| "none".to_owned(), |(held_x, _)| format!("{held_x:.0}"));
         format!(
             "lamp-eyes: a new unknown face away from the one held (across {x:.0} px, the one held last at {held_x} px): not at their place, the one held stays (sticky T3) until {} s from their last sighting",
-            STICKY_HOLD.as_secs()
+            self.sticky_hold.as_secs()
         )
     }
 
@@ -3056,12 +3082,24 @@ impl Recent {
         likeness_to: impl FnOnce(&str) -> Option<f32>,
         best: Option<f32>,
     ) -> Option<(String, f32)> {
+        self.rematch_at(now, likeness_to, best, REMATCH_LIKENESS)
+    }
+
+    /// [`Recent::rematch`] at another bar than [`REMATCH_LIKENESS`] (the
+    /// replay's tuning, `identity::Bars`).
+    pub fn rematch_at(
+        &self,
+        now: Instant,
+        likeness_to: impl FnOnce(&str) -> Option<f32>,
+        best: Option<f32>,
+        bar: f32,
+    ) -> Option<(String, f32)> {
         let (name, at) = self.last.as_ref()?;
         if now.saturating_duration_since(*at) > REMATCH_WITHIN {
             return None;
         }
         let likeness = likeness_to(name)?;
-        (likeness >= REMATCH_LIKENESS && best.is_none_or(|best| best <= likeness))
+        (likeness >= bar && best.is_none_or(|best| best <= likeness))
             .then(|| (name.clone(), likeness))
     }
 }
