@@ -50,8 +50,13 @@ this is not a task cancellation or a claim that the program spoke successfully.
 The flag survives Tasks restart and remains set if the program disconnects;
 there is no unsolicited speech fallback. Existing tasks without it are not
 reclassified.
-Ship Bridge, Tasks and Voice together; older Tasks rejects the new prepare field,
-and there is no silent fallback that would recreate duplicate speech.
+A kit bridge can also run against an older product. Only the exact Tasks parser
+refusal (`bad_request`, `Send one bounded JSON object with recognized fields.`)
+permits one resend with `no_news` removed and the same guard/request ID. That
+refusal occurs before the task owner receives work. The bridge logs that product
+task news may repeat. The legacy attempt is never retried, even on conflict or a
+lost reply; other errors and uncertain responses never trigger downgrade.
+Updated Tasks and Voice are still needed to suppress duplicate product speech.
 
 Final words come from `get_task` → the exact newest `get_observation` →
 `get_task` again. Store, task, observation identity and digest must agree, and
@@ -60,7 +65,8 @@ the agent working again suppresses an earlier idle answer. Failed/stopped/
 needs-input observations never produce a finished answer. Missing or invalid
 proof is not replaced with bus step words.
 
-Only explicit revision conflicts retry with a fresh guard, at most three
+Apart from the single old-parser compatibility resend, only explicit revision
+conflicts retry with a fresh guard, at most three
 attempts per phase. A confirmation Tasks answers `uncertain` (its store’s
 receipt was late, so it may have committed) is sent again unchanged within
 those three, as Voice does, so Tasks gives back the original result if it

@@ -11908,4 +11908,7 @@ it does not alter the launch prompt, its prepared digest, agent selection,
 authority, observations, on-demand reads or cleanup. Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
 the answer once. See [the slow bridge contract](../dev/think-slow.md). Existing
-unmarked jobs are not migrated; Bridge, Tasks and Voice must be updated together.
+unmarked jobs are not migrated. A newer bridge retries once without the flag only
+on the exact old parser refusal, keeping its guard/request ID and logging that
+news may repeat. Tasks/Voice must support the flag to suppress speech; mixed
+versions preserve slow-job availability without claiming suppression.
