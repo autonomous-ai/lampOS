@@ -25,6 +25,8 @@ use tokio::{
 
 /// What a socket that is not there answers.
 pub const NO_SUCH_SOCKET: &str = "no such socket";
+/// Why `memory/call` fails, for now.
+pub const MEMORY_CLOSED: &str = "memory isn't open to the kit yet";
 
 /// The skill name a say goes under unless the caller gives another.
 const SAY_SKILL: &str = "bridge";
@@ -72,6 +74,7 @@ pub struct Sockets {
     pub actions: PathBuf,
     pub skills: PathBuf,
     pub schedule: PathBuf,
+    /// lamp-memory's socket: not asked yet ([`MEMORY_CLOSED`]).
     pub memory: PathBuf,
     /// The eyes' who socket.
     pub who: PathBuf,
@@ -198,9 +201,9 @@ pub async fn call(
         Service::ScheduleCall => {
             one_line(&sockets.schedule, &Value::Object(request), LINE_WITHIN).await
         }
-        Service::MemoryCall => {
-            one_line(&sockets.memory, &Value::Object(request), LINE_WITHIN).await
-        }
+        // Not for this cut: lamp-memory's socket is its own user's alone
+        // (0600), and a developer-mode way in comes later.
+        Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
         Service::EyesWho => one_line(&sockets.who, &Value::Object(request), LINE_WITHIN).await,
         Service::TasksCall => {
             one_line(

@@ -19,6 +19,12 @@ pub const CAMERA_SCHEMA_NAME: &str = "foxglove.CompressedImage";
 pub const CAMERA_SCHEMA: &str = r#"{"title":"foxglove.CompressedImage","description":"A compressed image","type":"object","properties":{"timestamp":{"type":"object","title":"time","properties":{"sec":{"type":"integer","minimum":0},"nsec":{"type":"integer","minimum":0,"maximum":999999999}},"description":"Timestamp of image"},"frame_id":{"type":"string","description":"Frame of reference for the image. The origin of the frame is the optical center of the camera. +x points to the right in the image, +y points down, and +z points into the plane of the image."},"data":{"type":"string","contentEncoding":"base64","description":"Compressed image data"},"format":{"type":"string","description":"Image format\n\nSupported values: image media types supported by Chrome, such as `webp`, `jpeg`, `png`"}}}"#;
 /// The schema name of a topic nobody declared.
 pub const UNDECLARED: &str = "json";
+/// A channel's `lamp_kind`: what the bus declaration says the topic is.
+pub const LATEST: &str = "latest";
+pub const EVENT: &str = "event";
+/// No declaration: a client cannot know whether the topic keeps a value.
+pub const UNKNOWN: &str = "unknown";
+
 /// Any JSON object: a bus topic's schema, since the bus compares type names
 /// only (Foxglove requires `"type": "object"` at a JSON schema's root; a
 /// payload that is not an object is sent as it is all the same).
@@ -41,6 +47,27 @@ pub struct Channel {
     pub schema_name: String,
     pub schema: &'static str,
     pub source: Source,
+    /// [`LATEST`], [`EVENT`] or [`UNKNOWN`], told as `lamp_kind`: a client
+    /// replays a kept value, never an old event, to a new listener.
+    pub kind: &'static str,
+}
+
+/// A bus topic as a read of the bus finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub topic: String,
+    pub schema_name: String,
+    pub kind: &'static str,
+}
+
+impl Found {
+    pub fn new(topic: &str, schema_name: &str, kind: &'static str) -> Self {
+        Self {
+            topic: topic.to_owned(),
+            schema_name: schema_name.to_owned(),
+            kind,
+        }
+    }
 }
 
 /// Every channel, by id. An id names one topic with one type for as long as
@@ -63,47 +90,50 @@ impl Table {
             next: 1,
             by_id: BTreeMap::new(),
         };
+        // Neither keeps a value: a frame or an event is sent as it comes.
         table.add(
-            CAMERA_TOPIC,
-            CAMERA_SCHEMA_NAME,
+            &Found::new(CAMERA_TOPIC, CAMERA_SCHEMA_NAME, EVENT),
             CAMERA_SCHEMA,
             Source::Camera,
         );
         table.add(
-            crate::slow::EVENTS_TOPIC,
-            UNDECLARED,
+            &Found::new(crate::slow::EVENTS_TOPIC, UNDECLARED, EVENT),
             PERMISSIVE,
             Source::Made(crate::feeds::Made::ThinkSlowEvents),
         );
         table
     }
 
-    fn add(&mut self, topic: &str, schema_name: &str, schema: &'static str, source: Source) {
+    fn add(&mut self, found: &Found, schema: &'static str, source: Source) {
         let id = self.next;
         self.next = self.next.wrapping_add(1).max(1);
         self.by_id.insert(
             id,
             Arc::new(Channel {
                 id,
-                topic: topic.to_owned(),
-                schema_name: schema_name.to_owned(),
+                topic: found.topic.clone(),
+                schema_name: found.schema_name.clone(),
                 schema,
                 source,
+                kind: found.kind,
             }),
         );
     }
 
-    /// Bring the bus's channels to `found`, each topic with its schema name.
+    /// Bring the bus's channels to `found`, each topic with its schema name
+    /// and kind; a topic whose type or kind changed is a new channel.
     /// Whether anything changed.
-    pub fn update(&mut self, found: &[(String, String)]) -> bool {
-        let wanted: BTreeMap<&str, &str> = found
+    pub fn update(&mut self, found: &[Found]) -> bool {
+        let wanted: BTreeMap<&str, &Found> = found
             .iter()
-            .map(|(topic, schema)| (topic.as_str(), schema.as_str()))
+            .map(|found| (found.topic.as_str(), found))
             .collect();
         let before = self.by_id.len();
         self.by_id.retain(|_, channel| {
             channel.source != Source::Bus
-                || wanted.get(channel.topic.as_str()) == Some(&channel.schema_name.as_str())
+                || wanted.get(channel.topic.as_str()).is_some_and(|found| {
+                    found.schema_name == channel.schema_name && found.kind == channel.kind
+                })
         });
         let mut changed = self.by_id.len() != before;
         let present: BTreeSet<String> = self
@@ -112,9 +142,9 @@ impl Table {
             .filter(|channel| channel.source == Source::Bus)
             .map(|channel| channel.topic.clone())
             .collect();
-        for (topic, schema_name) in found {
-            if !present.contains(topic) {
-                self.add(topic, schema_name, PERMISSIVE, Source::Bus);
+        for found in found {
+            if !present.contains(&found.topic) {
+                self.add(found, PERMISSIVE, Source::Bus);
                 changed = true;
             }
         }
@@ -134,19 +164,26 @@ impl Table {
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's.
-pub fn scan(bus: &Bus) -> Option<Vec<(String, String)>> {
+pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
         topics
             .into_iter()
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
-            .map(|topic| {
-                let schema = bus
-                    .declaration(&topic.name)
-                    .ok()
-                    .flatten()
-                    .map_or_else(|| UNDECLARED.to_owned(), |declared| declared.type_name);
-                (topic.name, schema)
+            .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
+                Some(declared) => Found {
+                    kind: match declared.kind {
+                        lamp_bus::Kind::Latest => LATEST,
+                        lamp_bus::Kind::Event => EVENT,
+                    },
+                    schema_name: declared.type_name,
+                    topic: topic.name,
+                },
+                None => Found {
+                    kind: UNKNOWN,
+                    schema_name: UNDECLARED.to_owned(),
+                    topic: topic.name,
+                },
             })
             .collect(),
     )
@@ -236,7 +273,7 @@ mod tests {
     #[test]
     fn every_channel_schema_is_an_object_at_its_root_as_foxglove_requires() {
         let mut table = Table::new();
-        table.update(&[("a/b".to_owned(), "json".to_owned())]);
+        table.update(&[Found::new("a/b", "json", UNKNOWN)]);
         for channel in table.all() {
             let read: Value = serde_json::from_str(channel.schema).unwrap();
             assert_eq!(read["type"], "object", "{}", channel.topic);
@@ -253,8 +290,8 @@ mod tests {
             .collect();
         assert_eq!(made, MADE_TOPICS);
         let found = vec![
-            ("a/b".to_owned(), "json".to_owned()),
-            ("c".to_owned(), "lamp_msgs/X".to_owned()),
+            Found::new("a/b", "json", UNKNOWN),
+            Found::new("c", "lamp_msgs/X", LATEST),
         ];
         assert!(table.update(&found));
         assert!(!table.update(&found), "nothing new");
@@ -267,8 +304,8 @@ mod tests {
         };
         let before = id(&table, "a/b").unwrap();
         assert!(table.update(&[
-            ("a/b".to_owned(), "json".to_owned()),
-            ("c".to_owned(), "lamp_msgs/Y".to_owned()),
+            Found::new("a/b", "json", UNKNOWN),
+            Found::new("c", "lamp_msgs/Y", LATEST),
         ]));
         assert_eq!(id(&table, "a/b"), Some(before));
         assert_eq!(
