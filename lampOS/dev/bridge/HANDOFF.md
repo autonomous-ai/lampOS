@@ -80,7 +80,9 @@ design says.
   `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
   packed by the lamp's own `lamp-skills` in the bridge's stage, then asked of
   root's skills manage helper, which takes the bridge only in developer mode;
-  `lampOS/dev/skills.md`), each with
+  `lampOS/dev/skills.md`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
+  `LAMP_BRIDGE_SKILLS_STAGE` and `LAMP_BRIDGE_LAMP_SKILLS` move its program,
+  stage and the lamp's skills folder for a lamp on a desktop), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the

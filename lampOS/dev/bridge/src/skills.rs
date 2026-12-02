@@ -66,6 +66,38 @@ impl Default for SkillsConfig {
     }
 }
 
+/// The environment's say over each of [`SkillsConfig`]'s paths, for a lamp
+/// on a desktop: `lamp-skills`, the stage, the lamp's skills folder. An
+/// absolute path only; no unit sets them.
+pub const ENVIRONMENT: [&str; 3] = [
+    "LAMP_BRIDGE_SKILLS_PROGRAM",
+    "LAMP_BRIDGE_SKILLS_STAGE",
+    "LAMP_BRIDGE_LAMP_SKILLS",
+];
+
+impl SkillsConfig {
+    /// The product's paths, each replaced by its [`ENVIRONMENT`] variable
+    /// when that is an absolute path.
+    pub fn from_environment(environment: impl Fn(&str) -> Option<String>) -> Self {
+        let mut config = Self::default();
+        let [program, stage, lamp_skills] = ENVIRONMENT.map(|variable| {
+            environment(variable)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+        });
+        if let Some(program) = program {
+            config.program = program;
+        }
+        if let Some(stage) = stage {
+            config.stage = stage;
+        }
+        if let Some(lamp_skills) = lamp_skills {
+            config.lamp_skills = lamp_skills;
+        }
+        config
+    }
+}
+
 /// One check or push at a time: each clears the stage first.
 fn changing() -> &'static tokio::sync::Mutex<()> {
     static CHANGING: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
@@ -567,6 +599,26 @@ esac
             .flatten()
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[test]
+    fn the_product_paths_unless_the_environment_names_absolute_others() {
+        let product = SkillsConfig::from_environment(|_| None);
+        assert_eq!(
+            product.program,
+            Path::new("/opt/lampOS/skills/current/lamp-skills")
+        );
+        assert_eq!(product.stage, Path::new("/var/lib/lampos-bridge/skills"));
+        assert_eq!(product.lamp_skills, Path::new("/var/lib/lampOS/skills"));
+        let moved = SkillsConfig::from_environment(|variable| match variable {
+            "LAMP_BRIDGE_SKILLS_PROGRAM" => Some("/tmp/bin/lamp-skills".into()),
+            "LAMP_BRIDGE_SKILLS_STAGE" => Some("relative/stage".into()),
+            "LAMP_BRIDGE_LAMP_SKILLS" => Some("/tmp/skills".into()),
+            _ => None,
+        });
+        assert_eq!(moved.program, Path::new("/tmp/bin/lamp-skills"));
+        assert_eq!(moved.stage, product.stage, "a relative path is not taken");
+        assert_eq!(moved.lamp_skills, Path::new("/tmp/skills"));
     }
 
     #[tokio::test]

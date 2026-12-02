@@ -22,7 +22,11 @@ can reach it: there is no pairing and no grant.
                 eyes' sight file under it, as the product's units name them
   --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)
   --apps        where deployed apps live (LAMP_BRIDGE_APPS, else /var/lib/lampos-bridge/apps,
-                made 0700 on first use)";
+                made 0700 on first use)
+The kit's skills (skills/check, push, list, remove) run /opt/lampOS/skills/current/lamp-skills,
+stage in /var/lib/lampos-bridge/skills and check against /var/lib/lampOS/skills, unless
+LAMP_BRIDGE_SKILLS_PROGRAM, LAMP_BRIDGE_SKILLS_STAGE or LAMP_BRIDGE_LAMP_SKILLS names another;
+the skills' manage helper is RUN/lampos-skills-manage/manage.sock.";
 
 /// The environment's say over the think socket, below the flag's.
 const THINK_FAST_ENVIRONMENT: &str = "LAMP_BRIDGE_THINK_FAST";
@@ -163,6 +167,8 @@ async fn run(options: Options) -> io::Result<()> {
     );
     let mut config = Config::new(bus, sockets);
     config.apps.root = options.apps(|variable| env::var(variable).ok());
+    config.skills =
+        lamp_bridge::skills::SkillsConfig::from_environment(|variable| env::var(variable).ok());
     eprintln!(
         "lamp-bridge: apps in {}{}",
         config.apps.root.display(),
