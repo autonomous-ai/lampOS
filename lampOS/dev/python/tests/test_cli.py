@@ -550,3 +550,25 @@ def test_call_prints_a_whole_answer_each_item_a_line(capsys, bridge, at):
     bridge.add_service("eyes/who", lambda request: {"image": "x" * 50_000, "note": "y" * 500})
     code, out, _ = lm(capsys, "call", "eyes/who", "--lamp", at)
     assert (code, out) == (0, "image: <50000 characters>\nnote: " + "y" * 500 + "\n")
+
+
+def test_a_stream_reconnects_when_the_bridge_restarts(capsys, bridge, at, monkeypatch):
+    # The ROS developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
+    # Mirror came back. lm echo (and hz, logs -f) connect again, and listen on.
+    monkeypatch.setattr(cli, "_BACKOFF", (0.05, 0.1))
+
+    def restart() -> None:
+        bridge.wait_for(lambda: bridge.subscribed() == ["voice/heard"])
+        bridge.emit("voice/heard", {"text": "one"})
+        time.sleep(0.2)
+        bridge.drop_clients()  # the bridge goes, and is back at once
+        bridge.wait_for(lambda: bridge.subscribed() == [])
+        bridge.wait_for(lambda: bridge.subscribed() == ["voice/heard"], timeout=5)
+        bridge.emit("voice/heard", {"text": "two"})
+
+    threading.Thread(target=restart, daemon=True).start()
+    code, out, err = lm(capsys, "echo", "voice/heard", "--timeout", "1.5", "--lamp", at)
+    assert out == "text: one\n---\ntext: two\n---\n"
+    lines = err.splitlines()
+    assert lines[0].endswith("; reconnecting") and lines[1] == f"lm: reconnected to ws://{at}"
+    assert (code, lines[2:]) == (1, ["lm: no message on voice/heard within 1.5 s"])  # then quiet: its own timeout
