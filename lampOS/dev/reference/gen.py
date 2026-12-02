@@ -1120,7 +1120,7 @@ def anchor(topic: str) -> str:
 
 
 def first_sentence(text: str) -> str:
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text or "").strip()
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", plainly(text or "")).strip()
     # A rustdoc link, [`Type::NAME`], as the code it names.
     text = re.sub(r"\[(`[^`]+`)\](?!\()", r"\1", text)
     text = text.replace("|", "\\|")
@@ -1153,7 +1153,7 @@ def unit_of(name: str, doc: str) -> str:
         if name.endswith(suffix):
             return unit
     # What the first sentence says first: a later one may name another
-    # field's unit, or ROS's (`newton metres`).
+    # field's unit, or one it is not (`not … newton metres`).
     for text in (first_sentence(doc), doc or ""):
         for pattern, unit in DOC_UNITS:
             if re.search(pattern, text):
@@ -1337,6 +1337,46 @@ MEANING_FIXES: dict[str, tuple[str, str]] = {
         "with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)",
     ),
 }
+
+
+# A page says what a topic or a field is in plain words of its own, never by
+# another robot framework's (the owner's rule, 3 Dec: no page a developer
+# reads compares the kit to one). Where a source's words do, they are put
+# plainly here, before a table's cell is cut and on every page made, each
+# checked to be needed still; and no page is made that still names one.
+PLAIN_WORDS: list[tuple[str, str]] = [
+    ("ROS's `sensor_msgs/JointState`: `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is "
+     "the share of its full strength each servo reports (0 to 1) and not ROS's newton metres.",
+     "Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full "
+     "strength each servo reports (0 to 1), not newton metres."),
+    ("And `commanded` (rad), which ROS's has not", "And `commanded` (rad), what each joint was last asked to be."),
+    ("or a ROS encoding such as `rgb8`", "or an uncompressed format such as `rgb8`"),
+    ("a box in fractions of the picture as in ROS4HRI,", "a box in fractions of the picture,"),
+    ("A passing id, as in ROS4HRI: the same", "A passing id: the same"),
+    ("with (0, 0) the top left corner: ROS4HRI's `hri_msgs/NormalizedRegionOfInterest2D`.",
+     "with (0, 0) the top left corner."),
+    ("counter-clockwise seen from above as ROS has yaw.", "counter-clockwise seen from above."),
+    ("0 level, positive tipped down, as ROS has pitch;", "0 level, positive tipped down;"),
+    ("positive tipped down as ROS has it;", "positive tipped down;"),
+    ("One part's health (`diagnostics`): ROS's `diagnostic_msgs/DiagnosticStatus` without `hardware_id`, of which "
+     "one lamp has one.",
+     "One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts "
+     "that explain the level."),
+    ("One fact beside a part's health, both sides text as in ROS's `diagnostic_msgs/KeyValue`.",
+     "One fact beside a part's health: a `key` and its `value`, both text."),
+]
+# A page that names one anyway.
+FRAMEWORK = re.compile(r"[^\n]*\bROS[^\n]*")
+PLAIN_USED: set[str] = set()
+
+
+def plainly(text: str) -> str:
+    """`text` with each of PLAIN_WORDS put plainly."""
+    for said, plain in PLAIN_WORDS:
+        if said in text:
+            PLAIN_USED.add(said)
+            text = text.replace(said, plain)
+    return text
 
 
 # Topics a product lamp doesn't publish, so a developer reads "off", never
@@ -1928,7 +1968,16 @@ def generate() -> dict[str, str]:
     need(not kept, f"{rel(EXAMPLES)} holds real values of topics that may only have made-up ones: "
          f"{', '.join(kept)}; capture again with this gen.py")
     off_on_product_checked()
-    return render(rust, found, msgs_meanings(), bus_map(), bridge(), examples)
+    PLAIN_USED.clear()
+    pages = render(rust, found, msgs_meanings(), bus_map(), bridge(), examples)
+    pages = {name: plainly(text) for name, text in pages.items()}
+    unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
+    need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")
+    for name, text in pages.items():
+        named = FRAMEWORK.search(text)
+        need(named is None, f"{name} would compare the kit to another framework: "
+             f"{named.group(0)[:160] if named else ''}; put it plainly in gen.py's PLAIN_WORDS")
+    return pages
 
 
 def main() -> int:
