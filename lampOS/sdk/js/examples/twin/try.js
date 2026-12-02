@@ -3,7 +3,7 @@
 // for a browser on this network (a phone, a laptop).
 //
 //   node examples/twin/try.js [--lamp-sim PATH] [--bin-dir DIR] [--twin-port N] [--glb PATH] [--no-open]
-//        [--camera] [--microphone] [--no-speaker] [--lan-address IP]
+//        [--camera] [--microphone] [--no-speaker] [--lan] [--lan-address IP]
 //
 // The lamp takes a computer's own sound (`speaker.stream`, played on this computer's speakers) unless --no-speaker.
 //
@@ -17,8 +17,8 @@
 //
 // --lamp-sim PATH  the lamp-sim binary (default: `lamp-sim` on the PATH; lamp-body and lamp-control beside it)
 // The lamp lives in a private folder of its own (~/.lampsim-try-PID, 0700) that Ctrl-C removes, and listens on
-// 127.0.0.1 only: only this program reaches it. The page is the one thing on the network, and it answers only
-// with the token in its URL (printed once). The camera and the microphone are OFF unless you give --camera /
+// 127.0.0.1 only: only this program reaches it. The page is on this computer only and needs no key, unless you add --lan (a phone on your
+// network): then it is the one thing on the network, and it answers only with the token in its URL (printed once). The camera and the microphone are OFF unless you give --camera /
 // --microphone (the host's, opened by lamp-sim only while the lamp's own mark is on): then the lamp has the grant
 // and the page can show the room to anyone on your network who has the link, over plain HTTP. Without them the
 // lamp has neither grant, so no picture of the room is ever on the page. It is the SDK, unchanged: each button is one SDK call, or one
@@ -62,8 +62,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     // lamp-sim starts with one person in front of the lamp; the room starts empty here, so "someone arrives" is an arrival.
     await new Promise((resolve) => execFile(options['lamp-sim'] ?? 'lamp-sim', ['people', '0', dir], () => resolve()));
     const on = [camera && 'CAMERA', microphone && 'MICROPHONE'].filter(Boolean).join(' and ');
-    console.log(`\n  Open this on any device on your network:\n\n    ${running.network ?? running.url}\n\n  (the token in it is the key; Ctrl-C stops everything)`);
-    console.log(on ? `  ${on} ON: anyone on your network who has this link (the token in it) can see the room${camera ? "'s camera" : ''}, over plain HTTP.\n` : '  The camera and the microphone are off.\n');
+    console.log(running.network
+      ? `\n  Open this on any device on your network:\n\n    ${running.network}\n\n  (the token in it is the key; Ctrl-C stops everything)`
+      : `\n  Open this on this computer:\n\n    ${running.url}\n\n  (no key: the page answers only to this computer, and only to its own address; add --lan for a phone; Ctrl-C stops everything)`);
+    console.log(on ? (running.network ? `  ${on} ON: anyone on your network who has this link (the token in it) can see the room${camera ? "'s camera" : ''}, over plain HTTP.\n` : `  ${on} ON, for this computer's page only.\n`) : '  The camera and the microphone are off.\n');
     // The lamp's parts end with lamp-sim, a moment after it; the folder goes once they are gone.
     const end = async (code) => {
       ending = true;

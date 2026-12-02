@@ -74,11 +74,12 @@ test('one command: the lamp, the pairing and the twin on it, and all of it stops
     return start({ 'lamp-sim': stub, dir: join(folder, 'lamp'), port: String(port), 'twin-port': String(twinPort), glb, flags: ['--no-open'] }, () => {});
   }, { ports: 2 });
   try {
-    assert.match(running.url, new RegExp(`^http://localhost:${twinPort}/\\?t=`));
+    assert.match(running.url, new RegExp(`^http://localhost:${twinPort}/`));
     const page = await fetch(running.url);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /Lamp twin/);
-    assert.notEqual((await fetch(`http://localhost:${twinPort}/`)).status, 200, 'the page answers only with its token');
+    assert.doesNotMatch(running.url, /\?t=/, 'the virtual lamp\'s page needs no key');
+    assert.equal((await fetch(`http://localhost:${twinPort}/`, { headers: { origin: 'https://evil.example' } })).status, 403, 'but not for another website');
   } finally {
     running.stop();
   }
