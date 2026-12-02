@@ -14783,6 +14783,13 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
+        // `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): the near hearing by the line's
+        // start, read before the rule's `attention` borrow below.
+        let near_hey = if self.simple_call && self.near_hey {
+            near_hey_calls(&seen.heard, self.near_name(seen.began_us))
+        } else {
+            None
+        };
         let attention = &mut self.attention;
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
@@ -15029,9 +15036,8 @@ impl Heeding {
             }
             // `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): "Hey Lamp" in its words and
             // the name heard near by its start, both, is the call.
-            if self.near_hey
-                && own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
-                && let Some(score) = near_hey_calls(&seen.heard, self.near_name(seen.began_us))
+            if own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
+                && let Some(score) = near_hey
             {
                 eprintln!(
                     "lamp-voice second: request {request}: its words open \"Hey Lamp\" and lamp-name heard the name near, at {score:.2}, by its start: the call (LAMP_SIMPLE_CALL_NEAR_HEY)"
