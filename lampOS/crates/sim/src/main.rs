@@ -666,9 +666,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
             let marked = ring.camera_marked_us != 0
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
+            // The camera is open when the lamp is told always, when a client's mark shows (`--camera`), or while the voice permits it (the eyes' socket).
+            let open = camera_always
+                || (camera_on_mark
+                    && (marked || lamp_sim::eyes::permitted(std::time::SystemTime::now())));
             match &world {
-                Some(world) => world.camera(camera_always || (camera_on_mark && marked)),
-                None => camera.step(camera_always || (camera_on_mark && marked)),
+                Some(world) => world.camera(open),
+                None => camera.step(open),
             }
             if tick.is_multiple_of(5) {
                 let _ = people.say();

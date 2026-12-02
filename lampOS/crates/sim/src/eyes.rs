@@ -3,13 +3,15 @@
 //! `LAMP_EYES_FULL_LOOK_FILE` (the product's `lamp-eyes --full-look-file`) once it carries that ask's id.
 //! Here the still is the lamp's own picture (`DIR/sight.jpg`, the MuJoCo head camera or the host's), tagged with the id as
 //! `lamp_eyes::full_look::tagged` does. Only a picture the eyes have just made is answered: no fresh `sight.jpg` (the camera
-//! is shut, no camera grant) means no still, and the voice says the eye was shut. The permit messages on the same socket are read and dropped.
+//! is shut, no camera grant) means no still, and the voice says the eye was shut. The permit messages on the same socket (`{"camera":true}`
+//! every 0.5 s while the microphone is permitted) are what opens the head camera, as the real eyes open while the voice permits ([`permitted`]).
 
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The eyes' socket in the lamp's folder.
 pub const SOCKET: &str = "eyes.sock";
@@ -29,6 +31,31 @@ pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
     out.extend_from_slice(text.as_bytes());
     out.extend_from_slice(jpeg.get(2..).unwrap_or_default());
     out
+}
+
+/// When the voice last said the camera may be open (`{"camera":true}`, repeated every 0.5 s while the microphone is permitted), in unix
+/// milliseconds; 0 after a `{"camera":false}`. One lamp to a process.
+static PERMITTED_AT_MS: AtomicU64 = AtomicU64::new(0);
+/// The real eyes close when the permission has not come for a second and a half.
+const PERMIT_FOR_MS: u64 = 1_500;
+
+fn unix_ms(now: SystemTime) -> u64 {
+    now.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
+
+/// A `{"camera":true|false}` datagram: what the voice says to the eyes. Anything else is not one.
+pub fn permit(message: &[u8]) -> Option<bool> {
+    serde_json::from_slice::<serde_json::Value>(message)
+        .ok()?
+        .get("camera")?
+        .as_bool()
+}
+
+/// Whether the voice lets the camera be open now, as the real eyes take it: a yes within the last 1.5 s.
+pub fn permitted(now: SystemTime) -> bool {
+    let at = PERMITTED_AT_MS.load(Ordering::Relaxed);
+    at != 0 && unix_ms(now).saturating_sub(at) < PERMIT_FOR_MS
 }
 
 /// The id of a `{"look_full":ID[,"side":N]}` datagram; any other message is not an ask.
@@ -75,6 +102,12 @@ pub fn start(dir: &Path) -> io::Result<PathBuf> {
         .spawn(move || {
             let mut got = [0u8; 256];
             while let Ok(length) = socket.recv(&mut got) {
+                if let Some(yes) = permit(&got[..length]) {
+                    PERMITTED_AT_MS.store(
+                        if yes { unix_ms(SystemTime::now()) } else { 0 },
+                        Ordering::Relaxed,
+                    );
+                }
                 if let Some(id) = ask(&got[..length]) {
                     let _ = answer(&dir, id, SystemTime::now());
                 }
@@ -100,6 +133,21 @@ mod tests {
         assert_eq!(ask(br#"{"look_full":7,"side":3264}"#), Some(7));
         assert_eq!(ask(br#"{"permit":true}"#), None);
         assert_eq!(ask(b"not json"), None);
+    }
+
+    #[test]
+    fn the_camera_is_open_for_a_second_and_a_half_after_a_yes_and_shut_by_a_no() {
+        assert_eq!(permit(br#"{"camera":true}"#), Some(true));
+        assert_eq!(permit(br#"{"camera":false}"#), Some(false));
+        assert_eq!(permit(br#"{"look_full":3}"#), None);
+        PERMITTED_AT_MS.store(unix_ms(SystemTime::now()), Ordering::Relaxed);
+        assert!(permitted(SystemTime::now()));
+        assert!(
+            !permitted(SystemTime::now() + Duration::from_secs(2)),
+            "no yes for 1.5 s: the eyes close"
+        );
+        PERMITTED_AT_MS.store(0, Ordering::Relaxed);
+        assert!(!permitted(SystemTime::now()), "a no shuts it at once");
     }
 
     #[test]
@@ -140,7 +188,7 @@ mod tests {
         std::fs::write(dir.join("sight.jpg"), [0xff, 0xd8, 0xff, 0xd9]).unwrap();
         let path = start(&dir).unwrap();
         let client = UnixDatagram::unbound().unwrap();
-        client.send_to(br#"{"permit":true}"#, &path).unwrap();
+        client.send_to(br#"{"camera":true}"#, &path).unwrap();
         client.send_to(br#"{"look_full":77}"#, &path).unwrap();
         let still = dir.join(STILL);
         for _ in 0..100 {
