@@ -117,6 +117,9 @@ _BRIGHTEST = 5
 _LIGHT_HOLD = 10.0
 _LIGHT_RENEW = 4.0
 _LIGHT = "light/request"
+# Each light this program asks for without a source is the next of these (skill:NAME, then
+# skill:NAME#2 ...): the ring keeps one light a source, so lights never share one by default.
+_glow_numbers = itertools.count(1)
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
 # The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
@@ -179,6 +182,8 @@ class Lamp:
         self._next_subscription = itertools.count(1)
         self._next_channel = itertools.count(1)
         self._next_call = itertools.count(1)
+        self._glows: dict[str, Glow] = {}  # the newest light held of each source (light())
+        self._glows_lock = threading.Lock()
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
@@ -496,9 +501,16 @@ class Lamp:
         released). It is asked for on light/request as the body's arbitration reads it (a claim:
         who asks, how much it matters, until when on the lamp's own clock, read from
         expression/state); a claim holds 30 s at most, so one held longer is asked again while
-        held, and lapses a few seconds after the program ends. ``source`` names who asks (the
-        program's own name, as skill:NAME, unless given) and ``priority`` how much it matters,
-        one of idle, skill, conversation, safety and person: as a skill, it gives way to talk.
+        held, and lapses a few seconds after the program ends. ``source`` names who asks and
+        ``priority`` how much it matters, one of idle, skill, conversation, safety and person: as
+        a skill, it gives way to talk.
+
+        The ring keeps one light a source, and shows the highest priority held, the newest of
+        equal priority. Unless ``source`` is given, each light has its own, the program's name:
+        skill:NAME, then skill:NAME#2, #3 ... in turn, so lights held at once never take each
+        other's place: the newest shows, and releasing it shows the one under it again. A light
+        given a source another light of this program holds replaces that one, which is then
+        over. The ring keeps 16 sources at once, the lamp's own skills' among them.
 
         Returns a Glow: ``.release()``, or leaving its ``with`` block, gives the light back to
         what it was. ValueError for another colour or level; ServiceError on a lamp that says no
@@ -511,11 +523,30 @@ class Lamp:
             raise ValueError(f"seconds is a number above 0, or None until released; not {seconds!r}")
         if priority not in PRIORITIES:
             raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
-        source = f"skill:{program_move_name()}" if source is None else source
+        if source is None:  # its own (the second reader's P2 on #9479: the ring keeps one a source)
+            number = next(_glow_numbers)
+            source = f"skill:{program_move_name()}" + (f"#{number}" if number > 1 else "")
         _check_source(source)
         glow = Glow(self, {"source": source, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds)
-        glow._ask()
+        with self._glows_lock:
+            older = self._glows.get(source)
+            self._glows = {each: kept for each, kept in self._glows.items() if kept.held}  # those over, forgotten
+            self._glows[source] = glow
+        if older is not None:
+            older._replaced()  # before this one asks: no renewal of the older comes after it
+        try:
+            glow._ask()
+        except BaseException:
+            glow._done.set()
+            self._forget_glow(glow)
+            raise
         return glow
+
+    def _forget_glow(self, glow: Glow) -> None:
+        """A glow over: its source no longer this program's, unless a newer glow holds it."""
+        with self._glows_lock:
+            if self._glows.get(glow._claim["source"]) is glow:
+                del self._glows[glow._claim["source"]]
 
     def _lamp_now(self) -> tuple[str, int]:
         """The lamp's own clock now, (clock_id, microseconds), from expression/state's stamp, a
@@ -2091,7 +2122,7 @@ def move_request(
 
 def program_move_name() -> str:
     """The name this program's moves have when it gives none, the same each run, as a-z, 0-9, -
-    and _: its name as an app on the lamp (LAMP_APP, which the bridge sets); else its file's
+    and _: its name as an app on the lamp (LAMP_APP, which the bridge sets from #9447 on); else its file's
     (peek.py: peek), or its folder's when the file is main.py (moth/main.py: moth), as every
     deployed folder's is; "move" where there is none (python -c, a prompt, a notebook)."""
 
@@ -2170,7 +2201,9 @@ def _check_source(source: Any) -> None:
 
 def deployed() -> str | None:
     """The name this program runs under as an app deployed on the lamp (LAMP_APP, which the
-    bridge sets for what it runs); None anywhere else, such as on a laptop."""
+    bridge sets for what it runs from #9447, first/kit-deploy, on); None anywhere else, such as on
+    a laptop, and on a lamp whose bridge is older: there, a deployed program can't tell (the
+    second reader's P2 on #9479), though its moves are still named after its folder or file."""
     return os.environ.get("LAMP_APP") or None
 
 
@@ -2189,8 +2222,8 @@ class SlowAnswer(str):
 
 class Glow:
     """A light asked for with Lamp.light(): held (asked again while held) until its seconds are
-    over or ``release()``, which gives the ring back to what it showed. A ``with`` block releases
-    it at its end."""
+    over, ``release()``, which gives the ring back to what it showed, or a newer light of its
+    source. A ``with`` block releases it at its end."""
 
     def __init__(self, lamp: Lamp, claim: dict[str, str], light: dict[str, Any], seconds: float | None) -> None:
         self._lamp = lamp
@@ -2206,6 +2239,7 @@ class Glow:
         left = None if self._ends is None else self._ends - time.monotonic()
         if left is not None and left <= 0:
             self._done.set()
+            self._lamp._forget_glow(self)
             return
         hold = _LIGHT_HOLD if left is None else min(left, _LIGHT_HOLD)
         with self._lock:
@@ -2223,26 +2257,38 @@ class Glow:
             try:
                 self._ask()
             except LampError as error:  # the lamp gone: the light lapses by itself
-                log.warning("lamp: the light couldn't be asked for again: %s", error)
+                if not self._lamp._closing:  # a program that closed it knows (the reader's P3 on #9479)
+                    log.warning("lamp: the light couldn't be asked for again: %s", error)
                 return
+
+    def _replaced(self) -> None:
+        """A newer light of this one's source holds it now (the ring keeps one a source): this one
+        is over, asked for no more and given back by no release, which would take the newer's."""
+        with self._lock:  # once an asking again in flight has gone out, before the newer asks
+            self._done.set()
 
     @property
     def held(self) -> bool:
-        """Whether it is still held: neither released nor over."""
+        """Whether it is still held: neither released, replaced nor over."""
         return not self._done.is_set() and (self._ends is None or time.monotonic() < self._ends)
 
     def release(self) -> None:
         """Give the light back: it is asked for until now, which no longer holds, so the ring shows
-        what it would without it. Again, nothing more."""
+        what it would without it: a light held under it, or the person's own. Nothing once it is
+        over (its seconds run out, released, or replaced by a newer light of its source): it holds
+        nothing then, and giving back its source could take a newer light's (the second reader's
+        P2 on #9479)."""
         with self._lock:
             if self._done.is_set():
                 return
             self._done.set()
-            try:
-                clock, now = self._lamp._lamp_now()
-                self._lamp.publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
-            except LampError as error:  # the lamp gone: what was asked lapses by itself
-                log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
+            if self._ends is None or time.monotonic() < self._ends:
+                try:
+                    clock, now = self._lamp._lamp_now()
+                    self._lamp.publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
+                except LampError as error:  # the lamp gone: what was asked lapses by itself
+                    log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
+        self._lamp._forget_glow(self)
 
     def __enter__(self) -> Glow:
         return self

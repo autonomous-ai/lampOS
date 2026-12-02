@@ -60,12 +60,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.30
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.31
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.30 here, as on your lamp
+ok    lampos-kit 0.1.31 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -240,9 +240,9 @@ programs at it ([#9435](https://github.com/autonomous-ai/lampOS/issues/9435)).
 | Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
 | Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
-| The ring's light, given back after | `with lamp.light("warm", 3):` (ten colours, levels 1 to 5) | |
+| The ring's light, given back after | `with lamp.light("warm", 3):` (ten colours, levels 1 to 5; each its own, the newest shown) | |
 | A camera frame as a small grey picture | `lamp.thumbnail(frame["data"])`: 30 rows of 40, pure Python | |
-| Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None | |
+| Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None (and on a lamp whose bridge is before #9447) | |
 | Which library you have | `lamp.__version__` | `lm --version` |
 | Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
