@@ -180,7 +180,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 25 unit + 2 cli + 27 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 26 unit + 2 cli + 28 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -286,7 +286,21 @@ nothing, then goes ahead once it reads. Both failed on the reviewed head (it
 deleted both versions; its deploy wrote over the kept one), and pass here
 (the whole suite 3 times). An earlier bridge's new version
 (`.deploy-<name>-<pid>`) is no longer deleted unread: it is taken as the
-app's new version beside it. One more test deploys a
+app's new version beside it.
+
+The Reviewer's one on #9447 at `7af93e2fe0`: a removal now removes every
+version a start would find for the app (its folder, `.deploying-<name>`,
+`.replaced-<name>` and an earlier bridge's `.deploy-<name>-<pid>`), each
+version's note first, and fails saying why when the apps' folder can't be
+read or anything can't be removed, so `removed` never leaves a version a
+start would run; a removal also takes what is left of an app that isn't
+registered. An end-to-end test seeds a stopped app, a whole new version
+beside it and an earlier bridge's whole new version that is to run, removes
+the app through the bridge binary and starts the binary again: nothing of it
+comes back or runs. It failed on the reviewed head (the earlier bridge's
+version came back and ran) and passes here; a unit test checks a removal
+takes those versions and no other app's, and fails, its notes gone first,
+when the apps' folder refuses it. One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -389,7 +403,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: the Reviewer's HOLD on #9447 at `aafb3b479d` (an
+- Reviews answered here: the Reviewer's HOLD on #9447 at `7af93e2fe0` (a
+  removal leaving an earlier bridge's version a start would run), the
+  Reviewer's HOLD on #9447 at `aafb3b479d` (an
   unreadable note taken for no note, so both whole versions deleted), the
   Reviewer's HOLD on #9447 at `14db07cb23` (a
   refused rename in `reconcile` deleting both whole versions; a group not
