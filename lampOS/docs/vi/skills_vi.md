@@ -3918,6 +3918,16 @@ cả hai người viết.
   đánh giá đúng, mỗi lần DeepSeek sửa cũng phải qua `quick_reaction`, lần
   sửa không phải phản ứng nhanh chuyển sang dạng giữa (hai P2 của
   Reviewer-lead trên #7764).
+  **Một yêu cầu theo dõi nói bằng lời thường đến được `make_skill` (#8079).**
+  Trên lamp-9adf (2/12, row-8706, 0/4) "tell me when Bitcoin drops under ninety
+  thousand", nghe đủ, được trả lời "I can't watch a price": `make_skill` có
+  được đưa ra nhưng không được gọi, vì không có gì nói với model rằng việc
+  theo dõi là một skill. Khi `LAMP_SKILL_RECURRING_TOLD` bật, `request` của
+  `make_skill` nói điều đó cạnh việc lặp lại (`skill_recurring::REQUEST_TOLD`,
+  339 byte): yêu cầu được báo khi điều chỉ web biết vượt một mốc ("tell me when
+  Bitcoin drops under 90k") là một skill, không bao giờ là "đèn không theo dõi
+  được". Model phán đoán theo nghĩa; không có gì khớp theo chữ của người nói.
+  Khi tắt, như trước.
   **Theo dõi dữ liệu bên ngoài là task theo đồng hồ, không bao giờ là nhắc
   việc (#8079).** Trên lamp-9adf (20/11) "Lamp, if Bitcoin goes under
   ninety thousand dollars, tell me right away." bị đặt trên topic

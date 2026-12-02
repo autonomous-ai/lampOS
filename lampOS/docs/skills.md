@@ -7661,6 +7661,15 @@ the same code for both writers.
   kept as a daily task), and after a true judgement each DeepSeek repair is
   held to `quick_reaction` too, one that is none going to the middle form
   (the Reviewer-lead's two P2s on #7764).
+  **A watch asked in plain words reaches `make_skill` (#8079).** On lamp-9adf
+  (2 Dec, row-8706, 0/4) "tell me when Bitcoin drops under ninety thousand",
+  heard whole, was answered "I can't watch a price": `make_skill` was offered
+  and never called, since nothing told the model a watch is a skill. With
+  `LAMP_SKILL_RECURRING_TOLD` on, `make_skill`'s `request` says so beside the
+  repeat (`skill_recurring::REQUEST_TOLD`, 339 bytes): an ask to be told when
+  what only the web knows passes a mark ("tell me when Bitcoin drops under
+  90k") is a skill, never "the lamp can't watch it". The model judges the
+  meaning; nothing matches the person's words. Off, as before.
   **A watch on outside data is a clock task, never a reminder (#8079).**
   On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
   dollars, tell me right away." was put on a topic `price/bitcoin` the lamp
