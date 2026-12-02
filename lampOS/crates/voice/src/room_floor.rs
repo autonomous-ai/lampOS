@@ -69,6 +69,16 @@ pub struct Near {
     run: u8,
     /// Until when a block under the floor is heard.
     held_until_us: Option<u64>,
+    /// `LAMP_NAME_OPENS_FLOOR_MS`, in microseconds; 0 is off.
+    name_hold_us: u64,
+    /// Until when a block under the floor is heard for a heard name.
+    named_until_us: Option<u64>,
+    /// When the lamp's own voice last sounded.
+    sounded_us: Option<u64>,
+    /// Whether the name's hold let a block under the floor through, to be
+    /// told once a hold ([`Self::opened_by_name`]).
+    opened_by_name: bool,
+    told: bool,
 }
 
 /// Blocks over the floor in a row that earn the hold.
@@ -80,6 +90,11 @@ impl Near {
             hold_us: hold_ms.min(1_000) * 1_000,
             run: 0,
             held_until_us: None,
+            name_hold_us: 0,
+            named_until_us: None,
+            sounded_us: None,
+            opened_by_name: false,
+            told: false,
         }
     }
 
@@ -91,6 +106,41 @@ impl Near {
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(0),
         )
+        .naming(name_hold_ms(
+            std::env::var(NAME_OPENS_ENVIRONMENT).ok().as_deref(),
+        ))
+    }
+
+    /// [`NAME_OPENS_ENVIRONMENT`]'s time, in milliseconds; 0 is off.
+    pub fn naming(mut self, ms: u64) -> Self {
+        self.name_hold_us = ms * 1_000;
+        self
+    }
+
+    /// The lamp's own voice sounds at `at_us`: a name heard in it, or within
+    /// [`ECHO_TAIL_US`] after it, is its own and opens nothing (#9343).
+    pub fn sounding(&mut self, at_us: u64) {
+        self.sounded_us = Some(at_us);
+    }
+
+    /// lamp-name heard the name, begun at `began_us`, told at `now_us`, with
+    /// this score: a sure hearing ([`NAME_OPENS_SCORE`]) holds the floor
+    /// open for the switch's time from `now_us`, so the question after it
+    /// is heard whole. One begun in the lamp's own voice or its tail is not.
+    pub fn named(&mut self, began_us: u64, now_us: u64, score: f32) {
+        let own = self
+            .sounded_us
+            .is_some_and(|sounded| began_us <= sounded.saturating_add(ECHO_TAIL_US));
+        if self.name_hold_us > 0 && score >= NAME_OPENS_SCORE && !own {
+            self.named_until_us = Some(now_us + self.name_hold_us);
+            self.told = false;
+        }
+    }
+
+    /// Whether the name's hold let a block under the floor through since the
+    /// last ask, once a hold; asking clears it.
+    pub fn opened_by_name(&mut self) -> bool {
+        std::mem::take(&mut self.opened_by_name)
     }
 
     /// Whether a block of this level, read at this time, is at or over the
@@ -104,8 +154,39 @@ impl Near {
             return true;
         }
         self.run = 0;
-        self.held_until_us.is_some_and(|until| at_us <= until)
+        if self.held_until_us.is_some_and(|until| at_us <= until) {
+            return true;
+        }
+        let named = self.named_until_us.is_some_and(|until| at_us <= until);
+        if named && !self.told {
+            self.opened_by_name = true;
+            self.told = true;
+        }
+        named
     }
+}
+
+/// `LAMP_NAME_OPENS_FLOOR_MS` (#8728): a whole number of milliseconds from
+/// 500 to 5,000, off unless set and for any other value. A sure hearing of
+/// the lamp's name holds the faint floor open that long after it, so a
+/// call said softly is not turned away (lamp-6baf, 2 Dec: 7 of 14 calls
+/// heard at 0.91-1.00 opened no line, their speech under -28 dBFS). A line
+/// with no name, and the floor's level, are as before.
+pub const NAME_OPENS_ENVIRONMENT: &str = "LAMP_NAME_OPENS_FLOOR_MS";
+
+/// The least score of a hearing that holds the floor open.
+pub const NAME_OPENS_SCORE: f32 = 0.9;
+
+/// How long after the lamp's own voice a name heard is still its own: as
+/// `own_echo::TAIL_US`.
+pub const ECHO_TAIL_US: u64 = 1_500_000;
+
+/// [`NAME_OPENS_ENVIRONMENT`]'s value, in milliseconds, or 0.
+pub fn name_hold_ms(value: Option<&str>) -> u64 {
+    value
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|ms| (500..=5_000).contains(ms))
+        .unwrap_or(0)
 }
 
 /// How far the room microphone rose over its quiet (`room/sound`), sampled
@@ -269,6 +350,82 @@ impl RoomFloor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FLOOR: u8 = 100;
+    const SOFT: u8 = 80;
+    const LOUD: u8 = 120;
+
+    /// #8728 (`LAMP_NAME_OPENS_FLOOR_MS`): on lamp-6baf (17292, 2 Dec) 7 of
+    /// 14 calls heard at 0.91-1.00 opened no line, their speech 1 to 20 dB
+    /// under the floor. A sure hearing of the name holds the floor open for
+    /// the switch's time; nothing else does, and nothing else changes.
+    #[test]
+    fn a_heard_name_holds_the_floor_open_and_nothing_else_does() {
+        // Named: a soft line after it is heard, until the time is out.
+        let mut named = Near::new(0).naming(3_000);
+        named.named(1_000_000, 1_000_000, 0.95);
+        assert!(named.hears(SOFT, FLOOR, 1_500_000));
+        assert!(named.opened_by_name());
+        assert!(named.hears(SOFT, FLOOR, 4_000_000));
+        assert!(!named.opened_by_name(), "told once a hold");
+        assert!(!named.hears(SOFT, FLOOR, 4_000_001));
+        // No name: the same soft line stays turned away, the switch on.
+        let mut unnamed = Near::new(0).naming(3_000);
+        assert!(!unnamed.hears(SOFT, FLOOR, 1_500_000));
+        assert!(!unnamed.opened_by_name());
+        // An unsure hearing earns nothing.
+        let mut unsure = Near::new(0).naming(3_000);
+        unsure.named(1_000_000, 1_000_000, 0.89);
+        assert!(!unsure.hears(SOFT, FLOOR, 1_500_000));
+        // A call at a normal level is heard as it always was, named or not,
+        // and its blocks are not counted as opened by the name.
+        let mut normal = Near::new(0).naming(3_000);
+        normal.named(1_000_000, 1_000_000, 0.99);
+        assert!(normal.hears(LOUD, FLOOR, 1_100_000));
+        assert!(!normal.opened_by_name());
+        // The switch off: a heard name changes nothing.
+        let mut off = Near::new(0);
+        off.named(1_000_000, 1_000_000, 1.0);
+        assert!(!off.hears(SOFT, FLOOR, 1_500_000));
+    }
+
+    /// #8728 with #9343: the lamp's own voice saying its name is not a call.
+    /// A name heard while the lamp sounds, or within [`ECHO_TAIL_US`] after
+    /// it last did, earns no hold.
+    #[test]
+    fn a_name_heard_in_the_lamps_own_voice_or_its_tail_holds_nothing_open() {
+        let mut speaking = Near::new(0).naming(3_000);
+        speaking.sounding(1_000_000);
+        speaking.named(1_000_000, 1_200_000, 1.0);
+        assert!(!speaking.hears(SOFT, FLOOR, 1_200_000));
+        let mut tail = Near::new(0).naming(3_000);
+        tail.sounding(1_000_000);
+        tail.named(1_000_000 + ECHO_TAIL_US, 2_500_000, 1.0);
+        assert!(!tail.hears(SOFT, FLOOR, 2_600_000));
+        // Past the tail, a real call is one again.
+        let mut after = Near::new(0).naming(3_000);
+        after.sounding(1_000_000);
+        after.named(1_000_001 + ECHO_TAIL_US, 2_600_000, 1.0);
+        assert!(after.hears(SOFT, FLOOR, 2_700_000));
+    }
+
+    #[test]
+    fn the_name_switch_takes_whole_milliseconds_from_500_to_5000() {
+        assert_eq!(name_hold_ms(Some("3000")), 3_000);
+        assert_eq!(name_hold_ms(Some("500")), 500);
+        assert_eq!(name_hold_ms(Some("5000")), 5_000);
+        for off in [
+            None,
+            Some(""),
+            Some("499"),
+            Some("5001"),
+            Some("on"),
+            Some("-1"),
+            Some("3000 "),
+        ] {
+            assert_eq!(name_hold_ms(off), 0, "{off:?}");
+        }
+    }
 
     /// A rise is taken from `room/sound` at most every 100 ms, never while
     /// the lamp's own voice is in it, and kept 30 s; close since a moment
