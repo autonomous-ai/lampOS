@@ -35,3 +35,12 @@ def test_a_failed_task_says_nothing_and_gives_the_light_back(fake, run):
     program.wait_for(lambda: program.process.poll() is not None, timeout=40, what="the program to end")
     assert fake.says == []
     assert published(fake, "light/request")[-1]["claim"]["until_us"] <= (time.monotonic() - fake.boot) * 1e6
+
+
+def test_no_nod_for_an_answer_the_voice_refused(fake, run):
+    fake.say_outcome = {"outcome": "refused", "why": "not rendered: not within 6 s"}  # seen on dbda, 23:20
+    program = run("plan-evening")
+    program.wait_for(lambda: program.process.poll() is not None, timeout=40, what="the program to end")
+    assert program.process.returncode == 0, program.lines
+    assert calls(fake, "voice/say") and program.said("refused")
+    assert len(moves(fake, "plan-evening")) == 1  # the thinking sway only, no nod
