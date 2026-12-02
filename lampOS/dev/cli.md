@@ -7,11 +7,11 @@ export LAMP=lamp-xxxx.local
 lm --help
 ```
 
-**Evidence:** except for `move` and `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
+**Evidence:** except for `mirror`, `move` and `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
 The `move` capture and local `--version` output use `lampos-kit 0.1.28`, client `cec4185b14`, 3 December; the move uses its test bridge/FakeBody and does not move a lamp.
-`find` injects label resolution and TCP success; `mirror` captures the browser-open request.
+`find` injects label resolution and TCP success. The `mirror` capture uses kit 0.1.28 (`cec4185b14`), with successful address resolution/port reach injected and the browser-open request captured; no browser or lamp was contacted.
 Historical read-only excerpts come from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
-client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The `doctor` topic/service counts below are replaced by labelled placeholders; other captured fields are unchanged. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
+client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The `doctor` topic/service counts below are replaced by labelled placeholders; other captured fields are unchanged. The holder's tunnel `127.0.0.1:18765` is a capture address; use your assigned lamp's name. The Mirror example IP `192.168.1.42` is illustrative, matching the start guide; use the IP your own `lm mirror` prints. Counts, rates, versions and generated words vary.
 An [earlier implementation review](https://github.com/autonomous-ai/lampOS/pull/9427#issuecomment-7351747071) found startup/log handoff defects; this client includes repairs. These positive captures do not independently qualify all failure/race paths or replace that review.
 
 ## `--version` · Check your installed kit
@@ -46,7 +46,7 @@ topics:
 
 ## `echo` · Read a topic
 
-Prints a message as it arrives; `--once` ends after one. **Real lamp; exit 0.** Without `--once`, Ctrl-C ends the stream. `--once` waits at most 5 seconds by default; `--timeout 2` changes the no-message wait. A latest value can be retained; events are not history.
+Prints a message as it arrives; `--once` ends after one. **Real lamp; exit 0.** Without `--once`, Ctrl-C ends the stream. `--once` waits at most 5 seconds by default; `--timeout 2` changes the no-message wait. A latest value can be retained; events are not history. `light/state` below is the person's base setting. Use `lm echo light/drawn --once` for the light the ring reports drawing, which can differ while a temporary claim or animation is active.
 
 ```console
 $ lm echo light/state --once
@@ -85,6 +85,10 @@ $ lm call body/mood '{"gesture":"nod"}'
 sent: true
 played nod
 ```
+
+For `body/gaze`, stand the lamp first. On the release-candidate lamp a gaze
+request while folded returns `sent: true` but causes no movement. That reply
+confirms dispatch; it does not stand the lamp or confirm a visible gaze change.
 
 ## `fast` · Ask the voice model
 
@@ -127,11 +131,11 @@ played move
 
 ## `mirror` · Open the lamp’s page
 
-Checks the port, then opens Mirror in your browser. **Fake capture.** Allow the browser’s local-network prompt. This capture proves the printed URL and launch request, not browser rendering.
+Resolves the lamp's `.local` name, checks the port, then prints and opens its IP URL. **Injected capture, kit 0.1.28.** This matches the [start guide](README.md); the example IP below is illustrative. Allow the browser’s local-network prompt. This capture checks URL formatting and the browser-open request, not network reachability or browser rendering.
 
 ```console
 $ lm mirror
-http://127.0.0.1:58273/
+http://192.168.1.42:8765/
 ```
 
 ## `doctor` · Check the connection path
@@ -248,4 +252,4 @@ removed heartbeat
 Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
-For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples).
+For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples).

@@ -107,6 +107,15 @@ anybody touching it. That full reason may be missing from the client diagnostic.
 Ask the organiser to check the body before rerunning; do not automatically
 retry or disable the guard. A longer wait does not override a refusal.
 
+Stand the lamp before using `body/gaze`. On the release-candidate lamp,
+a gaze request while folded returns `sent: true` but does not move the body.
+The reply confirms dispatch, not standing up or a visible gaze change.
+
+`light/state` is the person's base setting. `light/drawn` reports what the
+ring draws, including temporary claims or animations over that base. Use
+`lm echo light/drawn --once` when checking the visible ring; reading the base
+setting alone does not establish which light is currently shown.
+
 ## Kept values are not event history
 
 The bridge's channel metadata has `lamp_kind`: `latest`, `event`, or unknown.
