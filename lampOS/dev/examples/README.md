@@ -140,8 +140,12 @@ of clap discrimination; full source freshness or lossless replay. The corrected
 bridge must filter expired retained payloads before lamp qualification. Source
 tests cannot establish these results.
 
-The audited `53e3b919a9` client returned another store’s answer after a task
-store reset reused a numeric ID. Client `2aded288fe` rejects explicit mismatches
-in both final reads. Use that client or a later corrected version, including
-its `lamp.move` helper; correlation belongs in the client. Missing store identity
-and the final #9419 integration still need qualification before slow-aloud runs.
+Use client `f7dca162b6` or a later corrected version with `lamp.move` and the
+#9433 `think/slow/events` contract. The shared helper subscribes before submitting
+one task, matches both `task_id` and `store`, and reads the finished event's
+untrusted answer. The starter never reads private `tasks/call` observations.
+Loopback tests cover events before the service reply, wrong-store/wrong-task
+answers, empty answers, failed/stopped/needs-input/unknown endings, and no speech
+on unmatched-completion timeout. Progress prints only bounded n/kind/tool fields.
+This replaces the older private-read/store-reset path; a matching bridge and
+physical slow-aloud run still need qualification.

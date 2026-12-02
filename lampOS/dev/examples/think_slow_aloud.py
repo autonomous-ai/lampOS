@@ -1,5 +1,5 @@
 # Run one user task, print compact progress, and speak its nonempty final answer.
-# SDK follows tasks/step and tasks/status; services: think/slow, tasks/call, voice/say.
+# SDK follows think/slow/events; services: think/slow and voice/say.
 # Run: python think_slow_aloud.py 'Your task' [address]; or set LAMP.
 import argparse
 import unicodedata

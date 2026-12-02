@@ -121,38 +121,67 @@ def test_clap_first_event_and_cooldown(bridge, load):
         finish(bridge, thread, errors)
 
 
-@pytest.mark.parametrize("state, answer, reset", [
-    ("idle", "A short useful answer.", None), ("idle", "", None), ("failed", "", None),
-    ("idle", "Wrong store answer", "get_task"), ("idle", "Wrong store answer", "get_observation"),
+@pytest.mark.parametrize("state, answer, wrong", [
+    ("finished", "A short useful answer.", None), ("finished", "", None),
+    ("finished", None, None), ("failed", "", None), ("stopped", "", None),
+    ("needs_input", "", None), ("unknown", "", None),
+    ("finished", "Right answer.", "store"), ("finished", "Right answer.", "task_id"),
 ])
-def test_slow_actual_client_reads_private_observation_once(bridge, load, state, answer, reset):
-    store = "kit-example-test-store"
-    bridge.add_topic("tasks/step")
-    bridge.add_topic("tasks/status", kept={"store_id": store, "run": 1, "tasks": []})
+def test_slow_actual_client_follows_matching_events_only(bridge, load, capsys, state, answer, wrong):
+    store = "a" * 32
+    bridge.add_topic("think/slow/events", kind="event")
     def think(request):
-        bridge.emit("tasks/step", {"store_id": store, "task": 7, "engine": "openclaw", "n": 1,
-                                   "at_unix_ms": 1, "kind": "reply", "tool": "", "args": "", "result": ""})
-        bridge.emit("tasks/status", {"store_id": store, "run": 1, "tasks": [],
-                                    "settled": [{"task": 7, "state": state, "settled": True, "at_unix_ms": 1}]})
-        return {"task_id": 7, "store_id": store}
-    def tasks(request):
-        read_store = "replacement-store" if request["op"] == reset else store
-        if request["op"] == "get_task":
-            return {"ok": True, "store_id": read_store, "observations": [{"id": 2, "state": "idle"}]}
-        assert request == {"op": "get_observation", "id": 7, "observation_id": 2}
-        return {"ok": True, "store_id": read_store, "data": {"state": "idle", "answer": answer}}
+        assert "think/slow/events" in bridge.subscribed()
+        assert request == {"task": "One short answer, please."}
+        event = {"task_id": "7", "store": store, "completion": "unverified"}
+        if wrong:
+            other = dict(event, **{wrong: "b" * 32 if wrong == "store" else "8"})
+            bridge.emit("think/slow/events", dict(other, state="working", step={"n": 999}))
+            bridge.emit("think/slow/events", dict(other, state="finished", answer="Wrong answer."))
+        bridge.emit("think/slow/events", dict(event, state="working",
+                    step={"n": 1, "kind": "reply", "tool": "", "args": "PRIVATE_ARGS", "result": "PRIVATE_RESULT"}))
+        final = dict(event, state=state, answer=answer, untrusted=True)
+        if state == "unknown":
+            final["error"] = "tracking timed out; task may still run"
+        bridge.emit("think/slow/events", final)
+        # Events deliberately arrive before the service reply, testing subscribe-before-call.
+        return {"task_id": "7", "store": store}
     bridge.add_service("think/slow", think)
-    bridge.add_service("tasks/call", tasks)
     bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
-    if state == "failed" or reset:
+    if state != "finished":
         with pytest.raises(lamp.ServiceError):
             load("think_slow_aloud").main(task="One short answer, please.")
     else:
         load("think_slow_aloud").main(task="One short answer, please.")
     spoken = [request for name, request in bridge.calls if name == "voice/say"]
-    assert len(spoken) == (1 if answer and state == "idle" and not reset else 0)
+    assert len(spoken) == (1 if answer and state == "finished" else 0)
     if spoken:
         assert spoken[0]["text"] == answer and spoken[0]["exact"] is True
+    assert all(name in ("think/slow", "voice/say") for name, _ in bridge.calls)
+    topics = {channel["id"]: channel["topic"] for channel in bridge.channels.values()}
+    subscribed = {topics[sub["channelId"]] for op in bridge.ops if op["op"] == "subscribe" for sub in op["subscriptions"]}
+    assert subscribed == {"think/slow/events"}
+    output = capsys.readouterr().out
+    assert "n='1'" in output
+    assert all(word not in output for word in ("PRIVATE_ARGS", "PRIVATE_RESULT", "999", "Wrong answer"))
+    assert not bridge.violations
+
+
+@pytest.mark.parametrize("wrong", ["store", "task_id"])
+def test_slow_unmatched_completion_times_out_without_speech(bridge, load, monkeypatch, capsys, wrong):
+    bridge.add_topic("think/slow/events", kind="event")
+    def think(request):
+        event = {"task_id": "7", "store": "a" * 32, "state": "finished", "answer": "Wrong answer."}
+        event[wrong] = "b" * 32 if wrong == "store" else "8"
+        bridge.emit("think/slow/events", event)
+        return {"task_id": "7", "store": "a" * 32}
+    bridge.add_service("think/slow", think)
+    real_think = lamp.think_slow
+    # Shorten only the test's 600-second waiting deadline; use the installed client throughout.
+    monkeypatch.setattr(lamp, "think_slow", lambda task, on_step, timeout: real_think(task, on_step, timeout=.1))
+    load("think_slow_aloud").main()
+    assert [name for name, _ in bridge.calls] == ["think/slow"]
+    assert "remote task or submitted speech may continue" in capsys.readouterr().out
     assert not bridge.violations
 
 
