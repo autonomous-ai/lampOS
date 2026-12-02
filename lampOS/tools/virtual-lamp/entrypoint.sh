@@ -193,8 +193,19 @@ EOF
         c.agents=c.agents||{};c.agents.defaults=c.agents.defaults||{};c.agents.defaults.userTimezone=z;fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n",{mode:0o600});' "$OC/state/openclaw.json" "$TZ" \
         || echo "lamp-container: openclaw.json could not take the time zone" >&2
     fi
-    ( cd "$OC/state" && exec env -i ${TZ:+TZ="$TZ"} HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" LAMP_SEARCH_TOKEN="$(cat /var/lib/lampos-cloud/search-token 2>/dev/null)" OPENCLAW_NO_AUTO_UPDATE=1 \
+    # OpenClaw keeps a state lock for 90 s after a gateway stopped hard (a container removed with `docker rm -f`): a gateway started inside that window ends at once
+    # ("GatewayLockNamespaceError ... wait 74 s"). It is started again, up to eight times, 15 s apart, when it ends within 30 s of its start.
+    (
+      tries=0
+      while [ "$tries" -lt 8 ]; do
+        ( cd "$OC/state" && exec env -i ${TZ:+TZ="$TZ"} HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" LAMP_SEARCH_TOKEN="$(cat /var/lib/lampos-cloud/search-token 2>/dev/null)" OPENCLAW_NO_AUTO_UPDATE=1 \
       "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 ) &
+        gw=$!; trap 'kill -TERM "$gw" 2>/dev/null; exit 0' TERM INT
+        began=$SECONDS; wait "$gw"
+        [ $((SECONDS - began)) -ge 30 ] && break
+        tries=$((tries + 1)); echo "lamp-container: OpenClaw's gateway ended after $((SECONDS - began)) s (its state lock may still be held): again in 15 s" >&2; sleep 15
+      done
+    ) &
     AGENTPIDS+=($!)
     # lamp-tasks' own rules (found by running it as a plain user): its socket folder is private to this user (0700), the targets file is the user's own (0600) and names the
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
