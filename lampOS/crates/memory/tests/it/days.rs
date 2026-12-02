@@ -3,8 +3,8 @@
 use lamp_memory::{
     Options, Person, Store,
     days::{
-        DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES, RICH_FACTS, RICH_NOTE_BYTES,
-        RICH_NOTE_MOST, note_cap,
+        DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES, RECALL_SOURCES, RICH_FACTS,
+        RICH_NOTE_BYTES, RICH_NOTE_MOST, ROOM_NOTE_MOST_FACTS, note_cap,
     },
     days_protocol,
     store::{Ask, Entry, Kind},
@@ -4697,6 +4697,43 @@ fn a_rich_note_keeps_older_kept_facts_through_a_burst_of_threads() {
         .map(|fact| fact["id"].as_u64().unwrap())
         .collect();
     assert_eq!(facts, rich_ids);
+}
+
+/// Fifth's P2 on #9397: the room's note and a person's rich note together
+/// leave the voice's 64 sources room for two recalls. The room's 1,200
+/// bytes hold at most [`ROOM_NOTE_MOST_FACTS`] even of the shortest facts,
+/// and the person's at most [`RICH_FACTS`], however many they have.
+#[test]
+fn a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls() {
+    assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
+    // The shortest a note can tell: one-byte threads with one-digit ids.
+    let shortest = |count: u64| {
+        let facts: Vec<Value> = (1..=count)
+            .map(|id| json!({"id":id,"kind":"thread","text":"a"}))
+            .collect();
+        json!({"scope":"said in this room; speaker unknown","untrusted":true,"facts":facts})
+            .to_string()
+            .len()
+    };
+    assert!(shortest(ROOM_NOTE_MOST_FACTS as u64) <= NOTE_BYTES);
+    assert!(shortest(ROOM_NOTE_MOST_FACTS as u64 + 1) > NOTE_BYTES);
+    let scratch = Scratch::new("rich-sources");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let room = Person::everyone();
+    for n in 0..60u64 {
+        store
+            .remember(&room, NOW - 1_000 + n, &format!("{}", n % 10))
+            .unwrap();
+        store
+            .remember(&mai, NOW - 1_000 + n, &format!("{}", n % 10))
+            .unwrap();
+    }
+    let rooms = opened_with(&mut store, &room, "room", json!({"rich":true}));
+    let theirs = opened_with(&mut store, &mai, "theirs", json!({"rich":true}));
+    assert!(note_ids(&rooms).len() <= ROOM_NOTE_MOST_FACTS, "{rooms}");
+    assert_eq!(note_ids(&theirs).len(), RICH_FACTS, "{theirs}");
+    assert!(note_ids(&rooms).len() + note_ids(&theirs).len() + RECALL_SOURCES <= 64);
 }
 
 /// With `rich`: a promise and a fact with an event day first, then by kind
