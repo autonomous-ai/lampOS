@@ -68,8 +68,9 @@ where
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         warned: None,
     };
-    client.hello().await;
+    // Watched before the first telling, so no change falls between.
     let mut changed = shared.changed.subscribe();
+    client.hello().await;
     loop {
         tokio::select! {
             incoming = stream.next() => match incoming {
