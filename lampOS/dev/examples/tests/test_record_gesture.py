@@ -1,0 +1,142 @@
+"""Finite recordings and real-client motion requests; no lamp or motors involved."""
+import json
+from pathlib import Path
+import threading
+import time
+
+import lamp
+import pytest
+
+
+def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
+    demo = load("new_gesture")
+    def mood(request):
+        bridge.emit("body/gesture", {"name": "another", "state": "over"})
+        bridge.emit("body/gesture", {"name": "kit-curious", "state": "began"})
+        bridge.emit("body/gesture", {"name": "kit-curious", "state": "over"})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    demo.main()
+    request = bridge.calls[0][1]
+    assert request["move"]["frames"] == [[0]*5, [46, 0, -34, 0, 0], [23, 0, 34, 0, 0], [0]*5]
+    assert request["move"]["step_ms"] == 600
+    assert "'state': 'over'" in capsys.readouterr().out
+    assert not bridge.violations
+
+
+@pytest.mark.parametrize("reply", [{"error": "no such socket"}, {"sent": False}])
+def test_move_does_not_call_failed_send_completion(bridge, load, reply):
+    bridge.add_service("body/mood", lambda request: reply)
+    with pytest.raises(RuntimeError, match="not sent"):
+        load("new_gesture").main()
+
+
+def test_move_reports_body_refusal(bridge, load):
+    def mood(request):
+        bridge.emit("body/gesture", {"name": "kit-curious", "state": "dropped", "why": "held"})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    with pytest.raises(RuntimeError, match="held"):
+        load("new_gesture").main()
+
+
+def test_record_multiple_topics_and_replay_separate_names(bridge, load, tmp_path, monkeypatch):
+    demo = load("record_replay")
+    monkeypatch.setattr(demo, "SECONDS", 0.2)
+    path = tmp_path / "minute.json"
+    with lamp.connect() as connection:
+        demo.record(connection, path, ["room/presence", "body/joint_states"])
+        data = json.loads(path.read_text())
+        assert data["seconds"] == 0.2
+        assert {row[1] for row in data["messages"]} == {"room/presence", "body/joint_states"}
+        demo.replay(path)
+    assert {topic for topic, payload in bridge.published} == {
+        "demo/replay/room/presence", "demo/replay/body/joint_states"}
+    assert len(bridge.published) == len(data["messages"])
+    assert not bridge.violations
+
+
+def test_record_never_overwrites(bridge, load, tmp_path):
+    path = tmp_path / "existing.json"
+    path.write_text("private old recording")
+    with lamp.connect() as connection, pytest.raises(FileExistsError):
+        load("record_replay").record(connection, path, ["room/presence"])
+    assert path.read_text() == "private old recording"
+
+
+@pytest.mark.parametrize("messages", [
+    [[2, "room/presence", {}], [1, "room/presence", {}]],
+    [[61, "room/presence", {}]], [[float("nan"), "room/presence", {}]],
+    [[0, "../../light/command", {}]], [[0, "light/command", {"bad": float("inf")}]],
+    [[0, "room/presence", {}], [1, "bad topic", {}]],
+])
+def test_bad_replay_is_fully_validated_before_any_publish(load, tmp_path, monkeypatch, messages):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps({"seconds": 60, "messages": messages}))
+    sent = []
+    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    with pytest.raises((ValueError, TypeError)):
+        load("record_replay").replay(path)
+    assert sent == []
+
+
+def test_replay_bounds_file_read(load, tmp_path):
+    path = tmp_path / "large.json"
+    path.write_bytes(b" " * 1_048_577)
+    with pytest.raises(ValueError, match="1 MiB"):
+        load("record_replay").replay(path)
+
+
+def test_replay_uses_one_clock_and_finishes_silent_tail(load, tmp_path, monkeypatch):
+    demo = load("record_replay")
+    now, sent = [10.0], []
+    monkeypatch.setattr(demo.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(demo.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    monkeypatch.setattr(lamp, "publish", lambda topic, data: sent.append((now[0], topic, data)))
+    path = tmp_path / "valid.json"
+    path.write_text(json.dumps({"seconds": 60, "messages": [[1, "light/command", {"on": True}], [2, "x", 3]]}))
+    demo.replay(path)
+    assert sent == [(11, "demo/replay/light/command", {"on": True}), (12, "demo/replay/x", 3)]
+    assert now[0] == 70
+
+
+def test_record_disconnect_leaves_unreplayable_empty_file(bridge, load, tmp_path, monkeypatch):
+    demo = load("record_replay")
+    monkeypatch.setattr(demo, "SECONDS", 0.3)
+    path = tmp_path / "interrupted.json"
+    def drop():
+        bridge.wait_for(lambda: bool(bridge.subscribed()))
+        bridge.drop_clients()
+    thread = threading.Thread(target=drop)
+    thread.start()
+    with lamp.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
+        demo.record(connection, path, ["room/presence"])
+    thread.join(3)
+    assert not thread.is_alive()
+    assert path.read_text() == ""
+
+
+@pytest.mark.parametrize("reason", ["size", "invalid"])
+def test_record_rejects_limit_and_invalid_json_payload(bridge, load, tmp_path, monkeypatch, reason):
+    demo = load("record_replay")
+    monkeypatch.setattr(demo, "SECONDS", 0.2)
+    if reason == "size":
+        monkeypatch.setattr(demo, "MAX_BYTES", 1024)
+        topic = "room/presence"
+    else:
+        bridge.add_topic("bad/value", kept={"value": float("nan")})
+        topic = "bad/value"
+    path = tmp_path / "failed.json"
+    with lamp.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
+        demo.record(connection, path, [topic])
+    assert path.read_text() == ""
+
+
+def test_replay_rejects_overflow_number_in_payload_before_any_output(load, tmp_path, monkeypatch):
+    path = tmp_path / "overflow.json"
+    path.write_text('{"seconds":60,"messages":[[0,"x",1],[1,"x",1e9999]]}')
+    sent = []
+    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    with pytest.raises(ValueError):
+        load("record_replay").replay(path)
+    assert not sent
