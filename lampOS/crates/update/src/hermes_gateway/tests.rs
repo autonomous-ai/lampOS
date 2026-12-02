@@ -1773,7 +1773,7 @@ fn a_stuck_recovery_backs_off_up_to_5_min_and_a_success_resets_the_wait() {
     let mut systemd = wanted_and_stopped(&lamp);
     cut_off_carry(&lamp);
     let mark = stuck_mark(&lamp);
-    let mut look = |systemd: &mut Fake, at_s: u64| -> bool {
+    let look = |systemd: &mut Fake, at_s: u64| -> bool {
         systemd.asked.clear();
         keep_between_rounds(
             lamp.root(),
