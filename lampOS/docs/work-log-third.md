@@ -1,3 +1,23 @@
+## 2026-12-03 — real-lamp guide drift corrected
+
+- First's 02:40 findings addressed in four pages: cookbook c417220b68,
+  runbook eb32473cf3 and CLI/concepts 45b01b9e08. Fixed “up to20seconds”.
+  All now describe the tested lamp's base ±22°/250-count admission cap from
+  home, pitch about 13° up to 1° down from standing and fixed roll, with the
+  currently missing yaw cap in body/limits qualified. No universal range claim.
+- Where moves are taught, explain the often-dropped first folded request
+  (“a hand holds it” give-way even without contact), potentially incomplete
+  client diagnostic and organiser check before rerunning. A longer timeout
+  does not override a refusal; no retry or guard-bypass instruction.
+- CLI/concepts say topic counts vary with demo/* and tutorial/* programs.
+  Historical doctor totals are explicitly labelled placeholders; no current
+  capture invented. Other captured fields and console blocks unchanged.
+- Shell/Python blocks unchanged; syntax/fences, all 17 command parses using
+  installed 0.1.24, retained-capture comparisons with declared doctor count
+  normalization, cross-page figures and diff checks pass. Evidence:
+  /private/tmp/third-guide-drift-20261203. No runtime or physical test rerun.
+  Fresh reads requested on all 3 heads; runbook remains a preparation draft.
+
 ## 2026-12-03 — SDK 0.1.24 fixture and observed reach correction
 
 - Lead's0.1.24 integration failures reproduced: three tests crash the writer
