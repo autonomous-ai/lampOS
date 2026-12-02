@@ -28,13 +28,14 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   Measured against the fake bridge at a real lamp's rates (`--lamp-rates`: joints 12.5/s, the camera 1.67/s at about
   5 KB, ears/level 10/s, voice/privacy 92/s): one tab reads 15.0 KiB/s with the camera open (11.3 KB/s of it the
   camera) and 3.9 KiB/s with it closed, where it read 20.1 KiB/s before (every topic, 22 on the fake; about 143 KiB/s
-  on a real lamp's 118, the release-candidate run). Text and pictures are drawn at most 5 times a second, each time
-  the newest that came.
+  on a real lamp's 118, the release-candidate run). On a real lamp (Tests, headless Chromium, #9490): 15.16 KiB/s a
+  tab with the camera open, 4.96 KiB/s closed. Text and pictures are drawn at most 5 times a second, each time the
+  newest that came.
 - **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
   title, remembered in the browser). A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
-  the bridge puts in its frame (every topic but camera/jpeg, whose frame time is the capture time). A capture time
+  the bridge puts in its frame (every topic Mirror reads but camera/jpeg, whose frame time is the capture time). A capture time
   that is missing or not a time says "no capture time"; one ahead of the lamp's clock says so; before any message,
   this computer's clock is used and the note says so.
 - **Sound:** Listen plays a sound topic (default `mic1/audio`) through WebAudio at the header's rate and channels,
@@ -109,7 +110,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
 
 - `npm ci`, then `npm run build`: `tsc --noEmit` (lamp-school's lamp modules included) and `vite build` into
   `dist/`, which is committed so the Rust build needs no Node. The build is reproducible (a rebuild leaves `git
-  status` clean). Size: 1,381,090 bytes (`mirror.js` 742 KB, `lamp.glb` 627 KB, html and css 12 KB).
+  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,387,991 bytes (`mirror.js`
+  748,834, `lamp.glb` 626,784, `mirror.css` 8,229, `index.html` 4,144).
 - `npm run model` only to remake `public/lamp.glb`: it fetches lamp-school's pinned 22 MB model through
   lamp-school's own `place()` into `.model/` (gitignored) and reduces it (meshoptimizer, 1.5 mm, normals
   weighted 0.1: 22,256 triangles, 612 KB, hard to tell from the full model on the page; numbers for other
@@ -175,8 +177,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
    `dev/fake_bridge.py`; keep it in step with the bridge when either changes.
 2. **On a real lamp, still to check:** that the drawn lamp's joint signs and zero match the real lamp's posture
    side by side (lamp-school's convention), Listen's sound against the mic's real rate and the 150 ms lead, and the
-   page's frame rate with all 118 topics read. Mirror subscribes to all non-sound topics; if that weighs on the lamp,
-   subscribe only to those on screen.
+   page's frame rate. Mirror subscribes on demand since #9490 (only what the page shows, above): Tests measured it on
+   a real lamp in headless Chromium at 15.16 KiB/s a tab with the camera open and 4.96 KiB/s with it closed.
 3. **Browsers:** only Chrome (headless, via Playwright) was run; try Safari and Firefox.
 4. Mirror replaces the stage's private `step` on its instance (`src/lamp.ts`), and reads `goal`, `pose`, `ring`
    and `sounds`. It throws a plain error if lamp-school renames them; a public `hold(pose, ring)` in `stage.ts`

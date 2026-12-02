@@ -401,7 +401,9 @@ test('11. A refused subscribe is not taken for a refused publish, is said in its
   }
 });
 
-test("12. The fake bridge, as lamp-bridge, refuses a page from another origin and takes Mirror's own", async ({ page }) => {
+test("12. The fake bridge, as lamp-bridge, refuses a page from another origin and takes Mirror's own", async ({ page, baseURL }) => {
+  // (the fake bridge the configuration starts: its address, port and all, is the tests' base URL)
+  const own = new URL(baseURL!).host;
   await connected(page);
   const outcome = await page.evaluate(async () => {
     const tryOrigin = () => new Promise<string>((done) => {
@@ -418,7 +420,7 @@ test("12. The fake bridge, as lamp-bridge, refuses a page from another origin an
       'from websockets.asyncio.client import connect',
       'async def main():',
       '    try:',
-      `        async with connect("ws://127.0.0.1:8797/", subprotocols=["foxglove.websocket.v1"], origin="https://example.com"):`,
+      `        async with connect("ws://${own}/", subprotocols=["foxglove.websocket.v1"], origin="https://example.com"):`,
       '            print("open")',
       '    except Exception as error:',
       '        print(type(error).__name__, getattr(getattr(error, "response", None), "status_code", ""))',
