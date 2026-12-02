@@ -28,6 +28,7 @@ import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos'
 import { FakeLamp } from 'lampos/testing';
 import { limitsOf } from './reach.js';
 import { linked } from './link.js';
+import { LEASE_GONE, createRefusals, leaseQuiet } from './refusal.js';
 import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, findControl, findStimulus, logIt, stopRainbow } from './controls.js';
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
@@ -171,8 +172,12 @@ function reconnected() {
   // A STOP's hold is the old connection's lease: with it gone the body is the lamp's again (its arm eases back to the stand), said at once.
   if (halted && heldBefore) announce('the lamp\'s connection was made again while STOPPED: the hold ended with the old connection, the body is the lamp\'s now');
 }
+// A refusal is said once per kind, then as one counting line (refusal.js); after the lamp says the lease is gone the drag's steps ask for no new one.
+const refused = createRefusals(tell);
+let leaseGoneAt = 0;
 async function drag(joint, deg, final = false) {
   if (halted || !NAMES.includes(joint) || !Number.isFinite(deg)) return;
+  if (leaseQuiet({ goneAt: leaseGoneAt, final, at: Date.now() })) return;
   try {
     if (!lease) {
       lease = lamp.lease('body');
@@ -199,14 +204,15 @@ async function drag(joint, deg, final = false) {
     const mine = (asks[joint] = (asks[joint] ?? 0) + 1);
     const pending = lamp.joints(lease, 300, { [joint]: Number(target.toFixed(1)) }, { wait: final });
     sim?.aim(joint, target);
+    leaseGoneAt = 0;
     const done = await (final ? Promise.race([pending, new Promise((resolve) => setTimeout(resolve, 6_000).unref())]) : pending);
     if (final && done?.how && mine === asks[joint]) {
       tell({ type: 'joint_done', joint, how: done.how, why: done.why, clamped: done.clamped === true, ...(typeof done[joint] === 'number' ? { [joint]: done[joint] } : {}) });
     }
   } catch (error) {
     if (!(error instanceof LampError)) throw error;
-    tell({ type: 'said', text: `refused: ${error.code}: ${error.message}` });
-    if (error.code === 'no_lease') lease = null;
+    refused(`refused: ${error.code}: ${error.message}`);
+    if (LEASE_GONE.has(error.code)) { lease = null; leaseGoneAt = Date.now(); }
   }
 }
 const asks = {};
@@ -365,6 +371,7 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
+  ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
   ...(tryPanel ? { '/panel.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./panel.js'))] } : {}),
   ...(tryPanel ? { '/checklist.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./checklist.js'))] } : {}),
 };

@@ -158,9 +158,11 @@ const loadingProgress = (event) => {
   document.getElementById('loadingtext').textContent = `waking the lamp… ${Math.round(share * 100)}%`;
 };
 const status = document.getElementById('status');
-const log = (text) => {
+const log = (text, again = false) => {
   const el = document.getElementById('log');
-  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${el.textContent}`.slice(0, 2000);
+  // `again`: the same line with a new count ("x 5"): replaces the newest line, so a repeated refusal is one line that counts.
+  const rest = again ? el.textContent.split('\n').slice(1).join('\n') : el.textContent;
+  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${rest}`.slice(0, 2000);
 };
 
 // Calibration: kept in this browser only, and starting from the model's.
@@ -330,6 +332,22 @@ document.getElementById('copy').addEventListener('click', async () => {
     ask();
     timer = setInterval(ask, 1000);
   });
+}
+
+// The lamp's corner on the lamp-only view (corner.js, the try-it page only: its table says what the lamp may show): a slim log of what the lamp
+// heard, said and was touched by (and what an agent asked: `twin-agent` events, `window.twinCorner.add`), and, started with the camera, a tile with
+// the lamp's own newest picture, asked only while the person has it open.
+{
+  let n = 0;
+  const ask = async () => {
+    window.twinSend?.({ type: 'camera_on' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+    return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
+  };
+  fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then(async (table) => { if (table) (await import(withToken('/corner.js'))).createCorner({ view, table, ask }); })
+    .catch(() => {});
 }
 
 // Touching the lamp's head in the picture (the try-it app, where the server has stimuli): a click or tap on it is a
@@ -547,7 +565,7 @@ function connect() {
         clearTimeout(row.heldTimer);
         row.heldTimer = setTimeout(() => { row.reach.classList.remove('held'); showReach(held[1]); }, 6000);
       }
-      return log(data.text);
+      return log(data.text, data.again === true);
     }
     if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
