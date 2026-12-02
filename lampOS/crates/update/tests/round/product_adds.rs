@@ -814,10 +814,10 @@ fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
     for on in [false, true] {
         for crashes in [false, true] {
             let mut lamp = product_lamp();
-            let setting = lamp.root.join(developer::CONTROL.trim_start_matches('/'));
+            let setting = lamp.root.join(developer::FLAG.trim_start_matches('/'));
             if on {
                 fs::create_dir_all(setting.parent().unwrap()).unwrap();
-                fs::write(&setting, developer::LEGACY).unwrap();
+                fs::write(&setting, developer::ON).unwrap();
             }
             let eyes = if crashes {
                 "eyes 2 which crashes"
@@ -931,8 +931,8 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_blocks_u
                 },
             );
         }
-        fs::create_dir_all(paths.control.parent().unwrap()).unwrap();
-        fs::write(&paths.control, developer::ON).unwrap();
+        fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+        fs::write(&paths.flag, developer::ON).unwrap();
         fs::write(&paths.pending, r#"{"restore":["lamp-tasks.service"]}"#).unwrap();
         // A previous failed transition stopped Tasks. Recovery must restart it,
         // rather than let try-restart silently skip the inactive reader.
@@ -944,10 +944,10 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_blocks_u
         if fails {
             lamp.systemd
                 .refused_restarts
-                .push("lamp-control.service".into());
+                .push("lamp-tasks.service".into());
         }
         let outcome = lamp.round();
-        assert!(!paths.control.exists());
+        assert!(!paths.flag.exists());
         assert_eq!(paths.pending.exists(), fails);
         assert_eq!(lamp.calls()[0], "stop lamp-bridge.service");
         assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
