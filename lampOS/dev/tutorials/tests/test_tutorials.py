@@ -114,7 +114,7 @@ def test_exact_program(page, bridge, capsys):
     elif page.stem.startswith("06"):
         name, request = bridge.calls[0]
         assert name == "body/mood" and len(bridge.calls) == 1
-        assert request == {"move": {"name": "tutorial-peek", "step_ms": 1000, "frames": [[0,0,0,0,0], [-57,0,0,0,0], [0,0,0,0,0]]}}
+        assert request == {"move": {"name": "tutorial-turn", "step_ms": 1000, "frames": [[0,0,0,0,0], [0,0,34,0,0], [0,0,0,0,0]]}}
         assert "before claiming it played" in output
     elif page.stem.startswith("07"):
         assert "JPEG bytes: 4\nAudio topic: mic2/audio\nSample rate: 16000\nChannels: 1\nPCM bytes: 640" in output

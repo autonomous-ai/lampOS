@@ -12,13 +12,13 @@ A slow task is like an action: admission, progress, then completion. `think_slow
 
 ## Before you start
 
-Finish [Think fast](08-think-fast.md). This page is **fake-only until #9419/#9433 are integrated and lamp-qualified**. The current bridge first cut has a stub; do not treat its advertised service as readiness. An actual task may use tools and leave a task record.
+Finish [Think fast](08-think-fast.md). **For now, verify this lesson with the automated tests below.** A real task can return an answer, but progress messages are not yet verified on every lamp; seeing the service listed does not prove this complete lesson works. An actual task may use tools and leave a task record.
 
 ## Tasks
 
 ### 1. Prepare
 
-Use the fake verification command from the [tutorial map](README.md) for now. Do not run this page against the current lamp until its integration blocker is resolved.
+Use the fake verification command from the [tutorial map](README.md) for now. Run the automated test first. A live walkthrough still needs both progress messages and a final answer.
 
 ### 2. Run the program
 
@@ -53,7 +53,7 @@ Step: reply
 Final: Take a short stretch break.
 ```
 
-The output above comes from the Python fake-agent fixture with a fixed desk-break answer; it is not a recorded real-agent response. Real steps and wording vary. The current Python helper follows `think/slow/events`, matching both task ID and store; the fake verifies that contract. A production walkthrough still needs the matching bridge and a real agent. Timeout/Ctrl-C/closing the client does not cancel a remote task. Do not automatically resubmit it; ask the holder to inspect the task first. This tutorial deliberately does not speak an agent’s answer.
+The output above comes from the Python fake-agent fixture with a fixed desk-break answer; it is not a recorded real-agent response. Real steps and wording vary. The current Python helper follows `think/slow/events`, matching both task ID and store; the fake verifies that contract. A production walkthrough still needs the matching bridge and a real agent. Timeout/Ctrl-C/closing the client does not cancel a remote task. Do not automatically resubmit it; check the existing task’s state before starting another. This tutorial deliberately does not speak an agent’s answer.
 
 ## Summary
 
@@ -61,4 +61,4 @@ You distinguished progress from final completion and kept long work separate fro
 
 ## Next steps
 
-Return to the [tutorial map](README.md). Recording/replay is an optional later exercise: use the bounded recorder in [the starter examples](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples), on a separately authorized recording window. Never replay room sensor data onto live sensor or actuator topics.
+Return to the [tutorial map](README.md). Recording/replay is an optional later exercise: use the bounded recorder in [the starter examples](../examples/README.md), on a separately authorized recording window. Never replay room sensor data onto live sensor or actuator topics.
