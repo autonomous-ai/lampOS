@@ -1,3 +1,17 @@
+## 2026-12-03 — kit 0.1.28 CLI and library helpers
+
+- #9446 at 1539e90a51 follows First's 02:52 cec4185b14 update: version
+  output, bounded logs with -f, move warnings only for frames driving past
+  advertised reach, and light/thumbnail/deployed helper descriptions.
+- Fresh local version/move captures match 0.1.28. Logs -f --seconds 1 ends
+  in 1.038 s. All 18 command forms parse and match attributed captures;
+  the other 16 retain their older provenance. Syntax/fences/diff checks pass.
+  SDK CLI/light/JPEG suite: 71 pass in 23.94 s on cec source, Python 3.12.
+  Evidence: /private/tmp/third9446-cec-20261203. No physical/model/app run.
+- cec has no deploy --always; upcoming clean-exit/finished lifecycle awaits
+  its client/bridge head. Restart-all text is qualified as older behavior.
+  First notified of replacement integration head; fresh reads requested.
+
 ## 2026-12-03 — real-lamp guide drift corrected
 
 - First's 02:40 findings addressed in four pages: cookbook c417220b68,
