@@ -164,6 +164,18 @@ impl ScopeSnapshot {
             ..Self::of(name)
         }
     }
+    /// The owner's scope for a line the lamp began itself, `person` their
+    /// memory id, for tests: the shape of #9373's `lamp_line_of`
+    /// (`LAMP_LAMP_LINES_OWNER`), sticky since no one said it, but not a
+    /// name the eyes hold.
+    #[cfg(test)]
+    pub fn lamp_line_for_test(person: &str) -> Self {
+        Self {
+            person: Some(Arc::from(person)),
+            held: false,
+            sticky: true,
+        }
+    }
     /// A known person's scope, for other parts' tests.
     #[cfg(test)]
     pub fn of(name: &str) -> Self {
@@ -3584,6 +3596,37 @@ mod tests {
         assert_eq!(scope, ScopeSnapshot::of("Ann"));
         let lease = RequestScope::new(key(43), scope).lease();
         assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
+    }
+
+    /// S5 (#9389): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark) is
+    /// told no person's note, with a face in view, none or no view; the
+    /// same name freshly matched is told theirs.
+    #[test]
+    fn a_name_the_eyes_hold_is_told_no_persons_note() {
+        let a = crate::remember::person_id("Ann");
+        for faces in [Some(1), Some(0), None] {
+            let cache = FaceCache::holding_gaps(None);
+            let until = seen_held(&cache, "Ann", faces);
+            let scope = cache.snapshot(until - Duration::from_millis(1));
+            assert_eq!(scope.person(), Some(a.as_str()), "{faces:?}");
+            assert_eq!(scope.note_person(), None, "{faces:?}");
+        }
+        assert_eq!(ScopeSnapshot::sticky_of("Ann").note_person(), None);
+        let fresh = FaceCache::holding_gaps(None);
+        let until = seen(&fresh, "Ann", Some(1));
+        let scope = fresh.snapshot(until - Duration::from_millis(1));
+        assert_eq!(scope.note_person(), Some(a.as_str()));
+    }
+
+    /// S5 (#9389): a line the lamp begins itself to its owner (#9373's
+    /// `lamp_line_of`) is sticky, but no name the eyes hold: no guest's
+    /// face is in it, so it keeps the owner's note.
+    #[test]
+    fn the_lamps_own_line_keeps_the_owners_note() {
+        let a = crate::remember::person_id("Ann");
+        let scope = ScopeSnapshot::lamp_line_for_test(&a);
+        assert!(scope.sticky() && !scope.held());
+        assert_eq!(scope.note_person(), Some(a.as_str()));
     }
 
     /// Condition A on #7814, the voice's side: the eyes let go of a print
