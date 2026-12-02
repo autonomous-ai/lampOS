@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # smoke.sh IMAGE: the container end to end (sim-2, 30 Nov): the image comes up with the ports on 127.0.0.1 only, the page answers with
-# its token, the pairing for a program on this computer lands in the mounted folder, and the host's own SDK (node, sdk/js) drives
+# no key (a foreign Host or Origin is refused), the pairing for a program on this computer lands in the mounted folder, and the host's own SDK (node, sdk/js) drives
 # the lamp through the published door: a gesture and a move of poses, each answered by the body. Exit 0 when all of it held.
 #   needs: docker, node 20.11 or newer, curl, python3. Two free ports on 127.0.0.1 (LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT, else the kernel's).
 set -u
@@ -20,11 +20,15 @@ docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP
 for _ in $(seq 1 150); do [ -s "$FOLDER/pair.json" ] && break; sleep 0.5; done
 [ -s "$FOLDER/pair.json" ] || fail "no pair.json in the mounted folder after 75 s"
 echo "smoke: pairing written: $(tr -d '\n' < "$FOLDER/pair.json")"
-url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://127\.0\.0\.1:'$PAGE'/\?t=[^ ]+' | head -n 1)
-[ -n "$url" ] || fail "the page address was not printed"
-code=$(curl -s -o /dev/null -w '%{http_code}' "$url") ; [ "$code" = 200 ] || fail "the page answered $code"
-bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PAGE/") ; [ "$bad" != 200 ] || fail "the page answered without its token"
-echo "smoke: the page answers with its token ($code) and not without ($bad)"
+for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q 'Open this on this computer' && break; sleep 0.5; done
+url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://localhost:'$PAGE'/[^ ]*' | head -n 1)
+[ "$url" = "http://localhost:$PAGE/" ] || fail "the page address printed was not the plain http://localhost:$PAGE/ (got: $url)"
+# No key: the plain address works, as the host's browser sends it (Host: localhost:PAGE, the published port's number); another Host (DNS rebinding) or another
+# website's Origin is refused.
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$code" = 200 ] || fail "the plain page answered $code"
+bad=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$bad" = 403 ] || fail "a foreign Host was answered $bad"
+other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Origin: http://evil.example" "http://127.0.0.1:$PAGE/") ; [ "$other" = 403 ] || fail "a foreign Origin was answered $other"
+echo "smoke: the plain page address answers without a key ($code); a foreign Host ($bad) and a foreign Origin ($other) are refused"
 # Not on the network: the door and the page are published on the host's loopback only.
 published=$(docker port "$NAME" | tr '\n' ' ')
 case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
