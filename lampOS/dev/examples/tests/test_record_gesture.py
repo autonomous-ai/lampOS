@@ -262,3 +262,51 @@ def test_folded_start_can_complete_after_six_seconds(bridge, load):
         done.set()
         for worker in workers:
             worker.join(2)
+
+
+def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
+    """An overflowing real inbox must not certify the surviving completion."""
+    from lamp.client import Lamp, _Inbox
+
+    ready, boundary, inboxes = threading.Event(), threading.Event(), []
+    attach, take, clear = Lamp._attach, _Inbox.take, _Inbox.clear
+
+    def observed(self, topics, *args, **kwargs):
+        inbox = attach(self, topics, *args, **kwargs)
+        if topics == ("body/gesture",):
+            inboxes.append(inbox)
+        return inbox
+
+    def gated(self, timeout):
+        if self.topics == ("body/gesture",):
+            assert ready.wait(3)
+        return take(self, timeout)
+
+    def cleared(self):
+        result = clear(self)
+        if self.topics == ("body/gesture",):
+            boundary.set()
+        return result
+
+    monkeypatch.setattr(_Inbox, "clear", cleared)
+    monkeypatch.setattr(Lamp, "_attach", observed)
+    monkeypatch.setattr(_Inbox, "take", gated)
+
+    def mood(request):
+        assert boundary.wait(3)  # Inject after the helper has established its send boundary.
+        capacity = inboxes[0]._size  # Exercise the actual queue; never shrink it for the test.
+        for index in range(capacity + 1):
+            state = "dropped" if index == 0 else "began" if index == capacity - 1 else "over" if index == capacity else "progress"
+            bridge.emit("body/gesture", {"name": request["move"]["name"], "state": state, "why": "held"})
+        bridge.wait_for(lambda: len(inboxes[0]._items) == capacity and inboxes[0].dropped == 1)
+        ready.set()
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
+    try:
+        with pytest.raises(lamp.LampError, match="(?i)lost|overflow"):
+            load("new_gesture").main()
+    finally:
+        ready.set()
+        assert len(inboxes) == 1 and inboxes[0].dropped == 1
+        assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
