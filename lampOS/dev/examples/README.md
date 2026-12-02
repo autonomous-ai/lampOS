@@ -4,11 +4,16 @@ A hello when you return. A light you can clap on. A curious look you made yourse
 Pick a recipe, run it, then change one thing. These eight small Python programs
 use the same `lamp` calls you can use in your own project.
 
+These are **laptop programs for the first-release core kit**: bridge, Mirror,
+lampos-kit 0.1.32 and fast/slow thinking. Deploy, the skills framework, the
+simulator and generated reference are **coming later**.
+
 ## Before you start
 
-Use an awake lamp whose holder has enabled the kit, with room to move. Run one
+Use an awake lamp whose holder has enabled the kit with `sudo lamp-setup kit on`,
+with room to move. The kit switch is separate from the app's Connect SDK. Run one
 recipe at a time. Python **3.10+** is required. Install `lampos-kit` from your
-lamp; use **lampos-kit 0.1.22 or newer** for the recipe’s completion checks.
+lamp; use the first-release **lampos-kit 0.1.32** for these completion checks.
 `import lamp` and `lm` are unchanged. The PyPI package named `lamp` is
 unrelated. From your checkout's root:
 
@@ -25,13 +30,8 @@ for the terminal/IDE under System Settings → Privacy & Security, and accept th
 browser's separate prompt. Run `lm mirror` to open Mirror at the lamp's IP URL. The
 [kit guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md)
 covers setup; these programs connect to a running bridge and install nothing
-on the lamp. With no lamp, install the integration checkout instead:
-
-```sh
-pip install --upgrade 'https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python'
-```
-
-Then follow [the simulator guide](../sim/README.md) and set `LAMP=localhost`.
+on the lamp. Without a lamp, prepare Python and read the recipes, then use an
+assigned lamp or the organiser's spare. The simulator is coming later.
 
 In a second terminal, activate the same venv and set the same `LAMP` to watch a
 recipe's topic with `lm echo`. Ctrl-C ends an echo; `--once` stops after one
@@ -50,7 +50,8 @@ already present does not greet you. Requires working `think/fast`.
 **How it works:**
 - `room/presence` must show absence, then three seconds of new face-backed presence.
 - `think/fast` makes a short line while the program keeps watching the room.
-- `voice/say` speaks only while presence remains valid and the answer is timely.
+- Immediately before submitting `voice/say`, it checks the latest observed presence and answer age.
+- After submission it does not monitor presence or cancel playback; speech may continue after you leave.
 
 **Try changing:** make the prompt a tiny welcome-back haiku. Or replace the
 spoken greeting with a `body/mood` nod, keeping the same fresh-presence checks.
@@ -97,8 +98,8 @@ plus about 5–7 seconds to stand if folded; allow up to 20 seconds for `over`.
 A folded lamp's first move is often dropped on the tested hackathon lamp by
 the body's “a hand holds it” give-way rule, even with nobody touching it.
 A refusal prints one clear diagnostic and exits nonzero, without a traceback;
-it may not include the body's full reason. Ask the organiser to check the body
-before rerunning. Do not automatically retry or disable the guard.
+SDK 0.1.32 includes the body's reason when the body supplies one. Ask the organiser
+to check the body before rerunning. Do not automatically retry or disable the guard.
 
 **How it works:**
 - `POSES` keeps pitch/roll at zero, turns yaw ±15°, and offsets shoulder/elbow ±5°.
@@ -111,11 +112,13 @@ Keep first/last poses zero and the total duration between 1.5 and 10 seconds.
 The 20-second wait includes standing up and the gesture; do not start another copy while waiting.
 On the tested hackathon lamp the base turns about ±22° from home (250 encoder
 counts each way), the head pitches about 13° up to 1° down from standing, and
-roll is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not
-yet report that admission cap. This recipe keeps pitch/roll still and needs
-171 counts of yaw reach; another lamp may have tighter limits.
+roll is fixed. The body refuses yaw beyond 250 counts. RC2 `body/limits` reports
+each joint's `reach: {low, high}` in counts; check the assigned lamp's values.
+This recipe keeps pitch/roll still and needs 171 counts of yaw reach; another lamp may have tighter limits.
 For comparison, request the lamp's built-in nod with
-`lm call body/mood '{"gesture":"nod"}'`; `sent` alone does not prove it played.
+`lamp.gesture("nod")` inside a connection, or
+`lm call body/mood '{"gesture":"nod"}'`. Both wait for completion in 0.1.32;
+a raw `lamp.call("body/mood", ...)` still reports delivery only.
 
 ## 5 · Light that listens
 
@@ -143,24 +146,30 @@ stay in view and expect one nod request and “How about a quick stretch?”. Us
 **How it works:**
 - New `room/presence` samples accumulate dwell; absence, gaps or local drops reset it.
 - `body/mood` requests a nod, then presence and continuity are checked again.
-- Only then does `voice/say` submit one invitation, and the program exits.
+- Only then does `voice/say` submit one invitation. It may continue after presence changes;
+  the program does not cancel speech already submitted.
 
 **Try changing:** choose your own interval with `--minutes`, or rewrite the
 invitation. Presence is a proxy, not a posture measurement. Do not run another
-independent nudge alongside the product's stretch-break skill.
+independent nudge alongside an enabled product stretch reminder.
 
 ## 7 · Give it a task, hear the answer
 
-**What it does:** follows one agent task and reads its final short answer aloud.
+**What it does:** follows one agent task and submits its final short answer for speech.
+The lamp's task-news path may also announce the task; this recipe does not suppress
+that separate announcement or guarantee only one spoken answer.
 
 **Run it:** `python think_slow_aloud.py 'Give me one useful thought in one short line.'`.
-Expect compact terminal progress, then one spoken answer. Requires the matching
-#9419/#9433 slow-task bridge and client; an empty answer stays silent.
+Expect terminal progress when the agent reports it, then an explicit speech request
+for a nonempty answer. Requires the first-release slow-task bridge, configured agent
+and 0.1.32 client. An empty answer submits no speech from this recipe; task news
+may still announce separately.
 
 **How it works:**
 - `lamp.think_slow` subscribes to `think/slow/events` before calling `think/slow`.
 - The client matches task ID and store, follows compact steps, and waits for completion.
-- Only a nonempty, bounded final answer reaches `voice/say`; failure is not speech.
+- Only a nonempty, bounded final answer reaches this recipe's `voice/say`; failure submits none.
+- Presence is not checked by this recipe, and task-news speech is independent of its request.
 
 **Try changing:** ask for a one-line explanation of something on your project.
 For a terminal-only version, use `lm slow 'Give me one useful thought in one short line.'`.
@@ -206,7 +215,9 @@ if you missed its beginning. Keep private recordings local.
   restores its starting setting on exit only if the connection survives and the
   latest setting still matches its last command. This is best effort, not an
   atomic ownership lease; a killed process or network loss can leave that setting.
-  Clap toggling intentionally leaves the new setting in place.
+  Clap toggling intentionally leaves the new setting in place. For a temporary light
+  in your own program, use `lamp.light("blue", 3, seconds=2)` inside a connection;
+  it releases its claim without changing the lasting setting.
 - `body/mood` takes either a named `gesture` or a `move`. A move's frame order is
   **head pitch, head roll, base yaw, shoulder, elbow**. The native socket takes
   **encoder counts**, not degrees or joint-state radians. `new_gesture.py` shows
@@ -220,8 +231,9 @@ if you missed its beginning. Keep private recordings local.
   It matches the name; the protocol has no request ID, so overlapping or delayed
   same-name feedback cannot be reliably attributed. Do not retry a timeout while
   the previous gesture may still be running.
-  Refusals are reported, not retried. Native reach, speed, hand and arbitration guards
-  apply; see [body moves](../../docs/body.md#moves-from-files).
+  In 0.1.32, waiting is the default; `wait=False` reports submission only.
+  Refusals are reported with the body's reason when supplied, not retried.
+  Native reach, speed, hand and arbitration guards apply; see [body moves](../../docs/body.md#moves-from-files).
 - `voice/say` uses `exact: true` and `quiet: true` for a literal line, with a
   five-second admission expiry. The examples check its terminal `outcome`.
   Model answers must fit the voice service's 900 UTF-8 byte limit and contain no
@@ -292,8 +304,9 @@ of clap discrimination; full source freshness or lossless replay. The corrected
 bridge must filter expired retained payloads before lamp qualification. Source
 tests cannot establish these results.
 
-Use client `f7dca162b6` or a later corrected version with `lamp.move` and the
-#9433 `think/slow/events` contract. The shared helper subscribes before submitting
+The first-release track uses lampos-kit 0.1.32 with `lamp.move` and the
+`think/slow/events` contract. Earlier source tests used client `f7dca162b6`;
+that is historical evidence, not the version to install for this track. The shared helper subscribes before submitting
 one task, matches both `task_id` and `store`, and reads the finished event's
 untrusted answer. The starter never reads private `tasks/call` observations.
 Loopback tests cover events before the service reply, wrong-store/wrong-task
