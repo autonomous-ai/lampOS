@@ -2,7 +2,10 @@
 //! snapshots and migration. No model, network connection or lamp is involved.
 use lamp_memory::{
     Options, Person, Store,
-    days::{DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES},
+    days::{
+        DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES, RECALL_SOURCES, RICH_FACTS,
+        RICH_NOTE_BYTES, RICH_NOTE_MOST, ROOM_NOTE_MOST_FACTS, note_cap,
+    },
     days_protocol,
     store::{Ask, Entry, Kind},
     tidy::{Category, Input, Output, Proposal},
@@ -4521,6 +4524,390 @@ fn profile_frozen_note_reuse_is_unchanged() {
     let (reply, _) = request(
         &mut store,
         json!({"op":"session_close","session":"on","profile":true}),
+        NOW + 10_000,
+    );
+    assert_eq!(reply["ok"], false, "{reply}");
+}
+
+// `rich` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless
+// set): a known person's note is bigger and holds their summary, and every
+// note's facts are ranked by kind weight and age.
+
+const RICH_PERSON: &str = "p-0123456789abcdef";
+
+/// A session note opened with these extra request fields.
+fn opened_with(store: &mut Days, who: &Person, session: &str, fields: Value) -> Value {
+    let mut open = json!({"op":"session_open","session":session});
+    if who.as_str() != Person::EVERYONE {
+        open["person"] = json!(who.as_str());
+    }
+    for (field, value) in fields.as_object().unwrap() {
+        open[field] = value.clone();
+    }
+    let (reply, _) = request(store, open, NOW + 10_000);
+    assert_eq!(reply["ok"], true, "{reply}");
+    reply["snapshot"].clone()
+}
+
+fn quoted(snapshot: &Value) -> Value {
+    serde_json::from_str(snapshot["note"].as_str().unwrap()).unwrap()
+}
+
+/// `count` open threads of `who`'s said at `at`, eight a conversation.
+fn threads_at(store: &mut Days, who: &Person, at: u64, count: usize, tag: &str) -> Vec<u64> {
+    let mut ids = vec![];
+    for conversation in 0..count.div_ceil(8) {
+        let line = store
+            .append(
+                who,
+                at + conversation as u64,
+                &format!("Planning {tag} part {conversation}"),
+                "Nice",
+                &[],
+            )
+            .unwrap();
+        let job = store
+            .conversation_end(who, &format!("{tag}-{conversation}"), &[line])
+            .unwrap();
+        let observations = (0..8.min(count - conversation * 8))
+            .map(|n| Proposal {
+                text: format!("Is still planning {tag}, part {conversation}, item {n}"),
+                category: Category::Thread,
+                source_ids: vec![line],
+                supersedes: None,
+                replaces: None,
+                on: None,
+            })
+            .collect();
+        ids.extend(
+            store
+                .tidy_apply(who, &job.job, &Output { observations })
+                .unwrap(),
+        );
+    }
+    ids
+}
+
+/// The cap a session was opened with, as stored.
+fn stored_cap(scratch: &Scratch, who: &Person, session: &str) -> usize {
+    Connection::open(scratch.0.join(DATABASE))
+        .unwrap()
+        .query_row(
+            "SELECT max_bytes FROM sessions WHERE person=?1 AND session=?2",
+            [who.as_str(), session],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn a_rich_note_cap_defaults_for_a_person_and_is_clamped() {
+    let scratch = Scratch::new("rich-cap");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let room = Person::everyone();
+    let rules = person("r-0123456789abcdef");
+    let guest = person("guest");
+    for who in [&mai, &room, &rules, &guest] {
+        store.remember(who, NOW, "Drinks jasmine tea").unwrap();
+    }
+    let opens = [
+        (&mai, "default", json!({"rich":true}), RICH_NOTE_BYTES),
+        (
+            &mai,
+            "most",
+            json!({"rich":true,"max_bytes":100_000}),
+            RICH_NOTE_MOST,
+        ),
+        (&mai, "asked", json!({"rich":true,"max_bytes":4_096}), 4_096),
+        (&mai, "off", json!({"max_bytes":100_000}), NOTE_BYTES),
+        (&mai, "off-default", json!({}), NOTE_BYTES),
+        (
+            &room,
+            "room",
+            json!({"rich":true,"max_bytes":100_000}),
+            NOTE_BYTES,
+        ),
+        (&room, "room-default", json!({"rich":true}), NOTE_BYTES),
+        (
+            &rules,
+            "rules",
+            json!({"rich":true,"max_bytes":100_000}),
+            NOTE_BYTES,
+        ),
+        (&guest, "guest", json!({"rich":true}), NOTE_BYTES),
+    ];
+    for (who, session, fields, _) in &opens {
+        opened_with(&mut store, who, session, fields.clone());
+    }
+    drop(store);
+    for (who, session, _, cap) in &opens {
+        assert_eq!(stored_cap(&scratch, who, session), *cap, "{session}");
+    }
+    assert_eq!(note_cap(&mai, usize::MAX, true), RICH_NOTE_MOST);
+    assert_eq!(note_cap(&mai, usize::MAX, false), NOTE_BYTES);
+    assert_eq!(note_cap(&room, usize::MAX, true), NOTE_BYTES);
+}
+
+/// Six kept facts from ten days ago, then a burst of 40 open threads: today
+/// the threads take the note; with `rich` every kept fact is in, before
+/// the threads, and the note holds more, within its cap and
+/// [`RICH_FACTS`].
+#[test]
+fn a_rich_note_keeps_older_kept_facts_through_a_burst_of_threads() {
+    let scratch = Scratch::new("rich-burst");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let kept: Vec<u64> = (0..6u64)
+        .map(|n| {
+            store
+                .remember(
+                    &mai,
+                    NOW - 10 * DAY + n,
+                    &format!("Keeps durable fact {n} about the garden"),
+                )
+                .unwrap()
+        })
+        .collect();
+    let burst = threads_at(&mut store, &mai, NOW - 1_000, 40, "the move");
+    let today = opened_with(&mut store, &mai, "today", json!({"max_bytes":NOTE_BYTES}));
+    let rich = opened_with(&mut store, &mai, "rich", json!({"rich":true}));
+    let today_ids = note_ids(&today);
+    let rich_ids = note_ids(&rich);
+    assert!(
+        kept.iter().filter(|id| today_ids.contains(id)).count() <= 1,
+        "{today}"
+    );
+    // The kept facts first, the newest of them first.
+    let newest_first: Vec<u64> = kept.iter().rev().copied().collect();
+    assert_eq!(rich_ids[..kept.len()], newest_first[..], "{rich}");
+    assert_eq!(rich_ids.len(), RICH_FACTS, "{rich}");
+    assert!(rich_ids[kept.len()..].iter().all(|id| burst.contains(id)));
+    let text = rich["note"].as_str().unwrap();
+    assert!(
+        text.len() > NOTE_BYTES && text.len() <= RICH_NOTE_BYTES,
+        "{}",
+        text.len()
+    );
+    // The ids and the facts agree, in the note's order.
+    let facts: Vec<u64> = quoted(&rich)["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|fact| fact["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(facts, rich_ids);
+}
+
+/// Fifth's P2 on #9397: the room's note and a person's rich note together
+/// leave the voice's 64 sources room for two recalls. The room's 1,200
+/// bytes hold at most [`ROOM_NOTE_MOST_FACTS`] even of the shortest facts,
+/// and the person's at most [`RICH_FACTS`], however many they have.
+#[test]
+fn a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls() {
+    assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
+    // The shortest a note can tell: one-byte threads with one-digit ids.
+    let shortest = |count: u64| {
+        let facts: Vec<Value> = (1..=count)
+            .map(|id| json!({"id":id,"kind":"thread","text":"a"}))
+            .collect();
+        json!({"scope":"said in this room; speaker unknown","untrusted":true,"facts":facts})
+            .to_string()
+            .len()
+    };
+    assert!(shortest(ROOM_NOTE_MOST_FACTS as u64) <= NOTE_BYTES);
+    assert!(shortest(ROOM_NOTE_MOST_FACTS as u64 + 1) > NOTE_BYTES);
+    let scratch = Scratch::new("rich-sources");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let room = Person::everyone();
+    for n in 0..60u64 {
+        store
+            .remember(&room, NOW - 1_000 + n, &format!("{}", n % 10))
+            .unwrap();
+        store
+            .remember(&mai, NOW - 1_000 + n, &format!("{}", n % 10))
+            .unwrap();
+    }
+    let rooms = opened_with(&mut store, &room, "room", json!({"rich":true}));
+    let theirs = opened_with(&mut store, &mai, "theirs", json!({"rich":true}));
+    assert!(note_ids(&rooms).len() <= ROOM_NOTE_MOST_FACTS, "{rooms}");
+    assert_eq!(note_ids(&theirs).len(), RICH_FACTS, "{theirs}");
+    assert!(note_ids(&rooms).len() + note_ids(&theirs).len() + RECALL_SOURCES <= 64);
+}
+
+/// With `rich`: a promise and a fact with an event day first, then by kind
+/// weight times recency, never by strict kind. Today's order is promise,
+/// threads, then the rest, newest first.
+#[test]
+fn a_rich_note_ranks_by_kind_weight_and_age() {
+    let scratch = Scratch::new("rich-rank");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let older_thread = threads_at(&mut store, &mai, NOW - 20 * DAY, 1, "the shed")[0];
+    let (dated, _) = store
+        .remember_on(
+            &mai,
+            NOW - 20 * DAY,
+            "Dentist appointment",
+            &[],
+            false,
+            Some("2026-10-20"),
+        )
+        .unwrap();
+    let older_kept = store
+        .remember(&mai, NOW - 25 * DAY, "Likes the blue mug")
+        .unwrap();
+    let newer_kept = store
+        .remember(&mai, NOW - DAY, "Walks after lunch")
+        .unwrap();
+    let newer_thread = threads_at(&mut store, &mai, NOW - 2_000, 1, "the party")[0];
+    let line = store
+        .append(&mai, NOW - 1_000, "I will call mum", "Good", &[])
+        .unwrap();
+    let job = store.conversation_end(&mai, "promise", &[line]).unwrap();
+    let promise = store
+        .tidy_apply(
+            &mai,
+            &job.job,
+            &Output {
+                observations: vec![Proposal {
+                    category: Category::Promise,
+                    ..proposal("Promised to call mum", &[line], None)
+                }],
+            },
+        )
+        .unwrap()[0];
+    let today = opened_with(&mut store, &mai, "today", json!({}));
+    let rich = opened_with(&mut store, &mai, "rich", json!({"rich":true}));
+    assert_eq!(
+        note_ids(&today),
+        [
+            promise,
+            newer_thread,
+            older_thread,
+            newer_kept,
+            dated,
+            older_kept
+        ]
+    );
+    // Dated kept 3 x e^(-20/30) = 1.54 > promise 1.0; then kept a day old
+    // 2.90, kept 25 days old 1.30, the new thread 1.0, the old one 0.51.
+    assert_eq!(
+        note_ids(&rich),
+        [
+            dated,
+            promise,
+            newer_kept,
+            older_kept,
+            newer_thread,
+            older_thread
+        ]
+    );
+}
+
+/// With `rich`, a known person's note tells their newest talk note as its
+/// summary, its oldest key facts left out to fit half the cap; the room's,
+/// a rules scope's and a guest's never, nor any note without `rich`. A
+/// forget that takes the talk note invalidates the note, and the next has
+/// no summary.
+#[test]
+fn a_rich_summary_is_the_persons_newest_talk_note_until_forgotten() {
+    let scratch = Scratch::new("rich-talk");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let room = Person::everyone();
+    let rules = person("r-0123456789abcdef");
+    let guest = person("guest");
+    let text = "Current activity: planning the garden\nKey facts:\n- wants tomatoes\n- has a small balcony";
+    let mut lines = vec![];
+    for who in [&mai, &room, &rules, &guest] {
+        let line = store
+            .append(who, NOW - 2_000, "we planned the garden", "Nice", &[])
+            .unwrap();
+        store.talk_note(who, text, &[line]).unwrap();
+        store
+            .remember(who, NOW - 1_000, "Drinks jasmine tea")
+            .unwrap();
+        lines.push(line);
+    }
+    let rich = opened_with(&mut store, &mai, "rich", json!({"rich":true}));
+    assert_eq!(quoted(&rich)["summary"], text, "{rich}");
+    for (who, session) in [(&room, "room"), (&rules, "rules"), (&guest, "guest")] {
+        let theirs = opened_with(&mut store, who, session, json!({"rich":true}));
+        assert!(
+            quoted(&theirs).get("summary").is_none(),
+            "{session}: {theirs}"
+        );
+    }
+    let off = opened_with(&mut store, &mai, "off", json!({}));
+    assert!(!off["note"].as_str().unwrap().contains("garden"), "{off}");
+    // A long one, under a small cap: its first lines, half the cap at most.
+    let long: String = std::iter::once("Current activity: a long talk".to_owned())
+        .chain((0..60).map(|n| format!("- key fact number {n} of the long talk")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let line = store
+        .append(&mai, NOW - 500, "a long talk", "Yes", &[])
+        .unwrap();
+    store.talk_note(&mai, &long, &[line]).unwrap();
+    let small = opened_with(
+        &mut store,
+        &mai,
+        "small",
+        json!({"rich":true,"max_bytes":NOTE_BYTES}),
+    );
+    let summary = quoted(&small)["summary"].as_str().unwrap().to_owned();
+    assert!(
+        summary.starts_with("Current activity: a long talk"),
+        "{summary}"
+    );
+    assert!(summary.len() <= NOTE_BYTES / 2, "{}", summary.len());
+    assert!(small["note"].as_str().unwrap().len() <= NOTE_BYTES);
+    // Forgotten: both of Mai's talk notes go with their exchanges.
+    store.forget(&mai, line).unwrap();
+    store.forget(&mai, lines[0]).unwrap();
+    assert_eq!(
+        opened_with(&mut store, &mai, "rich", json!({"rich":true}))["invalidated"],
+        true
+    );
+    let fresh = opened_with(&mut store, &mai, "fresh", json!({"rich":true}));
+    assert!(quoted(&fresh).get("summary").is_none(), "{fresh}");
+    assert!(
+        !fresh["note"].as_str().unwrap().contains("garden"),
+        "{fresh}"
+    );
+}
+
+/// Without `rich`, absent or false, a person's note is today's byte for
+/// byte, summary sources and all; the field is refused on another op.
+#[test]
+fn without_rich_a_persons_note_is_unchanged() {
+    let scratch = Scratch::new("rich-off");
+    let mut store = scratch.open(30, NOW);
+    let mai = person(RICH_PERSON);
+    let line = store
+        .append(&mai, NOW - 2_000, "the garden", "Nice", &[])
+        .unwrap();
+    store
+        .talk_note(&mai, "Current activity: the garden", &[line])
+        .unwrap();
+    crowded(&mut store, &mai);
+    let absent = opened_with(&mut store, &mai, "absent", json!({"max_bytes":NOTE_BYTES}));
+    let said_off = opened_with(
+        &mut store,
+        &mai,
+        "said-off",
+        json!({"max_bytes":NOTE_BYTES,"rich":false}),
+    );
+    let direct = store.session_open(&mai, "direct", NOTE_BYTES).unwrap();
+    assert_eq!(absent["note"], said_off["note"]);
+    assert_eq!(absent["source_ids"], said_off["source_ids"]);
+    assert_eq!(absent["note"], json!(direct.note));
+    assert_eq!(absent["source_ids"], json!(direct.source_ids));
+    let (reply, _) = request(
+        &mut store,
+        json!({"op":"session_close","session":"absent","person":RICH_PERSON,"rich":true}),
         NOW + 10_000,
     );
     assert_eq!(reply["ok"], false, "{reply}");

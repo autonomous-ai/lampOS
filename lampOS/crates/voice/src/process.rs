@@ -1681,6 +1681,14 @@ fn worker_command(
             role,
             var(crate::remember::PROFILE_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_note_rich_worker_environment(
+            role,
+            var(crate::remember::NOTE_RICH_ENVIRONMENT).as_deref(),
+        ))
+        .envs(memory_note_bytes_worker_environment(
+            role,
+            var(crate::remember::NOTE_BYTES_ENVIRONMENT).as_deref(),
+        ))
         .envs(memory_role_worker_environment(
             role,
             var(crate::remember::role::ENVIRONMENT).as_deref(),
@@ -2497,6 +2505,33 @@ fn memory_profile_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::PROFILE_ENVIRONMENT, "on"))
+}
+
+// A rich session note (#9389), passed the same narrow way: the exact `on`,
+// to the two routes that open a session note through the Days client.
+fn memory_note_rich_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::NOTE_RICH_ENVIRONMENT, "on"))
+}
+
+// A rich note's cap (#9389), to the second route alone, only as a whole
+// number of bytes: the worker clamps it (`remember::rich_note_bytes`). The
+// Live route keeps today's 1,200 bytes (`remember::on_the_live_route`).
+fn memory_note_bytes_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, std::ffi::OsString)> {
+    value
+        .filter(|value| {
+            role == "second"
+                && value.to_str().is_some_and(|value| {
+                    !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+                })
+        })
+        .map(|value| (crate::remember::NOTE_BYTES_ENVIRONMENT, value.to_owned()))
 }
 
 // A person's role (the memory owner's design, 6 Nov), passed the same
@@ -4395,6 +4430,28 @@ mod tests {
         }
     }
 
+    /// #9389: a rich note's cap reaches the second route alone, only as a
+    /// whole number; the worker clamps it. The Live route keeps 1,200.
+    #[test]
+    fn a_rich_notes_cap_reaches_the_second_route_only_as_a_number() {
+        let given = |role: &str, value: &str| {
+            memory_note_bytes_worker_environment(role, Some(std::ffi::OsStr::new(value)))
+        };
+        assert_eq!(
+            given("second", "16384"),
+            Some((crate::remember::NOTE_BYTES_ENVIRONMENT, "16384".into()))
+        );
+        assert_eq!(memory_note_bytes_worker_environment("second", None), None);
+        for unfit in ["", "16 KB", "+4096", "-1", "4k"] {
+            assert_eq!(given("second", unfit), None, "{unfit:?}");
+        }
+        for role in [
+            "provider", "capture", "speaker", "ring", "camera", "privacy",
+        ] {
+            assert_eq!(given(role, "16384"), None, "{role}");
+        }
+    }
+
     /// #753: this home's near bar reaches the two routes' workers, which
     /// judge a call with it, and only as the exact `on`.
     #[test]
@@ -4673,6 +4730,12 @@ mod tests {
                     (
                         memory_profile_worker_environment,
                         "LAMP_MEMORY_PROFILE",
+                        ["provider", "second"].as_slice(),
+                    ),
+                    // A rich session note (#9389): both routes.
+                    (
+                        memory_note_rich_worker_environment,
+                        "LAMP_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
                     // A person's role: the second route alone.
@@ -5287,6 +5350,7 @@ mod tests {
                     crate::remember::NEWER_FIRST_ENVIRONMENT,
                     crate::remember::STRENGTH_ENVIRONMENT,
                     crate::remember::PROFILE_ENVIRONMENT,
+                    crate::remember::NOTE_RICH_ENVIRONMENT,
                     crate::remember::role::ENVIRONMENT,
                     crate::service_records::ENVIRONMENT,
                     crate::service_records::told::ENVIRONMENT,
@@ -5346,6 +5410,8 @@ mod tests {
                     "linear"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
+                } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
+                    "4096"
                 } else if name == crate::person::ENVIRONMENT {
                     "/etc/lampOS/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
@@ -5614,6 +5680,7 @@ mod tests {
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
@@ -5743,6 +5810,8 @@ mod tests {
                     "LAMP_MEMORY_LINK_USED=on",
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
+                    "LAMP_MEMORY_NOTE_BYTES=4096",
+                    "LAMP_MEMORY_NOTE_RICH=on",
                     "LAMP_MEMORY_OBSERVE=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
