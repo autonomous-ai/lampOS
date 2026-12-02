@@ -21,13 +21,16 @@ import math
 import numbers
 import os
 import re
+import socket
 import stat
 import sys
 import threading
 import time
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
@@ -60,8 +63,13 @@ _RESCAN_WAIT = 2.5
 _UPLOAD_FLOOR = 32 * 1024
 # A program's lines a follower holds unread (the bridge keeps its last 200).
 _LOG_LINES = 1000
-# How long say() waits before saying again what the voice couldn't make in time.
+# How long say() waits before saying again what the voice couldn't make in time; and how long it
+# waits for the voice's outcome, past the bridge's own 30 s expiry of a line (SAY_EXPIRES_MS), so
+# "expired" comes back rather than a timeout here.
 _SAY_AGAIN_AFTER = 2.0
+_SAY_WITHIN = 35.0
+# How long publish() waits for room in the queue to go out.
+_ROOM_WITHIN = 10.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
@@ -146,6 +154,8 @@ class Lamp:
         self._open = True
         self._closing = False
         self._closed_whole = False  # close() has done all it does
+        self._order = threading.Lock()  # guards _received: the reader's count of what it received
+        self._received = 0
         self._why: NotConnected | None = None  # why the connection ended, when it was lost
         self._info: dict[str, Any] | None = None  # the bridge's serverInfo
         self._advertised = False  # the first advertise came
@@ -177,6 +187,7 @@ class Lamp:
         try:
             self._ws = _ws_connect(
                 url,
+                sock=_ipv4_first(url, timeout),
                 subprotocols=[wire.SUBPROTOCOL],
                 open_timeout=timeout,
                 close_timeout=2,
@@ -358,7 +369,12 @@ class Lamp:
                     "advertise",
                     channel,
                 )
-        number = self._outbox.put_data(wire.client_message_data(channel, payload), None)
+        number = self._outbox.put_data(wire.client_message_data(channel, payload), _deadline(_ROOM_WITHIN))
+        if number is None:
+            raise Timeout(
+                f"the message on {topic} waited {_ROOM_WITHIN:g} s for room to go out, and wasn't sent: the "
+                "connection is backed up (has the lamp stopped reading? its Wi-Fi?)"
+            )
         if not number:
             raise self._gone()
         return number
@@ -453,13 +469,14 @@ class Lamp:
                 self._outbox.withdraw(number)
         return pending.outcome()
 
-    def say(self, text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
+    def say(self, text: str, *, retries: int = 1, timeout: float | None = _SAY_WITHIN) -> Any:
         """Say ``text`` aloud, word for word (voice/say, exact), and return its outcome:
         {"outcome": "spoken"}, or "dropped", "refused" or "muted", with "why".
 
         A refusal because the speech wasn't made in time ("not rendered", a slow night) is tried
         again after about 2 s, ``retries`` times; any other refusal (paused, muted, private) never
-        is, nor a say that was dropped. Each try has its own ``timeout``.
+        is, nor a say that was dropped. Each try has its own ``timeout``: 35 s, past the bridge's
+        30 s expiry of a line, so its "expired" outcome comes back, not a timeout here.
         """
         _check_sentence(text, "a text to say", "Hello from my laptop!")
         if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
@@ -680,7 +697,8 @@ class Lamp:
         # one numbered below the first mark came before the request was written, so is an earlier
         # send's; one from the second mark on came after; one between came as it was written, or
         # before the writer could mark it, and is either. Nothing is erased.
-        marks = _SendMarks(inbox)
+        marks = _SendMarks(self)
+        asker = request.get("source")
 
         def unsure(why: str) -> ServiceError:
             return ServiceError(f"not sure whether {name} played: {why}")
@@ -691,7 +709,8 @@ class Lamp:
             if not (isinstance(answer, dict) and answer.get("sent") is True):
                 raise ServiceError(f"the body didn't take {name}: {answer!r}")
             if not marks.done.wait(_left(deadline, cap=_FLUSH)):  # never past the move's own deadline
-                raise Timeout(f"not sure whether {name} played: its request wasn't seen written within {timeout:g} s")
+                waited = _FLUSH if timeout is None else min(timeout, _FLUSH)
+                raise Timeout(f"not sure whether {name} played: its request wasn't seen written within {waited:g} s")
             if on_sent is not None:
                 on_sent(answer)
             began: bool | None = None  # None: none yet; False: a began past doubt; True: one either way
@@ -721,10 +740,13 @@ class Lamp:
                     continue
                 if not isinstance(event, dict) or event.get("name") != name:
                     continue  # another's gesture, or the body's own
+                told = event.get("source")
+                if asker is not None and told is not None and told != asker:
+                    continue  # another asker's of the same name (the body says whose under its arbitration)
                 either = number < marks.after
                 state = event.get("state")
                 if state == "dropped":  # this one's, or one as it was written: a failure either way, said as the body said it
-                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request)}")
+                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request, deadline)}")
                 if state == "began":  # the first since the request, the name being fixed, is this one's
                     began = either if began is None else (began or either)
                 elif state == "over" and began is not None:  # an over with no began since then is an earlier one's
@@ -736,7 +758,7 @@ class Lamp:
         finally:
             self._detach(inbox)
 
-    def _why_dropped(self, event: dict[str, Any], move: bool = False) -> str:
+    def _why_dropped(self, event: dict[str, Any], move: bool = False, deadline: float | None = None) -> str:
         """Why the body dropped a gesture or a move: its own words when it says them (a move it
         refused, #8999; the rest only under its arbitration, #940), else whether the lamp sleeps,
         else that it gave none, and for a move, what that may be."""
@@ -746,9 +768,9 @@ class Lamp:
             said = why.strip()
             said = said[len("dropped: "):] if said.startswith("dropped: ") else said
             if said == "asleep":
-                return self._asleep() or "the lamp is asleep"
+                return self._asleep(deadline) or "the lamp is asleep"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
-        asleep = self._asleep()
+        asleep = self._asleep(deadline)
         if asleep:
             return asleep
         if move:
@@ -758,14 +780,22 @@ class Lamp:
             )
         return "the body gave no reason"
 
-    def _asleep(self) -> str | None:
+    def _asleep(self, deadline: float | None = None) -> str | None:
         """Whether the lamp sleeps now, as its body's night latch reads it (expression/state:
         enabled and asleep), said with the skill that holds its nights (expression/sleep_claim);
-        None while awake, or on a lamp that doesn't say."""
-        state = self._kept("expression/state")
+        None while awake, or on a lamp that doesn't say. Each read takes a second at most, and
+        nothing past ``deadline``: with no time left, it isn't asked."""
+
+        def within() -> float | None:
+            left = _left(deadline, cap=1.0)
+            return 1.0 if left is None else (None if left <= 0 else left)
+
+        wait = within()
+        state = self._kept("expression/state", wait) if wait is not None else None
         if not (isinstance(state, dict) and state.get("enabled") is True and state.get("asleep") is True):
             return None
-        claim = self._kept("expression/sleep_claim")
+        wait = within()
+        claim = self._kept("expression/sleep_claim", wait) if wait is not None else None
         skill = claim.get("skill") if isinstance(claim, dict) and claim.get("on") is True else None
         return f"the lamp is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the lamp is asleep"
 
@@ -962,10 +992,7 @@ class Lamp:
                 self._outbox.flush(_FLUSH)
         finally:
             self._outbox.close()
-            try:
-                self._ws.close()
-            except Exception:  # already gone: nothing to close
-                pass
+            self._close_socket()
             if threading.current_thread() is not self._reader:
                 self._reader.join(_FLUSH + 3)
             self._finish(None)
@@ -1030,6 +1057,11 @@ class Lamp:
         for topic in topics:
             if topic not in self._channel_of:
                 raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+
+    def _mark(self) -> int:
+        """The number the next message the reader receives will have."""
+        with self._order:
+            return self._received + 1
 
     def _wait_for_topic(self, topic: str, within: float | None) -> None:
         """Wait for ``topic`` to be advertised, ``within`` seconds (None: the bridge's rescan)."""
@@ -1097,10 +1129,29 @@ class Lamp:
 
     def _abort(self) -> None:
         self._finish(self._why)
-        try:
-            self._ws.close()
-        except Exception:  # already gone
-            pass
+        self._close_socket()
+
+    def _close_socket(self) -> None:
+        """Close the WebSocket, and always return: its closing handshake waits for the writer,
+        which a lamp that stopped reading (Wi-Fi gone) can leave stuck in sendall for ever; past
+        a few seconds the socket itself is shut, which ends that send, and the reader."""
+
+        def handshake() -> None:
+            try:
+                self._ws.close()
+            except Exception:  # already gone: nothing to close
+                pass
+
+        closing = threading.Thread(target=handshake, name="lamp close", daemon=True)
+        closing.start()
+        closing.join(_FLUSH + 1)
+        if closing.is_alive():
+            for end in (lambda raw: raw.shutdown(socket.SHUT_RDWR), lambda raw: raw.close()):
+                try:
+                    end(self._ws.socket)
+                except OSError:
+                    pass
+            closing.join(1)
 
     def _write(self) -> None:
         while True:
@@ -1141,11 +1192,14 @@ class Lamp:
         try:
             while True:
                 data = self._ws.recv()
+                with self._order:  # numbered as it is received, before anything else is done with it
+                    self._received += 1
+                    number = self._received
                 try:
                     if isinstance(data, str):
                         self._on_text(data)
                     else:
-                        self._on_binary(data)
+                        self._on_binary(data, number)
                 except Exception:  # one bad message must not end the session
                     log.exception("lamp: could not read a message from the lamp")
         except ConnectionClosedOK:
@@ -1167,12 +1221,12 @@ class Lamp:
             return
         handle(message)
 
-    def _on_binary(self, data: bytes) -> None:
+    def _on_binary(self, data: bytes, number: int = 0) -> None:
         if not data:
             return
         if data[0] == wire.MESSAGE_DATA:
             subscription, _, payload = wire.message_data(data)
-            self._deliver(subscription, payload)
+            self._deliver(subscription, payload, number)
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
         elif data[0] == wire.TIME:
@@ -1302,7 +1356,7 @@ class Lamp:
         except ValueError as e:
             pending.fail(ServiceError(f"{pending.service} answered with something that is not JSON: {e}"))
 
-    def _deliver(self, subscription: int, payload: bytes) -> None:
+    def _deliver(self, subscription: int, payload: bytes, number: int = 0) -> None:
         with self._cond:
             topic = self._subscribed.get(subscription)
             listened = self._topics.get(topic) if topic is not None else None
@@ -1315,7 +1369,7 @@ class Lamp:
                 self._sync(topic)  # type: ignore[arg-type]
             inboxes = list(listened.inboxes)
         for inbox in inboxes:
-            inbox.offer(item)
+            inbox.offer(item, number)
 
     # Ending.
 
@@ -1499,7 +1553,7 @@ class _Inbox:
         self._overlap: set[str | None] = set()  # kept lines whose own copy may still come (put_first)
         self._newest_kept: float | None = None
 
-    def offer(self, item: Item) -> None:
+    def offer(self, item: Item, number: int | None = None) -> None:
         with self._cond:
             if self.closed or self._ended:
                 return
@@ -1587,30 +1641,25 @@ class _Inbox:
 
 
 class _NumberedInbox(_Inbox):
-    """An inbox that numbers each message as it comes, one dropped for room too, so a wait can
-    tell what came before a moment (mark()) from what came after it."""
+    """An inbox that keeps each message with the number the reader gave it as it was received
+    (Lamp._received), one dropped for room too, so a wait can tell what was received before a
+    moment (Lamp._mark()) from what was received after it."""
 
     def __init__(self, topics: tuple[str, ...], size: int) -> None:
         super().__init__(topics, size)
-        self._count = 0  # messages offered so far, kept or dropped: the next one's number
         self.newest_dropped = -1  # the number of the newest one dropped for room
 
-    def offer(self, item: Item) -> None:
+    def offer(self, item: Item, number: int | None = None) -> None:
         with self._cond:
             if self.closed or self._ended:
                 return
             if len(self._items) >= self._size:
-                number, _ = self._items.popleft()  # type: ignore[misc]
-                self.newest_dropped = number
+                dropped, _ = self._items.popleft()  # type: ignore[misc]
+                self.newest_dropped = max(self.newest_dropped, dropped)
                 self.dropped += 1
-            self._items.append((self._count, item))  # type: ignore[arg-type]
-            self._count += 1
+            # One with no number (a kept value given again) was received before now: the oldest.
+            self._items.append((0 if number is None else number, item))  # type: ignore[arg-type]
             self._cond.notify()
-
-    def mark(self) -> int:
-        """The number the next message will have: every one from it comes after now."""
-        with self._cond:
-            return self._count
 
     def take_numbered(self, timeout: float | None) -> tuple[int, Item, int] | None:
         """The oldest message, its number, and the newest number lost for room by then, all
@@ -1640,19 +1689,20 @@ class _NumberedInbox(_Inbox):
 
 
 class _SendMarks:
-    """Where a request's writing falls among a numbered inbox's messages, marked on the writer's
-    thread: ``before`` just before the request is written, ``after`` just after."""
+    """Where a request's writing falls among what the reader receives, marked on the writer's
+    thread: ``before`` just before the request is written, ``after`` just after, each the number
+    the next message received will have."""
 
-    def __init__(self, inbox: _NumberedInbox) -> None:
-        self._inbox = inbox
+    def __init__(self, lamp: Lamp) -> None:
+        self._lamp = lamp
         self.before = self.after = 0
         self.done = threading.Event()
 
     def writing(self) -> None:
-        self.before = self._inbox.mark()
+        self.before = self._lamp._mark()
 
     def written(self) -> None:
-        self.after = self._inbox.mark()
+        self.after = self._lamp._mark()
         self.done.set()
 
 
@@ -1961,7 +2011,7 @@ def move_request(
         not isinstance(source, str)
         or not source
         or len(source.encode()) > _MOST_SOURCE_BYTES
-        or any(ord(each) < 32 or ord(each) == 127 for each in source)
+        or any(unicodedata.category(each) == "Cc" for each in source)  # C0, DEL and C1, as Rust's is_control
     ):
         raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
     if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral):
@@ -2070,6 +2120,28 @@ def _round_half_up(x: float) -> int:
     """JavaScript's Math.round: the nearest whole number, a half going up. Exact: x - floor(x) is."""
     whole = math.floor(x)
     return whole + 1 if x - whole >= 0.5 else whole
+
+
+def _ipv4_first(url: str, timeout: float) -> socket.socket | None:
+    """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
+    answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
+    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way."""
+    parts = urlsplit(url)
+    host, port = parts.hostname or "", parts.port or DEFAULT_PORT
+    if not host.lower().endswith(".local"):
+        return None
+    try:
+        found = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    except OSError:
+        return None
+    for address in dict.fromkeys(each[4][0] for each in found):
+        try:
+            sock = socket.create_connection((address, port), timeout=timeout)
+        except OSError:
+            continue
+        sock.settimeout(None)  # as websockets leaves a socket it made: its own deadlines from here
+        return sock
+    return None
 
 
 def _url(host: str, port: int) -> str:
