@@ -407,6 +407,15 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             setup.bus_root.display().to_string(),
         ),
         ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+        // The stall ride-outs the product unit sets (`deploy/product/lamp-voice.service`): a virtual lamp runs the voice as a lamp
+        // does. Without them a stall of the whole voice over 50 ms (a loaded laptop, as lamp-06c1's SD flush) lapses the privacy
+        // lease and ends the voice with "privacy switch unreadable"; with them it is ridden (privacy_gap.rs).
+        ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+        ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
+        (
+            "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
+            "on".to_owned(),
+        ),
         (
             "LAMP_LANGUAGE_FILE".to_owned(),
             language.display().to_string(),
@@ -444,9 +453,14 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // pass it (`deploy/product/lamp-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
             // `ReferenceLate` within a minute (seen on lamp-sim: ~56 s).
-            // (`--reference-recovery bounded` needs `--turn-taking duplex` too, which is a behaviour of its own: not given here.)
+            // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
+            // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery needs duplex.
+            "--turn-taking".to_owned(),
+            "duplex".to_owned(),
             "--reference-clock".to_owned(),
             "capture".to_owned(),
+            "--reference-recovery".to_owned(),
+            "bounded".to_owned(),
             "--controls-stop".to_owned(),
             "--controls-mute".to_owned(),
             path("mute.json"),
@@ -1548,6 +1562,58 @@ mod tests {
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 
+    /// A virtual lamp runs the voice the way a lamp does for these keys: the stall ride-outs and the duplex turn-taking with bounded
+    /// reference recovery are the product unit's own lines (`deploy/product/lamp-voice.service`), read here so the two cannot part.
+    #[test]
+    fn the_voice_gets_the_product_units_stall_rides_and_recovery() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        let dir = folder("unit-parity");
+        let run = runtime("unit-parity-runtime");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let launch = prep(
+            &dir,
+            Path::new("/bin-dir"),
+            Path::new("/lamp/bus"),
+            &a_key(FAKE_KEY),
+            DEFAULT_MODEL,
+            "default",
+            7,
+            &home,
+        )
+        .unwrap();
+        for key in [
+            "LAMP_PRIVACY_RIDES_STALL",
+            "LAMP_PRIVACY_GAP_RIDE",
+            "LAMP_VOICE_UNSTARTED_FRAME_DROP",
+        ] {
+            let line = unit
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("Environment={key}=")))
+                .unwrap_or_else(|| panic!("{key} is not in the product unit"));
+            let ours = launch.set.iter().find(|(name, _)| name == key);
+            assert_eq!(ours.map(|(_, value)| value.as_str()), Some(line), "{key}");
+        }
+        let exec = unit
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        let words: Vec<&str> = exec.split_whitespace().collect();
+        for flag in ["--turn-taking", "--reference-clock", "--reference-recovery"] {
+            let theirs = words
+                .iter()
+                .position(|w| *w == flag)
+                .map(|at| words[at + 1]);
+            let at = launch
+                .args
+                .iter()
+                .position(|a| a == flag)
+                .unwrap_or_else(|| panic!("{flag} not passed"));
+            assert_eq!(theirs, Some(launch.args[at + 1].as_str()), "{flag}");
+        }
+        remove_key_home(&launch.key_home);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
     #[test]
     fn the_argv_is_the_least_that_starts_and_the_environment_is_exactly_what_a_desktop_run_needs() {
         let dir = folder("argv");
@@ -1579,8 +1645,12 @@ mod tests {
                 "bus:mic1".to_owned(),
                 "--speaker-device".to_owned(),
                 "plug:test_dev".to_owned(),
+                "--turn-taking".to_owned(),
+                "duplex".to_owned(),
                 "--reference-clock".to_owned(),
                 "capture".to_owned(),
+                "--reference-recovery".to_owned(),
+                "bounded".to_owned(),
                 "--controls-stop".to_owned(),
                 "--controls-mute".to_owned(),
                 v("mute.json"),
@@ -1592,6 +1662,12 @@ mod tests {
                 ("LAMP_BUS".to_owned(), "on".to_owned()),
                 ("LAMP_BUS_ROOT".to_owned(), "/lamp/bus".to_owned()),
                 ("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned()),
+                ("LAMP_PRIVACY_RIDES_STALL".to_owned(), "on".to_owned()),
+                ("LAMP_PRIVACY_GAP_RIDE".to_owned(), "on".to_owned()),
+                (
+                    "LAMP_VOICE_UNSTARTED_FRAME_DROP".to_owned(),
+                    "on".to_owned()
+                ),
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
@@ -1605,7 +1681,6 @@ mod tests {
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
         for left_out in [
             "--noise-suppression",
-            "--turn-taking",
             "--endpoint",
             "--playout-start-ms",
             "--end-silence-ms",
