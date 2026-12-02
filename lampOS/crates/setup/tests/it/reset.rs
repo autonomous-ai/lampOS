@@ -982,7 +982,7 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 50] = [
+const PERSON_STORES: [&str; 56] = [
     // lamp-4ace's units.
     "/var/lib/lampos-memory",
     "/var/lib/lampos-eyes/people.json",
@@ -1010,6 +1010,16 @@ const PERSON_STORES: [&str; 50] = [
     // `LAMP_SAME_VOICE_FOR=services`).
     "/var/lib/lampos-eyes/owner-voice.json",
     "/var/lib/lampos-eyes/owner-voice.json.new",
+    // A vision evaluation's recordings (`lamp-eyes --record on`,
+    // `record::DIR`: participants' frames and their likeness by name) and
+    // its own people file with its save, repair and photo siblings
+    // (`tools/vision-session.sh`: participants' face prints), #9325.
+    "/var/lib/lampos-eyes/record",
+    "/var/lib/lampos-eyes/eval-people.json",
+    "/var/lib/lampos-eyes/eval-people.json.new",
+    "/var/lib/lampos-eyes/eval-people.json.repair.new",
+    "/var/lib/lampos-eyes/eval-people.json.from-photos",
+    "/var/lib/lampos-eyes/eval-people.json.from-photos.new",
     "/var/lib/lampos-tasks/store",
     "/var/lib/lampos-tasks/targets.json",
     // The person's parts of Harness under the tasks part's HOME (the fifth

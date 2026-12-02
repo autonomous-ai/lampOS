@@ -26,7 +26,7 @@ JOURNALCTL=${JOURNALCTL:-journalctl}
 DROPIN_DIR=${DROPIN_DIR:-/etc/systemd/system/lamp-eyes.service.d}
 DROPIN=$DROPIN_DIR/zz-vision-record.conf
 RECORDS=${RECORDS:-/var/lib/lampos-eyes/record}
-EVAL_PEOPLE=/var/lib/lampos-eyes/eval-people.json
+EVAL_PEOPLE=${EVAL_PEOPLE:-/var/lib/lampos-eyes/eval-people.json}
 EVAL_WHO=/run/lampos-eyes/eval-who.sock
 
 # The unit's own command line: its last non-empty ExecStart=.
@@ -77,6 +77,14 @@ case ${1:-} in
     $SYSTEMCTL daemon-reload
     $SYSTEMCTL restart lamp-eyes.service
     echo "the product's eyes: $($SYSTEMCTL is-active lamp-eyes.service)"
+    # What stays on the lamp after a session is people's faces: say so.
+    kept=$(find "$RECORDS" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d " ")
+    if [[ $kept -gt 0 ]]; then
+      echo "warning: $kept recording(s) of people's faces are still on this lamp, in $RECORDS: copy them off and delete them here (vision-eval.md, step 5)" >&2
+    fi
+    if [[ -e $EVAL_PEOPLE ]]; then
+      echo "warning: the session's face prints are still on this lamp, in $EVAL_PEOPLE: delete it when the evaluation ends" >&2
+    fi
     ;;
   status)
     if [[ -e $DROPIN ]]; then echo "session: set up ($DROPIN)"; else echo "session: none, the product's eyes"; fi

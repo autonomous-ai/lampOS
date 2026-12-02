@@ -114,7 +114,12 @@ faces from photos not yet confirmed (`people.json.from-photos`, and
 (`/var/lib/lampos-eyes/set-aside`, #1505), a labelled session's face reads
 (`seems.log`), the glance log (`glance.log`) and the owner's voice print for
 the linked services' sends (`owner-voice.json`, and `owner-voice.json.new`
-half written) in the same folder, tasks
+half written) in the same folder, a vision evaluation's recordings
+(`/var/lib/lampos-eyes/record`, only with `lamp-eyes --record on`) and its own
+people file (`/var/lib/lampos-eyes/eval-people.json`, with
+`eval-people.json.new`, `eval-people.json.repair.new`,
+`eval-people.json.from-photos` and `eval-people.json.from-photos.new` beside
+it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/lampos-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/lampos-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/lampOS/skills-dev`, the

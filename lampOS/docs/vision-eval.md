@@ -176,11 +176,14 @@ or with a window behind the person.
    folder: `sudo -u lampos lamp-vision-eval session --people … --who-socket
    /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1).
 4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
-   eyes: the product build is back. `status` says which runs and the
-   newest recording's counts.
+   eyes: the product build is back, and it warns while recordings or the
+   session's people file are still on the lamp. `status` says which runs
+   and the newest recording's counts.
 5. Copy the session's folder off the lamp to the vision lead's machine,
-   check its counts, and delete it on the lamp. Delete
-   `eval-people.json` when the evaluation ends.
+   check it file by file, and delete it on the lamp. Delete
+   `eval-people.json` when the evaluation ends. A factory reset wipes both
+   too (the product's reset plan names `record/` and `eval-people.json`
+   with its siblings), so a lamp passed on keeps no participant's face.
 
 ## Dry run, 2 December 2026
 
