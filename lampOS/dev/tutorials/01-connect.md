@@ -1,79 +1,76 @@
-<!-- checked: read-only -->
-# 1. Connect, and open Mirror
+# Connect and open Mirror
 
-**Goal:** See your lamp in Mirror, then connect to it from Python and see what it offers.
+## Goal
 
-**Time:** 5 minutes
+See your lamp in Mirror and make your first Python connection.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-Everything your lamp does goes over its bus as **topics**: whether someone is at the desk, where
-each joint is, how loud the room is. Its programs also offer **services**, such as saying a line.
-The lamp's bridge, on port 8765, opens all of it to your laptop, the way ROS opens a robot to you.
+Mirror is the lamp’s live dashboard. Python connects to the same bridge; no ROS installation, workspace build or lamp-specific command-line tool is needed.
 
-**Mirror** is the bridge's own page: the lamp in 3D moving as the real one moves, its camera, its
-microphone and every topic's live value. It is where you see what your code does.
+## Before you start
 
-## Prerequisites
-
-- The lamp and your laptop on the same network, and the lamp's bridge on: it is on in developer
-  mode (coming in the kit's unit; until then the first builder starts it).
-- Python 3.10 or newer, and the library, in about a minute:
-  `pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"`
-- On macOS, allow your terminal (or IDE) under System Settings → Privacy & Security → Local
-  Network, or Python can't reach the lamp. The browser asks on its own.
-
-These tutorials call the lamp `lamp-xxxx.local`: use your lamp's name, or its address.
+Python 3.10 or newer on macOS/Linux; a terminal; a browser; a lamp whose holder has already started its developer bridge. Developer-mode installation is still #9419 work: these tutorials do not install or enable a bridge.
 
 ## Tasks
 
-### 1 Open Mirror
+### 1. Look at Mirror first
 
-Open `http://lamp-xxxx.local:8765` in a browser. The lamp is drawn in 3D as it stands now: tilt its
-head by hand, and the drawing follows. Keep Mirror open beside your Python as you go.
+Before writing code, open `http://lamp-xxxx.local:8765` in your browser. Replace the name with the holder’s lamp. For the existing Mac 2 tunnel, open `http://127.0.0.1:18765` instead. Expect **connected**, a **Lamp** view, **Camera**, **Topics**, **Publish**, and **Call a service**. Watch the joint values and topic updates. Do not move the lamp by hand to test the drawing.
 
-### 2 Connect from Python
+Leave Publish/Call and the Sound **Listen** button alone for now. A blank camera or static model is not proof that the bridge is disconnected; check the connection label and topic list. If Mirror cannot connect, ask the holder to start the developer bridge. The automatic developer-mode start is still #9419 work; no Python change can replace it. The kit’s simulated lamp (#9435) can provide the same page when that integration is available.
 
-Start Python (`python3`), and connect:
+### 2. Make one environment and install once
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
+In a terminal (macOS/Linux), run:
+
+```sh
+python3 --version
+python3 -m venv .venv
+.venv/bin/python -m pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
+.venv/bin/python -m pip check
+export LAMP=lamp-xxxx.local
 ```
 
-This first connection is the default one: `lamp.topics()`, `lamp.listen()`, `lamp.call()` and the
-rest use it.
+The first line must report Python 3.10 or later. The check should print `No broken requirements found.` Use `.venv/bin/python` for every tutorial: there is no activation or sourcing step. Replace the `LAMP` value with your lamp’s address. For the holder’s existing tunnel, use `export LAMP=127.0.0.1:18765`. A new terminal needs that `export` again, but not another install. Keep your tutorial files next to `.venv`.
 
-### 3 See what the lamp offers
+The install follows the kit’s current library branch rather than a release pin. PyPI’s `lamp` is a different project. If `venv` is unavailable, install your distribution’s Python venv support; do not use `sudo pip`. No ROS package, workspace or build is involved.
 
-```pycon
->>> len(lamp.topics())
-118
->>> lamp.services()
-['actions/call', 'actions/tools', 'body/gaze', 'body/mood', 'eyes/who', 'lamp/socket', 'memory/call', 'schedule/call', 'skills/call', 'skills/tools', 'tasks/call', 'think/fast', 'think/slow', 'voice/say']
+On macOS, allow the terminal/IDE under System Settings → Privacy & Security → Local Network when prompted; the browser has its own permission. If Mirror connects but Python cannot, check this permission. An already-authorized holder-managed tunnel is another route; these tutorials do not create one or alter privacy controls.
+
+### 3. Run your first program
+
+Save this as `01-connect.py` in your working folder, then run `.venv/bin/python 01-connect.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+with lamp.connect(timeout=5):
+    print("Connected")
+    print("Topics:", len(lamp.topics()))
+    print("Services:", len(lamp.services()))
+print("Closed")
 ```
 
-Your lamp's numbers follow its version. The next tutorials go through the topics, then the
-services.
+### 4. Check the result
 
-### 4 Close
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> lamp.close()
+```text
+Connected
+Topics: <topic count>
+Services: <service count>
+Closed
 ```
 
-In a script, `with lamp.connect("lamp-xxxx.local"):` closes it for you.
-
-When it can't connect, `lamp.connect` raises `lamp.NotConnected` and says why. Check that the
-laptop and the lamp share a network, that the bridge is on, and, on macOS, the Local Network
-permission.
+Topic and service counts vary with the running build. `Connected` means the bridge answered; it does not prove every sensor or service is working.
 
 ## Summary
 
-The lamp's bridge opens its topics and services to your laptop. Mirror shows them, and
-`lamp.connect` gives your Python the same view.
+You can open a connection, inspect its inventory and close it.
 
 ## Next steps
 
-[2. Topics: see and listen](02-topics.md).
+Continue with [topics ](02-topics.md).

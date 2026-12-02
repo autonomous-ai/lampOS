@@ -1,83 +1,58 @@
-<!-- checked: fake -->
-# 6. Move the lamp
+# Make a small custom move
 
-**Goal:** Play a move of your own with `lamp.move`, in degrees, and watch the lamp and Mirror do it.
+## Goal
 
-**Time:** 10 minutes
+Describe a small head-pitch movement in degrees from standing.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-A move is a few poses, `step_ms` apart, that the body plays smoothly from one to the next, as it
-plays its own gestures. Each pose is five joints' degrees from the way the lamp stands: head pitch
-(up is positive), head roll, base yaw (toward the lamp's right is positive), shoulder and elbow.
+`lamp.move` converts degrees to the body’s counts and signs. The body still applies its own reach, speed and gesture rules. Standing is the all-zero frame, not a raw motor encoder value.
 
-The body keeps every move safe and lifelike. It plays a move that begins and ends standing,
-`[0, 0, 0, 0, 0]`, lasts 1.5 to 10 seconds, and keeps each joint within its reach and speed; it
-drops any other, and says why on `body/gesture`.
+## Before you start
 
-## Prerequisites
-
-[5. Your first reflex](05-reflex.md). The lamp standing, with room around it.
+Finish [Reflex](05-reflex.md). Holder clearance and a standing lamp with room to move. This page is fake-bridge tested only; its physical appearance must be observed before use on a lamp.
 
 ## Tasks
 
-### 1 The joints, in a move's order
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> lamp.MOVE_JOINTS
-('head_pitch', 'head_roll', 'base_yaw', 'shoulder', 'elbow')
+Check the holder’s clearance. The second frame below raises the head by only five degrees, then returns it to standing; there is no scan or repeated motion.
+
+### 2. Run the program
+
+Save this as `06-move.py` in your working folder, then run `.venv/bin/python 06-move.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+frames = [
+    [0, 0, 0, 0, 0],
+    [5, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0],
+]
+with lamp.connect(timeout=5):
+    reply = lamp.move(frames, step_ms=1000, name="tutorial-peek", timeout=5)
+    if reply.get("sent") is not True:
+        raise RuntimeError("Move request was not delivered")
+    print("Move datagram sent; observe the body before claiming it played")
 ```
 
-`body/joint_states` lists its joints in another order; there, each joint is named.
+### 3. Check the result
 
-### 2 Look up, and back
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> gestures = lamp.listen("body/gesture")
->>> lamp.move([[0, 0, 0, 0, 0], [12, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750, name="look-up")
-{'sent': True}
->>> next(gestures)
-{'name': 'look-up', 'state': 'began'}
->>> next(gestures)
-{'name': 'look-up', 'state': 'over'}
+```text
+Move datagram sent; observe the body before claiming it played
 ```
 
-Three poses 750 ms apart: the head up 12 degrees, and back, in 1.5 seconds. Mirror's lamp does
-the same.
-
-### 3 A curious tilt
-
-```pycon
->>> lamp.move([[0, 0, 0, 0, 0], [6, 10, 0, 0, 0], [6, 10, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=600, name="curious-tilt")
-{'sent': True}
->>> next(gestures)
-{'name': 'curious-tilt', 'state': 'began'}
->>> next(gestures)
-{'name': 'curious-tilt', 'state': 'over'}
->>> gestures.close()
-```
-
-The head up a little and tilted, held a moment, and back. Small moves read as alive; big, fast
-ones as a machine.
-
-### 4 What the lamp is sent
-
-`lamp.move` turns degrees into the body's encoder counts, 4,096 a turn, with the head's pitch
-counted the other way:
-
-```pycon
->>> lamp.move_counts([[0, 0, 0, 0, 0], [12, 0, 0, 0, 0], [0, 0, 0, 0, 0]])
-[[0, 0, 0, 0, 0], [-137, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
-```
+Each frame is `[head_pitch, head_roll, base_yaw, shoulder, elbow]`: positive pitch is up; positive yaw is the lamp’s right. These three frames span two one-second intervals. Moves must start/end at zero, last 1.5–10 seconds and fit body constraints. In Mirror, filter `body/gesture` for acceptance/refusal/lifecycle messages and watch the joint view. A returned `sent` value, or a drawing in Mirror, is not independent physical verification. Do not enlarge the move to debug a refusal.
 
 ## Summary
 
-`lamp.move(frames, step_ms, name)` plays poses in degrees from standing; the body judges each move
-and tells how it went on `body/gesture`.
+You sent a bounded custom move through the body’s normal gesture path.
 
 ## Next steps
 
-[7. Camera and microphone](07-camera-and-mic.md).
+Continue with [camera mic](07-camera-and-mic.md).

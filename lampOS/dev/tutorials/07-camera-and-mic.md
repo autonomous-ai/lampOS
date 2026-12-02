@@ -1,70 +1,78 @@
-<!-- checked: read-only -->
-# 7. Camera and microphone
+# Read camera and microphone data
 
-**Goal:** Take a frame from the lamp's camera, see how loud the room is, and read its microphone.
+## Goal
 
-**Time:** 10 minutes
+Inspect one camera frame and one audio block without displaying, saving or playing their contents.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-The camera's newest frame comes on `camera/jpeg` a few times a second, as a JPEG in base64
-(`foxglove.CompressedImage`). How loud the room is comes on `ears/level`, and the microphone itself
-on `mic2/audio`, in 20 ms pieces of 16-bit sound. Mirror shows the camera live and plays the
-microphone.
+`camera/jpeg` is a base64 JPEG in JSON. Audio topics carry an `audio` header plus base64 PCM samples. Topic names are discovered; not every lamp has `mic1/audio`.
 
-What the camera sees and the microphone hears belongs to the people in the room: keep it to your
-own desk, and share it with no one without asking.
+## Before you start
 
-## Prerequisites
-
-[1. Connect, and open Mirror](01-connect.md) and [2. Topics](02-topics.md).
+Finish [Topics](02-topics.md). Camera/audio permission for this developer lamp. Keep privacy controls as found. This page only reads and prints byte counts.
 
 ## Tasks
 
-### 1 A frame from the camera
+### 1. Prepare
 
-```pycon
->>> import base64, lamp
->>> from pathlib import Path
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> frame = next(lamp.listen("camera/jpeg", timeout=3))
->>> frame["format"], frame["frame_id"], sorted(frame)
-('jpeg', 'camera', ['data', 'format', 'frame_id', 'timestamp'])
->>> Path("frame.jpg").write_bytes(base64.b64decode(frame["data"]))
-22363
+Open Mirror’s Camera pane, but leave its Sound **Listen** button off. The Python program below prints counts, never the image, PCM samples or transcript.
+
+### 2. Run the program
+
+Save this as `07-camera-and-mic.py` in your working folder, then run `.venv/bin/python 07-camera-and-mic.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import base64
+import lamp
+
+with lamp.connect(timeout=5):
+    names = {item["topic"] for item in lamp.topics()}
+    if "camera/jpeg" not in names:
+        raise RuntimeError("camera/jpeg is not advertised")
+    frame = lamp.latest("camera/jpeg", timeout=3)
+    if frame is None:
+        raise RuntimeError("No camera frame; check availability/privacy with the holder")
+    if frame.get("format") != "jpeg":
+        raise RuntimeError("Expected JPEG")
+    jpeg = base64.b64decode(frame["data"], validate=True)
+    print("JPEG bytes:", len(jpeg))
+    candidates = [name for name in ("mic2/audio", "mic1/audio") if name in names]
+    if not candidates:
+        raise RuntimeError("No microphone topic advertised")
+    topic = candidates[0]
+    with lamp.listen(topic, timeout=3, queue_size=4) as blocks:
+        block = next(blocks)
+    header = block["audio"]
+    if header["sample_format"] != "S16LE":
+        raise RuntimeError("Expected S16LE audio")
+    pcm = base64.b64decode(block["pcm_b64"], validate=True)
+    print("Audio topic:", topic)
+    print("Sample rate:", header["sample_rate"])
+    print("Channels:", header["channels"])
+    print("PCM bytes:", len(pcm))
 ```
 
-`frame.jpg` is what the lamp sees now, 320 by 240 pixels.
+### 3. Check the result
 
-### 2 How loud the room is
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> lamp.latest("ears/level")
-{'level_db': -52.59869, 'floor_db': -52.980476, 'own_voice': False}
+```text
+JPEG bytes: <positive count>
+Audio topic: mic2/audio
+Sample rate: <device rate>
+Channels: <device channels>
+PCM bytes: <positive count>
 ```
 
-`level_db` is the room's sound now, `floor_db` its quiet floor, and `own_voice` whether the sound
-is the lamp's own speech.
-
-### 3 The microphone itself
-
-```pycon
->>> sound = next(lamp.listen("mic2/audio"))
->>> sound["audio"]
-{'channels': 1, 'sample_format': 'S16LE', 'sample_rate': 16000, 'sequence': 1248755}
->>> len(base64.b64decode(sound["pcm_b64"]))
-640
-```
-
-640 bytes are 320 samples: 20 ms of 16 kHz sound. `lamp.listen("mic2/audio")` gives 50 of them a
-second, to record or to hear.
+Counts and rates depend on the lamp. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
 
 ## Summary
 
-The camera, the room's loudness and the microphone are topics like any other: `latest` for a kept
-value such as the loudness, `next(lamp.listen(...))` for a stream's next frame or sound.
+You discovered available sources and decoded their wire format without retaining room recordings.
 
 ## Next steps
 
-[8. Think fast](08-think-fast.md).
+Continue with [think fast](08-think-fast.md).
