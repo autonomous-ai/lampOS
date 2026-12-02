@@ -13,6 +13,7 @@
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     lamp.think_fast("A warm one-line hello")     # the voice's chat model, about 1 s
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
+    lamp.move([[0, 0, 0, 0, 0], [15, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750)  # degrees from standing
     other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
     lamp.close()
 
@@ -25,17 +26,18 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from . import client
-from .client import DEFAULT_PORT, Lamp, Listener, Subscription
+from .client import DEFAULT_PORT, MOVE_JOINTS, Lamp, Listener, Subscription, move_counts
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
 __version__ = "0.1.0"
 
 __all__ = [
     "DEFAULT_PORT",
+    "MOVE_JOINTS",
     "Lamp",
     "LampError",
     "Listener",
@@ -50,6 +52,8 @@ __all__ = [
     "connect",
     "latest",
     "listen",
+    "move",
+    "move_counts",
     "publish",
     "services",
     "subscribe",
@@ -127,6 +131,12 @@ def think_slow(
     return _the_lamp().think_slow(task, on_step, timeout)
 
 
+def move(
+    frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move", *, timeout: float | None = 30.0
+) -> Any:
+    return _the_lamp().move(frames, step_ms, name, timeout=timeout)
+
+
 def close() -> None:
     """Close the default connection, if there is one; the next connect() makes a new default."""
     connection = _default
@@ -135,6 +145,8 @@ def close() -> None:
 
 
 # The module's functions say what the Lamp's methods say.
-for _name in ("topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow"):
+for _name in (
+    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow", "move"
+):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
 del _name

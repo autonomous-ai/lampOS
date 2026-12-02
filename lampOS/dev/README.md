@@ -42,6 +42,8 @@ other = lamp.connect("lamp-yyyy.local")     # a second lamp: other.listen(...), 
 lamp.close()                                # or: with lamp.connect("lamp-xxxx.local"):
 ```
 
+`lamp.move(frames, step_ms=600)` plays your own move: frames of degrees from standing for head pitch (up), head roll, base yaw (right), shoulder and elbow, from and back to `[0, 0, 0, 0, 0]`.
+
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`, all
 `lamp.LampError`. Runnable examples, each `python <file> lamp-xxxx.local`, are in
 [python/examples](python/examples); `joint_states.py` prints where the lamp's joints are.
