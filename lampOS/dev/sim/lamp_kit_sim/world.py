@@ -106,6 +106,14 @@ def move_refusal(move):
     return None
 
 
+def checked_light(value):
+    if (not isinstance(value, dict) or type(value.get("on")) is not bool
+            or type(value.get("level")) is not int or not 1 <= value["level"] <= 5
+            or not isinstance(value.get("colour"), str) or value["colour"] not in COLOURS):
+        raise ValueError("invalid light")
+    return {key: value[key] for key in ("on", "colour", "level")}
+
+
 class Desk:
     def __init__(self):
         self.model = mujoco.MjModel.from_xml_path(str(Path(__file__).with_name("desk.xml")))
@@ -129,16 +137,7 @@ class Desk:
         self.fraction = 0.0
 
     def set_light(self, value):
-        new = {**self.light, **value}
-        if (
-            type(new["on"]) is not bool
-            or type(new["level"]) is not int
-            or not 1 <= new["level"] <= 5
-            or not isinstance(new["colour"], str)
-            or new["colour"] not in COLOURS
-        ):
-            raise ValueError("invalid light command")
-        self.light = {field: new[field] for field in self.light}
+        new = self.light = checked_light({**self.light, **value})
         light = self.model.light("ring_light")
         light.active[0] = int(new["on"])
         light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
