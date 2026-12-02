@@ -102,7 +102,8 @@ mod tests {
         for word in ["", "awake", "ASLEEP", "sleep", "awake asleep", "held"] {
             assert!(!said_asleep(word), "{word:?}");
         }
-        let root = std::env::temp_dir().join(format!("lamp-body-sleep-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("lamp-body-sleep-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let file = root.join("sleep");
