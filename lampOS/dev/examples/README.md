@@ -84,16 +84,18 @@ Use `lm echo humans/faces/tracked` to see the boxes behind the movement.
 **What it does:** plays a small custom gesture built from four poses.
 
 **Run it:** `python new_gesture.py`. Expect a base turn with a small arm sway over 2.7 seconds,
-with `began`/`over` results in the terminal. A refusal prints one clear reason
+with `began`/`over` results in the terminal. A refusal prints one clear diagnostic
 and exits nonzero, without a traceback.
 
 **How it works:**
 - `POSES` keeps pitch/roll at zero, turns yaw ±15°, and offsets shoulder/elbow ±5°.
 - `lamp.move` converts units/signs and submits the sequence through `body/mood`.
-- `body/gesture` confirms this invocation's unique name, within a five-second wait.
+- A five-second window from submission requires `kit-curious` to say `began` before `over`.
+- Names are like file names: reuse `kit-curious`; run only one copy at a time.
 
 **Try changing:** mirror the yaw offsets, or slow the frames a little.
 Keep first/last poses zero and the total duration between 1.5 and 10 seconds.
+If you extend it past the five-second feedback window, extend that deadline too.
 The body can limit pitch to a few counts near home, so this move uses base and
 arm joints. It needs at least 171 counts of yaw reach; a tighter lamp may refuse it.
 For comparison, request the lamp's built-in nod with
@@ -192,9 +194,15 @@ if you missed its beginning. Keep private recordings local.
   small degree poses and calls `lamp.move`, which converts counts and joint signs
   (pitch positive up, yaw to the lamp’s right; 4096 counts per turn).
   Four frames 900 ms apart last 2.7 seconds, with zero first/last frames.
-  Each invocation uses a distinct valid name, so an older run cannot complete it.
-  The body keeps at most 64 distinct sent move names per process; a later refusal
-  is reported, not retried. Native reach, speed, hand and arbitration guards
+  The fixed `kit-curious` name reuses one of the body's 64 move slots, including
+  when you edit its frames. Names are like file names, not request IDs. Run only
+  one copy at a time. Callback receipt times exclude pre-submission feedback;
+  `over` without a new `began` is ignored. Feedback loss or duplicate `began`
+  fails closed. The five-second deadline includes the bounded service call.
+  Payloads have no request ID/source timestamp: delayed old `began`/`over` or
+  another sender using this name cannot always be distinguished. This is a
+  single-run teaching example, not a concurrency-safe motion transaction.
+  Refusals are reported, not retried. Native reach, speed, hand and arbitration guards
   apply; see [body moves](../../docs/body.md#moves-from-files).
 - `voice/say` uses `exact: true` and `quiet: true` for a literal line, with a
   five-second admission expiry. The examples check its terminal `outcome`.

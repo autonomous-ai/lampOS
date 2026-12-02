@@ -200,10 +200,11 @@ def test_previous_move_completion_cannot_hide_this_runs_drop(bridge, load):
     names = []
     def mood(request):
         name = request["move"]["name"]
+        bridge.emit("body/gesture", {"name": name, "state": "over"})
         if names:
-            bridge.emit("body/gesture", {"name": names[-1], "state": "over"})
             bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "held"})
         else:
+            bridge.emit("body/gesture", {"name": name, "state": "began"})
             bridge.emit("body/gesture", {"name": name, "state": "over"})
         names.append(name)
         return {"sent": True}
@@ -212,6 +213,93 @@ def test_previous_move_completion_cannot_hide_this_runs_drop(bridge, load):
     demo.main()
     with pytest.raises(RuntimeError, match="held"):
         demo.main()
-    assert len(set(names)) == 2
-    assert all(len(name) <= 32 and name.startswith("kit-curious-") for name in names)
+    assert names == ["kit-curious", "kit-curious"]
     assert not bridge.violations
+
+
+def test_repeated_recipe_runs_use_one_native_name_slot(bridge, load):
+    names = set()
+    def mood(request):
+        name = request["move"]["name"]
+        names.add(name)
+        if len(names) > 64:
+            bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "name limit"})
+        else:
+            bridge.emit("body/gesture", {"name": name, "state": "began"})
+            bridge.emit("body/gesture", {"name": name, "state": "over"})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    demo = load("new_gesture")
+    for _ in range(65):
+        demo.main()
+    assert names == {"kit-curious"}
+    assert len(bridge.calls) == 65 and not bridge.violations
+
+
+def test_duplicate_begin_fails_closed(bridge, load):
+    def mood(request):
+        for state in ("began", "began", "over"):
+            bridge.emit("body/gesture", {"name": request["move"]["name"], "state": state})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    with pytest.raises(RuntimeError, match="Overlapping"):
+        load("new_gesture").main()
+
+
+def test_feedback_received_before_submission_is_ignored(bridge, load, monkeypatch):
+    demo = load("new_gesture")
+    subscribe = lamp.subscribe
+    def subscribe_with_old_feedback(topic, receive, **kwargs):
+        delivered = threading.Event()
+        def capture(event):
+            receive(event)
+            if event.get("state") == "over":
+                delivered.set()
+        subscription = subscribe(topic, capture, **kwargs)
+        bridge.wait_for(lambda: topic in bridge.subscribed())
+        for state in ("began", "over"):
+            bridge.emit(topic, {"name": "kit-curious", "state": state})
+        assert delivered.wait(2)
+        return subscription
+    monkeypatch.setattr(lamp, "subscribe", subscribe_with_old_feedback)
+    def mood(request):
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": "held"})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    with pytest.raises(RuntimeError, match="held"):
+        demo.main()
+
+
+def test_stale_over_without_begin_has_bounded_wait(bridge, load):
+    def mood(request):
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "over"})
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    start = time.monotonic()
+    with pytest.raises(RuntimeError, match="No completion"):
+        load("new_gesture").main()
+    elapsed = time.monotonic() - start
+    assert 5 <= elapsed < 6.5
+    assert len(bridge.calls) == 1
+
+
+def test_feedback_overflow_cannot_report_success(bridge, load, monkeypatch):
+    handled = threading.Event()
+    subscribe = lamp.subscribe
+    def subscribe_with_receipt(topic, receive, **kwargs):
+        def capture(event):
+            receive(event)
+            handled.set()
+        return subscribe(topic, capture, **kwargs)
+    monkeypatch.setattr(lamp, "subscribe", subscribe_with_receipt)
+    def mood(request):
+        # Let each callback finish while the service reply holds the consumer.
+        for index in range(102):
+            handled.clear()
+            state = "began" if index == 0 else "over"
+            bridge.emit("body/gesture", {"name": request["move"]["name"], "state": state})
+            assert handled.wait(1)
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    with pytest.raises(RuntimeError, match="feedback was lost"):
+        load("new_gesture").main()
