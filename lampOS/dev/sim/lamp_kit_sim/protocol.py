@@ -27,18 +27,33 @@ SERVICES = [
     "think/fast",
     "think/slow",
     "lamp/socket",
+    "apps/deploy",
+    "apps/start",
+    "apps/stop",
+    "apps/remove",
+    "apps/list",
+    "apps/logs",
 ]
 TOPICS = {
     "think/slow/events": ("json", "event"),
     "body/limits": ("lamp_msgs/BodyLimits", "latest"),
     "body/joint_states": ("lamp_msgs/JointState", "latest"),
     "body/gesture": ("lamp_msgs/BodyGesture", "event"),
+    "ears/classes": ("lamp_msgs/SoundClasses", "latest"),
+    "room/activity": ("lamp_msgs/RoomActivity", "latest"),
+    "room/stood_up": ("lamp_msgs/StoodUp", "event"),
+    "voice/state": ("lamp_msgs/VoiceState", "latest"),
+    "expression/state": ("lamp_msgs/ExpressionState", "latest"),
+    "light/request": ("lamp_msgs/LightRequest", "event"),
+    "light/drawn": ("lamp_msgs/Light", "latest"),
     "light/state": ("lamp_msgs/Light", "latest"),
     "light/command": ("lamp_msgs/Light", "latest"),
     "room/presence": ("lamp_msgs/RoomPresence", "latest"),
     "air/state": ("lamp_msgs/AirState", "latest"),
     "voice/heard": ("lamp_msgs/Speech", "event"),
     "voice/said": ("lamp_msgs/Speech", "event"),
+    "mic1/audio": ("lamp_msgs/Audio", "event"),
+    "mic2/audio": ("lamp_msgs/Audio", "event"),
     "camera/jpeg": ("foxglove.CompressedImage", "event"),
     "humans/faces/tracked": ("lamp_msgs/Faces", "latest"),
     "ears/level": ("lamp_msgs/RoomSound", "latest"),
@@ -189,7 +204,7 @@ class Bridge:
             topic = peer.publishers[cid]
             value = json.loads(data[5:])
             # The native bridge hides same-name bus publications behind its own sources.
-            if topic in ("camera/jpeg", "think/slow/events"):
+            if topic in ("camera/jpeg", "think/slow/events", "mic1/audio", "mic2/audio"):
                 return
             self.receive(topic, value)
             self.publish(topic, value)
