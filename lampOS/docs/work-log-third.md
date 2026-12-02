@@ -1,3 +1,30 @@
+## 2026-12-02 — setup observation kit read; vision handed over
+
+- Per #9348, stopped speaking-face work and posted one handover on each:
+  #8854 c7335748862, #8930 c7335749858, #8962 c7335750666.
+  Their existing heads, drafts and holds remain unchanged; Vision chooses
+  whether to continue, refile or close. Raw evidence stays local.
+- #8638 is now the main piece; #9114 and #9111 remain Third's.
+  First confirmed Mobile has no prepared kit/rubric. Lead arrangements for
+  a spare, holder, five first-time people and window are #7570 c7335817632.
+- Docs-only #9354, `18608d143b`, supplies the observation kit: frozen manifest,
+  uncoached brief, copyable milestones/events, one continuous clock,
+  strict under-600-second good-answer endpoint, uncertainty, all started
+  misses, separate cancelled slots, evidence-ranked stalls and two separate
+  five-person cohorts. No product behavior or device procedure changes.
+- Tests c7336065850 and Reviewer c7336094967 independently READ-OK the
+  exact head after 17-case and 20-case manual synthetic desk reviews.
+  Both say no row needed only for document landing. Holder/observer
+  rehearsal and the actual ten-attempt function/quality ROW remain required.
+- Local checker tests: 9 passed. Docs CI 46817457982: 9 passed,
+  211 documents, 2,508 local links, zero broken. Initial noncanonical CLI
+  skipped its entry point and is not a pass; explicit/canonical checks ran.
+  No runtime tests were needed or run for this one-document change.
+- Archive `setup8638-kit-20261202-18608d143b`, manifest
+  `42cc72b7c714e2f39bcc78322ce2e9e1eff4ff6b26edcfa527e2d0580f584970` under `/Users/d/lamp-research`.
+  PR is ready; the pre-round document-read prerequisite is complete.
+  No human attempt, reset, install, recording, device or direct merge.
+
 ## 2026-12-02 — corrected owner observations ready for the train
 
 - Child #9218 at `2e4d7f9a38` is ready on `lamp-voice`, default-off.
