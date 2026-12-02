@@ -369,6 +369,7 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
+  ...(tryPanel ? { '/dock.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./dock.js'))], '/dock.css': ['text/css; charset=utf-8', () => readFileSync(here('./dock.css'))] } : {}),
   ...(tryPanel ? { '/panel.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./panel.js'))] } : {}),
   ...(tryPanel ? { '/checklist.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./checklist.js'))] } : {}),
 };
