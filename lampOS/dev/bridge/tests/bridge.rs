@@ -2294,6 +2294,64 @@ async fn a_group_that_outlives_sigkill_keeps_its_app_stopping_and_nothing_replac
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_deploy_never_writes_over_a_version_kept_beside_the_app() {
+    use std::os::unix::fs::PermissionsExt;
+    if rustix::process::geteuid().is_root() {
+        return; // root reads a mode-000 file
+    }
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let forever = "import time\nwhile True:\n    time.sleep(0.1)\n";
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("kept", "main.py", &[("main.py", forever)]),
+        )
+        .await
+        .unwrap();
+    // A whole version a cut deploy left beside the app, its note unreadable.
+    let aside = lamp.root.join("apps/.deploying-kept");
+    std::fs::create_dir_all(&aside).unwrap();
+    std::fs::write(aside.join("main.py"), "print('kept')\n").unwrap();
+    let note = aside.join(".lamp-app.json");
+    std::fs::write(&note, r#"{"entry":"main.py","stopped":false}"#).unwrap();
+    let mode =
+        |mode: u32| std::fs::set_permissions(&note, std::fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    let new = deploy_request("kept", "main.py", &[("main.py", "print('new')\n")]);
+    let refused = client.call("apps/deploy", new.clone()).await;
+    mode(0o600);
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|why| why.contains(".deploying-kept is kept")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(aside.join("main.py")).unwrap(),
+        "print('kept')\n",
+        "never written over"
+    );
+    assert_eq!(
+        std::fs::read_to_string(lamp.root.join("apps/kept/main.py")).unwrap(),
+        forever,
+        "the app as it was"
+    );
+    assert_eq!(
+        app_state(&mut client, "kept").await.unwrap()["state"],
+        "running"
+    );
+    // Readable again, beside a whole version in place, it is let go, and the
+    // deploy goes ahead.
+    client.call("apps/deploy", new).await.unwrap();
+    assert!(!aside.exists());
+    client
+        .call("apps/remove", json!({"name": "kept"}))
+        .await
+        .unwrap();
+}
+
 /// When the process `pid` started, as the bridge's pidfiles name it.
 fn start_time_of(pid: i32) -> String {
     if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
