@@ -18,7 +18,10 @@ Services: dev/echo (answers with what it was sent), voice/say (says it on voice/
 A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new; a topic that
 is no topic name (an empty part, as in invalid//topic) is refused with a status, as lamp-bridge refuses what the bus
 will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
-every capture that much older. --without TOPIC starts a bridge that never has that topic (a microphone gone).
+every capture that much older. --without TOPIC starts a bridge that never has that topic (a microphone gone), and
+--without-service NAME one that never has that service. --refuse-subscribe TOPIC refuses the first two subscribes to
+it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."). As lamp-bridge does (dev/bridge/src/origin.rs),
+a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403.
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
   npm run build && .venv/bin/python dev/fake_bridge.py [--port 8765] [--host 127.0.0.1]
@@ -30,6 +33,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import ipaddress
 import io
 import json
 import math
@@ -139,6 +143,7 @@ class Bridge:
         self.colour = "warm"
         self.request = 100
         self.held_light: tuple[str, int] | None = None
+        self.refuse_subscribe: dict[str, int] = {}  # --refuse-subscribe: topic -> refusals left
         self.camera_age = 0.0
         self.drawn = True  # --no-drawn: light/drawn is not said (a page may still publish it)
         self.services = {
@@ -191,6 +196,8 @@ class Bridge:
 
     def process_request(self, connection: ServerConnection, request: Request) -> Response | None:
         if request.headers.get("Upgrade", "").lower() == "websocket":
+            if not allowed(request.headers.get("Origin"), request.headers.get("Host", "")):
+                return connection.respond(403, "this bridge takes browser connections only from its own pages and local tools\n")
             return None
         path = request.path.split("?", 1)[0]
         if path in ("", "/"):
@@ -238,8 +245,15 @@ class Bridge:
         if op == "subscribe":
             for sub in message.get("subscriptions", []):
                 sid, cid = int(sub["id"]), int(sub["channelId"])
-                client.subs[sid] = cid
                 topic = self.channels.get(cid, {}).get("topic")
+                if topic is None:
+                    client.send_json({"op": "status", "level": 2, "message": f"there is no channel {cid}"})
+                    continue
+                if self.refuse_subscribe.get(topic, 0) > 0:
+                    self.refuse_subscribe[topic] -= 1
+                    client.send_json({"op": "status", "level": 2, "message": f"{topic}: the feed could not be opened"})
+                    continue
+                client.subs[sid] = cid
                 if topic in self.kept:  # (the topic's kept value first, as the bridge does)
                     client.put(struct.pack("<BIQ", 0x01, sid, time.time_ns()) + self.kept[topic])
         elif op == "unsubscribe":
@@ -460,6 +474,27 @@ class Bridge:
                 (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice)]
 
 
+def allowed(origin: str | None, host: str) -> bool:
+    """Whether a WebSocket upgrade from a page of `origin` is taken, at the bridge reached as `host` (host:port), as
+    lamp-bridge's dev/bridge/src/origin.rs takes it: no origin (no browser), this machine's loopback at any port, or
+    the bridge's own address and port."""
+    if origin is None:
+        return True
+    scheme, _, rest = origin.strip().partition("://")
+    if scheme.lower() not in ("http", "https", "ws", "wss") or not rest or any(c in rest for c in "/?#@ "):
+        return False
+    name, _, port = rest.rpartition(":") if not rest.endswith("]") else (rest, "", "")
+    if not name:
+        name, port = rest, ""
+    name = name.strip("[]").rstrip(".").lower()
+    try:
+        if name == "localhost" or ipaddress.ip_address(name).is_loopback:
+            return True
+    except ValueError:
+        pass
+    return rest.lower() == host.lower()
+
+
 async def every(period: float, step) -> None:
     """`step(n)` each `period` s, on a steady clock (a late step does not push the later ones back)."""
     loop = asyncio.get_running_loop()
@@ -487,6 +522,8 @@ async def main() -> None:
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
     ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
+    ask.add_argument("--without-service", action="append", default=[], help="a service this bridge never has (again for more)")
+    ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -498,6 +535,8 @@ async def main() -> None:
         bridge.held_light = (colour, int(level))
     bridge.camera_age = args.camera_age
     bridge.drawn = not args.no_drawn
+    bridge.services = {sid: name for sid, name in bridge.services.items() if name not in args.without_service}
+    bridge.refuse_subscribe = {topic: 2 for topic in args.refuse_subscribe}
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
