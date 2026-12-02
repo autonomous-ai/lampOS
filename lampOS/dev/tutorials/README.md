@@ -5,10 +5,16 @@ use one Python environment and one file per lesson. You do not need ROS, a new
 command-line tool, a workspace or a build.
 
 This path covers the **first release**: the developer bridge, Mirror and
-`lampos-kit` 0.1.32, including topics, services, completion-aware moves and
+`lampos-kit` 0.1.33, including topics, services, completion-aware moves and
 gestures, temporary light, and think fast/slow. Programs run on your laptop.
 **COMING LATER:** deployment onto the lamp, the skills framework, simulator and
 generated reference. None is a prerequisite or an alternative setup route here.
+
+Install the 0.1.33 GitHub release wheel with the command in
+[lesson 1](01-connect.md#2-make-one-environment-and-install-once), using the same
+`.venv` for every lesson. The wheel must be published before that step can
+succeed; if it is not available yet, ask the organizer when the release will
+be ready. A forwarded lamp address changes `LAMP` and Mirror, not the wheel URL.
 
 | Order | Lesson | What you get | Budget |
 |---|---|---|---|
