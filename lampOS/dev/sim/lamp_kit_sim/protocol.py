@@ -187,6 +187,9 @@ class Bridge:
             (cid,) = struct.unpack_from("<I", data, 1)
             topic = peer.publishers[cid]
             value = json.loads(data[5:])
+            # The native bridge hides same-name bus publications behind its own sources.
+            if topic in ("camera/jpeg", "think/slow/events"):
+                return
             self.receive(topic, value)
             self.publish(topic, value)
         elif data[:1] == b"\x02" and len(data) >= 13:

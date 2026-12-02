@@ -162,7 +162,7 @@ seconds. Your words will differ; the agent's and the model's are their own.
 From the kit checkout, start the MuJoCo desk lamp:
 
 ```sh
-uv run --project lampOS/dev/sim lamp-kit-sim
+uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim
 ```
 
 Open Mirror at http://localhost:8765 to see the lamp and its head camera. In a second terminal
