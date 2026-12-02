@@ -686,6 +686,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     children.push(
         watched(bin.join("lamp-control"))
             .env("LAMP_CONTROL", "on")
+            // The door's pre-check of a pushed move finds the virtual lamp's own map as its body does (reach.rs): the same
+            // switches, the file the body was given, and the body's unit with this user's file (`LAMP_BODY_REACH_MAP_VIRTUAL`,
+            // lamp-sim's only), so a far move the body takes is not held to today's reach at the door.
+            .env("LAMP_BODY_REACH_MAP", "on")
+            .env("LAMP_BODY_APP_REACH", "on")
+            .env("LAMP_BODY_REACH_MAP_FILE", dir.join(lamp_sim::reach::FILE))
+            .env("LAMP_BODY_REACH_MAP_VIRTUAL", lamp_sim::reach::UNIT)
             .args([
                 "serve",
                 "--state-dir",
