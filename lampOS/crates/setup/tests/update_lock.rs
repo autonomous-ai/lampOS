@@ -1356,66 +1356,53 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
 }
 
 #[test]
-fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
-    let root = Root::new();
-    let config = root.config();
-    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
-    fs::create_dir_all(&paths.units).unwrap();
-    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
-    let (folder, records) = records_folder("kit");
-    let mut units = Units {
-        records: &records,
-        calls: Vec::new(),
-        stop_fails: false,
-    };
-    let mut ears = idle();
-    let held = records.lock().unwrap();
-    let refused = change::close_before_answer(
-        "{\"control\":true}",
-        &config,
-        true,
-        &records,
-        &mut ears,
-        &mut units,
-    )
-    .unwrap()
-    .0;
-    assert_eq!(refused, json!({"refused": change::CLOSE_INSTALLING}));
-    assert!(!config.control_dropin.exists());
-    assert!(units.calls.is_empty());
-    drop(held);
-    let reply = change::close_before_answer(
-        "{\"control\":true}",
-        &config,
-        true,
-        &records,
-        &mut ears,
-        &mut units,
-    )
-    .unwrap()
-    .0;
-    assert!(reply.get("done").is_some(), "{reply}");
-    assert!(units.calls.iter().all(|(_, locked)| *locked));
-    assert_eq!(
-        units
-            .calls
-            .iter()
-            .filter(|(c, _)| c == "restart lamp-tasks.service")
-            .count(),
-        1
-    );
-    units.stop_fails = true;
-    let reply = change::close_before_answer(
-        "{\"control\":false}",
-        &config,
-        true,
-        &records,
-        &mut ears,
-        &mut units,
-    )
-    .unwrap()
-    .0;
-    assert!(reply.get("refused").is_some(), "{reply}");
-    assert!(paths.pending.exists());
-    let _ = fs::remove_dir_all(folder);
+fn connect_sdk_toggles_have_zero_kit_effect_with_the_kit_on_or_off() {
+    for kit_on in [false, true] {
+        let root = Root::new();
+        let config = root.config();
+        let paths = lamp_update::developer::Paths::under(&root.0);
+        fs::create_dir_all(&paths.units).unwrap();
+        fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+        fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+        if kit_on {
+            fs::write(&paths.flag, lamp_update::developer::ON).unwrap();
+        }
+        fs::write(&paths.pending, "kit recovery must be left alone").unwrap();
+        let before_flag = fs::read(&paths.flag).ok();
+        let before_debt = fs::read(&paths.pending).unwrap();
+        let (folder, records) = records_folder("kit-independent");
+        let mut units = Units {
+            records: &records,
+            calls: Vec::new(),
+            stop_fails: false,
+        };
+        let mut ears = idle();
+        for connect_on in [true, false, true, false] {
+            units.calls.clear();
+            let line = json!({"control": connect_on}).to_string();
+            if let Some((reply, _)) =
+                change::close_before_answer(&line, &config, true, &records, &mut ears, &mut units)
+            {
+                assert!(reply.get("done").is_some(), "{reply}");
+            } else {
+                let (reply, done) = answer(&line, &config, true);
+                assert!(reply.get("done").is_some(), "{reply}");
+                if done.is_some_and(|done| done.restart_control) {
+                    change::restart_control_when_unlocked(&mut ears, &records, &mut units);
+                }
+            }
+            assert_eq!(config.control_dropin.exists(), connect_on);
+            assert_eq!(fs::read(&paths.flag).ok(), before_flag);
+            assert_eq!(fs::read(&paths.pending).unwrap(), before_debt);
+            assert_eq!(
+                units.calls,
+                vec![
+                    ("daemon-reload".to_owned(), true),
+                    ("restart lamp-control.service".to_owned(), true),
+                ],
+                "kit={kit_on}, Connect SDK={connect_on}"
+            );
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
 }

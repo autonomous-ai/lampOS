@@ -9644,19 +9644,24 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
 }
 
 #[test]
-fn developer_kit_install_wires_one_choice_and_reinstall_repairs_missing_links() {
+fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     let paths = lamp_update::developer::Paths::under(&lamp.root);
-    assert!(!paths.control.exists());
+    assert!(!paths.flag.exists());
     for unit in lamp_update::developer::READERS {
-        assert!(fs::read_link(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_ok());
+        let path = paths.units.join(format!("{unit}.d/developer-kit.conf"));
+        assert!(fs::symlink_metadata(&path).is_err());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("../lamp-control.service.d/developer.conf", path).unwrap();
     }
-    let broken = paths.units.join("lamp-tasks.service.d/developer-kit.conf");
-    fs::remove_file(&broken).unwrap();
     lamp.install().unwrap();
-    assert!(fs::read_link(broken).is_ok());
-    assert!(!paths.control.exists());
+    for unit in lamp_update::developer::READERS {
+        assert!(
+            fs::symlink_metadata(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_err()
+        );
+    }
+    assert!(!paths.flag.exists());
 }
 
 /// lamp-control's state folder keeps the owner's yes to a skill's task

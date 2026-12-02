@@ -63,6 +63,7 @@
     "/etc/lampOS/setup/energy",
     "/etc/lampOS/person/name",
     "/etc/lampOS/person/place",
+    "/etc/lampOS/kit",
     "/etc/systemd/system/lamp-control.service.d/developer.conf",
     "/etc/systemd/system/lamp-control.service.d/developer.pending",
     "/etc/systemd/system/lamp-control.service.d/agent.conf",
