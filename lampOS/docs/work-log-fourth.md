@@ -1,3 +1,9 @@
+## 2026-12-02 — #9379 both exact-head reads clear
+
+Ready for lamp-voice: no; ARM64 still pending. Both independent reads now say READ-OK on `7e41b75a16741fec2b390f29727b1135334bc225`: [Reviewer-three](https://github.com/autonomous-ai/lampOS/pull/9379#issuecomment-7342358742), [Reviewer](https://github.com/autonomous-ai/lampOS/pull/9379#issuecomment-7342377902). Reviewer explicitly lifts the remaining stall HOLD: the original 16-second small-motion scene has zero differences and exact full-run baseline goals. Its diagnostic eligibility assertion was adapted to the new boundary; old-counterfactual and fresh-rearm checks remain. No code changes or redundant gate rerun.
+
+Exact-head Linux Clippy 46858893449, docs 46858893465 and simulator 46858893477 passed; ARM64 46858893438 remains running. PR and #9315 receipt updated. Owned CI helper continues to the terminal result. Draft/default-off retained; neither read qualifies physical latency, score/false-perk performance, naturalness or activation. Prior log bytes preserved.
+
 ## 2026-12-02 — #9379 new-stall cancellation boundary fixed
 
 Ready for lamp-voice: no. Draft [#9379](https://github.com/autonomous-ai/lampOS/pull/9379) is `7e41b75a16741fec2b390f29727b1135334bc225` on `fourth/name-ack-nonverbal`; [fix receipt and reread request](https://github.com/autonomous-ai/lampOS/pull/9379#issuecomment-7342148045). Reviewer-three cleared the previous head; Reviewer retained a P2 for newly detected stalls reaching the cue gate one intake late. Both have this exact new head for confirmation. [#9315 implementation receipt](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7339234978) updated.
