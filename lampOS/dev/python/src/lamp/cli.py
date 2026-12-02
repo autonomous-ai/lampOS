@@ -549,6 +549,9 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     return failed()
 
 
+# The kit's own switch, root's on the lamp (#9438): the app's Connect SDK doesn't turn it on (the
+# RC2 auditor: "turn on developer mode in the app" was wrong).
+_KIT_OFF_FIX = "the bridge is off: an organiser turns the kit on, on the lamp, with sudo lamp-setup kit on (the app's Connect SDK doesn't)"
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
 _LOCAL_NETWORK_FIX = (
@@ -560,7 +563,7 @@ _LOCAL_NETWORK_FIX = (
 def _port_trouble(error: OSError, within: float = _TRY_SECONDS) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
-        return "refuses connections: nothing listens there", "the bridge is off: turn on developer mode in the app"
+        return "refuses connections: nothing listens there", _KIT_OFF_FIX
     if isinstance(error, TimeoutError):
         return f"doesn't answer within {within:g} s", "check that the lamp is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():
@@ -750,13 +753,27 @@ def _call(args: argparse.Namespace) -> int:
     name = _body_name(request) if args.service == "body/mood" and not args.no_wait else None
     with _connect(args) as lamp:
         if name is None:
-            _print_answer(lamp.call(args.service, request, timeout=_call_timeout(args)), args)
+            answer = lamp.call(args.service, request, timeout=_call_timeout(args))
+            _print_answer(answer, args)
+            unsaid = _unsaid(answer) if args.service == "voice/say" else None
+            if unsaid is not None:  # the lamp answered, and didn't say it: not done (the RC2 auditor)
+                return _fail(FAILED, unsaid, args.json)
             return OK
         # A gesture or a move: the answer says only that the body has it, which is printed at
         # once; its word on body/gesture, whether it played, may come seconds later.
         event = _await_body(lamp, request, name, args, on_sent=lambda answer: _print_answer(answer, args))
     _print_json(event) if args.json else print(f"played {name}")
     return OK
+
+
+def _unsaid(answer: Any) -> str | None:
+    """Why voice/say's answer isn't the words said ({"outcome": "spoken"}): dropped, refused,
+    muted or expired, with its why; None when they were."""
+    outcome = answer.get("outcome") if isinstance(answer, dict) else None
+    if outcome == "spoken":
+        return None
+    why = answer.get("why") if isinstance(answer, dict) else None
+    return f"the lamp didn't say it: {outcome or 'no outcome'}" + (f" ({why})" if why else "")
 
 
 def _call_timeout(args: argparse.Namespace) -> float:

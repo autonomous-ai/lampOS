@@ -66,7 +66,7 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
     code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: the bridge is off: turn on developer mode in the app" in out
+    assert "fix: the bridge is off: an organiser turns the kit on, on the lamp, with sudo lamp-setup kit on (the app's Connect SDK doesn't)" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -483,7 +483,8 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
     assert lm(capsys, "mirror", "--no-open", "--lamp", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
         f"lm: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
-        "browser may still open the page\n      fix: the bridge is off: turn on developer mode in the app\n"
+        "browser may still open the page\n      fix: the bridge is off: an organiser turns the kit on, on the lamp, with sudo "
+        "lamp-setup kit on (the app's Connect SDK doesn't)\n"
     ))
     monkeypatch.delenv("LAMP", raising=False)
     code, _, err = lm(capsys, "ls")
@@ -1105,3 +1106,23 @@ def test_move_refuses_a_frame_past_a_joints_move_reach(capsys, bridge, at):
         "22.0° right from standing): the body refuses such a move, so it wasn't sent\n"
     )
     assert [service for service, _ in bridge.calls] == []
+
+
+
+def test_lm_call_fails_a_say_the_lamp_didnt_make(capsys, bridge, at):
+    # The RC2 auditor: lm call voice/say exited 0 when the answer said dropped. The answer is
+    # printed as it came, and a say not spoken is a failure (exit 1), saying why.
+    for outcome in ({"outcome": "dropped", "why": "busy, conversation"}, {"outcome": "muted"}, {"outcome": "expired"}):
+        bridge.remove_service("voice/say")
+        bridge.add_service("voice/say", lambda request, outcome=outcome: outcome)
+        code, out, err = lm(capsys, "call", "voice/say", '{"text": "Hi", "exact": true}', "--lamp", at)
+        why = f" ({outcome['why']})" if "why" in outcome else ""
+        assert (code, err) == (1, f"lm: the lamp didn't say it: {outcome['outcome']}{why}\n"), err
+        assert out.startswith(f"outcome: {outcome['outcome']}")
+    code, out, _ = lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--json", "--lamp", at)  # JSON Lines: the answer, then why
+    assert code == 1 and [json.loads(line) for line in out.splitlines()] == [
+        {"outcome": "expired"}, {"error": "the lamp didn't say it: expired", "exit": 1},
+    ]
+    bridge.remove_service("voice/say")
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi", "exact": true}', "--lamp", at) == (0, "outcome: spoken\n", "")

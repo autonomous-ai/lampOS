@@ -9,7 +9,7 @@ when they change without it.
 
 from __future__ import annotations
 
-__version__ = "0.1.32"
+__version__ = "0.1.33"
 
 # Its name to pip, never PyPI's `lamp`, another project's: imported as `lamp` all the same.
 DISTRIBUTION = "lampos-kit"

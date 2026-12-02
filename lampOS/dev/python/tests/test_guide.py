@@ -151,6 +151,7 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
         return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
 
     monkeypatch.setattr(lamp.client, "connect", connect)
+    monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no lamp
     started = time.monotonic()
     exec(compile(first_program(), str(GUIDE), "exec"), {"__name__": "__main__"})
     return time.monotonic() - started
@@ -174,7 +175,7 @@ def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkey
     assert lines[0] == "{'someone': False, 'nobody_s': 4410}"
     assert lines[-1] == "{'outcome': 'spoken'}"
     assert 5 <= took < 7
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
+    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
     assert bridge.violations == []
 
 
@@ -191,7 +192,7 @@ def test_the_first_program_ends_when_the_lamp_goes_quiet(capsys, monkeypatch):
         "{'outcome': 'spoken'}",
     ]
     assert 2 <= took < 3.5
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
+    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
 
 
 def test_the_first_program_never_says_hello_after_a_disconnect(capsys, monkeypatch):

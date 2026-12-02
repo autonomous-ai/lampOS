@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 333 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 334 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -199,7 +199,11 @@ reference are Builder #3's.
   own address too, `http://host:8765/`. Ctrl-C stopping a one-shot command exits 130
   ("interrupted before it finished"), `lm echo --once` too; a stream ends quietly. `--json` is
   JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a
-  command line argparse refuses `{"error", "exit"}`.
+  command line argparse refuses `{"error", "exit"}`. `lm call voice/say` fails (exit 1) a say
+  the lamp didn't make (dropped, refused, muted, expired), its answer printed first. A closed
+  port's fix is the kit's own switch, `sudo lamp-setup kit on` on the lamp (#9438), never the
+  app's Connect SDK. The first program connects to `LAMP`, as the guide's step 2 exports it,
+  and says its hello word for word (`lamp.say`).
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
   never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
