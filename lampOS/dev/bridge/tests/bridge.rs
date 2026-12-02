@@ -1824,8 +1824,144 @@ while True:
         .unwrap();
 }
 
+/// The state of the app `name` once it is `state`, within 15 s.
+async fn app_state_once(client: &mut Client, name: &str, state: &str) -> Value {
+    let until = Instant::now() + Duration::from_secs(15);
+    loop {
+        let now = app_state(client, name).await.unwrap_or_default();
+        if now["state"] == state {
+            return now;
+        }
+        assert!(Instant::now() < until, "{name} is not {state}: {now}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A one-shot program: each run noted in `runs.txt`, and its name as
+/// `LAMP_APP` says it.
+const ONCE: &str = "import os\nopen('runs.txt', 'a').write('run\\n')\nprint('I am', os.environ['LAMP_APP'], flush=True)\n";
+
+fn runs(folder: &Path) -> usize {
+    std::fs::read_to_string(folder.join("runs.txt"))
+        .unwrap_or_default()
+        .lines()
+        .count()
+}
+
+/// The hackathon's one-shot program (ask, speak, exit) ran again every 1 to
+/// 30 s: one that ends with exit 0 is `finished` and runs again only when
+/// asked. Its environment names it (`LAMP_APP`).
 #[tokio::test]
-async fn a_program_that_exits_is_started_again_later_each_time() {
+async fn a_program_that_ends_well_is_finished_and_runs_again_only_when_asked() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let folder = lamp.root.join("apps/once");
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("once", "main.py", &[("main.py", ONCE)]),
+        )
+        .await
+        .unwrap();
+    let finished = app_state_once(&mut client, "once", "finished").await;
+    assert_eq!(finished["last_exit"]["code"], 0, "{finished}");
+    assert_eq!(finished["restarts"], 0, "{finished}");
+    // A restart would come within its first second: none.
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    let state = app_state(&mut client, "once").await.unwrap();
+    assert_eq!(
+        (state["state"].clone(), runs(&folder)),
+        (json!("finished"), 1)
+    );
+    let kept = client
+        .call("apps/logs", json!({"name": "once"}))
+        .await
+        .unwrap();
+    let lines: Vec<&str> = kept["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| line["line"].as_str().unwrap())
+        .collect();
+    assert!(lines.contains(&"I am once"), "{lines:?}");
+    assert!(
+        lines.contains(&"finished (exit 0): not started again until apps/start"),
+        "{lines:?}"
+    );
+    // Asked, it runs again, once.
+    client
+        .call("apps/start", json!({"name": "once"}))
+        .await
+        .unwrap();
+    until("a second run", || runs(&folder) == 2).await;
+    app_state_once(&mut client, "once", "finished").await;
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert_eq!(runs(&folder), 2);
+    // Stopped and started, it runs again too.
+    client
+        .call("apps/stop", json!({"name": "once"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        app_state(&mut client, "once").await.unwrap()["state"],
+        "stopped"
+    );
+    client
+        .call("apps/start", json!({"name": "once"}))
+        .await
+        .unwrap();
+    until("a third run", || runs(&folder) == 3).await;
+}
+
+/// A finished program stays finished when the bridge starts again (the
+/// lamp restarted, say), as a stopped one stays stopped.
+#[tokio::test]
+async fn a_finished_program_stays_finished_over_the_bridges_restart() {
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let (first, served) = Lamp::start_until(
+        |_, _| {},
+        |config| config.apps.library = fake_library(),
+        async move {
+            let _ = stopped.await;
+        },
+    )
+    .await;
+    let apps = first.root.join("apps");
+    let folder = apps.join("once");
+    let mut client = Client::connect(&first).await;
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("once", "main.py", &[("main.py", ONCE)]),
+        )
+        .await
+        .unwrap();
+    app_state_once(&mut client, "once", "finished").await;
+    drop(client);
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), served)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+    let second = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = fake_library();
+            config.apps.root = apps.clone();
+        },
+    )
+    .await;
+    let mut client = Client::connect(&second).await;
+    let state = app_state_once(&mut client, "once", "finished").await;
+    assert_eq!(state["pid"], Value::Null, "{state}");
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert_eq!(runs(&folder), 1);
+    drop(first);
+}
+
+#[tokio::test]
+async fn a_program_that_fails_is_started_again_later_each_time() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
     let crash = "import sys\nprint('going', flush=True)\nsys.exit(3)\n";
@@ -1956,6 +2092,10 @@ async fn deploy_holds_to_its_limits() {
         (
             json!({"name": "nofiles", "entry": "main.py"}),
             "files is an object of relative path to base64",
+        ),
+        (
+            json!({"name": "sometimes", "entry": "main.py", "files": {}, "restart": "sometimes"}),
+            "restart is \"always\" or \"on-failure\"",
         ),
     ] {
         assert_eq!(
@@ -2287,13 +2427,10 @@ async fn a_program_that_exits_takes_what_it_started_with_it() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
     let folder = lamp.root.join("apps/leaver");
-    client
-        .call(
-            "apps/deploy",
-            deploy_request("leaver", "main.py", &[("main.py", &family("exits"))]),
-        )
-        .await
-        .unwrap();
+    // Exit 0, deployed to be started again after any exit.
+    let mut request = deploy_request("leaver", "main.py", &[("main.py", &family("exits"))]);
+    request["restart"] = json!("always");
+    client.call("apps/deploy", request).await.unwrap();
     // Each run exits and leaves a child that ignores SIGTERM; the next run
     // starts only after that child has ended, so they never pile up.
     until("three runs", || generations(&folder).len() >= 3).await;

@@ -27,8 +27,8 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`think/fast`](#topic-think-fast) | Ask the voice's own chat model one question, with the lamp's credential added on the lamp: about a second. | `/run/lampos-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). | the bridge |
 | [`lamp/socket`](#topic-lamp-socket) | Fully open: one line to any stream socket on the lamp, and every line it answers. | any |
-| [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised (started again after it ends,… | the bridge |
-| [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped. | the bridge |
+| [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure… | the bridge |
+| [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished. | the bridge |
 | [`apps/stop`](#topic-apps-stop) | Stop a program: SIGTERM, SIGKILL 2 s later. | the bridge |
 | [`apps/remove`](#topic-apps-remove) | Stop a program and remove it, files and all; its log channel goes too. | the bridge |
 | [`apps/list`](#topic-apps-list) | The programs on the lamp and how each is. | the bridge |
@@ -95,7 +95,7 @@ Socket: `/run/lampos-body/gaze.sock`
 |---|---|---|
 | `face` | object or null | `{x, y, size, turned}`, as the eyes send it (crates/body/src/gaze.rs): `x` and `y` the face's centre from the middle, −1 left or top to +1 right or bottom; `size` its height as a share of the picture's; `turned` how far its nose is from between its eyes, a number; `null` for none. |
 
-Response: `{"sent":true}` once the datagram is taken.
+Response: `{"sent":true}` once the datagram is taken, whatever the body does with it. A gaze moves the head only while the lamp stands and no hand holds it: a folded or held lamp takes it and does nothing. Whether this lamp stands at all: `body/limits`' `stands`; asleep, folded for the night: `expression/state`'s `asleep`; a hand on it: `body/hand`.
 
 ```python
 lamp.call("body/gaze", {"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}})
@@ -314,15 +314,16 @@ lamp.call("lamp/socket", {"path": "/run/lampos-schedule/call.sock", "line": {"op
 
 ## `apps/deploy`
 
-Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised (started again after it ends, 1 s then doubling to 30 s). Its output comes on the bridge's `apps/<name>/log` channel.
+Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure (an exit code other than 0, a signal), 1 s then doubling to 30 s; one that exits 0 is `finished` and runs again only on `apps/start`, unless deployed with `restart: "always"`. Its output comes on the bridge's `apps/<name>/log` channel.
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `name` | string | 1 to 32 of `a-z`, `0-9` and `-`. |
 | `entry` | string | The file to run, `main.py` unless given; one of `files`. |
 | `files` | object | Each file's relative path (plain parts, never `..`) to its bytes in base64, at most 5 MiB in all. |
+| `restart` | string | `on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running. |
 
-Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.
+Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.
 
 ```python
 lamp.call("apps/deploy", {"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}})
@@ -333,7 +334,7 @@ lamp.call("apps/deploy", {"name": "hello", "entry": "main.py", "files": {"main.p
 
 ## `apps/start`
 
-Start a deployed program that was stopped.
+Start a deployed program that was stopped or finished.
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -388,7 +389,7 @@ The programs on the lamp and how each is.
 
 Request: `{}` (nothing).
 
-Response: A list (not an object) of `{name, state, pid, started, restarts, last_exit}`: `state` is `starting`, `running`, `stopping`, `restarting` or `stopped`, `stopped` only once nothing of the app runs; `started` seconds since 1970; `last_exit` `{code, signal, at}`.
+Response: A list (not an object) of `{name, state, pid, started, restarts, last_exit}`: `state` is `starting`, `running`, `stopping`, `restarting`, `finished` (exited 0, not started again until `apps/start`) or `stopped`, `finished` and `stopped` only once nothing of the app runs; `started` seconds since 1970; `last_exit` `{code, signal, at}`.
 
 ```python
 lamp.call("apps/list", {})

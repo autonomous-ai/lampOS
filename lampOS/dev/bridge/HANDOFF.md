@@ -128,9 +128,10 @@ design says.
   service).
 - **Deploy** (DESIGN's "Deploy", `src/apps.rs`): a program a developer sends
   runs on the lamp, supervised.
-  - `apps/deploy` `{name, entry, files: {relpath: base64}}`: `name` is 1 to 32
-    of `a-z`, `0-9` and `-`; `entry` (`main.py` unless given) must be one of the
-    files; every path relative, of plain parts (never `..`, `/…`, `\` or the
+  - `apps/deploy` `{name, entry, files: {relpath: base64}, restart}`: `name` is
+    1 to 32 of `a-z`, `0-9` and `-`; `entry` (`main.py` unless given) must be
+    one of the files; `restart` is `on-failure` (unless given) or `always`
+    (see Supervised); every path relative, of plain parts (never `..`, `/…`, `\` or the
     bridge's own `.lamp-app.json`); at most 5 MiB decoded in all. The files are
     written whole beside the app's folder (`.deploying-<name>`, the note last);
     then the old version is stopped, all of it, and put aside whole
@@ -153,8 +154,8 @@ design says.
     subscribed to the old version hears the new one on the same channel.
   - `apps/start`, `apps/stop`, `apps/remove` `{name}`; `apps/list` answers a
     bare array `[{name, state, pid, started, restarts, last_exit}]` (`state`
-    `starting`, `running`, `stopping`, `restarting` or `stopped`, `stopped`
-    only once nothing of the app runs; `started` seconds since
+    `starting`, `running`, `stopping`, `restarting`, `finished` or `stopped`,
+    `finished` and `stopped` only once nothing of the app runs; `started` seconds since
     1970; `last_exit` `{code, signal, at}`); `apps/logs` `{name}` answers
     `{lines: [...]}`, the app's last 200 lines, oldest first.
   - Each line an app writes goes out on the bridge-made `event` channel
@@ -176,16 +177,23 @@ design says.
     stopped in place) or are ended after 1 s, and only then is every app
     stopped, so nothing starts after the bridge has stopped.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
-    app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
-    its own; BOOT puts the app's folder and then the library on `sys.path` and
+    app's folder, `LAMP=127.0.0.1:<the bridge's port>` and `LAMP_APP=<name>`
+    (so a program can tell it is deployed), in a process group of its own; BOOT puts the app's folder and then the library on `sys.path` and
     runs the entry as `__main__` (`runpy`), the folders and entry as arguments,
     never in the code. The library is `dev/python/src/lamp/` and
     `dev/python/vendor/websockets/` (first/kit-python, websockets 15.0.1 with its
     BSD licence), built in by `build.rs` like Mirror and unpacked into
     `<apps>/.python` at start (or at the first deploy into a new folder). Not
     built in, a deploy fails `the lamp library isn't built into this bridge`.
-  - Supervised: started again after each exit, 1 s, then 2, 4 … up to 30 s
-    (back to 1 s after a run of 30 s). However it ends (a stop, a removal, a
+  - Supervised: started again after a failure (an exit code other than 0, a
+    signal), 1 s, then 2, 4 … up to 30 s (back to 1 s after a run of 30 s). An
+    exit 0 is the program done (ask, speak, exit): `finished`, said on its log
+    (`finished (exit 0): not started again until apps/start`) and in its note,
+    so it is not started again, nor at the bridge's next start, until
+    `apps/start` or a redeploy. Deployed with `restart: "always"` (a program
+    that should keep running), it is started again after any exit, exit 0
+    too, with the same waits. A note from an earlier bridge has no `restart`:
+    `on-failure`. However it ends (a stop, a removal, a
     redeploy, the bridge's own stop, or its own exit or crash), its whole
     process group ends with it: SIGTERM to the group, SIGKILL 2 s later to
     what is left, then up to 1 s until none of the group is left (the leader
@@ -200,8 +208,9 @@ design says.
     Its lines are read for up to 500 ms more, then the readers are ended. A
     process that leaves the group (`setsid`) is beyond this; under the product
     unit, systemd's control group is. When the bridge starts, every deployed
-    app starts again except one stopped by `apps/stop` (kept in its
-    `.lamp-app.json`), and its log channel is advertised.
+    app starts again except one stopped by `apps/stop` or finished (each
+    kept in its `.lamp-app.json`, with its `restart`), and its log channel is
+    advertised.
   - No duplicates after a bridge killed outright (SIGKILL), which leaves its
     apps running: each running app has a pidfile, `<apps>/.run/<name>.pid`
     (`{pid, start, boot}`: the process's start time, Linux's
@@ -282,7 +291,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 46 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 59 unit + 2 cli + 48 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 

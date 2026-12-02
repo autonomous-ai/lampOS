@@ -12,7 +12,7 @@ fn check<T: serde::de::DeserializeOwned>(failed: &mut Vec<String>, what: &str, j
 #[test]
 fn every_example_in_the_reference_is_the_lamps_own_type() {
     let mut failed: Vec<String> = Vec::new();
-    check::<lamp_msgs::BodyGesture>(&mut failed, "topics.md body/gesture", r#"{"name": "example", "state": "began", "source": "example", "why": "example", "by": "example", "mark": "example"}"#);
+    check::<lamp_msgs::BodyGesture>(&mut failed, "topics.md body/gesture", r#"{"name": "example", "state": "began", "source": "example", "why": "example", "by": "example", "mark": "example", "reason": "example"}"#);
     check::<lamp_msgs::Hand>(&mut failed, "topics.md body/hand", r#"{"pushed": true, "since_us": 1}"#);
     check::<lamp_msgs::JointState>(&mut failed, "topics.md body/joint_states (as a lamp sent it)", r#"{"commanded": [-0.01227184630308513, 0.0046019423636569235, 0.0015339807878856412, -0.0030679615757712823, -0.2193592526676467], "effort": [0.028, 0.0, 0.0, 0.028, 0.036], "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"], "position": [-0.01687378866674205, 0.0046019423636569235, 0.0015339807878856412, -0.009203884727313847, -0.21168934872821848], "velocity": [0.0, 0.0, 0.0, 0.0, 0.0]}"#);
     check::<lamp_msgs::BodyLimits>(&mut failed, "topics.md body/limits (as a lamp sent it)", r#"{"acceleration": 1800.0, "force": 600, "heat_stop": 69, "joints": [{"home": 2044, "max": 2524, "min": 1564, "name": "base_yaw"}, {"folded": 2048, "max": 3061, "min": 1628, "name": "shoulder", "stand": 2641}, {"folded": 2048, "max": 2999, "min": 1628, "name": "elbow", "stand": 2579}, {"home": 2047, "max": 2048, "min": 2046, "name": "head_roll"}, {"home": 2014, "max": 2029, "min": 1864, "name": "head_pitch"}], "speed": 300.0, "stands": true}"#);
