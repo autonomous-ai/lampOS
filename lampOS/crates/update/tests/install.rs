@@ -9943,7 +9943,25 @@ fn the_resolver_options_line_is_kept_once_and_names_no_server() {
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
-    let imager = include_str!("../../../../scripts/imager/build-orangepi-v2.sh");
+    // Read at run time, not `include_str!`: the script is outside lampOS/,
+    // so a lampOS-only copy must still build this crate's tests (#9220).
+    // Skipped there with the reason said; CI has the whole repository, so
+    // a missing script fails there.
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
+    let script = manifest.join("../../../scripts/imager/build-orangepi-v2.sh");
+    let Ok(imager) = fs::read_to_string(&script) else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "{} is missing in CI",
+            script.display()
+        );
+        eprintln!(
+            "skipped: {} is not in this copy (lampOS without the repository root)",
+            script.display()
+        );
+        return;
+    };
     assert!(
         imager.contains(install::NAME_SERVERS_IMAGE),
         "the image's line"
