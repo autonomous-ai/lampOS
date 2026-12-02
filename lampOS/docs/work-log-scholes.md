@@ -3,6 +3,38 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-02, the solo session and the first round of the loop
+
+- Its person alone, 25 minutes, `--script solo` (lamp-6baf, about 17:00): 4,953
+  looks, copied off and checked file by file, deleted on the lamp. The
+  room's lights stayed on (the `dim` tags removed in the copy). The replay
+  agrees on 1,520 of 1,520 seconds.
+- Today's eyes: three generated faces held where PA's face was kept "PA"
+  for every look (likeness 0.13 to 0.30): the hold, not recognition. Held
+  facing 96.2 %, turned or covered 100 %, work 100 %, flicker 0.6.
+- **Draft #9440** (`scholes/identity-hold`, stacked on #9352):
+  `LAMP_FACE_MISMATCH_LETS_GO`, off; three clear prints under 0.30 in a row
+  let a held name go. On the replay the fakes lose the name in 0 to 0.6 s
+  and no other row changes. Tuning data only.
+- **Draft #9439** (`scholes/voice-name-guard`, from `lamp-voice`): #9134's
+  missing-pair guard. Its two tests fail on today's code and pass with it
+  (checked again with the guard reverted). The shipped unit (sticky on,
+  own-track unset) does not leak today. Needs two reads.
+- Stranger test (`scholes/stranger-test`, no PR): 410 generated faces
+  enrolled 20 to a file. PA's real face never named as a stranger with PA
+  enrolled. Without PA, only 3 checks of PA reached 0.363 against the best of
+  410 (none at 0.40); most wrong seconds came from the hold carrying a name
+  onto the same spot, and 23.7 % of PA's checks have a stranger at 0.30 or
+  more: the 0.30 rematch and hold bars are the risk, not 0.363.
+- Dim light, darkened on the Mac, not a dark room: recognition holds to
+  -2 EV, breaks at -3 EV (median likeness 0.31), detection fails at -4.
+- Newer models: no small free model has both commercial weights and a
+  low-FAR number; Intel's face-reidentification-retail-0095 (Apache-2.0,
+  OpenVINO IR only) is the one to convert and measure.
+- #9325's ARM64 release failed: `lamp-vision-eval` was in no list of
+  `package-binaries.json`; added (`0893a82b2e`), and `lamp-eyes-replay` on
+  #9352 (`adea85421c`).
+
 ## 2026-12-02, the vision handover (#9348)
 
 - The product owner gave all of vision to the vision builder (#9348); its
