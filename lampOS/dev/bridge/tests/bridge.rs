@@ -2161,6 +2161,93 @@ fn a_stop_cut_short_by_a_killed_bridge_is_finished_by_the_next() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn a_removed_app_stays_removed_when_the_bridge_starts_again() {
+    // The Reviewer's repro on #9447 at 7af93e2fe0: a stopped app, a whole new
+    // version beside it (so an earlier bridge's one waits, its place taken),
+    // and an earlier bridge's whole new version that is to run.
+    let root = PathBuf::from(format!("/tmp/lbr-it-{}-removed", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("bus")).unwrap();
+    let ran = root.join("ran.txt");
+    for (folder, stopped) in [
+        ("ghost", true),
+        (".deploying-ghost", false),
+        (".deploy-ghost-4242", false),
+    ] {
+        let app = root.join("apps").join(folder);
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(
+            app.join("main.py"),
+            format!(
+                "import time\nwith open({:?}, 'a') as f:\n    f.write({folder:?} + '\\n')\nwhile True:\n    time.sleep(0.2)\n",
+                ran.display().to_string()
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            app.join(".lamp-app.json"),
+            json!({"entry": "main.py", "stopped": stopped}).to_string(),
+        )
+        .unwrap();
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let stop = |mut bridge: std::process::Child| {
+        rustix::process::kill_process(
+            rustix::process::Pid::from_raw(bridge.id() as i32).unwrap(),
+            rustix::process::Signal::TERM,
+        )
+        .unwrap();
+        bridge.wait().unwrap();
+    };
+    let port = free_port();
+    let first = bridge_binary(&root, port);
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        assert_eq!(
+            app_state(&mut client, "ghost").await.unwrap()["state"],
+            "stopped"
+        );
+        assert_eq!(
+            client.call("apps/remove", json!({"name": "ghost"})).await,
+            Ok(json!({"name": "ghost", "removed": true}))
+        );
+    });
+    stop(first);
+    // Started again, the bridge finds nothing of it to put back or run.
+    let port = free_port();
+    let second = bridge_binary(&root, port);
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        let until = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < until {
+            assert_eq!(
+                app_state(&mut client, "ghost").await,
+                None,
+                "the removed app came back"
+            );
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    });
+    stop(second);
+    assert!(
+        !ran.exists(),
+        "none of it ran: {:?}",
+        std::fs::read_to_string(&ran)
+    );
+    let left: Vec<String> = std::fs::read_dir(root.join("apps"))
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.contains("ghost"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 /// This boot, as the bridge's pidfiles name it.
 fn boot_id() -> String {
     if let Ok(id) = std::fs::read_to_string("/proc/sys/kernel/random/boot_id") {

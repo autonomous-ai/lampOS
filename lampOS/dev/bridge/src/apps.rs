@@ -577,9 +577,9 @@ impl Apps {
             "apps/remove" => {
                 let _changing = apps.changing.lock().await;
                 let root = &shared.config.apps.root;
-                let folder = root.join(&name);
                 let known = lock(&apps.apps).contains_key(&name);
-                if !known && !folder.is_dir() {
+                let found = versions_of(root, &name)?;
+                if !known && found.is_empty() {
                     return Err(format!("no app {name} is deployed"));
                 }
                 apps.take(&name)
@@ -589,8 +589,8 @@ impl Apps {
                     .await
                     .map_err(|why| format!("nothing was removed: {why}"))?;
                 shared.remove_log_channel(&log_topic(&name));
-                remove_folder(root, &name)
-                    .map_err(|error| format!("{}: {error}", folder.display()))?;
+                remove_versions(root, &name)
+                    .map_err(|why| format!("{name} is not all removed: {why}"))?;
                 Ok(json!({"name": name, "removed": true}))
             }
             other => Err(format!("{other} is not an apps service")),
@@ -598,25 +598,72 @@ impl Apps {
     }
 }
 
-/// Remove the app `name`'s folder, and what a deploy left of it beside: the
-/// beside first, so a version put aside never comes back for a removed app
-/// (`reconcile`); the folder renamed aside before it is deleted, so a
-/// half-removed folder is never taken for the app.
-fn remove_folder(root: &Path, name: &str) -> io::Result<()> {
-    for beside in [STAGED, REPLACED] {
-        let path = root.join(format!("{beside}{name}"));
-        if path.exists() {
-            fs::remove_dir_all(path)?;
+/// An earlier bridge's new version, `.deploy-<app>-<pid>`: its app and pid.
+fn legacy_staged(file: &str) -> Option<(&str, &str)> {
+    file.strip_prefix(".deploy-")?
+        .rsplit_once('-')
+        .filter(|(app, pid)| {
+            valid_name(app) && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// Every version a start would find for the app `name` (`reconcile`): its
+/// folder, `.deploying-<name>`, `.replaced-<name>` and an earlier bridge's
+/// `.deploy-<name>-<pid>`, the folder last. An apps' folder that can't be
+/// read fails, so nothing is ever missed unseen.
+fn versions_of(root: &Path, name: &str) -> Result<Vec<PathBuf>, String> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("{}: {error}", root.display())),
+    };
+    let (staged, replaced) = (format!("{STAGED}{name}"), format!("{REPLACED}{name}"));
+    let mut found = Vec::new();
+    let mut folder = None;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("{}: {error}", root.display()))?;
+        // An app's names are ASCII: a name that isn't UTF-8 is none of them.
+        let Ok(file) = entry.file_name().into_string() else {
+            continue;
+        };
+        if file == name {
+            folder = Some(entry.path());
+        } else if file == staged
+            || file == replaced
+            || legacy_staged(&file).is_some_and(|(app, _)| app == name)
+        {
+            found.push(entry.path());
         }
     }
-    let folder = root.join(name);
-    if !folder.exists() {
-        return Ok(());
+    found.sort();
+    found.extend(folder);
+    Ok(found)
+}
+
+/// Remove the app `name`, every version of it a start would find
+/// ([`versions_of`]), so none ever comes back: each version beside first,
+/// its note before the rest (a removal cut short leaves no whole version);
+/// then the folder, renamed aside before it is deleted, so a half-removed
+/// folder is never taken for the app. Why not, of the first that can't be.
+fn remove_versions(root: &Path, name: &str) -> Result<(), String> {
+    for version in versions_of(root, name)? {
+        if version == root.join(name) {
+            let removing = root.join(format!("{REMOVING}{name}"));
+            let _ = fs::remove_dir_all(&removing);
+            fs::rename(&version, &removing)
+                .map_err(|error| format!("{}: {error}", version.display()))?;
+            fs::remove_dir_all(&removing)
+                .map_err(|error| format!("{}: {error}", removing.display()))?;
+            continue;
+        }
+        match fs::remove_file(version.join(NOTE)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{}: {error}", version.join(NOTE).display())),
+        }
+        fs::remove_dir_all(&version).map_err(|error| format!("{}: {error}", version.display()))?;
     }
-    let removing = root.join(format!("{REMOVING}{name}"));
-    let _ = fs::remove_dir_all(&removing);
-    fs::rename(&folder, &removing)?;
-    fs::remove_dir_all(&removing)
+    Ok(())
 }
 
 /// Finish or undo, before any app is read, what a deploy or removal cut
@@ -643,11 +690,7 @@ fn reconcile(root: &Path) {
             .filter(|app| valid_name(app))
         {
             apps.insert(app.to_owned());
-        } else if let Some((app, pid)) = name
-            .strip_prefix(".deploy-")
-            .and_then(|rest| rest.rsplit_once('-'))
-            .filter(|(app, pid)| valid_name(app) && pid.bytes().all(|b| b.is_ascii_digit()))
-        {
+        } else if let Some((app, pid)) = legacy_staged(name) {
             // Beside as a new version is, once its place there is free.
             let staged = root.join(format!("{STAGED}{app}"));
             match presence(&staged) {
@@ -1589,6 +1632,61 @@ mod tests {
         reconcile(&root);
         assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
         assert!(!root.join(".deploying-app").exists() && !root.join(".replaced-app").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_removal_takes_every_version_a_start_would_find_and_only_those() {
+        let root = std::env::temp_dir().join(format!("lbr-remove-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        for folder in [
+            "ghost",
+            ".deploying-ghost",
+            ".replaced-ghost",
+            ".deploy-ghost-4242",
+        ] {
+            version(&root.join(folder), folder, true);
+        }
+        // Another app's, whose name only begins the same, and not a pid.
+        for folder in ["ghost-two", ".deploy-ghost-two-17", ".deploy-ghost-x"] {
+            version(&root.join(folder), folder, true);
+        }
+        assert_eq!(legacy_staged(".deploy-ghost-4242"), Some(("ghost", "4242")));
+        assert_eq!(
+            legacy_staged(".deploy-ghost-two-17"),
+            Some(("ghost-two", "17"))
+        );
+        assert_eq!(legacy_staged(".deploy-ghost-"), None);
+        assert_eq!(
+            versions_of(&root, "ghost").unwrap().last(),
+            Some(&root.join("ghost"))
+        );
+        remove_versions(&root, "ghost").unwrap();
+        let mut left: Vec<String> = fs::read_dir(&root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [".deploy-ghost-two-17", ".deploy-ghost-x", "ghost-two"]
+        );
+        // What can't be removed fails the removal, saying why; a version cut
+        // short in it has lost its note first, so a start never takes it
+        // for whole.
+        if !root_ignores_modes() {
+            version(&root.join(".deploy-ghost-7"), "legacy", true);
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+            let why = remove_versions(&root, "ghost").unwrap_err();
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(why.contains(".deploy-ghost-7"), "{why}");
+            assert!(matches!(
+                inspect(&root.join(".deploy-ghost-7")),
+                Version::Unfinished
+            ));
+        }
         fs::remove_dir_all(&root).unwrap();
     }
 
