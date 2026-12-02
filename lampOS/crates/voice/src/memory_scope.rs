@@ -130,6 +130,12 @@ pub struct ScopeSnapshot {
     /// as theirs, but no forget, correction, rule or yes runs on it
     /// ([`ScopeLease::sticky_held`]).
     sticky: bool,
+    /// The name is one the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// a fresh match: a guest's face may be in its person's place, so a turn
+    /// in it is told no person's note ([`Self::note_person`], S5, #9389).
+    /// Not every sticky scope: a line the lamp begins itself to its owner is
+    /// sticky but no name the eyes hold, and keeps the owner's note.
+    eyes_held: bool,
 }
 impl ScopeSnapshot {
     pub fn room() -> Self {
@@ -147,13 +153,13 @@ impl ScopeSnapshot {
     pub fn sticky(&self) -> bool {
         self.sticky
     }
-    /// Whose memory note a turn in this scope is told: its person only
-    /// when freshly matched, the room's for a name the eyes hold
-    /// ([`Self::sticky`]). S5 (#9389): a guest's face in the owner's place,
-    /// the owner's name held, was told the owner's note and said their
-    /// kept secret with no call.
+    /// Whose memory note a turn in this scope is told: its person, the
+    /// room's for a name the eyes hold (its `eyes_held` field). S5 (#9389):
+    /// a guest's face in the owner's place, the owner's name held, was told
+    /// the owner's note and said their kept secret with no call. The lamp's
+    /// own lines to its owner, sticky but not held by the eyes, keep it.
     pub fn note_person(&self) -> Option<&str> {
-        self.person().filter(|_| !self.sticky)
+        self.person().filter(|_| !self.eyes_held)
     }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
@@ -161,6 +167,7 @@ impl ScopeSnapshot {
     pub fn sticky_of(name: &str) -> Self {
         Self {
             sticky: true,
+            eyes_held: true,
             ..Self::of(name)
         }
     }
@@ -174,6 +181,7 @@ impl ScopeSnapshot {
             person: Some(Arc::from(person)),
             held: false,
             sticky: true,
+            eyes_held: false,
         }
     }
     /// A known person's scope, for other parts' tests.
@@ -183,6 +191,7 @@ impl ScopeSnapshot {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         }
     }
     /// A known person's scope kept only by its held gap, for other parts'
@@ -588,6 +597,7 @@ impl FaceCache {
                     person: Some(person),
                     held: false,
                     sticky: held_name,
+                    eyes_held: held_name,
                 },
                 valid_until: observation.valid_until(),
                 seen_until: observation.valid_until(),
@@ -614,6 +624,8 @@ impl FaceCache {
             // the owner present or alone. `LAMP_FACE_GAP_HOLD`'s 12 s: held,
             // told only, as before.
             let reads = gap == Gap::no_face();
+            // `..whom` keeps whether the eyes held its name: the hold of a
+            // held name is still one (S5's note, [`ScopeSnapshot::note_person`]).
             (faces_in_view == Some(0) && was.generation == token.generation).then(|| CachedFace {
                 generation: was.generation,
                 scope: ScopeSnapshot {
@@ -1221,6 +1233,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person() == Some(person)
@@ -1253,6 +1266,7 @@ impl ScopeLease {
             person: None,
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person().is_none()
@@ -1293,6 +1307,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if seen.person() != Some(person) {
             return false;
@@ -1370,6 +1385,7 @@ impl ScopeLease {
             person: Some(person.clone()),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if reads.person() != Some(&*person) {
             return false;
@@ -2336,6 +2352,7 @@ mod tests {
                 person: Some(Arc::from(crate::remember::person_id(name))),
                 held: false,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: until,
             seen_until: until,
@@ -2459,6 +2476,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let handed = owner.lease();
@@ -2482,6 +2500,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2510,6 +2529,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2607,6 +2627,7 @@ mod tests {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         cache.answered(&scope, at);
     }
@@ -2894,6 +2915,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             cache.clone(),
         );
@@ -2934,6 +2956,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: Instant::now() + Duration::from_secs(3),
             seen_until: Instant::now(),

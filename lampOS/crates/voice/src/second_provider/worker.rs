@@ -15709,8 +15709,8 @@ fn memory_context_carried(
         // second ask (its prepared chat, then its rounds) is never quiet.
         let quiet = sessions.quiet_long_enough(now);
         let (opened, person) = sessions.open(who.as_deref(), now);
-        // The note is the turn's own scope's, the room's for a held name
-        // (`ScopeSnapshot::note_person`, S5); its exchanges stay its person's.
+        // The note is the turn's own scope's, the room's for a name the eyes
+        // hold (`ScopeSnapshot::note_person`, S5); its exchanges stay its person's.
         let (changed, person, whose) = match scope {
             None => (opened, person.clone(), person),
             Some(scope) => {
