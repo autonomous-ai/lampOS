@@ -99,9 +99,9 @@ if [ "${#agent[@]}" -gt 0 ]; then
     AGENTPIDS+=($!)
     # lamp-tasks' own rules (found by running it as a plain user): its socket folder is private to this user (0700), the targets file is the user's own (0600) and names the
     # lamp's one target, OpenClaw, which the Harness stub cannot provide.
-    mkdir -p -m 700 "$dir/tasks"; mkdir -p /var/lib/lampos-tasks/store
+    mkdir -p -m 700 "$dir/tasks" /var/lib/lampos-tasks/store; chmod 700 /var/lib/lampos-tasks/store
     ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
-    LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
+    LAMP_TASKS_STEPS=on LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
       LAMP_TASKS_KEPT_SESSION=on LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
       /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
