@@ -472,12 +472,23 @@ class Lamp:
             answer = self.call("voice/say", {"text": text, "exact": True}, timeout=timeout)
         return answer
 
-    def think_fast(self, prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
-        """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast)."""
+    def think_fast(
+        self, prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0
+    ) -> str:
+        """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast).
+
+        It answers as the lamp: the lamp's own character first, then ``system`` (add your own
+        instructions there), then the prompt. ``persona=False`` makes it a plain model call, for
+        JSON or labels: only ``system`` and the prompt.
+        """
         _check_sentence(prompt, "a prompt", "A warm one-line hello")
+        if not isinstance(persona, bool):
+            raise TypeError(f"persona is True (answer as the lamp) or False (a plain model call), not {persona!r}")
         request: dict[str, Any] = {"prompt": prompt}
         if system is not None:
             request["system"] = system
+        if not persona:  # said only when turned off: a bridge from before it answers as it did
+            request["persona"] = False
         answer = self.call("think/fast", request, timeout=timeout)
         text = answer.get("text") if isinstance(answer, dict) else None
         if not isinstance(text, str):
