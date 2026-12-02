@@ -26,6 +26,7 @@
 #                  memory/tasks: its work folder and lamp-tasks' store), so what you told it is still known after a restart. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
 #   tools/virtual-lamp-docker.sh forget-session    (lamp stopped) clear the agent's conversation, keep its notes and memory
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
+#   TZ                     the host's time zone is passed to the container (from $TZ, else /etc/localtime, /etc/timezone or timedatectl), so the lamp tells the local time, not UTC
 #   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
@@ -100,7 +101,14 @@ fi
 echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
-docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" \
+# The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
+# (macOS: /var/db/timezone/zoneinfo/Asia/Bangkok; Linux: /usr/share/zoneinfo/...), else /etc/timezone, else timedatectl. Odd characters: none passed.
+tz="${TZ:-}"
+if [ -z "$tz" ]; then link="$(readlink /etc/localtime 2>/dev/null || true)"; case "$link" in */zoneinfo/*) tz="${link#*/zoneinfo/}";; esac; fi
+[ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
+[ -n "$tz" ] || tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+case "$tz" in ""|*[!A-Za-z0-9_+/-]*) tzarg=();; *) tzarg=(-e "TZ=$tz");; esac
+docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
   -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &

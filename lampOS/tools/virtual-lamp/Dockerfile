@@ -62,7 +62,7 @@ FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
 # python3 and libosmesa6 are for `--body mujoco`: MuJoCo's head camera renders in software (OSMesa) here, no GPU needed.
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates python3 python3-venv libosmesa6 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 ca-certificates tzdata python3 python3-venv libosmesa6 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
