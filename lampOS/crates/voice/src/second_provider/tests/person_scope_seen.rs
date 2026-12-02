@@ -9447,6 +9447,41 @@ async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
     );
 }
 
+/// Q1 is for an answer that asks nothing (the Reviewer-lead's P2 on #8654,
+/// 1 Dec 19:04): "Forget that." held as called, the model's answer asking
+/// which one they mean, is dropped at the turn's end, never run on the
+/// model's guess before they reply, and the journal says
+/// `face-hold: dropped: asked_other (forget)`.
+#[tokio::test]
+async fn q1_a_held_forget_whose_answer_asks_which_one_is_not_run() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_whose_answer_asks_which_one_is_not_run";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FORGET_ASKS_WHICH") {
+        assert!(
+            said.contains("face-hold: dropped: asked_other (forget)"),
+            "dropped, as asked something else: {said}"
+        );
+        assert!(!said.contains("face-hold: ran:"), "never run: {said}");
+        return;
+    }
+    let got = face_yes_unsighted(
+        "q1-forget-asks-which",
+        vec![line("Forget that.", two_faces_a_speaking(), 0)],
+        asks_then(
+            crate::remember::FORGET,
+            json!({}),
+            "Which one do you mean, the gym note or the locker code?",
+            0,
+        ),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held first: {:?}", got.rounds);
+    assert!(
+        ran_named(&got, crate::remember::FORGET).is_empty(),
+        "nothing forgotten before they reply: {:?}",
+        got.ran
+    );
+}
+
 // The memory owner's call Q2, 1 Dec on #8654 (option (a)): with
 // `LAMP_ONE_FACE_FORGETS_ON_YES` on, a line with their face and another in
 // view and nobody seen speaking it is not narrowed to the room: it stays
