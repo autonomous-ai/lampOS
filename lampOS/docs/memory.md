@@ -1557,9 +1557,10 @@ the person's leave the voice's 64 sources room for recalls); the voice reads
 the open's answer to four times the cap and 4 KB
 ([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
 is unchanged byte for byte; an older memory refuses it and the session has
-no note. A person's note, rich or not, is told only to a turn freshly
-theirs: a held name's turn is told the room's ("Second route context
-scope"; S5, on in no unit until S5 re-rows PASS).
+no note. A person's note, rich or not, is never told to a turn in a name
+the eyes hold: that turn is told the room's; the lamp's own lines to its
+owner keep the owner's ("Second route context scope"; S5, on in no unit
+until S5 re-rows PASS).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
@@ -5329,13 +5330,15 @@ request's scope alone (`Thread::recall_for`/`recent_for`): a person's
 exchanges for that person, the room's for a room request, never the sticky
 session owner's or those of whoever is in view when the chat begins. The Days
 note is asked for that scope and asked again when the scope differs from the
-previous turn's. A scope from a name the eyes hold (`ScopeSnapshot::sticky`)
-is told the room's note, never the person's (`ScopeSnapshot::note_person`,
-in `Sessions::whose_note`, `Ahead::begin` and the context's take): a turn not
-freshly someone's never carries their note, rich or not (S5 on Alex, 3 Dec:
+previous turn's. A scope from a name the eyes hold (`LAMP_FACE_STICKY`'s
+held mark, the scope's `eyes_held`, not every sticky scope) is told the
+room's note, never the person's (`ScopeSnapshot::note_person`, in
+`Sessions::whose_note`, `Ahead::begin` and the context's take): a name the
+eyes hold never carries its person's note, rich or not (S5 on Alex, 3 Dec:
 a guest's face in the owner's place, the owner's name held, was told the
-owner's note and said their kept secret with no call). Its exchanges and
-recall are still the scope's person's. A request revoked while its context was built is not asked.
+owner's note and said their kept secret with no call). The lamp's own lines
+to its owner (#9373's `LAMP_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
+owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
 A held line's one round for `reports_stop` (with `LAMP_REPORTS=on`) is told
 for its admitted scope in the same way (`told`), never for the sticky session
 owner (Second's P2 on #1925). The unscoped builder is used only for a request
@@ -5561,8 +5564,9 @@ with the conversation's bounds instead of 12 s (`memory_scope::Gap::no_face`):
 up to 30 s past the face's last fresh sighting (`NO_FACE_SEEN`, the eyes'
 `GONE_AFTER`) and 2 min past the lamp's last answer to them (`NO_FACE_QUIET`),
 whichever ends first, never renewed. Under the plan's single-user decision
-the held line is theirs, `ScopeSnapshot::sticky`: their memory is read (but
-its note is the room's, S5), a keep is kept and the exchange is journalled as theirs. The accepted risk, as
+the held line is theirs, `ScopeSnapshot::sticky`: their memory is read (its
+note theirs, the room's only when the held line's name was one the eyes
+hold, S5), a keep is kept and the exchange is journalled as theirs. The accepted risk, as
 the plan states it: someone off camera in that window is answered from the
 person's memory. It still runs no forget of any kind, correction, rule or
 yes, and is never the owner present or alone ("A name the eyes hold"). Any
@@ -5587,8 +5591,8 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   `ScopeLease::sticky_held`, `tools`); only undoing the line's own keep runs.
   Nothing is asked about it, and no face or voice check is added to any
   confirmation. Narrowed to the room, nothing of this is left. Its memory
-  note, though, is the room's, never theirs (`ScopeSnapshot::note_person`,
-  S5; "Second route context scope").
+  note, though, is the room's, never theirs: a name the eyes hold
+  (`ScopeSnapshot::note_person`, S5; "Second route context scope").
 - **Never the owner present or alone.** A sticky line, from the mark or the
   no-face hold, has no owner in `services::owner_among`. While the mark is
   fresh, the checks
