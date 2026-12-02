@@ -426,7 +426,7 @@ impl VoicePlan {
             }
         }
         // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
-        // Only with the camera grant; without it no picture exists and none is sent. No LAMP_LOOK_FULL: that waits for lamp-eyes' larger still.
+        // Only with the camera grant; without it no picture exists and none is sent.
         if let Some(file) = &self.look_file {
             // As the product's lamp-voice.service sets them: the working frame, and the full look ("what do you see" is one still the eyes
             // keep in look.jpg for the ask's id) with the eyes' socket the ask goes to. `lamp_sim::eyes` answers it from the same picture.
@@ -721,13 +721,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
             let marked = ring.camera_marked_us != 0
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
-            // The camera is open when the lamp is told always, when a client's mark shows (`--camera`), or while the voice permits it (the eyes' socket).
-            let open = camera_always
-                || (camera_on_mark
-                    && (marked || lamp_sim::eyes::permitted(std::time::SystemTime::now())));
+            // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
+            // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
+            let marked_open = camera_always || (camera_on_mark && marked);
             match &world {
-                Some(world) => world.camera(open),
-                None => camera.step(open),
+                Some(world) => world.camera(
+                    marked_open
+                        || (camera_on_mark
+                            && lamp_sim::eyes::permitted(std::time::SystemTime::now())),
+                ),
+                None => camera.step(marked_open),
             }
             if tick.is_multiple_of(5) {
                 let _ = people.say();
