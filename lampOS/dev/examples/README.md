@@ -92,8 +92,12 @@ Use `lm echo humans/faces/tracked` to see the boxes behind the movement.
 **What it does:** plays a small custom gesture built from four poses.
 
 **Run it:** `python new_gesture.py`. Expect a base turn with a small arm sway over 2.7 seconds,
-plus 5–7 seconds to stand if folded; allow up to 20 seconds for `over`. A refusal prints one clear diagnostic
-and exits nonzero, without a traceback.
+plus about 5–7 seconds to stand if folded; allow up to 20 seconds for `over`.
+A folded lamp's first move is often dropped on the tested hackathon lamp by
+the body's “a hand holds it” give-way rule, even with nobody touching it.
+A refusal prints one clear diagnostic and exits nonzero, without a traceback;
+it may not include the body's full reason. Ask the organiser to check the body
+before rerunning. Do not automatically retry or disable the guard.
 
 **How it works:**
 - `POSES` keeps pitch/roll at zero, turns yaw ±15°, and offsets shoulder/elbow ±5°.
@@ -104,8 +108,11 @@ and exits nonzero, without a traceback.
 **Try changing:** mirror the yaw offsets, or slow the frames a little.
 Keep first/last poses zero and the total duration between 1.5 and 10 seconds.
 The 20-second wait includes standing up and the gesture; do not start another copy while waiting.
-The body can limit pitch to a few counts near home, so this move uses base and
-arm joints. It needs at least 171 counts of yaw reach; a tighter lamp may refuse it.
+On the tested hackathon lamp the base turns about ±22° from home (250 encoder
+counts each way), the head pitches about 13° up to 1° down from standing, and
+roll is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not
+yet report that admission cap. This recipe keeps pitch/roll still and needs
+171 counts of yaw reach; another lamp may have tighter limits.
 For comparison, request the lamp's built-in nod with
 `lm call body/mood '{"gesture":"nod"}'`; `sent` alone does not prove it played.
 
