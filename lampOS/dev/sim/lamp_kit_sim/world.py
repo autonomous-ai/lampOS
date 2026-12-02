@@ -67,6 +67,7 @@ BODY_NAMES = frozenset(
     dance_waltz dance_jazz called tilt_left tilt_right look_up dip settle
 """.split()  # noqa: SIM905
 )
+PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
 GESTURES = {
     "stretching": [0, 42, 75, 0, -48],
     "nod": [0, 0, 0, 0, 80],
@@ -129,6 +130,7 @@ class Desk:
         self.update_geometry()
         self.goal = STAND.copy().astype(float)
         self.motion = None
+        self.motion_priority = "conversation"
         self.events = []
         self.light = {"on": True, "colour": "warm", "level": 4}
         self.set_light(self.light)
@@ -143,6 +145,9 @@ class Desk:
         light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
 
     def mood(self, request):
+        priority = request.get("priority", "conversation") if "move" in request else "conversation"
+        if priority not in PRIORITIES:
+            raise ValueError("invalid move priority")
         if "move" in request:
             move = request["move"]
             why = move_refusal(move)
@@ -172,7 +177,11 @@ class Desk:
         offsets[:, 3] = 0
         anchor = self.motion[3][0] if self.motion else self.goal.copy()
         if self.motion:
-            self.events.append({"name": self.motion[0], "state": "dropped", "why": "superseded"})
+            if PRIORITIES.index(priority) <= PRIORITIES.index(self.motion_priority):
+                self.events.append({"name": name, "state": "dropped", "why": f"busy, {self.motion_priority}"})
+                return
+            self.events.append({"name": self.motion[0], "state": "dropped", "why": f"ended: by {priority}"})
+        self.motion_priority = priority
         self.motion = (name, self.data.time, step / 1000, anchor + offsets)
         self.events.append({"name": name, "state": "began"})
 
