@@ -661,7 +661,8 @@ impl FaceCache {
         };
         let named = next.is_some();
         // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
-        // look: the known face named now, if any, and the faces in view.
+        // look: the known face named now, if any, and the faces in view. A
+        // sticky name is held, not matched: never a naming at the desk (S5).
         // A privacy change since `current()` above may have forgotten the
         // desk before this feeds it: checked again after, forgotten again.
         #[cfg(test)]
@@ -670,6 +671,7 @@ impl FaceCache {
         }
         crate::at_desk::saw(
             next.as_ref().and_then(|face| face.scope.person.as_deref()),
+            held_name,
             faces_in_view,
         );
         if !current() && crate::at_desk::on() {
