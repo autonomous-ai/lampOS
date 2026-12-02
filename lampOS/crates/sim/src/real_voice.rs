@@ -308,9 +308,18 @@ fn mute_state(name: &std::ffi::OsStr) -> bool {
 fn fresh_voice_folder(voice: &Path) -> io::Result<()> {
     match fs::symlink_metadata(voice) {
         Ok(found) if found.is_dir() => {
+            // The voice's own restart guard (`LAMP_RESTORED_MUTE=on`, see `launch`): every run saves the record MUTED with
+            // `mute.json.restart-guard` beside it and lifts both only on a verified clean stop, so a crash leaves them. That mute is
+            // the guard's, not the person's, and a virtual lamp has no hand to lift it: kept, the restarted voice found a muted
+            // record, started only its serve and privacy workers and left the lamp private for good (the person's Mac, 2 Dec).
+            // A mute the person chose has no marker (the voice removes it when one is chosen) and is kept.
+            let guards_mute = voice
+                .join("mute.json.restart-guard")
+                .symlink_metadata()
+                .is_ok_and(|meta| meta.is_file());
             for entry in fs::read_dir(voice)? {
                 let entry = entry?;
-                if mute_state(&entry.file_name()) {
+                if mute_state(&entry.file_name()) && !guards_mute {
                     continue;
                 }
                 let path = entry.path();
@@ -404,6 +413,9 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // The restart guard leaves a marker beside the mute record, so a mute it restored can be told from one the person chose
+        // (`fresh_voice_folder` clears the first and keeps the second).
+        ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
     ];
     set.extend(extra);
     Launch {
@@ -1573,6 +1585,7 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
@@ -2816,6 +2829,41 @@ mod tests {
         relay_launch(&dir, &home, &set).unwrap();
         mute_the_lamp(&dir);
         relay_launch(&dir, &home, &set).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_mute_the_restart_guard_left_is_not_the_persons_and_does_not_outlive_the_voice_that_crashed()
+     {
+        // A crash leaves the voice's own guard: the record muted, with `mute.json.restart-guard` beside it (LAMP_RESTORED_MUTE=on).
+        // That mute was not chosen, and nothing in a virtual lamp lifts it (no hand): a restart that kept it came up deaf and
+        // private for good (the person's Mac, 2 Dec: the voice never started its capture, second and speaker workers).
+        let dir = folder("retry-guard");
+        let run = runtime("retry-guard-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+        mute_the_lamp(&dir);
+        let voice = dir.join("voice");
+        fs::write(voice.join("mute.json.restart-guard"), "guard").unwrap();
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+        for name in [
+            "mute.json",
+            "mute.json.restart-guard",
+            ".mute.json.pending",
+            ".mute.json.replacement",
+        ] {
+            assert!(
+                !voice.join(name).exists(),
+                "{name} outlived the crashed voice"
+            );
+        }
+        // A mute the person chose has no guard marker: it stays (the three routes' tests above).
+        mute_the_lamp(&dir);
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 3, &home).unwrap();
         assert_still_muted(&dir);
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
