@@ -138,15 +138,92 @@ test('a refused subscription is asked for again, later each time, until it is ta
   }
 });
 
-test('the most subscriptions held: the last of the batch are the ones refused, and asked for again', () => {
-  {
-    const { link, socket, later } = connected([]);
-    for (const topic of ['a/1', 'a/2', 'a/3']) link.subscribe(topic, () => undefined);
-    socket.say({ op: 'advertise', channels: [1, 2, 3].map((n) => ({ id: 100 + n, topic: `a/${n}`, encoding: 'json', schemaName: 'json' })) });
-    for (let i = 0; i < 2; i += 1) socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
-    assert.equal(link.refusalOf('a/1'), null);
-    assert.ok(link.refusalOf('a/2') && link.refusalOf('a/3'));
-    later(1000); mock.timers.tick(1000);
-    assert.deepEqual(subscribed(socket).slice(-2).map((one) => one.channelId).sort(), [102, 103]);
-  }
+/** Counts the timers the link sets, and fails a test that sets more than `budget` (a timer that comes back at no
+    delay would otherwise spin the test's clock for ever). */
+function countTimers(budget: number) {
+  const mocked = globalThis.setTimeout;
+  const counted = { set: 0, zero: 0 };
+  globalThis.setTimeout = ((handler: () => void, delay?: number, ...rest: unknown[]) => {
+    counted.set += 1;
+    if (!delay) counted.zero += 1;
+    if (counted.set > budget) throw new Error(`more than ${budget} timers set`);
+    return mocked(handler, delay, ...rest);
+  }) as typeof globalThis.setTimeout;
+  return counted;
+}
+
+test('a refused subscription nobody reads any more is not asked for again, and sets no timer', () => {
+  const { link, socket, later } = connected([[9, 'mic2/audio']]);
+  const stop = link.subscribe('mic2/audio', () => undefined);
+  socket.say({ op: 'status', level: 2, message: 'mic2/audio: the feed could not be opened' });
+  assert.ok(link.refusalOf('mic2/audio'));
+  stop();                                                         // (the row closed before its retry)
+  assert.equal(link.refusalOf('mic2/audio'), null);
+  const counted = countTimers(200);
+  for (let i = 0; i < 160; i += 1) { later(10); mock.timers.tick(10); }
+  assert.equal(counted.zero, 0, 'no timer at no delay');
+  assert.ok(counted.set <= 2, `${counted.set} timers set over 1.6 s`);
+  assert.equal(subscribed(socket).length, 1, 'never asked again');
+  // (read again later: asked for at once, as any topic)
+  link.subscribe('mic2/audio', () => undefined);
+  assert.equal(subscribed(socket).length, 2);
+});
+
+test('a refused subscription whose topic is taken back is not asked for until it is advertised again', () => {
+  const { link, socket, later } = connected([[9, 'mic2/audio']]);
+  link.subscribe('mic2/audio', () => undefined);
+  socket.say({ op: 'status', level: 2, message: 'mic2/audio: the feed could not be opened' });
+  socket.say({ op: 'unadvertise', channelIds: [9] });
+  const counted = countTimers(200);
+  for (let i = 0; i < 160; i += 1) { later(10); mock.timers.tick(10); }
+  assert.equal(counted.zero, 0, 'no timer at no delay');
+  assert.ok(counted.set <= 2, `${counted.set} timers set over 1.6 s`);
+  assert.equal(subscribed(socket).length, 1);
+  // (it comes back, as channel 12: read at once)
+  socket.say({ op: 'advertise', channels: [{ id: 12, topic: 'mic2/audio', encoding: 'json', schemaName: 'lamp_msgs/Audio' }] });
+  assert.deepEqual(subscribed(socket).map((one) => one.channelId), [9, 12]);
+});
+
+test('the bridge full, two batches out: every subscription not heard from is let go and asked for again', () => {
+  const { link, socket, later } = connected([]);
+  link.subscribe('a/1', () => undefined);
+  link.subscribe('a/2', () => undefined);
+  // (two subscribe messages, one topic each, both sent before either answer)
+  socket.say({ op: 'advertise', channels: [{ id: 101, topic: 'a/1', encoding: 'json', schemaName: 'json' }] });
+  socket.say({ op: 'advertise', channels: [{ id: 102, topic: 'a/2', encoding: 'json', schemaName: 'json' }] });
+  assert.equal(socket.ops('subscribe').length, 2);
+  for (let i = 0; i < 2; i += 1) socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+  assert.ok(link.refusalOf('a/1'), 'the first batch is not taken for bound');
+  assert.ok(link.refusalOf('a/2'));
+  const released = socket.ops('unsubscribe').flatMap((op) => op.subscriptionIds as number[]);
+  assert.deepEqual(released.sort(), subscribed(socket).map((one) => one.id).sort(), 'each let go, in case the bridge held it');
+  later(1000); mock.timers.tick(1000);
+  const counts = ['a/1', 'a/2'].map((topic) => subscribed(socket).filter((one) => one.channelId === (topic === 'a/1' ? 101 : 102)).length);
+  assert.deepEqual(counts, [2, 2]);
+});
+
+test('the bridge full: one heard from is the bridge\'s, and the rest are asked for again until taken', () => {
+  const { link, socket, later } = connected([]);
+  for (const topic of ['a/1', 'a/2', 'a/3']) link.subscribe(topic, () => undefined);
+  socket.say({ op: 'advertise', channels: [1, 2, 3].map((n) => ({ id: 100 + n, topic: `a/${n}`, encoding: 'json', schemaName: 'json' })) });
+  // (a/1 heard from: taken)
+  const first = subscribed(socket)[0];
+  const frame = new Uint8Array(13 + 2);
+  frame[0] = 0x01;
+  new DataView(frame.buffer).setUint32(1, first.id, true);
+  frame.set(new TextEncoder().encode('{}'), 13);
+  socket.onmessage?.({ data: frame.buffer });
+  for (let i = 0; i < 2; i += 1) socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+  assert.equal(link.refusalOf('a/1'), null);
+  assert.ok(link.refusalOf('a/2') && link.refusalOf('a/3'));
+  // (still full at the next asking: asked again later; then taken)
+  later(1000); mock.timers.tick(1000);
+  assert.equal(subscribed(socket).length, 5);
+  for (let i = 0; i < 2; i += 1) socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+  assert.equal(link.refusalOf('a/2')?.retryInMs, 2000);
+  later(2000); mock.timers.tick(2000);
+  assert.equal(subscribed(socket).length, 7);
+  later(6000);
+  assert.equal(link.refusalOf('a/2'), null, 'not refused again within its answer: taken');
+  assert.equal(link.refusalOf('a/3'), null);
 });
