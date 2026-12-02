@@ -179,9 +179,6 @@ def test_fixture_refuses_non_fixture_socket_before_forwarding(host_bridge, path)
 
 
 @pytest.mark.parametrize("service,relative,reply,status,expected_request", [
-    ("memory/call", "lampos-memory/memory.sock", {"ok": True, "people": []}, "PASS", {"op": "status"}),
-    ("memory/call", "lampos-memory/memory.sock", {"ok": True, "people": "not-an-array"}, "FAIL", {"op": "status"}),
-    ("memory/call", "lampos-memory/memory.sock", {"ok": True}, "FAIL", {"op": "status"}),
     ("actions/call", "lampos-actions/call.sock",
      {"ok": True, "level": {"volume": 25, "raw": 20, "max_volume": 80}}, "PASS",
      {"op": "call", "name": "volume_level", "args": {}}),
@@ -202,6 +199,18 @@ def test_real_client_runner_validates_native_reply_fields(host_bridge, service, 
         assert producer.requests == [expected_request]
         assert tasks.requests == [{"op": "status"}, {"op": "status"}]
         assert not result["passed"]  # Other required producers are deliberately absent.
+    finally:
+        producer.close()
+
+
+@pytest.mark.parametrize("reply", [{"ok": True, "people": []}, {"ok": True, "people": "not-an-array"}, {"ok": True}])
+def test_native_memory_is_closed_without_contacting_producer(host_bridge, reply):
+    client, _, _, tasks, _ = host_bridge
+    producer = Producer(tasks.path.parent.parent / "lampos-memory/memory.sock", reply)
+    try:
+        with pytest.raises(importlib.import_module("lamp").ServiceError, match="memory isn't open to the kit yet"):
+            client.call("memory/call", {"op": "status"}, timeout=3)
+        assert producer.requests == []
     finally:
         producer.close()
 
