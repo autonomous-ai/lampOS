@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 200 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 203 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -76,10 +76,13 @@ reference are Builder #3's.
   so nothing was done"). `close()` ends the connection even when interrupted, and again does
   what was left; it always returns, shutting the socket when a lamp that stopped reading leaves
   the writer stuck sending. `publish()` waits 10 s at most for room to go out. `say()` waits 35 s,
-  past the bridge's own 30 s expiry of a line (`lm call voice/say` too). A `.local` name is
-  looked up IPv4 first (a lamp answers mDNS's A question, not AAAA, which stalls 5 s), by the
-  library, `lm find`, `lm doctor` (which says to use the address when a lookup is slow) and
-  `lm mirror` (which opens Mirror by the address: a browser may find no `.local` name). `think_slow` fails ("lost track of task N") if any of its events were lost for
+  past the bridge's own 30 s expiry of a line (`lamp.say` and `lm call voice/say` too, one
+  constant). A `.local` name is looked up IPv4 first (a lamp answers mDNS's A question, not
+  AAAA, which stalls 5 s), by the library, `lm find`, `lm doctor` (which says to use the address
+  when a lookup is slow) and `lm mirror` (which opens Mirror by the address that answered: a
+  browser may find no `.local` name). When every IPv4 address fails, all its addresses are
+  tried, IPv6 too, as connecting does; one deadline covers the lookups, every address and the
+  handshake. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
   listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
