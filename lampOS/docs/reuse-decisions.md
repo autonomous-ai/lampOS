@@ -2548,3 +2548,76 @@ failure; no probe while off. Its board cost is unmeasured. Coverage is not
 exposure, uptime is not a denominator, and nothing becomes a reward. The
 [EN](actions-done.md#v2-owner-observations-and-coverage) and
 [VI](vi/actions-done_vi.md) contracts name the precise limits.
+
+## Nightly diagnostic scorecards (#9115, 2026-11-30)
+
+V1's `hal/telemetry/client.py` and `system/telemetry/telemetry.go` keep
+interaction callers independent of sending through bounded queues and a
+background sender. The Go queue refuses excess work rather than blocking its
+caller; its counters expose loss. Keep bounded background work and explicit
+incompleteness. This journal collector runs in its own supervised Rust process,
+with no new voice callback, network sender, Python service or Go dependency.
+V1's voice metrics distinguish actual speaker writes from queued audio; keep
+that boundary by emitting no latency score from provider-audio or whole-piece
+handoff messages.
+
+The maintained `tools/fleet-health` JS reducers and closed measurement schema
+remain the grammar and contract oracles. Thirteen synthetic fixtures compare
+the Rust reducer with those unchanged reducers, including malformed input,
+duplicate markers, interrupted coverage and private-input canaries. Rust uses
+the workspace's existing regex, serde, SHA-256 and Jiff versions; the lamp
+does not execute Node. Missing denominators and coverage remain incomplete,
+never an inferred success rate.
+
+Reuse `lamp-local-time` for civil days and daylight-saving boundaries, typed
+Bus subscribers and Voice's privacy lease for live eligibility, and
+`lamp-ipc`'s kernel clock check. Reuse Cloud's bounded, nonblocking query
+ownership pattern and Records' descriptor-relative private storage pattern
+through the pinned Rustix APIs. A persisted nightly reservation bounds retry
+work; a persisted consent floor and cleanup obligation prevent reports-off
+history from returning after a crash or restart. Backend owns identity and
+upload acknowledgments separately.
+
+The Mac cancellation fixture's 20 runs measured a maximum 28.8 ms from its
+scheduled activity instant to return after reader cleanup. It is a process
+fixture, not Bus detection, flash latency or lamp responsiveness. The
+[collector contract and ROW plan](nightly-scorecard.md) retain the two-night
+device, uploader and interaction-latency gates before rollout.
+
+## Implicit journal diagnostics (#9158, 2026-11-30)
+
+Keep V1 live-voice telemetry's distinction between known output ownership and
+an unowned observation, between output suppression and execution failure, and
+between accepted work and actual speaker output. Its report-once identity and
+monotonic boundaries are useful requirements, not data the Rust journal has.
+Do not import HAL, its raw event IDs, its log-before-enabled behavior, or a
+private session-metadata reader to fill that gap.
+
+Reuse the scorecard's bounded streaming parser, closed measurement envelope,
+consent/quiet guard and immutable storage. Reuse regex, serde and SHA-256;
+there is no new dependency. Exact unit/grammar matches and at most 4,096
+transient cursor hashes identify observed journal records. Saturation refuses
+new positive observations rather than evicting keys and recounting replay.
+
+The source audit found that request numbers reset on microphone/privacy cycles
+within one OS boot and service invocation. A Play log precedes output; first
+provider audio and piece-handoff durations do not prove speaker boundaries.
+Therefore the first builder's agreed initial scope keeps repeat/pull-away
+associations and all use exposure unknown, and counts only the documented
+marker subsets. No transcript comparison, motive inference or reward update is
+added. [The method table](nightly-implicit-signals.md) names each limitation
+and the later owner-event boundary; a changed source needs new method/cohort
+semantics and verified coverage before an unknown can become a measured rate.
+
+## Standalone scorecard landing (#9163, 2026-12-01)
+
+Carry the unmerged #9131 collector with its six optional diagnostic rows;
+keep `LAMP_SCORECARD=off` in the product and the implicit switch absent.
+Reuse the newer 96-path reset reader, preserving peek state and adding the
+scorecard as path 66. Do not carry the obsolete 65-path prerequisite.
+The binary exits before collector I/O when off, but installation, the empty
+systemd state directory, fixed Cloud/export censuses and reset cleanup remain
+part of this change. The previous installed reset reader must accept 66 paths.
+Consumer/Backend acceptance, two privacy reads, capable rollback readers and
+authorized two-night delivery/latency evidence gate later activation; host
+tests do not establish them. See [nightly-scorecard.md](nightly-scorecard.md).

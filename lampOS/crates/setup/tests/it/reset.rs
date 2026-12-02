@@ -1536,6 +1536,95 @@ fn the_product_reset_wipes_daily_claims_and_caps_but_keeps_service_directories()
     assert_eq!(fs::read(root.path("kept-setting")).unwrap(), b"kept");
 }
 
+/// #9115: wipe the scorecard's whole store, including Backend's identity
+/// and uploads, day bundles and interrupted writes, only after its writer stops.
+#[test]
+fn the_product_reset_wipes_scorecard_state_only_after_its_writer_stops() {
+    let product: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    assert!(
+        product
+            .wipe
+            .contains(&PathBuf::from("/var/lib/lampos-scorecard"))
+    );
+    assert_eq!(product.wipe.len(), 66);
+    assert!(
+        product
+            .wipe
+            .contains(&PathBuf::from("/var/lib/lampos-peek"))
+    );
+    product.check().unwrap();
+    let unit = include_str!("../../../../deploy/product/lamp-scorecard.service");
+    assert!(unit.lines().any(|line| line == "PartOf=lampos.target"));
+
+    for stopped in [true, false] {
+        let root = Root::new();
+        let mut plan = lamp(&root);
+        plan.stop = product.stop.clone();
+        let store = root.path("scorecard");
+        fs::create_dir_all(&store).unwrap();
+        fs::set_permissions(&store, fs::Permissions::from_mode(0o700)).unwrap();
+        let files = [
+            "identity.json",
+            "ledger.json",
+            "ledger.tmp",
+            "days/2026-11-29/measurements.json",
+            "days/2026-11-29/source.json",
+            "uploads/state.json",
+            "days/.pending/measurements.json",
+        ];
+        for file in files {
+            let path = store.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"previous owner's state").unwrap();
+        }
+        plan.wipe.push(store.clone());
+        let mut fake = Fake {
+            parts: "lamp-scorecard.service".into(),
+            writer: Some("lamp-scorecard.service".into()),
+            writes_on_stop: Some(store.join("state.new")),
+            states: Some(
+                if stopped {
+                    "inactive\n"
+                } else {
+                    "deactivating\n"
+                }
+                .into(),
+            ),
+            ..Fake::default()
+        };
+        let steps = reset::reset(&plan, &mut fake).unwrap();
+        let argvs = fake.argvs.borrow();
+        assert!(argvs.iter().any(|argv| {
+            argv[1] == "stop" && argv.iter().any(|name| name == "lamp-scorecard.service")
+        }));
+        assert!(argvs.iter().any(|argv| {
+            argv[1] == "show"
+                && argv[3] == "ActiveState"
+                && argv.iter().any(|name| name == "lamp-scorecard.service")
+        }));
+        if stopped {
+            assert!(steps.contains(&Step::Stopped));
+            assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+            assert!(!plan.journal.exists());
+        } else {
+            assert_eq!(steps, [Step::Journal, Step::MarkerRemoved, Step::Rebooting]);
+            for file in files.into_iter().chain(["state.new"]) {
+                assert!(
+                    store.join(file).is_file(),
+                    "{file} was wiped before the stop"
+                );
+            }
+            assert!(plan.journal.exists(), "setup must finish the deferred wipe");
+        }
+        assert!(store.is_dir());
+        assert_eq!(
+            fs::metadata(&store).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+}
+
 /// A pushed skill and the owner's yes to its picture are the owner's: the
 /// product reset wipes the developer folder they're kept in, and keeps the
 /// folder itself (Reviewer-three's P2 on #4514).

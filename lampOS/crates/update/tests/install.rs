@@ -1552,12 +1552,74 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 32, "{gated:?}");
+    assert_eq!(gated.len(), 33, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
     let page = include_str!("../../../docs/install.md");
     assert!(page.contains(&format!("`{condition}`")));
+}
+
+/// #9115: the scorecard can read the journal and keep bounded local state,
+/// without gaining network, device or credential access from its unit.
+#[test]
+fn the_product_scorecard_is_local_private_and_low_priority() {
+    let (_, unit) = PRODUCT
+        .iter()
+        .find(|(name, _)| *name == "lamp-scorecard.service")
+        .unwrap();
+    let service = section(unit, "Service");
+    for line in [
+        "User=lampos",
+        "Group=lampos",
+        "SupplementaryGroups=systemd-journal",
+        "Slice=lampos-parts.slice",
+        "Environment=LAMP_SCORECARD=off",
+        "ExecStart=/opt/lampOS/scorecard/current/lamp-scorecard serve",
+        "Nice=19",
+        "IOSchedulingClass=idle",
+        "CPUWeight=5",
+        "IOWeight=10",
+        "MemoryMax=64M",
+        "KillMode=control-group",
+        "TimeoutStopSec=2s",
+        "StateDirectory=lampos-scorecard",
+        "StateDirectoryMode=0700",
+        "UMask=0077",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ReadWritePaths=/run/lampos-bus",
+        "ProtectHome=yes",
+        "PrivateTmp=yes",
+        "PrivateDevices=yes",
+        "PrivateNetwork=yes",
+        "CapabilityBoundingSet=",
+        "RestrictAddressFamilies=AF_UNIX",
+    ] {
+        assert!(service.contains(&line), "scorecard is missing {line}");
+    }
+    assert!(service.iter().all(|line| {
+        !line.starts_with("LoadCredential=") && !line.starts_with("SetCredential=")
+    }));
+    for (name, text) in PRODUCT {
+        let service = section(text, "Service");
+        for switch in ["LAMP_SCORECARD", "LAMP_SCORECARD_IMPLICIT"] {
+            assert!(
+                !service.contains(&format!("Environment={switch}=on").as_str()),
+                "{name} enables {switch} before its activation gate"
+            );
+        }
+    }
+    assert!(section(unit, "Install").contains(&"WantedBy=lampos.target"));
+    let packages: serde_json::Value =
+        serde_json::from_str(include_str!("../../../deploy/package-binaries.json")).unwrap();
+    assert!(
+        packages["core"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "lamp-scorecard")
+    );
 }
 
 /// #5758: recovery is on in the product (the first builder's yes, 11 Nov),

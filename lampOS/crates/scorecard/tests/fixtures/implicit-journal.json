@@ -1,0 +1,552 @@
+{
+  "sourcePin": "88fde7147bba6cd96628adeb3a113cca65bb9efb",
+  "provenance": "Synthetic substitutions in exact emitted Rust journal grammars; no device journal or person input.",
+  "cases": [
+    {
+      "name": "second cut-in note",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: it began over the lamp's answer, and the model is told so (NOTE)",
+      "events": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "live cut-in note",
+      "unit": "lamp-voice",
+      "message": "lamp-voice provider: request 8: the model is told the person cut in over it",
+      "events": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "spoken stop over answer",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: a stop said over the lamp's answer: answered \"Okay, I'll stop there.\", the model not asked (LAMP_SPOKEN_STOP_ENDS)",
+      "events": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "window admission",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: its answer is played: begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "unknown": [
+        1,
+        1,
+        2,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "call admission",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: its answer is played: lamp-name heard \"Hey Lamp\" at its start, or a tap or a computer's turn called it",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        2,
+        1,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "call carry admission",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: its answer is played: begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        2,
+        1,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "name re-sleep",
+      "unit": "lamp-voice",
+      "message": "lamp-voice: woken by its name, and nothing to answer within 15 s: back to sleep",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "empty final recognizer result",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8 heard 0 words, the last 500 ms after the line ended",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "carried withdrawal",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 7's words, cut short, are let go: request 8 says stop or never mind",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "wordless held input",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: its answer is held back: no words heard in it (LAMP_SIMPLE_CALL)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "slide close",
+      "unit": "lamp-controls",
+      "message": "lamp-controls: privacy slide closed, at_us 130000000, change 1, open for 30000 ms",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "plain mode mute request",
+      "unit": "lamp-controls",
+      "message": "lamp-controls: hand: gesture LongPress on button (SoftwareMute), 1500 ms, acted on: true",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "plain mode stop request",
+      "unit": "lamp-controls",
+      "message": "lamp-controls: hand: gesture Tap on button (Stop), 100 ms, acted on: true",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        2,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "volume direction unavailable",
+      "unit": "lamp-actions",
+      "message": "lamp-actions: volume_step: done in 5 ms",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "volume old value unavailable",
+      "unit": "lamp-actions",
+      "message": "lamp-actions: volume_to: done in 5 ms",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "tap observer lacks cancellation receipt",
+      "unit": "lamp-voice",
+      "message": "lamp-voice provider: a head tap that stopped the lamp's speech is no call",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        2,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "stop detector lacks speaking state",
+      "unit": "lamp-name",
+      "message": "lamp-name: heard a stop word: score=0.950",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        2,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "untied cut-in note",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: it began over the lamp's answer, but has no tie to it: the model is told it may be people's talk, not that it cut in (LAMP_UNTIED_GOING_ON)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "stop after answer is not overlap",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: a stop said just after the lamp's answer: answered \"Okay, I'll stop there.\", the model not asked (LAMP_SPOKEN_STOP_ENDS)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "quiet run stop is not overlap",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: a stop said to the lamp while a run is under way: answered \"Okay, I'll stop there.\", the model not asked (#8475)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "disabled control is not action",
+      "unit": "lamp-controls",
+      "message": "lamp-controls: hand: gesture Tap on button (Stop), 100 ms, acted on: false",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "slide open is not pull away",
+      "unit": "lamp-controls",
+      "message": "lamp-controls: privacy slide open, at_us 130000000, change 2, closed for 30000 ms",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "proactive admission is not engagement",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8: its answer is played: the lamp began this turn itself",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "model missing words is not false start",
+      "unit": "lamp-voice",
+      "message": "lamp-voice second: request 8 chat round 1: no words and no call for a line begun with the lamp's name; asked once more (LAMP_NO_WORDS_AGAIN)",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "name wake shadow is not re-sleep",
+      "unit": "lamp-voice",
+      "message": "lamp-voice: asleep, its name heard at 0.980, 10 ms ago, loudest -20.0 dBFS (shadow): would wake: one >=0.97",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "generic user text is not evidence",
+      "unit": "lamp-voice",
+      "message": "SYNTHETIC_PRIVATE_CANARY: stop never mind cut-ins volume down within 30 s",
+      "events": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unknown": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  ]
+}

@@ -160,6 +160,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-npu.service",
         include_str!("../../../deploy/product/lamp-npu.service"),
     ),
+    // The bounded local nightly scorecard (#9115, docs/nightly-scorecard.md).
+    // LAMP_SCORECARD=off; enabling later also needs Backend runtime identity.
+    (
+        "lamp-scorecard.service",
+        include_str!("../../../deploy/product/lamp-scorecard.service"),
+    ),
     // The developers' door (#3504, docs/control.md); off unless the owner's
     // setting writes LAMP_CONTROL=on.
     (
@@ -377,6 +383,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-records.service",
     "lamp-region.service",
     "lamp-schedule.service",
+    "lamp-scorecard.service",
     "lamp-seen.service",
     "lamp-selftest.service",
     "lamp-services.service",
@@ -822,7 +829,9 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "fab794ed026e081b894c2f0dded8cabd3a5943dce31c899ed5b6c745ffbadf52", // #9163: scorecard state beside the existing peek state
     "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
+    "6211ef77ed3fc125e1cbe1481e93eb52e73af44b847d92cfde694eba0a6f8bb8", // #9115: the nightly scorecard's entire local state
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
     "2b668599daeadaaf20562188b169326221e950b0e7da42e173c5866eaa5b787c", // #8708: the offline ring clips, each reminder's words as sound
     "f36f4b63210494cc8848061509c7b085996bfbf3154f2059c58111e0ad623d3c", // #7415: lamp-npu's state folder, its fetched models

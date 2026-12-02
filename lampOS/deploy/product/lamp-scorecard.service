@@ -1,0 +1,47 @@
+# Nightly local scorecard (#9115, lampOS/docs/nightly-scorecard.md).
+# Disabled in the product. An enabled collector waits for Backend-owned identity.
+[Unit]
+Description=lampOS nightly scorecard (lamp-scorecard)
+PartOf=lampos.target
+# The target's condition does not hold back its parts.
+ConditionPathExists=/var/lib/lampos-setup/done
+After=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lampos
+Group=lampos
+SupplementaryGroups=systemd-journal
+Slice=lampos-parts.slice
+Environment=LAMP_SCORECARD=off
+ExecStart=/opt/lampOS/scorecard/current/lamp-scorecard serve
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=5
+IOWeight=10
+MemoryMax=64M
+StateDirectory=lampos-scorecard
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+KillMode=control-group
+TimeoutStopSec=2s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-scorecard
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=lampos.target

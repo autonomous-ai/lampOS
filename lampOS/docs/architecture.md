@@ -119,7 +119,7 @@ flowchart LR
 
 ## The programs
 
-**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec `deploy/product/` declares 64 systemd unit files: 48 services, 7 sockets, 3 timers, 2 paths, 1 target and 3 slices. The table groups them by what they do.
+**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 2 Dec `deploy/product/` declares 66 systemd unit files: 50 services, 7 sockets, 3 timers, 2 paths, 1 target and 3 slices. The table groups them by what they do.
 
 ```mermaid
 flowchart TB
@@ -208,8 +208,9 @@ flowchart TB
 | lamp-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | lamp-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
 | lamp-peek | the owner's development monitor | [peek.md](peek.md) |
+| lamp-scorecard (`crates/scorecard`, `lamp-scorecard.service`) | optional nightly counts-only journal diagnostics; installed with collection and implicit rows off, no headline or reward | [nightly-scorecard.md](nightly-scorecard.md), [nightly-implicit-signals.md](nightly-implicit-signals.md) |
 
-The code has 58 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring`, `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn), `turn-owner`, `agent-gateway`, `local-time`, `environment`, `checked-replace`. There are also test tools: `voice-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `station`.
+The code has 60 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring`, `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn), `turn-owner`, `agent-gateway`, `local-time`, `environment`, `checked-replace`. There are also test tools: `voice-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `station`.
 
 ## How the parts talk
 
@@ -671,7 +672,7 @@ flowchart LR
 | Word | What it means here |
 |---|---|
 | **part** | One component: a folder under `crates/` that builds one program, runs as one unit, and has one document and one owner. lamp-eyes is a part. |
-| **unit** | A systemd unit file in `deploy/product/`: a service, socket, timer, path, target or slice (64 on 1 Dec). |
+| **unit** | A systemd unit file in `deploy/product/`: a service, socket, timer, path, target or slice (65 on 1 Dec). |
 | **topic** | A named stream on the bus, such as `voice/state`: a folder under `/run/lampos-bus` that any part may read. |
 | **kept** | A topic whose newest message stays in its `latest` file and replaces the one before: a state, such as `voice/state`. `lamp-bus` calls this kind `latest`. |
 | **event** | A topic of things that happened and are over, such as `name/heard`. Nothing is kept: a reader that wasn't listening misses it. |
