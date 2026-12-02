@@ -131,6 +131,7 @@ pub(crate) struct Shared {
     /// Counts each change of the channels, for every client to catch up.
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
+    pub slow: slow::Jobs,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -151,6 +152,7 @@ impl Shared {
             scan_asked: tokio::sync::Notify::new(),
             changed: watch::Sender::new(0),
             feeds: feeds::Feeds::default(),
+            slow: slow::Jobs::default(),
             session,
             apps: apps::Apps::default(),
             lamp,
@@ -245,6 +247,7 @@ pub async fn serve(
     // The scanner ends with the bridge, a read it was running too.
     scanner.abort();
     let _ = scanner.await;
+    shared.slow.stop().await;
     shared.apps.stop_all().await;
     shared.feeds.stop_all(Duration::from_secs(1)).await;
     Ok(())
