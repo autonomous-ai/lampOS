@@ -2,8 +2,10 @@
 //! kit's viewer), put into the binary at build time (`build.rs`, from
 //! `dev/mirror/dist/`); `/` is its `index.html`. Without Mirror built in, `/`
 //! is a one-line page
-//! saying so. A request that asks for a WebSocket is the protocol's
+//! saying so. Under `/pip` it is the lamp library as wheels for a laptop's
+//! pip (`crate::pip`). A request that asks for a WebSocket is the protocol's
 //! (`crate::client`), told apart before anything is read.
+use crate::pip::{self, Wheel};
 use std::io;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -32,6 +34,8 @@ pub struct Head {
     pub websocket: bool,
     /// Its bytes, up to and with the empty line that ends it.
     pub length: usize,
+    /// Its `Host`, the lamp as the asker named it.
+    pub host: Option<String>,
 }
 
 /// The request's head, looked at without taking it from the connection, so
@@ -71,36 +75,41 @@ pub fn parse(head: &[u8]) -> Option<Head> {
     if !first.next()?.starts_with("HTTP/") {
         return None;
     }
-    let websocket = lines.any(|line| {
-        line.split_once(':').is_some_and(|(name, value)| {
-            name.trim().eq_ignore_ascii_case("upgrade")
-                && value
-                    .split(',')
-                    .any(|token| token.trim().eq_ignore_ascii_case("websocket"))
-        })
-    });
+    let (mut websocket, mut host) = (false, None);
+    for (name, value) in lines.filter_map(|line| line.split_once(':')) {
+        let name = name.trim();
+        if name.eq_ignore_ascii_case("upgrade") {
+            websocket |= value
+                .split(',')
+                .any(|token| token.trim().eq_ignore_ascii_case("websocket"));
+        } else if name.eq_ignore_ascii_case("host") {
+            host = Some(value.trim().to_owned());
+        }
+    }
     Some(Head {
         method,
         target,
         websocket,
         length: head.len(),
+        host,
     })
 }
 
 /// Take the request's head from the connection, answer it and close.
-pub async fn answer(mut stream: TcpStream, head: &Head) {
+/// `wheels` are asked for only by a request under `/pip`.
+pub async fn answer<'a>(mut stream: TcpStream, head: &Head, wheels: impl FnOnce() -> &'a [Wheel]) {
     let mut taken = vec![0; head.length];
     if stream.read_exact(&mut taken).await.is_err() {
         return;
     }
-    let _ = stream.write_all(&respond(&head.method, &head.target)).await;
+    let _ = stream.write_all(&respond(head, wheels)).await;
     let _ = stream.shutdown().await;
 }
 
-/// The whole response to `method` on `target`.
-pub fn respond(method: &str, target: &str) -> Vec<u8> {
-    let head_only = method == "HEAD";
-    if method != "GET" && !head_only {
+/// The whole response to the request `head`.
+pub fn respond<'a>(head: &Head, wheels: impl FnOnce() -> &'a [Wheel]) -> Vec<u8> {
+    let head_only = head.method == "HEAD";
+    if head.method != "GET" && !head_only {
         return reply(
             "405 Method Not Allowed",
             TEXT,
@@ -109,7 +118,10 @@ pub fn respond(method: &str, target: &str) -> Vec<u8> {
             "Allow: GET, HEAD\r\n",
         );
     }
-    let path = target.split(['?', '#']).next().unwrap_or("/");
+    let path = head.target.split(['?', '#']).next().unwrap_or("/");
+    if let Some((status, kind, body)) = pip::serve(path, head.host.as_deref(), wheels) {
+        return reply(status, kind, &body, head_only, "");
+    }
     match file(path) {
         Some((name, bytes)) => reply("200 OK", content_type(name), bytes, head_only, ""),
         None if path == "/" || path == "/index.html" => {
@@ -188,12 +200,20 @@ pub fn content_type(name: &str) -> &'static str {
 mod tests {
     use super::*;
 
+    /// The answer to `method` on `target`, with no wheels to serve.
+    fn respond(method: &str, target: &str) -> Vec<u8> {
+        let head =
+            parse(format!("{method} {target} HTTP/1.1\r\nHost: lamp\r\n\r\n").as_bytes()).unwrap();
+        super::respond(&head, || &[])
+    }
+
     #[test]
     fn a_head_says_whether_it_asks_for_a_websocket() {
         let head = b"GET / HTTP/1.1\r\nHost: lamp\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Protocol: foxglove.websocket.v1\r\n\r\n";
         let read = parse(head).unwrap();
         assert!(read.websocket);
         assert_eq!(read.length, head.len());
+        assert_eq!(read.host.as_deref(), Some("lamp"));
         let plain = parse(b"GET /assets/a.js?v=1 HTTP/1.1\r\nHost: lamp\r\n\r\n").unwrap();
         assert!(!plain.websocket);
         assert_eq!(plain.target, "/assets/a.js?v=1");
