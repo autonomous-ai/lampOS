@@ -12,13 +12,15 @@ over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, 
                       mono S16LE, sent as lamp-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
                       mic2/sleep_audio is advertised and says nothing
   voice/heard, voice/said, voice/state   a short exchange every few seconds (lamp_msgs/Speech, words coming then whole)
+  voice/privacy       92 a second, as a real lamp says it (its `n` counts them)
   and a dozen more JSON topics (air/state, room/presence, ears/level, humans/faces/tracked, ...)
 
 Services: dev/echo (answers with what it was sent), voice/say (says it on voice/said), body/mood, lamp/socket.
 A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new; a topic that
 is no topic name (an empty part, as in invalid//topic) is refused with a status, as lamp-bridge refuses what the bus
 will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
-every capture that much older. --without TOPIC starts a bridge that never has that topic (a microphone gone), and
+every capture that much older; --lamp-rates sends the camera as a real lamp does, 1.67 a second (about 5 KB each,
+as always). --without TOPIC starts a bridge that never has that topic (a microphone gone), and
 --without-service NAME one that never has that service. --refuse-subscribe TOPIC refuses the first two subscribes to
 it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-capacity TOPIC holds back the first
 subscribe to it and says, --late-by seconds later (6 by default), lamp-bridge's "256 subscriptions are held already,
@@ -161,6 +163,7 @@ class Bridge:
             ("light/state", "lamp_msgs/Light"), ("light/drawn", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
             ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
             ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
+            ("voice/privacy", "json"),
             ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
             ("humans/faces/tracked", "lamp_msgs/Faces"), ("diagnostics", "lamp_msgs/Diagnostic"),
             ("body/gesture", "lamp_msgs/BodyGesture"), ("health/state", "json"), ("tasks/status", "json"),
@@ -479,8 +482,11 @@ class Bridge:
         def voice(_: int) -> None:
             self.publish("voice/state", {"state": self.voice})
 
+        def privacy(n: int) -> None:
+            self.publish("voice/privacy", {"private": False, "n": n})
+
         return [(1.0, air), (0.5, presence), (1.0, world), (0.1, level), (0.2, faces), (1.0, diagnostics), (3.0, gesture), (2.0, health),
-                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice)]
+                (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice), (1 / 92, privacy)]
 
 
 def allowed(origin: str | None, host: str) -> bool:
@@ -535,6 +541,7 @@ async def main() -> None:
     ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")
     ask.add_argument("--late-capacity", action="append", default=[], help="refuse the first subscribe to this topic for room, late")
     ask.add_argument("--late-by", type=float, default=6.0, help="seconds a --late-capacity refusal comes after the subscribe")
+    ask.add_argument("--lamp-rates", action="store_true", help="the camera at a real lamp's 1.67 a second, not 5")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -550,7 +557,7 @@ async def main() -> None:
     bridge.refuse_subscribe = {topic: 2 for topic in args.refuse_subscribe}
     bridge.late_capacity = {topic: 1 for topic in args.late_capacity}
     bridge.late_by = args.late_by
-    tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.2, bridge.camera),
+    tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.6 if args.lamp_rates else 0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
                      max_size=8 * 1024 * 1024, compression=None):

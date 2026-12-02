@@ -49,6 +49,9 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await page.locator('#camera-pane').screenshot({ path: join(SHOTS, 'camera.png') });
 
   // Topics: a value that updates, a rate, one opened, the filter
+  // (a row is read while it is open: the topics list itself reads nothing)
+  await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toHaveText('open to read');
+  await page.locator('.topic[data-topic="ears/level"] .topic-head').click();
   const level = page.locator('.topic[data-topic="ears/level"] .preview');
   await expect(level).toContainText('rms_db');
   const was = await level.textContent();
@@ -61,7 +64,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await page.locator('.topic[data-topic="camera/jpeg"] .topic-head').click();
   await expect(page.locator('.topic[data-topic="camera/jpeg"] pre.json')).toBeHidden();
   await page.fill('#filter', 'voice/');
-  await expect(page.locator('.topic:not([hidden])')).toHaveCount(3);
+  await expect(page.locator('.topic:not([hidden])')).toHaveCount(4);
   await page.fill('#filter', '');
   await expect(page.locator('.topic:not([hidden])')).toHaveCount(await page.locator('.topic').count());
 
@@ -79,6 +82,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await page.click('#publish button[type="submit"]');
   await expect(page.locator('#publish-note')).toContainText('sent on mirror/test');
   await expect(page.locator('#publish-note')).toHaveAttribute('data-bad', 'false');
+  await page.locator('.topic[data-topic="mirror/test"] .topic-head').click({ timeout: 5000 });
   await expect(page.locator('.topic[data-topic="mirror/test"] .preview')).toContainText('{"x":42}', { timeout: 5000 });
 
   // Captions and the voice's state
@@ -125,6 +129,8 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
     }, { timeout: 5000 }).toBeLessThan(0.2);
     await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-held-12,-5,-30,-12,10-red.png') });
     await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveCount(1);
+    await page.locator('.topic[data-topic="ears/level"] .topic-head').click();     // (open: read, and read again after)
+    await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toContainText('rms_db');
     bridge.kill('SIGTERM');
     await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
     await expect(page.locator('#link-state')).toContainText('retrying');

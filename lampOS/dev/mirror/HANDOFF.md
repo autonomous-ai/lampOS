@@ -21,7 +21,17 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   wrong field is passed over and the light before it stands. The chip names the light shown, its source
   (`data-source`) and whether it is current (`data-stale`; " · not current" and dimmed when not), looked at four
   times a second, so a light goes out of date with no message. Orbit and zoom with the mouse.
-- **Camera:** `camera/jpeg`, its rate, size and capture age. A picture is dimmed when it was captured more than 2 s
+- **What it reads (3 Dec, for a venue of 100 to 150 lamps on one Wi-Fi):** only what the page shows. Always the 3D
+  lamp's `body/joint_states` (12.5 a second; the drawing takes every one) and `body/limits`, the light
+  (`light/state`, `light/drawn`) and the captions (`voice/heard`, `voice/said`, `voice/state`); `camera/jpeg` only
+  while the camera's pane is open; a sound topic only while Listen is on; any other topic only while its row is open.
+  Measured against the fake bridge at a real lamp's rates (`--lamp-rates`: joints 12.5/s, the camera 1.67/s at about
+  5 KB, ears/level 10/s, voice/privacy 92/s): one tab reads 15.0 KiB/s with the camera open (11.3 KB/s of it the
+  camera) and 3.9 KiB/s with it closed, where it read 20.1 KiB/s before (every topic, 22 on the fake; about 143 KiB/s
+  on a real lamp's 118, the release-candidate run). Text and pictures are drawn at most 5 times a second, each time
+  the newest that came.
+- **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
+  title, remembered in the browser). A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
   the bridge puts in its frame (every topic but camera/jpeg, whose frame time is the capture time). A capture time
@@ -37,8 +47,11 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   marked "(not advertised)", the note says it is not advertised, nothing else is played, and it plays again when it
   is advertised again. Captions from `voice/heard` and `voice/said`
   (words still coming in italics, replaced as they grow), and `voice/state`.
-- **Topics:** every topic with its type, rate and latest value on one line; a click opens it as pretty JSON (long
-  strings such as base64 cut short); a filter. Sound topics are read only while open or listened to. A topic that
+- **Topics:** every topic the bridge advertises, with its type: the list needs only the channels, not their data.
+  A row is read while it is open (its rate, its latest value on one line and as pretty JSON, long strings such as
+  base64 cut short), and unsubscribed when it closes; a closed row of a topic another part reads (the joints, the
+  light, the camera, the captions) shows what comes at no cost (`Link.overhear`), and one nobody reads says "open to
+  read". A filter. A topic that
   goes stays greyed with its last value, and is read again when it comes back. A subscription the bridge refused
   says so in its row ("refused by the bridge: <why> · asked again in N s") and is asked for again after 1 s, 2 s,
   4 s and so on, at most 30 s apart, until it is taken, while someone reads it and the bridge advertises it: a row
@@ -81,8 +94,8 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
 - `voice/heard`, `voice/said` (`lamp_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
 - `camera/jpeg` (`foxglove.CompressedImage`): `data` (base64), `format` and `timestamp` (capture time). Every message
   frame's time is read too: a bus message's sending time, by the lamp's clock (lamp-bridge `feeds.rs` `at_ns`).
-- The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes every non-sound
-  channel at once (one `subscribe` op per advertise), advertises a client channel (`encoding` json, `schemaName`
+- The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes only to what it
+  shows (above) and unsubscribes what it no longer shows, advertises a client channel (`encoding` json, `schemaName`
   the topic's or `json`) before its first publish, and calls services with encoding `json` (30 s timeout). It
   needs `clientPublish` and `services` in serverInfo's capabilities to publish and call.
 - The bridge must serve `index.html` at `/`, `assets/mirror.js` as `text/javascript` (a module script is refused
@@ -108,7 +121,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
   advertised and silent; `--without mic2/audio` starts a bridge that never has that topic; `--late-capacity
   air/state` holds back the first subscribe to it and refuses it for room `--late-by` seconds later (6 by default). It says `light/drawn` as
-  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it).
+  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). `voice/privacy` comes
+  92 a second, as on a lamp, and `--lamp-rates` sends the camera at a lamp's 1.67 a second, not 5.
   `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
   to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
   channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
@@ -121,7 +135,11 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   from the HOLD at f1d26101b4, a refusal for room 5,001 ms, 6 s or 60 s after the subscribe, for one batch or two, and
   a topic's own refusal 6 s late, still have it asked for again, while a topic heard from is left).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Sixteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Nineteen tests, all passing on 3 Dec. `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
+  under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
+  topics read at load (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
+  a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s
+  with the newest shown. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
