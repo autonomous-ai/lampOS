@@ -41,12 +41,19 @@ for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoc
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
+# The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
+agent=()
+OC=/var/lib/lampos-openclaw
+RELAY_FILE="$KEYS_HOME/.config/lampos/voice-keys.toml"
+if [ "${LAMP_AGENT:-on}" = on ] && [ -x "$OC/npm/node_modules/.bin/openclaw" ] && [ -r "$RELAY_FILE" ]; then agent=(--tasks-outside); fi
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${body[@]+"${body[@]}"} "$@" \
+  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
-MEMPID=""
-stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
+MEMPID=""; AGENTPIDS=()
+stop() {
+  for p in ${AGENTPIDS[@]+"${AGENTPIDS[@]}"}; do kill -TERM "$p" 2>/dev/null || true; done
+  kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -63,6 +70,38 @@ done
 # `docker exec`, and printed once by the launcher when the lamp is up) mints one from this lamp and shows it to whoever asked: never in this
 # container's output (`docker logs`) and never in a file. `docker exec` has the image's HOME, not ours, so it finds this lamp through this link.
 ln -sfn "$PRIV" "$base/current"
+
+# The lamp's own agent, as the product runs it, three parts in this one container (one user, one network namespace, so 127.0.0.1:7741 and :18789 are shared):
+#   1. the forwarder (lamp-cloud's hermes_llm, example `forwarder`): OpenClaw's model calls go to 127.0.0.1:7741 and on to the company relay on the SAME relay key
+#      the voice has (the keys folder, [relay] key), with the bearer token the forwarder keeps in /var/lib/lampos-cloud/hermes-token. The key is read here into
+#      this one process's environment, never into an argument or the output.
+#   2. OpenClaw's gateway on 127.0.0.1:18789 (`openclaw gateway run`, the product's own `gateway` block, a fresh token each start in
+#      /var/lib/lampos-openclaw/gateway-token), as lamp-update leaves it.
+#   3. lamp-tasks (the product's unit: its flags and its switches, deploy/product/lamp-tasks.service) on DIR/tasks, which lamp-control hands `agent.task` to.
+#      Test environment of the virtual lamp only (not in the product unit): LAMP_TASKS_COMPUTER_TASKS=on (a paired computer with the agent grant starts a task) and
+#      LAMP_TASKS_COMPUTER_CALLER=same-user (lamp-control is no systemd unit here).
+if [ "${#agent[@]}" -gt 0 ]; then
+  relay_key="$(sed -n '/^\[relay\]/,/^\[/{s/^key *= *"\(.*\)" *$/\1/p}' "$RELAY_FILE" | head -n 1)"
+  if [ -z "$relay_key" ]; then
+    echo "lamp-container: no relay key (lamp-sim keys set relay): OpenClaw's model calls have no key, so no agent runs" >&2
+  else
+    LAMP_RELAY_KEY="$relay_key" /usr/local/bin/lamp-forwarder --state /var/lib/lampos-cloud >> "$PRIV/forwarder.log" 2>&1 &
+    AGENTPIDS+=($!)
+    unset relay_key
+    ( umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$OC/gateway-token" )
+    [ -e "$OC/state/openclaw.json" ] || ( umask 077; printf '{"gateway":{"mode":"local","bind":"loopback","port":18789,"auth":{"mode":"token","token":"%s"}}}\n' "$(cat "$OC/gateway-token")" > "$OC/state/openclaw.json" )
+    # An earlier run's token is in a kept state folder's config: it is this run's token that the file and the config must agree on.
+    sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
+    env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 &
+    AGENTPIDS+=($!)
+    mkdir -p "$dir/tasks" /var/lib/lampos-tasks/store
+    LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
+      LAMP_TASKS_KEPT_SESSION=on LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
+      /usr/local/bin/lamp-tasks serve --enable --progress --set-up-later --folder-missing --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
+      --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json >> "$PRIV/tasks.log" 2>&1 &
+    AGENTPIDS+=($!)
+  fi
+fi
 # lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
 # in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
 if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then

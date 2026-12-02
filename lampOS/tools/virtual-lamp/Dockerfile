@@ -29,6 +29,14 @@ RUN python3 -m venv /venv-build \
  && /venv-build/bin/pip install --no-cache-dir -r lampOS/tools/mujoco/requirements-build.txt \
  && /venv-build/bin/python lampOS/tools/mujoco/lamp/build_assets.py --out /model
 
+# OpenClaw, the lamp's own agent, as lamp-update leaves it (crates/update/src/openclaw_install.rs): Node 24.22.2 and the package tree of its shipped lockfile
+# (openclaw and the SearXNG plugin at 2026.11.2, `npm ci --ignore-scripts`), under the product's own folder names. The package step is finished once here.
+FROM node:24.22.2-bookworm-slim AS openclaw
+WORKDIR /var/lib/lampos-openclaw/npm
+COPY lampOS/crates/update/openclaw/package.json lampOS/crates/update/openclaw/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+ && HOME=/tmp OPENCLAW_STATE_DIR=/tmp/openclaw-state ./node_modules/.bin/openclaw --version
+
 FROM rust:${RUST_VERSION}-bookworm AS builder
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
@@ -41,9 +49,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory; do install -m 0755 "target/release/$part" /out/; done
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
@@ -69,6 +77,13 @@ COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
 RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
 COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
+# OpenClaw under the product's paths (lamp-tasks and the gateway name them): Node 24.22.2 where OpenClaw's PATH has it, the package tree, and the folders the lamp's agent
+# writes (state, the forwarder's token, lamp-tasks' store) open to whichever user the container runs as: there is no `lampos` user here, one user runs it all.
+COPY --from=openclaw /var/lib/lampos-openclaw /var/lib/lampos-openclaw
+COPY --from=openclaw /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node
+COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
+RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
+ && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container

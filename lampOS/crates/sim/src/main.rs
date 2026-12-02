@@ -586,8 +586,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }));
     }
     // `--tasks`: a stand-in lamp-tasks for `agent.task` (tasks.rs): no real agent runs, and it says so.
-    let tasks_on = lamp_sim::tasks::wanted(args);
-    if tasks_on {
+    let tasks_stand_in = lamp_sim::tasks::wanted(args);
+    // `--tasks-outside`: the real lamp-tasks serves the same folder (the container), so lamp-control is given it and no stand-in listens.
+    let tasks_on = tasks_stand_in || lamp_sim::tasks::outside(args);
+    if tasks_stand_in {
         let (folder, tasks_bus) = (lamp_sim::tasks::folder(dir), bus.clone());
         threads.push(spawn_named("tasks stand-in", move || {
             if let Err(error) = lamp_sim::tasks::serve(&folder, &tasks_bus) {
