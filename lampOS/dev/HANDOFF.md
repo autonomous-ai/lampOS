@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 169 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 179 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -78,7 +78,9 @@ reference are Builder #3's.
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
   unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
   state as it changes (queued, starting, working) and every 10 s it stays one; `lm slow` prints
-  them. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
+  them. A progress step (Builder #4's #9464: `kind` progress, `about` the agent's untrusted
+  words) prints its words, every control or format character made a space and cut at 200
+  characters; `--json` keeps them whole. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
   "not rendered".
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
@@ -90,10 +92,15 @@ reference are Builder #3's.
   `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
   nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
   for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
-  carry no request id, so the wait counts only what comes after its request has gone out on the
-  wire (the writer clears the inbox then), an `over` only after a `began` since, and fails ("not
-  sure whether NAME played") if its inbox lost any message; the reach reads share the move's
-  timeout.
+  carry no request id, so the waiter's inbox numbers each event, and the writer marks the
+  request's write under that inbox's lock, just before and just after: events numbered before
+  the first mark are an earlier send's and left out; nothing is erased. A `dropped` from the
+  first mark on fails it as the body said; a `began`/`over` between the marks (as it was written,
+  or before the writer looked again) makes it "not sure whether NAME played", never played; an
+  `over` counts only after a `began` since; a message lost for room since the write fails it
+  too. Waiting for the second mark, and the reach reads, keep to the move's own timeout.
+  `priority` (idle, skill, conversation, safety, person) and `source` (1 to 64 bytes) go to the
+  body as its arbitration reads them; `lm move --priority/--source` too.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
@@ -114,8 +121,10 @@ reference are Builder #3's.
   to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded.
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
-  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on;
-  `lm logs -f` says no kept line twice (by its `ts`). One-shot commands still fail at once (exit
+  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
+  never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
+  3. After a reconnect, `lm logs -f` leaves out only the kept lines it said already (by stream,
+  time and text, the last 256), a run at their start; every other line is said, in order. One-shot commands still fail at once (exit
   3), and so does the library: its own reconnect (listen, subscribe) is left to do.
 
 ## For the bridge's author
