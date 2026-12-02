@@ -63,8 +63,9 @@ state, after3s initial settling and2s camera-close settling. This uses the same
 payload-count boundary as #9490, whose14.9/4.0 estimates used a fake at lamp rates;
 it is not a controlled before/after old-version benchmark.
 
-Camera-open has50 JPEG messages/317818bytes (10.343919KiB/s), and its decoded-image
-counter advances6→56. Closed has0 JPEG messages/0bytes and counter56→56;
+Camera-open has50 JPEG messages/317818bytes (10.343919KiB/s), and its data-frames
+counter advances6→56. This is the received-message counter copied on image
+load, not evidence of50 separately decoded images. Closed has0 JPEG messages/0bytes and counter56→56;
 the camera frame element is hidden and the subscription absent. Total traffic
 falls67.275%. Closed joint traffic alone is4.791601KiB/s; the observed4.96 total
 is above the approximate4.0 estimate, while open15.16 is near15. No venue-wide
