@@ -16,6 +16,15 @@
 //! comes. A message is good for [`LASTS`]. The file is removed the moment
 //! the camera closes, for whatever reason, and when the eyes end: nothing is
 //! written or kept while the camera is shut.
+//!
+//! A frame goes only under the permission it was read under (#9426): the
+//! caller gives each frame a check that its hold, the same on both sides of
+//! its dequeue, still stands. It is asked before the write, before the
+//! rename and before the message; a frame whose hold has ended or changed
+//! is never put in place or said, and nothing kept under the hold that
+//! ended stays. A frame written in part, or not put in place, is removed
+//! from beside the file at once, and at a close; a removal that fails is
+//! tried again at every turn of the eyes until it works.
 use crate::kept::Kept;
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::ImageRef;
@@ -56,6 +65,12 @@ pub struct CameraImage {
     /// A frame that could not be said has been told to the journal since
     /// the last one that was: once, not four times a second.
     told: bool,
+    /// Closed since the last frame was put in place: whatever a failed
+    /// removal left is removed again at each turn ([`Self::alive`]).
+    shut: bool,
+    /// The permission's hold the frame in place was read and said under:
+    /// once the permission's hold is another, or none, it goes.
+    hold: Option<u64>,
 }
 
 impl CameraImage {
@@ -131,84 +146,149 @@ impl CameraImage {
             out,
             said_at_us: None,
             told: false,
+            shut: false,
+            hold: None,
         })
     }
 
     /// The camera's newest frame, captured at `captured_us` by
-    /// CLOCK_MONOTONIC (0 when the driver gave no time): kept and said if
-    /// [`EVERY`] has passed since the last one. Whether it was.
-    pub fn frame(&mut self, jpeg: &[u8], captured_us: u64) -> bool {
+    /// CLOCK_MONOTONIC (0 when the driver gave no time) and read under the
+    /// permission's `hold` (the same on both sides of its dequeue): kept
+    /// and said if [`EVERY`] has passed since the last one, and only while
+    /// `held()`, the permission's hold now, is still that one. Whether it
+    /// was.
+    pub fn frame(
+        &mut self,
+        jpeg: &[u8],
+        captured_us: u64,
+        hold: u64,
+        held: &dyn Fn() -> Option<u64>,
+    ) -> bool {
         let now_unix_us = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |since| since.as_micros() as u64);
-        self.frame_at(jpeg, captured_us, lamp_ipc::monotonic_us(), now_unix_us)
+        self.frame_at(
+            jpeg,
+            captured_us,
+            hold,
+            held,
+            lamp_ipc::monotonic_us(),
+            now_unix_us,
+        )
     }
 
     /// [`Self::frame`] at `now_us` by the monotonic clock and `now_unix_us`
-    /// by the wall clock.
+    /// by the wall clock. `held()` is asked before the frame is written,
+    /// before it is put in place and before it is said; once its hold is no
+    /// longer the frame's, the frame and everything kept before it are
+    /// removed, as at a close, and nothing is said.
     pub fn frame_at(
         &mut self,
         jpeg: &[u8],
         captured_us: u64,
+        hold: u64,
+        held: &dyn Fn() -> Option<u64>,
         now_us: u64,
         now_unix_us: u64,
     ) -> bool {
+        // What is in place was kept under another hold: it goes first.
+        if self.hold.is_some_and(|kept| kept != hold) {
+            self.closed();
+        }
         if self
             .said_at_us
             .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64)
         {
             return false;
         }
-        let said = jpeg_size(jpeg)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "a frame with no size"))
-            .and_then(|(width, height)| {
-                // The file first, so the message never names a frame not
-                // yet in place.
-                self.kept.keep(jpeg)?;
-                let image = ImageRef {
-                    path: self.path.clone(),
-                    width,
-                    height,
-                    encoding: "jpeg".into(),
-                    stamp: stamp(captured_us, now_us, now_unix_us),
-                };
-                self.out.publish_json(now_us, &image).map(|_| image)
-            });
-        match said {
-            Ok(image) => {
-                if self.said_at_us.is_none() {
-                    eprintln!(
-                        "lamp-eyes: {}: the first frame since the camera opened, {} by {}, {} KB",
-                        ImageRef::TOPIC,
-                        image.width,
-                        image.height,
-                        jpeg.len() / 1024
-                    );
-                }
-                (self.said_at_us, self.told) = (Some(now_us), false);
-                true
+        let Some((width, height)) = jpeg_size(jpeg) else {
+            self.tell(&io::Error::new(
+                io::ErrorKind::InvalidData,
+                "a frame with no size",
+            ));
+            return false;
+        };
+        let still = || held() == Some(hold);
+        // The file first, so the message never names a frame not yet in
+        // place; asked before the write and again before the rename.
+        match self.kept.keep_while(jpeg, &still) {
+            Ok(true) => {}
+            Ok(false) => {
+                self.closed();
+                return false;
             }
             Err(error) => {
-                if !std::mem::replace(&mut self.told, true) {
-                    eprintln!("lamp-eyes: {}: a frame not said: {error}", ImageRef::TOPIC);
-                }
-                false
+                self.tell(&error);
+                return false;
             }
+        }
+        // And once it is in place: a permission that ended or changed
+        // meanwhile takes it away again, unsaid.
+        if !still() {
+            self.closed();
+            return false;
+        }
+        // In place under its hold: kept until the hold ends or changes, or
+        // the camera closes, said or not.
+        (self.hold, self.shut) = (Some(hold), false);
+        let image = ImageRef {
+            path: self.path.clone(),
+            width,
+            height,
+            encoding: "jpeg".into(),
+            stamp: stamp(captured_us, now_us, now_unix_us),
+        };
+        if let Err(error) = self.out.publish_json(now_us, &image) {
+            self.tell(&error);
+            return false;
+        }
+        if self.said_at_us.is_none() {
+            eprintln!(
+                "lamp-eyes: {}: the first frame since the camera opened, {} by {}, {} KB",
+                ImageRef::TOPIC,
+                image.width,
+                image.height,
+                jpeg.len() / 1024
+            );
+        }
+        (self.said_at_us, self.told) = (Some(now_us), false);
+        true
+    }
+
+    /// Why a frame was not said, in the journal: once until one is.
+    fn tell(&mut self, error: &io::Error) {
+        if !std::mem::replace(&mut self.told, true) {
+            eprintln!("lamp-eyes: {}: a frame not said: {error}", ImageRef::TOPIC);
         }
     }
 
-    /// The camera closed, for whatever reason: its file goes at once, and
-    /// the next frame is said as soon as one comes.
+    /// The camera closed, or the permission a frame was read under ended,
+    /// for whatever reason: its file and anything beside it go at once (a
+    /// removal that fails is tried again at each [`Self::alive`]), and the
+    /// next frame is said as soon as one comes.
     pub fn closed(&mut self) {
         self.kept.forget();
-        self.said_at_us = None;
+        (self.said_at_us, self.shut, self.hold) = (None, true, None);
     }
 
-    /// That the eyes are there while nothing is said (the camera shut), so
-    /// a subscriber sees the topic late, not its source gone. Costs nothing
-    /// when shown a moment ago.
-    pub fn alive(&mut self) {
+    /// At every turn of the eyes, with `held`, the permission's hold now:
+    /// a frame kept under a hold that has ended or changed goes, as at a
+    /// close; once closed, a removal that failed is tried again; and the
+    /// topic shows the eyes are there while nothing is said (the camera
+    /// shut), so a subscriber sees it late, not its source gone, which costs
+    /// nothing when shown a moment ago.
+    pub fn alive(&mut self, held: Option<u64>) {
+        if self.hold.is_some() && self.hold != held {
+            self.closed();
+        } else if self.shut && self.kept.pending() {
+            self.kept.forget();
+        }
         let _ = self.out.alive();
+    }
+
+    /// Whether a frame may still be in the file or beside it.
+    pub fn pending(&self) -> bool {
+        self.kept.pending()
     }
 }
 
@@ -278,6 +358,194 @@ mod tests {
         out
     }
 
+    /// The permission's hold the tests' frames are read under.
+    const HOLD: u64 = 7;
+
+    /// A bus of its own with a subscriber to `camera/image`, and the file's
+    /// folder, the file and its half-written place beside it.
+    struct Place {
+        root: PathBuf,
+        bus: Bus,
+        follow: lamp_bus::Subscriber,
+        folder: PathBuf,
+        path: PathBuf,
+        beside: PathBuf,
+    }
+
+    fn place(name: &str) -> Place {
+        let root = root(name);
+        let bus = Bus::new(&root).unwrap();
+        let follow = bus
+            .subscribe_typed(ImageRef::TOPIC, "follow", ImageRef::TYPE)
+            .unwrap();
+        let folder = root.join("eyes");
+        fs::create_dir(&folder).unwrap();
+        let (path, beside) = (folder.join("camera.jpg"), folder.join("camera.jpg.new"));
+        Place {
+            root,
+            bus,
+            follow,
+            folder,
+            path,
+            beside,
+        }
+    }
+
+    /// The Reviewer's case on #9426, with no frame ever said before: a rename
+    /// that fails (a folder in the file's place) leaves nothing of the frame
+    /// beside the file, at once and after the camera closes, and says
+    /// nothing.
+    #[test]
+    fn closed_removes_a_frame_left_after_failed_rename() {
+        let mut at = place("lci-rename");
+        fs::create_dir(&at.path).unwrap(); // Force the atomic replacement to fail.
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let frame = jpeg(16, 16);
+        let held = || Some(HOLD);
+        assert!(!image.frame_at(
+            &frame,
+            1_000_000,
+            HOLD,
+            &held,
+            1_000_000,
+            1_700_000_000_000_000
+        ));
+        assert!(
+            !at.beside.exists(),
+            "the failed write's JPEG stayed at camera.jpg.new"
+        );
+        image.closed();
+        assert!(
+            !at.beside.exists(),
+            "camera close left the failed write's JPEG at camera.jpg.new"
+        );
+        assert!(!image.pending());
+        assert_eq!(fs::read_dir(&at.path).unwrap().count(), 0);
+        assert!(
+            at.follow
+                .recv(Duration::from_millis(100))
+                .unwrap()
+                .is_none()
+        );
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// A removal that fails at a close is tried again at each turn until it
+    /// works (#9426): here the folder can't be written to for a while.
+    #[test]
+    fn a_removal_that_fails_at_the_close_is_tried_again_each_turn() {
+        let at = place("lci-retry");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let held = || Some(HOLD);
+        assert!(image.frame_at(
+            &jpeg(16, 16),
+            1_000_000,
+            HOLD,
+            &held,
+            1_000_000,
+            1_700_000_000_000_000
+        ));
+        let folder = |mode| fs::set_permissions(&at.folder, fs::Permissions::from_mode(mode));
+        folder(0o500).unwrap();
+        image.closed();
+        // Root removes it at once; anyone else can't until the folder opens.
+        if !rustix::process::geteuid().is_root() {
+            assert!(at.path.exists() && image.pending());
+            image.alive(None);
+            assert!(at.path.exists() && image.pending());
+        }
+        folder(0o700).unwrap();
+        image.alive(None);
+        assert!(!at.path.exists() && !at.beside.exists());
+        assert!(!image.pending());
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// #9426's grant race: a frame goes only while the hold it was read under
+    /// stands, asked before its write, before its rename and before its
+    /// message. The hold found ended, or another, at any of the three leaves
+    /// nothing of that frame or the one before it, beside the file or in
+    /// place, and says nothing; the hold unchanged throughout says it.
+    #[test]
+    fn a_frame_goes_only_while_the_hold_it_was_read_under_stands() {
+        let mut at = place("lci-hold");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let (frame, always) = (jpeg(16, 16), || Some(HOLD));
+        let mut now = 1_000_000u64;
+        // The hold the frame's own for the first `stands` asks, then `after`:
+        // ended, or given again as another.
+        for (stands, after) in [
+            (0, None),
+            (1, None),
+            (2, None),
+            (0, Some(HOLD + 1)),
+            (1, Some(HOLD + 1)),
+            (2, Some(HOLD + 1)),
+        ] {
+            // A frame said under the hold first, so there is one to take away.
+            now += 1_000_000;
+            assert!(image.frame_at(&frame, now, HOLD, &always, now, now));
+            assert!(at.follow.recv(Duration::from_secs(2)).unwrap().is_some());
+            assert!(at.path.exists());
+            let asked = std::cell::Cell::new(0);
+            let held = || {
+                asked.set(asked.get() + 1);
+                if asked.get() <= stands {
+                    Some(HOLD)
+                } else {
+                    after
+                }
+            };
+            now += 1_000_000;
+            let case = format!("the hold stands for {stands} asks, then {after:?}");
+            assert!(
+                !image.frame_at(&frame, now, HOLD, &held, now, now),
+                "{case}"
+            );
+            assert_eq!(asked.get(), stands + 1, "{case}: asked until it said no");
+            assert!(!at.path.exists() && !at.beside.exists(), "{case}");
+            assert!(!image.pending(), "{case}");
+            assert!(
+                at.follow.recv(Duration::from_millis(50)).unwrap().is_none(),
+                "{case}"
+            );
+        }
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// A turn of the eyes takes away at once a frame kept under a hold that
+    /// has since ended or been given again as another (#9426), and a frame
+    /// read under a later hold goes at once after it.
+    #[test]
+    fn a_turn_takes_away_a_frame_kept_under_a_hold_that_ended() {
+        let at = place("lci-turn");
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let frame = jpeg(16, 16);
+        assert!(image.frame_at(&frame, 1, HOLD, &|| Some(HOLD), 1_000_000, 1));
+        image.alive(Some(HOLD));
+        assert!(at.path.exists());
+        image.alive(None);
+        assert!(!at.path.exists() && !image.pending());
+        let next = HOLD + 1;
+        assert!(image.frame_at(&frame, 2, next, &|| Some(next), 1_100_000, 2));
+        assert!(at.path.exists());
+        image.alive(Some(next + 1));
+        assert!(!at.path.exists() && !image.pending());
+        // A frame of a later hold than the one in place: the old one goes
+        // first, and the new one is put in place.
+        assert!(image.frame_at(&frame, 3, next, &|| Some(next), 1_200_000, 3));
+        let later = next + 1;
+        assert!(image.frame_at(&frame, 4, later, &|| Some(later), 1_300_000, 4));
+        assert!(at.path.exists());
+        image.alive(Some(later));
+        assert!(at.path.exists());
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
     #[test]
     fn with_the_switch_on_a_frame_is_put_in_place_readable_and_said_on_camera_image() {
         let root = root("lci-on");
@@ -301,10 +569,12 @@ mod tests {
             bus.declaration(ImageRef::TOPIC).unwrap(),
             Some(ImageRef::declaration())
         );
-        // Captured 30 ms before it is said, by the camera's monotonic clock.
+        // Captured 30 ms before it is said, by the camera's monotonic clock,
+        // under a permission that holds throughout.
         let (now_us, now_unix_us) = (5_000_000, 1_791_878_400_125_000);
         let frame = jpeg(64, 48);
-        assert!(image.frame_at(&frame, now_us - 30_000, now_us, now_unix_us));
+        let held = || Some(HOLD);
+        assert!(image.frame_at(&frame, now_us - 30_000, HOLD, &held, now_us, now_unix_us));
         let message = follow
             .recv(Duration::from_secs(2))
             .unwrap()
@@ -341,12 +611,12 @@ mod tests {
         // Within 250 ms of it the next frame waits; the file stays.
         let second = jpeg(32, 24);
         let soon = now_us + 100_000;
-        assert!(!image.frame_at(&second, soon, soon, now_unix_us + 100_000));
+        assert!(!image.frame_at(&second, soon, HOLD, &held, soon, now_unix_us + 100_000));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         assert_eq!(fs::read(&path).unwrap(), frame);
         // Once that has passed, it replaces the file and is said.
         let later = now_us + 260_000;
-        assert!(image.frame_at(&second, later, later, now_unix_us + 260_000));
+        assert!(image.frame_at(&second, later, HOLD, &held, later, now_unix_us + 260_000));
         let next: ImageRef = follow
             .recv(Duration::from_secs(2))
             .unwrap()
@@ -359,16 +629,21 @@ mod tests {
         // good one stays.
         let cut = &second[..second.len() - 2];
         let after = later + 300_000;
-        assert!(!image.frame_at(cut, after, after, now_unix_us + 560_000));
+        assert!(!image.frame_at(cut, after, HOLD, &held, after, now_unix_us + 560_000));
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
+        assert_eq!(fs::read(&path).unwrap(), second);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        // A turn with the permission unchanged leaves it.
+        image.alive(Some(HOLD));
         assert_eq!(fs::read(&path).unwrap(), second);
         // The camera closed: the file goes at once, and nothing is said.
         image.closed();
         assert!(!path.exists());
+        assert!(!image.pending());
         assert!(follow.recv(Duration::from_millis(100)).unwrap().is_none());
         // Opened again, its first frame goes at once.
         let again = after + 10_000;
-        assert!(image.frame_at(&frame, again, again, now_unix_us + 570_000));
+        assert!(image.frame_at(&frame, again, HOLD, &held, again, now_unix_us + 570_000));
         assert!(follow.recv(Duration::from_secs(2)).unwrap().is_some());
         assert!(path.exists());
         // The eyes end: nothing is left.
