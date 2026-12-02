@@ -1,7 +1,7 @@
 # How a lamp program fits together
 
 A lamp has a body, senses and brains. Your program joins them through topics
-and services. Start with the [first program](https://github.com/autonomous-ai/lampOS/blob/f57c8bf0e6/lampOS/dev/README.md), then use this page
+and services. Start with the [first program](README.md), then use this page
 when deciding what to listen to, what to ask for and what an answer proves.
 
 ## Body, senses and brains
@@ -19,6 +19,13 @@ These are separate effects: returned words do not speak themselves or move the
 body. Fast and slow depend on the lamp's configured model and agent; their
 names are not latency guarantees. Keep an immediate reaction independent of a
 slow answer. A slow-task timeout stops your wait, not the task on the lamp.
+
+With kit 0.1.21, `on_step` receives sampled progress text (`kind: progress`,
+`about`) when the bridge supplies it, plus any redacted tool steps; it is not
+a complete tool-call history. Older/disabled Tasks may provide no steps.
+`on_state` receives observed `queued`, `starting` and `working` changes and,
+once a state arrives, repeats every 10 seconds while it stays unchanged, with
+elapsed seconds since the handover reply. `lm slow` prints these updates.
 
 ## One bridge, several ways in
 
@@ -138,6 +145,9 @@ senses and voice keep running.
 
 `lm deploy heartbeat.py` copies a program to the lamp's app service and starts it.
 A folder deploys with `main.py` by default; `--entry` chooses another file.
+For example, in the integration checkout, deploy the showcase from the repository
+root with `lm deploy lampOS/dev/showcase/focus-buddy` (or use
+`lm deploy dev/showcase/focus-buddy` from inside `lampOS/`).
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 

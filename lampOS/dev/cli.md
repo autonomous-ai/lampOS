@@ -1,13 +1,13 @@
 # The `lm` command line
 
-Install `lm` with the [start guide](https://github.com/autonomous-ai/lampOS/blob/f57c8bf0e6/lampOS/dev/README.md), then set `LAMP` to your lamp’s label. Every command accepts `--lamp host[:port]`; `lampctl` is the same command under a longer name.
+Install `lm` with the [start guide](README.md), then set `LAMP` to your lamp’s label. Every command accepts `--lamp host[:port]`; `lampctl` is the same command under a longer name.
 
 ```sh
 export LAMP=lamp-xxxx.local
 lm --help
 ```
 
-**Evidence:** fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched.
+**Evidence:** except for `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
 `find` injects label resolution and TCP success; `mirror` captures the browser-open request.
 Historical read-only excerpts are unchanged from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
 client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
@@ -15,7 +15,7 @@ An [earlier implementation review](https://github.com/autonomous-ai/lampOS/pull/
 
 ## `find` · Find lamps on this network
 
-Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or the system's cached lamp names. `--seconds 4` sets each port attempt's timeout; this is not a network-wide discovery scan.
+Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or Avahi's existing cache on Linux. With none available (normally on macOS), it prints a label-name hint and exits 1. `--seconds 4` sets each port attempt's timeout; this is not a network-wide discovery scan.
 
 ```console
 $ lm find lamp-1a2b
@@ -86,11 +86,18 @@ A tiny stretch can change your afternoon.
 
 ## `slow` · Follow an agent task
 
-Prints compact progress, then the finished answer. **Fake capture.** The client matches task ID and store on `think/slow/events`. `--timeout 600` is the default. An uncertain handover or timeout is not a reason to submit the task again. The holder’s bridge `665d03eba7` still has a slow stub; real completion needs the integrated #9433 bridge.
+Prints observed `queued`, `starting` and `working` state changes, then the finished answer. After a state arrives, every 10 seconds without a state change it repeats that state with elapsed seconds since the handover reply. The client matches task ID and store on `think/slow/events`. Kit 0.1.21 also prints the agent's progress text when supplied by the bridge (#9465), or the kind/tool for other steps. Progress is sampled, not a complete tool-call history; older/disabled Tasks may supply no steps. `--timeout 600` is the default. An uncertain handover or timeout is not a reason to submit the task again. The historical holder's bridge `665d03eba7` had a slow stub; this fake capture does not qualify integrated completion.
+
+**Fake capture, kit 0.1.21:** the fixture holds `working` for just over 10 seconds before finishing.
 
 ```console
 $ lm slow 'Give me one useful thought.'
-step 1: reply
+queued
+starting
+working
+step 1: Considering one small task
+step 2: reply
+working, 10 s
 Take a short walk, then return to one small task.
 ```
 
@@ -138,6 +145,8 @@ while True:
 ```
 
 Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB; the supervisor restarts exits. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
+
+For the focus-buddy showcase in the integration checkout, run `lm deploy lampOS/dev/showcase/focus-buddy` from the repository root (or `lm deploy dev/showcase/focus-buddy` from inside `lampOS/`).
 
 ```console
 $ lm deploy heartbeat.py
