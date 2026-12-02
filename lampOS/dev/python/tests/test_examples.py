@@ -10,14 +10,14 @@ from pathlib import Path
 import pytest
 from conftest import ANSWER, JOINTS, FakeAgent
 
-import lampkit
+import lamp
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 NAMES = sorted(path.stem for path in EXAMPLES.glob("*.py"))
 
 
 def load(name: str):
-    spec = importlib.util.spec_from_file_location(f"lampkit_example_{name}", EXAMPLES / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"lamp_example_{name}", EXAMPLES / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -34,9 +34,9 @@ def test_each_example_imports_cleanly(name):
 
 @pytest.fixture
 def reached(bridge, monkeypatch):
-    """lampkit.connect(address) in an example reaches the fake bridge's port."""
-    real = lampkit.connect
-    monkeypatch.setattr(lampkit, "connect", lambda address, **options: real(address, bridge.port, **options))
+    """lamp.connect(address) in an example reaches the fake bridge's port."""
+    real = lamp.connect
+    monkeypatch.setattr(lamp, "connect", lambda address, **options: real(address, bridge.port, **options))
     return bridge
 
 
@@ -56,7 +56,7 @@ def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monk
     ]
     reached.drop_clients()
     thread.join(3)
-    assert isinstance(ended[0], lampkit.NotConnected)
+    assert isinstance(ended[0], lamp.NotConnected)
 
 
 def test_think_fast_says_the_line(reached, capsys):

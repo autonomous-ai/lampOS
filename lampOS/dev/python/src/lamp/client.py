@@ -26,7 +26,7 @@ from websockets.sync.client import connect as _ws_connect
 from . import wire
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
-log = logging.getLogger("lampkit")
+log = logging.getLogger("lamp")
 
 DEFAULT_PORT = 8765
 
@@ -34,8 +34,11 @@ DEFAULT_PORT = 8765
 _SLICE = 0.25
 # How long connect() waits for the bridge's first advertisements after its serverInfo.
 _SETTLE = 2.0
-# Frames waiting to go out before publish() and call() wait for room.
+# Data frames (publish, call) waiting to go out before publish() and call() wait for room.
 _OUTBOX = 256
+# Control frames (subscribe, unsubscribe, advertise) waiting to go out: the reader queues these
+# and never waits, so a queue this full means the writer has stalled, and the connection ends.
+_CONTROLS = 4096
 # The largest message taken: a camera frame in base64 fits many times over.
 _MAX_MESSAGE = 64 * 1024 * 1024
 # How long close() gives what was published to go out.
@@ -81,7 +84,7 @@ class Lamp:
         self._next_subscription = itertools.count(1)
         self._next_channel = itertools.count(1)
         self._next_call = itertools.count(1)
-        self._outbox = _Outbox(_OUTBOX)
+        self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
             "status": self._on_status,
@@ -116,8 +119,8 @@ class Lamp:
                 f"{url} answered, but not as a lamp's bridge: it did not take the "
                 f"{wire.SUBPROTOCOL} subprotocol"
             )
-        self._reader = threading.Thread(target=self._read, name="lampkit reader", daemon=True)
-        self._writer = threading.Thread(target=self._write, name="lampkit writer", daemon=True)
+        self._reader = threading.Thread(target=self._read, name="lamp reader", daemon=True)
+        self._writer = threading.Thread(target=self._write, name="lamp writer", daemon=True)
         self._reader.start()
         self._writer.start()
         with self._cond:
@@ -240,7 +243,9 @@ class Lamp:
                                 "schema": "{}",
                             }
                         ],
-                    }
+                    },
+                    "advertise",
+                    channel,
                 )
         self._send(wire.client_message_data(channel, payload))
 
@@ -249,10 +254,11 @@ class Lamp:
     ) -> Any:
         """Call ``service`` with ``request`` (a dict) and return its answer (a dict).
 
-        Raises UnknownService, ServiceError when the bridge says the call failed, Timeout when no
-        answer comes within ``timeout`` seconds (None waits for ever), NotConnected when the
-        connection ends first.
+        Raises UnknownService, ServiceError when the bridge says the call failed, Timeout when it
+        isn't sent and answered within ``timeout`` seconds (None waits for ever), NotConnected
+        when the connection ends first.
         """
+        deadline = None if timeout is None else time.monotonic() + timeout
         if request is None:
             request = {}
         if not isinstance(request, Mapping):
@@ -268,12 +274,17 @@ class Lamp:
                 raise UnknownService(_unknown("service", service, self._service_of, "lamp.services()"))
             encoding = _request_encoding(self._services[service_id])
             if encoding != "json":
-                raise LampError(f"{service} takes {encoding}, and lampkit speaks JSON")
+                raise LampError(f"{service} takes {encoding}; this library speaks JSON")
             call_id = next(self._next_call)
             pending = self._calls[call_id] = _Call(service, service_id)
         try:
-            self._send(wire.service_call_request(service_id, call_id, "json", payload))
-            if not pending.wait(timeout):
+            # One deadline for both: waiting for room to send it, then for its answer.
+            sent = self._outbox.put_data(wire.service_call_request(service_id, call_id, "json", payload), deadline)
+            if sent is None:
+                raise Timeout(f"{service} could not be sent within {timeout:g} s: the connection is backed up")
+            if not sent:
+                raise self._gone()
+            if not pending.wait_until(deadline):
                 raise Timeout(f"{service} did not answer within {timeout:g} s")
         finally:
             with self._cond:
@@ -314,7 +325,7 @@ class Lamp:
         # exist yet (lamp-tasks makes tasks/step at a lamp's first step): it is followed once it does.
         inbox = self._attach((_STEPS, _STATUS), 1000, must_exist=False)
         try:
-            started = self.call("think/slow", {"task": task}, timeout=_left(deadline, cap=30.0))
+            started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0) or 0.0))
             task_id = started.get("task_id") if isinstance(started, dict) else None
             if task_id is None:
                 why = started.get("error") if isinstance(started, dict) else None
@@ -362,7 +373,7 @@ class Lamp:
             self._detach(inbox)
         state = settled.get("state")
         answer = _settled_answer(settled) or reply
-        if answer is None and state == "idle":
+        if answer is None and state in ("idle", "needs_input"):
             answer = self._observed_answer(task_id)
         if state in ("failed", "stopped"):
             raise ServiceError(
@@ -393,7 +404,7 @@ class Lamp:
         self.close()
 
     def __repr__(self) -> str:
-        return f"<lampkit.Lamp {self.url} {'closed' if self.closed else 'open'}>"
+        return f"<lamp.Lamp {self.url} {'closed' if self.closed else 'open'}>"
 
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
@@ -410,6 +421,8 @@ class Lamp:
             for topic in topics:
                 self._topics.setdefault(topic, _Topic()).inboxes.append(inbox)
                 self._sync(topic)
+            if self._why is not None:  # its subscribe overflowed the control queue
+                raise self._gone()
         return inbox
 
     def _detach(self, inbox: _Inbox) -> None:
@@ -427,9 +440,14 @@ class Lamp:
         listened.inboxes = [inbox for inbox in listened.inboxes if not inbox.closed]
         channel = self._channel_of.get(topic)
         if listened.subscription is not None and (not listened.inboxes or listened.channel != channel):
-            # A channel the bridge unadvertised took its subscriptions with it: nothing to send.
             if listened.channel in self._channels:
-                self._control({"op": "unsubscribe", "subscriptionIds": [listened.subscription]})
+                self._control(
+                    {"op": "unsubscribe", "subscriptionIds": [listened.subscription]},
+                    "unsubscribe",
+                    listened.subscription,
+                )
+            else:  # an unadvertised channel took its subscriptions with it; one still queued stays
+                self._outbox.take_back("subscribe", listened.subscription)
             del self._subscribed[listened.subscription]
             listened.subscription = listened.channel = None
             listened.last = None
@@ -438,20 +456,43 @@ class Lamp:
             listened.channel = channel
             self._subscribed[listened.subscription] = topic
             self._control(
-                {"op": "subscribe", "subscriptions": [{"id": listened.subscription, "channelId": channel}]}
+                {"op": "subscribe", "subscriptions": [{"id": listened.subscription, "channelId": channel}]},
+                "subscribe",
+                listened.subscription,
             )
         if not listened.inboxes:
             del self._topics[topic]
 
     # Sending: every frame goes through one queue to the writer thread, in order.
 
-    def _control(self, message: dict[str, Any]) -> None:
-        """Queue a JSON message, never waiting: the reader sends these too. Holding self._cond."""
-        self._outbox.put(json.dumps(message, separators=(",", ":")), wait=False)
+    def _control(self, message: dict[str, Any], kind: str, key: int) -> None:
+        """Queue a subscribe, unsubscribe or advertise, never waiting: the reader makes these too.
+        Holding self._cond. With the control queue full, the connection ends (see _overflow)."""
+        if not self._outbox.put_control(kind, key, json.dumps(message, separators=(",", ":"))):
+            self._overflow()
+
+    def _overflow(self) -> None:
+        """The control queue is full, so the writer has stalled: end the connection, saying why,
+        rather than drop a change or make the reader wait. Holding self._cond."""
+        if self._why is not None or not self._open:
+            return
+        self._why = NotConnected(
+            f"the connection to {self.url} fell behind: {_CONTROLS} subscription changes waited to "
+            "be sent, so it was closed"
+        )
+        self._outbox.close()
+        threading.Thread(target=self._abort, name="lamp abort", daemon=True).start()
+
+    def _abort(self) -> None:
+        self._finish(self._why)
+        try:
+            self._ws.close()
+        except Exception:  # already gone
+            pass
 
     def _send(self, frame: bytes) -> None:
         """Queue a data frame, waiting for room: called without self._cond."""
-        if not self._outbox.put(frame, wait=True):
+        if not self._outbox.put_data(frame, None):
             raise self._gone()
 
     def _write(self) -> None:
@@ -462,7 +503,7 @@ class Lamp:
             try:
                 self._ws.send(frame)
             except Exception as e:  # the connection is gone: the reader says why and ends it all
-                log.debug("lampkit: a send failed: %s", e)
+                log.debug("lamp: a send failed: %s", e)
                 self._outbox.close()
                 return
             finally:
@@ -481,7 +522,7 @@ class Lamp:
                     else:
                         self._on_binary(data)
                 except Exception:  # one bad message must not end the session
-                    log.exception("lampkit: could not read a message from the lamp")
+                    log.exception("lamp: could not read a message from the lamp")
         except ConnectionClosedOK:
             why = NotConnected(f"the lamp's bridge at {self.url} closed the connection")
         except ConnectionClosed as e:
@@ -493,11 +534,11 @@ class Lamp:
     def _on_text(self, text: str) -> None:
         message = json.loads(text)
         if not isinstance(message, dict):
-            log.warning("lampkit: the lamp sent text that is not a JSON object")
+            log.warning("lamp: the lamp sent text that is not a JSON object")
             return
         handle = self._ops.get(message.get("op"))
         if handle is None:  # parameters, the connection graph, and ops newer than this client
-            log.debug("lampkit: ignoring %r from the lamp", message.get("op"))
+            log.debug("lamp: ignoring %r from the lamp", message.get("op"))
             return
         handle(message)
 
@@ -510,9 +551,9 @@ class Lamp:
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
         elif data[0] == wire.TIME:
-            wire.server_time(data)  # a server clock: lampkit keeps no clock of its own
+            wire.server_time(data)  # a server clock: this library keeps none
         else:  # a fetched asset's answer, or an opcode newer than this client
-            log.debug("lampkit: ignoring binary opcode %d from the lamp", data[0])
+            log.debug("lamp: ignoring binary opcode %d from the lamp", data[0])
 
     def _on_server_info(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -521,10 +562,10 @@ class Lamp:
 
     def _on_status(self, message: dict[str, Any]) -> None:
         level = _LEVELS.get(message.get("level"), logging.WARNING)  # type: ignore[arg-type]
-        log.log(level, "lamp: %s", message.get("message", ""))
+        log.log(level, "the lamp says: %s", message.get("message", ""))
 
     def _on_remove_status(self, message: dict[str, Any]) -> None:
-        log.debug("lampkit: the lamp took back statuses %s", message.get("statusIds"))
+        log.debug("lamp: the lamp took back statuses %s", message.get("statusIds"))
 
     def _on_advertise(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -533,7 +574,7 @@ class Lamp:
                 try:
                     channel_id, topic = int(channel["id"]), str(channel["topic"])
                 except (KeyError, TypeError, ValueError):
-                    log.warning("lampkit: ignoring a channel without an id and a topic: %r", channel)
+                    log.warning("lamp: ignoring a channel without an id and a topic: %r", channel)
                     continue
                 before = self._channels.get(channel_id)
                 if before is not None and before["topic"] != topic:
@@ -574,7 +615,7 @@ class Lamp:
                 try:
                     service_id, name = int(service["id"]), str(service["name"])
                 except (KeyError, TypeError, ValueError):
-                    log.warning("lampkit: ignoring a service without an id and a name: %r", service)
+                    log.warning("lamp: ignoring a service without an id and a name: %r", service)
                     continue
                 before = self._services.get(service_id)
                 if before is not None and self._service_of.get(before["name"]) == service_id:
@@ -654,7 +695,7 @@ class Lamp:
         for pending in calls:
             pending.fail(why or NotConnected(f"the connection to {self.url} was closed"))
         if why is not None:
-            log.warning("lampkit: %s", why)
+            log.warning("lamp: %s", why)
 
     def _check_open(self) -> None:
         if not self._open or self._closing:
@@ -673,7 +714,7 @@ class Lamp:
             raise LampError(f"this lamp's bridge {missing} (no {capability} capability)")
         encodings = (self._info or {}).get("supportedEncodings")
         if encodings is not None and "json" not in encodings:
-            raise LampError(f"this lamp's bridge takes {', '.join(map(str, encodings))}; lampkit speaks JSON")
+            raise LampError(f"this lamp's bridge takes {', '.join(map(str, encodings))}; this library speaks JSON")
 
     def _wait(self, ready: Callable[[], bool], deadline: float | None) -> bool:
         """Wait, holding self._cond, until ready(), the connection ends, or the deadline."""
@@ -700,8 +741,8 @@ class Lamp:
                 "tasks/call", {"op": "get_observation", "id": task_id, "observation_id": max(ids)}, timeout=5
             )
             return _text((observed.get("data") or {}).get("answer"))
-        except (LampError, AttributeError, TypeError):
-            return None
+        except (ServiceError, Timeout, UnknownService, AttributeError, TypeError):
+            return None  # no answer to be had; a lost connection still says so
 
 
 class Listener:
@@ -729,7 +770,7 @@ class Listener:
             try:
                 return _decode(item)
             except LampError as e:
-                log.warning("lampkit: %s", e)
+                log.warning("lamp: %s", e)
 
     def close(self) -> None:
         """Stop listening: the bridge stops sending once nothing here listens to the topic."""
@@ -757,7 +798,7 @@ class Subscription:
         self._lamp = lamp
         self._inbox = inbox
         self._fn = fn
-        self._thread = threading.Thread(target=self._run, name=f"lampkit {topic}", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=f"lamp {topic}", daemon=True)
         self._thread.start()
 
     @property
@@ -786,12 +827,12 @@ class Subscription:
             try:
                 message = _decode(item)
             except LampError as e:
-                log.warning("lampkit: %s", e)
+                log.warning("lamp: %s", e)
                 continue
             try:
                 self._fn(message)
             except Exception:
-                log.exception("lampkit: the function subscribed to %s raised", self.topic)
+                log.exception("lamp: the function subscribed to %s raised", self.topic)
 
 
 class _Topic:
@@ -828,7 +869,7 @@ class _Inbox:
                 self.dropped += 1
                 if self.dropped == 1:
                     log.warning(
-                        "lampkit: %s comes faster than it is read; the oldest messages are dropped "
+                        "lamp: %s comes faster than it is read; the oldest messages are dropped "
                         "(queue_size=%d)",
                         " and ".join(self.topics),
                         self._size,
@@ -871,25 +912,65 @@ class _Inbox:
 
 
 class _Outbox:
-    """Frames for the writer thread, sent in the order they were put."""
+    """Frames for the writer thread, sent in the order they were put, under two bounds: at most
+    ``room`` data frames (publish, call) and at most ``controls`` control frames (subscribe,
+    unsubscribe, advertise) wait. A subscribe still waiting is taken back by its unsubscribe, so a
+    listen-and-close loop doesn't grow the queue while the writer stalls."""
 
-    def __init__(self, room: int) -> None:
-        self._frames: collections.deque[str | bytes] = collections.deque()
+    def __init__(self, room: int, controls: int) -> None:
+        # (kind, key, frame): kind is None for a data frame, else the control's op and its id.
+        self._frames: collections.deque[tuple[str | None, int, str | bytes]] = collections.deque()
         self._room = room
+        self._controls_room = controls
+        self._data = 0
+        self._controls = 0
         self._cond = threading.Condition(threading.Lock())
         self._closed = False
         self._sending = False
 
-    def put(self, frame: str | bytes, *, wait: bool) -> bool:
-        """Queue a frame, first waiting for room if ``wait``. False once closed."""
+    def put_data(self, frame: bytes, deadline: float | None) -> bool | None:
+        """Queue a data frame, waiting for room until ``deadline`` (None: for ever). True once
+        queued, False once closed, None when the deadline came first."""
         with self._cond:
-            while wait and len(self._frames) >= self._room and not self._closed:
-                self._cond.wait(_SLICE)
+            while self._data >= self._room and not self._closed:
+                left = _left(deadline)
+                if left is not None and left <= 0:
+                    return None
+                self._cond.wait(_SLICE if left is None else min(left, _SLICE))
             if self._closed:
                 return False
-            self._frames.append(frame)
+            self._frames.append((None, 0, frame))
+            self._data += 1
             self._cond.notify_all()
             return True
+
+    def put_control(self, kind: str, key: int, frame: str) -> bool:
+        """Queue a control frame, never waiting. False when the control queue is full."""
+        with self._cond:
+            if self._closed:
+                return True  # the connection is ending: nothing more goes out
+            if kind == "unsubscribe" and self._take_back("subscribe", key):
+                return True  # the bridge never heard of it: neither goes
+            if self._controls >= self._controls_room:
+                return False
+            self._frames.append((kind, key, frame))
+            self._controls += 1
+            self._cond.notify_all()
+            return True
+
+    def take_back(self, kind: str, key: int) -> bool:
+        """Remove a control frame still waiting; True if it was."""
+        with self._cond:
+            return self._take_back(kind, key)
+
+    def _take_back(self, kind: str, key: int) -> bool:
+        for index, (queued, queued_key, _) in enumerate(self._frames):
+            if queued == kind and queued_key == key:
+                del self._frames[index]
+                self._controls -= 1
+                self._cond.notify_all()
+                return True
+        return False
 
     def next(self) -> str | bytes | None:
         """The next frame to send; None once closed."""
@@ -899,7 +980,11 @@ class _Outbox:
             if self._closed:
                 return None
             self._sending = True
-            frame = self._frames.popleft()
+            kind, _, frame = self._frames.popleft()
+            if kind is None:
+                self._data -= 1
+            else:
+                self._controls -= 1
             self._cond.notify_all()
             return frame
 
@@ -922,6 +1007,7 @@ class _Outbox:
         with self._cond:
             self._closed = True
             self._frames.clear()
+            self._data = self._controls = 0
             self._cond.notify_all()
 
 
@@ -943,8 +1029,8 @@ class _Call:
         self._error = error
         self._done.set()
 
-    def wait(self, timeout: float | None) -> bool:
-        deadline = None if timeout is None else time.monotonic() + timeout
+    def wait_until(self, deadline: float | None) -> bool:
+        """Wait for the answer until ``deadline`` (None: for ever); False if it didn't come."""
         while not self._done.is_set():
             left = _left(deadline)
             if left is not None and left <= 0:

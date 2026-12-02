@@ -1,0 +1,140 @@
+"""lamp: develop for your lamp from your laptop, like ROS.
+
+    import lamp
+
+    lamp.connect("lamp-xxxx.local")              # or set LAMP=lamp-xxxx.local and call lamp.connect()
+    lamp.topics()                                # [{"topic": ..., "type": ...}, ...]
+    lamp.services()                              # ["voice/say", ...]
+    for presence in lamp.listen("room/presence"):  # a blocking iterator of payload dicts
+        ...
+    lamp.subscribe("body/joint_states", print)   # or a function called with each message
+    lamp.latest("air/state")                     # the kept value, or None
+    lamp.publish("my/topic", {"x": 1})
+    lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
+    lamp.think_fast("A warm one-line hello")     # the voice's chat model, about 1 s
+    lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
+    other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
+    lamp.close()
+
+The first connection open is the default one, which the module's functions use; a connection is
+also a Lamp object with the same methods. The lamp's bridge speaks Foxglove's WebSocket protocol v1
+with JSON payloads, on port 8765.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from . import client
+from .client import DEFAULT_PORT, Lamp, Listener, Subscription
+from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "DEFAULT_PORT",
+    "Lamp",
+    "LampError",
+    "Listener",
+    "NotConnected",
+    "ServiceError",
+    "Subscription",
+    "Timeout",
+    "UnknownService",
+    "UnknownTopic",
+    "call",
+    "close",
+    "connect",
+    "latest",
+    "listen",
+    "publish",
+    "services",
+    "subscribe",
+    "think_fast",
+    "think_slow",
+    "topics",
+]
+
+_default: Lamp | None = None
+_default_lock = threading.Lock()
+
+
+def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
+    """Connect to the bridge on the lamp at ``host`` (ws://host:8765), or at $LAMP when no host is
+    given, and return the connection.
+
+    The first connection open becomes the default one, which lamp.listen(), lamp.call() and the
+    module's other functions use; connect again for a second lamp, and use the Lamp it returns.
+    Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge.
+    """
+    global _default
+    if host is None:
+        host = os.environ.get("LAMP", "").strip()
+        if not host:
+            raise NotConnected('which lamp? lamp.connect("lamp-xxxx.local"), or set LAMP=lamp-xxxx.local')
+    connection = client.connect(host, port, timeout=timeout)
+    with _default_lock:
+        if _default is None or _default.closed:
+            _default = connection
+    return connection
+
+
+def _the_lamp() -> Lamp:
+    connection = _default
+    if connection is None:
+        raise NotConnected('no lamp connected: call lamp.connect("lamp-xxxx.local") first')
+    return connection
+
+
+def topics() -> list[dict[str, str]]:
+    return _the_lamp().topics()
+
+
+def services() -> list[str]:
+    return _the_lamp().services()
+
+
+def listen(topic: str, *, timeout: float | None = None, queue_size: int = 100) -> Listener:
+    return _the_lamp().listen(topic, timeout=timeout, queue_size=queue_size)
+
+
+def subscribe(topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100) -> Subscription:
+    return _the_lamp().subscribe(topic, fn, queue_size=queue_size)
+
+
+def latest(topic: str, *, timeout: float = 1.0) -> Any:
+    return _the_lamp().latest(topic, timeout=timeout)
+
+
+def publish(topic: str, msg: Any) -> None:
+    _the_lamp().publish(topic, msg)
+
+
+def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().call(service, request, timeout=timeout)
+
+
+def think_fast(prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
+    return _the_lamp().think_fast(prompt, system, timeout=timeout)
+
+
+def think_slow(
+    task: str, on_step: Callable[[dict[str, Any]], Any] | None = None, timeout: float | None = 600.0
+) -> str | None:
+    return _the_lamp().think_slow(task, on_step, timeout)
+
+
+def close() -> None:
+    """Close the default connection, if there is one; the next connect() makes a new default."""
+    connection = _default
+    if connection is not None:
+        connection.close()
+
+
+# The module's functions say what the Lamp's methods say.
+for _name in ("topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow"):
+    globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
+del _name
