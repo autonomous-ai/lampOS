@@ -63,3 +63,7 @@ quyền 0600. Bản vá này không đổi quyền memory; first builder phụ t
 hồi từ chối serviceCallFailure rõ ràng trong bản này (#9419, 21:25 ngày 2/12).
 Hook memory chỉ cho chế độ phát triển được hoãn đến sau hackathon. Không tính
 memory/call là dịch vụ đã kiểm chứng tích hợp thành công.
+
+Cấp updater hiện tại là 14; tài liệu [cập nhật](../updates.md) ghi cùng giá trị.
+Bản có `lamp-bridge.service` cần `DEVELOPER_KIT_UPDATER=14`; bản không có Bridge
+vẫn giữ ngưỡng acceleration 13. Đây là yêu cầu tương thích, không tự bật kit.
