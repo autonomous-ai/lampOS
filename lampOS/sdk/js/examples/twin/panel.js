@@ -254,7 +254,11 @@ const hearing = (() => {
   // The lamp's own voice (lamp.say -> the real voice -> the relay's speech) plays in this page whenever the page is the lamp's speaker (audio.js:
   // speaker-only, or a started microphone); then the browser's own voice stays quiet, so a line is spoken once, by one of the two. Where there is
   // no page audio to attach (no voice key, or not started with --page-audio) the lamp has no voice of its own here and this browser speaks its lines.
-  const lampPlays = () => Boolean(window.twinAudio) && (window.twinAudio.speakerOnly?.() === true || ['listening', 'muted'].includes(window.twinAudio.state?.()));
+  let lampVoice = false; // a real voice runs behind the page's speaker (the twin says so with `page_audio`); without one the lamp has none to play here
+  window.addEventListener('twin-message', (event) => { const d = event.detail; if (d?.type !== 'page_audio') return; if (typeof d.voice === 'boolean') lampVoice = d.voice; queueMicrotask(draw); });  // redrawn after audio.js has taken a refusal too
+  window.twinSend?.({ type: 'page_audio', ask: true }); // the panel may load after the twin's first word: ask again, the answer says whether a voice runs
+  window.addEventListener('twin-open', () => window.twinSend?.({ type: 'page_audio', ask: true }));
+  const lampPlays = () => lampVoice && Boolean(window.twinAudio) && (window.twinAudio.speakerOnly?.() === true || ['listening', 'muted'].includes(window.twinAudio.state?.()));
   const note = el('div', { className: 'hint', textContent: available
     ? "The lamp's own voice plays here when it has one; with no voice key this browser speaks its lines. The microphone is never played."
     : 'A real lamp speaks through its own speaker.' });
@@ -271,7 +275,11 @@ const hearing = (() => {
   };
   button.onclick = async () => {
     if (!available) return;
-    if (on) { set(false); send({ type: 'hear', on: false }); return; }
+    if (on) {
+      // Off ends the page's place as the lamp's speaker too (page_audio off), so its voice stops here and another page can ask for the audio; a started microphone stays.
+      if (window.twinAudio?.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop();
+      set(false); send({ type: 'hear', on: false }); return;
+    }
     try {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       if (!Context) throw new Error('this browser has no audio');
@@ -289,7 +297,7 @@ const hearing = (() => {
       return;
     }
     // The page becomes the lamp's speaker (no microphone, no prompt) where the twin has page audio: the lamp's real voice then plays here.
-    if (window.twinAudio?.speaker) {
+    if (lampVoice && window.twinAudio?.speaker) {
       const attached = await window.twinAudio.speaker();
       if (!attached.ok) say('no', `the lamp's voice cannot play in this page: ${attached.why}; this browser's voice is used`);
     }

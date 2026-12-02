@@ -232,7 +232,7 @@ export async function start(options, log = console.log) {
       // The page is for this computer only and needs no key, unless --lan (or --lan-address) puts it on the network: then it keeps its key.
       // In a container (--publish-on its own address) Docker's published port reaches the page there: the Host and Origin checks stay loopback's.
       ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key', ...(options['publish-on'] ? ['--publish-on', options['publish-on']] : [])]),
-      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);

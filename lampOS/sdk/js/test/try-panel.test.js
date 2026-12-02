@@ -25,3 +25,19 @@ test('panel.js still builds the panel, shows a picture and listens for the serve
   assert.match(source, /addEventListener\('twin-open', \(\) => \{ movesAllowed = false;/, 'a new connection is asked the yes again (the server forgot it)');
   assert.match(source.trimEnd(), /addEventListener\('twin-message'[\s\S]*\}\);$/, 'the twin-message listener is the last statement');
 });
+
+test('the sound button: off ends a speaker-only page\'s place as the lamp\'s audio, and a page with no real voice behind it does not attach', () => {
+  const off = source.slice(source.indexOf('if (on) {', source.indexOf('button.onclick')), source.indexOf("send({ type: 'hear', on: false })"));
+  assert.match(off, /speakerOnly\?\.\(\) && window\.twinAudio\.state\?\.\(\) === 'off'\) window\.twinAudio\.stop\(\)/, 'off calls twinAudio.stop() for a speaker-only page (it sends page_audio off)');
+  assert.match(source, /if \(lampVoice && window\.twinAudio\?\.speaker\)/, 'attaches as the speaker only when a real voice runs behind the page');
+  assert.match(source, /const lampPlays = \(\) => lampVoice && /, 'the browser voice stays quiet only when the lamp has a voice here');
+  assert.match(source, /typeof d\.voice === 'boolean'\) lampVoice = d\.voice/, 'the twin says whether a real voice runs (page_audio.voice)');
+});
+
+test('the twin tells the page whether a real voice runs behind its speaker', () => {
+  const server = readFileSync(new URL('../examples/twin/server.js', import.meta.url), 'utf8');
+  const lamp = readFileSync(new URL('../examples/twin/virtual-lamp.js', import.meta.url), 'utf8');
+  assert.match(server, /available: true, voice: options\['page-audio-voice'\] !== 'no'/);
+  assert.match(server, /voice: options\['page-audio-voice'\] !== 'no', log/, 'the bridge answers an ask with the same flag');
+  assert.match(lamp, /'--page-audio-voice', options\.flags\.some\(\(f\) => f === '--real-voice' \|\| f === '--real-voice=second'\) \? 'yes' : 'no'/);
+});
