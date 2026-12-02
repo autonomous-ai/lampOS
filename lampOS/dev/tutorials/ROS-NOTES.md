@@ -47,10 +47,13 @@ No ROS installation or robot experiment is claimed.
 - [Recording/playback][bag] selects streams and checks the recording before replay.
   Recording remains outside this first-release lesson path. Any later exercise
   needs a recording window; replay must not overwrite live sensor/actuator topics.
-- [Launching nodes][launch] teaches repeatable startup. Here an authorized
-  organizer enables the independent kit with `sudo lamp-setup kit on` on the
-  lamp; the app's Connect SDK does not enable it. The learner then connects to
-  its bridge. Deployment and the generated reference are in the first release,
+- [Launching nodes][launch] teaches repeatable startup. Here a compatible
+  installed lamp build supports the kit through the app's **Connect SDK**:
+  open the lamp → `</>` → **For developers → Connect SDK**, and turn it on.
+  An authorized organizer can enable the same setting with
+  `sudo lamp-setup kit on` on the lamp. Confirm that the bridge is ready in
+  Mirror before the learner connects; ask the organizer if the installed
+  build does not support this setup. Deployment and the generated reference are in the first release,
   but are not prerequisites for these lessons. Only the skills framework and
   simulator are **COMING LATER**; these lessons require a lamp.
 
