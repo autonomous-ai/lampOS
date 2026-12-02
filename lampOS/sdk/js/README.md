@@ -92,6 +92,12 @@ The page and its live link answer only with that token, made fresh at each
 start, and the live link only from the page's own origin. Any website open in
 the browser can reach localhost, so without them one could drive the lamp.
 
+The virtual lamp's page (`virtual-lamp.js`, `try.js`, the container) runs the twin with `--no-key`: the URL is plain, `http://localhost:PORT/`, with
+no `?t=`. It is still on 127.0.0.1 only, still refuses any Host but its own (a page reached under another name), and still takes the live links
+(`/live`, `/world.ws`, `/screen.ws`) and any request that names an Origin only from its own origin, so another website open in the same browser cannot
+drive the lamp or its microphone. `--lan` / `--lan-address` put it on the network again, and then it keeps its token; a page for a real lamp (`--real`)
+always does, and `--no-key` does not start with either.
+
 It needs the CAD from the repository (`git lfs pull`, or `--glb PATH`). Two
 limits for now: the lamp sends `body.state` 12.5 times a second and the page
 eases between frames, and of `joints` the lamp takes `yaw` and `pitch` only,
@@ -180,7 +186,7 @@ node examples/twin/try.js --lamp-sim ../../target/debug/lamp-sim     # prints th
 With `--page-audio` the page is the lamp's microphone and speaker (a laptop or a container with no host microphone): a button on the page asks the browser's own permission, sends the microphone to the lamp as 16 kHz sound and plays the lamp's voice; muting stops the microphone's tracks, so the browser's recording light goes out. It is off unless given, and anyone on your network who has the page's link can then speak to the lamp from their browser. See `crates/sim/README.md` (`--page-audio`).
 
 The lamp runs in a private folder (`~/.lampsim-try-PID`, 0700) and listens on 127.0.0.1 only; the page is the one
-thing on the network and answers only with the token in its URL. The camera and the microphone are off: the lamp
+thing on the network (with `--lan`; without it the page is this computer's only, and needs no key) and then answers only with the token in its URL. The camera and the microphone are off: the lamp
 has neither grant, so no picture of the room is ever on the page. `--camera` and `--microphone` turn them on for
 one run (the host's, opened only while the lamp's own mark shows): then the page can show the room, over plain
 HTTP, to anyone on your network who has the link. It has `speech`, so the event log shows every line the lamp says out loud (`lamp.said`): never a person's. The virtual lamp tells a computer's own `say` (a word-for-word line) as `lamp.said`; its replies and cached phrases it has none of (it has no model). The page is plain HTTP: the token in its URL can be read by anyone who can sniff your network (use a network you trust). `LAMPOS_HOME=<folder>/sdk` points a program of
