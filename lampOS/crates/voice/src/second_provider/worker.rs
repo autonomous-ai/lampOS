@@ -16812,6 +16812,28 @@ fn thread_and_history_told(
     )
 }
 
+/// With a rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389), the most the
+/// second route tells in its system message and after it (the memory note,
+/// the running summary, the thread and the history): its own budget, not
+/// Gemini's instruction cap, so a person's 16 KB note still leaves the
+/// thread room. DeepSeek's context is far larger.
+pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
+
+/// The second route's budget for what it tells ([`thread_and_history`]):
+/// [`SECOND_TOLD_BYTES`] with a rich note, else, as before,
+/// `lamp_gemini::MAX_INSTRUCTION_BYTES`.
+pub(crate) fn told_budget() -> usize {
+    told_budget_for(crate::remember::note_rich_on())
+}
+
+fn told_budget_for(rich: bool) -> usize {
+    if rich {
+        SECOND_TOLD_BYTES
+    } else {
+        lamp_gemini::MAX_INSTRUCTION_BYTES
+    }
+}
+
 /// [`thread_and_history_told`] with the scope's running summary and the
 /// lineage of its note from `summary` (as
 /// `crate::conversation_summary::told_with_lineage`, or a test's).
@@ -16824,7 +16846,27 @@ fn thread_and_history_summed(
     said_once: bool,
     summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
 ) -> (String, Vec<Message>) {
-    let room = lamp_gemini::MAX_INSTRUCTION_BYTES.saturating_sub(used);
+    thread_and_history_in(
+        told_budget().saturating_sub(used),
+        file,
+        whose,
+        withheld,
+        room_lines,
+        said_once,
+        summary,
+    )
+}
+
+/// [`thread_and_history_summed`] in `room` bytes, what the budget leaves.
+fn thread_and_history_in(
+    room: usize,
+    file: Option<&Path>,
+    whose: Option<&str>,
+    withheld: Option<&str>,
+    room_lines: bool,
+    said_once: bool,
+    summary: impl FnOnce(Option<&str>, Instant, usize) -> (String, Option<crate::thread::NoteVersion>),
+) -> (String, Vec<Message>) {
     let now = Instant::now();
     // The scope's own running summary first, within the room, never
     // another scope's (`LAMP_CONVERSATION_SUMMARY`); a name withheld is
@@ -27590,6 +27632,41 @@ mod tests {
         let told = history_text(&history);
         assert!(told.contains(crate::agent_tasks::CONFIRM), "{told}");
         assert!(told.contains("handed over then"), "{told}");
+        crate::thread::THREAD.lock().unwrap().forget();
+    }
+
+    /// #9389: off, the second route's budget is Gemini's instruction cap,
+    /// as before; with a rich note, its own 64 KB, so a person's 16 KB note
+    /// still leaves the thread room, where today it leaves none.
+    #[test]
+    fn with_a_rich_note_a_16_kb_note_still_leaves_the_thread_room() {
+        assert_eq!(told_budget(), lamp_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget_for(false), lamp_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget_for(true), SECOND_TOLD_BYTES);
+        let _one = crate::provider_worker::tests::one_thread();
+        let a = crate::remember::person_id("A");
+        said_once_thread(&a);
+        let note = 16_384 + 2_000;
+        let told = |rich: bool| {
+            thread_and_history_in(
+                told_budget_for(rich).saturating_sub(note),
+                None,
+                Some(&a),
+                None,
+                false,
+                false,
+                no_summary,
+            )
+            .0
+        };
+        assert_eq!(told(false), "");
+        let expected = crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .recall_for(Some(&a), Instant::now(), SECOND_TOLD_BYTES)
+            .unwrap();
+        assert_eq!(told(true), expected);
+        assert!(expected.contains("Question 8 from A?"));
         crate::thread::THREAD.lock().unwrap().forget();
     }
 

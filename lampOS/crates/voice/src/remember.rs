@@ -2694,7 +2694,8 @@ static NOTE_RICH: OnceLock<bool> = OnceLock::new();
 /// A known person's note cap in bytes with [`NOTE_RICH_ENVIRONMENT`]: a
 /// whole number, at least [`NOTE_BYTES`] and at most [`RICH_NOTE_MOST`]
 /// (the memory's own most); unset or not a number, [`RICH_NOTE_BYTES`].
-/// The room's note stays at [`NOTE_BYTES`].
+/// Read on the second route alone: the room's note, and the Live route's
+/// person's ([`on_the_live_route`]), stay at [`NOTE_BYTES`].
 pub const NOTE_BYTES_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_BYTES";
 static NOTE_RICH_BYTES: OnceLock<u64> = OnceLock::new();
 pub const RICH_NOTE_BYTES: u64 = 16_384;
@@ -2719,6 +2720,27 @@ pub fn rich_note_bytes(value: Option<&str>) -> u64 {
         .map_or(RICH_NOTE_BYTES, |bytes| {
             bytes.clamp(NOTE_BYTES, RICH_NOTE_MOST)
         })
+}
+
+/// Whether this process is the Live route's worker ([`on_the_live_route`]).
+static LIVE_ROUTE: OnceLock<bool> = OnceLock::new();
+
+/// Said by the Live route's worker before [`start`] (#9389): its session
+/// note stays at today's [`NOTE_BYTES`] with a rich note, since Gemini's
+/// instruction holds it within `lamp_gemini::MAX_INSTRUCTION_BYTES`, and a
+/// longer one would be dropped whole.
+pub fn on_the_live_route() {
+    let _ = LIVE_ROUTE.set(true);
+}
+
+/// A known person's note cap for a new client (#9389): 0 without a rich
+/// note; on the Live route today's [`NOTE_BYTES`]; else `bytes`.
+fn person_note_cap(rich: bool, live: bool, bytes: u64) -> u64 {
+    match (rich, live) {
+        (false, _) => 0,
+        (true, true) => NOTE_BYTES,
+        (true, false) => bytes,
+    }
 }
 
 /// Set them once for this process, as [`start`] does from the environment;
@@ -10823,7 +10845,11 @@ impl DaysClient {
             newer_first: AtomicBool::new(newer_first_on()),
             strength: AtomicBool::new(strength_on()),
             profile: AtomicBool::new(profile_on()),
-            note_rich: AtomicU64::new(if note_rich_on() { note_rich_bytes() } else { 0 }),
+            note_rich: AtomicU64::new(person_note_cap(
+                note_rich_on(),
+                LIVE_ROUTE.get() == Some(&true),
+                note_rich_bytes(),
+            )),
             role: AtomicBool::new(role::on()),
             remember_once: AtomicBool::new(
                 std::env::var(REMEMBER_ONCE_ENVIRONMENT).ok().as_deref() == Some("on"),
@@ -23360,6 +23386,18 @@ mod tests {
         }
         assert_eq!(RICH_NOTE_BYTES, 16_384);
         assert_eq!(RICH_NOTE_MOST, 32_768);
+    }
+
+    /// #9389: a client's person note cap: none off, today's 1,200 on the
+    /// Live route whatever the setting, the setting's on the second.
+    #[test]
+    fn the_live_route_keeps_todays_note_size_with_a_rich_note() {
+        for bytes in [NOTE_BYTES, 4_096, RICH_NOTE_BYTES, RICH_NOTE_MOST] {
+            assert_eq!(person_note_cap(false, false, bytes), 0);
+            assert_eq!(person_note_cap(false, true, bytes), 0);
+            assert_eq!(person_note_cap(true, true, bytes), NOTE_BYTES);
+            assert_eq!(person_note_cap(true, false, bytes), bytes);
+        }
     }
 
     /// A memory for the rich note tests: [`dylan`]'s answers, and a known
