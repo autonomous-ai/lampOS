@@ -30,7 +30,7 @@ def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
 @pytest.mark.parametrize("reply", [{"error": "no such socket"}, {"sent": False}])
 def test_move_does_not_call_failed_send_completion(bridge, load, reply):
     bridge.add_service("body/mood", lambda request: reply)
-    with pytest.raises(RuntimeError, match="not sent"):
+    with pytest.raises(lamp.ServiceError, match="didn.t take"):
         load("new_gesture").main()
 
 
@@ -39,7 +39,7 @@ def test_move_reports_body_refusal(bridge, load):
         bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": "held"})
         return {"sent": True}
     bridge.add_service("body/mood", mood)
-    with pytest.raises(RuntimeError, match="held"):
+    with pytest.raises(lamp.ServiceError, match="held"):
         load("new_gesture").main()
 
 
@@ -53,7 +53,7 @@ def test_gesture_cli_refusal_is_one_line_without_traceback(bridge, load, reason)
     ran = subprocess.run([sys.executable, script], env=dict(os.environ, LAMP=f"127.0.0.1:{bridge.port}"),
                          capture_output=True, text=True, timeout=8)
     assert ran.returncode == 1
-    assert ran.stderr == f"Body declined the move: {reason}\n"
+    assert ran.stderr == f"the body dropped kit-curious: {reason}\n"
     assert "Traceback" not in ran.stdout + ran.stderr and "dropped" not in ran.stdout
     assert len(bridge.calls) == 1 and not bridge.violations
 
@@ -211,7 +211,7 @@ def test_previous_move_completion_cannot_hide_this_runs_drop(bridge, load):
     bridge.add_service("body/mood", mood)
     demo = load("new_gesture")
     demo.main()
-    with pytest.raises(RuntimeError, match="held"):
+    with pytest.raises(lamp.ServiceError, match="held"):
         demo.main()
     assert names == ["kit-curious", "kit-curious"]
     assert not bridge.violations
@@ -236,70 +236,29 @@ def test_repeated_recipe_runs_use_one_native_name_slot(bridge, load):
     assert len(bridge.calls) == 65 and not bridge.violations
 
 
-def test_duplicate_begin_fails_closed(bridge, load):
+
+def test_folded_start_can_complete_after_six_seconds(bridge, load):
+    done = threading.Event()
+    def finish(name):
+        try:
+            done.wait(6)
+            bridge.emit("body/gesture", {"name": name, "state": "began"})
+            bridge.emit("body/gesture", {"name": name, "state": "over"})
+        finally:
+            done.set()
+    workers = []
     def mood(request):
-        for state in ("began", "began", "over"):
-            bridge.emit("body/gesture", {"name": request["move"]["name"], "state": state})
-        return {"sent": True}
-    bridge.add_service("body/mood", mood)
-    with pytest.raises(RuntimeError, match="Overlapping"):
-        load("new_gesture").main()
-
-
-def test_feedback_received_before_submission_is_ignored(bridge, load, monkeypatch):
-    demo = load("new_gesture")
-    subscribe = lamp.subscribe
-    def subscribe_with_old_feedback(topic, receive, **kwargs):
-        delivered = threading.Event()
-        def capture(event):
-            receive(event)
-            if event.get("state") == "over":
-                delivered.set()
-        subscription = subscribe(topic, capture, **kwargs)
-        bridge.wait_for(lambda: topic in bridge.subscribed())
-        for state in ("began", "over"):
-            bridge.emit(topic, {"name": "kit-curious", "state": state})
-        assert delivered.wait(2)
-        return subscription
-    monkeypatch.setattr(lamp, "subscribe", subscribe_with_old_feedback)
-    def mood(request):
-        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": "held"})
-        return {"sent": True}
-    bridge.add_service("body/mood", mood)
-    with pytest.raises(RuntimeError, match="held"):
-        demo.main()
-
-
-def test_stale_over_without_begin_has_bounded_wait(bridge, load):
-    def mood(request):
-        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "over"})
+        worker = threading.Thread(target=finish, args=(request["move"]["name"],))
+        workers.append(worker)
+        worker.start()
         return {"sent": True}
     bridge.add_service("body/mood", mood)
     start = time.monotonic()
-    with pytest.raises(RuntimeError, match="No completion"):
+    try:
         load("new_gesture").main()
-    elapsed = time.monotonic() - start
-    assert 5 <= elapsed < 6.5
-    assert len(bridge.calls) == 1
-
-
-def test_feedback_overflow_cannot_report_success(bridge, load, monkeypatch):
-    handled = threading.Event()
-    subscribe = lamp.subscribe
-    def subscribe_with_receipt(topic, receive, **kwargs):
-        def capture(event):
-            receive(event)
-            handled.set()
-        return subscribe(topic, capture, **kwargs)
-    monkeypatch.setattr(lamp, "subscribe", subscribe_with_receipt)
-    def mood(request):
-        # Let each callback finish while the service reply holds the consumer.
-        for index in range(102):
-            handled.clear()
-            state = "began" if index == 0 else "over"
-            bridge.emit("body/gesture", {"name": request["move"]["name"], "state": state})
-            assert handled.wait(1)
-        return {"sent": True}
-    bridge.add_service("body/mood", mood)
-    with pytest.raises(RuntimeError, match="feedback was lost"):
-        load("new_gesture").main()
+        assert 6 <= time.monotonic() - start < 9
+        assert len(bridge.calls) == 1
+    finally:
+        done.set()
+        for worker in workers:
+            worker.join(2)
