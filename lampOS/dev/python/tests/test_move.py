@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 import lamp
@@ -43,11 +45,10 @@ def test_move_sends_exactly_the_bodys_move_on_body_mood(bridge, conn):
 
 def test_the_module_moves_its_default_lamp_with_the_defaults(bridge):
     lamp.connect("127.0.0.1", bridge.port)
-    frames = [(0, 0, 0, 0, 0), (0, 0, 0, 45, -45), (0, 0, 0, 0, 0)]  # tuples are frames too
+    frames = [(0, 0, 0, 0, 0), (0, 0, 0, 45, -45), (0, 0, 0, 45, -45), (0, 0, 0, 0, 0)]  # tuples are frames too
     assert lamp.move(frames) == {"sent": True}
-    assert bridge.calls == [
-        ("body/mood", {"move": {"name": "move", "step_ms": 600, "frames": [[0] * 5, [0, 0, 0, 512, -512], [0] * 5]}})
-    ]
+    leant = [0, 0, 0, 512, -512]
+    assert bridge.calls == [("body/mood", {"move": {"name": "move", "step_ms": 600, "frames": [[0] * 5, leant, leant, [0] * 5]}})]
 
 
 def test_a_frame_of_the_wrong_length_or_kind_is_refused_before_anything_is_sent(bridge, conn):
@@ -65,14 +66,31 @@ def test_a_frame_of_the_wrong_length_or_kind_is_refused_before_anything_is_sent(
         conn.move([[True, 0, 0, 0, 0]])
     with pytest.raises(ValueError, match="frame 0's elbow is nan"):
         conn.move([[0, 0, 0, 0, float("nan")]])
-    with pytest.raises(ValueError, match="step_ms is a whole number"):
+    with pytest.raises(ValueError, match="step_ms 0 is not from 40 to 1000"):
         conn.move([[0, 0, 0, 0, 0]], step_ms=0)
     with pytest.raises(ValueError, match="step_ms is a whole number"):
         conn.move([[0, 0, 0, 0, 0]], step_ms=7.5)  # type: ignore[arg-type]
     assert bridge.calls == []
 
 
-def test_reach_is_left_to_the_body(bridge, conn):
-    # Past any lamp's reach and too short: still sent; the body judges and says so on body/gesture.
-    assert conn.move([[0, 0, 0, 0, 0], [0, 0, 0, 0, 170], [0, 0, 0, 0, 0]], step_ms=40) == {"sent": True}
-    assert bridge.calls[0][1]["move"]["frames"][1] == [0, 0, 0, 0, 1934]
+def test_what_every_move_keeps_is_checked_and_reach_is_left_to_the_body(bridge, conn):
+    # What the body asks of every move (moves.rs, check_reach) is refused here, unsent, in its words.
+    up = [[0, 0, 0, 0, 0], [5, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+    for bad, said in (
+        (dict(frames=up, step_ms=39), "step_ms 39 is not from 40 to 1000"),
+        (dict(frames=up, step_ms=1001), "step_ms 1001 is not from 40 to 1000"),
+        (dict(frames=up, step_ms=40), "it lasts 80 ms (3 frames, 40 ms apart), not 1500 to 10000"),
+        (dict(frames=[[0] * 5] * 12, step_ms=1000), "it lasts 11000 ms"),
+        (dict(frames=[[0] * 5, [5, 0, 0, 0, 0]], step_ms=1000, ), "begins and ends standing"),
+        (dict(frames=[[1, 0, 0, 0, 0], [5, 0, 0, 0, 0], [0] * 5], step_ms=1000), "begins and ends standing"),
+        (dict(frames=up, step_ms=750, name="Look Up"), "'Look Up' is not a move's name"),
+        (dict(frames=up, step_ms=750, name="x" * 33), "is not a move's name: 1 to 32 of a-z, 0-9, - and _"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(said)):
+            conn.move(**bad)
+    assert bridge.calls == []
+    # A sliver of a degree is no count: it still ends standing.
+    assert conn.move([[0, 0, 0, 0, 0.01], [5, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750, name="look_up-2") == {"sent": True}
+    # Past any lamp's reach: still sent; the body judges and says so on body/gesture.
+    assert conn.move([[0, 0, 0, 0, 0], [0, 0, 0, 0, 170], [0, 0, 0, 0, 0]], step_ms=750) == {"sent": True}
+    assert bridge.calls[1][1]["move"]["frames"][1] == [0, 0, 0, 0, 1934]

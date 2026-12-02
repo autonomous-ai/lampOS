@@ -170,7 +170,7 @@ A simulated lamp that `lm` and `lamp` reach the same way is coming:
 - [Cookbook](examples/): whole programs to run and change.
 - [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
 - [The `lm` reference](cli.md) and [the library's reference](reference/).
-- The hackathon runbook: [#9437](https://github.com/autonomous-ai/lampOS/issues/9437).
+- [Hackathon runbook](HACKATHON.md): organiser and team checklists.
 
 | You want | In Python | With `lm` |
 |---|---|---|
