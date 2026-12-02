@@ -5,16 +5,14 @@ import sys
 import time
 import lamp
 
-# Human-readable degrees from standing; the mood socket requires encoder counts.
+# Degrees from standing, pitch positive up; lamp.move converts native counts/signs.
 POSES = [[0, 0, 0, 0, 0], [4, 0, -3, 0, 0], [2, 0, 3, 0, 0], [0, 0, 0, 0, 0]]
-MOVE = {"name": "kit-curious", "step_ms": 600,
-        "frames": [[round(angle * 4096 / 360) for angle in pose] for pose in POSES]}
+NAME = "kit-curious"
 
 
 def main(address=None):
     with lamp.connect(address), lamp.listen("body/gesture", timeout=5) as events:
-        reply = lamp.call("body/mood", {"move": MOVE, "source": "skill:kit-curious",
-                                        "priority": "skill"}, timeout=2)
+        reply = lamp.move(POSES, step_ms=600, name=NAME, timeout=2)
         if reply.get("sent") is not True:
             raise RuntimeError(f"Move was not sent: {reply}")
         print("Move sent; waiting for the body's result.")
@@ -22,7 +20,7 @@ def main(address=None):
         for event in events:
             if time.monotonic() > deadline:
                 break
-            if event.get("name") != MOVE["name"]:
+            if event.get("name") != NAME:
                 continue
             print(event)
             if event.get("state") == "dropped":
