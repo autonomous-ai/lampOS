@@ -83,6 +83,10 @@ _MOST_APP_BYTES = 5 * 1024 * 1024
 
 # A move's joints, in the order of its frames (crates/body/src/moves.rs).
 MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
+# Who asks for a move, as the body takes it (crates/body/src/moves.rs, Asker; msgs arbitration.rs,
+# Priority): a source of 1 to 64 bytes of text, and a priority, lowest first.
+PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
+_MOST_SOURCE_BYTES = 64
 # What the body plays of a move sent whole, before its reach (crates/body/src/moves.rs, check_reach):
 # a name of 1 to 32 of a-z, 0-9, - and _, frames 40 to 1,000 ms apart, 1.5 to 10 s from the first
 # frame to the last, beginning and ending standing.
@@ -385,12 +389,13 @@ class Lamp:
         timeout: float | None,
         *,
         upload: bool = False,
-        on_wire: Callable[[], Any] | None = None,
+        marks: _SendMarks | None = None,
     ) -> Any:
         """call(). With ``upload``, a big request (a program's files): ``timeout`` is its answer's
         alone, from when it has gone out, and going out is given the time it needs at
-        _UPLOAD_FLOOR bytes a second on top. ``on_wire()`` is called, on the writer's thread, the
-        moment the request has gone out whole: the boundary of what came before it."""
+        _UPLOAD_FLOOR bytes a second on top. ``marks`` are taken on the writer's thread just
+        before the request is written and just after: where its sending falls among the messages
+        of a numbered inbox."""
         deadline = None if timeout is None else time.monotonic() + timeout
         if request is None:
             request = {}
@@ -416,7 +421,7 @@ class Lamp:
             # One deadline for both, waiting for room to send it and then for its answer, unless
             # it's an upload: then it has its allowance to go out, and the answer its timeout after.
             sending_by = _deadline(allowance) if upload else deadline
-            number = self._outbox.put_data(frame, sending_by, on_wire)
+            number = self._outbox.put_data(frame, sending_by, marks)
             if number is None:
                 raise Timeout(f"{service} could not be sent within {timeout:g} s: the connection is backed up")
             if not number:
@@ -481,9 +486,11 @@ class Lamp:
 
         Like a ROS action client. It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
-        ``store`` (#9419): ``on_step(step)`` is called with each step the agent takes, the lamp's
-        own ``tasks/step`` message without its words (``n``, ``kind`` call, reply or error,
-        ``tool``, ``ok``), and the answer comes with the ``finished`` event. Returns the answer, the
+        ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
+        ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
+        redacted ``tasks/step`` messages (``kind`` call/reply/error, ``tool``, ``ok``). Progress
+        is sampled, not a replay of every tool call; older/disabled Tasks can have no steps.
+        The answer comes with the ``finished`` event. Returns the answer, the
         agent's own words (untrusted text), or None when it finished without any. Raises
         ServiceError when the task failed, was stopped, stopped to ask for more, or was lost track
         of (it may still run on the lamp: don't hand it over again), and Timeout after ``timeout``
@@ -568,6 +575,8 @@ class Lamp:
         *,
         wait: bool = False,
         timeout: float | None = 30.0,
+        priority: str | None = None,
+        source: str | None = None,
     ) -> Any:
         """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
         lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
@@ -588,11 +597,16 @@ class Lamp:
 
         With ``wait``, like a ROS action client, it waits for the body's word on body/gesture and
         returns it once the move is over ({"name": ..., "state": "over"}); ServiceError when the
-        body dropped it, saying why (the lamp asleep, busy, held by a hand), and Timeout when the
-        body said nothing of it within ``timeout``. The body may drop a move seconds after taking it.
+        body dropped it, saying why (the lamp asleep, busy, held by a hand), or when its word can't
+        be told from an earlier send's ("not sure whether ... played"), and Timeout when the body
+        said nothing of it within ``timeout``. The body may drop a move seconds after taking it.
+
+        ``source`` names who asks ("skill:my-dance", 1 to 64 bytes) and ``priority`` how much it
+        matters, one of idle, skill, conversation, safety and person, lowest first: a move asked as
+        a skill gives way to the conversation. The body reads both as its arbitration does.
         """
         name = program_move_name() if name is None else name
-        request = move_request(frames, step_ms, name)
+        request = move_request(frames, step_ms, name, priority=priority, source=source)
         _count_move_name(name)
         deadline = _deadline(timeout)  # one for all of it: the reach read first, then the move
         for note in self._reach_notes(request["move"]["frames"], deadline):
@@ -627,67 +641,66 @@ class Lamp:
         if deadline is not None:
             appear_by = min(appear_by, deadline)
         try:  # listening first: the body's word is an event, kept nowhere
-            inbox = self._attach((_GESTURES,), _GESTURE_EVENTS, appear_by=appear_by)
+            inbox = self._attach((_GESTURES,), _GESTURE_EVENTS, appear_by=appear_by, numbered=True)
         except UnknownTopic:
             raise ServiceError(
                 f"this lamp says nothing of its gestures (no {_GESTURES}), so whether {name} played can't "
                 "be known: send it without waiting"
             ) from None
-        on_the_wire = threading.Event()
-        lost_before: list[int] = []
+        assert isinstance(inbox, _NumberedInbox)
+        # Where the request's writing falls among the body's messages, marked on the writer's
+        # thread under the inbox's lock (the Reviewer's P2s on #9427 at f57c8bf0e6 and b95db25c63):
+        # one numbered below the first mark came before the request was written, so is an earlier
+        # send's; one from the second mark on came after; one between came as it was written, or
+        # before the writer could mark it, and is either. Nothing is erased.
+        marks = _SendMarks(inbox)
 
-        def gone_out() -> None:
-            # The request has gone out whole (on the writer's thread): what came before it is no
-            # word on it (the Reviewer's P2 on #9427 at f57c8bf0e6: a request queued behind a
-            # publish, an earlier send's began and over came, then this one was dropped).
-            lost_before.append(inbox.clear())
-            on_the_wire.set()
-
-        def lost() -> int:
-            return inbox.dropped - lost_before[0] if lost_before else 0
+        def unsure(why: str) -> ServiceError:
+            return ServiceError(f"not sure whether {name} played: {why}")
 
         try:
             left = _left(deadline)
-            answer = self._ask("body/mood", request, None if left is None else max(0.0, left), on_wire=gone_out)
+            answer = self._ask("body/mood", request, None if left is None else max(0.0, left), marks=marks)
             if not (isinstance(answer, dict) and answer.get("sent") is True):
                 raise ServiceError(f"the body didn't take {name}: {answer!r}")
-            if not on_the_wire.wait(_FLUSH):  # answered, so long gone out: its boundary is drawn
-                raise ServiceError(f"not sure whether {name} played: its request's sending was never seen")
+            if not marks.done.wait(_left(deadline, cap=_FLUSH)):  # never past the move's own deadline
+                raise Timeout(f"not sure whether {name} played: its request wasn't seen written within {timeout:g} s")
             if on_sent is not None:
                 on_sent(answer)
-            began = False
+            began: bool | None = None  # None: none yet; False: a began past doubt; True: one either way
             while True:
-                if lost():
-                    raise ServiceError(
-                        f"not sure whether {name} played: {lost()} of the body's messages were lost before "
-                        "they could be read, and one may have been its drop"
-                    )
+                if inbox.newest_dropped >= marks.before:  # one since it was written: maybe its drop
+                    raise unsure("the body's messages came faster than they were read, and one lost may have been its drop")
                 left = _left(deadline)
                 if left is not None and left <= 0:
-                    if began:
+                    if began is not None:
                         raise Timeout(f"{name} began, and wasn't over within {timeout:g} s")
                     raise Timeout(f"the body said nothing of {name} within {timeout:g} s: it may not have played")
                 try:
-                    item = inbox.take(left)
+                    taken = inbox.take_numbered(left)
                 except Timeout:
                     continue
-                if item is None:
+                if taken is None:
                     raise self._gone()
+                number, item = taken
+                if number < marks.before:
+                    continue  # came before the request was written: an earlier send's
                 try:
                     event = json.loads(item[2])
                 except ValueError:
                     continue
                 if not isinstance(event, dict) or event.get("name") != name:
                     continue  # another's gesture, or the body's own
+                either = number < marks.after
                 state = event.get("state")
-                if state == "began":  # the first since the request went out is this one's, the name being fixed
-                    began = True
-                elif state == "over" and began:  # an over with no began since then is an earlier one's
-                    if lost():
-                        continue  # said above, before any verdict
-                    return event
-                elif state == "dropped":
+                if state == "dropped":  # this one's, or one as it was written: a failure either way, said as the body said it
                     raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request)}")
+                if state == "began":  # the first since the request, the name being fixed, is this one's
+                    began = either if began is None else (began or either)
+                elif state == "over" and began is not None:  # an over with no began since then is an earlier one's
+                    if began or either:
+                        raise unsure("the body's word on it came as the request went out, and may be an earlier one's")
+                    return event
         finally:
             self._detach(inbox)
 
@@ -931,7 +944,13 @@ class Lamp:
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
     def _attach(
-        self, topics: Iterable[str], size: int, *, must_exist: bool = True, appear_by: float | None = None
+        self,
+        topics: Iterable[str],
+        size: int,
+        *,
+        must_exist: bool = True,
+        appear_by: float | None = None,
+        numbered: bool = False,
     ) -> _Inbox:
         """A new inbox for ``topics``, subscribed. A topic not advertised yet is waited for until
         ``appear_by`` (time.monotonic(); None: the bridge's next rescan), then UnknownTopic."""
@@ -942,7 +961,7 @@ class Lamp:
             self._check_open()
             if must_exist:
                 self._appear(topics, appear_by)
-            inbox = _Inbox(topics, size)
+            inbox = _NumberedInbox(topics, size) if numbered else _Inbox(topics, size)
             for topic in topics:
                 listened = self._topics.setdefault(topic, _Topic())
                 listened.inboxes.append(inbox)
@@ -1048,7 +1067,9 @@ class Lamp:
             taken = self._outbox.next()
             if taken is None:
                 return
-            frame, number, on_wire = taken
+            frame, number, marks = taken
+            if marks is not None:
+                marks.writing()
             try:
                 self._ws.send(frame)
             except ConnectionClosedOK:
@@ -1060,8 +1081,8 @@ class Lamp:
             except Exception as e:
                 self._lost(NotConnected(f"the connection to {self.url} failed as a message went out: {e}"))
                 return
-            if on_wire is not None:
-                on_wire()
+            if marks is not None:
+                marks.written()
             self._outbox.sent(number)
 
     def _lost(self, why: NotConnected) -> None:
@@ -1518,17 +1539,59 @@ class _Inbox:
             self._overlap.clear()  # past what was kept: no copy of it is still to come
         return False
 
-    def clear(self) -> int:
-        """Let go of every message waiting, what came before now; how many were dropped so far."""
-        with self._cond:
-            self._items.clear()
-            return self.dropped
-
     def close(self) -> None:
         with self._cond:
             self.closed = True
             self._items.clear()
             self._cond.notify_all()
+
+
+class _NumberedInbox(_Inbox):
+    """An inbox that numbers each message as it comes, one dropped for room too, so a wait can
+    tell what came before a moment (mark()) from what came after it."""
+
+    def __init__(self, topics: tuple[str, ...], size: int) -> None:
+        super().__init__(topics, size)
+        self._count = 0  # messages offered so far, kept or dropped: the next one's number
+        self.newest_dropped = -1  # the number of the newest one dropped for room
+
+    def offer(self, item: Item) -> None:
+        with self._cond:
+            if self.closed or self._ended:
+                return
+            if len(self._items) >= self._size:
+                number, _ = self._items.popleft()  # type: ignore[misc]
+                self.newest_dropped = number
+                self.dropped += 1
+            self._items.append((self._count, item))  # type: ignore[arg-type]
+            self._count += 1
+            self._cond.notify()
+
+    def mark(self) -> int:
+        """The number the next message will have: every one from it comes after now."""
+        with self._cond:
+            return self._count
+
+    def take_numbered(self, timeout: float | None) -> tuple[int, Item] | None:
+        """The oldest message and its number, as take() gives a message."""
+        return self.take(timeout)  # type: ignore[return-value]
+
+
+class _SendMarks:
+    """Where a request's writing falls among a numbered inbox's messages, marked on the writer's
+    thread: ``before`` just before the request is written, ``after`` just after."""
+
+    def __init__(self, inbox: _NumberedInbox) -> None:
+        self._inbox = inbox
+        self.before = self.after = 0
+        self.done = threading.Event()
+
+    def writing(self) -> None:
+        self.before = self._inbox.mark()
+
+    def written(self) -> None:
+        self.after = self._inbox.mark()
+        self.done.set()
 
 
 class _Outbox:
@@ -1538,10 +1601,10 @@ class _Outbox:
     listen-and-close loop doesn't grow the queue while the writer stalls."""
 
     def __init__(self, room: int, controls: int) -> None:
-        # (kind, key, frame, number, on_wire): kind is None for a data frame, else the control's op
+        # (kind, key, frame, number, marks): kind is None for a data frame, else the control's op
         # and its id; every frame is numbered as it is queued, and they go out in that order; a
-        # data frame's on_wire is called once it has gone out whole.
-        self._frames: collections.deque[tuple[str | None, int, str | bytes, int, Callable[[], Any] | None]] = collections.deque()
+        # data frame's marks are taken just before and just after it is written.
+        self._frames: collections.deque[tuple[str | None, int, str | bytes, int, _SendMarks | None]] = collections.deque()
         self._room = room
         self._controls_room = controls
         self._data = 0
@@ -1552,7 +1615,7 @@ class _Outbox:
         self._numbers = itertools.count(1)
         self._went_out = 0  # the number of the last frame handed whole to the network
 
-    def put_data(self, frame: bytes, deadline: float | None, on_wire: Callable[[], Any] | None = None) -> int | None:
+    def put_data(self, frame: bytes, deadline: float | None, marks: _SendMarks | None = None) -> int | None:
         """Queue a data frame, waiting for room until ``deadline`` (None: for ever). Its number
         once queued (wait_sent() waits for it), 0 once closed, None when the deadline came first.
         The deadline is checked under the lock just before the frame goes in, room or not: a frame
@@ -1569,7 +1632,7 @@ class _Outbox:
                     break
                 self._cond.wait(_SLICE if left is None else min(left, _SLICE))
             number = next(self._numbers)
-            self._frames.append((None, 0, frame, number, on_wire))
+            self._frames.append((None, 0, frame, number, marks))
             self._data += 1
             self._cond.notify_all()
             return number
@@ -1602,21 +1665,21 @@ class _Outbox:
                 return True
         return False
 
-    def next(self) -> tuple[str | bytes, int, Callable[[], Any] | None] | None:
-        """The next frame to send, its number, and what to do once it has gone out; None once closed."""
+    def next(self) -> tuple[str | bytes, int, _SendMarks | None] | None:
+        """The next frame to send, its number, and its marks; None once closed."""
         with self._cond:
             while not self._frames and not self._closed:
                 self._cond.wait()
             if self._closed:
                 return None
             self._sending = True
-            kind, _, frame, number, on_wire = self._frames.popleft()
+            kind, _, frame, number, marks = self._frames.popleft()
             if kind is None:
                 self._data -= 1
             else:
                 self._controls -= 1
             self._cond.notify_all()
-            return frame, number, on_wire
+            return frame, number, marks
 
     def sent(self, number: int) -> None:
         """The frame ``number`` went out whole."""
@@ -1805,11 +1868,28 @@ def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
     return counts
 
 
-def move_request(frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move") -> dict[str, Any]:
+def move_request(
+    frames: Iterable[Iterable[float]],
+    step_ms: int = 600,
+    name: str = "move",
+    *,
+    priority: str | None = None,
+    source: str | None = None,
+) -> dict[str, Any]:
     """The body/mood request of a move, {"move": {name, step_ms, frames}} in the body's counts,
-    once it keeps what the body asks of every move it plays (check_reach in the body's moves.rs),
-    but each joint's reach and speed, which only the lamp knows: ValueError or TypeError, in the
-    body's own words where it has them, before anything is sent."""
+    with who asks when given ("source", "priority", as the body reads them), once it keeps what
+    the body asks of every move it plays (check_reach in the body's moves.rs), but each joint's
+    reach and speed, which only the lamp knows: ValueError or TypeError, in the body's own words
+    where it has them, before anything is sent."""
+    if priority is not None and priority not in PRIORITIES:
+        raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
+    if source is not None and (
+        not isinstance(source, str)
+        or not source
+        or len(source.encode()) > _MOST_SOURCE_BYTES
+        or any(ord(each) < 32 or ord(each) == 127 for each in source)
+    ):
+        raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
     if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral):
         raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
     if not _STEP_MS[0] <= step_ms <= _STEP_MS[1]:
@@ -1826,7 +1906,12 @@ def move_request(frames: Iterable[Iterable[float]], step_ms: int = 600, name: st
         raise ValueError(
             f"it lasts {lasts} ms ({len(counts)} frames, {step_ms} ms apart), not {_MOVE_MS[0]} to {_MOVE_MS[1]}"
         )
-    return {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
+    request: dict[str, Any] = {"move": {"name": name, "step_ms": int(step_ms), "frames": counts}}
+    if source is not None:
+        request["source"] = source
+    if priority is not None:
+        request["priority"] = priority
+    return request
 
 
 def program_move_name() -> str:

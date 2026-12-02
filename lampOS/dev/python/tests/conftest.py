@@ -97,6 +97,7 @@ class FakeBody:
         # Builder #3's #9429 case: this many events at once before the answer, the first this
         # one's drop (held by a hand), then others', then a began and an over of the same name.
         self.flood = flood
+        self.told = threading.Event()  # it has said its word on the last request
         self.asked: list[Any] = []
         bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
         bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=LIMITS, kind="latest")
@@ -141,10 +142,12 @@ class FakeBody:
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
         if self.drop:
             self.bridge.emit("body/gesture", {"name": name, "state": "dropped", **({"why": self.why} if self.why else {})})
+            self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
+        self.told.set()
 
 
 class FakeAgent:

@@ -158,8 +158,10 @@ def move(
     *,
     wait: bool = False,
     timeout: float | None = 30.0,
+    priority: str | None = None,
+    source: str | None = None,
 ) -> Any:
-    return _the_lamp().move(frames, step_ms, name, wait=wait, timeout=timeout)
+    return _the_lamp().move(frames, step_ms, name, wait=wait, timeout=timeout, priority=priority, source=source)
 
 
 def deploy(
