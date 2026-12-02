@@ -5589,6 +5589,40 @@ still kept out.
 
 Off, nothing reads the mark and every line is as before.
 
+### The owner turned away
+
+Only with `LAMP_OWNER_AWAY_KEEP=on` and `LAMP_DESK_OWNER_HOLD=on` in the
+voice (#9374, off unless both are set; presence.md, "Who is at the desk").
+The 28 Nov vision baseline found the owner's "remember …" said while they
+looked down at a phone kept as the room's: no face named, so no scope. On
+the second route, a heard line admitted as the room's with the camera
+allowed, whose late look (#2807) named no keeper and that no one-face rule
+took, is kept for the owner when they were named at the desk within 5 min
+and no other face, known or one the eyes named nobody for, was seen since
+or beside them, and no other voice was heard in the conversation
+(`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`, decided at the
+line's end before its keeper is recorded):
+- **Kept as theirs:** its `remember`, a correction among them, goes to
+  their scope, and its exchange is journalled in their record, as a
+  one-face line's (`ScopeLease::keeps_for`, the one place the keep is
+  decided, read by `tools`' memory dispatch and its re-check
+  `remember::run_one_face_keep`; `memory_scope::one_face_record`).
+- **Read as the room's:** recall, hits, the memory note, the thread and
+  every other read are the room's as before; reading their memory for such
+  a line is #9375, its own switch. It is no one-face line: a yes, a face
+  rename's ask or yes, a reminder's read and whom a reminder is set by stay
+  the room's.
+- **No forget:** a forget naming what or which reaches their scope only to
+  be refused there, as on a one-face line: nothing saw the mouth say it,
+  and the lamp asks them to say it where it can see them.
+- **As before:** a line past 5 min, with another face or voice since,
+  carried into a conversation going on, held by a gap, admitted as
+  someone's, with the camera closed to memory, on the Live route, and the
+  lamp's own lines (#9373). Any later narrow (another voice heard, another
+  face seen speaking it) makes it the room's, keep and journal too.
+
+Off, nothing is decided and every line is as before.
+
 ### The session person
 
 Only with `LAMP_SESSION_PERSON=on` (off unless set, on in the product unit by
