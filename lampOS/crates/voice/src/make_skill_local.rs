@@ -2757,6 +2757,60 @@ fn declined_over_speech_where(
     dropped
 }
 
+/// Words a take-back may carry beside its phrase and still be only a
+/// take-back ("Okay, stop. Don't make it.", "Lamp, scratch that.").
+const BESIDE_A_TAKE_BACK: &[&str] = &[
+    "lamp", "hey", "hello", "hi", "okay", "ok", "oh", "no", "please", "actually", "sorry", "so",
+    "just", "um", "uh", "stop", "wait", "don't", "dont", "do", "not", "it", "that", "this", "one",
+    "then", "all", "right", "alright", "anymore",
+];
+
+/// Whether `said` takes a make back ([`takes_back`]) and says nothing more
+/// beside its phrases: "Scratch that. Never mind." is; "Never mind, make
+/// it blue." is a change (the Reviewer-lead's HOLD on #9405).
+pub fn only_takes_back(said: &str) -> bool {
+    if !takes_back(said) {
+        return false;
+    }
+    let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
+    let mut covered = vec![false; words.len()];
+    for phrase in TAKES_BACK {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        for at in 0..words.len().saturating_sub(phrase.len() - 1) {
+            if words[at..at + phrase.len()]
+                .iter()
+                .zip(&phrase)
+                .all(|(word, want)| word.as_str() == *want)
+            {
+                covered[at..at + phrase.len()].fill(true);
+            }
+        }
+    }
+    words
+        .iter()
+        .zip(&covered)
+        .all(|(word, covered)| *covered || BESIDE_A_TAKE_BACK.contains(&word.as_str()))
+}
+
+/// Whether `said`, said over the lamp's answer to `over`, takes the make
+/// under way back with more in it ([`only_takes_back`] not): a change of
+/// that make, never a stop. Over its own answer only, as
+/// [`declined_over_speech`].
+pub fn more_than_a_take_back(request: u64, said: &str, over: u64) -> bool {
+    more_than_a_take_back_where(request, said, over, |_| true)
+}
+
+fn more_than_a_take_back_where(
+    request: u64,
+    said: &str,
+    over: u64,
+    of: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    takes_back(said)
+        && !only_takes_back(said)
+        && making_where(request, of).is_some_and(|(_, made_in, _)| made_in == over)
+}
+
 /// The `make_skill` fields the forced round is told ([`making_force`]): the
 /// make's id, the person's answer, and the ask as it is now for a change.
 const MAKING_FIELDS: [&str; 3] = [
@@ -8708,6 +8762,16 @@ light = { dim = 1 }
         ] {
             assert_eq!(forced(true, said), must, "{said}");
             assert_eq!(forced(false, said), None, "no make told: {said}");
+            assert!(only_takes_back(said), "only a take-back: {said}");
+        }
+        // A take-back with a change in it is still forced (its answer the
+        // model's "change"), and is never only a take-back.
+        for said in [
+            "Never mind, make it blue.",
+            "Forget it, make it fifty instead.",
+        ] {
+            assert_eq!(forced(true, said), must, "{said}");
+            assert!(!only_takes_back(said), "{said}");
         }
         for said in [
             // A bare stop ends the speech only (First on #7570).
@@ -8791,6 +8855,29 @@ light = { dim = 1 }
                         "{said}"
                     );
                 }
+                // A take-back with more in it over the make's own answer is a
+                // change, never a drop, and is asked of the model (the
+                // Reviewer-lead's HOLD on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind, make it blue.",
+                    &owner,
+                    79,
+                    of
+                ));
+                assert!(more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    79,
+                    of
+                ));
+                assert!(!more_than_a_take_back_where(80, "Never mind.", 79, of));
+                assert!(!more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    78,
+                    of
+                ));
                 // Over another request's answer (the weather, a timer) a
                 // "never mind" is about that answer: the make goes on
                 // (Sixth's P2 2 on #9405).

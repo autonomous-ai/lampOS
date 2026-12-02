@@ -12914,6 +12914,8 @@ async fn spoken(
             );
         })
         .is_some();
+    // The request whose answer the line cut or followed (#7912).
+    let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     if (shared.spoken_stop_ends
         && !echoed
         && !held
@@ -12921,6 +12923,10 @@ async fn spoken(
         && (marks.over_the_lamps_voice || just_after)
         && !went_on
         && crate::spoken_stop::is_stop_request(&text)
+        // A take-back with more in it over the make's own answer ("Never
+        // mind, make it blue.") is a change: the model is asked, its round
+        // forced to make_skill (#7912, the Reviewer-lead's HOLD on #9405).
+        && !crate::make_skill_local::more_than_a_take_back(request, &text, over)
         && !shared
             .lamp_said
             .lock()
@@ -12955,12 +12961,8 @@ async fn spoken(
         // the model's no's path, and says so (#7912, First on #7570); a
         // bare stop ends the speech only.
         let line = if !quiet_run_stop
-            && crate::make_skill_local::declined_over_speech(
-                request,
-                &text,
-                scope.as_ref(),
-                shared.lamp_said.lock().map_or(0, |said| said.0),
-            ) {
+            && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref(), over)
+        {
             crate::make_skill_local::WONT_MAKE_LINE
         } else {
             crate::spoken_stop::LINE
