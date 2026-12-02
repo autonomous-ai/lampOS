@@ -68,8 +68,10 @@ pub struct CameraImage {
     /// Closed since the last frame was put in place: whatever a failed
     /// removal left is removed again at each turn ([`Self::alive`]).
     shut: bool,
-    /// The permission's hold the frame in place was read and said under:
-    /// once the permission's hold is another, or none, it goes.
+    /// The permission's hold whatever is on the disk was written under, in
+    /// place or beside it, said or not, from the first write under it: once
+    /// the permission's hold is another, or none, all of it goes, and a
+    /// removal that fails is tried again at every turn after.
     hold: Option<u64>,
 }
 
@@ -209,6 +211,11 @@ impl CameraImage {
             return false;
         };
         let still = || held() == Some(hold);
+        // From the write on, whatever it leaves on the disk is this hold's,
+        // put in place or not: a failed write that could not remove its
+        // frame leaves a debt the next turn under another hold, or none,
+        // takes away (the Reviewer's case at 9c28367f6 on #9426).
+        self.hold = Some(hold);
         // The file first, so the message never names a frame not yet in
         // place; asked before the write and again before the rename.
         match self.kept.keep_while(jpeg, &still) {
@@ -230,7 +237,7 @@ impl CameraImage {
         }
         // In place under its hold: kept until the hold ends or changes, or
         // the camera closes, said or not.
-        (self.hold, self.shut) = (Some(hold), false);
+        self.shut = false;
         let image = ImageRef {
             path: self.path.clone(),
             width,
@@ -272,16 +279,21 @@ impl CameraImage {
     }
 
     /// At every turn of the eyes, with `held`, the permission's hold now:
-    /// a frame kept under a hold that has ended or changed goes, as at a
-    /// close; once closed, a removal that failed is tried again; and the
-    /// topic shows the eyes are there while nothing is said (the camera
-    /// shut), so a subscriber sees it late, not its source gone, which costs
-    /// nothing when shown a moment ago.
+    /// whatever was written under a hold that has ended or changed goes, in
+    /// place or beside, said or not, as at a close; once closed, a removal
+    /// that failed is tried again; under the same hold, a frame a failed
+    /// write left beside the file is tried again, the frame in place left;
+    /// and the topic shows the eyes are there while nothing is said (the
+    /// camera shut), so a subscriber sees it late, not its source gone,
+    /// which costs nothing when shown a moment ago.
     pub fn alive(&mut self, held: Option<u64>) {
         if self.hold.is_some() && self.hold != held {
             self.closed();
-        } else if self.shut && self.kept.pending() {
+        } else if self.shut {
+            // Costs nothing with nothing left to remove.
             self.kept.forget();
+        } else {
+            self.kept.unstage();
         }
         let _ = self.out.alive();
     }
@@ -542,6 +554,96 @@ mod tests {
         assert!(at.path.exists());
         image.alive(Some(later));
         assert!(at.path.exists());
+        drop(image);
+        fs::remove_dir_all(&at.root).unwrap();
+    }
+
+    /// The Reviewer's case on #9426 at 9c28367f6, with a real permission: the
+    /// stream's first frame is written, then its folder can't be written to
+    /// (shut as the hold is asked before the rename), so the rename and the
+    /// removal after it both fail and the whole frame stays beside the file,
+    /// unsaid. The permission is taken back and given again as another hold
+    /// between two turns, and the folder opens again: the next turn removes
+    /// it. Then, under one hold, a leftover beside a frame in place goes at
+    /// the next turn and the frame in place stays. Root can't be kept out of
+    /// a folder, so the failure can't be made as root, and this is skipped.
+    #[test]
+    fn a_failed_first_writes_frame_goes_at_the_next_turn_once_the_hold_changes() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let mut at = place("lci-debt");
+        let (voice, eyes) = std::os::unix::net::UnixDatagram::pair().unwrap();
+        let permit = crate::permit::Permit::listen(eyes).unwrap();
+        let until = |wanted: &dyn Fn(Option<u64>) -> bool| {
+            let waited = std::time::Instant::now();
+            loop {
+                let held = permit.held();
+                if wanted(held) {
+                    return held;
+                }
+                assert!(waited.elapsed() < Duration::from_secs(2), "{held:?}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        voice.send(br#"{"camera":true}"#).unwrap();
+        let first = until(&|held| held.is_some()).unwrap();
+        let mut image = CameraImage::new(&at.bus, &at.path).unwrap();
+        let frame = jpeg(16, 16);
+        let folder = |mode| fs::set_permissions(&at.folder, fs::Permissions::from_mode(mode));
+        // Asked before the write, then before the rename: there the folder
+        // shuts.
+        let asked = std::cell::Cell::new(0);
+        let shutting = || {
+            asked.set(asked.get() + 1);
+            if asked.get() == 2 {
+                folder(0o500).unwrap();
+            }
+            permit.held()
+        };
+        assert!(!image.frame_at(&frame, 1, first, &shutting, 1_000_000, 1));
+        assert_eq!(fs::read(&at.beside).unwrap(), frame);
+        assert!(image.pending() && !at.path.exists());
+        // Taken back and given again between two turns, as another hold.
+        voice.send(br#"{"camera":false}"#).unwrap();
+        voice.send(br#"{"camera":true}"#).unwrap();
+        let second = until(&|held| held.is_some_and(|hold| hold != first)).unwrap();
+        folder(0o700).unwrap();
+        image.alive(permit.held());
+        assert!(
+            !at.beside.exists(),
+            "the failed first write's frame stayed beside the file"
+        );
+        assert!(!at.path.exists() && !image.pending());
+        assert!(
+            at.follow
+                .recv(Duration::from_millis(100))
+                .unwrap()
+                .is_none()
+        );
+        // Under one hold: a frame in place, then the next one's write fails
+        // the same way, leaving it beside the file. The next turn under the
+        // same hold removes the leftover and keeps the frame in place.
+        let held = || permit.held();
+        assert!(image.frame_at(&frame, 2, second, &held, 2_000_000, 2));
+        assert!(at.follow.recv(Duration::from_secs(2)).unwrap().is_some());
+        asked.set(0);
+        let next = jpeg(24, 16);
+        assert!(!image.frame_at(&next, 3, second, &shutting, 3_000_000, 3));
+        assert_eq!(fs::read(&at.beside).unwrap(), next);
+        folder(0o700).unwrap();
+        image.alive(permit.held());
+        assert!(!at.beside.exists(), "the leftover stayed beside the file");
+        assert_eq!(
+            fs::read(&at.path).unwrap(),
+            frame,
+            "the frame in place stays"
+        );
+        // Taken back: everything goes at the next turn.
+        voice.send(br#"{"camera":false}"#).unwrap();
+        until(&|held| held.is_none());
+        image.alive(permit.held());
+        assert!(!at.path.exists() && !at.beside.exists() && !image.pending());
         drop(image);
         fs::remove_dir_all(&at.root).unwrap();
     }

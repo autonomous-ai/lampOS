@@ -2918,7 +2918,11 @@ bus the journal says so once and nothing is written. Code:
   file the next turn removes.
 - **A failed write.** A frame written in part, or not put in place (a full
   memory folder, a rename that fails), is removed from beside the file at
-  once; the frame before it stays in place while the camera is open.
+  once; the frame before it stays in place while the camera is open. If
+  that removal fails too, it is tried again at every turn, and whatever
+  was written under a hold, in place or beside, said or not, even before
+  the stream's first frame was said, goes at the first turn after that
+  hold ends or changes.
 - **Its cost.** No decode and no encode: a header read, one write of the
   frame into memory (tmpfs), a mode set, a rename, and one small message,
   at most four times a second. The sight file and the looks are unchanged.
@@ -2939,7 +2943,10 @@ bus the journal says so once and nothing is written. Code:
   frame not said, the file gone at a close; with the switch off or the bus
   off, nothing declared, written or said; a failed rename leaving nothing
   beside the file, at once and after the close; a failed removal tried
-  again each turn; the hold ended or changed before the write, before the
+  again each turn; a first write whose rename and removal both fail, its
+  frame gone at the first turn after the permission is taken back and
+  given again (a real permission socket), and a leftover beside a frame in
+  place gone at the next turn under one hold; the hold ended or changed before the write, before the
   rename or before the message, and at a turn, leaving nothing and saying
   nothing; and `kept::tests` for the same at the file's level). On a lamp, `lamp-bus tap
   camera/image` should show a message at least every 500 ms, the file at its
