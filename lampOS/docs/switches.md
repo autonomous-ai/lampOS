@@ -936,8 +936,6 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_BEAT_ENGINES` | On in the product: the lamp tells its maker which agent and Harness versions it runs. |
 | `LAMP_HARNESS_HOLD_UPDATES` | A home lamp keeps the Harness it was given, a test lamp takes Harness's updates; both check it is up. |
 | `LAMP_TASKS_RESUME_CLOSED` | If the session you name for work was closed, the lamp reopens it and hands the work over. |
-| `LAMP_BRIDGE` | Developer mode lets programs on your local network see the lamp and ask it to act. |
-| `LAMP_EYES_CAMERA_IMAGE` | Developer mode lets your programs see the camera while its privacy controls allow it. |
 | `LAMP_TASKS_STEPS` | The dev monitor page shows each step the lamp's own agent takes on a task, as it takes it. |
 | `LAMP_TASKS_ONE_SESSION` | On in the product: an OpenClaw lamp's tasks and skills share one agent session to save memory. |
 | `LAMP_TASKS_KEPT_SESSION` | On in the product: the lamp keeps its one agent session, signed out too. |
@@ -1352,6 +1350,8 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_LIVE_FACT_CHECKED` | The lamp never gives today's price or another city's weather unless it just looked it up. |
 | `LAMP_OWNER_PLACE` | The app can give the lamp your rough area, so "near me" and weather questions are answered for it. |
 | `LAMP_CHOSEN_VOICE` | You can pick the lamp's voice in the app and describe its character in a few words. |
+| `LAMP_BRIDGE` | Developer mode lets programs on your local network see the lamp and ask it to act. |
+| `LAMP_EYES_CAMERA_IMAGE` | Developer mode lets your programs see the camera while its privacy controls allow it. |
 | `LAMP_CONTROL` | Nothing you'd notice: lets paired computers on your network control the lamp, for developers. |
 | `LAMP_CONTROL_RATES` | Nothing you'd notice: for developers, programs may ask the lamp as often as they like; the lamp's body still keeps every move safe. |
 | `LAMP_CONTROL_PAIR_CUE` | When a new computer is let in, the lamp's light glows once, softly, then goes back to what it was. |
