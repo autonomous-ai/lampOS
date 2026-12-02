@@ -1,8 +1,8 @@
-"""lampos: develop for your lamp from your laptop, like ROS.
+"""lampkit: develop for your lamp from your laptop, like ROS.
 
-    import lampos
+    import lampkit
 
-    with lampos.connect("192.168.1.42") as lamp:      # the lamp's bridge, ws://<lamp>:8765
+    with lampkit.connect("lamp-xxxx.local") as lamp:      # the lamp's bridge, ws://<lamp>:8765
         lamp.topics()                                 # [{"topic": ..., "type": ...}, ...]
         lamp.services()                               # ["voice/say", ...]
         for presence in lamp.listen("room/presence"): # a blocking iterator of payload dicts
@@ -20,7 +20,7 @@ The bridge speaks Foxglove's WebSocket protocol v1 with JSON payloads.
 from .client import DEFAULT_PORT, Lamp, Listener, Subscription, connect
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
-__version__ = "0.3.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "DEFAULT_PORT",

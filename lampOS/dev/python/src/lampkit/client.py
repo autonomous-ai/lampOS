@@ -26,7 +26,7 @@ from websockets.sync.client import connect as _ws_connect
 from . import wire
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
-log = logging.getLogger("lampos")
+log = logging.getLogger("lampkit")
 
 DEFAULT_PORT = 8765
 
@@ -116,8 +116,8 @@ class Lamp:
                 f"{url} answered, but not as a lamp's bridge: it did not take the "
                 f"{wire.SUBPROTOCOL} subprotocol"
             )
-        self._reader = threading.Thread(target=self._read, name="lampos reader", daemon=True)
-        self._writer = threading.Thread(target=self._write, name="lampos writer", daemon=True)
+        self._reader = threading.Thread(target=self._read, name="lampkit reader", daemon=True)
+        self._writer = threading.Thread(target=self._write, name="lampkit writer", daemon=True)
         self._reader.start()
         self._writer.start()
         with self._cond:
@@ -268,7 +268,7 @@ class Lamp:
                 raise UnknownService(_unknown("service", service, self._service_of, "lamp.services()"))
             encoding = _request_encoding(self._services[service_id])
             if encoding != "json":
-                raise LampError(f"{service} takes {encoding}, and lampos speaks JSON")
+                raise LampError(f"{service} takes {encoding}, and lampkit speaks JSON")
             call_id = next(self._next_call)
             pending = self._calls[call_id] = _Call(service, service_id)
         try:
@@ -393,7 +393,7 @@ class Lamp:
         self.close()
 
     def __repr__(self) -> str:
-        return f"<lampos.Lamp {self.url} {'closed' if self.closed else 'open'}>"
+        return f"<lampkit.Lamp {self.url} {'closed' if self.closed else 'open'}>"
 
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
@@ -462,7 +462,7 @@ class Lamp:
             try:
                 self._ws.send(frame)
             except Exception as e:  # the connection is gone: the reader says why and ends it all
-                log.debug("lampos: a send failed: %s", e)
+                log.debug("lampkit: a send failed: %s", e)
                 self._outbox.close()
                 return
             finally:
@@ -481,7 +481,7 @@ class Lamp:
                     else:
                         self._on_binary(data)
                 except Exception:  # one bad message must not end the session
-                    log.exception("lampos: could not read a message from the lamp")
+                    log.exception("lampkit: could not read a message from the lamp")
         except ConnectionClosedOK:
             why = NotConnected(f"the lamp's bridge at {self.url} closed the connection")
         except ConnectionClosed as e:
@@ -493,11 +493,11 @@ class Lamp:
     def _on_text(self, text: str) -> None:
         message = json.loads(text)
         if not isinstance(message, dict):
-            log.warning("lampos: the lamp sent text that is not a JSON object")
+            log.warning("lampkit: the lamp sent text that is not a JSON object")
             return
         handle = self._ops.get(message.get("op"))
         if handle is None:  # parameters, the connection graph, and ops newer than this client
-            log.debug("lampos: ignoring %r from the lamp", message.get("op"))
+            log.debug("lampkit: ignoring %r from the lamp", message.get("op"))
             return
         handle(message)
 
@@ -510,9 +510,9 @@ class Lamp:
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
         elif data[0] == wire.TIME:
-            wire.server_time(data)  # a server clock: lampos keeps no clock of its own
+            wire.server_time(data)  # a server clock: lampkit keeps no clock of its own
         else:  # a fetched asset's answer, or an opcode newer than this client
-            log.debug("lampos: ignoring binary opcode %d from the lamp", data[0])
+            log.debug("lampkit: ignoring binary opcode %d from the lamp", data[0])
 
     def _on_server_info(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -524,7 +524,7 @@ class Lamp:
         log.log(level, "lamp: %s", message.get("message", ""))
 
     def _on_remove_status(self, message: dict[str, Any]) -> None:
-        log.debug("lampos: the lamp took back statuses %s", message.get("statusIds"))
+        log.debug("lampkit: the lamp took back statuses %s", message.get("statusIds"))
 
     def _on_advertise(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -533,7 +533,7 @@ class Lamp:
                 try:
                     channel_id, topic = int(channel["id"]), str(channel["topic"])
                 except (KeyError, TypeError, ValueError):
-                    log.warning("lampos: ignoring a channel without an id and a topic: %r", channel)
+                    log.warning("lampkit: ignoring a channel without an id and a topic: %r", channel)
                     continue
                 before = self._channels.get(channel_id)
                 if before is not None and before["topic"] != topic:
@@ -574,7 +574,7 @@ class Lamp:
                 try:
                     service_id, name = int(service["id"]), str(service["name"])
                 except (KeyError, TypeError, ValueError):
-                    log.warning("lampos: ignoring a service without an id and a name: %r", service)
+                    log.warning("lampkit: ignoring a service without an id and a name: %r", service)
                     continue
                 before = self._services.get(service_id)
                 if before is not None and self._service_of.get(before["name"]) == service_id:
@@ -654,7 +654,7 @@ class Lamp:
         for pending in calls:
             pending.fail(why or NotConnected(f"the connection to {self.url} was closed"))
         if why is not None:
-            log.warning("lampos: %s", why)
+            log.warning("lampkit: %s", why)
 
     def _check_open(self) -> None:
         if not self._open or self._closing:
@@ -673,7 +673,7 @@ class Lamp:
             raise LampError(f"this lamp's bridge {missing} (no {capability} capability)")
         encodings = (self._info or {}).get("supportedEncodings")
         if encodings is not None and "json" not in encodings:
-            raise LampError(f"this lamp's bridge takes {', '.join(map(str, encodings))}; lampos speaks JSON")
+            raise LampError(f"this lamp's bridge takes {', '.join(map(str, encodings))}; lampkit speaks JSON")
 
     def _wait(self, ready: Callable[[], bool], deadline: float | None) -> bool:
         """Wait, holding self._cond, until ready(), the connection ends, or the deadline."""
@@ -729,7 +729,7 @@ class Listener:
             try:
                 return _decode(item)
             except LampError as e:
-                log.warning("lampos: %s", e)
+                log.warning("lampkit: %s", e)
 
     def close(self) -> None:
         """Stop listening: the bridge stops sending once nothing here listens to the topic."""
@@ -757,7 +757,7 @@ class Subscription:
         self._lamp = lamp
         self._inbox = inbox
         self._fn = fn
-        self._thread = threading.Thread(target=self._run, name=f"lampos {topic}", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=f"lampkit {topic}", daemon=True)
         self._thread.start()
 
     @property
@@ -786,12 +786,12 @@ class Subscription:
             try:
                 message = _decode(item)
             except LampError as e:
-                log.warning("lampos: %s", e)
+                log.warning("lampkit: %s", e)
                 continue
             try:
                 self._fn(message)
             except Exception:
-                log.exception("lampos: the function subscribed to %s raised", self.topic)
+                log.exception("lampkit: the function subscribed to %s raised", self.topic)
 
 
 class _Topic:
@@ -828,7 +828,7 @@ class _Inbox:
                 self.dropped += 1
                 if self.dropped == 1:
                     log.warning(
-                        "lampos: %s comes faster than it is read; the oldest messages are dropped "
+                        "lampkit: %s comes faster than it is read; the oldest messages are dropped "
                         "(queue_size=%d)",
                         " and ".join(self.topics),
                         self._size,

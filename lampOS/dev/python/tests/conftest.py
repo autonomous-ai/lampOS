@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fake_bridge import FakeBridge
 
-import lampos
+import lampkit
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
 JOINTS = {
@@ -114,5 +114,5 @@ def bridge():
 
 @pytest.fixture
 def lamp(bridge):
-    with lampos.connect("127.0.0.1", bridge.port, timeout=3) as lamp:
+    with lampkit.connect("127.0.0.1", bridge.port, timeout=3) as lamp:
         yield lamp
