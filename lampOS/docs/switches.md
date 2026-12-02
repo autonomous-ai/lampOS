@@ -952,7 +952,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_ONSET_FADE` | The lamp lowers its voice the moment you start talking over it, so it hears you better. |
 | `LAMP_CUT_IN_NEAR_ASKER` | While answering you, the lamp no longer stops for quieter talk from farther back in the room. |
 | `LAMP_CUT_IN_DUCK_MS` | A short voice over the lamp's answer only lowers it for a moment instead of making it stop. |
-| `LAMP_CUT_IN_ADDRESSED` | Talk in the room no longer cuts the lamp off mid-answer; saying its name, "Stop, Lamp", a tap or the button still does. |
+| `LAMP_CUT_IN_ADDRESSED` | Room talk no longer cuts the lamp off mid-answer; its name, "Stop, Lamp", a tap or the button still do. |
 | `LAMP_CUT_IN_OVER_BED` | After three ignored turns, only "stop", its name, a tap or the button stops it; needs stop words always on. |
 | `LAMP_CUT_IN_WORDLESS_ASKS` | If a sound with no words cuts its answer, the lamp says "Um, excuse me, did anyone say something?", so you know a noise cut it off; on in the product, and now and then it can ask after its own echo. |
 | `LAMP_CUT_IN_WORDLESS_RESUMES` | If a sound with no words cuts its answer in a noisy room, the lamp picks up where it was; on in the product. |
