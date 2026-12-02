@@ -2302,9 +2302,15 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         }
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // The kit's crates under `dev/` (lamp-bridge) are parts too.
+    let kit = fs::read_dir(crates.join("../dev"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().join("Cargo.toml").is_file());
     let mut readers = Vec::new();
-    for entry in fs::read_dir(&crates).unwrap() {
-        let folder = entry.unwrap().path();
+    for entry in fs::read_dir(&crates).unwrap().flatten().chain(kit) {
+        let folder = entry.path();
         let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
         // lamp-msgs only names it, for the others to read.
         if name == "msgs" || !folder.join("src").is_dir() {
