@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import socket
 import struct
 import threading
 import time
@@ -56,6 +57,7 @@ class FakeBridge:
         hello: bool = True,
         metadata: dict[str, Any] | None = None,
         pip_page: str | None = None,
+        host: str = "127.0.0.1",
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
@@ -75,12 +77,13 @@ class FakeBridge:
         self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
         self._server = serve(
             self._handle,
-            "127.0.0.1",
+            host,  # 127.0.0.1, or ::1 for a bridge reached over IPv6
             0,
             subprotocols=[subprotocol] if subprotocol else None,  # type: ignore[list-item]
             compression=None,
             max_size=16 * 1024 * 1024,  # as lamp-bridge takes (dev/bridge/src/lib.rs, MOST_MESSAGE)
             process_request=self._http,
+            **({"family": socket.AF_INET6} if ":" in host else {}),
         )
         self.port: int = self._server.socket.getsockname()[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)

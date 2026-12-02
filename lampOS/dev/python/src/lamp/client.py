@@ -185,11 +185,12 @@ class Lamp:
         }
         deadline = time.monotonic() + timeout
         try:
+            sock = _ipv4_first(url, deadline)
             self._ws = _ws_connect(
                 url,
-                sock=_ipv4_first(url, timeout),
+                sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
-                open_timeout=timeout,
+                open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
                 compression=None,
@@ -2122,10 +2123,11 @@ def _round_half_up(x: float) -> int:
     return whole + 1 if x - whole >= 0.5 else whole
 
 
-def _ipv4_first(url: str, timeout: float) -> socket.socket | None:
+def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
     """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
     answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
-    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way."""
+    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way.
+    Each address gets what is left of ``deadline`` (time.monotonic()), never a fresh timeout."""
     parts = urlsplit(url)
     host, port = parts.hostname or "", parts.port or DEFAULT_PORT
     if not host.lower().endswith(".local"):
@@ -2135,8 +2137,11 @@ def _ipv4_first(url: str, timeout: float) -> socket.socket | None:
     except OSError:
         return None
     for address in dict.fromkeys(each[4][0] for each in found):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
         try:
-            sock = socket.create_connection((address, port), timeout=timeout)
+            sock = socket.create_connection((address, port), timeout=left)
         except OSError:
             continue
         sock.settimeout(None)  # as websockets leaves a socket it made: its own deadlines from here
