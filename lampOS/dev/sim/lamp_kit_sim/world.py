@@ -162,7 +162,10 @@ class Desk:
             name = request.get("gesture")
             if not isinstance(name, str) or not name:
                 raise ValueError("expected gesture or move")
-            offsets = np.array([[0] * 5, GESTURES.get(name, GESTURES["nod"]), [0] * 5])
+            if name not in GESTURES:
+                self.events.append({"name": name, "state": "dropped", "why": "gesture not in the sim"})
+                return
+            offsets = np.array([[0] * 5, GESTURES[name], [0] * 5])
             step = 450
         # Native body.rs over_of: with this profile's one-count roll and no app reach,
         # gestures add no roll over the standing pose.
