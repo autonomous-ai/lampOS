@@ -77,8 +77,10 @@ const MOST_CONNECTIONS: usize = 64;
 /// How long a connection may take to send its request head, and to finish
 /// a WebSocket handshake.
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
-/// The largest WebSocket message a client may send.
-const MOST_MESSAGE: usize = 16 * 1024 * 1024;
+/// The largest WebSocket message a client may send: `apps/deploy` carries
+/// up to [`apps::MOST_BYTES`] (5 MiB) of files in base64, about 6.7 MiB, in
+/// one.
+const MOST_MESSAGE: usize = 8 * 1024 * 1024;
 
 /// What the bridge serves, and how often it looks again.
 #[derive(Clone, Debug)]

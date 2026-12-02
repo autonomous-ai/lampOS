@@ -51,14 +51,17 @@ use std::{
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Component, Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt as _, BufReader},
     process::{Child, Command},
-    sync::{broadcast, watch},
-    task::JoinHandle,
+    sync::{Semaphore, broadcast, oneshot, watch},
+    task::{JoinHandle, JoinSet},
 };
 
 /// Where apps live unless `LAMP_BRIDGE_APPS` or `--apps` says (the kit's
@@ -188,14 +191,44 @@ struct App {
     supervisor: JoinHandle<()>,
 }
 
-#[derive(Default)]
 pub struct Apps {
     apps: Mutex<BTreeMap<String, App>>,
     /// Deploys and removals one at a time.
     changing: tokio::sync::Mutex<()>,
+    /// The apps calls under way (`deploy`, `start`, `stop`, `remove`), the
+    /// bridge's own: each runs to its end, its caller there or gone, until
+    /// the bridge stops ([`Apps::stop_all`]).
+    jobs: Mutex<JoinSet<()>>,
+    /// Places for them: [`MOST_JOBS`] at once, the bridge's whole.
+    admitted: Arc<Semaphore>,
+    /// The bridge is stopping: no apps call is taken, and no app is started.
+    closing: AtomicBool,
     /// The library as wheels for a laptop's pip, made at the first ask.
     wheels: OnceLock<Vec<crate::pip::Wheel>>,
 }
+
+impl Default for Apps {
+    fn default() -> Self {
+        Self {
+            apps: Mutex::default(),
+            changing: tokio::sync::Mutex::default(),
+            jobs: Mutex::default(),
+            admitted: Arc::new(Semaphore::new(MOST_JOBS)),
+            closing: AtomicBool::new(false),
+            wheels: OnceLock::new(),
+        }
+    }
+}
+
+/// The most apps calls that change something (`deploy`, `start`, `stop`,
+/// `remove`) under way at once, the bridge's whole, every client's together:
+/// they run one at a time in the order they came; one past these is refused.
+pub const MOST_JOBS: usize = 8;
+/// How long the bridge's stop waits for the apps calls under way to end
+/// before it ends them.
+const JOBS_END_WITHIN: Duration = Duration::from_secs(1);
+/// Why an apps call is not taken while the bridge stops.
+const STOPPING: &str = "the bridge is stopping";
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -370,8 +403,25 @@ impl Apps {
         }
     }
 
-    /// Stop every app, at the bridge's end.
+    /// Stop every app, at the bridge's end: no apps call is taken from now
+    /// on, those under way end (each at a safe point, or ended after
+    /// [`JOBS_END_WITHIN`]), and only then is every app stopped, so none can
+    /// start after this returns.
     pub async fn stop_all(&self) {
+        self.closing.store(true, Ordering::SeqCst);
+        let until = Instant::now() + JOBS_END_WITHIN;
+        loop {
+            {
+                let mut jobs = lock(&self.jobs);
+                while jobs.try_join_next().is_some() {}
+                if jobs.is_empty() || Instant::now() >= until {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut jobs = std::mem::take(&mut *lock(&self.jobs));
+        jobs.shutdown().await;
         let apps: Vec<(watch::Sender<bool>, Arc<Mutex<Status>>)> = lock(&self.apps)
             .values()
             .map(|app| (app.wanted.clone(), app.status.clone()))
@@ -409,6 +459,11 @@ impl Apps {
         log: Option<Arc<Log>>,
     ) {
         let mut apps = lock(&self.apps);
+        // Never once the bridge stops: its last look at the apps (`stop_all`)
+        // is under this same lock, after `closing` was set.
+        if self.closing.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(app) = apps.get(name) {
             let mut status = lock(&app.status);
             if run && !*app.wanted.borrow() && status.state != "stopping" {
@@ -529,8 +584,44 @@ impl Apps {
         Ok(Some((app.log, wanted)))
     }
 
-    /// `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`.
+    /// `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
+    /// `apps/logs`. A call that changes something is the bridge's own job, at
+    /// most [`MOST_JOBS`] of them at once: it runs to its end though its
+    /// caller leaves, and the caller, if still there, gets its answer.
     pub async fn call(
+        shared: &Arc<Shared>,
+        service: &str,
+        request: Map<String, Value>,
+    ) -> Result<Value, String> {
+        if matches!(service, "apps/list" | "apps/logs") {
+            return Self::change(shared, service, request).await;
+        }
+        let apps = &shared.apps;
+        if apps.closing.load(Ordering::SeqCst) {
+            return Err(STOPPING.into());
+        }
+        let Ok(place) = apps.admitted.clone().try_acquire_owned() else {
+            return Err(format!(
+                "{MOST_JOBS} apps calls are under way already; try again once one has ended"
+            ));
+        };
+        let (answer, answered) = oneshot::channel();
+        {
+            let (shared, service) = (shared.clone(), service.to_owned());
+            let mut jobs = lock(&apps.jobs);
+            while jobs.try_join_next().is_some() {}
+            jobs.spawn(async move {
+                let _place = place;
+                let _ = answer.send(Self::change(&shared, &service, request).await);
+            });
+        }
+        answered
+            .await
+            .unwrap_or_else(|_| Err(format!("{STOPPING}: the call was ended unfinished")))
+    }
+
+    /// One apps call, as [`Apps::call`] runs it.
+    async fn change(
         shared: &Arc<Shared>,
         service: &str,
         request: Map<String, Value>,
@@ -559,6 +650,9 @@ impl Apps {
                 write_note(&folder, &entry, false)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 apps.register(shared, &name, &entry, true, None);
+                if apps.closing.load(Ordering::SeqCst) {
+                    return Err(STOPPING.into());
+                }
                 apps.settled(&name).await;
                 if let Some(why) = apps.stuck(&name) {
                     return Err(format!(
@@ -908,6 +1002,11 @@ async fn deploy(
         }
         Err(_) => return Err("the files could not be written".into()),
     }
+    // A safe place to stop: nothing of the app has changed yet.
+    if apps.closing.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(&staged);
+        return Err(format!("{STOPPING}: nothing was replaced"));
+    }
     // The old version stopped, all of its processes, a killed bridge's too:
     // else nothing is replaced, and the old version is as it was.
     let folder = root.join(name);
@@ -933,6 +1032,12 @@ async fn deploy(
         let _ = fs::remove_dir_all(&staged);
         put_back(log);
         return Err(format!("nothing was replaced: {why}"));
+    }
+    // Another: the old version is stopped and still in place; it starts with
+    // the bridge, as its note says.
+    if apps.closing.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(&staged);
+        return Err(format!("{STOPPING}: nothing was replaced"));
     }
     let replaced = root.join(format!("{REPLACED}{name}"));
     if let Err(error) = swap(&folder, &staged, &replaced) {

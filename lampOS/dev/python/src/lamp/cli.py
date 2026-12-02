@@ -233,16 +233,15 @@ def _find(args: argparse.Namespace) -> int:
         parts = urlsplit(client._url(name, client.DEFAULT_PORT))  # ValueError: not an address (exit 2)
         host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
         try:
-            addresses = _addresses(host, port)
+            reached = _reach(host, port, args.seconds)
         except OSError as error:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
-        address, error = _first_reached(addresses, port, args.seconds)
-        if error is not None:  # the OS's own words, and what fixes them
-            said, fix = _port_trouble(error, args.seconds)
-            failed.append((f"{host} is {' or '.join(addresses)}, but {_hostport(address, port)} {said}", fix))
+        if reached.error is not None:  # the OS's own words, and what fixes them
+            said, fix = _port_trouble(reached.error, args.seconds)
+            failed.append((f"{host} is {' or '.join(reached.tried)}, but {_hostport(reached.address, port)} {said}", fix))
             continue
-        found.append({"name": host, "address": address, "port": port})
+        found.append({"name": host, "address": reached.address, "port": port})
     if args.json:
         _print_json(found)
     else:
@@ -325,23 +324,20 @@ def _doctor(args: argparse.Namespace) -> int:
         check(False, str(error), "a name, lamp-xxxx.local, or an IP address, with :port if it has its own")
         return done(USAGE)
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
-    looked = time.monotonic()
     try:
-        addresses = _addresses(host, port)
+        reached = _reach(host, port, 3)
     except OSError as error:
         check(False, f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host))
         return done(UNREACHABLE)
-    took = time.monotonic() - looked
-    said_all = " or ".join(addresses)
-    if took >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
-        at = addresses[0] if port == client.DEFAULT_PORT else _hostport(addresses[0], port)
-        check(True, f"{host} is {said_all}, but looking it up took {took:.1f} s",
-              f"export LAMP={at}, and open Mirror at http://{_hostport(addresses[0], port)}/", note=True)
+    address, said_all = reached.address, " or ".join(reached.tried)
+    if reached.looked >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
+        at = address if port == client.DEFAULT_PORT else _hostport(address, port)
+        check(True, f"{host} is {said_all}, but looking it up took {reached.looked:.1f} s",
+              f"export LAMP={at}, and open Mirror at http://{_hostport(address, port)}/", note=True)
     else:
-        check(True, f"{host} is {said_all}" if addresses != [host] else f"the address is {host}")
-    address, error = _first_reached(addresses, port, 3)
-    if error is not None:
-        said, fix = _port_trouble(error)
+        check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
+    if reached.error is not None:
+        said, fix = _port_trouble(reached.error)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
     check(True, f"{_hostport(address, port)} takes connections")
@@ -400,31 +396,74 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) if part.isdigit() else -1 for part in version.split("."))
 
 
-def _addresses(host: str, port: int) -> list[str]:
-    """Every address ``host`` resolves to, each once (OSError: none). A .local name's IPv4 ones
-    are asked for first, alone: a lamp answers mDNS's A question and not AAAA, and a system
-    asking both waits 5 s for the second; only when there are none, the usual way."""
+class _Reached:
+    """Where a name's port was reached: every address tried, in turn, the one that took the
+    connection (else the first tried, with its error), and how long the name's lookups took."""
+
+    def __init__(self) -> None:
+        self.tried: list[str] = []
+        self.address = ""
+        self.error: OSError | None = None
+        self.looked = 0.0
+
+
+def _reach(host: str, port: int, within: float) -> _Reached:
+    """Try ``host``'s port at each address it resolves to, in turn, as connecting does, until one
+    takes a connection, all within one deadline, ``within`` seconds. A .local name's IPv4
+    addresses are asked for first, alone (a lamp answers mDNS's A question and not AAAA, and a
+    system asking both waits 5 s for the second); only when every one of them fails, or there
+    are none, is the name asked for all its addresses, IPv6 too, and those not tried yet are.
+    OSError when the name resolves to nothing at all."""
+    deadline = time.monotonic() + within
+    reached = _Reached()
+    failures: list[tuple[str, OSError]] = []
+
+    def lookup(family: int) -> list[str]:
+        started = time.monotonic()
+        try:
+            return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, family, socket.SOCK_STREAM)))
+        finally:
+            reached.looked += time.monotonic() - started
+
+    def attempt(addresses: list[str]) -> bool:
+        for address in addresses:
+            if address in reached.tried:
+                continue
+            reached.tried.append(address)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                failures.append((address, TimeoutError(f"no time was left within {within:g} s")))
+                continue
+            try:
+                socket.create_connection((address, port), timeout=left).close()
+            except OSError as error:
+                failures.append((address, error))
+                continue
+            reached.address = address
+            return True
+        return False
+
+    def failed() -> _Reached:
+        if not failures:  # a name with no address at all: as getaddrinfo itself would say
+            raise OSError(f"{host} has no address")
+        reached.address, reached.error = failures[0]  # the first, as connecting would say
+        return reached
+
     if host.lower().endswith(".local"):
         try:
-            return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)))
+            if attempt(lookup(socket.AF_INET)):
+                return reached
         except OSError:
-            pass
-    return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
-
-
-def _first_reached(addresses: list[str], port: int, within: float) -> tuple[str, OSError | None]:
-    """The first address whose port takes a connection, as connecting tries them in turn (a
-    dual-stack name's IPv6 address may be dead while its IPv4 one answers); else the first
-    address and its error."""
-    first: tuple[str, OSError] | None = None
-    for address in addresses:
-        try:
-            socket.create_connection((address, port), timeout=within).close()
-            return address, None
-        except OSError as error:
-            first = first or (address, error)
-    assert first is not None  # getaddrinfo gives one address at least
-    return first
+            pass  # no IPv4 address: the usual way
+    try:
+        everything = lookup(socket.AF_UNSPEC)
+    except OSError:
+        if failures:  # IPv4 addresses there were, and none took a connection
+            return failed()
+        raise
+    if attempt(everything):
+        return reached
+    return failed()
 
 
 def _port_trouble(error: OSError, within: float = 3) -> tuple[str, str]:
@@ -464,14 +503,14 @@ def _mirror(args: argparse.Namespace) -> int:
     parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        addresses = _addresses(host, port)
+        reached = _reach(host, port, 3)
     except OSError as error:
         raise NotConnected(f"can't find the lamp {host}: {error}") from None
-    address, error = _first_reached(addresses, port, 3)
-    if error is not None:
-        raise NotConnected(f"can't reach the lamp's bridge at {parts.netloc}: {error}") from None
-    # By its address: a browser may find no .local name (Chrome says NXDOMAIN) where lm does.
-    page = f"http://{_hostport(address, port)}/" if host.lower().endswith(".local") else f"http://{parts.netloc}/"
+    if reached.error is not None:
+        raise NotConnected(f"can't reach the lamp's bridge at {parts.netloc}: {reached.error}") from None
+    # By the address that took the connection: a browser may find no .local name (Chrome says
+    # NXDOMAIN) where lm does.
+    page = f"http://{_hostport(reached.address, port)}/" if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
     _print_json({"mirror": page}) if args.json else print(page)

@@ -26,9 +26,9 @@ names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
 apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
 gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
-SIGTERM or SIGINT stops it: its apps first, each app's whole process group
-(SIGTERM, SIGKILL 2 s later to what is left), then its bus sockets, within a
-second. Run as user `lampos` (bus group), as the
+SIGTERM or SIGINT stops it: the apps calls under way first (up to 1 s), then
+its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
+left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
 design says.
 
 ## What is done
@@ -59,9 +59,9 @@ design says.
   (`tasks/*` included); `json+pcm` as `{"audio": <header line, whole>,
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
-- **Up to 256 topics at once** (all clients together) and 256 subscriptions per
-  client: Mirror subscribes to every topic (118 on a lamp on 2 Dec; the bus
-  could name about 141). The 256 holds exactly: a feed's thread counts until it
+- **Up to 256 topics at once** (all clients together) and 192 subscriptions per
+  client, so one client never holds every feed: Mirror subscribes to every
+  topic (118 on a lamp on 2 Dec; the bus could name about 141). The 256 holds exactly: a feed's thread counts until it
   has ended, a let-go one too, and a feed let go a moment ago is taken back,
   socket and kept value as they were, while its thread still runs (a page
   loaded again subscribes to the same topics at once). Each feed thread has a
@@ -69,7 +69,14 @@ design says.
 - **Client publish**: `advertise` (json only) makes a bus publisher named
   `bridge`, kind `latest` if the topic is declared latest, else `event`; each
   `clientMessageData` must be JSON and is published with the monotonic clock
-  stamped. Any topic.
+  stamped. Any topic but `camera/image`, the eyes' own (what it names is a file
+  the bridge reads), refused; at most 128 channels per client.
+- **A slow client**: each client's topics' messages wait to be written up to
+  8 MiB (`MOST_QUEUED_BYTES`), every subscription's together; past that they
+  are dropped and counted, never waited for, so the forwarders and the other
+  clients go on, a `latest` topic's newest kept back for the client and sent
+  once there is room, and the client is told once (a `warning` status, "this
+  client reads more slowly than its topics come: …").
 - **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
@@ -136,9 +143,17 @@ design says.
     `ended pid N and its group, left running by an earlier bridge`. A line over
     16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
     removal under way, one change of an app's folder at a time. An apps call
-    runs to its end on a task of its own, its caller there or gone: a client
+    that changes something (`deploy`, `start`, `stop`, `remove`) is the
+    bridge's own job: it runs to its end, its caller there or gone (a client
     that leaves part way through a redeploy no longer leaves the old version
-    stopped and the new one not started (its answer simply goes nowhere).
+    stopped and the new one not started; its answer simply goes nowhere). At
+    most 8 are under way at once, every client's together, one at a time in
+    the order they came; one past them is refused, `8 apps calls are under way
+    already; try again once one has ended`. When the bridge stops, no apps call
+    is taken (`the bridge is stopping`), those under way end at a safe point
+    (a deploy before anything of the app has changed, or with its old version
+    stopped in place) or are ended after 1 s, and only then is every app
+    stopped, so nothing starts after the bridge has stopped.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -246,7 +261,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 49 unit + 2 cli + 34 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 56 unit + 2 cli + 40 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -484,31 +499,37 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
-  current and `jpeg`, else `/run/lampos-eyes/sight.jpg` (the eyes' and
-  lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
+  current and `jpeg`, and only when that file is in the eyes' own runtime
+  folder, `/run/lampos-eyes` (every link followed: none out of it), else
+  `/run/lampos-eyes/sight.jpg` (the eyes' and lamp-control's); each new frame once, at most 5 a second, only a whole JPEG
   (start and end markers) under 2 s old and at most 256 KiB, as lamp-control
   reads it, read through the opened file with a cap. A capture stamp is taken
   only when it is a time the clock can hold (else the file's time), so no stamp
   can end the shared camera feed. The bridge adds no privacy gate of its own
   (fully open): the eyes remove the file when the camera closes, which they do
   for the privacy switch.
-- Limits: 64 connections (page loads included), 256 topics, 256 subscriptions
-  and 16 calls per client, 1,024 messages queued per client, 256 per topic's
-  fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
-  16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
-  20 s.
+- Limits: 64 connections (page loads included), 256 topics, 192
+  subscriptions, 128 published channels and 16 calls per client, 1,024
+  messages and 8 MiB of topics' messages queued per client, 256 per topic's
+  fan-out (a slow client loses its own), an 8 MiB WebSocket message
+  (`apps/deploy` carries up to 5 MiB of files, base64, in one), a 16 KiB
+  request head, a 1 MiB reply, 1 s for a body datagram; a ping every 20 s.
 - Reviews answered here: the Reviewer's HOLD on #9447 at `7af93e2fe0` (a
-  removal leaving an earlier bridge's version a start would run), the
-  Reviewer's HOLD on #9447 at `aafb3b479d` (an
-  unreadable note taken for no note, so both whole versions deleted), the
-  Reviewer's HOLD on #9447 at `14db07cb23` (a
+  removal leaving an earlier bridge's version a start would run),
+  the Reviewer's HOLD on #9447 at `aafb3b479d` (an
+  unreadable note taken for no note, so both whole versions deleted),
+  the Reviewer's HOLD on #9447 at `14db07cb23` (a
   refused rename in `reconcile` deleting both whole versions; a group not
-  proven ended still giving `stopped`, a success or a replacement), the
-  Reviewer's HOLD on #9447 at `a23573c398` (an
+  proven ended still giving `stopped`, a success or a replacement),
+  the Reviewer's HOLD on #9447 at `a23573c398` (an
   app's descendants outliving a stop, a removal, its own exit and a killed
   bridge's recovery; a stop cut short skipping that recovery; a redeploy cut
   short leaving neither version; a redeploy stranding its log's listeners),
-  the Reviewer's HOLD on #9431 at `07f43be4c` (the
+  the Reviewer-lead's HOLD on #9431 at `665d03eba7` (a
+  client that stops reading holding up to 1,024 messages, camera frames
+  among them; a client naming any file for the camera's frame; the 16 MiB
+  message, the uncapped publishers and one client's hold on every feed), the
+  Reviewer's HOLD on #9431 at `07f43be4c` (the
   package classification; a queue-full fixture that did not reach a full
   queue on Linux), Reviewer-three's two P2s at `bd4c2a11c` (a kept value
   taken unseen at feed start; a reply cut at 1 MiB), the Reviewer's four on
