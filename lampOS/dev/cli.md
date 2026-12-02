@@ -9,8 +9,8 @@ lm --help
 
 **Evidence:** except for `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
 `find` injects label resolution and TCP success; `mirror` captures the browser-open request.
-Historical read-only excerpts are unchanged from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
-client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
+Historical read-only excerpts come from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
+client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The `doctor` topic/service counts below are replaced by labelled placeholders; other captured fields are unchanged. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
 An [earlier implementation review](https://github.com/autonomous-ai/lampOS/pull/9427#issuecomment-7351747071) found startup/log handoff defects; this client includes repairs. These positive captures do not independently qualify all failure/race paths or replace that review.
 
 ## `find` · Find lamps on this network
@@ -67,7 +67,7 @@ sent on demo/hello
 
 ## `call` · Request one service result
 
-Sends one JSON object and prints the response; inspect outcome/error fields. **Fake capture.** For a named `body/mood` gesture/move, prints `sent: true` for dispatch, then waits for the body's completion event before `played`. A drop fails with a reason. `--no-wait` skips the body wait. `--timeout 5` bounds waiting without cancelling an accepted request.
+Sends one JSON object and prints the response; inspect outcome/error fields. **Fake capture.** For a named `body/mood` gesture/move, prints `sent: true` for dispatch, then waits for the body's completion event before `played`. A drop fails with a diagnostic; see the [folded-start note](#move--play-your-own-poses) before asking for a gesture. `--no-wait` skips the body wait. `--timeout 5` bounds waiting without cancelling an accepted request.
 
 ```console
 $ lm call body/mood '{"gesture":"nod"}'
@@ -105,6 +105,10 @@ Take a short walk, then return to one small task.
 
 Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI waits for the body's completion event and prints `played <name>` (`played move` with the default name); drops fail, reach limits warn. `--no-wait` prints dispatch only. A move name is like a file name: reuse it; new frames replace that name, with 64 names kept until body restart.
 
+On the tested hackathon lamp the base turns about ±22° from home (250 encoder counts each way), head pitch is about 13° up to 1° down from standing, and roll is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not yet show that admission cap. Other lamps may have different limits.
+
+A folded lamp may need 5–7 seconds to stand. On the tested lamp its first move is often dropped by the body's “a hand holds it” give-way rule, even with nobody touching it. The client diagnostic may omit that full reason. Ask the organiser to check the body before rerunning; do not automatically retry or disable the guard. A longer timeout does not override a refusal.
+
 ```console
 $ lm move '[[0,0,0,0,0],[0,0,-15,5,-5],[0,0,15,-5,5],[0,0,0,0,0]]' --step-ms 900 --name cli-curious
 played cli-curious
@@ -121,7 +125,7 @@ http://127.0.0.1:58273/
 
 ## `doctor` · Check the connection path
 
-Checks Python/dependencies, address resolution, TCP and the bridge handshake. **Real lamp; exit 0.** A healthy handshake does not test motors, speech or model services. This historical excerpt predates the `lampos-kit 0.1.17` version label and available lamp-version/sleep notes; do not expect identical fields today.
+Checks Python/dependencies, address resolution, TCP and the bridge handshake. **Historical real-lamp excerpt; exit 0, with topic/service counts shown as placeholders.** Counts vary as running programs add topics such as `demo/*` and `tutorial/*`; use `lm ls` to see the current set. A healthy handshake does not test motors, speech or model services. This historical excerpt predates the `lampos-kit 0.1.17` version label and available lamp-version/sleep notes; do not expect identical fields today.
 
 ```console
 $ lm doctor
@@ -129,7 +133,7 @@ ok    python 3.12.10, websockets 16.1.1, lamp 0.1.0
 ok    the lamp: 127.0.0.1:18765
 ok    the address is 127.0.0.1
 ok    127.0.0.1:18765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 14 services
+ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, <topic count> topics, <service count> services
 all good: lm ls lists what the lamp has
 ```
 

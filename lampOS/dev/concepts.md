@@ -62,7 +62,9 @@ requested physical movement completed.
 A **topic** carries messages for listeners: `room/presence` describes presence,
 and `body/joint_states` describes the joints. A **service** takes a request and
 returns an answer. Discover what this lamp advertises with `lamp.topics()` and
-`lamp.services()`; the available set can differ between lamps.
+`lamp.services()`; the available set can differ between lamps and runs. Topic
+counts vary as programs add names such as `demo/*` and `tutorial/*`; a count in
+a captured session is not a required total.
 
 For example, `lamp.listen("room/presence")` yields payloads as they arrive.
 `lamp.call("voice/say", {"text": "Hello"})` requests speech and returns its
@@ -81,6 +83,17 @@ that wait. Python's raw `lamp.call` still returns the service reply alone.
 “Played” reports the body's completion event, not an independent measurement.
 A move name is like a file name: reuse it. New frames under that name replace
 the move; the body keeps at most 64 names until it restarts.
+
+On the tested hackathon lamp, the base turns about ±22° from home (250 encoder
+counts each way), head pitch is about 13° up to 1° down from standing, and roll
+is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not yet
+show this admission cap. Other lamps may have different limits.
+
+A folded lamp may take 5–7 seconds to stand, but its first move is often dropped
+on the tested lamp by the body's “a hand holds it” give-way rule, even without
+anybody touching it. That full reason may be missing from the client diagnostic.
+Ask the organiser to check the body before rerunning; do not automatically
+retry or disable the guard. A longer wait does not override a refusal.
 
 ## Kept values are not event history
 
