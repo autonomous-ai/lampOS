@@ -372,15 +372,21 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
 @pytest.mark.parametrize("mode", ["clean", "refused", "overflow"])
 def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys, mode):
     """Overflow after the top-of-loop check cannot turn a refusal into success."""
-    from lamp.client import _NumberedInbox, _SendMarks
+    from lamp.client import Lamp, _NumberedInbox, _SendMarks
 
     boundary, entered, release = threading.Event(), threading.Event(), threading.Event()
-    inboxes, takes = [], []
-    written, take = _SendMarks.written, _NumberedInbox.take_numbered
+    inboxes, takes, requests = [], [], []
+    service_replied = threading.Event()
+    attach, written, take = Lamp._attach, _SendMarks.written, _NumberedInbox.take_numbered
+
+    def observed(self, topics, *args, **kwargs):
+        inbox = attach(self, topics, *args, **kwargs)
+        if topics == ("body/gesture",):
+            inboxes.append(inbox)
+        return inbox
 
     def marked(self):
         written(self)
-        inboxes.append(self._inbox)
         boundary.set()
 
     def paused(self, timeout):
@@ -390,16 +396,22 @@ def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys,
             assert release.wait(3)
         return take(self, timeout)
 
+    monkeypatch.setattr(Lamp, "_attach", observed)
     monkeypatch.setattr(_SendMarks, "written", marked)
     monkeypatch.setattr(_NumberedInbox, "take_numbered", paused)
     demo = load("new_gesture")
 
     def emit(state, name=None):
-        bridge.emit("body/gesture", {"name": name or demo.NAME, "state": state, "why": "busy, conversation"})
+        event = {"name": name or demo.NAME, "state": state, "why": "busy, conversation"}
+        if "source" in requests[0]:
+            event["source"] = requests[0]["source"]
+        bridge.emit("body/gesture", event)
 
     def mood(request):
+        requests.append(request)
         assert boundary.wait(3)
         emit("began")
+        service_replied.set()
         return {"sent": True}
     bridge.add_service("body/mood", mood)
 
@@ -426,12 +438,15 @@ def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys,
             demo.main()
             assert "'state': 'over'" in capsys.readouterr().out
         else:
-            with pytest.raises(lamp.ServiceError, match="lost" if mode == "overflow" else "busy"):
+            # Require failure after a successful dispatch and observed refusal/loss,
+            # without coupling the safety oracle to the client's diagnostic wording.
+            with pytest.raises(lamp.ServiceError):
                 demo.main()
             assert "'state': 'over'" not in capsys.readouterr().out
     finally:
         release.set()
         worker.join(4)
-        assert entered.is_set() and not worker.is_alive()
+        assert service_replied.is_set() and entered.is_set() and not worker.is_alive()
+        assert len(inboxes) == 1 and len(requests) == 1
         assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
         assert inboxes[0].dropped == (2 if mode == "overflow" else 0)
