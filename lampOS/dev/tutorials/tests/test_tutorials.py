@@ -35,8 +35,8 @@ def program(slug):
 def bridge(monkeypatch):
     server = fixtures.lamp_bridge()
     server.kept["body/joint_states"] = fixtures.JOINTS
-    server.add_topic("camera/jpeg", kept={"format": "jpeg", "data": base64.b64encode(b"\xff\xd8\xff\xd9").decode()})
-    server.add_topic("mic2/audio", kept={"audio": {"sample_rate": 16000, "channels": 1, "sample_format": "S16LE"}, "pcm_b64": base64.b64encode(bytes(640)).decode()})
+    server.add_topic("camera/jpeg", kind="event")
+    server.add_topic("mic2/audio", kind="event")
     server.remove_service("think/fast")
     server.add_service("think/fast", lambda request: {"text": "Hello"})
     fixtures.FakeAgent(server, answer="Take a short stretch break.")
@@ -47,6 +47,7 @@ def bridge(monkeypatch):
     errors = []
     sent_presence = []
     server.tutorial_presence = True
+    server.tutorial_camera = True
     server.tutorial_transition_at = None
 
     def produce():
@@ -55,6 +56,10 @@ def bridge(monkeypatch):
             while not stop.wait(0.02):
                 count += 1
                 server.emit("body/joint_states", fixtures.JOINTS)
+                if server.tutorial_camera and "camera/jpeg" in server.subscribed():
+                    server.emit("camera/jpeg", {"format": "jpeg", "data": base64.b64encode(b"\xff\xd8\xff\xd9").decode()})
+                if "mic2/audio" in server.subscribed():
+                    server.emit("mic2/audio", {"audio": {"sample_rate": 16000, "channels": 1, "sample_format": "S16LE"}, "pcm_b64": base64.b64encode(bytes(640)).decode()})
                 if server.tutorial_presence and "room/presence" in server.subscribed():
                     # Repeat empty then occupied after startup: code must ignore the kept true.
                     present = len(sent_presence) >= 2
@@ -135,6 +140,16 @@ def test_camera_missing_never_enables_or_publishes(bridge):
     bridge.remove_topic("camera/jpeg")
     with pytest.raises(RuntimeError, match="not advertised"):
         exec(program("07-camera-and-mic"), {})
+    assert not bridge.calls and not bridge.published
+    assert lamp._default.closed
+
+
+def test_silent_camera_times_out_without_mutation(bridge):
+    bridge.tutorial_camera = False
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout):
+        exec(program("07-camera-and-mic"), {})
+    assert 2.8 <= time.monotonic() - started < 4
     assert not bridge.calls and not bridge.published
     assert lamp._default.closed
 
