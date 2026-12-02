@@ -463,11 +463,13 @@ chờ First đồng ý; sản phẩm chưa đặt nó), có ba thay đổi, đ�
   (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
   cho thứ tự cứng lời hứa, chuyện đang dở rồi mới nhất. Vẫn điền tham lam
   và vẫn giữ dải sở thích.
-- **Lượt của ai (voice, S5).** Ghi chú của một người, đầy đủ hay không, chỉ
-  được kể cho lượt có phạm vi vừa nhận ra đúng người đó. Lượt có phạm vi đến
-  từ một cái tên mà mắt đang giữ (`LAMP_FACE_STICKY`,
-  `ScopeSnapshot::sticky`) được kể ghi chú của căn phòng
-  (`ScopeSnapshot::note_person`), và ghi chú được hỏi lại ở mỗi lượt có
+- **Lượt của ai (voice, S5).** Ghi chú của một người, đầy đủ hay không,
+  không bao giờ được kể cho lượt mang một cái tên mà mắt đang giữ. Lượt có
+  phạm vi đến từ một cái tên mà mắt đang giữ (dấu giữ của
+  `LAMP_FACE_STICKY`, trường `eyes_held` của phạm vi) được kể ghi chú của
+  căn phòng (`ScopeSnapshot::note_person`); câu đèn tự bắt đầu nói với chủ
+  (sticky, nhưng không phải tên mắt đang giữ) vẫn giữ ghi chú của chủ; và
+  ghi chú được hỏi lại ở mỗi lượt có
   người của ghi chú khác lượt trước. S5 trên Alex (3/12): mặt một vị khách
   ở chỗ của chủ, tên chủ vẫn được giữ, đã được kể ghi chú đầy đủ của chủ và
   nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Không unit nào bật
