@@ -2573,6 +2573,9 @@ voice).
   sau 90 ngày không dùng chỉ rời khỏi `rids`, bản tóm tắt ở lại
   (`summaries::retire`, trong `maintain`), như chương tuần ở lại khi một
   nguồn hết hạn.
+  Bản tóm tắt dựa trên một dòng mà bản build cũ (không có tóm tắt, sau khi
+  trả hàng hoặc rollback) đã quên sẽ bị xoá lúc khởi động và trước khi
+  `summary` hay `summary_prepare` đưa nó ra (`summaries::stale`).
 - **Tắt:** không gửi lệnh tóm tắt nào, thứ tự ngày như cũ, không giữ lần gọi
   nào; mọi câu trả lời giữ nguyên từng byte.
 
