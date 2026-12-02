@@ -165,22 +165,27 @@ def test_tcp_probe_does_not_print_traceback(tmp_path):
         assert "InvalidMessage" not in errors.read()
 
 
-def test_product_admission_is_separate_from_playback_window():
+def test_recorded_product_yaw_admission_boundary():
     desk = Desk()
     try:
         request = move("wide")
-        request["move"]["frames"][1][2] = 300
+        request["move"]["frames"][1][2] = 250
         assert move_refusal(request["move"]) is None
         desk.mood(request)
         maximum = STAND[0]
-        for _ in range(18):
-            desk.advance(0.1)
+        # Sample every physics step so the 750 ms apex is not skipped by 100 ms reads.
+        for _ in range(900):
+            desk.advance(0.002)
             maximum = max(maximum, round(desk.joints()["commanded"][0] / RAD + 2048))
         assert maximum == STAND[0] + 250
         assert desk.events[-1] == {"name": "wide", "state": "over"}
-        # The product ceiling still rejects impossible requests, independently of playback.
-        request["move"]["frames"][1][2] = 1301
-        assert move_refusal(request["move"]) == "move exceeds joint reach"
+        # 251 is the boundary; 341 is the real lamp's refused 30-degree request.
+        for counts in (251, 341):
+            request["move"]["frames"][1][2] = counts
+            desk.mood(request)
+            assert move_refusal(request["move"]) == "move exceeds joint reach"
+            assert desk.events[-1] == {"name": "wide", "state": "dropped", "why": "move exceeds joint reach"}
+            assert desk.motion is None
     finally:
         desk.close()
 
