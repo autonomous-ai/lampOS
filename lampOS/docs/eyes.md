@@ -4339,7 +4339,9 @@ passes it, and a test (`nothing_deployed_passes_record`) checks every file
 under `deploy/` for the word.
 
 - **Where:** `/var/lib/lampos-eyes/record/<start in Unix ms>/`, that place
-  only, inside the eyes' state folder, which a reset wipes. The `record`
+  only, which a reset wipes: the product's reset plan names the folder,
+  and the session's own people file with its siblings (#9325, the
+  Reviewer-lead's P2). The `record`
   folder is made owner-only if missing and refused if it is a link or open
   to anyone else. Each start writes a new folder; folders are 0700 and
   files 0600.

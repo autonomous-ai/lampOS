@@ -34,7 +34,7 @@ echo "Dec 02 lamp-6baf lamp-eyes[1]: lamp-eyes: recording each look in /var/lib/
 STAND_IN
 printf '#!/bin/sh\n' >"$T/lamp-eyes"
 chmod +x "$T/systemctl" "$T/journalctl" "$T/lamp-eyes"
-export FAKE_DIR=$T SYSTEMCTL=$T/systemctl JOURNALCTL=$T/journalctl DROPIN_DIR=$T/dropins RECORDS=$T/record
+export FAKE_DIR=$T SYSTEMCTL=$T/systemctl JOURNALCTL=$T/journalctl DROPIN_DIR=$T/dropins RECORDS=$T/record EVAL_PEOPLE=$T/eval-people.json
 
 out=$(bash "$SCRIPT" start "$T/lamp-eyes" 2>&1)
 check "start says the eyes are recording" grep -q 'recording each look in' <<<"$out"
@@ -43,7 +43,7 @@ check "start writes the drop-in" test -f "$dropin"
 line=$(sed -n 's/^ExecStart=\(..*\)$/\1/p' "$dropin")
 check "the drop-in clears the unit's ExecStart first" grep -qx 'ExecStart=' "$dropin"
 check "the test build runs" grep -q "^$T/lamp-eyes --lock-directory" <<<"$line"
-check "the session's own people" grep -q -- '--people /var/lib/lampos-eyes/eval-people.json' <<<"$line"
+check "the session's own people" grep -q -- "--people $T/eval-people.json" <<<"$line"
 check "the session's own who socket" grep -q -- '--who-socket /run/lampos-eyes/eval-who.sock' <<<"$line"
 check "no known file" bash -c '! grep -q -- --known-file <<<"$1"' _ "$line"
 check "the lamp's people untouched" bash -c '! grep -q -- "lampos-eyes/people.json" <<<"$1"' _ "$line"
@@ -60,9 +60,16 @@ printf '{}\n{}\n' >"$T/record/1764650000000/looks.jsonl"
 out=$(bash "$SCRIPT" status 2>&1)
 check "status counts the newest recording" grep -q '1 frames, 2 looks, 0 timeline lines' <<<"$out"
 
+: >"$T/eval-people.json"
 out=$(bash "$SCRIPT" stop 2>&1)
 check "stop removes the drop-in" test ! -e "$dropin"
 check "stop says the product's eyes run" grep -q "the product's eyes: active" <<<"$out"
+check "stop warns of recordings left on the lamp" grep -q '1 recording(s) of people' <<<"$out"
+check "stop warns of the session's face prints left" grep -q "face prints are still on this lamp" <<<"$out"
+rm -rf "$T/record" "$T/eval-people.json"
+bash "$SCRIPT" start "$T/lamp-eyes" >/dev/null 2>&1
+out=$(bash "$SCRIPT" stop 2>&1)
+check "nothing left, no warning" bash -c '! grep -q warning <<<"$1"' _ "$out"
 
 out=$(bash "$SCRIPT" start "$T/missing" 2>&1)
 check "a missing build is refused" grep -q 'is not an executable' <<<"$out"
