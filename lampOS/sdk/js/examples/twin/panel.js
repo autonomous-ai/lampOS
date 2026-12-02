@@ -251,10 +251,14 @@ const hearing = (() => {
   let context = null;
   let language = 'en';
   const button = el('button', { id: 'hear', disabled: !available });
+  // The lamp's own voice (lamp.say -> the real voice -> the relay's speech) plays in this page whenever the page is the lamp's speaker (audio.js:
+  // speaker-only, or a started microphone); then the browser's own voice stays quiet, so a line is spoken once, by one of the two. Where there is
+  // no page audio to attach (no voice key, or not started with --page-audio) the lamp has no voice of its own here and this browser speaks its lines.
+  const lampPlays = () => Boolean(window.twinAudio) && (window.twinAudio.speakerOnly?.() === true || ['listening', 'muted'].includes(window.twinAudio.state?.()));
   const note = el('div', { className: 'hint', textContent: available
-    ? 'The page makes the sound, not the lamp; the microphone is never played.'
+    ? "The lamp's own voice plays here when it has one; with no voice key this browser speaks its lines. The microphone is never played."
     : 'A real lamp speaks through its own speaker.' });
-  const draw = () => { button.textContent = available ? `Sound: ${on ? 'on' : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
+  const draw = () => { button.textContent = available ? `Sound: ${on ? `on (${lampPlays() ? "the lamp's own voice" : "this browser's voice, no lamp voice here"})` : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
   const set = (value) => { on = value && available; if (!on) window.speechSynthesis?.cancel(); draw(); };
   const blip = () => {
     const oscillator = context.createOscillator();
@@ -283,6 +287,11 @@ const hearing = (() => {
     } catch (error) {
       say('no', `no sound in this page: ${error?.message ?? error}`);
       return;
+    }
+    // The page becomes the lamp's speaker (no microphone, no prompt) where the twin has page audio: the lamp's real voice then plays here.
+    if (window.twinAudio?.speaker) {
+      const attached = await window.twinAudio.speaker();
+      if (!attached.ok) say('no', `the lamp's voice cannot play in this page: ${attached.why}; this browser's voice is used`);
     }
     set(true);
     send({ type: 'hear', on: true });
@@ -314,6 +323,7 @@ const hearing = (() => {
     // The lamp's own words, in the browser's voice and the lamp's language.
     speak(text) {
       if (!on || typeof text !== 'string' || !text) return;
+      if (lampPlays()) return;   // the lamp's own voice says it in this page: not the browser's as well
       const synth = window.speechSynthesis;
       if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { say('no', "this browser has no speech voice: the line is only in the log"); return; }
       const utterance = new window.SpeechSynthesisUtterance(text);
