@@ -20,7 +20,8 @@
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   Memory: what the lamp keeps from one day to the next (lamp-memory, the product's own service, run unmodified in the container) lives in $LAMPOS_VIRTUAL_HOME/memory (0700),
-#                  so it survives a restart, --build and a new image. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
+#                  so it survives a restart, --build and a new image. The lamp's agent (OpenClaw) keeps its own state there too (memory/openclaw-state: its sessions and what it remembers;
+#                  memory/tasks: its work folder and lamp-tasks' store), so what you told it is still known after a restart. To make the lamp forget everything, stop it and delete that folder (rm -rf ~/.lampos-virtual/memory).
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
 #   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
@@ -72,7 +73,7 @@ for port in "$door" "$page"; do
   [ "${1:-}" = keys ] && break
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "virtual-lamp-docker: port $port is in use on this computer (another virtual lamp?): stop it, or pick others with LAMPOS_DOOR_PORT=N LAMPOS_PAGE_PORT=N" >&2; exit 2; fi
 done
-mkdir -p "$folder/keys" "$folder/memory" && chmod 700 "$folder" "$folder/keys" "$folder/memory"
+mkdir -p "$folder/keys" "$folder/memory/openclaw-state" "$folder/memory/tasks" && chmod 700 "$folder" "$folder/keys" "$folder/memory" "$folder/memory/openclaw-state" "$folder/memory/tasks"
 # On Linux the container writes the folder as you; Docker Desktop on a Mac maps the owner by itself.
 user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
@@ -87,7 +88,8 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # container prints goes to `docker logs`, and a code must not be kept there.
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \
-  -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" "$image" "$@" &
+  -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
+  -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
 lamp=$!
 (
   for _ in $(seq 1 600); do
