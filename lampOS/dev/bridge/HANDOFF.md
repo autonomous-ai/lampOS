@@ -67,10 +67,24 @@ design says.
   loaded again subscribes to the same topics at once). Each feed thread has a
   256 KiB stack and wakes 5 times a second while idle.
 - **Client publish**: `advertise` (json only) makes a bus publisher named
-  `bridge`, kind `latest` if the topic is declared latest, else `event`; each
-  `clientMessageData` must be JSON and is published with the monotonic clock
-  stamped. Any topic but `camera/image`, the eyes' own (what it names is a file
-  the bridge reads), refused; at most 128 channels per client.
+  `bridge`, kind `latest` if the topic is declared latest, else `event`; a
+  client may ask for either with the channel's `lamp_kind` (`latest` so a
+  program's state is given at once to one that subscribes later), refused
+  where the bus declares the other (`… is declared event: it keeps no
+  value`), or a word that isn't one. Each `clientMessageData` must be JSON
+  and is published with the monotonic clock stamped. Any topic but
+  `camera/image`, the eyes' own (what it names is a file the bridge reads),
+  refused; at most 128 channels per client.
+- **Client topics go away** (the rc1 developer run: a lamp went from 118 to
+  145 topics in an hour of tutorials): a topic a client brings onto the bus
+  (none there before its `advertise`) is a channel while a client publishes
+  on it and for 10 s after the last one stops (`Config::unpublished_for`, past
+  an app's first restarts: unadvertised, or gone); then it is left out of the
+  channels, `unadvertise` to every client, though the bus still lists it, until
+  a client advertises it again. One that was on the bus before, or that
+  something besides this bridge publishes, never goes; the bridge remembers
+  up to 1,024 such topics, past which the one unpublished longest is
+  forgotten (and is a channel again).
 - **A slow client**: each client's topics' messages and its calls' replies
   wait to be written up to 8 MiB (`MOST_QUEUED_BYTES`), all together, each
   counted until the writer has sent it. Past that a topic's message is
@@ -260,7 +274,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 41 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 44 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 

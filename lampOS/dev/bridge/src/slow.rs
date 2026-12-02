@@ -1139,6 +1139,7 @@ mod tests {
         Arc::new(Shared {
             config: crate::Config::new(bus, paths),
             channels: Mutex::new(crate::channels::Table::new()),
+            client_topics: Mutex::default(),
             changed: watch::Sender::new(0),
             feeds: crate::feeds::Feeds::default(),
             slow: Jobs::default(),
