@@ -1239,3 +1239,156 @@ async fn a_deployed_program_with_the_real_lamp_library_publishes() {
         .await
         .unwrap();
 }
+
+/// A port nobody listens on now.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn alive(pid: i32) -> bool {
+    rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap()).is_ok()
+}
+
+fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(15);
+    while !done() {
+        assert!(Instant::now() < until, "{what}");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_bridge_killed_outright_ends_its_leftover_app_before_starting_it_again() {
+    let root = PathBuf::from(format!("/tmp/lbr-it-{}-orphan", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let app = root.join("apps/forever");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(root.join("bus")).unwrap();
+    // A deployed app, as a deploy leaves it: its files and the bridge's note.
+    std::fs::write(
+        app.join("main.py"),
+        "import os, time\nwith open('pids.txt', 'a') as f:\n    f.write('%d\\n' % os.getpid())\nwhile True:\n    time.sleep(0.2)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        app.join(".lamp-app.json"),
+        r#"{"entry":"main.py","stopped":false}"#,
+    )
+    .unwrap();
+    let bridge = |port: u16| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
+            .args(["--port", &port.to_string(), "--bind", "127.0.0.1"])
+            .arg("--bus-root")
+            .arg(root.join("bus"))
+            .arg("--run")
+            .arg(root.join("run"))
+            .arg("--apps")
+            .arg(root.join("apps"))
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let pids = || -> Vec<i32> {
+        std::fs::read_to_string(app.join("pids.txt"))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| line.parse().ok())
+            .collect()
+    };
+    let mut first = bridge(free_port());
+    wait_for("the app started", || pids().len() == 1);
+    let leftover = pids()[0];
+    assert!(root.join("apps/.run/forever.pid").is_file(), "its pidfile");
+    // Killed outright: nothing of the bridge runs to end its app.
+    first.kill().unwrap();
+    first.wait().unwrap();
+    thread::sleep(Duration::from_millis(300));
+    assert!(alive(leftover), "the app outlives a bridge killed outright");
+    let mut second = bridge(free_port());
+    wait_for("the app started again", || pids().len() == 2);
+    let fresh = pids()[1];
+    assert_ne!(fresh, leftover);
+    wait_for("the leftover ended", || !alive(leftover));
+    assert!(alive(fresh), "one app runs, the new one");
+    // A clean stop ends the app.
+    rustix::process::kill_process(
+        rustix::process::Pid::from_raw(second.id() as i32).unwrap(),
+        rustix::process::Signal::TERM,
+    )
+    .unwrap();
+    second.wait().unwrap();
+    wait_for("the app ended with its bridge", || !alive(fresh));
+    assert!(
+        !root.join("apps/.run/forever.pid").exists(),
+        "its pidfile went with it"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_pid_given_to_another_process_is_never_ended() {
+    // A pidfile naming a live process of someone else's (this test's own),
+    // started at another time: left alone.
+    let root = PathBuf::from(format!("/tmp/lbr-it-{}-reuse", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let app = root.join("apps/other");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(root.join("apps/.run")).unwrap();
+    std::fs::create_dir_all(root.join("bus")).unwrap();
+    std::fs::write(app.join("main.py"), "import time\ntime.sleep(30)\n").unwrap();
+    std::fs::write(
+        app.join(".lamp-app.json"),
+        r#"{"entry":"main.py","stopped":false}"#,
+    )
+    .unwrap();
+    let mut bystander = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .unwrap();
+    let pid = bystander.id();
+    std::fs::write(
+        root.join("apps/.run/other.pid"),
+        format!(r#"{{"pid":{pid},"start":"linux:1"}}"#),
+    )
+    .unwrap();
+    let mut bridge = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
+        .args(["--port", &free_port().to_string(), "--bind", "127.0.0.1"])
+        .arg("--bus-root")
+        .arg(root.join("bus"))
+        .arg("--run")
+        .arg(root.join("run"))
+        .arg("--apps")
+        .arg(root.join("apps"))
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // The app runs with a pidfile of its own, and the bystander still lives.
+    let mine = root.join("apps/.run/other.pid");
+    wait_for("the app's own pidfile", || {
+        std::fs::read_to_string(&mine).is_ok_and(|text| !text.contains(&format!("\"pid\":{pid},")))
+    });
+    assert!(
+        alive(pid as i32),
+        "a process with the pid but another start time is left alone"
+    );
+    bridge.kill().unwrap();
+    bridge.wait().unwrap();
+    bystander.kill().unwrap();
+    bystander.wait().unwrap();
+    // The app the killed bridge left: ended by hand here.
+    if let Ok(text) = std::fs::read_to_string(&mine)
+        && let Some(app_pid) = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|note| note["pid"].as_i64())
+    {
+        let _ = rustix::process::kill_process_group(
+            rustix::process::Pid::from_raw(app_pid as i32).unwrap(),
+            rustix::process::Signal::KILL,
+        );
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+}
