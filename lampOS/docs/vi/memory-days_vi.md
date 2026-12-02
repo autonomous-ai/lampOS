@@ -1462,7 +1462,10 @@ người quen hỏi «what did you just say?» ngay sau lời nhắc thì không
 gì (product owner, 2/12): lời nhắc nói trước câu đầu tiên của họ. Bật công
 tắc này, lượt của họ được đưa cả các câu đó, nói lúc nào cũng được miễn trong
 cửa sổ 12 lượt và 600 giây của cuộc chat, mỗi câu kèm ghi chú và đánh dấu
-`(said in the room)` (`thread::RoomTold::lamps`). Các câu đó đã được nói to
+`(said in the room)` (`thread::RoomTold::lamps`). Một lời nhắc việc đã nói và
+câu trả lời của agent nói qua kênh trích dẫn của add-on cũng được giữ như câu
+lamp tự nói, chính lời của chúng là ghi chú; tắt công tắc thì câu trích dẫn
+không được giữ cho lượt nào, như trước (#2675). Các câu đó đã được nói to
 cho bất kỳ ai có mặt. Ngoài ra không gì thay đổi: câu riêng của người khác
 không bao giờ được đưa, bản tóm tắt chạy và ghi chú cuộc trò chuyện vẫn theo
 từng phạm vi.

@@ -235,6 +235,9 @@ reminder, task news), which the scoped context keeps as the room's
 whenever it was said, not only inside the conversation's 45 s chain, with
 its note and marked as said in the room, so "what did you just say?" after
 a nudge said before the person spoke is answered (the product owner, 2 Dec).
+A reminder said and an agent's answer said as an add-on's quoted line are
+kept as the lamp's own lines too, their words their note (`keep_written`);
+off, a quoted line is kept for no turn, as before (#2675).
 Another person's own lines are never told; the thread text stays the
 scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
 `thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`).

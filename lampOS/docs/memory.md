@@ -818,8 +818,10 @@ task news, is a written turn kept as the room's, so a known person who asked
 owner, 2 Dec): the nudge came before their own first line. With this
 switch their turn is also given those lines, whenever said within the
 chat's window (12 exchanges, 600 s), each with its note and marked
-`(said in the room)` (`thread::RoomTold::lamps`). They were said aloud to
-whoever was there. Nothing else changes: another person's own lines are
+`(said in the room)` (`thread::RoomTold::lamps`). A reminder said and an
+agent's answer said as an add-on's quoted line are kept as the lamp's own
+lines too, their words their note; off, a quoted line is kept for no turn,
+as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
 never told, the room's spoken talk outside their conversation stays as
 above, and the scopes' running summaries and talk notes stay their own.
 
