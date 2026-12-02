@@ -54,10 +54,14 @@ class FakeBridge:
         encodings: tuple[str, ...] = ("json",),
         subprotocol: str | None = SUBPROTOCOL,
         hello: bool = True,
+        metadata: dict[str, Any] | None = None,
+        pip_page: str | None = None,
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
         self.hello = hello
+        self.metadata = dict(metadata or {})  # serverInfo's
+        self.pip_page = pip_page  # what a plain GET of /pip/ answers, as the bridge serves its wheels
         self.lock = threading.RLock()
         self._ids = itertools.count(1)
         self.channels: dict[int, dict[str, Any]] = {}
@@ -76,6 +80,7 @@ class FakeBridge:
             subprotocols=[subprotocol] if subprotocol else None,  # type: ignore[list-item]
             compression=None,
             max_size=16 * 1024 * 1024,  # as lamp-bridge takes (dev/bridge/src/lib.rs, MOST_MESSAGE)
+            process_request=self._http,
         )
         self.port: int = self._server.socket.getsockname()[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -187,6 +192,16 @@ class FakeBridge:
 
     # The server's side of the protocol.
 
+    def _http(self, connection: ServerConnection, request: Any) -> Any:
+        """A plain GET on the same port, as the bridge serves pages: /pip/ when it has one."""
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            return None
+        if request.path == "/pip/" and self.pip_page is not None:
+            response = connection.respond(200, self.pip_page)
+            response.headers["Content-Type"] = "text/html; charset=utf-8"
+            return response
+        return connection.respond(404, "not here\n")
+
     def _handle(self, ws: ServerConnection) -> None:
         client = Client(ws)
         with self.lock:  # nothing else reaches this client before its hello
@@ -198,7 +213,7 @@ class FakeBridge:
                         "name": "fake lamp-bridge",
                         "capabilities": self.capabilities,
                         "supportedEncodings": self.encodings,
-                        "metadata": {},
+                        "metadata": self.metadata,
                         "sessionId": "1",
                     }
                 )
