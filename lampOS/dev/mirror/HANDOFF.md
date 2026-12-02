@@ -14,10 +14,13 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   name, and how many topics and services there are. The default address is the page's own host and port.
 - **The lamp:** lamp-school's 3D lamp (`lampOS/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
-  the lamp shows: `light/drawn` (what the ring drew, a program's `light/request` glow included) while it is fresh,
-  said within 3 s by its arrival and, once the lamp's clock is known, by its sending time; else the person's
-  `light/state` (dimmed in the chip when that too is older than 3 s). The chip says which (`data-source`, and its
-  title). Orbit and zoom with the mouse.
+  the lamp shows (`src/fresh.ts` ShownLight): `light/drawn` (what the ring drew, a program's `light/request` glow
+  included) while it is current, said within 3 s by its arrival and, once the lamp's clock is known, by its sending
+  time; else the person's `light/state`, current or not; else, if no state was ever heard, the last drawn light, not
+  current. Only a light there is is taken (`on` a bool, `colour` one of the ten, `level` 1 to 5): null, `{}` or a
+  wrong field is passed over and the light before it stands. The chip names the light shown, its source
+  (`data-source`) and whether it is current (`data-stale`; " · not current" and dimmed when not), looked at four
+  times a second, so a light goes out of date with no message. Orbit and zoom with the mouse.
 - **Camera:** `camera/jpeg`, its rate, size and capture age. A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
@@ -90,9 +93,9 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). It serves `dist/`, so
   build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age and the refusal matcher, with no
-  browser (`tests/unit/`, 22 tests).
+  browser (`tests/unit/`, 25 tests).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Nine tests, all passing on 2 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Ten tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
@@ -100,8 +103,11 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   the refusal, twice; a capture an hour old shows "captured 1.0 h ago", dimmed; mic2 chosen and listening stays
   chosen and read through a bridge restart, stays chosen and "not advertised" (mic1 not read) when the bridge comes
   back without it, and plays again when it is back (the old selection code fails this); a purple glow published
-  on `light/drawn` over a warm `light/state` turns the ring and the chip purple, and after 3 s with no more said
-  the ring is warm again (Mirror reading `light/state` only fails this). `tests/mirror.spec.ts`:
+  on `light/drawn` over a warm `light/state` turns the ring and the chip purple and stays while it is said once a
+  second (the state said every half second meanwhile), and 3 s after it is last said the ring is warm again (Mirror
+  reading `light/state` only fails this); a null, an empty and a wrong drawn light leave the warm light current; the
+  bridge gone, the warm light is said not to be current, and is current again when it is back; a drawn light alone,
+  never said again, turns "not current" with no message. `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
   the filter works, `dev/echo` returns its request, a publish on `mirror/test` comes back as a topic, captions

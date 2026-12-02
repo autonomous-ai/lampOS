@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from '../../src/fresh.ts';
+import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge, lightOf } from '../../src/fresh.ts';
 import { refers } from '../../src/link.ts';
 
 const WALL = 1_796_000_000_000; // this computer's time, ms since 1970
@@ -75,37 +75,72 @@ test("a bridge's refusal is matched to the topic or the channel it names", () =>
 
 const person = { on: true, colour: 'warm', level: 3 };
 const glow = { on: true, colour: 'purple', level: 4 };
+const blue = { on: true, colour: 'blue', level: 2 };
+const T = LIGHT_LASTS_MS;
 
-test('the ring shows what it drew while that is fresh: a glow over the person\'s light', () => {
+test('a light is taken only as the lamp says one: on a bool, one of the ten colours, a level from 1 to 5', () => {
+  assert.deepEqual(lightOf(person), person);
+  assert.deepEqual(lightOf({ on: false, colour: 'warm', level: 1, extra: 'kept out' }), { on: false, colour: 'warm', level: 1 });
+  for (const bad of [null, undefined, 0, 'warm', [], {}, { on: true }, { on: 'yes', colour: 'warm', level: 3 }, { on: true, colour: 'magenta', level: 3 },
+    { on: true, colour: 'warm', level: 0 }, { on: true, colour: 'warm', level: 6 }, { on: true, colour: 'warm', level: 2.5 },
+    { on: true, colour: 'warm', level: '3' }, { on: true, colour: 'Warm', level: 3 }]) {
+    assert.equal(lightOf(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("the ring shows what it drew while that is current: a glow over the person's light", () => {
   const shown = new ShownLight();
   assert.equal(shown.now(0), null, 'nothing heard yet');
-  shown.fromState(person, 0);
+  shown.fromState(person, 0n, 0);
   assert.deepEqual(shown.now(10), { light: person, source: 'light/state', stale: false });
   shown.fromDrawn(glow, ns(WALL), 100);
   assert.deepEqual(shown.now(200, WALL + 100), { light: glow, source: 'light/drawn', stale: false });
 });
 
-test('a drawn light not said again within its life gives way to the person\'s light', () => {
+test('a state arriving while the drawn light is current does not cover it, and is shown once that lapses', () => {
   const shown = new ShownLight();
-  shown.fromState(person, 0);
-  shown.fromDrawn(glow, ns(WALL), 0);
-  assert.equal(shown.now(LIGHT_LASTS_MS, WALL + LIGHT_LASTS_MS)?.source, 'light/drawn');
-  shown.fromState(person, LIGHT_LASTS_MS);
-  assert.deepEqual(shown.now(LIGHT_LASTS_MS + 1, WALL + LIGHT_LASTS_MS + 1), { light: person, source: 'light/state', stale: false });
+  shown.fromDrawn(glow, 0n, 0);
+  shown.fromState(blue, 0n, 1000);
+  assert.equal(shown.now(1500)?.source, 'light/drawn');
+  assert.deepEqual(shown.now(T + 1), { light: blue, source: 'light/state', stale: false });
 });
 
-test('a drawn light the bridge kept from long ago is not shown as now, by the lamp\'s clock', () => {
+test('a drawn light alone, not said again, goes out of date with no message, and is said to be', () => {
   const shown = new ShownLight();
-  shown.fromState(person, 0);
+  shown.fromDrawn(glow, 0n, 0);
+  assert.deepEqual(shown.now(T), { light: glow, source: 'light/drawn', stale: false });
+  assert.deepEqual(shown.now(T + 1), { light: glow, source: 'light/drawn', stale: true });
+});
+
+test('the person\'s light going out of date too is said to be, and still shown', () => {
+  const shown = new ShownLight();
+  shown.fromState(person, 0n, 0);
+  shown.fromDrawn(glow, 0n, 0);
+  assert.deepEqual(shown.now(T + 500), { light: person, source: 'light/state', stale: true });
+});
+
+test('a null, an empty or a wrong drawn light neither covers the person\'s light nor blocks a new one', () => {
+  const shown = new ShownLight();
+  shown.fromState(person, 0n, 0);
+  for (const bad of [null, {}, { on: true, colour: 'magenta', level: 9 }]) {
+    assert.equal(shown.fromDrawn(bad, 0n, 10), false, JSON.stringify(bad));
+    assert.deepEqual(shown.now(20), { light: person, source: 'light/state', stale: false });
+  }
+  assert.equal(shown.fromState(blue, 0n, 30), true);
+  assert.deepEqual(shown.now(40), { light: blue, source: 'light/state', stale: false });
+  assert.equal(shown.fromState({}, 0n, 50), false, 'a wrong state is passed over too');
+  assert.deepEqual(shown.now(60)?.light, blue);
+});
+
+test("a light the bridge kept from long ago is not current, by the lamp's clock", () => {
+  const shown = new ShownLight();
+  shown.fromState(person, ns(WALL), 0);
   shown.fromDrawn(glow, ns(WALL - 10_000), 0);   // (arrived just now, said ten seconds ago)
   assert.equal(shown.now(10, WALL)?.source, 'light/state');
   assert.equal(shown.now(10, null)?.source, 'light/drawn', "before the lamp's clock is known, only its arrival counts");
   shown.fromDrawn(glow, 0n, 0);                   // (a frame with no time: only its arrival counts)
   assert.equal(shown.now(10, WALL)?.source, 'light/drawn');
-});
-
-test('the person\'s light not said lately is marked stale, and still shown', () => {
-  const shown = new ShownLight();
-  shown.fromState(person, 0);
-  assert.deepEqual(shown.now(LIGHT_LASTS_MS + 500), { light: person, source: 'light/state', stale: true });
+  shown.fromState(person, ns(WALL - 10_000), 20);
+  shown.fromDrawn(glow, ns(WALL - 10_000), 20);
+  assert.deepEqual(shown.now(30, WALL), { light: person, source: 'light/state', stale: true });
 });
