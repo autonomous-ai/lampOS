@@ -78,7 +78,7 @@ class Client:
             "voice/say": {"outcome": "spoken"},
             "body/mood": {"sent": True}, "body/gaze": {"sent": True},
             "actions/tools": {"tools": []}, "skills/tools": {"tools": []},
-            "actions/call": {"ok": True, "level": 20}, "skills/call": {"ok": True},
+            "actions/call": {"ok": True, "level": {"volume": 25, "raw": 20, "max_volume": 80}}, "skills/call": {"ok": True},
             "schedule/call": {"store_id": "fake", "items": 0},
             "memory/call": {"ok": True, "people": []}, "eyes/who": {"people": []},
             "tasks/call": {"store_id": "fake", "summary": {}},
@@ -149,6 +149,59 @@ def test_error_or_wrong_shape_is_failure_without_dumping_reply(service, reply):
     assert not result["passed"]
     assert f'FAIL "service/{service}"' in output
     assert "PRIVATE_ERROR" not in output + json.dumps(result)
+
+
+@pytest.mark.parametrize("people", [None, "not-an-array", {}, True, 0])
+def test_memory_status_requires_people_array(people):
+    client = Client()
+    client.override["memory/call"] = {"ok": True, "people": people}
+    result, output = run(client)
+    assert not result["passed"]
+    assert 'FAIL "service/memory/call" unexpected_or_error_reply' in output
+
+
+@pytest.mark.parametrize("service", ["memory/call", "actions/call"])
+def test_success_flag_without_required_fields_fails(service):
+    client = Client()
+    client.override[service] = {"ok": True}
+    result, output = run(client)
+    assert not result["passed"]
+    assert f'FAIL "service/{service}" unexpected_or_error_reply' in output
+
+
+@pytest.mark.parametrize("level", [None, "not-a-level", 20, [], {}])
+def test_volume_level_requires_structure(level):
+    client = Client()
+    client.override["actions/call"] = {"ok": True, "level": level}
+    result, output = run(client)
+    assert not result["passed"]
+    assert 'FAIL "service/actions/call" unexpected_or_error_reply' in output
+
+
+@pytest.mark.parametrize("field", ["volume", "raw", "max_volume"])
+@pytest.mark.parametrize("value", [None, True, "20", 20.0, -1, 256])
+def test_volume_level_requires_unsigned_byte_fields(field, value):
+    client = Client()
+    level = {"volume": 25, "raw": 20, "max_volume": 80}
+    if value is None:
+        del level[field]
+    else:
+        level[field] = value
+    client.override["actions/call"] = {"ok": True, "level": level}
+    result, output = run(client)
+    assert not result["passed"]
+    assert 'FAIL "service/actions/call" unexpected_or_error_reply' in output
+
+
+@pytest.mark.parametrize("raw", [0, 20, 100])
+def test_native_volume_level_and_memory_status_shapes_pass(raw):
+    client = Client()
+    # A read may exceed the current ceiling; observing volume must not change it.
+    client.override["actions/call"] = {
+        "ok": True, "level": {"volume": min(100, (raw * 100 + 40) // 80),
+                               "raw": raw, "max_volume": 80}}
+    result, _ = run(client)
+    assert result["passed"]
 
 
 def test_wrong_nonce_is_not_readback():
