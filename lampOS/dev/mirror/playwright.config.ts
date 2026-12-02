@@ -7,6 +7,7 @@ import { defineConfig } from '@playwright/test';
 const port = Number(process.env.MIRROR_TEST_PORT) || 8797;
 export default defineConfig({
   testDir: 'tests',
+  testMatch: '*.spec.ts',            // (tests/unit/ is Node's own: `npm test`)
   timeout: 120_000,
   workers: 1,
   reporter: [['list']],

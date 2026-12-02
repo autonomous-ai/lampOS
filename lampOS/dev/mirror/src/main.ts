@@ -12,7 +12,8 @@
 import './style.css';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
-import { Player } from './listen.ts';
+import { Listening, Player } from './listen.ts';
+import { LampClock, ago, captureAge } from './fresh.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -60,9 +61,15 @@ const showState = (state: LinkState) => {
 };
 link.onState = (state) => {
   showState(state);
-  // (what the voice was doing is not known while the lamp is not heard)
-  if (state.phase !== 'open') { voiceState.textContent = 'voice'; voiceState.dataset.state = ''; }
+  if (state.phase === 'open') return;
+  // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
+  voiceState.textContent = 'voice';
+  voiceState.dataset.state = '';
+  listening.lost();
 };
+/** The lamp's clock, from every message's sending time but the camera's own frames, which carry the capture time. */
+const lampClock = new LampClock();
+link.onMessage = (topic, sentNs) => { if (topic !== 'camera/jpeg') lampClock.note(sentNs); };
 link.onStatus = (level, message) => {
   server.textContent = `${link.info?.name ?? ''}${message ? ` · ${message}` : ''}`;
   server.dataset.level = String(level);
@@ -121,28 +128,39 @@ window.setInterval(() => {
 const camera = $<HTMLImageElement>('#camera');
 const cameraNote = $('#camera-note');
 const cameraEmpty = $('#camera-empty');
+/** How old a picture may be and still be shown as now, in seconds: by its capture time, and since it came. */
+const FRESH_S = 2;
 let frames = 0;
-let framed = 0;
+let arrived = 0;
+let captured: unknown = null;
 link.subscribe('camera/jpeg', (message) => {
-  const image = message as { data?: unknown; format?: unknown };
+  const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
   camera.src = `data:image/${format};base64,${image.data}`;
   frames += 1;
-  framed = performance.now();
+  arrived = performance.now();
+  captured = image.timestamp;
 });
 camera.addEventListener('load', () => {
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
 });
-window.setInterval(() => {
+const showCamera = () => {
   const size = camera.naturalWidth ? ` · ${camera.naturalWidth}×${camera.naturalHeight}` : '';
-  const age = framed ? (performance.now() - framed) / 1000 : Infinity;
-  // (a picture more than two seconds old is the lamp's last, not its now: it is dimmed)
-  camera.classList.toggle('stale', age > 2);
-  cameraNote.textContent = !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${Number.isFinite(age) ? `, last picture ${Math.round(age)} s ago` : ''}`
-    : `camera/jpeg · ${rateOf('camera/jpeg')}${size}`;
-}, 500);
+  const quiet = arrived ? (performance.now() - arrived) / 1000 : Infinity;
+  // (a picture is the lamp's now only if it was captured lately, by the lamp's clock, and came lately: an old capture
+  // that arrives late, from a slow network or a queue, is dimmed and says how old it is; a capture time that cannot be
+  // read says so, and then only its arrival counts)
+  const age = arrived ? captureAge(captured, lampClock.lampNowMs()) : null;
+  const stale = quiet > FRESH_S || (age?.seconds !== null && age !== null && age.seconds > FRESH_S);
+  camera.classList.toggle('stale', Boolean(arrived) && stale);
+  camera.dataset.stale = String(Boolean(arrived) && stale);
+  const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
+  const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
+  cameraNote.textContent = !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
+};
+window.setInterval(showCamera, 250);
 
 // ------------------------------------------------------------------ sound and captions
 
@@ -151,48 +169,35 @@ const listen = $<HTMLButtonElement>('#listen');
 const audioTopic = $<HTMLSelectElement>('#audio-topic');
 const audioNote = $('#audio-note');
 const meter = $('#meter').querySelector('i')!;
-let stopListening: (() => void) | null = null;
 const isSound = (channel: Channel) => channel.schemaName === 'lamp_msgs/Audio' || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
-const listenTo = (topic: string) => {
-  stopListening?.();
-  stopListening = topic ? link.subscribe(topic, (message) => player.push(message)) : null;
+const showListening = () => {
+  listen.textContent = listening.phase === 'off' ? 'Listen' : 'Stop';
+  listen.setAttribute('aria-pressed', String(listening.phase !== 'off'));
+  listen.setAttribute('aria-busy', String(listening.phase === 'starting'));
 };
-listen.addEventListener('click', async () => {
-  if (player.playing) {
-    stopListening?.();
-    stopListening = null;
-    player.stop();
-    listen.setAttribute('aria-pressed', 'false');
-    listen.textContent = 'Listen';
-    return;
-  }
-  try {
-    await player.start();
-  } catch (error) {
-    audioNote.textContent = `no sound: ${error instanceof Error ? error.message : String(error)}`;
-    return;
-  }
-  listen.setAttribute('aria-pressed', 'true');
-  listen.textContent = 'Stop';
-  listenTo(audioTopic.value);
-});
-audioTopic.addEventListener('change', () => { if (player.playing) listenTo(audioTopic.value); });
+const listening = new Listening(player, (topic, listener) => link.subscribe(topic, listener), showListening);
+listen.addEventListener('click', () => { void listening.toggle(); });
+audioTopic.addEventListener('change', () => listening.choose(audioTopic.value));
 $<HTMLInputElement>('#volume').addEventListener('input', (event) => player.setVolume(Number((event.target as HTMLInputElement).value)));
 window.setInterval(() => {
-  const loud = player.playing && player.level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(player.level) + 60) / 60)) : 0;
+  const now = performance.now(), level = listening.phase === 'on' ? player.levelAt(now) : 0;
+  const loud = level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(level) + 60) / 60)) : 0;
   meter.style.transform = `scaleX(${loud.toFixed(3)})`;
-  const header = player.header;
-  audioNote.textContent = !player.playing ? (audioTopic.options.length ? '' : 'no sound topic')
-    : header ? `${(header.sample_rate / 1000).toFixed(header.sample_rate % 1000 ? 1 : 0)} kHz · ${header.channels === 1 ? 'mono' : `${header.channels} ch`}${player.lost ? ` · ${player.lost} lost` : ''}`
-      : 'waiting for sound';
+  const header = player.header, quiet = player.quietFor(now);
+  const counted = `${player.lost ? ` · ${player.lost} lost` : ''}${player.cancelled ? ` · ${player.cancelled} skipped to catch up` : ''}`;
+  audioNote.textContent = listening.phase === 'starting' ? 'starting the sound…'
+    : listening.phase === 'off' ? (listening.note || (audioTopic.options.length ? '' : 'no sound topic'))
+      : !header ? 'waiting for sound'
+        : `${(header.sample_rate / 1000).toFixed(header.sample_rate % 1000 ? 1 : 0)} kHz · ${header.channels === 1 ? 'mono' : `${header.channels} ch`}${counted}${quiet > 1 ? ` · no sound for ${ago(quiet)}` : ''}`;
 }, 100);
 const syncSoundTopics = () => {
   const topics = [...new Set([...link.channels.values()].filter(isSound).map((channel) => channel.topic))].sort();
   const was = audioTopic.value;
-  if (topics.join('\n') === [...audioTopic.options].map((option) => option.value).join('\n')) return;
-  audioTopic.replaceChildren(...topics.map((topic) => new Option(topic, topic)));
-  audioTopic.value = topics.includes(was) ? was : topics.includes('mic1/audio') ? 'mic1/audio' : (topics[0] ?? '');
-  if (player.playing && audioTopic.value && audioTopic.value !== was) listenTo(audioTopic.value);
+  if (topics.join('\n') !== [...audioTopic.options].map((option) => option.value).join('\n')) {
+    audioTopic.replaceChildren(...topics.map((topic) => new Option(topic, topic)));
+    audioTopic.value = topics.includes(was) ? was : topics.includes('mic1/audio') ? 'mic1/audio' : (topics[0] ?? '');
+  }
+  if (audioTopic.value) listening.choose(audioTopic.value);
 };
 
 const captions = $<HTMLOListElement>('#captions');
@@ -375,6 +380,13 @@ window.setInterval(() => { for (const row of rows.values()) if (!row.element.hid
 const publishTopic = $<HTMLInputElement>('#publish-topic');
 const publishBody = $<HTMLTextAreaElement>('#publish-body');
 const publishNote = $('#publish-note');
+/** The topic last sent on: a refusal of it is shown beside the Publish button. */
+let published = '';
+link.onRefused = (topic, why) => {
+  if (topic !== published) return;
+  publishNote.dataset.bad = 'true';
+  publishNote.textContent = `refused by the bridge: ${why}`;
+};
 $<HTMLFormElement>('#publish').addEventListener('submit', (event) => {
   event.preventDefault();
   const topic = publishTopic.value.trim();
@@ -389,8 +401,11 @@ $<HTMLFormElement>('#publish').addEventListener('submit', (event) => {
   }
   try {
     link.publish(topic, message);
+    published = topic;
     publishNote.dataset.bad = 'false';
-    publishNote.textContent = `published on ${topic} at ${clock()}`;
+    // (sent, not taken: Foxglove's protocol acknowledges nothing, and the bridge says only a refusal, shown here)
+    publishNote.textContent = `sent on ${topic} at ${clock()}`;
+    publishNote.title = 'The bridge acknowledges nothing it takes: a refusal from it shows here.';
   } catch (error) {
     publishNote.textContent = error instanceof Error ? error.message : String(error);
   }
@@ -409,8 +424,8 @@ const EXAMPLES: Record<string, unknown> = {
   'body/gaze': {},
   'actions/call': { op: 'call', name: '', args: {} },
   'skills/call': { op: 'call', name: '', args: {} },
-  'fast_brain/ask': { prompt: 'A warm one-line hello' },
-  'deep_brain/ask': { task: "Check tomorrow's weather" },
+  'think/fast': { prompt: 'A warm one-line hello' },
+  'think/slow': { task: "Check tomorrow's weather" },
   'lamp/socket': { path: '/run/…sock', line: {} },
 };
 let edited = false;
@@ -458,7 +473,18 @@ $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
 
 declare global {
   interface Window {
-    mirror?: { ready: Promise<boolean>; drawn: () => number[]; said: () => number[]; soundBlocks: () => number; link: Link };
+    mirror?: {
+      ready: Promise<boolean>; drawn: () => number[]; said: () => number[]; soundBlocks: () => number; link: Link;
+      listening: () => { phase: string; topic: string; note: string; lost: number; blocks: number; cancelled: number; pending: number; sequence: number | null; level: number };
+      Player: typeof Player;
+    };
   }
 }
-window.mirror = { ready: modelReady, drawn: () => lamp?.drawn() ?? [], said: () => lamp?.said() ?? [], soundBlocks: () => player.blocks, link };
+window.mirror = {
+  ready: modelReady, drawn: () => lamp?.drawn() ?? [], said: () => lamp?.said() ?? [], soundBlocks: () => player.blocks, link,
+  listening: () => ({
+    phase: listening.phase, topic: listening.topic, note: listening.note, lost: player.lost, blocks: player.blocks, cancelled: player.cancelled,
+    pending: player.pending, sequence: player.header?.sequence ?? null, level: player.levelAt(),
+  }),
+  Player,
+};

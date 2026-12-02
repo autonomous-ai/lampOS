@@ -7,13 +7,17 @@ over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, 
   body/limits         the reference lamp's (lamp-75c9's) bounds and stand, every 10 s
   light/state         the ten colours in turn, a level from 3 to 5 (lamp_msgs/Light)
   camera/jpeg         a test picture, 5 a second (foxglove.CompressedImage, a base64 JPEG)
-  mic1/audio          a 440 Hz tone, and mic2/audio a 660 Hz one: 20 ms blocks, 16 kHz mono S16LE, sent as lamp-bridge
-                      sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>}
+  mic1/audio          a 440 Hz tone, and mic2/audio a 660 Hz one (its sequence its own, 1000 on): 20 ms blocks, 16 kHz
+                      mono S16LE, sent as lamp-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
+                      mic2/sleep_audio is advertised and says nothing
   voice/heard, voice/said, voice/state   a short exchange every few seconds (lamp_msgs/Speech, words coming then whole)
   and a dozen more JSON topics (air/state, room/presence, ears/level, humans/faces/tracked, ...)
 
 Services: dev/echo (answers with what it was sent), voice/say (says it on voice/said), body/mood, lamp/socket.
-A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new.
+A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new; a topic that
+is no topic name (an empty part, as in invalid//topic) is refused with a status, as lamp-bridge refuses what the bus
+will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
+every capture that much older.
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
   npm run build && .venv/bin/python dev/fake_bridge.py [--port 8765] [--host 127.0.0.1]
@@ -29,6 +33,7 @@ import io
 import json
 import math
 import random
+import re
 import struct
 import time
 from pathlib import Path
@@ -59,6 +64,7 @@ STAND = {"base_yaw": 2015, "shoulder": 2639, "elbow": 2570, "head_roll": 2044, "
 WAY = {"base_yaw": 1, "shoulder": 1, "elbow": 1, "head_roll": 1, "head_pitch": -1}
 DEG = 360 / 4096
 COLOURS = ["warm", "yellow", "orange", "red", "pink", "purple", "blue", "cyan", "green", "white"]
+TOPIC = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$")
 RATE = 16_000
 BLOCK = RATE // 50  # 20 ms
 EXCHANGES = [
@@ -131,6 +137,7 @@ class Bridge:
         self.colour = "warm"
         self.request = 100
         self.held_light: tuple[str, int] | None = None
+        self.camera_age = 0.0
         self.services = {
             1: "dev/echo",
             2: "voice/say",
@@ -140,7 +147,7 @@ class Bridge:
         for topic, schema in [
             ("body/joint_states", "lamp_msgs/JointState"), ("body/limits", "lamp_msgs/BodyLimits"),
             ("light/state", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
-            ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"),
+            ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
             ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
             ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
             ("humans/faces/tracked", "lamp_msgs/Faces"), ("diagnostics", "lamp_msgs/Diagnostic"),
@@ -164,12 +171,13 @@ class Bridge:
             client.send_json({"op": "advertise", "channels": [channel]})
         return cid
 
-    def publish(self, topic: str, message: object, keep: bool = True) -> None:
+    def publish(self, topic: str, message: object, keep: bool = True, at_ns: int | None = None) -> None:
+        """Out to every subscriber; `at_ns` is the time in its message frame (by default now, its sending time)."""
         cid = self.channel(topic)
         payload = json.dumps(message, separators=(",", ":")).encode()
         if keep:
             self.kept[topic] = payload
-        stamp = time.time_ns()
+        stamp = at_ns if at_ns is not None else time.time_ns()
         for client in self.clients:
             client.deliver(cid, payload, stamp)
 
@@ -233,8 +241,12 @@ class Bridge:
                 client.subs.pop(int(sid), None)
         elif op == "advertise":
             for channel in message.get("channels", []):
-                client.published[int(channel["id"])] = str(channel["topic"])
-                self.channel(str(channel["topic"]), str(channel.get("schemaName") or "json"))
+                topic = str(channel["topic"])
+                if not TOPIC.match(topic):
+                    client.send_json({"op": "status", "level": 2, "message": f"{topic}: not a topic name"})
+                    continue
+                client.published[int(channel["id"])] = topic
+                self.channel(topic, str(channel.get("schemaName") or "json"))
         elif op == "unadvertise":
             for cid in message.get("channelIds", []):
                 client.published.pop(int(cid), None)
@@ -246,7 +258,7 @@ class Bridge:
             (cid,) = struct.unpack_from("<I", data, 1)
             topic = client.published.get(cid)
             if topic is None:
-                client.send_json({"op": "status", "level": 1, "message": f"a message on channel {cid}, which was never advertised"})
+                client.send_json({"op": "status", "level": 1, "message": f"channel {cid} was not advertised"})
                 return
             try:
                 self.publish(topic, json.loads(data[5:]))
@@ -316,7 +328,9 @@ class Bridge:
         self.publish("light/state", {"on": True, "colour": self.colour, "level": 5 - (n // 5) % 3})
 
     def camera(self, n: int) -> None:
-        self.publish("camera/jpeg", self.picture(n), keep=False)
+        picture = self.picture(n)
+        stamp = picture["timestamp"]
+        self.publish("camera/jpeg", picture, keep=False, at_ns=stamp["sec"] * 1_000_000_000 + stamp["nsec"])
 
     def picture(self, n: int) -> dict:
         width, height = 320, 240
@@ -341,16 +355,16 @@ class Bridge:
         pen.text((8, 5), f"fake camera  frame {n}  {time.strftime('%H:%M:%S')}", fill=(230, 235, 245), font=self._font)
         out = io.BytesIO()
         image.save(out, "JPEG", quality=72)
-        stamp = time.time_ns()
+        stamp = time.time_ns() - int(self.camera_age * 1e9)
         return {"timestamp": {"sec": stamp // 1_000_000_000, "nsec": stamp % 1_000_000_000}, "frame_id": "camera",
                 "data": base64.b64encode(out.getvalue()).decode(), "format": "jpeg"}
 
     def sound(self, n: int) -> None:
-        for topic, hz, loud in (("mic1/audio", 440.0, 0.25), ("mic2/audio", 660.0, 0.12)):
+        for topic, hz, loud, first in (("mic1/audio", 440.0, 0.25, 0), ("mic2/audio", 660.0, 0.12, 1000)):
             start = n * BLOCK
             samples = [int(32767 * loud * math.sin(2 * math.pi * hz * (start + i) / RATE)) for i in range(BLOCK)]
             pcm = struct.pack(f"<{BLOCK}h", *samples)
-            self.publish(topic, {"audio": {"sample_rate": RATE, "channels": 1, "sample_format": "S16LE", "sequence": n},
+            self.publish(topic, {"audio": {"sample_rate": RATE, "channels": 1, "sample_format": "S16LE", "sequence": first + n},
                                  "pcm_b64": base64.b64encode(pcm).decode()}, keep=False)
 
     def voice_state(self, state: str) -> None:
@@ -461,6 +475,7 @@ async def main() -> None:
     ask.add_argument("--dist", type=Path, default=DIST, help="the built page (default: ../dist)")
     ask.add_argument("--pose", help="hold the joints still: pitch,roll,yaw,shoulder,elbow in degrees from standing (lamp-school's pose)")
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
+    ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -470,6 +485,7 @@ async def main() -> None:
     if args.light:
         colour, level = args.light.split(",")
         bridge.held_light = (colour, int(level))
+    bridge.camera_age = args.camera_age
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
