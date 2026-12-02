@@ -252,3 +252,20 @@ def test_cli_close_failure_is_reported_without_losing_json(tmp_path, capsys):
     assert result["passed"] is False
     assert result["rows"][-1]["check"] == "close"
     assert "PRIVATE_CLOSE" not in output.read_text() + capsys.readouterr().out
+
+
+def test_limited_live_cli_permits_only_one_word_and_nod_mutations(tmp_path):
+    client = Client()
+    output = tmp_path / "limited.json"
+    with mock.patch.object(conformance.importlib, "import_module", return_value=SimpleNamespace(connect=lambda *a, **kw: client)):
+        assert conformance.main(["127.0.0.1", "--limited-live", "--observe-seconds", "0.001", "--report", str(output)]) == 1
+    assert client.closed and not client.published
+    calls = dict(client.called)
+    assert len(client.called) == len(calls) == 11
+    assert calls["voice/say"] == {"text": "Hello", "expires_in_ms": 5000}
+    assert calls["body/mood"] == {"gesture": "nod"}
+    assert not set(calls) & {"body/gaze", "skills/call", "think/slow"}
+    result = json.loads(output.read_text())
+    assert result["passed"] is False
+    omitted = {r["check"] for r in result["rows"] if r["detail"] == "not_run_read_only_scope"}
+    assert omitted == {"publish/readback", "service/body/gaze", "service/skills/call", "service/think/slow"}
