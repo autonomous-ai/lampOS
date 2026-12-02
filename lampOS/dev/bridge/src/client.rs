@@ -439,7 +439,7 @@ impl Client {
                 .topic(&self.shared.config.bus, &channel.topic)
                 .map(Some),
             Source::Camera => self.shared.feeds.camera(self.shared.camera()).map(Some),
-            Source::Made(_) => Ok(None),
+            Source::Made(_) | Source::AppLog => Ok(None),
         };
         let feed = match held {
             Ok(feed) => feed,
@@ -454,6 +454,18 @@ impl Client {
         let (receiver, kept) = match (&feed, channel.source) {
             (Some(feed), _) => feed.join(&self.shared.config.bus.now()),
             (None, Source::Made(made)) => (made.sender().subscribe(), None),
+            (None, Source::AppLog) => {
+                let log = crate::apps::name_of_log(&channel.topic)
+                    .and_then(|name| self.shared.apps.log(name));
+                match log {
+                    Some(receiver) => (receiver, None),
+                    None => {
+                        let why = format!("{}: the app is gone", channel.topic);
+                        self.status(wire::ERROR, &why).await;
+                        return;
+                    }
+                }
+            }
             (None, _) => return,
         };
         // A kept value is only ever a `latest` message (`Told::tell`); and a
@@ -581,12 +593,16 @@ impl Client {
             self.send(&fail(&why)).await;
             return;
         };
-        let sockets = self.shared.config.sockets.clone();
+        let shared = self.shared.clone();
         let (out, budget) = (self.out.clone(), self.budget.clone());
         self.tasks.spawn(async move {
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
-            let answered = services::call(service, &sockets, request).await;
+            let answered = if service.is_app() {
+                crate::apps::Apps::call(&shared, service.name(), request).await
+            } else {
+                services::call(service, &shared.config.sockets, request).await
+            };
             reply(&out, &budget, place, (service_id, call_id), answered).await;
         });
     }
