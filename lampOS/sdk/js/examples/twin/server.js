@@ -148,7 +148,8 @@ if (ringFile) {
     before = text;
     if (!lastRaw) return;
     last = withRing(lastRaw);
-    tell({ type: 'state', state: last });
+    // The body's report is the same one, only the ring changed: the page redraws the ring and does not take it for a new report.
+    tell({ type: 'state', state: last, again: true });
   }, 100).unref();
 }
 // What the body will do with each joint (`get body`'s min_deg / max_deg), read at the start and again when it changes (standing or
@@ -394,6 +395,7 @@ const files = {
   '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
   ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
   ...(audioBridge ? { '/audio.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./audio.js'))] } : {}),
+  '/voice-look.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./voice-look.js'))],
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
@@ -636,6 +638,15 @@ server.keepAliveTimeout = IDLE_MS;
 server.headersTimeout = IDLE_MS + 5000;
 server.listen(port, '127.0.0.1', () => {
   console.log(`the twin: http://localhost:${port}/${keyless ? '' : `?t=${token}`}`);
+  if (publishOn) {
+    const published = createServer();
+    published.keepAliveTimeout = IDLE_MS;
+    published.headersTimeout = IDLE_MS + 5000;
+    published.on('clientError', dropBadClient);
+    published.on('request', (...handed) => server.emit('request', ...handed));
+    published.on('upgrade', (...handed) => server.emit('upgrade', ...handed));
+    published.listen(port, publishOn);
+  }
   if (lan && !lanIp) console.log('no network address found: the twin is served on this computer only (127.0.0.1)');
   if (publishOn) {
     const published = createServer();

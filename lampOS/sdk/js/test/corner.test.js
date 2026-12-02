@@ -1,7 +1,7 @@
 // The lamp's corner (examples/twin/corner.js): the words of what the lamp heard, said and was touched by, and how a few lines fade.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAIR_LINE, visible, wordsOf } from '../examples/twin/corner.js';
+import { PAIR_LINE, createCorner, visible, wordsOf } from '../examples/twin/corner.js';
 
 test('the lamp\'s messages are worded plainly, and the chatty ones are left out', () => {
   assert.deepEqual(wordsOf({ type: 'event', event: 'lamp.said', frame: { text: 'Good morning' } }), { kind: 'said', text: 'said: Good morning' });
@@ -33,4 +33,47 @@ test('a few lines show newest first, the old ones fade and go', () => {
 
 test('the pairing line is the app templates\' own', () => {
   assert.match(PAIR_LINE, /^lamp pair \d+ --pin \S+ --host \S+$/);
+});
+
+// A small stand-in for the page's elements: what createCorner touches, nothing more.
+const fakeDoc = () => {
+  const make = () => {
+    const node = { hidden: false, src: '', handlers: {}, children: [], classList: { toggle: () => true, add() {}, remove() {} } };
+    node.append = (...c) => node.children.push(...c);
+    node.replaceChildren = (...c) => { node.children = c; };
+    node.remove = () => {};
+    node.addEventListener = (type, fn) => { node.handlers[type] = fn; };
+    return node;
+  };
+  return { createElement: make, head: make() };
+};
+
+test('"camera off" while a picture is on its way leaves the picture off', async () => {
+  const doc = fakeDoc();
+  let answer;
+  const ask = () => new Promise((resolve) => { answer = resolve; });
+  const win = { addEventListener() {} };
+  const corner = createCorner({ view: doc.createElement(), table: { camera: true }, ask, doc, win });
+  const [img, , , , bar] = corner.root.children;
+  const [cam] = bar.children;
+  cam.handlers.click();            // on: the first ask is out
+  cam.handlers.click();            // off while it is away
+  assert.equal(img.hidden, true);
+  answer({ blob: new Blob(['x']) });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(img.hidden, true, 'the late picture is not drawn');
+  assert.equal(cam.textContent, 'camera');
+  corner.stop();
+});
+
+test('with the camera on, a picture is drawn', async () => {
+  const doc = fakeDoc();
+  const ask = async () => ({ blob: new Blob(['x']) });
+  const corner = createCorner({ view: doc.createElement(), table: { camera: true }, ask, doc, win: { addEventListener() {} } });
+  const [img, , , , bar] = corner.root.children;
+  bar.children[0].handlers.click();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(img.hidden, false);
+  bar.children[0].handlers.click();
+  corner.stop();
 });
