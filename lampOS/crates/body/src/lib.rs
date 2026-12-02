@@ -48,6 +48,9 @@ pub mod cog;
 pub mod command;
 pub mod control;
 pub mod energy;
+#[cfg(test)]
+#[path = "../../test-support/repo_file.rs"]
+pub(crate) mod repo_file;
 pub mod first_stand;
 pub mod gaze;
 pub mod gesture;

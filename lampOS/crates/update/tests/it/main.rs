@@ -5,6 +5,9 @@
 //! - `tests/install.rs` and `tests/round.rs` take lamp-update's lock, an
 //!   `flock`, and a process another test in the same binary starts holds a
 //!   copy of it until its exec (`round.rs`'s note on `FORKS`).
+#[path = "../../../test-support/repo_file.rs"]
+mod repo_file;
+
 mod ci_paths;
 mod climb_from_7071;
 mod image_journal;

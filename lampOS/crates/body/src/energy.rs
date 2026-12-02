@@ -1073,34 +1073,22 @@ mod tests {
     ];
 
     /// The recordings, read at run time, not `include_str!`: `hal/` is
-    /// outside lampOS/, so a lampOS-only copy must still build these tests
-    /// (#9220). None there, with the reason said; CI has the whole
-    /// repository, so a missing recording fails there.
+    /// outside lampOS/, so a lampOS-only copy must still build and run these
+    /// tests (`repo_file`, #9220): None there, failing in CI. With `hal/`
+    /// there, a missing recording fails.
     fn recordings() -> Option<Vec<(&'static str, String)>> {
-        let manifest = std::env::var_os("CARGO_MANIFEST_DIR").map_or_else(
-            || std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")),
-            std::path::PathBuf::from,
-        );
-        let dir = manifest.join("../../../hal/recordings");
-        let read = RECORDINGS
-            .iter()
-            .map(|(clip, file)| {
-                let csv = std::fs::read_to_string(dir.join(format!("{file}.csv"))).ok()?;
-                Some((*clip, csv))
-            })
-            .collect::<Option<Vec<_>>>();
-        if read.is_none() {
-            assert!(
-                std::env::var_os("CI").is_none(),
-                "{} is missing in CI",
-                dir.display()
-            );
-            eprintln!(
-                "skipped: {} is not in this copy (lampOS without the repository root)",
-                dir.display()
-            );
-        }
-        read
+        let dir = crate::repo_file::path("hal/recordings")?;
+        Some(
+            RECORDINGS
+                .iter()
+                .map(|(clip, file)| {
+                    let path = dir.join(format!("{file}.csv"));
+                    let csv = std::fs::read_to_string(&path)
+                        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                    (*clip, csv)
+                })
+                .collect(),
+        )
     }
 
     /// #8153 (the lead, 20 Nov): level 5 plays each built-in clip for all
