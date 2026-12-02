@@ -12,14 +12,19 @@ product owner's rule). The contract is the developer kit's design,
 
 ## Run it
 
-    lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET]
+    lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR]
 
 `--bus-root` defaults to `LAMP_BUS_ROOT`, else `/run/lampos-bus`. `--run` (default
 `/run`) is where the lamp's runtime folders are: every service socket and the
 eyes' sight file are found under it as the product's units name them (so a
 simulator's folder works too). `--think-fast` (or `LAMP_BRIDGE_THINK_FAST`)
-names think/fast's socket. SIGTERM or SIGINT stops it; its bus sockets are let
-go within a second. Run as user `lampos` (bus group), as the design says.
+names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
+apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
+gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
+bridge makes the folder itself, mode 0700, on first use when it is missing.
+SIGTERM or SIGINT stops it: its apps first (SIGTERM, SIGKILL 2 s later), then
+its bus sockets, within a second. Run as user `lampos` (bus group), as the
+design says.
 
 ## What is done
 
@@ -60,11 +65,13 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   `bridge`, kind `latest` if the topic is declared latest, else `event`; each
   `clientMessageData` must be JSON and is published with the monotonic clock
   stamped. Any topic.
-- **Services** (ids 1 to 14, in this order): `voice/say`, `body/mood`,
+- **Services** (ids 1 to 20, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
   `tasks/call` (lamp-tasks'
-  `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, each with
+  `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, and deploy's
+  `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
+  `apps/logs` (below), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the
@@ -76,6 +83,39 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   whole), a `lamp/socket` wait that ends with no line, a request it cannot send
   or take (not a JSON object, a missing `path`, an encoding other than json, a
   17th call under way for one client, an unknown service).
+- **Deploy** (DESIGN's "Deploy", `src/apps.rs`): a program a developer sends
+  runs on the lamp, supervised.
+  - `apps/deploy` `{name, entry, files: {relpath: base64}}`: `name` is 1 to 32
+    of `a-z`, `0-9` and `-`; `entry` (`main.py` unless given) must be one of the
+    files; every path relative, of plain parts (never `..`, `/…`, `\` or the
+    bridge's own `.lamp-app.json`); at most 5 MiB decoded in all. The files are
+    written into a new folder beside the app's, which then takes its place
+    whole (the old app stopped first), and the app is started. Answers its
+    `apps/list` entry once it has a process (or failed to start), at most 5 s.
+  - `apps/start`, `apps/stop`, `apps/remove` `{name}`; `apps/list` answers a
+    bare array `[{name, state, pid, started, restarts, last_exit}]` (`state`
+    `starting`, `running`, `restarting` or `stopped`; `started` seconds since
+    1970; `last_exit` `{code, signal, at}`); `apps/logs` `{name}` answers
+    `{lines: [...]}`, the app's last 200 lines, oldest first.
+  - Each line an app writes goes out on the bridge-made `event` channel
+    `apps/<name>/log` as `{"stream": "stdout"|"stderr"|"bridge", "line", "ts"}`
+    (`ts` seconds since 1970); `bridge` lines say `started, pid N`,
+    `exited with code C` (or `ended by signal S`) and `restarting in N s`. A line
+    over 16 KiB is cut into pieces.
+  - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
+    app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
+    its own; BOOT puts the app's folder and then the library on `sys.path` and
+    runs the entry as `__main__` (`runpy`), the folders and entry as arguments,
+    never in the code. The library is `dev/python/src/lamp/` and
+    `dev/python/vendor/websockets/` (first/kit-python, websockets 15.0.1 with its
+    BSD licence), built in by `build.rs` like Mirror and unpacked into
+    `<apps>/.python` at start (or at the first deploy into a new folder). Not
+    built in, a deploy fails `the lamp library isn't built into this bridge`.
+  - Supervised: started again after each exit, 1 s, then 2, 4 … up to 30 s
+    (back to 1 s after a run of 30 s); stopped with SIGTERM to its group and
+    SIGKILL 2 s later. When the bridge starts, every deployed app starts again
+    except one stopped by `apps/stop` (kept in its `.lamp-app.json`), and its
+    log channel is advertised.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
@@ -93,7 +133,7 @@ go within a second. Run as user `lampos` (bus group), as the design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 19 unit + 2 cli + 11 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 21 unit + 2 cli + 17 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -141,6 +181,21 @@ The census tests that read every crate now read the kit's Rust crates under
 `lamp-update`'s scratch paths and `lamp-setup`'s shutdown-switch readers. All
 four pass with the bridge in `dev/`.
 
+Deploy's tests run real `python3` programs through the bridge: one that
+imports a module of its own and publishes `kit/hello` (on the bus as the
+bridge), its lines on `apps/hello/log` and in `apps/logs`, stopped, started and
+removed; one that exits with code 3 every time, started again after 2 s and
+then 4 s (`restarting in 2 s` in its kept lines, `last_exit.code` 3); one
+removed while it runs (its process gone, its folder gone, its log channel
+unadvertised); the limits (a bad name, `..` and absolute paths, an entry not
+among the files, bad base64, no files, 6 MiB in two files, nothing made of
+any); and a bridge without the library refusing a deploy. They use a lamp
+library of the standard library alone (in the test). One more test deploys a
+program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
+real library built in: it runs only when `dev/python` is there at build time.
+It passed here with first/kit-python 16a9db483's `dev/python` put in place for
+the run (57 files built in) and taken out again: not committed on this branch.
+
 ## What is left, in order
 
 1. **think/slow**: the team's Builder #4 writes `src/slow.rs` (a stub now: the
@@ -166,6 +221,12 @@ four pass with the bridge in `dev/`.
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
 5. **A unit** behind `LAMP_BRIDGE=on` (none in `deploy/product` yet, as the
    design says), with its `docs/switches.md` row and the census tests then.
+   For deploy it gives the bridge `StateDirectory=lampos-bridge` and
+   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438), and adds that store
+   to the reset.
+6. **Deploy, after a crash of the bridge:** an app's process outlives a bridge
+   that is killed outright (SIGKILL), and the bridge started again starts the
+   app a second time. A clean stop ends every app first.
    `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
    (never packaged) until that unit adds it; then it moves to `core`.
 
@@ -209,6 +270,14 @@ four pass with the bridge in `dev/`.
 - The design's `{"error":"no such socket"}` is a `serviceCallFailure` with that
   message (the coordinator's ruling, so every client raises it); a program's
   own `error` replies stay responses.
+- Deploy differs from DESIGN.md in four places: the launch is the `runpy`
+  bootstrap above, since `python3 -I <entry>` ignores `PYTHONPATH` and leaves
+  the app's folder off `sys.path` (the library's own finding, the
+  coordinator's ruling); apps live in `/var/lib/lampos-bridge/apps` (the kit's
+  unit), not `/var/lib/lampos-dev/apps`; `apps/deploy` starts the app as well
+  (the library calls `apps/start` after it, which then changes nothing); and an
+  app stopped with `apps/stop` stays stopped when the bridge starts again.
+  `apps/logs` is the library's ask, not in DESIGN.md.
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
@@ -236,7 +305,9 @@ four pass with the bridge in `dev/`.
   findings): a frame path swapped for a FIFO could block the camera thread's
   open; `tools.json`'s read on a blocking thread cannot be cut short.
 - Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
-  `tokio` =1.53.1, `tokio-tungstenite` =0.30.0, `futures-util` =0.3.34, all
-  already locked; `Cargo.lock` gained only this crate's entry (unchanged by the
-  move to `dev/`). `lamp-ipc` was not needed.
+  `tokio` =1.53.1 (its `process` too, for deploy), `tokio-tungstenite` =0.30.0,
+  `futures-util` =0.3.34 and `rustix` 1.1 (`process`: a deployed app's group
+  signalled with safe calls), all already locked; `Cargo.lock` gained only this
+  crate's entry and its dependency list (unchanged by the move to `dev/`).
+  `lamp-ipc` was not needed.
 - No `docs/bridge.md` was written (not asked; the design is the contract).

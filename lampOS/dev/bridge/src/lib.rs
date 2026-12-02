@@ -22,6 +22,7 @@
 //! - **HTTP**: a plain GET is Mirror's page ([`http`], built in from
 //!   `dev/mirror/dist/`); a WebSocket upgrade is the protocol, its
 //!   subprotocol said back as browsers require.
+mod apps;
 mod channels;
 mod client;
 mod feeds;
@@ -30,6 +31,7 @@ pub mod services;
 pub mod slow;
 mod wire;
 
+pub use apps::{AppsConfig, DEFAULT_ROOT as DEFAULT_APPS, ROOT_ENVIRONMENT as APPS_ENVIRONMENT};
 pub use services::{Service, Sockets};
 
 use lamp_bus::Bus;
@@ -74,6 +76,8 @@ pub struct Config {
     pub camera_every: Duration,
     /// A frame older than this is the camera closed: 2 s.
     pub camera_fresh: Duration,
+    /// Where deployed apps live and how they run.
+    pub apps: AppsConfig,
 }
 
 impl Config {
@@ -84,6 +88,7 @@ impl Config {
             rescan: Duration::from_secs(2),
             camera_every: Duration::from_millis(200),
             camera_fresh: Duration::from_secs(2),
+            apps: AppsConfig::default(),
         }
     }
 }
@@ -97,12 +102,34 @@ pub(crate) struct Shared {
     pub feeds: feeds::Feeds,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
+    /// The deployed apps.
+    pub apps: apps::Apps,
+    /// `127.0.0.1:<port>`: where a deployed app finds the bridge (`LAMP`).
+    lamp: String,
     connections: AtomicUsize,
 }
 
 impl Shared {
     pub fn channels(&self) -> std::sync::MutexGuard<'_, channels::Table> {
         self.channels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn lamp_address(&self) -> &str {
+        &self.lamp
+    }
+
+    /// A deployed app's log channel, told to every client.
+    pub fn add_log_channel(&self, topic: &str) {
+        if self.channels().add_made(topic, channels::Source::AppLog) {
+            self.changed.send_modify(|count| *count += 1);
+        }
+    }
+
+    /// A removed app's log channel, taken back from every client.
+    pub fn remove_log_channel(&self, topic: &str) {
+        if self.channels().remove_made(topic) {
+            self.changed.send_modify(|count| *count += 1);
+        }
     }
 
     pub fn camera(&self) -> feeds::Camera {
@@ -126,16 +153,21 @@ pub async fn serve(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis())
         .to_string();
+    let port = listener.local_addr()?.port();
     let shared = Arc::new(Shared {
         channels: Mutex::new(channels::Table::new()),
         changed: watch::Sender::new(0),
         feeds: feeds::Feeds::default(),
         session,
+        apps: apps::Apps::default(),
+        lamp: format!("127.0.0.1:{port}"),
         connections: AtomicUsize::new(0),
         config,
     });
     // The first read before the first client, so it sees every topic.
     rescan_once(&shared).await;
+    // Every deployed app that was running runs again.
+    apps::Apps::start_all(&shared);
     let rescanning = tokio::spawn(rescan(shared.clone()));
     tokio::pin!(shutdown);
     loop {
@@ -156,6 +188,7 @@ pub async fn serve(
         }
     }
     rescanning.abort();
+    shared.apps.stop_all().await;
     shared.feeds.stop_all(Duration::from_secs(1)).await;
     Ok(())
 }
