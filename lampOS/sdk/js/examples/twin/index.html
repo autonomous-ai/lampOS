@@ -752,7 +752,10 @@ function connect() {
       };
       const folded = nearFold('shoulder') && nearFold('elbow');
       // The lamp is drawn as the body reports it, in the room as on its own: a folded body is a folded lamp until something wakes it.
-      document.getElementById('resting').hidden = !folded;
+      // A body whose limits carry no stand pose (the MuJoCo body's) is folded when both arm joints read near their home.
+      const nearHome = (name) => typeof joints[name]?.deg === 'number' && Math.abs(joints[name].deg) < 8;
+      const resting = folded || (!limits.shoulder?.pose && nearHome('shoulder') && nearHome('elbow'));
+      document.getElementById('resting').hidden = !resting;
     }
     // The light is what the lamp reports (colour, pixels, off): an off lamp is drawn off.
     const light = lamp.light ?? {};
