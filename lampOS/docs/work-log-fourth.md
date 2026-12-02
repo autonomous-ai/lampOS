@@ -1,3 +1,11 @@
+## 2026-12-02 — vision handover and silent name acknowledgement
+
+Vision ownership transferred to the new vision builder under #9348. Posted one head-pinned handover note on each of #9172, #9134, #8981, #8967, #8970, #8980, #8982, #8986, #8987, #9009 and #9058: completed work, outstanding reads/device evidence and historical test results. [Handover index](https://github.com/autonomous-ai/lampOS/issues/9348#issuecomment-7335766789). No vision source, tests, branches or drafts changed; Fourth stops vision implementation.
+
+For #9315, the earlier spoken 300 ms proposal below is superseded by First's approved [silent design](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7322930996) and [score gate](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7322950422). Small head lift plus ring cue, no invented bearing, unchanged 2.5 s carry and speech timing. Current work is the default-off `fourth/name-ack-nonverbal` build; local gates are in progress, not ready for review or activation.
+
+[Replay audit](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7336089680) establishes no qualified physical-perk score. Retained rounded completed-event scores and padded desk clips cannot establish false physical perks/hour; both pinned models need full-precision event traces, continuous labeled exposure and a real-voice desk trial. No default score is selected. Tests has the evidence request. No device access, model execution, raw media publication or product switch change. Prior log bytes preserved.
+
 ## 2026-12-02 — #9315 hidden waits identified
 
 [Diagnosis posted](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7322798660): requests 269/274/292 are confirmed daytime LAMP_SECOND_NAME_CARRIES bare-call holds, requested 2203/2290/2247 ms after STT; no continuation arrived before expiry. First supplied the retained sanitized branch extract, digest verified alongside the original timing data. All waits end about 2500 ms after route End. Existing source and tests deliberately require the hold, so no plain-bug PR was opened.
