@@ -133,7 +133,7 @@ def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkey
             assert argv[0] == "lm", command
             code = cli.main(argv[1:])
             out, err = capsys.readouterr()
-            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['name']}:{lamp.DEFAULT_PORT}")
+            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['address']}:{lamp.DEFAULT_PORT}")  # the lamp by its address
             assert code == 0, f"$ {command}\n{err}"
             if check == "fake":
                 assert checker.check_output(want, out, doctest.ELLIPSIS), f"$ {command}\n--- the guide shows\n{want}--- it printed\n{out}"
