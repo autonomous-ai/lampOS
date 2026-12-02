@@ -59,6 +59,7 @@ COLOURS = {
 }
 # crates/body/src/moves.rs check_reach, with the product unit's 250-count yaw reach.
 REACH = (200, 200, 250, 350, 350)
+# The recorded product rejects yaw past 250 even with app/map switches on (#9460 c7354254340).
 FASTEST = np.array([900, 1300, 1000, 800, 800], dtype=np.float32)
 BODY_NAMES = frozenset(
     """
@@ -67,11 +68,11 @@ BODY_NAMES = frozenset(
     dance_waltz dance_jazz called tilt_left tilt_right look_up dip settle
 """.split()  # noqa: SIM905
 )
+PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
 GESTURES = {
     "stretching": [0, 42, 75, 0, -48],
     "nod": [0, 0, 0, 0, 80],
     "curious": [40, 0, 0, 52, -28],
-    "wave": [60, 0, 0, -65, 0],
 }
 
 
@@ -106,6 +107,14 @@ def move_refusal(move):
     return None
 
 
+def checked_light(value):
+    if (not isinstance(value, dict) or type(value.get("on")) is not bool
+            or type(value.get("level")) is not int or not 1 <= value["level"] <= 5
+            or not isinstance(value.get("colour"), str) or value["colour"] not in COLOURS):
+        raise ValueError("invalid light")
+    return {key: value[key] for key in ("on", "colour", "level")}
+
+
 class Desk:
     def __init__(self):
         self.model = mujoco.MjModel.from_xml_path(str(Path(__file__).with_name("desk.xml")))
@@ -119,8 +128,10 @@ class Desk:
         mujoco.mj_step(self.model, self.data, nstep=1000)
         self.data.time = 0.0
         self.update_geometry()
-        self.goal = STAND.copy().astype(float)
+        self.pose = STAND.copy().astype(float)
+        self.goal = self.pose.copy()
         self.motion = None
+        self.motion_priority = "conversation"
         self.events = []
         self.light = {"on": True, "colour": "warm", "level": 4}
         self.set_light(self.light)
@@ -129,21 +140,17 @@ class Desk:
         self.fraction = 0.0
 
     def set_light(self, value):
-        new = {**self.light, **value}
-        if (
-            type(new["on"]) is not bool
-            or type(new["level"]) is not int
-            or not 1 <= new["level"] <= 5
-            or not isinstance(new["colour"], str)
-            or new["colour"] not in COLOURS
-        ):
-            raise ValueError("invalid light command")
-        self.light = {field: new[field] for field in self.light}
+        new = self.light = checked_light(value)
         light = self.model.light("ring_light")
         light.active[0] = int(new["on"])
         light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
 
     def mood(self, request):
+        priority = request.get("priority")
+        if priority is None:  # Native Asker uses conversation for an absent/null priority.
+            priority = "conversation"
+        if priority not in PRIORITIES:
+            raise ValueError("invalid move priority")
         if "move" in request:
             move = request["move"]
             why = move_refusal(move)
@@ -163,14 +170,21 @@ class Desk:
             name = request.get("gesture")
             if not isinstance(name, str) or not name:
                 raise ValueError("expected gesture or move")
-            offsets = np.array([[0] * 5, GESTURES.get(name, GESTURES["nod"]), [0] * 5])
+            if name not in GESTURES:
+                self.events.append({"name": name, "state": "dropped", "why": "gesture not in the sim"})
+                return
+            offsets = np.array([[0] * 5, GESTURES[name], [0] * 5])
             step = 450
         # Native body.rs over_of: with this profile's one-count roll and no app reach,
         # gestures add no roll over the standing pose.
         offsets[:, 3] = 0
-        anchor = self.motion[3][0] if self.motion else self.goal.copy()
+        anchor = self.pose.copy()
         if self.motion:
-            self.events.append({"name": self.motion[0], "state": "dropped", "why": "superseded"})
+            if PRIORITIES.index(priority) <= PRIORITIES.index(self.motion_priority):
+                self.events.append({"name": name, "state": "dropped", "why": f"busy, {self.motion_priority}"})
+                return
+            self.events.append({"name": self.motion[0], "state": "dropped", "why": f"ended: by {priority}"})
+        self.motion_priority = priority
         self.motion = (name, self.data.time, step / 1000, anchor + offsets)
         self.events.append({"name": name, "state": "began"})
 
@@ -180,17 +194,20 @@ class Desk:
             raise ValueError("expected face")
         if face is None:
             return
-        if not isinstance(face, dict) or any(
-            type(face.get(k)) not in (float, int) or not -1 <= face[k] <= 1 for k in ("x", "y")
-        ):
-            raise ValueError("expected normalized face x and y")
+        if (set(request) != {"face"} or not isinstance(face, dict)
+                or set(face) != {"x", "y", "size", "turned"}
+                or any(type(face[k]) not in (float, int) or not math.isfinite(face[k])
+                       for k in ("x", "y", "size", "turned"))):
+            raise ValueError("expected numeric face x, y, size and turned")
         if not self.motion:
-            wanted = self.goal.copy()
+            wanted = self.pose.copy()
             wanted[[0, 4]] += [face["x"] * 160, face["y"] * 100]
-            self.goal = self.bounded_goal(wanted)
+            self.pose = self.bounded_goal(wanted)
+            self.goal = self.pose.copy()
 
-    def bounded_goal(self, wanted):
-        held = STAND + (self.data.ctrl[self.act] - self.stand_angles) * SIGN / RAD
+    def bounded_goal(self, wanted, reference=None):
+        held = (STAND + (self.data.ctrl[self.act] - self.stand_angles) * SIGN / RAD
+                if reference is None else reference)
         # Permit holding an existing out-of-window command and travel back toward the window.
         # A direct clip to MIN_COUNTS would jump the held FT-10 head by 168 counts at rest.
         return np.clip(wanted, np.minimum(MIN_COUNTS, held), np.maximum(MAX_COUNTS, held))
@@ -216,13 +233,16 @@ class Desk:
                         min(STAND[0] - REACH[2], poses[0, 0]),
                         max(STAND[0] + REACH[2], poses[0, 0]),
                     )
+            else:
+                self.goal = self.pose.copy()
             phase = self.data.time % 36
             self.present = 4 <= phase < 25
             self.data.mocap_pos[0] = (
                 [0.28 * math.cos(phase / 4), -0.65, -0.17] if self.present else [5, -5, 0]
             )
             ctrl = self.data.ctrl[self.act]
-            self.goal = self.bounded_goal(self.goal)
+            # The gesture overlays a persistent pose, never the previous gesture sample.
+            self.goal = self.bounded_goal(self.goal, reference=self.pose)
             target = self.stand_angles + (self.goal - STAND) * SIGN * RAD
             self.data.ctrl[self.act] = ctrl + np.clip(
                 target - ctrl, -math.radians(250) * h, math.radians(250) * h

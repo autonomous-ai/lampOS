@@ -20,7 +20,7 @@ from websockets.sync.client import connect
 
 
 @contextmanager
-def running_sim(directory, extra_env=None):
+def running_sim(directory, extra_env=None, stderr=None):
     (directory / "index.html").write_text("Mirror fixture")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -41,6 +41,7 @@ def running_sim(directory, extra_env=None):
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
+        stderr=stderr,
         text=True,
         env=env,
     )
@@ -93,7 +94,7 @@ def test_advertisements_and_kinds(sim):
         assert (
             json.loads(channels["camera/jpeg"]["schema"])["properties"]["data"]["contentEncoding"] == "base64"
         )
-        assert [s["id"] for s in services["services"]] == list(range(1, 15))
+        assert [s["id"] for s in services["services"]] == list(range(1, 21))
 
 
 def test_client_camera_services_and_custom_publish(sim):
@@ -294,7 +295,8 @@ def test_five_axis_command_windows_and_return_from_outside():
     try:
 
         def drive(goal):
-            d.goal = np.array(goal, dtype=float)
+            d.pose = d.bounded_goal(np.array(goal, dtype=float))
+            d.goal = d.pose.copy()
             for _ in range(12):
                 d.advance(0.1)
             return np.rint(np.array(d.joints()["commanded"]) / RAD + 2048).astype(int).tolist()
@@ -313,7 +315,7 @@ def test_move_cannot_extend_a_gaze_already_past_gesture_yaw_reach():
     d = Desk()
     try:
         for _ in range(2):
-            d.gaze({"face": {"x": 1, "y": 0}})
+            d.gaze({"face": {"x": 1, "y": 0, "size": 0.2, "turned": 0}})
             d.advance(0.1)
         anchor = d.joints()["commanded"][0]
         d.mood({"move": {"name": "look-more", "step_ms": 750, "frames": [ZERO, [0, 0, 100, 0, 0], ZERO]}})
