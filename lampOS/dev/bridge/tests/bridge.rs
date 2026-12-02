@@ -206,6 +206,50 @@ impl Client {
         }
     }
 
+    /// `count` calls of `name` sent at once, then each one's answer, in the
+    /// order sent.
+    async fn call_many(
+        &mut self,
+        name: &str,
+        request: Value,
+        count: u32,
+    ) -> Vec<Result<Value, String>> {
+        let service = self
+            .services
+            .iter()
+            .find(|service| service["name"] == name)
+            .unwrap_or_else(|| panic!("no service {name}"))["id"]
+            .as_u64()
+            .unwrap() as u32;
+        let first = self.calls + 1;
+        for _ in 0..count {
+            self.calls += 1;
+            let mut data = vec![2];
+            data.extend_from_slice(&service.to_le_bytes());
+            data.extend_from_slice(&self.calls.to_le_bytes());
+            data.extend_from_slice(&4u32.to_le_bytes());
+            data.extend_from_slice(b"json");
+            data.extend_from_slice(request.to_string().as_bytes());
+            self.socket.send(Message::binary(data)).await.unwrap();
+        }
+        let mut answers = std::collections::BTreeMap::new();
+        while answers.len() < count as usize {
+            match self.next().await {
+                Event::Response { call, payload } if call >= first => {
+                    answers.insert(call, Ok(payload));
+                }
+                Event::Json(json) if json["op"] == "serviceCallFailure" => {
+                    let call = json["callId"].as_u64().unwrap() as u32;
+                    if call >= first {
+                        answers.insert(call, Err(json["message"].as_str().unwrap().to_owned()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        answers.into_values().collect()
+    }
+
     /// A service call: `Ok` its response, `Err` the message of a
     /// `serviceCallFailure`.
     async fn call(&mut self, name: &str, request: Value) -> Result<Value, String> {
@@ -261,8 +305,14 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
     assert_eq!(channel["schemaName"], "test_msgs/State");
     assert_eq!(channel["schemaEncoding"], "jsonschema");
     assert_eq!(channel["schema"], r#"{"type":"object"}"#);
+    assert_eq!(channel["lamp_kind"], "latest");
     let camera = client.channel("camera/jpeg").await;
     assert_eq!(camera["schemaName"], "foxglove.CompressedImage");
+    assert_eq!(camera["lamp_kind"], "event");
+    assert_eq!(
+        client.channel("think/slow/events").await["lamp_kind"],
+        "event"
+    );
     let names: Vec<&str> = client
         .services
         .iter()
@@ -308,7 +358,9 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
         .publisher("test/later", Kind::Event, "fixture")
         .unwrap();
     later.publish_json(1, &json!(true)).unwrap();
-    assert_eq!(client.channel("test/later").await["schemaName"], "json");
+    let later = client.channel("test/later").await;
+    assert_eq!(later["schemaName"], "json");
+    assert_eq!(later["lamp_kind"], "unknown", "undeclared");
 }
 
 #[tokio::test]
@@ -363,6 +415,25 @@ async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     assert_eq!(kept.header.source, "bridge");
     assert_eq!(kept.header.kind, Kind::Latest);
     assert_eq!(kept.json().unwrap(), json!({"y": 2}));
+}
+
+/// Fill the datagram queue at `path` until a fresh sender, too, is refused
+/// at once. On Linux a sender's own send buffer can run out long before the
+/// receiver's queue (the ARM64 runner: 278 from one sender, then a fresh
+/// socket still sent), so one sender's refusal says nothing of the bridge's
+/// own new socket. Every sender is kept, with what it queued.
+fn fill_queue(path: &Path) -> Vec<UnixDatagram> {
+    let mut senders = Vec::new();
+    for _ in 0..1_000 {
+        let fresh = UnixDatagram::unbound().unwrap();
+        fresh.set_nonblocking(true).unwrap();
+        if fresh.send_to(b"{}", path).is_err() {
+            return senders;
+        }
+        while fresh.send_to(b"{}", path).is_ok() {}
+        senders.push(fresh);
+    }
+    panic!("a fresh sender was never refused");
 }
 
 /// A stream socket at `path` that answers each connection with what
@@ -479,6 +550,11 @@ async fn the_services_reach_the_lamps_sockets() {
     assert_eq!(
         client.call("schedule/call", json!({"op": "status"})).await,
         Err("no such socket".to_owned())
+    );
+    // Memory is not open to the kit in this cut, whatever its socket.
+    assert_eq!(
+        client.call("memory/call", json!({"op": "status"})).await,
+        Err("memory isn't open to the kit yet".to_owned())
     );
 
     // think/fast: one line to the think socket, its answer back.
@@ -660,20 +736,15 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     let lamp = Lamp::start(|_, _| {}).await;
     let sockets = Sockets::under(&lamp.run);
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
-    // Bound and never read: its queue fills.
+    // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
-    let filler = UnixDatagram::unbound().unwrap();
-    filler.set_nonblocking(true).unwrap();
-    let mut queued = 0;
-    while queued < 100_000 && filler.send_to(b"{}", &sockets.mood).is_ok() {
-        queued += 1;
-    }
+    let _senders = fill_queue(&sockets.mood);
     let echo = lamp.run.join("x/echo.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();
     let answer = client.call("body/mood", json!({"gesture": "nod"})).await;
-    assert!(answer.is_err(), "after {queued} queued: {answer:?}");
+    assert!(answer.is_err(), "{answer:?}");
     assert!(
         asked.elapsed() < Duration::from_secs(5),
         "{:?}",
@@ -683,6 +754,16 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     for _ in 0..2 {
         assert!(client.call("body/mood", json!({})).await.is_err());
     }
+    // Seventeen at once: every one fails, all within the deadline, and
+    // their places come back.
+    let asked = Instant::now();
+    let answers = client.call_many("body/mood", json!({}), 17).await;
+    assert!(answers.iter().all(Result::is_err), "{answers:?}");
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
+    );
     assert_eq!(
         client
             .call(
@@ -731,5 +812,51 @@ async fn a_client_holds_a_subscription_to_each_of_150_topics() {
     }
     for n in 0..TOPICS {
         assert_eq!(given[&(n as u32 + 1)], json!({"n": n}));
+    }
+}
+
+#[tokio::test]
+async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
+    let said = Declaration::new("test_msgs/Said", 1, Kind::Event);
+    let lamp = Lamp::start(|bus, _| {
+        let mut events = bus
+            .publisher_declared("test/said", &said, "fixture")
+            .unwrap();
+        events.publish_json(1, &json!("old event")).unwrap();
+        // A file left by an undeclared publisher that said `latest` on the
+        // event topic: still no kept value to give.
+        let mut stray = bus.publisher("test/said", Kind::Latest, "stray").unwrap();
+        stray.publish_json(1, &json!("stray kept")).unwrap();
+        let kept = Declaration::new("test_msgs/Kept", 1, Kind::Latest);
+        let mut kept = bus
+            .publisher_declared("test/kept", &kept, "fixture")
+            .unwrap();
+        kept.publish_json(1, &json!("kept")).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(client.channel("test/said").await["lamp_kind"], "event");
+    assert_eq!(client.channel("test/kept").await["lamp_kind"], "latest");
+    client.subscribe(1, "test/said").await;
+    client.subscribe(2, "test/kept").await;
+    assert_eq!(client.data(2).await, json!("kept"));
+    // Nothing old for the event topic; its next event, as it comes.
+    let mut events = lamp
+        .bus
+        .publisher_declared("test/said", &said, "fixture")
+        .unwrap();
+    let until = Instant::now() + WAIT;
+    loop {
+        events.publish_json(2, &json!("new event")).unwrap();
+        match tokio::time::timeout(Duration::from_millis(100), client.next()).await {
+            Ok(Event::Data {
+                subscription: 1,
+                payload,
+            }) => {
+                assert_eq!(payload, json!("new event"), "no old event, no stray value");
+                break;
+            }
+            _ => assert!(Instant::now() < until, "no event came"),
+        }
     }
 }
