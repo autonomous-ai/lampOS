@@ -26,9 +26,9 @@ def load():
 @pytest.fixture
 def bridge(monkeypatch):
     server = FakeBridge()
-    server.add_topic("body/gesture")
-    server.add_topic("room/presence", kept={"someone": False, "nobody_s": 30})
-    server.add_topic("body/joint_states", kept={"name": ["base_yaw"], "position": [0.0]})
+    server.add_topic("body/gesture", kind="event")
+    server.add_topic("room/presence", kept={"someone": False, "nobody_s": 30}, kind="latest")
+    server.add_topic("body/joint_states", kept={"name": ["base_yaw"], "position": [0.0]}, kind="latest")
     real_connect = lamp.connect
     monkeypatch.setattr(lamp, "connect", lambda address=None: real_connect("127.0.0.1", server.port))
     yield server
