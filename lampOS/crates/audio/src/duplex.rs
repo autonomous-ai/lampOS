@@ -269,6 +269,9 @@ enum State {
         plain: u8,
         /// Blocks of a gap in a duck past the bar ([`DUCK_GAP_BLOCKS`]).
         gap: u8,
+        /// Whether the run was late ([`LATE_YIELD_OVER_BLOCKS`]) as it
+        /// reached the bar, for a duck's yield.
+        late_at_bar: bool,
     },
     Yielded {
         blocks: u16,
@@ -282,6 +285,7 @@ const LISTENING: State = State::Listening {
     over: 0,
     plain: 0,
     gap: 0,
+    late_at_bar: false,
 };
 
 /// `LAMP_CUT_IN_DUCK_MS` (#9247): a gap this long in the voice over the
@@ -693,6 +697,7 @@ impl Interruption {
                 over,
                 plain: seen,
                 gap,
+                late_at_bar,
             } => {
                 let onset = heard == Heard::Over
                     || (self.unknown_onsets && heard == Heard::Unknown && past_start);
@@ -701,7 +706,13 @@ impl Interruption {
                 let ducking = self.duck_blocks > 0 && *over >= needed;
                 if speaking && onset {
                     *over = over.saturating_add(1);
-                    *seen = seen.saturating_add(u8::from(plain));
+                    // The duck's blocks past the bar count for neither the
+                    // plain blocks nor lateness: its yield ends as the one at
+                    // the bar would (Sixth's P2 on #9266).
+                    *seen = seen.saturating_add(u8::from(plain && !ducking));
+                    if self.duck_blocks > 0 && *over == needed {
+                        *late_at_bar = self.over_count >= LATE_YIELD_OVER_BLOCKS;
+                    }
                     *gap = 0;
                 } else if speaking && ducking && !forced && *gap + 1 < DUCK_GAP_BLOCKS {
                     // A gap yields nothing itself: the voice must be there.
@@ -712,10 +723,16 @@ impl Interruption {
                     *over = 0;
                     *seen = 0;
                     *gap = 0;
+                    *late_at_bar = false;
                 }
                 if *over < needed.saturating_add(self.duck_blocks) && !forced {
                     return Step::Carry;
                 }
+                let late = if self.duck_blocks > 0 && *over >= needed {
+                    *late_at_bar
+                } else {
+                    self.over_count >= LATE_YIELD_OVER_BLOCKS
+                };
                 self.state = State::Yielded {
                     blocks: 0,
                     speech: 0,
@@ -736,7 +753,7 @@ impl Interruption {
                 self.speech_at_words = 0;
                 self.speech_at_ask = None;
                 self.held = 0;
-                self.late = self.over_count >= LATE_YIELD_OVER_BLOCKS;
+                self.late = late;
                 Step::Yield
             }
             State::Yielded {
@@ -1225,6 +1242,38 @@ mod tests {
             []
         );
         assert_eq!(room.counts(), (0, 0, 0));
+    }
+
+    /// Sixth's P2 on #9266 (2e00ad6db6): a duck's yield comes 30 blocks past
+    /// the bar, so the plain blocks it saw and the late window counted them
+    /// too, and with `LAMP_CUT_IN_LATE_YIELD` stillness then committed what
+    /// would have resumed. Both are taken at the bar: a ducked yield ends as
+    /// the same voice's yield without the duck would.
+    #[test]
+    fn a_ducks_yield_ends_as_the_yield_at_its_bar_would() {
+        let end = |duck: u8, over: usize| {
+            let mut interruption = Interruption::new(Confirmation::EVALUATED);
+            interruption.commit_late_yields();
+            interruption.duck_before_yield(duck);
+            let mut steps = Vec::new();
+            for (heard, plain, count) in [
+                (Heard::Own, false, 200),
+                (Heard::Over, true, over),
+                (Heard::Still, false, 120),
+            ] {
+                for _ in 0..count {
+                    match interruption.observe(heard, plain, true) {
+                        Step::Carry => {}
+                        step => steps.push(step),
+                    }
+                }
+            }
+            steps
+        };
+        // Seven plain blocks over the lamp, then stillness: it resumes.
+        assert_eq!(end(0, 7), [Step::Yield, Step::Resume]);
+        // The same voice with the duck yields 30 blocks later and resumes.
+        assert_eq!(end(30, 37), [Step::Yield, Step::Resume]);
     }
 
     /// #3967 (`LAMP_CUT_IN_NEAR_ASKER`): talk in the clear well under the
