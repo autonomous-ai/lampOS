@@ -228,7 +228,9 @@ function pose() {
   }
   if (ghost) ghost.scene.visible = Boolean(bodyReach) && model.joints.some((joint) => bodyReach.pastReach(limits[joint.name], asked[joint.name]));
 }
-renderer.setAnimationLoop(() => { pose(); controls.update(); renderer.render(scene, camera); });
+const frame = () => { pose(); controls.update(); renderer.render(scene, camera); };
+renderer.setAnimationLoop(frame);
+window.twinFrame = frame; // for a recording that sets its own clock: one frame, drawn now
 
 // What the real body will do (reach.js, from `get body`'s min_deg and max_deg, sent by the server): the solid lamp takes the pose the body will
 // take (the slider held inside its reach), a faint ghost shows what was asked, and a joint past its reach is marked in amber. The page only
@@ -356,6 +358,7 @@ document.getElementById('copy').addEventListener('click', async () => {
         const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera), standIn: Boolean(table.standIn) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
+        window.twinView = { camera, controls }; // so a screenshot can look at the wall
         room.frame(camera, controls);
         // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
         let moved = false; let wide = false; let gliding = null; let last = performance.now();
@@ -481,6 +484,7 @@ document.getElementById('copy').addEventListener('click', async () => {
 
 // The live link.
 let ws;
+window.twinFeed = (data) => ws?.onmessage?.({ data: JSON.stringify(data), replayed: true }); // for a recording: a state as the server sends it
 // STOP: once pressed, no drag leaves this page until Resume (the server holds the same line and says what it did).
 let stopped = false;
 let holdTimer = null;
@@ -593,6 +597,7 @@ function connect() {
   ws.onopen = () => { log('connected'); window.dispatchEvent(new CustomEvent('twin-open')); };
   ws.onclose = () => { log('disconnected; retrying'); setTimeout(connect, 1000); };
   ws.onmessage = (message) => {
+    if (window.twinMute && !message.replayed) return; // a recording that feeds its own states
     const data = JSON.parse(message.data);
     if (data.type === 'holding') {
       // The server holds the body lease this long after the last drag, then gives it back and the arm eases to the stand: said, so it is no surprise.
