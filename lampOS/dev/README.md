@@ -5,21 +5,22 @@ them, publish to them and call the lamp's services, as you would with ROS.
 
 ## Install
 
-On your laptop (Python 3.10 or newer):
+On your laptop (Python 3.10 or newer), in about a minute:
 
 ```sh
-pip install "git+https://github.com/autonomous-ai/lampOS@first/kit-python#subdirectory=lampOS/dev/python"
+pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
 ```
 
 PyPI's `lamp` is someone else's, so for now install from GitHub only.
 
-On the lamp, turn on developer mode and start the bridge: `(one command, filled in when lamp-bridge ships)`
+On the lamp, the bridge is on in developer mode (coming in the kit's unit; until then the first
+builder starts it).
 
 ## Open Mirror
 
-Open Mirror: `http://<lamp>:8765` in any browser, with nothing to install. It shows the lamp in 3D
-moving as the real one moves, its camera, its microphone, and every topic's live value, with a box
-to publish and a box to call a service.
+Open Mirror: `http://lamp-xxxx.local:8765` in any browser, with nothing to install. It shows the
+lamp in 3D moving as the real one moves, its camera, its microphone, and every topic's live value,
+with a box to publish and a box to call a service.
 
 ## Connect from Python
 
@@ -37,12 +38,16 @@ for m in lamp.listen("room/presence"): ...  # each message as a dict, as it come
 lamp.subscribe("body/joint_states", print)  # or a function called with each one
 lamp.latest("air/state")                    # the kept value, or None
 lamp.publish("my/topic", {"x": 1})          # any topic; a new one is made
-lamp.call("voice/say", {"text": "Hello"})   # {"outcome": "spoken"}
+lamp.call("voice/say", {"text": "Hello"})   # the say's outcome: {"outcome": "spoken"}
 other = lamp.connect("lamp-yyyy.local")     # a second lamp: other.listen(...), other.call(...)
 lamp.close()                                # or: with lamp.connect("lamp-xxxx.local"):
 ```
 
 `lamp.move(frames, step_ms=600)` plays your own move: frames of degrees from standing for head pitch (up), head roll, base yaw (right), shoulder and elbow, from and back to `[0, 0, 0, 0, 0]`.
+
+A call returns the lamp program's own answer: a say's result is its outcome, `spoken` or else
+`dropped`, `refused`, `muted` and the like, with `why`. When the bridge itself can't carry a call
+out (no such socket, say), it raises `lamp.ServiceError`.
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`, all
 `lamp.LampError`. Runnable examples, each `python <file> lamp-xxxx.local`, are in

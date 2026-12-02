@@ -47,6 +47,9 @@ _MAX_MESSAGE = 64 * 1024 * 1024
 _FLUSH = 2.0
 # think_slow(): how long a finished task's reply step may trail its finished status.
 _REPLY_GRACE = 1.0
+# How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet:
+# it rescans the bus every 2 s.
+_RESCAN_WAIT = 2.5
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 _STEPS, _STATUS = "tasks/step", "tasks/status"
 
@@ -123,7 +126,7 @@ class Lamp:
                 f"no answer from {url} within {timeout:g} s: is the lamp on, on this network, "
                 "and its bridge started?"
             ) from e
-        except (OSError, WebSocketException) as e:
+        except (OSError, WebSocketException, ValueError) as e:
             raise NotConnected(f"could not connect to the lamp's bridge at {url}: {e}") from e
         if self._ws.subprotocol != wire.SUBPROTOCOL:
             self._ws.close()
@@ -342,16 +345,24 @@ class Lamp:
             if task_id is None:
                 why = started.get("error") if isinstance(started, dict) else None
                 raise ServiceError(f"think/slow: {why}" if why else f"think/slow started no task: {started!r}")
-            store = started.get("store_id")
+            # The task's store, kept from start to finish: lamp-tasks numbers tasks per store, and a
+            # store made again counts from 1, so a number alone may name another store's task.
+            # think/slow names it ("store", #9419); else the task's settled status does.
+            store = started.get("store") or started.get("store_id")
             reply: str | None = None  # the last reply step's words, when the bus carries them
+            wordless = False  # a reply step came without its words: the bus keeps them off (#9231)
             settled: dict[str, Any] | None = None
             grace = 0.0
             while settled is None or (reply is None and _settled_answer(settled) is None):
+                if settled is not None and wordless:
+                    break  # its words will not come on the bus: ask lamp-tasks below, at once
                 limit = deadline if settled is None else grace
                 left = _left(limit)
                 if left is not None and left <= 0:
-                    if settled is not None:
+                    if settled is not None and not _past(deadline):
                         break  # finished with no reply step seen: ask lamp-tasks below
+                    if settled is not None:
+                        raise Timeout(f"the lamp's agent finished task {task_id}, but its answer did not come within {timeout:g} s")
                     raise Timeout(
                         f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
                         "it goes on on the lamp"
@@ -372,21 +383,36 @@ class Lamp:
                 if topic == _STEPS:
                     if not _same_task(message, task_id, store) or message.get("kind") == "prompt":
                         continue  # another task's step, or step 0, the task as handed over
-                    if message.get("kind") == "reply" and _text(message.get("result")):
-                        reply = _text(message.get("result"))
+                    if message.get("kind") == "reply":
+                        if _text(message.get("result")):
+                            reply = _text(message.get("result"))
+                        else:
+                            wordless = True
                     if on_step is not None:
                         on_step(message)
                 elif settled is None and (store is None or message.get("store_id") in (None, store)):
                     for each in message.get("settled") or []:
                         if isinstance(each, dict) and each.get("task") == task_id:
                             settled = each
+                            store = store or message.get("store_id")
+                            # A reply step may trail the status a little: wait for it, never
+                            # past the caller's own deadline.
                             grace = time.monotonic() + _REPLY_GRACE
+                            if deadline is not None:
+                                grace = min(grace, deadline)
         finally:
             self._detach(inbox)
         state = settled.get("state")
         answer = _settled_answer(settled) or reply
         if answer is None and state in ("idle", "needs_input"):
-            answer = self._observed_answer(task_id)
+            try:
+                answer = self._observed_answer(task_id, store, deadline)
+            except Timeout:
+                if deadline is not None:
+                    raise Timeout(
+                        f"the lamp's agent finished task {task_id}, but its answer did not come within {timeout:g} s"
+                    ) from None
+                answer = None  # no deadline of the caller's: lamp-tasks was only slow to say
         if state in ("failed", "stopped"):
             raise ServiceError(
                 f"the lamp's agent {state} on task {task_id}" + (f": {answer}" if answer else "")
@@ -445,13 +471,23 @@ class Lamp:
         topics = tuple(topics)
         with self._cond:
             self._check_open()
-            for topic in topics:
-                if must_exist and topic not in self._channel_of:
-                    raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+            if must_exist and any(topic not in self._channel_of for topic in topics):
+                # A topic just made (a publish a moment ago) is found at the bridge's next rescan,
+                # every 2 s: wait for it a little before calling it unknown.
+                self._wait(lambda: all(topic in self._channel_of for topic in topics), time.monotonic() + _RESCAN_WAIT)
+                self._check_open()
+                for topic in topics:
+                    if topic not in self._channel_of:
+                        raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
             inbox = _Inbox(topics, size)
             for topic in topics:
-                self._topics.setdefault(topic, _Topic()).inboxes.append(inbox)
+                listened = self._topics.setdefault(topic, _Topic())
+                listened.inboxes.append(inbox)
                 self._sync(topic)
+                if listened.last is not None:
+                    # Already listened to here: the bridge sent its kept value once, to the first
+                    # listener, so this one gets the newest the connection has had, first.
+                    inbox.offer(listened.last)
             if self._why is not None:  # its subscribe overflowed the control queue
                 raise self._gone()
         return inbox
@@ -756,24 +792,41 @@ class Lamp:
             self._cond.wait(_SLICE if left is None else min(left, _SLICE))
         return ready()
 
-    def _observed_answer(self, task_id: Any) -> str | None:
+    def _observed_answer(self, task_id: Any, store: str | None, deadline: float | None) -> str | None:
         """A finished task's answer from lamp-tasks itself, as lamp-control's task.done reads it
         (#9400): get_task's newest observation, then get_observation's data.answer, through the
-        bridge's tasks/call. None when the lamp offers no tasks/call or says nothing."""
+        bridge's tasks/call, each within ``deadline`` (and 5 s), and each from the task's own
+        ``store``: a read from another store (made again since) raises ServiceError, as its task
+        of the same number is not this one. None when the lamp offers no tasks/call or says
+        nothing; Timeout when the deadline comes first."""
         if "tasks/call" not in self.services():
             return None
+        seen = self._tasks_read(task_id, store, deadline, {"op": "get_task", "id": task_id})
+        observations = seen.get("observations") if seen is not None else None
+        ids = [o.get("id") for o in observations or [] if isinstance(o, dict)]
+        ids = [each for each in ids if isinstance(each, int) and not isinstance(each, bool)]
+        if not ids:
+            return None
+        request = {"op": "get_observation", "id": task_id, "observation_id": max(ids)}
+        observed = self._tasks_read(task_id, store, deadline, request)
+        data = observed.get("data") if observed is not None else None
+        return _text(data.get("answer")) if isinstance(data, dict) else None
+
+    def _tasks_read(self, task_id: Any, store: str | None, deadline: float | None, request: dict[str, Any]) -> dict[str, Any] | None:
+        """One read of lamp-tasks through tasks/call: its answer, or None when it has none to give."""
         try:
-            seen = self.call("tasks/call", {"op": "get_task", "id": task_id}, timeout=5)
-            ids = [o.get("id") for o in seen.get("observations") or [] if isinstance(o, dict)]
-            ids = [each for each in ids if isinstance(each, int)]
-            if not ids:
-                return None
-            observed = self.call(
-                "tasks/call", {"op": "get_observation", "id": task_id, "observation_id": max(ids)}, timeout=5
+            answer = self.call("tasks/call", request, timeout=max(0.0, _left(deadline, cap=5.0)))
+        except (ServiceError, UnknownService):
+            return None  # no answer to be had; a timeout or a lost connection still says so
+        if not isinstance(answer, dict):
+            return None
+        said = answer.get("store_id")
+        if store is not None and said is not None and said != store:
+            raise ServiceError(
+                f"the lamp's tasks store was made again before task {task_id}'s answer was read "
+                f"(it was in store {str(store)[:8]}, now {str(said)[:8]}): its answer is gone"
             )
-            return _text((observed.get("data") or {}).get("answer"))
-        except (ServiceError, Timeout, UnknownService, AttributeError, TypeError):
-            return None  # no answer to be had; a lost connection still says so
+        return answer
 
 
 class Listener:
@@ -961,15 +1014,19 @@ class _Outbox:
 
     def put_data(self, frame: bytes, deadline: float | None) -> bool | None:
         """Queue a data frame, waiting for room until ``deadline`` (None: for ever). True once
-        queued, False once closed, None when the deadline came first."""
+        queued, False once closed, None when the deadline came first. The deadline is checked
+        under the lock just before the frame goes in, room or not: a frame whose budget is spent
+        (already, while it waited for the lock, or while it was made) is never queued."""
         with self._cond:
-            while self._data >= self._room and not self._closed:
+            while True:
+                if self._closed:
+                    return False
                 left = _left(deadline)
                 if left is not None and left <= 0:
                     return None
+                if self._data < self._room:
+                    break
                 self._cond.wait(_SLICE if left is None else min(left, _SLICE))
-            if self._closed:
-                return False
             self._frames.append((None, 0, frame))
             self._data += 1
             self._cond.notify_all()
@@ -1117,15 +1174,31 @@ def _round_half_up(x: float) -> int:
 
 
 def _url(host: str, port: int) -> str:
+    """ws://host:port from a lamp's name or address: "lamp-xxxx.local", "192.168.1.42",
+    "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", or a whole ws:// URL."""
     host = str(host).strip()
     if "://" in host:
         return host
+    if host.startswith("["):  # [IPv6] or [IPv6]:port
+        inside, _, rest = host[1:].partition("]")
+        if rest[:1] == ":" and rest[1:].isdigit():
+            return f"ws://[{inside}]:{int(rest[1:])}"
+        return f"ws://[{inside}]:{int(port)}"
+    if host.count(":") == 1:  # name:port
+        name, _, number = host.partition(":")
+        if not number.isdigit():
+            raise NotConnected(f"{host!r} is not a lamp's address: a name or an IP, with :port if it has its own")
+        return f"ws://{name}:{int(number)}"
     try:
         if ipaddress.ip_address(host).version == 6:
             host = f"[{host}]"
     except ValueError:
         pass
     return f"ws://{host}:{int(port)}"
+
+
+def _past(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
 
 
 def _encode(value: Any, what: str) -> bytes:

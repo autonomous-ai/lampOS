@@ -81,7 +81,7 @@ def test_joint_states_prints_each_joint(reached, capsys):
     reached.wait_for(lambda: reached.subscribed() == ["body/joint_states"])
     reached.emit("body/joint_states", JOINTS)
     thread.join(3)
-    assert "base_yaw +0.10  base_pitch -0.20  elbow_pitch +0.30" in capsys.readouterr().out
+    assert "base_yaw +0.10  shoulder -0.20  elbow +0.30" in capsys.readouterr().out
 
 
 def _raises(do):
