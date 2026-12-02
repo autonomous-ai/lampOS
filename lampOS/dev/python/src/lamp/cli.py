@@ -549,9 +549,8 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     return failed()
 
 
-# The kit's own switch, root's on the lamp (#9438): the app's Connect SDK doesn't turn it on (the
-# RC2 auditor: "turn on developer mode in the app" was wrong).
-_KIT_OFF_FIX = "the bridge is off: an organiser turns the kit on, on the lamp, with sudo lamp-setup kit on (the app's Connect SDK doesn't)"
+# The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
+_KIT_OFF_FIX = "the kit is off on this lamp: in the app, open the lamp → </> → Connect SDK, turn it on"
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
 _LOCAL_NETWORK_FIX = (

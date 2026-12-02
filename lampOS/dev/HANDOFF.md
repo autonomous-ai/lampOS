@@ -202,8 +202,8 @@ reference are Builder #3's.
   JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a
   command line argparse refuses `{"error", "exit"}`. `lm call voice/say` fails (exit 1) a say
   the lamp didn't make (dropped, refused, muted, expired), its answer printed first. A closed
-  port's fix is the kit's own switch, `sudo lamp-setup kit on` on the lamp (#9438), never the
-  app's Connect SDK. The first program connects to `LAMP`, as the guide's step 2 exports it,
+  port's fix is the one way to turn the kit on, the app's Connect SDK (the owner, 3 Dec: the
+  lamp → `</>` → Connect SDK; `sudo lamp-setup kit on` is an organiser's fallback). The first program connects to `LAMP`, as the guide's step 2 exports it,
   and says its hello word for word (`lamp.say`).
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,

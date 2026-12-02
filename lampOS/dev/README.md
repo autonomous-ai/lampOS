@@ -15,11 +15,16 @@ the simulator and generated reference are **coming later**; they are not needed 
 **Goal:** `lm`, the lamp's command, and `lamp`, its Python library, on your laptop in a minute.
 
 Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
-laptop and your lamp share a network. The authorised organiser enables the kit on the lamp
-with `sudo lamp-setup kit on` ([#9438](https://github.com/autonomous-ai/lampOS/pull/9438)), then checks the flag
-with `sudo lamp-setup kit check`.
-This manages `/etc/lampOS/kit/on`; it is separate from the app's **Connect SDK** switch.
-Installing the laptop library does not enable the bridge. Confirm the bridge with Mirror below.
+laptop and your lamp share a network, and the lamp's kit is on. To turn it on:
+
+1. Open your lamp in the Autonomous app.
+2. On its main page, tap the `</>` button in the top bar (it opens Advanced; on some versions
+   it's called Developer).
+3. In "For developers", tap **Connect SDK**.
+4. Turn it on.
+
+The lamp starts the kit in a few seconds. (An organiser can also run `sudo lamp-setup kit on` on
+the lamp.) Installing the laptop library does not turn the kit on. Confirm it with Mirror below.
 
 You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's own is 3.9; get
 3.12 with `brew install python@3.12` or `uv python install 3.12`.
