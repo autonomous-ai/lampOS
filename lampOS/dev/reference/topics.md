@@ -630,7 +630,7 @@ Example values (made up from the type, not from a lamp):
   "warmth": 0.5,
   "asleep": true,
   "attention": {
-    "kind": "face"
+    "kind": "sound"
   },
   "familiarity": "unknown",
   "familiar": "new",
@@ -1192,15 +1192,16 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/SoundClasses` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** 2.2 a second
 
-Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)
+Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EARS_CLASSES=on` and `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes, off by default (#1669, sound-events.md); with `LAMP_EARS_BODY_SOUNDS=on`, body sounds are published on `ears/body` (#7685)
 
-The value is a string, one of: `unavailable`, `scored`.
+An object tagged by `status`: `unavailable` with `reason`; `scored` with `model_id`, `window`, `scores`, `own_voice`.
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "status": "unavailable"
+  "status": "unavailable",
+  "reason": "warming_up"
 }
 ```
 
@@ -1307,14 +1308,19 @@ Fields of `Audio` (`crates/msgs/src/lib.rs`):
 | `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
 | `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
+Through the bridge these header fields are under `audio`, and `pcm_b64` holds the samples' bytes in base64.
+
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1
+  "audio": {
+    "sample_rate": 1,
+    "channels": 1,
+    "sample_format": "example",
+    "sequence": 1
+  },
+  "pcm_b64": "AAA="
 }
 ```
 
@@ -1338,14 +1344,19 @@ Fields of `Audio` (`crates/msgs/src/lib.rs`):
 | `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
 | `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
+Through the bridge these header fields are under `audio`, and `pcm_b64` holds the samples' bytes in base64.
+
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1
+  "audio": {
+    "sample_rate": 1,
+    "channels": 1,
+    "sample_format": "example",
+    "sequence": 1
+  },
+  "pcm_b64": "AAA="
 }
 ```
 
@@ -1366,14 +1377,19 @@ Fields of `Audio` (`crates/msgs/src/lib.rs`):
 | `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
 | `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
+Through the bridge these header fields are under `audio`, and `pcm_b64` holds the samples' bytes in base64.
+
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1
+  "audio": {
+    "sample_rate": 1,
+    "channels": 1,
+    "sample_format": "example",
+    "sequence": 1
+  },
+  "pcm_b64": "AAA="
 }
 ```
 
@@ -2024,14 +2040,19 @@ Fields of `Audio` (`crates/msgs/src/lib.rs`):
 | `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
 | `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
+Through the bridge these header fields are under `audio`, and `pcm_b64` holds the samples' bytes in base64.
+
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1
+  "audio": {
+    "sample_rate": 1,
+    "channels": 1,
+    "sample_format": "example",
+    "sequence": 1
+  },
+  "pcm_b64": "AAA="
 }
 ```
 
@@ -2099,7 +2120,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/Audio` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** not seen on the lamp read
 
-One block of sound from a microphone (`mic1/audio`, `mic2/audio`).
+The sound the VOICE plays, put on the bus instead of into a sound card (`lamp-voice --speaker-device bus:speaker1`, for a developer's computer beside lamp-sim): the voice publishes it and a simulat…
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -2110,14 +2131,19 @@ Fields of `Audio` (`crates/msgs/src/lib.rs`):
 | `sample_format` | string | — | How one sample is written: `Audio::S16LE` is signed 16 bits, low byte first. |
 | `sequence` | integer | — | The block's count since the microphone's owner started, from 0. |
 
+Through the bridge these header fields are under `audio`, and `pcm_b64` holds the samples' bytes in base64.
+
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "sample_rate": 1,
-  "channels": 1,
-  "sample_format": "example",
-  "sequence": 1
+  "audio": {
+    "sample_rate": 1,
+    "channels": 1,
+    "sample_format": "example",
+    "sequence": 1
+  },
+  "pcm_b64": "AAA="
 }
 ```
 
@@ -2530,6 +2556,18 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "stamp": {
+    "clock_id": "example",
+    "at_us": 1,
+    "sequence": 1
+  },
+  "session_id": "example",
+  "turn": 1,
+  "request": 1,
+  "state": "resting",
+  "accepting_input": true,
+  "event": "state",
+  "first_audio_us": 1,
   "audio_generation": 1,
   "held": true
 }
@@ -2610,6 +2648,17 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "stamp": {
+    "clock_id": "example",
+    "at_us": 1,
+    "sequence": 1
+  },
+  "session_id": "example",
+  "turn": 1,
+  "request": 1,
+  "start_us": 1,
+  "end_us": 1,
+  "level": 0.5,
   "audio_generation": 1
 }
 ```
@@ -2842,12 +2891,12 @@ Fields of `TurnRecord` (`crates/msgs/src/doctor.rs`):
 | `name_missed` | boolean | — | — |
 | `held_then_repeated` | boolean | — | — |
 | `failed` | list of object, see [`FailedCall`](#type-failedcall) | — | The turn's calls that failed, each as a case. |
-| `proofs` | list of object, see [`Proof`](#type-proof) | — | One for each call that has a proof (a skill, a memory write). |
+| `proofs` | list of object, see [`doctor::Proof`](#type-doctor-proof) | — | One for each call that has a proof (a skill, a memory write). |
 | `route` | one of `first`, `second`, `unknown` | — | — |
 | `build` | integer | — | The lamp's build number. |
 | `epoch` | integer (may be absent) | — | A random non-zero number the voice draws as its ledger starts, and again when `seq` runs out; 0 in a v1 record, which then has no identity. |
 | `seq` | integer (may be absent) | — | +1 for each record the ledger finalizes in the epoch, from 1, told or not, so a gap is a loss; 0 with `epoch` 0. |
-| `admission` | one of `Disabled`, `Queued`, `Full`, `Invalid`, `Closed` (may be absent) | — | — |
+| `admission` | one of `admitted`, `unadmitted`, `unknown` (may be absent) | — | — |
 | `origin` | one of `person`, `task`, `app`, `system`, `other`, `unknown` (may be absent) | — | What the input was admitted as. |
 | `terminal` | string, see [`Terminal`](#type-terminal) (may be absent) | — | — |
 | `provider_wrote` | one of `yes`, `no`, `unknown` (may be absent) | — | The voice saw `speaker_first_write`: the speaker accepted the provider's audio (ALSA accepted; acoustic onset unmeasured). |
@@ -2891,67 +2940,15 @@ Example values (made up from the type, not from a lamp):
   ],
   "proofs": [
     {
-      "binding": {
-        "attempt": {
-          "boot": "example",
-          "number": 1
-        },
-        "authority": {
-          "privacy_epoch": 1,
-          "reset_generation": 1
-        },
-        "target": [
-          1
-        ],
-        "gallery_revision": 1,
-        "identity_revision": 1,
-        "recipe": 1,
-        "verification_bank": [
-          1
-        ]
-      },
-      "camera_boot": "example",
-      "camera_epoch": 1,
-      "anchor_set": [
-        1
-      ],
-      "anchors": [
-        {
-          "capture": {
-            "sequence": {},
-            "at_us": {}
-          },
-          "yaw": "Front",
-          "distance": "Seat",
-          "gate": "ConfirmedFitAlone"
-        }
-      ],
-      "look_away": {
-        "sequence": 1,
-        "at_us": 1
-      },
-      "look_back": {
-        "sequence": 1,
-        "at_us": 1
-      },
-      "verification": [
-        {
-          "capture": {
-            "sequence": {},
-            "at_us": {}
-          },
-          "score": 0.5,
-          "competitor": "NoOtherKnown",
-          "gate": "ConfirmedFitAlone"
-        }
-      ]
+      "kind": "stt",
+      "proved": true
     }
   ],
   "route": "first",
   "build": 1,
   "epoch": 1,
   "seq": 1,
-  "admission": "Disabled",
+  "admission": "admitted",
   "origin": "person",
   "terminal": "completed",
   "provider_wrote": "yes",
@@ -3205,7 +3202,7 @@ Fields of `LightRequest` (`crates/msgs/src/arbitration.rs`):
 | `light` | object, see [`Light`](#type-light) | — | — |
 | `pattern` | object, see [`LightPattern`](#type-lightpattern) (may be absent) | — | How the light moves while it is shown, if it does (#940 item 3): a ring without patterns shows the light steady. |
 | `fade_ms` | integer (may be absent) | ms | How long the ring takes to come into this light from what it shows, in ms, if slowly (#1677): a light going out when nobody is there fades like something falling asleep, never snapping off. |
-| `pixels` | list of list of integer (may be absent) | px | Each of the ring's `LightRequest::PIXELS` pixels, red, green and blue from 0 to 255, if the asker draws them itself: a paired computer's `light` with `rgb` or `pixels` (docs/control.md). |
+| `pixels` | list of list of 3 integer (may be absent) | px | Each of the ring's `LightRequest::PIXELS` pixels, red, green and blue from 0 to 255, if the asker draws them itself: a paired computer's `light` with `rgb` or `pixels` (docs/control.md). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3219,20 +3216,9 @@ Example values (made up from the type, not from a lamp):
   },
   "light": {
     "on": true,
-    "colour": "example",
-    "level": 1
-  },
-  "pattern": {
-    "kind": "breathe",
-    "period_ms": 1,
-    "low": 1
-  },
-  "fade_ms": 1,
-  "pixels": [
-    [
-      1
-    ]
-  ]
+    "colour": "blue",
+    "level": 2
+  }
 }
 ```
 
@@ -3997,7 +3983,18 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "req_id": "example"
+  "req_id": "example",
+  "is": "list",
+  "devices": [
+    {
+      "device_id": "example",
+      "device_type": "desk",
+      "name": "example",
+      "commands": [
+        "example"
+      ]
+    }
+  ]
 }
 ```
 
@@ -4020,7 +4017,8 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "req_id": "example"
+  "req_id": "example",
+  "what": "list"
 }
 ```
 
@@ -5356,7 +5354,7 @@ A running app's tools: its manifest name, its title as shown, when its session b
 
 A single, temporary focus.
 
-An object whose `kind` says which: `face`, `sound`, `touch`.
+An object tagged by `kind`: `face` with `publisher_boot`, `id`; `sound`; `touch`.
 
 <a id="type-bodyoffsets"></a>
 
@@ -5449,7 +5447,7 @@ Source edge duration is separate from publication time.
 
 What came back, or why nothing did.
 
-An object whose `is` says which: `list`, `state`, `command`, `none`.
+An object tagged by `is`: `list` with `devices`; `state` with `device_id`, `status`, `state`; `command` with `device_id`, `status`; `none` with `why`.
 
 <a id="type-deviceask"></a>
 
@@ -5457,7 +5455,7 @@ An object whose `is` says which: `list`, `state`, `command`, `none`.
 
 What the lamp asks about.
 
-An object whose `what` says which: `list`, `state`, `command`.
+An object tagged by `what`: `list`; `state` with `device_id`; `command` with `device_id`, `command`.
 
 <a id="type-engineinstall"></a>
 
@@ -5791,23 +5789,6 @@ An electrical observation, never microphone permission or software mute.
 | `muted` | boolean (may be absent) | — | — |
 | `fault` | string, see [`ControlFault`](#type-controlfault) (may be absent) | — | — |
 
-<a id="type-proof"></a>
-
-### `Proof`
-
-One fixed triple, never a running selection of the three best observations.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `binding` | object, see [`Binding`](#type-binding) | — | — |
-| `camera_boot` | `BootId` | — | — |
-| `camera_epoch` | integer | — | — |
-| `anchor_set` | list of integer | — | — |
-| `anchors` | list of object, see [`Anchor`](#type-anchor) | — | — |
-| `look_away` | object, see [`Capture`](#type-capture) | — | — |
-| `look_back` | object, see [`Capture`](#type-capture) | — | — |
-| `verification` | list of object, see [`Verification`](#type-verification) | — | — |
-
 <a id="type-schedulenotice"></a>
 
 ### `ScheduleNotice`
@@ -6041,6 +6022,17 @@ Level of an interval committed to the physical playout clock.
 | `event` | one of `state`, `scheduled`, `interrupted`, `cancelled`, `finished` | — | — |
 | `first_audio_us` | integer (may be absent) | µs | The committed first sample's playout time, required only for Scheduled. |
 
+<a id="type-doctor-proof"></a>
+
+### `doctor::Proof`
+
+A call of a turn that did what it was for or did not: the skill ran, the memory was saved.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `kind` | one of `stt`, `llm`, `tts`, `tool`, `app`, `memory`, `task` | — | — |
+| `proved` | boolean | — | — |
+
 <a id="type-agentstate"></a>
 
 ### `AgentState`
@@ -6060,17 +6052,6 @@ How an agent stands, as Harness last listed it (`harness ps`).
 | `unknown` | — |
 | `missing` | — |
 
-<a id="type-anchor"></a>
-
-### `Anchor`
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `capture` | object, see [`Capture`](#type-capture) | — | — |
-| `yaw` | one of `Front`, `Left`, `Right` | — | — |
-| `distance` | one of `Seat`, `Closer` | — | — |
-| `gate` | one of `ConfirmedFitAlone`, `TrialCueFitAlone`, `Unavailable`, `Rejected` | — | — |
-
 <a id="type-apptool"></a>
 
 ### `AppTool`
@@ -6083,33 +6064,6 @@ One of an app's tools, as its checked tools file gives it.
 | `description` | string | — | — |
 | `parameters` | any JSON (may be absent) | — | — |
 | `outside` | boolean (may be absent) | — | In the file's `outside` list: it acts outside the lamp and the app's own data, so it needs the person's plain yes first. |
-
-<a id="type-binding"></a>
-
-### `Binding`
-
-Opaque trusted binding to an existing stable ID or new-person reservation.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `attempt` | object, see [`Attempt`](#type-attempt) | — | — |
-| `authority` | object, see [`Authority`](#type-authority) | — | — |
-| `target` | list of integer | — | — |
-| `gallery_revision` | integer | — | — |
-| `identity_revision` | integer | — | — |
-| `recipe` | integer | — | — |
-| `verification_bank` | list of integer (may be absent) | — | Eyes-selected immutable target-bank digest for an existing identity. |
-
-<a id="type-capture"></a>
-
-### `Capture`
-
-Original acquisition sequence/time in the proof's one camera lineage.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `sequence` | integer | — | — |
-| `at_us` | integer | µs | — |
 
 <a id="type-fault"></a>
 
@@ -6152,32 +6106,3 @@ A face's mouth, judged from its landmarks over the last second or so.
 | `state` | one of `yes`, `no`, `unknown` | — | `yes`, `no`, or `unknown` when the face is too small, turned, too new, or its landmarks jitter too much to tell. |
 | `score` | number | — | How much the mouth moved, on the scale of what judged it (`from`): from YuNet's corners, beyond the landmarks' own jitter, in inter-ocular distances a look (`yes` from 0.02); from Face Mesh V2, the… |
 | `from` | one of `corners`, `mesh` (may be absent) | — | What judged it. |
-
-<a id="type-verification"></a>
-
-### `Verification`
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `capture` | object, see [`Capture`](#type-capture) | — | — |
-| `score` | number | — | — |
-| `competitor` | one of `NoOtherKnown`, `Best`, `Unavailable` | — | — |
-| `gate` | one of `ConfirmedFitAlone`, `TrialCueFitAlone`, `Unavailable`, `Rejected` | — | — |
-
-<a id="type-attempt"></a>
-
-### `Attempt`
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `boot` | `BootId` | — | — |
-| `number` | integer | — | — |
-
-<a id="type-authority"></a>
-
-### `Authority`
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `privacy_epoch` | integer | — | — |
-| `reset_generation` | integer | — | — |
