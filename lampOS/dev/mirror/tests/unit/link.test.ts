@@ -227,3 +227,66 @@ test('the bridge full: one heard from is the bridge\'s, and the rest are asked f
   assert.equal(link.refusalOf('a/2'), null, 'not refused again within its answer: taken');
   assert.equal(link.refusalOf('a/3'), null);
 });
+
+// The Reviewer's HOLD on #9470 at f1d26101b4: a refusal that comes late, after 5 s, left a subscription the bridge
+// never took marked bound for good. A subscription is the bridge's only once a message came on it.
+
+/** A message on subscription `id`, as the bridge sends one. */
+function heard(socket: FakeSocket, id: number) {
+  const frame = new Uint8Array(13 + 2);
+  frame[0] = 0x01;
+  new DataView(frame.buffer).setUint32(1, id, true);
+  frame.set(new TextEncoder().encode('{}'), 13);
+  socket.onmessage?.({ data: frame.buffer });
+}
+
+for (const late of [5_001, 6_000, 60_000]) {
+  test(`the bridge full, said ${late} ms after the subscribe: still refused, let go and asked for again`, () => {
+    const { link, socket, later } = connected([[101, 'a/1']]);
+    link.subscribe('a/1', () => undefined);
+    later(late); mock.timers.tick(late);
+    socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+    assert.ok(link.refusalOf('a/1'), 'refused, not taken for bound');
+    assert.deepEqual(socket.ops('unsubscribe').flatMap((op) => op.subscriptionIds as number[]), [subscribed(socket)[0].id]);
+    later(1000); mock.timers.tick(1000);
+    assert.equal(subscribed(socket).length, 2, 'asked for again');
+  });
+}
+
+test('the bridge full, said late to two batches: both asked for again', () => {
+  const { link, socket, later } = connected([]);
+  link.subscribe('a/1', () => undefined);
+  link.subscribe('a/2', () => undefined);
+  socket.say({ op: 'advertise', channels: [{ id: 101, topic: 'a/1', encoding: 'json', schemaName: 'json' }] });
+  socket.say({ op: 'advertise', channels: [{ id: 102, topic: 'a/2', encoding: 'json', schemaName: 'json' }] });
+  later(6_000); mock.timers.tick(6_000);
+  for (let i = 0; i < 2; i += 1) socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+  later(1000); mock.timers.tick(1000);
+  const counts = [101, 102].map((channel) => subscribed(socket).filter((one) => one.channelId === channel).length);
+  assert.deepEqual(counts, [2, 2]);
+});
+
+test('a topic heard from is the bridge\'s: a refusal for room, however late, leaves it', () => {
+  const { link, socket, later } = connected([[101, 'a/1'], [102, 'a/2']]);
+  link.subscribe('a/1', () => undefined);
+  link.subscribe('a/2', () => undefined);
+  const [first] = subscribed(socket);
+  heard(socket, first.id);
+  later(60_000); mock.timers.tick(60_000);
+  socket.say({ op: 'status', level: 2, message: '256 subscriptions are held already, the most' });
+  assert.equal(link.refusalOf('a/1'), null);
+  assert.ok(link.refusalOf('a/2'));
+  assert.deepEqual(socket.ops('unsubscribe').flatMap((op) => op.subscriptionIds as number[]), [subscribed(socket)[1].id]);
+  later(1000); mock.timers.tick(1000);
+  assert.deepEqual(subscribed(socket).map((one) => one.channelId), [101, 102, 102]);
+});
+
+test("a topic's own refusal, said late: the subscription not heard from is refused and asked for again", () => {
+  const { link, socket, later } = connected([[9, 'air/state']]);
+  link.subscribe('air/state', () => undefined);
+  later(6_000); mock.timers.tick(6_000);
+  socket.say({ op: 'status', level: 2, message: 'air/state: the feed could not be opened' });
+  assert.equal(link.refusalOf('air/state')?.why, 'air/state: the feed could not be opened');
+  later(1000); mock.timers.tick(1000);
+  assert.equal(subscribed(socket).length, 2);
+});
