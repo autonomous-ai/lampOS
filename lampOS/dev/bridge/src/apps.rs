@@ -19,7 +19,11 @@
 //! `event` channel `apps/<name>/log` as `{stream, line, ts}` (`stream`
 //! `stdout`, `stderr` or `bridge`, `ts` seconds since 1970); its last 200 are
 //! kept for `apps/logs`. When the bridge starts, every deployed app not
-//! stopped by `apps/stop` starts again.
+//! stopped by `apps/stop` starts again. Each running app has a pidfile,
+//! `<apps>/.run/<name>.pid`, its pid and its process's start time: an app a
+//! bridge killed outright (SIGKILL) left running is ended, its whole process
+//! group, before the app is started again, and never a later process that
+//! was given the same pid.
 use crate::{Shared, feeds::Frame};
 use base64::Engine as _;
 use serde_json::{Map, Value, json};
@@ -50,6 +54,9 @@ pub const MOST_BYTES: usize = 5 * 1024 * 1024;
 const NOTE: &str = ".lamp-app.json";
 /// Where the lamp library is unpacked, inside the apps' folder.
 const LIBRARY: &str = ".python";
+/// Where each running app's pidfile is, inside the apps' folder:
+/// `<name>.pid`, its process's id and start time.
+const PIDS: &str = ".run";
 /// Why a deploy fails without the library built in.
 pub const NO_LIBRARY: &str = "the lamp library isn't built into this bridge";
 /// Restarts wait this long first, doubling to the most.
@@ -578,6 +585,14 @@ async fn supervise(
             wait = FIRST_WAIT;
             continue;
         }
+        let root = shared.config.apps.root.clone();
+        if let Some(pid) = end_leftover(&root, &name).await {
+            say(
+                &log,
+                "bridge",
+                &format!("ended pid {pid}, left running by an earlier bridge"),
+            );
+        }
         let began = Instant::now();
         let mut child = match spawn(&shared, &name, &entry) {
             Ok(child) => child,
@@ -592,6 +607,11 @@ async fn supervise(
             }
         };
         let pid = child.id();
+        if let Some(pid) = pid
+            && let Err(error) = write_pidfile(&root, &name, pid)
+        {
+            say(&log, "bridge", &format!("no pidfile: {error}"));
+        }
         {
             let mut status = lock(&status);
             status.state = "running";
@@ -630,6 +650,7 @@ async fn supervise(
             let _ = tokio::time::timeout(Duration::from_millis(500), reader).await;
         }
         lock(&status).pid = None;
+        let _ = fs::remove_file(pidfile(&root, &name));
         if stopped {
             continue;
         }
@@ -675,6 +696,75 @@ async fn until_unwanted(wanted: &mut watch::Receiver<bool>) {
             return;
         }
     }
+}
+
+/// When the process `pid` started, as the system says it: Linux's
+/// `/proc/<pid>/stat` start time (field 22, ticks since boot), elsewhere
+/// `ps`'s. With the pid, it tells this process from a later one given the
+/// same pid.
+fn start_time(pid: u32) -> Option<String> {
+    if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
+        let after = &stat[stat.rfind(')')? + 1..];
+        return after
+            .split_whitespace()
+            .nth(19)
+            .map(|ticks| format!("linux:{ticks}"));
+    }
+    let out = std::process::Command::new("ps")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    (out.status.success() && !text.is_empty()).then(|| format!("ps:{text}"))
+}
+
+fn pidfile(root: &Path, name: &str) -> PathBuf {
+    root.join(PIDS).join(format!("{name}.pid"))
+}
+
+/// The running app's pid and start time, for a bridge started again after
+/// this one was killed outright (SIGKILL) to find and end it.
+fn write_pidfile(root: &Path, name: &str, pid: u32) -> io::Result<()> {
+    let start = start_time(pid).ok_or_else(|| io::Error::other("no start time"))?;
+    let folder = root.join(PIDS);
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    let writing = folder.join(format!("{name}.pid.new"));
+    fs::write(&writing, json!({"pid": pid, "start": start}).to_string())?;
+    fs::rename(writing, pidfile(root, name))
+}
+
+/// End what a bridge killed outright left of the app `name`: the process
+/// its pidfile names, if that pid still is that process (its start time the
+/// same), and its process group, SIGTERM and SIGKILL 2 s later. Whether one
+/// was ended.
+async fn end_leftover(root: &Path, name: &str) -> Option<u32> {
+    let path = pidfile(root, name);
+    let note: Value = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
+    let _ = fs::remove_file(&path);
+    let pid = u32::try_from(note.get("pid")?.as_u64()?).ok()?;
+    let recorded = note.get("start")?.as_str()?;
+    if start_time(pid).as_deref() != Some(recorded) {
+        // Gone, or the pid is another process's now.
+        return None;
+    }
+    let group = rustix::process::Pid::from_raw(i32::try_from(pid).ok()?)?;
+    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::TERM);
+    let until = Instant::now() + END_WITHIN;
+    while rustix::process::test_kill_process(group).is_ok() && Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if rustix::process::test_kill_process(group).is_ok() {
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        let until = Instant::now() + Duration::from_secs(1);
+        while rustix::process::test_kill_process(group).is_ok() && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    Some(pid)
 }
 
 fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
