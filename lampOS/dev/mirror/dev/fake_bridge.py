@@ -5,7 +5,8 @@ over HTTP and Foxglove's WebSocket protocol (subprotocol foxglove.websocket.v1, 
 
   body/joint_states   every joint sweeping (lamp_msgs/JointState: radians from each servo's middle, count 2048), 12.5/s
   body/limits         the reference lamp's (lamp-75c9's) bounds and stand, every 10 s
-  light/state         the ten colours in turn, a level from 3 to 5 (lamp_msgs/Light)
+  light/state         the ten colours in turn, a level from 3 to 5 (lamp_msgs/Light), and light/drawn the same, as a
+                      ring at rest draws the person's light (--no-drawn: a ring that never says what it drew)
   camera/jpeg         a test picture, 5 a second (foxglove.CompressedImage, a base64 JPEG)
   mic1/audio          a 440 Hz tone, and mic2/audio a 660 Hz one (its sequence its own, 1000 on): 20 ms blocks, 16 kHz
                       mono S16LE, sent as lamp-bridge sends json+pcm: {"audio": <the header>, "pcm_b64": <the samples>};
@@ -139,6 +140,7 @@ class Bridge:
         self.request = 100
         self.held_light: tuple[str, int] | None = None
         self.camera_age = 0.0
+        self.drawn = True  # --no-drawn: light/drawn is not said (a page may still publish it)
         self.services = {
             1: "dev/echo",
             2: "voice/say",
@@ -147,7 +149,7 @@ class Bridge:
         }
         for topic, schema in [
             ("body/joint_states", "lamp_msgs/JointState"), ("body/limits", "lamp_msgs/BodyLimits"),
-            ("light/state", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
+            ("light/state", "lamp_msgs/Light"), ("light/drawn", "lamp_msgs/Light"), ("camera/jpeg", "foxglove.CompressedImage"),
             ("mic1/audio", "lamp_msgs/Audio"), ("mic2/audio", "lamp_msgs/Audio"), ("mic2/sleep_audio", "lamp_msgs/Audio"),
             ("voice/heard", "lamp_msgs/Speech"), ("voice/said", "lamp_msgs/Speech"), ("voice/state", "lamp_msgs/VoiceState"),
             ("air/state", "lamp_msgs/Air"), ("room/presence", "json"), ("world/state", "json"), ("ears/level", "lamp_msgs/Level"),
@@ -325,11 +327,14 @@ class Bridge:
     def light(self, n: int) -> None:
         if self.held_light:
             colour, level = self.held_light
-            self.colour = colour
-            self.publish("light/state", {"on": level > 0, "colour": colour, "level": max(1, level)})
-            return
-        self.colour = COLOURS[(n // 5) % len(COLOURS)]  # (a new colour every 2.5 s, said every half second)
-        self.publish("light/state", {"on": True, "colour": self.colour, "level": 5 - (n // 5) % 3})
+            light = {"on": level > 0, "colour": colour, "level": max(1, level)}
+        else:
+            colour = COLOURS[(n // 5) % len(COLOURS)]  # (a new colour every 2.5 s, said every half second)
+            light = {"on": True, "colour": colour, "level": 5 - (n // 5) % 3}
+        self.colour = colour
+        self.publish("light/state", light)
+        if self.drawn:
+            self.publish("light/drawn", light)
 
     def camera(self, n: int) -> None:
         picture = self.picture(n)
@@ -481,6 +486,7 @@ async def main() -> None:
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
     ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
+    ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -491,6 +497,7 @@ async def main() -> None:
         colour, level = args.light.split(",")
         bridge.held_light = (colour, int(level))
     bridge.camera_age = args.camera_age
+    bridge.drawn = not args.no_drawn
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,

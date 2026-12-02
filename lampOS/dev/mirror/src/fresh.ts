@@ -65,3 +65,38 @@ export function ago(seconds: number): string {
   if (minutes < 60) return `${minutes} min`;
   return `${(seconds / 3600).toFixed(seconds < 36_000 ? 1 : 0)} h`;
 }
+
+// ------------------------------------------------------------------ the light the lamp shows
+
+/** How long a `light/drawn` holds: the ring says what it drew when it changes and once a second, each lasting 3 s
+    (crates/voice ring_light.rs, DRAWN_TOPIC published with STATE_LASTS); `light/state` is said and lasts the same. */
+export const LIGHT_LASTS_MS = 3000;
+export type LightSource = 'light/drawn' | 'light/state';
+
+/** Which light Mirror's ring shows: what the ring drew (`light/drawn`, lamp_msgs/Light, a skill's or a computer's
+    glow included) while it is fresh, else the person's own light (`light/state`). Fresh is said within
+    LIGHT_LASTS_MS by its arrival here and, once the lamp's clock is known, by its sending time too (a kept value the
+    bridge hands over on subscribing can be long past). */
+export class ShownLight {
+  private state: { light: unknown; arrivedMs: number } | null = null;
+  private drawn: { light: unknown; arrivedMs: number; sentMs: number } | null = null;
+
+  fromState(light: unknown, arrivedMs = performance.now()): void {
+    this.state = { light, arrivedMs };
+  }
+
+  fromDrawn(light: unknown, sentNs: bigint, arrivedMs = performance.now()): void {
+    this.drawn = { light, arrivedMs, sentMs: Number(sentNs / 1_000_000n) };
+  }
+
+  /** The light to show now and where it is from, or null before either was heard; `stale` when it is the person's
+      light and that too was not said lately. */
+  now(nowMs = performance.now(), lampNowMs: number | null = null): { light: unknown; source: LightSource; stale: boolean } | null {
+    const drawn = this.drawn;
+    const fresh = (arrivedMs: number, sentMs: number) =>
+      nowMs - arrivedMs <= LIGHT_LASTS_MS && (lampNowMs === null || sentMs <= 0 || lampNowMs - sentMs <= LIGHT_LASTS_MS);
+    if (drawn && fresh(drawn.arrivedMs, drawn.sentMs)) return { light: drawn.light, source: 'light/drawn', stale: false };
+    if (!this.state) return null;
+    return { light: this.state.light, source: 'light/state', stale: nowMs - this.state.arrivedMs > LIGHT_LASTS_MS };
+  }
+}

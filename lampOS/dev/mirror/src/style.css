@@ -65,6 +65,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #joints dd { margin: 0; text-align: right; min-width: 6ch; }
 #light-chip { right: 10px; top: 8px; background: rgba(15, 19, 34, 0.8); }
 #light-chip i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
+#light-chip[data-stale="true"] { opacity: 0.5; }
 
 /* The camera */
 #camera-pane { flex: 0 0 auto; display: flex; flex-direction: column; }

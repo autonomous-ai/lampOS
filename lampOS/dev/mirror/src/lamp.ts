@@ -125,6 +125,8 @@ export class LiveLamp {
 
   /** The pose the joints were last said to be in. */
   said(): Pose { return [...this.asked]; }
+  /** The ring's first light as the stage draws it now: red, green and blue, 0 to 1, as seen. */
+  ringNow(): number[] { return Array.from(this.inside.ring.slice(0, 3)); }
   /** The pose the drawn lamp is in now (the stage's joints follow what was said as servos do). */
   drawn(): Pose { return [...this.inside.pose]; }
 }
