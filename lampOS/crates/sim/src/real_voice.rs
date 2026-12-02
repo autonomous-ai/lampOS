@@ -480,6 +480,38 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
     set
 }
 
+/// The product unit's switches for handing work to the lamp's agent by voice (deploy/product/lamp-voice.service: the `LAMP_TASKS_*` lines that do not need Harness's own
+/// sign-in or status, and `LAMP_TASK_NEWS`), the same values, for a virtual lamp whose real lamp-tasks serves `DIR/tasks` (`--tasks-outside`). `LAMP_TASKS_DIR` (the
+/// folder of lamp-tasks' sockets) and `LAMP_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
+/// A test below reads the unit and fails when one of these differs from it.
+const TASKS_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_TASKS_ASKED", "on"),
+    ("LAMP_TASKS_WHO", "on"),
+    ("LAMP_TASKS_NAMED_ONLY", "on"),
+    ("LAMP_TASKS_AFTER_NEWS", "on"),
+    ("LAMP_TASKS_BEHIND", "on"),
+    ("LAMP_TASKS_CORRECT", "on"),
+    ("LAMP_TASKS_REPLY_NAMED", "on"),
+    ("LAMP_TASK_NEWS", "skill"),
+];
+
+/// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
+/// the part count as installed, and the product's switches.
+pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)> {
+    let mut set = vec![
+        ("LAMP_TASKS_DIR".to_owned(), folder.display().to_string()),
+        ("LAMP_TASKS_NEEDS".to_owned(), harness.display().to_string()),
+        // The one target the container's targets.json names (tools/virtual-lamp/entrypoint.sh): the lamp's OpenClaw. The product's default alias is `office`.
+        ("LAMP_TASKS_TARGET".to_owned(), "lamp".to_owned()),
+    ];
+    set.extend(
+        TASKS_SWITCHES
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+    );
+    set
+}
+
 /// What to start, whichever route: the same argv and the same fenced environment, with `extra` set besides (the second
 /// route's switches). `provider` is the file `serve` is given first; `language` is the owner's language file.
 fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, String)>) -> Launch {
@@ -3203,5 +3235,28 @@ mod tests {
             ("LAMP_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
         );
         assert_eq!(set.len(), MEMORY_SWITCHES.len() + 1);
+    }
+
+    #[test]
+    fn the_tasks_switches_are_the_product_units_lines() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        for (name, value) in TASKS_SWITCHES {
+            assert!(
+                unit.lines().any(|line| line
+                    .strip_prefix("Environment=")
+                    .is_some_and(|kv| kv == format!("{name}={value}"))),
+                "{name}={value} is not a line of the product unit"
+            );
+        }
+        let set = tasks_environment(
+            Path::new("/lamp/tasks"),
+            Path::new("/usr/local/bin/harness"),
+        );
+        assert_eq!(
+            set[0],
+            ("LAMP_TASKS_DIR".to_owned(), "/lamp/tasks".to_owned())
+        );
+        assert_eq!(set[1].0, "LAMP_TASKS_NEEDS");
+        assert_eq!(set.len(), TASKS_SWITCHES.len() + 3);
     }
 }
