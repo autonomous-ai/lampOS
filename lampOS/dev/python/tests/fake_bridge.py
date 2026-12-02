@@ -32,6 +32,7 @@ class Client:
         self.subscriptions: dict[int, int] = {}  # subscription id -> channel id
         self.ended: set[int] = set()  # subscription ids the server dropped with their channel
         self.channels: dict[int, dict[str, Any]] = {}  # client channel id -> its advertisement
+        self.refused: set[int] = set()  # client channel ids the bridge would not take
         self._lock = threading.Lock()
 
     def send(self, message: str | bytes) -> None:
@@ -67,6 +68,7 @@ class FakeBridge:
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
+        self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
         self._server = serve(
             self._handle,
             "127.0.0.1",
@@ -279,6 +281,11 @@ class FakeBridge:
                 self._violation(client, f"a client channel in an encoding not offered: {channel}")
             elif not isinstance(channel.get("schemaName"), str):
                 self._violation(client, f"a client channel without a schemaName: {channel}")
+            elif channel["topic"] in self.refused_topics:
+                # As lamp-bridge (dev/bridge/src/client.rs, advertise): the bus would not take a
+                # publisher there, so it says why in an error status and takes no channel.
+                client.refused.add(cid)
+                client.json({"op": "status", "level": 2, "message": f"{channel['topic']}: {self.refused_topics[channel['topic']]}"})
             else:
                 client.channels[cid] = channel
 
@@ -288,6 +295,9 @@ class FakeBridge:
         elif data[0] == 0x01 and len(data) >= 5:  # client message data
             (channel,) = struct.unpack_from("<I", data, 1)
             advertised = client.channels.get(channel)
+            if advertised is None and channel in client.refused:  # as the bridge warns
+                client.json({"op": "status", "level": 1, "message": f"channel {channel} was not advertised"})
+                return
             if advertised is None:
                 self._violation(client, f"message data on unadvertised client channel {channel}")
                 return

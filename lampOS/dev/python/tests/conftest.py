@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import re
 import threading
 import time
 from typing import Any
@@ -128,6 +130,67 @@ class FakeAgent:
             emit(self._event(self.end, error=self.error))
         else:
             emit(self._event(self.end))
+
+
+class FakeApps:
+    """The bridge's apps/* services (DESIGN, "Deploy"): apps/deploy {name, entry, files: {path:
+    base64}} keeps a program (a-z, 0-9 and - for its name, paths inside its folder, 5 MiB at most),
+    apps/start, apps/stop and apps/remove act on it, and apps/list says each one's
+    {name, state, pid, started, restarts, last_exit}. A program's output comes on the bridge-made
+    event channel apps/<name>/log, a line a message: {"stream": "stdout" or "stderr", "line"}."""
+
+    def __init__(self, bridge: FakeBridge) -> None:
+        self.bridge = bridge
+        self.apps: dict[str, dict[str, Any]] = {}
+        self.files: dict[str, dict[str, bytes]] = {}
+        for verb in ("deploy", "start", "stop", "remove", "list"):
+            bridge.add_service(f"apps/{verb}", getattr(self, f"_{verb}"))
+
+    def _app(self, request: dict[str, Any]) -> dict[str, Any]:
+        name = request.get("name")
+        if name not in self.apps:
+            raise RuntimeError(f"no app named {name!r}")
+        return self.apps[name]
+
+    def _deploy(self, request: dict[str, Any]) -> dict[str, Any]:
+        name, entry, files = request["name"], request["entry"], request["files"]
+        if not re.fullmatch(r"[a-z0-9-]{1,32}", name):
+            raise RuntimeError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
+        if any(path.startswith("/") or ".." in path.split("/") for path in files):
+            raise RuntimeError("a path leaves the app's folder")
+        decoded = {path: base64.b64decode(data) for path, data in files.items()}
+        if sum(len(data) for data in decoded.values()) > 5 * 1024 * 1024:
+            raise RuntimeError("an app is 5 MiB at most")
+        if entry not in decoded:
+            raise RuntimeError(f"no {entry} among its files")
+        if name not in self.apps:  # the bridge makes the program's log channel
+            self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
+        self.files[name] = decoded
+        self.apps[name] = {"name": name, "state": "stopped", "pid": None, "started": None, "restarts": 0, "last_exit": None}
+        return {"deployed": name, "files": len(decoded)}
+
+    def _start(self, request: dict[str, Any]) -> dict[str, Any]:
+        app = self._app(request)
+        app.update(state="running", pid=4242, started="2026-12-02T22:00:00Z")
+        return {"started": app["name"]}
+
+    def say(self, name: str, line: str, stream: str = "stdout") -> None:
+        """A line from the running program, on its log channel."""
+        self.bridge.emit(f"apps/{name}/log", {"stream": stream, "line": line})
+
+    def _stop(self, request: dict[str, Any]) -> dict[str, Any]:
+        app = self._app(request)
+        app.update(state="stopped", pid=None, last_exit=-15)
+        return {"stopped": app["name"]}
+
+    def _remove(self, request: dict[str, Any]) -> dict[str, Any]:
+        app = self._app(request)
+        del self.apps[app["name"]], self.files[app["name"]]
+        self.bridge.remove_topic(f"apps/{app['name']}/log")
+        return {"removed": app["name"]}
+
+    def _list(self, request: dict[str, Any]) -> list[dict[str, Any]]:
+        return [dict(app) for app in self.apps.values()]
 
 
 @pytest.fixture(autouse=True)
