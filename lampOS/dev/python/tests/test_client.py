@@ -10,10 +10,9 @@ import threading
 import time
 
 import pytest
-from conftest import JOINTS, PRESENCE, FakeAgent, lamp_bridge
-from fake_bridge import NO_ANSWER, FakeBridge
 
 import lamp
+from lamp.testing import JOINTS, NO_ANSWER, PRESENCE, FakeAgent, FakeBridge, lamp_bridge
 
 
 def until(ready, timeout: float = 3.0) -> None:
@@ -452,7 +451,7 @@ def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
 
 
 def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeypatch):
-    # RD-4 (the ROS developer's run, 2 Dec): ROS's habit, listen first and then start the node.
+    # RD-4 (a developer's run, 2 Dec): listen first, then start the program that says it.
     # A topic that comes later than the bridge's rescan is found within the caller's own timeout.
     monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.1)
     threading.Timer(0.5, lambda: bridge.add_topic("my/later")).start()
@@ -881,7 +880,7 @@ def test_an_address_found_once_the_time_is_spent_is_never_said_silent(monkeypatc
 
 def test_a_topic_not_there_yet_is_waited_for_until_it_comes_without_a_timeout(bridge, conn, caplog):
     # The RC1 developer's run (3 Dec): a program listening for a teammate's topic failed after
-    # 2.5 s, and its app was restarted again and again. As ros2 topic echo: it waits.
+    # 2.5 s, and its app was restarted again and again. It waits.
     threading.Timer(3.0, lambda: bridge.add_topic("team/score", kind="event")).start()
     got: list = []
     with caplog.at_level(logging.WARNING, logger="lamp"):
@@ -942,3 +941,28 @@ def test_a_topic_published_as_latest_keeps_its_newest_for_who_listens_later(brid
     with caplog.at_level(logging.WARNING, logger="lamp"):
         conn.publish("voice/heard", {"text": "hi"}, latest=True)
         until(lambda: any("voice/heard is declared event: it keeps no value" in each.getMessage() for each in caplog.records))
+
+
+
+def test_flush_waits_until_what_was_published_has_gone_out(bridge, conn, monkeypatch):
+    # The second Mac 3 team: publish only queues its message; a readback at once found nothing.
+    conn.flush()  # nothing sent: at once
+    held = threading.Event()
+    send = conn._ws.send
+
+    def slow(frame, *args, **kwargs):
+        held.wait(5)  # the network, slow
+        return send(frame, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", slow)
+    conn.publish("team/score", {"n": 1})
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="waited more than 0.2 s to go out"):
+        conn.flush(timeout=0.2)
+    assert 0.15 < time.monotonic() - started < 1.0
+    held.set()
+    conn.flush(timeout=5)
+    until(lambda: ("team/score", {"n": 1}) in bridge.published)
+    conn.close()
+    with pytest.raises(lamp.NotConnected):
+        conn.flush()

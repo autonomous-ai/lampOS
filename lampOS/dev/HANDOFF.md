@@ -17,19 +17,32 @@ reference are Builder #3's.
   - `src/lamp/client.py`: `Lamp`: `topics`, `services`, `listen`, `subscribe`, `latest`,
     `publish`, `call`, `think_fast`, `think_slow`, `move`, `deploy`, `apps`, `logs`,
     `start_app`, `stop_app`, `remove_app`, `close` and `with`. `src/lamp/wire.py`: the framing.
-  - `src/lamp/__init__.py`: the module is the lamp, rospy-style: `lamp.connect()` (with no host,
+  - `src/lamp/__init__.py`: the module is the lamp: `lamp.connect()` (with no host,
     `$LAMP`) makes the default connection the module's functions use.
-  - `src/lamp/cli.py`: `lm find`, `doctor`, `mirror`, `ls`, `echo`, `hz`, `pub`, `call`, `fast`,
-    `slow`, `move`, `deploy`, `apps`, `logs`, `start`, `stop`, `rm`; `--lamp` or `LAMP`,
+  - `src/lamp/cli.py`: `lm find`, `doctor`, `mirror`, `fake`, `ls`, `echo`, `hz`, `pub`, `call`,
+    `fast`, `slow`, `move`, `deploy`, `apps`, `logs`, `start`, `stop`, `rm`; `--lamp` or `LAMP`,
     `--json` (failures too, as `{"error", "exit"}`); exit 0 ok, 1 the call failed, 2 usage, 3
     can't connect. `python -m lamp` too.
   - `vendor/websockets/`: websockets 15.0.1's Python source, from its PyPI sdist (sha256
     82544de0…828dee), with its BSD licence; no C speedups. The bridge embeds it beside
     `src/lamp/`, so a program deployed on the lamp (Python 3.11, no websockets) imports `lamp`.
-  - `tests/`: `fake_bridge.py`, the server side from the spec, with the bridge's apps/* services
-    in `conftest.py`, and a body that answers on `body/gesture`; a deployed program run as the
-    bridge would run it.
-  - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
+  - `src/lamp/testing.py` (0.1.34; the two Mac 3 teams, 3 Dec, built a game and a focus buddy
+    against the tests' fake before any lamp): the pretend lamp, in the wheel. `FakeBridge`, the
+    server side from the spec, quiet about a plain TCP probe (lm doctor's, lm mirror's: websockets
+    said its handshake failed, with a traceback; a request sent and broken is still said);
+    `lamp_bridge()` with a lamp's topics and voice/say, body/mood, think/fast (which refuses a
+    request without a prompt, as lamp-tasks does, before any model); `FakeBody` (body/gesture,
+    body/limits, expression/state, the lamp's clock), `FakeRing` (the ring's word on each light),
+    `FakeAgent` (think slow). `lm fake [--port]` starts all four until Ctrl-C and prints
+    `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
+    may hand Ctrl-C's SIGINT to any of its threads and Python acts on it only when the main
+    thread runs (an hour's sleep didn't end). `import lamp` never loads it.
+  - `tests/`: what the library is tested on, from `lamp.testing`, with the bridge's apps/*
+    services in `conftest.py`; a deployed program run as the bridge would run it. Kept for what
+    loads them from elsewhere: `fake_bridge.py`, a shim (the showcase's and the examples' tests),
+    and the fakes' names in `conftest.py` (the tutorials' tests load it by its path).
+  - `examples/`: `sitting_nudge.py` (`lamp.gesture("stretching")` and `lamp.say`, word for
+    word), `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the start page, core first (Builder #3's #9498): one install line, the release's
   wheel on GitHub (the owner, 3 Dec: never the lamp's `/pip/`, nor a branch's archive, some 600 MB
   a laptop); `lm find` by the label's name, a nod and the body's word on it, `lm doctor`, Mirror
@@ -39,7 +52,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 334 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 341 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -106,7 +119,10 @@ reference are Builder #3's.
   its request still waits to go out is taken out of the queue, never sent ("it was never sent,
   so nothing was done"). `close()` ends the connection even when interrupted, and again does
   what was left; it always returns, shutting the socket when a lamp that stopped reading leaves
-  the writer stuck sending. `publish()` waits 10 s at most for room to go out. `say()` waits 35 s,
+  the writer stuck sending. `publish()` waits 10 s at most for room to go out, and returns once
+  its message is queued, not sent; `flush(timeout=10)` (0.1.34, the second Mac 3 team's readback
+  found nothing) waits until all sent so far has gone out whole, Timeout past it, NotConnected
+  when the connection ended first; nothing confirms the bridge took it. `say()` waits 35 s,
   past the bridge's own 30 s expiry of a line (`lamp.say` and `lm call voice/say` too, one
   constant). A `.local` name is looked up IPv4 first (a lamp answers mDNS's A question, not
   AAAA, which stalls 5 s), by the library, `lm find`, `lm doctor` (which says to use the address
@@ -120,13 +136,13 @@ reference are Builder #3's.
   to use, in the library, `lm find`, `doctor` and `mirror` alike (the second reader's P2 on
   #9468). Mirror's address writes an IPv6 zone `%25`, as RFC 6874 has it. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
-- **Topics:** a topic not advertised yet is waited for (ROS's habit: listen first, then start
+- **Topics:** a topic not advertised yet is waited for (listen first, then start
   the publisher): without a timeout until it comes, a name near one there said once as a
   warning (the RC1 developer's run: an app listening for a teammate's topic crash-looped); with
   one, up to it, never past `seconds`, then UnknownTopic. A name no topic can have (a space, a
   capital) is a ValueError at once. Only a `"lamp_kind": "latest"` channel has a kept value,
   which every listener gets first; an event's past messages are never replayed. `publish`
-  keeps the bus's name rule (`crates/bus/src/name.rs`, ROS's) before sending; `latest=True`
+  keeps the bus's name rule (`crates/bus/src/name.rs`) before sending; `latest=True`
   (`lm pub --latest`) advertises a topic it makes as `lamp_kind` latest (#9491), so programs
   share a state, the default an event; a topic programs made goes about 10 s after none
   publishes it. `lm pub` says "sent", since nothing confirms a message; a refusal the bridge
@@ -190,8 +206,9 @@ reference are Builder #3's.
   `metadata.library_version`, with `library` its distribution; else the wheel named at `/pip/`)
   and, to upgrade, the install line of the lamp's version, its release's wheel on GitHub; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded, a hand the body feels (`body/hand` pushed: moves dropped until it lets
-  go), and whether think fast runs (a `think/fast` call with no prompt: lamp-tasks refuses it
-  without the model, the bridge says "no such socket" when its socket isn't there). Both try
+  go), and whether think fast runs (a `think/fast` call of `{}`, no prompt: the bridge passes it
+  on as it came, and lamp-tasks' think socket refuses it, `invalid_request`, before any model is
+  asked; the bridge says "no such socket" when that socket isn't there). Both try
   every address a name resolves to, in turn, as connecting does; `lm find` says an address
   given once. `lm mirror` exits 3 only for a name that doesn't resolve: where Python can't
   reach the lamp (macOS's Local Network allows each app on its own) it gives the page by

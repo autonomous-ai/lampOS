@@ -22,10 +22,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import STANDING, FakeAgent, FakeBody, lamp_bridge
-from fake_bridge import FakeBridge
 
 import lamp
+from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, lamp_bridge
 from lamp import _version, cli
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"

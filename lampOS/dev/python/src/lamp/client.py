@@ -79,7 +79,7 @@ _THINK_SLOW_EVENTS = "think/slow/events"
 _PROGRESS_STATES = ("queued", "starting", "working")
 _PROGRESS_EVERY = 10.0
 
-# A bus topic's name (crates/bus/src/name.rs, ROS's rule): tokens of [a-z][a-z0-9_]{0,31} joined
+# A bus topic's name (crates/bus/src/name.rs): tokens of [a-z][a-z0-9_]{0,31} joined
 # by /, 96 bytes at most, none of them the names a topic's own folder uses.
 _TOKEN = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _FOLDER_NAMES = frozenset({"subs", "latest", "pubs", "declaration"})
@@ -310,10 +310,10 @@ class Lamp:
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
         gives only what comes after. ``seconds`` ends the listening that long after it began,
         messages or not; ``timeout`` raises Timeout when no message comes for that long (None
-        waits for ever). A topic the bridge hasn't advertised yet is waited for, as ROS's echo
-        waits for a node to start: without ``timeout``, until it comes (a teammate's program
-        starting later), saying once, as a warning, a name near it there is (a typo's likely
-        fix); with one, up to it, never past ``seconds``, then UnknownTopic. A name no topic can
+        waits for ever). A topic the bridge hasn't advertised yet is waited for: without
+        ``timeout``, until it comes (a teammate's program starting later), saying once, as a
+        warning, a name near it there is (a typo's likely fix); with one, up to it, never past
+        ``seconds``, then UnknownTopic. A name no topic can
         have (a space, a capital) is a ValueError at once. At most ``queue_size`` messages wait
         unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next
@@ -347,7 +347,7 @@ class Lamp:
 
     def _attach_coming(self, topic: str, size: int) -> _Inbox:
         """An inbox for ``topic``, advertised or not yet: one not there yet is subscribed to once
-        it is (as ROS's echo waits for a node to start; the RC1 developer's run, 3 Dec: a program
+        it is (its program may start later; the RC1 developer's run, 3 Dec: a program
         listening for a teammate's topic failed after 2.5 s and was restarted again and again). A
         name near it that is there is said once, as a warning: a typo waits for ever otherwise."""
         with self._cond:
@@ -392,7 +392,7 @@ class Lamp:
         """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs publish.
 
         The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
-        keeps the bus's rule (ROS's: lower-case tokens joined by /), checked here first: ValueError
+        keeps the bus's rule (lower-case tokens joined by /), checked here first: ValueError
         otherwise. A topic a program makes is an event, kept nowhere; ``latest=True`` makes it keep
         its newest message, as a program's state, given at once to one that listens later (the
         bridge's ``lamp_kind``, #9491; a topic the bus declares the other way is refused). One
@@ -450,6 +450,25 @@ class Lamp:
         if not number:
             raise self._gone()
         return number
+
+    def flush(self, *, timeout: float | None = 10.0) -> None:
+        """Wait until all sent so far has gone out whole, handed to the network: publish() only
+        queues its message and returns, never waiting for the bridge (the second Mac 3 team: a
+        readback right after publishing found nothing). A program that ends at once without
+        close() (which flushes too), or reads back what it published, flushes first. Timeout past
+        ``timeout`` (None: for ever), NotConnected when the connection ended first. Nothing
+        confirms the bridge took a message, and a topic a program makes appears to listeners at
+        the bridge's next rescan, within about 2 s."""
+        with self._cond:
+            self._check_open()
+        newest = self._outbox.newest()
+        if not newest:
+            return
+        gone_out = self._outbox.wait_sent(newest, _deadline(timeout))
+        if gone_out is None:
+            raise Timeout(f"what was sent waited more than {timeout:g} s to go out: the connection is backed up")
+        if not gone_out:
+            raise self._gone()
 
     def _went_out(self, number: int, within: float) -> None:
         """Wait until the frame ``number`` has gone out whole, handed to the network: at most
@@ -757,7 +776,7 @@ class Lamp:
     ) -> str | None:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
-        Like a ROS action client. It listens to the bridge's ``think/slow/events`` before handing
+        It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
         ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
         ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
@@ -880,7 +899,7 @@ class Lamp:
         (``program_move_name()``): its app's name on the lamp (LAMP_APP), else its folder's when
         its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
-        Like a ROS action client, it waits for the body's word on body/gesture and returns it once
+        It waits for the body's word on body/gesture and returns it once
         the move is over ({"name": ..., "state": "over"}); ServiceError when the body dropped it,
         saying why (the lamp asleep, busy, held by a hand), or when its word can't be told from an
         earlier send's ("not sure whether ... played"), and Timeout when the body said nothing of
@@ -2056,6 +2075,7 @@ class _Outbox:
         self._cond = threading.Condition(threading.Lock())
         self._closed = False
         self._sending = False
+        self._sending_number = 0  # the frame being written, while one is
         self._numbers = itertools.count(1)
         self._went_out = 0  # the number of the last frame handed whole to the network
 
@@ -2130,6 +2150,7 @@ class _Outbox:
                 return None
             self._sending = True
             kind, _, frame, number, marks = self._frames.popleft()
+            self._sending_number = number
             if kind is None:
                 self._data -= 1
             else:
@@ -2143,6 +2164,14 @@ class _Outbox:
             self._sending = False
             self._went_out = number
             self._cond.notify_all()
+
+    def newest(self) -> int:
+        """The number of the newest frame not gone out whole yet (queued, or being written); 0
+        when every one has."""
+        with self._cond:
+            if self._frames:
+                return self._frames[-1][3]
+            return self._sending_number if self._sending else 0
 
     def wait_sent(self, number: int, deadline: float | None) -> bool | None:
         """Wait until the frame ``number`` has gone out whole: True; False when the queue closed

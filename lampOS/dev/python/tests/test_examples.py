@@ -8,9 +8,9 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import ANSWER, JOINTS, FakeAgent
 
 import lamp
+from lamp.testing import ANSWER, JOINTS, FakeAgent, FakeBody
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 NAMES = sorted(path.stem for path in EXAMPLES.glob("*.py"))
@@ -41,6 +41,8 @@ def reached(bridge, monkeypatch):
 
 
 def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monkeypatch):
+    # The second Mac 3 team: it called body/mood and voice/say by hand; lamp.gesture and lamp.say now.
+    FakeBody(reached)
     nudge = load("sitting_nudge")
     monkeypatch.setattr(nudge, "SIT_S", 0.2)
     ended = []
@@ -52,7 +54,7 @@ def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monk
     reached.wait_for(lambda: len(reached.calls) == 2)
     assert reached.calls == [
         ("body/mood", {"gesture": "stretching"}),
-        ("voice/say", {"text": "Two hours already. Time to stand up and stretch?"}),
+        ("voice/say", {"text": "Two hours already. Time to stand up and stretch?", "exact": True}),
     ]
     reached.drop_clients()
     thread.join(3)

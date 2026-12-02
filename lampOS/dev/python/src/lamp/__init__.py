@@ -1,4 +1,4 @@
-"""lamp: develop for your lamp from your laptop, like ROS.
+"""lamp: develop for your lamp from your laptop.
 
     import lamp
 
@@ -9,7 +9,7 @@
         ...
     lamp.subscribe("body/joint_states", print)   # or a function called with each message
     lamp.latest("air/state")                     # the kept value, or None
-    lamp.publish("my/topic", {"x": 1})
+    lamp.publish("my/topic", {"x": 1})            # queued: lamp.flush() waits until it has gone out
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     lamp.say("Hello")                            # the same, word for word, tried again if not made in time
     with lamp.light("warm", 3):                  # the ring warm at level 3, given back at the block's end
@@ -66,6 +66,7 @@ __all__ = [
     "connect",
     "deploy",
     "deployed",
+    "flush",
     "gesture",
     "latest",
     "light",
@@ -143,6 +144,10 @@ def latest(topic: str, *, timeout: float = 1.0) -> Any:
 
 def publish(topic: str, msg: Any, *, latest: bool = False) -> None:
     _the_lamp().publish(topic, msg, latest=latest)
+
+
+def flush(*, timeout: float | None = 10.0) -> None:
+    _the_lamp().flush(timeout=timeout)
 
 
 def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: float | None = 30.0) -> Any:
