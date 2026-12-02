@@ -685,3 +685,63 @@ def test_lm_move_says_who_asks(capsys, bridge, at):
     assert raised.value.code == 2 and "invalid choice: 'boss'" in capsys.readouterr().err
     code, _, err = lm(capsys, "move", LOOK, "--source", "", "--lamp", at)
     assert code == 2 and "a source names who asks" in err
+
+
+def test_find_and_doctor_try_every_address_a_name_has(capsys, bridge, monkeypatch):
+    # The second reader's P2: a dual-stack name (a .local name on a Mac), its IPv6 address dead and
+    # its IPv4 one the bridge: lm ls connected, while find and doctor took the first address alone
+    # and said "the bridge is off".
+    resolve = cli.socket.getaddrinfo
+
+    def both(host, port, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            return [
+                (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port)),
+            ]
+        return resolve(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", both)
+    at = f"lamp-1a2b.local:{bridge.port}"
+    code, out, _ = lm(capsys, "find", at, "--json")
+    assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "127.0.0.1", "port": bridge.port}])
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 0
+    assert f"ok    lamp-1a2b.local is ::1 or 127.0.0.1\nok    127.0.0.1:{bridge.port} takes connections\n" in out
+
+
+def test_ctrl_c_before_a_one_shot_command_finished_is_never_success(capsys, bridge, at, monkeypatch):
+    # The second reader's P2: Ctrl-C as lm call waited for its answer exited 0, so a script went on
+    # as though it was done. A stream (echo, hz, logs -f) still ends that way quietly.
+    def interrupted(self, *args, **kwargs):
+        raise KeyboardInterrupt
+
+    FakeBody(bridge)
+    monkeypatch.setattr(lamp.Lamp, "_ask", interrupted)
+    code, out, err = lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--lamp", at)
+    assert (code, out) == (130, "")
+    assert err == "lm: interrupted before it finished: what was already sent may still be done on the lamp\n"
+    code, out, _ = lm(capsys, "move", LOOK, "--json", "--lamp", at)
+    assert code == 130 and json.loads(out)["exit"] == 130
+    monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
+    assert lm(capsys, "echo", "room/presence", "--lamp", at) == (0, "", "")
+
+
+def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):
+    # The second reader's P2: missing arguments, flags that exclude each other, NaN seconds and an
+    # unknown command printed nothing on stdout with --json.
+    for argv in (
+        ["--json", "call"],
+        ["ls", "--json", "--topics", "--services"],
+        ["hz", "body/joint_states", "--json", "--seconds", "NaN"],
+        ["--json", "no-such-command"],
+    ):
+        with pytest.raises(SystemExit) as raised:
+            cli.main(argv)
+        out, err = capsys.readouterr()
+        assert raised.value.code == 2, argv
+        said = json.loads(out)
+        assert said["exit"] == 2 and said["error"] and said["error"] in err, (argv, out, err)
+    with pytest.raises(SystemExit):
+        cli.main(["call"])  # without --json, stdout stays empty
+    assert capsys.readouterr().out == ""

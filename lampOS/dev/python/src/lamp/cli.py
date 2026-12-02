@@ -17,7 +17,8 @@ same command by a longer name).
     lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
 
 Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
-for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.
+for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped
+by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 0).
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ import time
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
 from . import client
@@ -45,6 +46,7 @@ from ._version import DISTRIBUTION, __version__, install_line
 from .errors import LampError, NotConnected, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
+INTERRUPTED = 130  # Ctrl-C, as a shell says it: 128 + SIGINT
 # How long `lm echo --once` waits for its message unless --timeout says otherwise.
 _ONCE_WITHIN = 5.0
 # How long `lm pub` waits for its message to go out whole, and then listens for the bridge to say
@@ -68,7 +70,9 @@ class _Usage(Exception):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)  # argparse says what's wrong and exits 2 itself
+    given = list(sys.argv[1:] if argv is None else argv)
+    # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
+    args = _parser(json_errors="--json" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
         return args.run(args)
@@ -80,23 +84,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _fail(UNREACHABLE, str(error), as_json)
     except LampError as error:  # a call failed, timed out, or named nothing on the lamp
         return _fail(FAILED, _in_lm_words(str(error)), as_json)
-    except KeyboardInterrupt:  # Ctrl-C is how echo, hz and a watch end
-        return OK
+    except KeyboardInterrupt:
+        if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
+            return OK
+        # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
+        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp", as_json)
     except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
 
 
-def _parser() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+def _streams(args: argparse.Namespace) -> bool:
+    """Whether the command is a stream, which Ctrl-C ends as it should: echo, hz, logs -f."""
+    return args.command in ("echo", "hz") or (args.command == "logs" and (args.follow or args.seconds is not None))
+
+
+def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
+    class Parser(argparse.ArgumentParser):
+        """argparse's, saying a command line it can't run as lm says any failure: one line on
+        stderr, and with --json anywhere, {"error", "exit"} on stdout."""
+
+        def error(self, message: str) -> NoReturn:
+            if json_errors:
+                _print_json({"error": message, "exit": USAGE})
+            self.print_usage(sys.stderr)
+            self.exit(USAGE, f"{self.prog}: error: {message}\n")
+
+    common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--lamp", default=argparse.SUPPRESS, help="host[:port] of the lamp (default: $LAMP)")
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON, for scripts")
     name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "lm"
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog=name if name in ("lm", "lampctl") else "lm",
         description="Your lamp from a terminal, ROS-style: topics, services, think, move, Mirror.",
-        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.",
+        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
@@ -203,15 +225,14 @@ def _find(args: argparse.Namespace) -> int:
         parts = urlsplit(client._url(name, client.DEFAULT_PORT))  # ValueError: not an address (exit 2)
         host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
         try:
-            address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+            addresses = _addresses(host, port)
         except OSError as error:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
-        try:
-            socket.create_connection((address, port), timeout=args.seconds).close()
-        except OSError as error:  # the OS's own words, and what fixes them
+        address, error = _first_reached(addresses, port, args.seconds)
+        if error is not None:  # the OS's own words, and what fixes them
             said, fix = _port_trouble(error, args.seconds)
-            failed.append((f"{host} is {address}, but {_hostport(address, port)} {said}", fix))
+            failed.append((f"{host} is {' or '.join(addresses)}, but {_hostport(address, port)} {said}", fix))
             continue
         found.append({"name": host, "address": address, "port": port})
     if args.json:
@@ -295,14 +316,14 @@ def _doctor(args: argparse.Namespace) -> int:
         return done(USAGE)
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+        addresses = _addresses(host, port)
     except OSError as error:
         check(False, f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host))
         return done(UNREACHABLE)
-    check(True, f"{host} is {address}" if address != host else f"the address is {address}")
-    try:
-        socket.create_connection((address, port), timeout=3).close()
-    except OSError as error:
+    said_all = " or ".join(addresses)
+    check(True, f"{host} is {said_all}" if addresses != [host] else f"the address is {host}")
+    address, error = _first_reached(addresses, port, 3)
+    if error is not None:
         said, fix = _port_trouble(error)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
@@ -355,6 +376,26 @@ def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
 
 def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(part) if part.isdigit() else -1 for part in version.split("."))
+
+
+def _addresses(host: str, port: int) -> list[str]:
+    """Every address ``host`` resolves to, in the system's order, each once (OSError: none)."""
+    return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
+
+
+def _first_reached(addresses: list[str], port: int, within: float) -> tuple[str, OSError | None]:
+    """The first address whose port takes a connection, as connecting tries them in turn (a
+    dual-stack name's IPv6 address may be dead while its IPv4 one answers); else the first
+    address and its error."""
+    first: tuple[str, OSError] | None = None
+    for address in addresses:
+        try:
+            socket.create_connection((address, port), timeout=within).close()
+            return address, None
+        except OSError as error:
+            first = first or (address, error)
+    assert first is not None  # getaddrinfo gives one address at least
+    return first
 
 
 def _port_trouble(error: OSError, within: float = 3) -> tuple[str, str]:

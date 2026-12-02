@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
@@ -351,3 +352,30 @@ def test_a_wait_whose_events_overflowed_is_never_played(bridge, conn, monkeypatc
     monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 1000)  # room for them all: the drop is read
     with pytest.raises(lamp.ServiceError, match="^the body dropped look: held by a hand$"):
         conn.move(LOOK, name="look", wait=True)
+
+
+def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, conn, monkeypatch):
+    # The Reviewer's P2 on #9427 at bf2be1ca89: the inbox overflowed between the loss check and
+    # the take, the real refusal lost, and a surviving over returned played (dropped=2). The
+    # loss is taken with each message, under one lock, and checked again before "played".
+    monkeypatch.setattr(lamp.client, "_GESTURE_EVENTS", 1)
+    body = FakeBody(bridge, silent=True).known_to(conn)
+    take = lamp.client._NumberedInbox.take_numbered
+    takes: list[int] = []
+
+    def racing(self, timeout):
+        takes.append(1)
+        if len(takes) == 2:  # its began taken, the loss checked: now its refusal, lost for room, then an over
+            for event in ({"name": "look", "state": "dropped", "why": "dropped: busy, conversation"}, {"name": "look", "state": "over"}):
+                self.offer(("body/gesture", "json", json.dumps(event).encode()))
+        return take(self, timeout)
+
+    monkeypatch.setattr(lamp.client._NumberedInbox, "take_numbered", racing)
+
+    def began() -> None:
+        until(lambda: body.asked)
+        bridge.emit("body/gesture", {"name": "look", "state": "began"})
+
+    threading.Thread(target=began, daemon=True).start()
+    with pytest.raises(lamp.ServiceError, match="^not sure whether look played: the body's messages came faster"):
+        conn.move(LOOK, name="look", wait=True, timeout=3)

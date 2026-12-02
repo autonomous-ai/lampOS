@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 179 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 186 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -68,7 +68,11 @@ reference are Builder #3's.
   answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
   connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
 - **Calls:** a bridge fault (`serviceCallFailure`) raises `ServiceError`; a program's own answer
-  comes back as it came, a say's being its outcome.
+  comes back as it came, a say's being its outcome. A call given up (its timeout, Ctrl-C) while
+  its request still waits to go out is taken out of the queue, never sent ("it was never sent,
+  so nothing was done"). `close()` ends the connection even when interrupted, and again does
+  what was left. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
   listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
   first; an event's past messages are never replayed. `publish` keeps the bus's name rule
@@ -119,7 +123,9 @@ reference are Builder #3's.
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
   to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
-  under 100) or folded.
+  under 100) or folded. Both try every address a name resolves to, in turn, as connecting does.
+  Ctrl-C stopping a one-shot command exits 130 ("interrupted before it finished"); a stream
+  ends quietly. With `--json` anywhere, a command line argparse refuses is `{"error", "exit"}`.
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
   never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
