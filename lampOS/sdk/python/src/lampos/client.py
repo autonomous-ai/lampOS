@@ -1374,6 +1374,8 @@ class Lamp:
         `cyan`, `purple`, `orange`, `pink`, `white`, `warm`) at `level` 1-5
         (3 by default) for `for_ms` (5 s by default, 30 s at most), steady or
         with a `pattern`. Under the person's own light and the conversation."""
+        if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 5:
+            raise BY_CODE["bad_request"](f"light: level is a whole number from 1 to 5, not {level!r}")
         return await self._act("light", False, colour=colour, level=level, pattern=pattern, for_ms=for_ms)
 
 
