@@ -1155,3 +1155,29 @@ fn off_the_any_quiet_switch_the_hours_hold_and_days_is_never_asked() {
     assert_eq!(night.step(), Step::Waiting);
     assert!(memory.prepared().is_empty());
 }
+
+#[test]
+fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let (mut night, _) = any_quiet(memory.clone(), FakeLamp::default(), DAYTIME_MS);
+    // Days not listening yet (at boot): no answer, the rebuild stays owed.
+    night.rebuild();
+    assert_eq!(night.waiting(), 0);
+    *memory.pendings.lock().unwrap() =
+        Some(json!({"ok":true,"pending":[{"person":ANNA,"day":"2026-10-13"}]}));
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(memory.prepared()[0]["person"], ANNA);
+    assert_eq!(memory.pending_lines().len(), 2);
+    // Answered: never asked again.
+    night.step();
+    night.rebuild();
+    assert_eq!(memory.pending_lines().len(), 2);
+    // An older memory's unknown_op ends it too.
+    let older = FakeMemory::default();
+    *older.pendings.lock().unwrap() = Some(json!({"ok":false,"error":"unknown_op"}));
+    let (mut night, _) = any_quiet(older.clone(), FakeLamp::default(), DAYTIME_MS);
+    night.rebuild();
+    night.step();
+    night.step();
+    assert_eq!(older.pending_lines().len(), 1);
+}
