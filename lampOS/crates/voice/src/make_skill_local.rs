@@ -8715,7 +8715,9 @@ light = { dim = 1 }
         )
         .unwrap();
         let id = format!("{MAKING_ID}{}", held.0);
-        let long = "and then hum a little ".repeat(100);
+        // Past the one bound whatever it is (#8630 raised it to 7,500), never a fixed count.
+        let piece = "and then hum a little ";
+        let long = piece.repeat(made_skill::MOST_REQUEST_CHARS / piece.len() + 2);
         let Making::Told(told) =
             making_changed(&id, 100, (Some(&long), &long), &by("ann", true), free)
         else {
