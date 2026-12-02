@@ -94,7 +94,8 @@ output only; an embedding caller owns its logging configuration.
 The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
 Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
-and conformance tests, and checks that the package owns only the `lamp` namespace
+and conformance tests plus the hackathon starter tests in `dev/examples/tests`,
+and checks that the package owns only the `lamp` namespace
 and installs no console script. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
