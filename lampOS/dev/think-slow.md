@@ -38,7 +38,20 @@ The bridge reuses the lamp’s existing Tasks protocol: `status` on
 choice, not a remote computer or a separate dispatcher. The bridge runs as the
 same `lampos` user. `--run` relocates these sockets for local fixtures.
 There is no new slow socket, agent transport, credential read, Tasks mutation
-API, or change to `tasks/step` and `tasks/status` on the bus.
+operation, or change to `tasks/step` and `tasks/status` on the bus.
+
+The bridge prepares each new task with `no_news:true` (TEAM-2, #9419). Tasks
+persists this immutable presentation choice and returns it in list/get-task
+metadata. Voice skips its unsolicited joined/checking/failure/completion and
+progress news: the program owns whether and when to say the result. Ordinary
+requests omit the flag (default false), retaining product task news. Stored
+answers, bridge events, on-demand reads, execution and cleanup are unchanged;
+this is not a task cancellation or a claim that the program spoke successfully.
+The flag survives Tasks restart and remains set if the program disconnects;
+there is no unsolicited speech fallback. Existing tasks without it are not
+reclassified.
+Ship Bridge, Tasks and Voice together; older Tasks rejects the new prepare field,
+and there is no silent fallback that would recreate duplicate speech.
 
 Final words come from `get_task` → the exact newest `get_observation` →
 `get_task` again. Store, task, observation identity and digest must agree, and
@@ -83,7 +96,9 @@ separate switches.
 
 ## Latency and verification
 
-The target for warm service admission is below 250 ms, measured from WebSocket
+The no-news choice adds no I/O, wait, polling or worker; Voice checks metadata
+already read and skips unnecessary result reads. The target for warm service
+admission remains below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
 local fake Tasks sockets. They cover store changes, explicit conflicts, lost
