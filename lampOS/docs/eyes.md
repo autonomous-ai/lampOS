@@ -1032,11 +1032,15 @@ this room" until someone asks to be recognised.
   off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
   well, that first check of a new id that follows the held one carries the
   hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
-  named only on its person's yes. The camera gives 320 by 240, so a face at the desk is 35 to
-  65 pixels tall. Whether that is enough is to be measured with people
-  (the camera can give 640 by 480 if not). With `LAMP_FACE_FULL_CROP=on`
-  the face is cut from the frame at its own size instead
-  ([below](#held-through-a-miss-lamp_face_full_cropon-3126)).
+  named only on its person's yes. The detector's picture is 320 by 240, so a face at the desk is 35 to
+  65 of its pixels tall. With the hold on, the face is cut from the camera's
+  frame at its own size instead (`who::align_full`,
+  [below](#held-through-a-miss-lamp_face_full_cropon-3126)): the hold is on with
+  `LAMP_FACE_FULL_CROP=on` **or** `LAMP_FACE_KNOWN_HOLD=on`
+  (`who::hold_on`), and the product's unit sets the second, so on a product
+  lamp with `--full-look 1280x960` every print is cut from the 1280 by 960
+  frame, a seated face about 140 to 260 of its pixels tall (found reading
+  the code for the replay, scholes, 2 December 2026).
 - **The score, in the journal.** Each check with a face in view, outside a
   remembering, says two lines, at most every two seconds (with
   `LAMP_FACE_REFOUND=on`, also at a forced check above):
