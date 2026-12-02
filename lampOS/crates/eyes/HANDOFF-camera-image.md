@@ -1,8 +1,9 @@
 # Handoff: the eyes publish `camera/image` (#9416)
 
 For the builder who owns the pull request and its upkeep from here. Branch
-`first/kit-camera`, cut from `lamp-voice` at `6ec9b1353`. Not pushed, no pull
-request yet.
+`first/kit-camera`, cut from `lamp-voice` at `6ec9b1353`; pull request #9426.
+Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered in
+the commit after it: "The two HOLDs on #9426" below.
 
 ## What is done
 
@@ -22,13 +23,50 @@ request yet.
   frame goes again. The first frame after each camera open is journaled with
   its size. The publisher is kept alive while the camera is shut.
 - `src/kept.rs`: `Kept::shared()` gives a kept file mode 0640 and sets it
-  with `fchmod` after the open. Every existing kept file (sight, still)
-  takes exactly the path it took before: 0600, no extra call.
-- `src/main.rs` (Linux `run` only): the stream is made after `bus_out`; a
-  frame read this turn is offered after the frame link's offer, only while
-  `permit.holds()`; `closed()` sits beside each of the four
+  with `fchmod` after the open; the sight file and the still stay 0600 with
+  no extra call. Since the HOLDs, for every kept file: a frame not written
+  whole or not put in place is removed from beside the file at once,
+  `forget()` removes what is beside the file as well as what is in place,
+  a removal that fails is tried again at the next `forget()` (`pending()`
+  says whether one is owed), and `keep_while(frame, still)` asks `still()`
+  before the write and before the rename.
+- `src/main.rs` (Linux `run` only): the stream is made after `bus_out`; each
+  frame read carries the permission's hold from its dequeue
+  (`frame_dequeue_hold`, the same on both sides, as the required-face trial
+  does), and the newest is offered after the frame link's offer with that
+  hold and `permit.held()` to ask; `closed()` sits beside each of the four
   `kept::forget_all` calls (not permitted, failed, full-size retry, fast
-  reader's reopen); `alive()` beside `bus.tick`. Usage text updated.
+  reader's reopen); `alive(permit.held())` beside `bus.tick`. Usage text
+  updated.
+
+## The two HOLDs on #9426, and what answers them
+
+- **P1, a frame left beside the file** (Reviewer-three's probe, and the
+  Reviewer's test through `CameraImage::closed`): a failed write or rename
+  left `camera.jpg.new` (0640) after the close. Now it is removed at once on
+  every error, `closed()` removes it too, and a failed removal is tried again
+  at every turn (`alive`). Tests: `camera_image::tests::closed_removes_a_frame_left_after_failed_rename`
+  (the Reviewer's case, no frame said before, with the stronger check that
+  nothing is beside the file even before the close),
+  `a_removal_that_fails_at_the_close_is_tried_again_each_turn`, and
+  `kept::tests::a_failed_rename_leaves_nothing_beside_the_file`,
+  `a_removal_that_fails_is_tried_again_at_the_next_forget`. The folder is
+  made unwritable for a while to fail a removal; as root that part is
+  skipped, since root removes it anyway.
+- **P2, the grant race** (Reviewer-three): `permit.holds()` once before the
+  write let a frame of an ended or changed hold be put in place or said. Now
+  `frame_at` asks the hold before the write, before the rename and before
+  the message; at any no it removes that frame and the one before it and
+  says nothing, and `alive` removes a frame kept under a hold that has since
+  ended or changed. Tests: `a_frame_goes_only_while_the_hold_it_was_read_under_stands`
+  (ended or given again as another, at each of the three asks) and
+  `a_turn_takes_away_a_frame_kept_under_a_hold_that_ended`. What can't be
+  undone, said in eyes.md: a reader that opened the file before keeps what it
+  read, and a hold that ends between the last ask and the message lets that
+  one message out, naming a file the next turn removes.
+- Each of these was checked to fail with its fix taken out: no cleanup on an
+  error, no cleanup of what is beside the file at a forget, no retry of a
+  failed removal, and no hold check each made the named tests fail.
 - Docs: `docs/switches.md` (a row in "The other parts", counted `off`),
   `docs/msgs.md` (the `ImageRef` row and the "nothing publishes" line),
   `docs/eyes.md` ("The camera stream: `camera/image`" under "On the bus", and
@@ -52,11 +90,12 @@ at all, so nothing is encoded twice.
 
 - `cargo fmt -p lamp-eyes -- --check`, `cargo build -p lamp-eyes`,
   `cargo clippy -p lamp-eyes --all-targets -- -D warnings`: pass.
-- `cargo test -p lamp-eyes`: the 4 new tests pass (`camera_image::tests`: a
+- `cargo test -p lamp-eyes`: the new tests pass (`camera_image::tests`, 8: a
   frame said on a temporary bus root with its file renamed into place at
   0640 and decodable, the next held 250 ms, a cut frame not said, the file
   gone at a close and at drop; switch off, `ON`, `1`, bus off: nothing
-  declared, written or said; the SOF size read; the stamp). Two failures on
+  declared, written or said; the SOF size read; the stamp; and the four for
+  the HOLDs above; `kept::tests`, 3 more for them). Two failures on
   this Mac are not from this change: `tests::app_forget_trial_socket_regression`
   binds a socket under macOS's long `TMPDIR` ("path must be shorter than
   SUN_LEN"; passes with `TMPDIR=/tmp`), and
@@ -74,9 +113,9 @@ at all, so nothing is encoded twice.
 
 1. A real ARM64 build and the workspace gates: the pull request's ARM64 and
    clippy runs (or the podman cross image).
-2. The pull request. It is a privacy change (camera frames readable by the
-   `lampos` group when on), so AGENTS.md asks for TWO READS; say in its body
-   which of the five checks were read, and that the default is off.
+2. The reads on #9426. It is a privacy change (camera frames readable by
+   the `lampos` group when on), so AGENTS.md asks for TWO READS; both
+   readers' HOLDs are answered above, and the default is off.
 3. A lamp check on a builder's own lamp, with a drop-in
    `Environment=LAMP_EYES_CAMERA_IMAGE=on` on `lamp-eyes.service`:
    `lamp-bus tap camera/image` shows a message at least every 500 ms; the file
@@ -105,5 +144,8 @@ at all, so nothing is encoded twice.
   can read every frame while the switch is on.
 - **One file, replaced:** a reader that reads it more than 250 ms after its
   message gets a newer frame than the message's stamp says.
+- **What a removal can't undo:** a reader that opened the file before a
+  close or a revoked hold keeps what it read; and one message can still go
+  out when a hold ends between the last ask and the message itself.
 - **Huffman tables at 1280 by 960** are not verified (item 4 above): if
   missing, nothing is published, and the journal says why once.

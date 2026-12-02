@@ -1726,8 +1726,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             }
             bus.report(camera, aside, reopen.resets(), now);
         }
+        // A frame kept under a permission that has since ended or changed
+        // goes at once, and a failed removal is tried again (#9426).
         if let Some(image) = camera_image.as_mut() {
-            image.alive();
+            image.alive(permit.held());
         }
         // Visits counted today reach the file once a UTC day begins, whoever
         // is at the lamp (#1670), looked at once a minute.
@@ -2721,8 +2723,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         let mut failed = None;
         // The newest frame read this turn, for the frame link.
         let mut link_read = None;
-        // Whether a frame was read this turn, for the camera stream.
-        let mut fresh = false;
+        // For the camera stream: the permission's hold the newest frame read
+        // this turn was read under, the same on both sides of its dequeue;
+        // none without a frame, without the stream, or across a change.
+        let mut image_hold = None;
         if let Some(open) = port.as_mut() {
             loop {
                 let asked_us = lamp_ipc::monotonic_us();
@@ -2730,13 +2734,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .as_ref()
                     .filter(|who| who.required_trial)
                     .and_then(|_| permit.held());
+                let image_before = camera_image.as_ref().and_then(|_| permit.held());
                 match open.try_frame(&mut frame, budget(READ_BUDGET_US)) {
                     Ok(Some(got)) => {
                         let retained_hold = dequeue_hold
                             .and_then(|hold| frame_dequeue_hold(Some(hold), permit.held()));
+                        image_hold = frame_dequeue_hold(image_before, permit.held());
                         frames += 1;
                         frames_all += 1;
-                        fresh = true;
                         newest = got.bytes_used.min(frame.len());
                         if frame_link.is_some() {
                             link_read = Some(lamp_eyes::frame_link::Read {
@@ -2806,14 +2811,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // The camera stream (`camera/image`, #9416): the newest frame read
         // this turn, as the camera made it, never decoded or encoded for
-        // this, at most four a second, and never once the permission has
-        // ended, even within this turn (the next turn removes the file).
-        if fresh
+        // this, at most four a second, and only under the hold it was read
+        // under, checked again before its write, its rename and its message
+        // (#9426): one whose hold ended or changed meanwhile is removed,
+        // with what was kept before it, and never said.
+        if let Some(hold) = image_hold
             && newest > 0
-            && permit.holds()
             && let Some(image) = camera_image.as_mut()
         {
-            image.frame(&frame[..newest], latest_us);
+            image.frame(&frame[..newest], latest_us, hold, &|| permit.held());
         }
         // With LAMP_EYES_SPEAKING_STEADY, the body's newest joint reading,
         // read at most every 40 ms (half its period, not each ~5 ms pass), so
