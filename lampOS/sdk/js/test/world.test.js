@@ -134,3 +134,11 @@ test('the stand-in person is not drawn unless asked for', () => {
   const before = withIt.group.children.length; withIt.apply(frame);
   assert.equal(withIt.group.children.length, before + 1, 'the person is drawn when asked for');
 });
+
+test('a video that will not play gives the camera back: the tracks are stopped and the error is told', async () => {
+  const stopped = [];
+  const stream = { getTracks: () => [{ stop: () => stopped.push('track') }] };
+  const doc = { createElement: (tag) => (tag === 'video' ? { play: async () => { throw new Error('autoplay refused'); } } : {}) };
+  await assert.rejects(startWallCamera({ mediaDevices: { getUserMedia: async () => stream }, room: {}, send: () => {}, document: doc }), /autoplay refused/);
+  assert.deepEqual(stopped, ['track']);
+});

@@ -261,7 +261,9 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false, sta
 // and sent to the body as small JPEGs while it is on. Nothing is kept: a picture is drawn, sent, and let go. `stop()` gives the camera back.
 export const startWallCamera = async ({ mediaDevices, room, send, document: doc = globalThis.document, every = 200, later = setTimeout, width = 640, height = 360 }) => {
   const stream = await mediaDevices.getUserMedia({ video: { width, height }, audio: false });
-  const video = doc.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
+  const video = doc.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream;
+  // (a video that will not play must not leave the camera on)
+  try { await video.play(); } catch (error) { for (const t of stream.getTracks()) t.stop(); throw error; }
   const canvas = doc.createElement('canvas'); canvas.width = width; canvas.height = height; const g = canvas.getContext('2d');
   let on = true; let timer; let encoding = false;
   const tick = () => {
