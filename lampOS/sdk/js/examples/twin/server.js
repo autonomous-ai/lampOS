@@ -404,6 +404,8 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
     addComputer: Boolean(stimDir && !real && options['door-port']),
+    // The door a program of yours pairs with (the corner's pairing hint): this virtual lamp's own, on this computer's loopback.
+    doorPort: stimDir && !real && options['door-port'] ? Number(options['door-port']) : null,
     // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
     // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
     standIn: Boolean(options['stand-in']),

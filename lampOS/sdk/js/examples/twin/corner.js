@@ -9,6 +9,16 @@ const QUIET = new Set(['body.state', 'time', 'lease', 'done', 'light.shows.pixel
 /** The pairing line of the app templates (docs/develop.md, sdk/GUIDE.md): the code and the lamp's pin are the ones the lamp shows. */
 export const PAIR_LINE = 'lamp pair 12345678 --pin 3f9a… --host lamp-xxxx.local';
 
+/** The pairing hint for this page's lamp, `{ lead, line }`: a virtual lamp with its own door (`/try.json`'s `doorPort`) says its own host and
+ *  port, as "add a computer" prints them (a program reaches the door on this computer's loopback); any other lamp, the app templates' line. */
+export function pairHint(table) {
+  const port = Number(table?.doorPort);
+  if (Number.isInteger(port) && port > 0 && port < 65536) {
+    return { lead: 'No program paired yet? Press "add a computer" for a code and a pin, then in its folder:', line: `lamp pair CODE --pin PIN --host 127.0.0.1 --port ${port}` };
+  }
+  return { lead: 'No app paired yet? In its folder, with the code and pin the lamp shows:', line: PAIR_LINE };
+}
+
 const clip = (text, size = 90) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
 
 /** A message from the twin's link (`twin-message`) in a plain line: `{ kind, text }`, or null when it is not for the strip. */
@@ -64,7 +74,8 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
   const note = Object.assign(doc.createElement('div'), { className: 'note', hidden: true });
   const list = Object.assign(doc.createElement('div'), { className: 'lines', role: 'log', ariaLive: 'polite' });
   const pair = Object.assign(doc.createElement('div'), { className: 'pair' });
-  pair.append('No app paired yet? In its folder, with the code and pin the lamp shows:', Object.assign(doc.createElement('code'), { textContent: PAIR_LINE }));
+  const hint = pairHint(table);
+  pair.append(hint.lead, Object.assign(doc.createElement('code'), { textContent: hint.line }));
   const bar = Object.assign(doc.createElement('div'), { className: 'bar' });
   const shut = Object.assign(doc.createElement('button'), { type: 'button', textContent: 'log ▾', title: 'Fold the corner away or open it' });
   const cam = table.camera ? Object.assign(doc.createElement('button'), { type: 'button', textContent: 'camera', title: "Show the lamp's own newest picture (asking lights the lamp's camera mark)" }) : null;

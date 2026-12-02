@@ -1,7 +1,7 @@
 // The lamp's corner (examples/twin/corner.js): the words of what the lamp heard, said and was touched by, and how a few lines fade.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAIR_LINE, createCorner, visible, wordsOf } from '../examples/twin/corner.js';
+import { PAIR_LINE, createCorner, pairHint, visible, wordsOf } from '../examples/twin/corner.js';
 
 test('the lamp\'s messages are worded plainly, and the chatty ones are left out', () => {
   assert.deepEqual(wordsOf({ type: 'event', event: 'lamp.said', frame: { text: 'Good morning' } }), { kind: 'said', text: 'said: Good morning' });
@@ -33,6 +33,15 @@ test('a few lines show newest first, the old ones fade and go', () => {
 
 test('the pairing line is the app templates\' own', () => {
   assert.match(PAIR_LINE, /^lamp pair \d+ --pin \S+ --host \S+$/);
+});
+
+test('a virtual lamp\'s pairing hint names its own door on this computer, any other lamp the templates\' line', () => {
+  const virtual = pairHint({ doorPort: 7741, addComputer: true });
+  assert.equal(virtual.line, 'lamp pair CODE --pin PIN --host 127.0.0.1 --port 7741');
+  assert.match(virtual.lead, /add a computer/);
+  for (const table of [{}, { doorPort: null }, { doorPort: 0 }, { doorPort: 70000 }, { doorPort: 'x' }, null]) {
+    assert.equal(pairHint(table).line, PAIR_LINE, JSON.stringify(table));
+  }
 });
 
 // A small stand-in for the page's elements: what createCorner touches, nothing more.
