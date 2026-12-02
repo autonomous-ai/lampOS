@@ -5755,7 +5755,30 @@ file:
   45000 ms (killed at its 45 s bound)"); a look on a start already kept,
   or one held by the spacing, makes no read and writes no line, so a
   warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
-  with no line). **Told while it
+  with no line). **The RPC read first (`gateway::RpcFirst`):** each read
+  asks the Gateway's own RPC first (`exec.approvals.get` on a loopback
+  session kept for the next look), bounded at 15 s and never past the
+  look's end (`gateway::RPC_READ_WITHIN`), its connect included (the
+  session's own 30 s connect floor is off for this read, so a Gateway that
+  takes the connection and never says hello holds a look 15 s, not 30, and
+  the CLI read has the rest). 15 s, not 3: the first connect after a start
+  is slow on the capped Gateway, and 3 s timed out twice on lamp-ee17 (1 Dec,
+  stock cap), sending the first task to the CLI read (held ~70 s); it answers in
+  milliseconds once the Gateway serves. The read session asks for no
+  approval prompts: the task's own session answers them. A read it serves writes one line "tasks: the OpenClaw Gateway's
+  approvals read over RPC: served in 206 ms" (lamp-ee17, 30 Nov; 2505 ms
+  with the gateway's CPU cap of 1 s). Only when it fails is the Node CLI
+  read above run, with one line "tasks: the OpenClaw Gateway's approvals
+  read over RPC: <why>; the CLI read". A stop during the RPC read ends
+  the look at once (#9197's HOLD, 1 Dec: it waited the read out, 14.9 s
+  after the stop): the read runs on its own thread (`tasks-rpc-read`,
+  which owns the kept session), and the look waits on its answer checking
+  its cancel every 20 ms (`gateway::RPC_CANCEL_EVERY`, as the CLI read
+  polls its child). A stopped look runs no CLI read and is never served;
+  it writes "tasks: the OpenClaw Gateway's approvals read over RPC:
+  stopped after <ms> ms". The read it left runs on only to its own bound,
+  and its answer is never a later look's. The thread ends with the
+  probe, after the read in hand. **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before
@@ -6750,6 +6773,33 @@ in and signed out, and on 0.6.60, signed in (#7507's ROW).
   it is told only #7919's `one_session_not_started` failure through Task
   news, never both. The line is heard with the answer, not at the moment
   of the replacement.
+
+### A computer's task (`agent.task`, `LAMP_TASKS_COMPUTER_TASKS`, off unless set)
+
+With `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks' own environment (`on`
+exactly), lamp-control's door may start a task on the lamp's own agent for a
+paired computer the owner granted `agent` (control.md, "A task for the lamp's
+agent"). It asks on the app socket, where the kernel names it
+`lamp-control.service`, run as lamp-tasks' own user
+(`runtime::computer_caller_may`): that is the `Computer` route, which takes
+`status`, `targets`, `get_task`, `get_progress`, `prepare` and `confirm`
+(`runtime::computer_may`) and nothing else; `confirm` is trusted there as on
+the voice's socket, the owner's grant standing for the spoken yes, with every
+engine check of a spoken task's (the exact digest, this session, not expired),
+and only for a task that route prepared itself (`runtime::ComputerPrepared`,
+its newest 64): a spoken task waiting for the person's yes is never its to
+confirm, not even when that route asks the voice's exact `prepare` again and
+gets its receipt back (`Engine::replays`: a retry prepares nothing). Each
+`tasks/step` names its task's store (`store_id`, from the watch when the
+task's steps began to be read), so a reader can tell a store made again's
+task 7 from the old one's.
+The journal says `tasks: task N confirmed by a paired computer through
+lamp-control (the owner's agent grant, no spoken yes)`. Off, the app socket
+closes lamp-control's connection with no answer, as any caller but lamp-cloud's
+and lamp-update's. On a desk (lamp-sim), `LAMP_TASKS_COMPUTER_CALLER=same-user`
+takes any caller of lamp-tasks' own user, and `LAMP_TASKS_DESK_GATEWAY_URL` /
+`LAMP_TASKS_DESK_GATEWAY_TOKEN` point the direct OpenClaw session at a desk
+gateway (`direct::desk_gateway`, loopback only); no product unit sets them.
 
 ### The lamp's agent spoken to directly (`LAMP_TASKS_OPENCLAW_DIRECT=on` in the product's lamp-tasks unit; `LAMP_TASKS_HERMES_DIRECT=on` too)
 
@@ -10673,11 +10723,12 @@ active time, never its `about` words). A task is on the records once
 confirmed: while queued, while watched, or once settled, cancelled or not
 sent in this boot.
 
-**Steps, with `LAMP_TASKS_STEPS=on` only.** The transcript reader
-(`steps.rs`, "An agent's steps" below) runs only with the switch on, as
-before #7930 (`steps::switched`, `no_steps_reader_with_the_switch_off`).
-Off, a record's `step` stays empty and its `tools` come from `harness show`
-alone. On, each OpenClaw tool call read also goes to its task's record
+**Steps, while they are read.** The transcript reader (`steps.rs`, "An
+agent's steps" below) reads while lamp-peek's monitor flag is there or with
+`LAMP_TASKS_STEPS=on` (#9211; before it, with the switch only, #7930:
+`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+Not read, a record's `step` stays empty and its `tools` come from `harness
+show` alone. Read, each OpenClaw tool call read also goes to its task's record
 (`steps::deliver`): only the call's number and the tool's name, never its
 arguments, results or reply text; the step whole still goes on
 `tasks/step`. A step read again (its result) or an older one changes
@@ -10704,8 +10755,8 @@ nothing.
 | `updated_ms` | When the record last changed, in Unix ms |
 | `elapsed_s` | From `started_ms` to now, or to when it was first seen over |
 | `last_active_ms` | When Harness last saw its agent active, in Unix ms (from `ps`); null when not known |
-| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (with `LAMP_TASKS_STEPS=on` only) |
-| `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, with `LAMP_TASKS_STEPS` off) |
+| `tools` | The tools the agent used: the larger of `harness show`'s count and the tool calls read from the transcript (only while steps are read: lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`) |
+| `step` | The latest tool call, `{"n","tool"}`: its step number and the tool's name only, never its arguments or result; null when none was read (always, while steps are not read) |
 | `done` | Whether the work is over (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Not yet handed to its agent though `state` reads `working`: true while the watch's read is `starting` or `installing` (OpenClaw direct's turn queued on a cold gateway; a Harness agent on a computer still coming up, its `ps` read at once after the hand-over) and the store says no state of its own; else false (#8510). `state` is unchanged by it |
 | `answer` | The answer, at most 1,200 characters, cut at a whole character; only when `done` is true, else null |
@@ -10785,7 +10836,7 @@ Tests: `a_task_record_is_opened_updated_then_overwritten_by_a_later_observation`
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_reader_with_the_switch_off` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). The work-records ROW kit (legs L0, L1, L2, L4, L4s, HW and
 the put-back; drop-ins under `/run`, so a reboot drops them while the test
@@ -10794,7 +10845,7 @@ one; `--lock-holder` and `--lock-session`, or `LAMP_LOCK_HOLDER` and
 `LAMP_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
-### An agent's steps (`tasks/step`, #7267, off unless `LAMP_TASKS_STEPS=on`)
+### An agent's steps (`tasks/step`, #7267, while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`)
 
 While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 lamp-tasks reads that session's transcript every second and puts each step
@@ -10803,12 +10854,18 @@ OpenClaw's own record, with one event per call, and the code is in
 `crates/tasks/src/steps.rs`. The `about` line above is not enough for this:
 it is a 3 × 140-character summary with no tool names, read every 30 s.
 
-- **The switch:** `LAMP_TASKS_STEPS`, `on` exactly. It is off unless set,
-  and off in the product unit, where its line in
-  `deploy/product/lamp-tasks.service` is a comment. Off, nothing is read,
-  the topic is never declared, and the store's owner does not hand the
-  watched tasks over; a work record's `step` stays empty ("Work records"
-  above, #7930).
+- **When steps are read (#9211):** while lamp-peek's monitor flag
+  `/run/lampos-peek/monitor` is there (`steps::wanted`,
+  `lamp_ipc::monitor::on`), looked at again at every pass of the store's
+  owner and every 100 ms look of the steps' thread (one `lstat`, never
+  kept), since a step's words go only to peek's socket in monitor mode. The
+  switch `LAMP_TASKS_STEPS`, `on` exactly, reads them whatever the flag: a
+  developer's force-on. It is off unless set, and off in the product unit,
+  where its line in `deploy/product/lamp-tasks.service` is a comment. With
+  neither, nothing is read, the store's owner does not hand the watched
+  tasks over, the steps' thread lets every task go, and a work record's
+  `step` stays empty ("Work records" above, #7930). The topic is declared
+  at its first step, so a lamp whose steps are never read never makes it.
 - **Where the transcript is:** OpenClaw 2026.11 keeps transcripts in SQLite,
   not in files. This was read on lamp-52e6 on 16 Nov, which had no
   `sessions.json` and no `*.jsonl`.
@@ -10849,6 +10906,39 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   the `session_nodes` row whose `session_key` ends `:harness-<agentId>`
   (case ignored), and its events are the `transcript_events` rows with
   that row's `current_session_id`, read by `seq`.
+- **A task handed straight to the gateway (#9211,
+  `LAMP_TASKS_OPENCLAW_DIRECT`):** it has no Harness session. Every such
+  task runs in lamp-tasks' one kept session, the `session_nodes` row keyed
+  `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, case
+  ignored, `steps::kept`), as a run of its own, `lamp-<launch name>-<n>`
+  (the journal's "handed over as ..."). lamp-52e6 on 1 Dec: task 107 went
+  this way and no step was ever published, as only a `:harness-<agentId>`
+  key was looked for. A task is the direct path's when lamp-tasks' direct
+  OpenClaw session holds its agent id (`Direct::run_seen`: its run id once
+  handed over, when its hand-over began, whether it ended). Then:
+  - nothing is read for it until its run is handed over;
+  - an event that names a run is its own only when it names its run. The
+    run is looked for in the event and in its message, at the JSON
+    pointers in `steps::RUN_ID_KEYS`: `/__openclaw/runId` (an assistant's
+    or a tool result's), `/runId`, and `/idempotencyKey` (a user message's,
+    kept as `<runId>:user`, `:user` cut off). These were chosen from
+    OpenClaw 2026.11.2's `chat.history` messages as recorded in
+    `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, not yet from
+    a lamp's `transcript_events` rows;
+  - an event that names no run is its own when it came at or after its
+    hand-over and no later than its end: its run's last event as the
+    gateway told it (`Progress::updated_at`, `RunSeen::ended_unix_ms`);
+    once the direct session says it ended, nothing past the session's last
+    event then is read either. The direct session hands over one turn at a
+    time; if two of its runs were ever in flight at once, neither task
+    takes an event that names no run, from then on. Two runs back to back
+    whose send and end touch (the later sent before the earlier's end, or
+    within a read, 1 s, of it) give an event that names no run, timed from
+    the later's send to a read past the earlier's end, to neither
+    (Reviewer-lead's P2 on #9254: the next task's event, written before the
+    first one's end was read, went to the first). The journal says so once;
+  - if the kept session is renewed (a reset), the new one is read from its
+    first event, as the run picks the task's own events out.
 - **When the database can't be read:** if it is locked, missing, or lacks
   the tables and columns read (`session_nodes.session_key`,
   `current_session_id`; `transcript_events.session_id`, `seq`,
@@ -10899,8 +10989,27 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   - An assistant message's text becomes a `reply` step, with `tool` empty.
   - An assistant message with `stopReason: "error"` or an `errorMessage`
     becomes an `error` step.
-  - `tool` is cut at 40 bytes, and `args` and `result` at 120, each on a
-    whole character, with runs of whitespace made one space.
+  - `tool` is cut at 40 bytes, `args` at 120, and `result` at 120 for a
+    call or an error and at 4,096 for a reply, the agent's answer whole
+    (#9211; it was 120), each on a whole character, with runs of
+    whitespace made one space.
+- **The prompt, step 0 (#9211):** each watched OpenClaw task's prompt, as
+  lamp-tasks handed it over (its launch's `prompt`, not the transcript's
+  user message, which may come before the watch), is step 0, kind
+  `prompt`, once a run of lamp-tasks, timed at its hand-over when that was
+  in this boot. It is redacted as a result is and cut at 4,096 bytes on a
+  whole character. The serve loop puts the watched tasks' prompts in the
+  report beside them; the steps' thread publishes step 0 before the read.
+- **No words on the bus (#9211):** the bus is a folder any lamp part may
+  subscribe in, so each step goes on `tasks/step` with `args` and `result`
+  empty (`TaskStep::without_words`). The step whole, its words in it, goes
+  only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, and only
+  while lamp-peek's monitor flag `/run/lampos-peek/monitor` is there,
+  looked at before each step (`lamp_ipc::monitor::send_words`). It is
+  handed over only to a listener the kernel names `lamp-peek.service` as
+  `lampos` (`SO_PEERCRED` and its cgroup), and lamp-peek takes it only
+  from `lamp-tasks.service` as `lampos` or `lamp-voice.service` as root, as
+  the eyes hand their frames to lamp-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
   - The time is the message's numeric `timestamp`, or else the row's
     `created_at` (milliseconds, or seconds read as such). An event with
     neither is skipped. So is one from before the hand-over, when that
@@ -10936,10 +11045,13 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   event. A read that fails publishes nothing and is tried at the next one.
 - **Latency:** a step is on the bus within 1 s of its event, and on peek's
   page within about 2 s once the bus and peek's push are added. Peek shows
-  steps in every mode; only a step's arguments and result need monitor mode
-  ([peek.md](peek.md), #7267 PR 3).
+  steps in every mode; a step's arguments and result, a reply and the
+  prompt only in monitor mode, from its words socket ([peek.md](peek.md),
+  #7267 PR 3, #9211).
 - **The link to the turn:** `tasks/step.task` is the same number as
-  `TaskProgress.task` and `voice/decision.task`.
+  `TaskProgress.task` and `voice/decision.task`. On peek's Tasks section a
+  task's card links to the Timeline's cards whose decision names it
+  ([peek.md](peek.md), #9211).
 
 The event shapes are those read on 52e6. The test fixture
 `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` has one
@@ -10977,9 +11089,19 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `the_steps_thread_publishes_and_stops`
 - `a_state_folder_reached_through_a_link_is_read`
 - `secrets_in_args_and_results_are_redacted`
+- `a_tasks_prompt_is_its_step_0_once` (#9211)
+- `a_reply_is_the_whole_answer_up_to_4_kb` (#9211)
+- `a_work_record_gets_its_step_and_the_bus_the_whole_step` (#7930; since
+  #9211 the bus gets each step with no words, and the words socket the
+  whole step)
 - `the_session_is_harness_named_one`
 - `a_link_or_another_schema_is_never_read`
 - `the_root_is_the_wrappers_state_unless_set`
+- `a_direct_tasks_steps_come_from_the_kept_session_by_its_run_id` (#9211)
+- `a_direct_tasks_steps_without_a_run_id_are_its_window` (#9211)
+- `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
+- `steps_are_read_only_while_peeks_monitor_flag_is_there` (#9211)
+- `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.

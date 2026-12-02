@@ -1530,6 +1530,23 @@ impl PlaybackMask {
             .back()
             .map_or(Disposition::Pass, |r| self.read_disposition(*r))
     }
+    /// Strict setup-control provenance. Duplex hearing may admit a person
+    /// over the lamp; setup commands require the whole original read outside
+    /// playback and its tail. Missing history or disabled tracking is no proof.
+    pub(crate) fn setup_read_is_clear(&self, frame: &ObservedAudio) -> bool {
+        self.enabled()
+            && self
+                .reads
+                .iter()
+                .find(|read| read.sequence == frame.sequence)
+                .is_some_and(|read| {
+                    read.completed == frame.captured_at_us
+                        && read.first != 0
+                        && self.last_now.saturating_sub(read.first) <= HISTORY_US
+                        && self.read_disposition(*read) == Disposition::Pass
+                })
+    }
+
     /// Recheck retained pre-roll after delayed output evidence. Use the exact
     /// original read interval, never infer its beginning from receipt time.
     pub fn retained_frame(&self, frame: &ObservedAudio) -> io::Result<Disposition> {
@@ -1983,6 +2000,59 @@ mod tests {
         m.dispatched(owner, 1, 1_000_000, 240).unwrap();
         assert!(m.rejected(1, 1_200_000).is_err());
     }
+    #[test]
+    fn setup_capture_rejects_playback_tail_unknown_and_duplex_overlap() {
+        let (owner, _) = owners();
+        let mut m = PlaybackMask::duplex();
+        m.dispatched(owner, 1, 1_000_000, 240).unwrap();
+        let frame = |sequence, at| ObservedAudio {
+            sequence,
+            captured_at_us: at,
+            samples: [0; 160],
+        };
+        m.remember_read(1, 1_002_000, 1_012_000, 1_012_000).unwrap();
+        assert!(
+            !m.setup_read_is_clear(&frame(1, 1_012_000)),
+            "write evidence pending"
+        );
+        m.accepted(
+            owner,
+            1,
+            cursor(480),
+            cursor(720),
+            240,
+            1_001_000,
+            1_001_000,
+            1_012_000,
+        )
+        .unwrap();
+        let duplex = m.duplex.as_mut().unwrap();
+        duplex.blind = false;
+        duplex.heard.push_back((1, Heard::Over));
+        assert_eq!(
+            m.retained_frame(&frame(1, 1_012_000)).unwrap(),
+            Disposition::Pass
+        );
+        assert!(!m.setup_read_is_clear(&frame(1, 1_012_000)));
+        m.drained(owner, 1, cursor(720), 1_020_000, 1_020_000)
+            .unwrap();
+        m.remember_read(2, 1_021_000, 1_031_000, 1_031_000).unwrap();
+        assert!(!m.setup_read_is_clear(&frame(2, 1_031_000)), "speaker tail");
+        m.remember_read(3, 1_120_000, 1_130_000, 1_130_000).unwrap();
+        assert!(m.setup_read_is_clear(&frame(3, 1_130_000)));
+        assert!(
+            !m.setup_read_is_clear(&frame(3, 1_130_001)),
+            "timestamp mismatch"
+        );
+        assert!(!m.setup_read_is_clear(&frame(4, 1_130_000)), "unknown read");
+        m.advance(1_730_001).unwrap();
+        assert!(
+            !m.setup_read_is_clear(&frame(3, 1_130_000)),
+            "expired history"
+        );
+        assert!(!PlaybackMask::new(TurnTaking::VadOnly).setup_read_is_clear(&frame(3, 1_130_000)));
+    }
+
     #[test]
     fn retained_prefix_requires_matching_unexpired_original_read_evidence() {
         let mut m = mask();

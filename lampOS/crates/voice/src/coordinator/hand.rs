@@ -79,6 +79,7 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
@@ -95,6 +96,7 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no turn (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Stages { .. } => None,
     };
     through

@@ -45,6 +45,10 @@ pub trait Parts {
     /// Ends `client`'s camera or microphone stream, and nothing else of
     /// it: its pairing no longer grants that one (Thirteen's P2 on #4521).
     fn media_end(&mut self, _client: &str, _media: Media) {}
+    /// `client`'s `agent` grant was taken away (its pairing kept): a task
+    /// it asked that has not started never starts (the Reviewer's P2 on
+    /// #9130). Revoked or gone, [`Parts::gone`] does the same.
+    fn agent_taken(&mut self, _client: &str) {}
     /// A new computer was let in and the lamp should show it once
     /// (`LAMP_CONTROL_PAIR_CUE`): a soft pulse on the ring, nothing else. Called
     /// after the pairing's reply has been sent, never before it.
@@ -339,6 +343,10 @@ pub struct Door {
     /// A computer re-paired without the camera or the microphone: that
     /// stream is ended once the pairing is answered.
     media_dropped: Vec<(String, Media)>,
+    /// A key paired again with other grants: every connection of it reads
+    /// the new ones at once (the server takes them, [`Door::take_regranted`]),
+    /// not only the connection that paired (the Reviewer's P2 on #9130).
+    regranted: Vec<String>,
     clients: Clients,
     clients_path: Option<PathBuf>,
     leases: Leases,
@@ -517,6 +525,7 @@ impl Door {
             codes: Codes::new(),
             code_grants: BTreeSet::new(),
             media_dropped: Vec::new(),
+            regranted: Vec::new(),
             clients,
             clients_path,
             leases: Leases::new(),
@@ -1201,6 +1210,22 @@ impl Door {
     }
 
     /// The paired computers.
+    /// The keys paired again with other grants since last asked, with
+    /// their grants now: every connection of each reads them at once.
+    pub fn take_regranted(&mut self) -> Vec<(String, BTreeSet<Grant>)> {
+        std::mem::take(&mut self.regranted)
+            .into_iter()
+            .map(|client| {
+                let grants = self
+                    .clients
+                    .get(&client)
+                    .map(|paired| paired.grants.clone())
+                    .unwrap_or_default();
+                (client, grants)
+            })
+            .collect()
+    }
+
     pub fn clients(&self) -> &Clients {
         &self.clients
     }
@@ -1298,6 +1323,18 @@ impl Door {
                 let outcome = self.pair(session, re, name, key, proof, now_us, wall_s);
                 for (client, media) in std::mem::take(&mut self.media_dropped) {
                     parts.media_end(&client, media);
+                }
+                // Paired again without `agent`: a task it asked that has not
+                // started never starts, as with a grant taken away in the
+                // owner's app (the Reviewer's P2 on #9130).
+                for client in &self.regranted {
+                    if !self
+                        .clients
+                        .get(client)
+                        .is_some_and(|paired| paired.grants.contains(&Grant::Agent))
+                    {
+                        parts.agent_taken(client);
+                    }
                 }
                 return outcome;
             }
@@ -2005,6 +2042,7 @@ impl Door {
             .is_some_and(|before| before.grants != grants)
         {
             self.tell_helper_grants(&id, &grants);
+            self.regranted.push(id.clone());
         }
         // Re-paired without the camera or the microphone: a stream it had
         // going ends now, not when it next asks (Thirteen's P2 on #4521).

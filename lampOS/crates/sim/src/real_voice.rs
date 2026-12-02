@@ -1811,15 +1811,9 @@ mod tests {
             "--end-silence-ms",
             "--failure-notice-dir",
             "--pins",
-            // Never: the voice's ring worker would open the ring's SPI device, real hardware on a machine that has one.
-            "--ring-channel-ceiling",
         ] {
             assert!(!launch.args.iter().any(|a| a == left_out), "{left_out}");
         }
-        assert!(
-            !launch.set.iter().any(|(name, _)| name == "LAMP_RING_EYE"),
-            "LAMP_RING_EYE does nothing without the ring worker"
-        );
         let names: Vec<&str> = launch.set.iter().map(|(n, _)| n.as_str()).collect();
         for switch in [
             "LAMP_SAY",

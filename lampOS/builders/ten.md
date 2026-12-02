@@ -31,7 +31,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Deploy folders: none
 - Log: [lampOS/docs/work-log-ten.md](https://github.com/autonomous-ai/lampOS/blob/lamp-ten/lampOS/docs/work-log-ten.md) on `lamp-ten`
 - Tasks: the `builder:ten` issues, in the order of the Queue issue
-  [#7814](https://github.com/autonomous-ai/lampOS/issues/7814). Open now: #8478, #7569, #6852 (Friday's switch-on, label to move) and the kit `tools/played/cut-in-words.sh`.
+  [#7814](https://github.com/autonomous-ai/lampOS/issues/7814). Open now: #8478, #7569 and the kit `tools/played/cut-in-words.sh`.
 
 ## It may
 

@@ -390,8 +390,10 @@ fn a_panels_revision_goes_on_across_runs_and_a_remove_starts_it_again() {
 fn the_apps_grant_list_is_the_doors_plain_grants() {
     // `lamp_skills::app_package::GRANTS` copies the door's by hand, then
     // `remember`, an app's own grant that no door op reads.
+    // `agent` (`agent.task`) is a paired computer's alone, given by the owner in the app at pairing: never an app's.
     let doors: Vec<String> = crate::protocol::Grant::ALL
         .iter()
+        .filter(|grant| **grant != crate::protocol::Grant::Agent)
         .map(|grant| json!(grant).as_str().unwrap().to_owned())
         .collect();
     assert_eq!(GRANTS[15], lamp_skills::app_package::REMEMBER_GRANT);

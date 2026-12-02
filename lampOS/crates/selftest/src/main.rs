@@ -6,7 +6,11 @@ use lamp_msgs::{Occasion, SelfTest, Verdict};
 use lamp_selftest::{
     AGAIN_AFTER, BUDGET, hand, head, kernel, listen, mic, quiet, report, ring, speaker, voice_route,
 };
-use std::{path::PathBuf, process::ExitCode, time::Instant};
+use std::{
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Instant,
+};
 
 const USAGE: &str = "usage: lamp-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]";
 const HELP: &str = "Checks each part of the lamp within two minutes and says pass, fail,
@@ -14,7 +18,20 @@ not fitted or not checked for each, with one reason. The report is kept in
 --dir (default /var/lib/lampOS/selftest) and published on lamp/selftest.
 
 Exit status: 0 every part passed or is not fitted, 1 a part failed,
-3 a part could not be checked, 2 the arguments were wrong.";
+3 a part could not be checked, 2 the run could not be made (the arguments
+were wrong, or the bus could not be opened).";
+
+/// The run could not be made: no verdict was reached.
+const COULD_NOT_RUN: u8 = 2;
+
+/// The exit status of a finished run; only a `fail` verdict is 1.
+fn finished(verdict: Verdict) -> u8 {
+    match verdict {
+        Verdict::Pass | Verdict::NotFitted => 0,
+        Verdict::Fail => 1,
+        Verdict::NotChecked => 3,
+    }
+}
 
 struct Arguments {
     occasion: Occasion,
@@ -70,20 +87,13 @@ fn main() -> ExitCode {
         }
         Err(why) => {
             eprintln!("lamp-selftest: {why}\n{USAGE}");
-            return ExitCode::from(2);
+            return ExitCode::from(COULD_NOT_RUN);
         }
     };
     let started = Instant::now();
-    let bus = match &arguments.bus_root {
-        Some(root) => Bus::new(root),
-        None => Bus::from_environment(),
-    };
-    let bus = match bus {
+    let bus = match open_bus(arguments.bus_root.as_deref()) {
         Ok(bus) => bus,
-        Err(error) => {
-            eprintln!("lamp-selftest: the bus cannot be opened: {error}");
-            return ExitCode::FAILURE;
-        }
+        Err(status) => return ExitCode::from(status),
     };
     // A passive run never begins inside a turn (#812): it waits for the
     // voice to rest, and leaves the run for the next time if it does not.
@@ -157,11 +167,19 @@ fn main() -> ExitCode {
     if let Err(error) = publish(&bus, &test, started) {
         eprintln!("lamp-selftest: {} not published: {error}", SelfTest::TOPIC);
     }
-    match test.verdict {
-        Verdict::Pass | Verdict::NotFitted => ExitCode::SUCCESS,
-        Verdict::Fail => ExitCode::FAILURE,
-        Verdict::NotChecked => ExitCode::from(3),
+    ExitCode::from(finished(test.verdict))
+}
+
+/// The bus, or the exit status of a run that could not be made.
+fn open_bus(root: Option<&Path>) -> Result<Bus, u8> {
+    match root {
+        Some(root) => Bus::new(root),
+        None => Bus::from_environment(),
     }
+    .map_err(|error| {
+        eprintln!("lamp-selftest: the bus cannot be opened: {error}");
+        COULD_NOT_RUN
+    })
 }
 
 fn publish(bus: &Bus, test: &SelfTest, started: Instant) -> std::io::Result<()> {
@@ -191,5 +209,34 @@ mod tests {
         assert!(args(&["--dir", "relative"]).is_err());
         assert!(args(&["--occasion"]).is_err());
         assert!(args(&["--help"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_exit_status_says_what_the_run_reached() {
+        // 0 pass or not fitted, 1 a finished fail, 3 not checked; 2 is only
+        // a run that could not be made, and never a verdict.
+        assert_eq!(finished(Verdict::Pass), 0);
+        assert_eq!(finished(Verdict::NotFitted), 0);
+        assert_eq!(finished(Verdict::Fail), 1);
+        assert_eq!(finished(Verdict::NotChecked), 3);
+        assert_eq!(COULD_NOT_RUN, 2);
+        for verdict in [
+            Verdict::Pass,
+            Verdict::NotFitted,
+            Verdict::Fail,
+            Verdict::NotChecked,
+        ] {
+            assert_ne!(finished(verdict), COULD_NOT_RUN);
+        }
+    }
+
+    #[test]
+    fn a_bus_that_cannot_be_opened_is_a_run_that_could_not_be_made() {
+        // A relative root is refused by the bus.
+        assert_eq!(
+            open_bus(Some(Path::new("relative/bus"))).err(),
+            Some(COULD_NOT_RUN)
+        );
+        assert!(open_bus(Some(Path::new("/run/lampos-bus"))).is_ok());
     }
 }

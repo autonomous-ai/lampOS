@@ -22,7 +22,9 @@ and nothing else: no process, no socket, no clock.
   radians, times in seconds.
 - A field this version does not know is ignored, so that a newer publisher
   does not break an older subscriber. ROS refuses any difference in a
-  definition; one team on one machine can do with less.
+  definition; one team on one machine can do with less. The bounded local
+  required-face protocol below is deliberately stricter and rejects unknown
+  fields; it is not a bus topic.
 - A field that may be absent is an `Option`, left out when there is nothing
   to say. Every other field has to be there.
 - Keep existing wire field names and meanings, including `Option` fields.
@@ -46,7 +48,8 @@ lamp's name (`name/rising`), and `presence_topics()` whether anyone is at
 the lamp (`room/presence`), and `heat_topics()` how hot the board is
 (`board/heat`). Touch, Schedule, Ears and privacy have separate
 additive catalogues. `logging_topics()` adds the optional operational log
-stream, and `output_caps_topics()` the Actions-owned output restrictions.
+stream, `action_done_topics()` the content-free direct-call receipts
+([actions-done.md](actions-done.md)), and `output_caps_topics()` the Actions-owned output restrictions.
 `declaration_of()` recognizes the catalogues it chains without changing
 `first_topics()`; `mood_topics()` (`mood/state`) is not among them. Some
 types are in no catalogue, so `declaration_of()` does not know their topics:
@@ -59,11 +62,14 @@ publishers declare them with their own `declaration()`.
 
 | Type | Topic | Kind | Period | What it says |
 |---|---|---|---|---|
+| `ActionDone` | `actions/done` | event | none | A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. No content, names or client IDs; not proof of physical completion. Optional, at most 512 bytes ([contract](actions-done.md)) |
+| `ActionDoneV2` / `ActionObservation` | `actions/done` | event | none | V1 receipts retain their shape. A distinct `record=observation` contains fixed owner evidence under `v2`, with a pre-queue observation sequence and observation time. Only Actions owns mixer effects, Controls owns physical inputs, and Voice owns playback-context/stop observations. Same wire declaration and 512-byte limit; old readers safely refuse the new record shape ([contract](actions-done.md#v2-owner-observations-and-coverage)) |
+| `ActionCoverage` | `actions/coverage` | event | none | Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. A closing checkpoint is not an exposure denominator. At most 768 bytes ([contract](actions-done.md#v2-owner-observations-and-coverage)) |
 | `Audio` | `mic1/audio`, `mic2/audio` | event | 20 ms | A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm` |
 | `Audio` | `mic2/sleep_audio` | event | 20 ms | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. The voice publishes only while every subscriber is the name listener (`lamp-name --sleep-source`); any other stops it. `sleep_audio_topics()` lists it ([name.md](name.md#while-it-sleeps-migrate-p2)) |
 | `Audio` | `speaker/audio` | event | 100 ms | A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. lamp-control publishes it and the voice reads it only while it holds that computer's open stream |
 | `ImageRef` | `camera/image` | latest | 500 ms | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured |
-| `BodyLimits` | `body/limits` | latest | 10 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); and `stands`. Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`) |
+| `BodyLimits` | `body/limits` | latest | 10 s | What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: `LAMP_BODY_APP_REACH` with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`) |
 | `JointState` | `body/joint_states` | latest | 100 ms | ROS's `sensor_msgs/JointState`: `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1) and not ROS's newton metres. And `commanded` (rad), which ROS's has not |
 | `Faces` | `humans/faces/tracked` | latest | none | A list of faces: a passing id, a box in fractions of the picture as in ROS4HRI, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `LAMP_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on; `from` absent from eyes before #1470), absent otherwise; with the eyes' `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; with the eyes' `LAMP_EYES_PITCH_GAZE=on`, `pitch` (radians, 0 level, positive tipped down as ROS has it; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) and, for the face the Blendshape V2 seems read ran on, `looking` (whether its eyes look toward the lamp, for 2.5 s after its frame) (#7442), both absent otherwise and ignored by older readers. Skills see `pitch` and `looking` only while the face-expressions yes is kept (`Faces::for_skills`, [skills.md](skills.md)): a skill can send what it reads off the lamp |
 | `HandTrack` | `humans/hands/tracked` | event | none | A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. One a look while a hand is wanted and seen; none otherwise, and lamp-control counts a hand gone after a second without one |
@@ -81,10 +87,12 @@ publishers declare them with their own `declaration()`.
 | `RoomState` | `room/state` | latest | none | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`LAMP_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false` |
 | `VoiceTurn` | `voice/turn` | event | none | A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155). Said by the voice for each turn its rule judged, and `held_back` for a line the model declines (`not_for_me`); read by the policy's hello with `--hello-quiet to-the-lamp` ([policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)). `turn_topics()` lists it |
 | `VoiceDecision` | `voice/decision` | event | none | What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`) and its `stage` (`prepared`, `started`, `declined`), `held_back`, or `error` with a short code name (`error`, at most 40 bytes of lowercase letters, digits and `_`). On any kind, `first_reply_ms` (words heard to the answer's first audio) and `host_request` (the earlier request this line steers or joins), when known. A request may have more than one: the latest per request wins, and a turn that handed work over ends as that hand-over (its tools and time added), never `answered`. Names and numbers only, never words, so always published with the bus. Said by the second voice; read by `lamp-peek` once its view is built (#7267 PR 3). `turn_topics()` lists it |
+| `VoiceExchange` | `voice/exchange` | event | none | A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while its monitor flag is there, to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, [peek.md](peek.md)). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it |
 | `VoiceRemarked` | `voice/remarked` | event | none | A line the voice held as a remark about the lamp in a busy room, its request's number alone, never its words (#4175). Said by the second route with `LAMP_REMARK_ABOUT_IT=on`, as `voice/turn` says `held_back` for it; read by Expression with `LAMP_REMARK_GLANCE=on` for one small glance ([expression.md](expression.md)) |
 | `SaidLine` | `voice/line` | event | none | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; recordings and failure notices are not on it yet): its `text`, `by` (`lamp`, `computer` for a paired computer's word-for-word `say`, `skill`), `source` (`reply`, `exact`, `cached`, `recording`), the `app` that had it said (the computer's name or the skill's) and the `request` it answers, and for a reply `scope: owner` only when the owner was alone in view at every piece of it (their kept face the one face in any look of the last 3 s and in the newest look, every face counted, so a closed camera or privacy has none; `room/state` reading `quiet` (the room's judgement of talk between people; it is unknown for the first minutes after a start, when no reply has the scope) saying `another_voice: false` (the one-face rule's record that a second person has not shown; absent when the rule is off, so `LAMP_PERSON_SCOPE_ONE_FACE=on` is needed for any reply to carry the scope), and the owner's own face, the only one in view, seen speaking (the eyes' `speaking`, `LAMP_EYES_SPEAKING=on`) since the request's input began, because on the product the voice's other-voice record cannot hear a voice with no face (`LAMP_SAME_VOICE_FOR=services`): a guest out of frame who asks the lamp while the owner sits still gets no scope; a claim of the lamp's eyes, so someone out of frame may still have heard) and absent otherwise. The lamp's own words and the words it was made to say, never a person's (`voice/heard`). `cut` means the line may not have been said in full: a reply told cut can still have played whole when the playback had gaps, and its `text` is what the model wrote, so words the person never heard can reach a reader. `by` and `app` are what the asking process claimed on the say socket: a reader must not take them as proof of who asked (lamp-control checks the id it sends against the pairing, and only tells a computer its own lines). The voice says it with `LAMP_BUS=on`; read by lamp-control for `lamp.said` to a computer holding the `speech` grant ([control.md](control.md)) |
 | `VoiceTone` | `voice/tone` | event | none | A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it. Said by the voice with `LAMP_VOICE_TONE=on` ([voice-tone.md](voice-tone.md)). `tone_topics()` lists it |
 | `RoomPresence` | `room/presence` | latest | 1 s, each good for 3 s | Whether anyone is at the lamp (#1677, [presence.md](presence.md)): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face or voice or from when the eyes began looking; and `by`, while someone is, what last showed it (`face` or `voice`; absent otherwise). Said by the eyes with `LAMP_PRESENCE=on`, once a second while they look and at once when `someone` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read by Light out when you leave and by Messages (#1673). `presence_topics()` lists it |
+| `WorldState` | `world/state` | latest | 1 s, each good for 3 s | One snapshot of the moment from lamp-world ([world.md](world.md), #9154), off unless `LAMP_WORLD=on`: `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text |
 | `RoomActivity` | `room/activity` | latest | 1 s, each good for 3 s | What the face at the desk shows, against the person's own sitting (#1678, [eyes.md](eyes.md#what-the-person-at-the-desk-is-doing-lamp_activityon-1678)): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (eyes with `LAMP_EYES_YAWN=on`, #3709; 0 while away). Said by the eyes with `LAMP_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it |
 | `StoodUp` | `room/stood_up` | event | none | Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left out near the middle). It lasts 5 s (`StoodUp::LASTS`, `expires_ms`), so a reader that keeps the newest value lets it go and the next departure starts anew. Said once by the eyes with `LAMP_ACTIVITY=on`. For a reader that watches them go (#1669). `activity_topics()` lists it |
 | `Light` | `light/command`, `light/state`, `light/test`, `light/drawn` | latest | 1 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app ([cloud.md](cloud.md)) |
@@ -104,7 +112,7 @@ publishers declare them with their own `declaration()`.
 | `EngineInstallAsk` | `update/engine_install` | event | none | The app's install of a missing agent (#6240, [cloud.md](cloud.md), "The lamp's agents"): `{"engine": "hermes"}`. Said once by lamp-cloud for each `engines.install` it takes (with `LAMP_APP_ENGINES=on` and the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` with its own `LAMP_APP_ENGINES=on`, beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one |
 | `AirState` | `air/state` | latest | 5 s | The air at the lamp's sensor, from lamp-air ([air.md](air.md)): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm) and how the air would feel from it (`feel`) |
 | `MoodState` | `mood/state` | latest | 1 s, each good for 2.5 s | The lamp's mood, from lamp-mood ([mood.md](mood.md)), with the optional `familiar`, `breath` and `felt`. `mood_topics()` lists it |
-| `OnboardingPending` | `onboarding/pending` | latest | 500 ms, each good for 1.5 s | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finished playing (or was cut, #6353) in Unix ms, as committed in its progress file (#5812; kept through a redo, absent while unknown and from an older voice), which lamp-cloud tells the app once as `onboarding.done`; and `walk_id`, when the walk began in Unix ms, with `steps_ended`, `[{step, outcome, at}]` of the four walk steps that ended, in end order (#5979; absent from an older voice), which lamp-cloud tells the app step by step as `onboarding.step`. Said by the voice ([onboarding.md](onboarding.md)). `onboarding_topics()` lists it |
+| `OnboardingPending` | `onboarding/pending` | latest | 500 ms, each good for 1.5 s | The setup walk's open invitations (`invitations`), and `walk`, whether the walk is under way (#4367; absent from an older voice: false), and `done_at_unix_ms`, when the walk's first done line finished playing (or was cut, #6353) in Unix ms, as committed in its progress file (#5812; kept through a redo, absent while unknown and from an older voice), which lamp-cloud tells the app once as `onboarding.done`; and `walk_id`, when the walk began in Unix ms, with `steps_ended`, `[{step, outcome, at}]` of the four walk steps that ended, in end order (#5979; absent from an older voice), which lamp-cloud tells the app step by step as `onboarding.step`; and `walk_steps` (#8871), only with the voice's `LAMP_ONBOARDING_WALK_V2` on, the walk's steps after Wi-Fi in order, `try_skill` and `make_skill` among them, with which `steps_ended` holds those two too and a step left for later says `later`, and `asking`, `{step, at}`, the step Lamp asks now, which lamp-cloud tells the app once as `onboarding.step` with outcome `asked` (both absent otherwise and from an older voice); for `how_you_sound`, `asking` also has `tries`, `{ok, need}`, the calls accepted and needed, with a new `at` on each accepted call (#8871 phase 2; absent for every other step and from an older voice). Said by the voice ([onboarding.md](onboarding.md)). `onboarding_topics()` lists it |
 | `SelfTest` | `lamp/selftest` | latest | none | The self-test's newest run, kept until the next ([selftest.md](selftest.md)) |
 | `SpeakerCheckRequest` | `selftest/speaker/request` | event | none, lasting 10 s | lamp-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` ([speaker-check.md](speaker-check.md)) |
 | `SpeakerCheck` | `selftest/speaker` | latest | none | The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played ([speaker-check.md](speaker-check.md)) |
@@ -500,7 +508,7 @@ Added by the second builder on 2026-10-15 (#732). The type lives in
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `TaskStatus` | `tasks/status` | latest | none / none | How each piece of work handed over is going ([tasks.md](tasks.md#progress-on-the-bus-serve---progress-732)): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words |
-| `TaskStep` | `tasks/step` | event | none / none | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, when the engine wrote it, its `kind` (`call`, `reply`, `error`), the tool called (at most 40 bytes), the start of its `args` and of its `result` (each at most 120 bytes, cut on a whole character, `cut_whole_chars`), and `ok` when the transcript says. Carries words, so its publisher, `lamp-tasks`, is switched: `LAMP_TASKS_STEPS=on`, off unless set ([tasks.md](tasks.md), "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it |
+| `TaskStep` | `tasks/step` | event | none / none | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, [peek.md](peek.md)). Its publisher, `lamp-tasks`, reads steps while lamp-peek's monitor flag is there or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) ([tasks.md](tasks.md), "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it |
 
 Published by `lamp-tasks serve --progress` only: at start, after each
 read, when a task joins or leaves the watch, and when one joins or leaves
@@ -540,6 +548,8 @@ decision, so their bytes are as they were (a test).
 | `AddonDecision` | `addon/decision` | event | none / none | The add-ons' judge on one proposal ([addons.md](addons.md), #2530): the proposal's number, the add-on, its act, `kept` or `dropped`, `by` `rule` (or `jev` for a say, later), and why in at most 200 bytes. No words of the proposal's note |
 | `AddonAsk` | `addon/ask` | event | none / none | An add-on's say past the judge's rules, put to the policy (#2530 part 2, [addons.md](addons.md)): the proposal's number, the add-on, its `why` and how `sure` it said it was. No words: the note stays with the judge. Answered by a `Decision` with `about` `addon` naming the proposal. Only `lamp-addons` writes it |
 | `MoodNudge` | `mood/nudge` | event | none / none | A kept add-on's mood for `lamp-mood` (#2530): a clock stamp, the add-on, energy within ±0.1, warmth from 0 to 0.1, and `until_us` at most 10 minutes after the stamp. Only `lamp-addons` writes it |
+| `Goals` | `goals/state` | latest | none / none | The person's goals, kept and published by the policy with `--gate-by-rule` (the core loop, #9152, [policy.md](policy.md)): the quiet hours and focus windows (minutes after local midnight; one ending before it begins runs past midnight), the nudge budget an hour and a day (1 and 6 unless changed), who set them last (`person`, `app`, `agent` or `default`) and when. Times and counts only. With `--gate-by-rule` the moment question obeys them. |
+| `GoalSet` | `goals/set` | event | none / none | A change to the goals asked of the policy (#9152): `set` or `clear` of `quiet_hours`, `focus` (a window; clearing without one clears all) or `nudge_budget` (`per_hour` and `per_day`, the day's at least the hour's), and who asks (`person`, `app` or `agent`). One that fails its check is refused and the goals stay. |
 | `SkillAsk` | `skills/ask` | event | none / none | A skill asks the policy whether the lamp may do something it would start itself (#939, [policy.md](policy.md)): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`, `news`, `reminder` (added 2026-10-16), `unprompted`), the person if known, and for a hello its minutes away and seconds there. No words, no picture, no face |
 
 `check()` asks for a positive number, a skill's name (1 to 64 lowercase
@@ -723,3 +733,179 @@ by the voice. `ELEVENLABS_VOICES` is the lamp's voice table (moved here from
 the voice's `net::tts`), `fit_voice` takes a name of it or `""`,
 `fit_character` takes plain text on one line of at most 200 characters or
 `""`, and `told` is the sentence the model is given for the words.
+
+## Required-face local contract (#8971, not a bus topic)
+
+`lamp_msgs::required_face` owns the one shared wire/proof implementation.
+Voice's `onboarding::required_face::proof` re-exports it, preserving that
+controller import path. It depends on `lamp-turn-owner::BootId`; it adds no
+bus topic, socket, clock, entropy source or storage. The actual Eyes runtime
+uses the existing `--who-socket` only with `LAMP_ONBOARDING_WALK_V2=on`.
+See [the trial and its limits](eyes.md#required-face-setup-trial-8971).
+
+Each request/reply is one JSON line inside `required_face_v1`. Request
+`operation` and reply `result` tags use snake case. Decoders reject unknown
+fields, unknown enum values, trailing data and oversized bodies before
+deserialization: at most 2,048 request bytes and 16,384 reply bytes,
+excluding the terminal newline. Names are bounded to 160 UTF-8 bytes and
+40 characters, must already be trimmed and contain no controls. Stable
+person IDs retain the existing bounded shape, at most 32 bytes. For example,
+a read-only request is
+`{"required_face_v1":{"operation":"state"}}`.
+
+The Linux caller is kernel-qualified as UID 0 in `lamp-voice.service`.
+Caller-supplied fields do not authenticate a service. Malformed or disabled
+v2 traffic cannot fall back to legacy remembering. In v2, legacy ingress
+allows only Who/List/ListWaiting; legacy Forget and all other mutations are
+refused. The actual caller keeps
+at most four pending RPCs, and the one Eyes writer has eight queued work
+slots; full queues return typed unavailability.
+
+| Request | Fields and meaning |
+|---|---|
+| `state` | No fields; read Eyes' durably current authority |
+| `reserve` | `attempt`, `authority`, `recipe`, `target`; an exact idempotent reservation, not capture or a completed face save |
+| `begin` | `binding`; enter that reserved attempt only after its whole notice acknowledgement and actual camera permission |
+| `query` | `binding`; ask about precisely that attempt, including recovery after an unknown transport outcome |
+| `cancel` | `binding`; fence capture/queued work, then reconcile with the authoritative writer; an already committed receipt wins |
+| `release` | `binding`, `receipt` (the exact durable `receipt_id`, a `BootId`); release a completed reservation without changing its identity, bank or retained proof |
+| `cue_finished` | `ticket`, `playback`; acknowledge the exact whole actual playback for an Eyes-issued cue |
+| `forget` | `person`, `authority`; invalidate capture before the writer's scoped durable erasure |
+| `inspect_target` | fresh `query` (`BootId`), nonzero 32-byte `target`; read the complete durable identity inventory without capture |
+
+`Attempt` is `{boot, number}`, with a nonzero number and validated `BootId`.
+`Authority` is `{privacy_epoch, reset_generation}`, owned and persisted by
+Eyes, not inferred from a transient microphone hold. `Target` is either
+`{"kind":"existing","person":...}` or
+`{"kind":"new","display_name":...}`; the latter accepts `null` for a
+declined name. Eyes allocates a new stable ID. Voice must not invent an ID
+or a placeholder human name.
+
+`Binding` carries the exact `attempt`, `authority`, opaque 32-byte `target`,
+`gallery_revision`, `identity_revision`, `recipe` (currently `1`) and
+`verification_bank`. Eyes alone selects that bank field on Reserve: `null`
+means a new identity's first setup bank; a nonzero 32-byte digest means explicit
+verification against the existing immutable bank. Supplying a bank field on
+the Reserve request is rejected. Existing-bank verification preserves the
+identity revision, including `0` for an imported identity's original 1–5 v1
+prints. A new identity's first enrollment advances its revision exactly once.
+The gallery revision advances exactly once for either completed attempt.
+Checked revisions and exact target/request equality prevent a
+retry from silently becoming a different enrollment. An older authority or
+a conflicting target is not a new permission.
+
+Corrected Voice requires an Existing reservation to match the requested target
+and carry a bank. An older Eyes reply with `verification_bank: null` is refused
+before checkpointing or capture; its exact ticket is retained for cancellation,
+with uncertainty still held until acknowledgement. Older Voice rejects a
+nonzero bank at identity revision `0`. Completing imported setup requires both
+corrected parts; there is no fallback to unbound enrollment. Eyes also refuses
+unsafe previously overwritten imported sidecars without automatic migration.
+
+`CueTicket` is `{binding, cue, sequence}`. The only cues are `notice` (`1`),
+`closer` (`2`) and `turn` (`3`). Turn is the single approved combined
+left/right sentence; there are no independent left, right, look-away or
+look-back playback tickets. `WholePlayback` carries
+`{voice_boot, turn, revision, finished_us}` for the trusted player's actual
+whole completion, not generated text or queued audio. The nonzero turn,
+revision and finish time correlate the event; they are not authentication.
+Eyes echoes the exact ticket and playback in `cue_accepted`. Exact retries
+are idempotent; a reused token, wrong binding, future or out-of-order finish
+is rejected. Captures must be newer than the applicable playback.
+
+Replies are `authority`, `state_unavailable`, `reserved`, `progress`,
+`verified`, `absent`, `cancelled`, `released`, `unavailable`, `conflict`, `cue_needed`,
+`cue_accepted`, `forgotten`, `forget_unavailable`, `target_state` or
+`target_unavailable`, with the fields in the
+shared Rust types. Unavailability uses fixed reasons: `disabled`,
+`unsupported`, `authority`, `quality`, `confirmation`, `classification`,
+`camera`, `gallery`, `storage` or `busy`. A timeout is never `absent`.
+After accepted notice and before `Begin`, `absent` means capture has not
+started for that exact reserved binding; it does not allocate another
+attempt.
+
+`target_state` echoes the exact `query` and `target`, and carries the current
+`authority`, gallery `revision` and `present` boolean. Zero is a valid revision;
+it does not mean absence. This is an exclusive-writer read after canonical and
+sidecar checks, with no uncertain write or pending erasure. Presence includes
+live identities, pending reservations and retained receipts, even after a
+reservation is released. Only `present: false` from that complete inventory
+can support local checkpoint reconciliation. `target_unavailable` echoes the
+query with a fixed refusal reason. A timeout, old peer, missing name, absent
+reservation or changed authority never substitutes for this result. Voice must
+authenticate the connected Eyes UID and service and bind the response to its
+unchanged local setup state; the query token is correlation, not authentication.
+This read uses the existing private typed endpoint and bounded writer queue,
+works with the camera closed and adds no public topic or model tool.
+
+Voice retains `forgotten` as a typed private erasure effect outside the model
+answer. Its setup mailbox also binds the original walk ID, cancellation
+generation and expected face receipt. The runner compares the erased person's
+`PersonId::target_digest()` with the saved receipt target before clearing setup.
+Unbound legacy forget packets cannot reset the required-face walk.
+For an imported identity, `forgotten` acknowledges erasure of its sidecar data,
+including descriptors, metadata, receipts, reservation and scoped crash copies.
+Imported erasure retains an aggregate count (at most 20) bound to the original
+source hash, with no per-person suppression ID. The count must match the missing
+imported rows; survivors must match the pinned source, and no new identity or
+reservation may reuse any original-source ID. Older strict readers refuse the
+nonzero count field; corrected readers refuse old per-person tombstone files
+without automatic migration.
+The v1 file, source hash, opaque root additive metadata and external backups
+remain unchanged by this product operation. Under the
+[owner-confirmed trial policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the operator must inspect active state, additive metadata and every retained
+copy and erase the participant's identifying records and templates. Keep only
+aggregates and a non-identifying erasure record. Source changes require a
+reviewed replacement baseline; restoring pre-erasure state is prohibited.
+
+`released` echoes the exact `binding` and `receipt`. Only a retained completed
+receipt at the current authority can produce it. Exact replay is idempotent;
+it does not rebind a stale receipt after startup or remove prior evidence.
+The release permits a new explicit Existing attempt, never a shortcut past
+verification. A transport loss requires replay/reconciliation of that same
+release, not an assumed rollback or a new ID.
+
+`progress` contains `binding`, `phase`, `anchors` and `verified` counts.
+Phases are `admission_pending`, `collecting`, `awaiting_look_back`,
+`verifying` and `commit_pending`. `admission_pending` has zero counts and
+is not input readiness; the first admitted capture is separately observed.
+Progress and a staged proof are not durable success.
+
+`verified` contains a `Receipt`: the exact binding, `receipt_id`, exact
+successor gallery revision, the identity revision required by its bound mode,
+`durably_committed` and `proof`.
+`Proof` binds one camera boot/epoch and anchor-set digest to 8–10 ordered
+anchor metadata records, a fresh look-away/back pair and exactly three
+verification records. Each capture is its original `{sequence, at_us}`.
+The wire contains metadata/scores, never the 128-value print vectors or
+frames. Anchor metadata covers all three yaw bins and both distances;
+coverage is not a six-cell cross-product. Prints are at least 500,000 µs
+apart. Each verification must independently meet cosine `>= 0.50` and
+margin `>= 0.15` against the best other identity, when one exists. For every
+Existing attempt, including first setup of a v1 import, the score comes from
+the bound immutable bank; `anchor_set` names the new
+coverage evidence, which remains separate and cannot replace that bank.
+
+The proof enums retain their exact Rust/JSON names, including the `Gate`
+values `TrialCueFitAlone`, `ConfirmedFitAlone`, `Unavailable` and `Rejected`.
+The trial gate is distinct from a confirmed-person verdict. Unknown or
+rejected input never becomes acceptance. `validate_proof` checks a staged
+proof only; `validate` additionally requires the exact durable receipt and
+bound revision rules. Only the authoritative writer may issue `verified`.
+Same-authority storage recovery preserves the original staged proof and
+receipt ID; uncertain authority transitions cannot republish an assumed
+old pair.
+
+`KnownObservation` is a separate local file record, wrapped as
+`{"required_face_known_v2":...}` at `<known-file>-required-face-v2`.
+It contains `person`, optional `display_name`, actual kernel `clock_id`,
+`camera_boot`, `camera_epoch` and original `capture`. A file write or held
+observation must not renew capture time. Eyes additionally fences its local
+projection by the original runtime generation and permission hold, so a
+quick revoke/regrant cannot revive it. Consumers must check clock lineage
+and freshness; a missing name is never replaced by the stable ID. This is
+identity recognition, not a speaking-face attribution or liveness verdict.
+The underlying frame retains its actual dequeue permission hold, and its
+driver-monotonic capture time must follow the most recent observed runtime
+permission/generation boundary. Regrant never redates a buffered frame.

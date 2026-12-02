@@ -1291,7 +1291,9 @@ impl Peers {
                     | ProviderInput::StopWords { .. }
                     | ProviderInput::CountOnly { .. }
                     | ProviderInput::StepCall { .. }
+                    | ProviderInput::SetupInput { .. }
                     | ProviderInput::Onboarding { .. }
+                    | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
                     | ProviderInput::TurnOpened { .. }
                     | ProviderInput::WokenByName { .. },

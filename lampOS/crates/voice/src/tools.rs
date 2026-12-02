@@ -56,6 +56,9 @@ pub mod skill_asked;
 #[path = "tools/make_skill_asked.rs"]
 pub mod make_skill_asked;
 
+#[path = "tools/walk_runtime.rs"]
+pub(crate) mod walk_runtime;
+
 #[path = "tools/schedule_whose.rs"]
 pub mod schedule_whose;
 
@@ -975,6 +978,11 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
+    // Goals set by voice with the Policy (`LAMP_VOICE_GOALS`, #9152): off,
+    // nothing more.
+    if crate::policy_goals::on() {
+        tools.push(crate::policy_goals::tool());
+    }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
         // A record's source fetched (`LAMP_SERVICE_RECORDS_SOURCE`).
@@ -1135,6 +1143,9 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
+        // Only while it is offered (`LAMP_VOICE_GOALS`): off, a skill's
+        // tool of that name is the skill's.
+        || (crate::policy_goals::is_tool(name) && crate::policy_goals::on())
 }
 
 /// The skills' folder that runs `name`, when the executive does not.
@@ -1277,6 +1288,10 @@ pub enum Route {
     /// #7694): answered here, at once, from the bus's latched value, and
     /// only for a line heard at the lamp.
     DeskTime,
+    /// A goal set or cleared with the Policy ([`crate::policy_goals`],
+    /// `LAMP_VOICE_GOALS`): answered at once by its socket, within
+    /// [`crate::policy_goals::ASK_DEADLINE`].
+    Goals,
     /// Nobody here runs that.
     Nobody,
 }
@@ -1467,6 +1482,10 @@ pub fn route(settings: &Settings, name: &str) -> Route {
         } else {
             Route::Nobody
         };
+    }
+    // Only with its switch: off, the name is any skill's, routed below.
+    if crate::policy_goals::is_tool(name) && crate::policy_goals::on() {
+        return Route::Goals;
     }
     if let Some(read) = crate::devices_tools::read_of(name) {
         return if settings.devices {
@@ -1710,6 +1729,7 @@ fn answer_inner(
         Route::Decline => ToolAnswer::plain(declined()),
         // Only for a line heard at the lamp: never volunteered (#7694).
         Route::DeskTime => ToolAnswer::plain(crate::desk_time::told_now(heard)),
+        Route::Goals => ToolAnswer::plain(crate::policy_goals::answer(call)),
         Route::Sleep => {
             let onboarding = crate::sleep_asked::during_onboarding(request);
             ToolAnswer {
@@ -2123,7 +2143,18 @@ fn run_spoken_call_inner(
             return ("the agent skill's yes", ToolAnswer::plain(told), true);
         }
         let call = stop_as_heard(directory, call, request, heard);
-        let (answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        let ticket = walk_runtime::begin(&call, request, heard, lease);
+        let (mut answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        if spoken_scope_current(lease, request, context) {
+            walk_runtime::finish(
+                ticket,
+                &call,
+                (request, heard, lease),
+                &mut answer.told,
+                answered,
+                || spoken_scope_current(lease, request, context),
+            );
+        }
         ("the executive", answer, answered)
     } else {
         let (whom, (mut told, answered)) = run_call_with_scope(route, call, request, heard, lease);
@@ -2315,7 +2346,11 @@ fn run_call_with_scope(
         );
     }
     let deadline = ASK_DEADLINE;
-    let result = match route {
+    let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
+        .then(|| walk_runtime::begin(call, request, heard, lease))
+        .flatten();
+    let mut committed_make = None;
+    let mut result = match route {
         Route::Memory(socket, faces, reminders, tasks) => {
             if crate::remember::is_forget(&call.name) {
                 crate::remember_speaker::forget();
@@ -2820,8 +2855,11 @@ fn run_call_with_scope(
                     args,
                 });
             let call = as_make.as_ref().unwrap_or(call);
-            let mut told =
-                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref());
+            let mut told = walk_runtime::with_make(walk_ticket.as_ref(), || {
+                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref())
+            });
+            committed_make =
+                walk_runtime::committed_make(walk_ticket.as_ref(), request, heard, lease, &told);
             // A question about their skills that came to the made ones
             // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
@@ -2927,7 +2965,18 @@ fn run_call_with_scope(
             };
             // Whom the eyes replaced goes to the rename only, never to the
             // model (Reviewer-three's P1 on #5149).
-            let (told, replaced) = crate::known_faces::run_scoped_replacing(
+            let forget_ticket = (call.name == crate::known_faces::FORGET)
+                .then(|| {
+                    onboarding
+                        .as_deref()
+                        .and_then(crate::onboarding::forget::Ticket::capture)
+                })
+                .flatten();
+            let crate::known_faces::ScopedFaceAnswer {
+                told,
+                replaced,
+                forgotten,
+            } = crate::known_faces::run_scoped_effects(
                 socket,
                 call,
                 switches,
@@ -2993,8 +3042,19 @@ fn run_call_with_scope(
                 && told.0["ok"] == true
                 && let Some(file) = onboarding
             {
-                crate::known_faces::owner_forgotten();
-                crate::onboarding::face_forgotten(file);
+                if crate::onboarding::walk_v2::on() {
+                    let current =
+                        || crate::known_faces::required_forget_scope(lease, request, person);
+                    if current() {
+                        crate::known_faces::owner_forgotten();
+                        if let (Some(ticket), Some(erased)) = (forget_ticket, forgotten) {
+                            ticket.post(file, erased, current);
+                        }
+                    }
+                } else {
+                    crate::known_faces::owner_forgotten();
+                    crate::onboarding::face_forgotten(file);
+                }
             }
             // A face saved in a line of the room's: the caller's own lines
             // before it follow them (`LAMP_MEMORY_FOLLOWS_FACE`, #2176).
@@ -3132,9 +3192,24 @@ fn run_call_with_scope(
         | Route::ReportsState
         | Route::Sleep
         | Route::DeskTime
+        | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
+    // The native action's receipt was frozen while its request was current.
+    // A later speech cut keeps completion, but never receives reply content.
+    let committed = committed_make
+        .is_some_and(|receipt| walk_runtime::finish_committed(receipt, &mut result.1.0));
     if scope_current(lease, request) {
+        if !committed {
+            walk_runtime::finish(
+                walk_ticket,
+                call,
+                (request, heard, lease),
+                &mut result.1.0,
+                result.1.1,
+                || scope_current(lease, request),
+            );
+        }
         result
     } else {
         (result.0, (unavailable(), false))
@@ -6126,6 +6201,49 @@ mod tests {
         crate::agent_asks::set_on_here(Some((false, false)));
         assert!(!voices_own(crate::agent_asks::TOOL));
         crate::agent_asks::set_on_here(None);
+    }
+
+    /// `lamp_goal` is the voice's own only with `LAMP_VOICE_GOALS=on`: off,
+    /// an executive's tool of that name is declared and routed as its own
+    /// (Reviewer-three's P2 on #9164).
+    #[test]
+    fn lamp_goal_is_the_voices_own_only_with_its_switch() {
+        let dir = schedule_directory("lamp-goal");
+        std::fs::write(
+            dir.join(CATALOG_FILE),
+            json!({"tools": [{"name": crate::policy_goals::NAME, "description": "A skill's own goals"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let settings = Settings {
+            exec: Some(dir.clone()),
+            ..Settings::default()
+        };
+        let declared_goal = |settings: &Settings| {
+            declared(settings)
+                .into_iter()
+                .find(|tool| tool.name == crate::policy_goals::NAME)
+                .map(|tool| tool.description)
+        };
+        crate::policy_goals::set_on_here(Some(false));
+        assert!(!voices_own(crate::policy_goals::NAME));
+        assert_eq!(
+            declared_goal(&settings).as_deref(),
+            Some("A skill's own goals")
+        );
+        assert_eq!(
+            route(&settings, crate::policy_goals::NAME),
+            Route::Executive(dir.clone())
+        );
+        crate::policy_goals::set_on_here(Some(true));
+        assert!(voices_own(crate::policy_goals::NAME));
+        assert_eq!(
+            declared_goal(&settings),
+            Some(crate::policy_goals::tool().description)
+        );
+        assert_eq!(route(&settings, crate::policy_goals::NAME), Route::Goals);
+        crate::policy_goals::set_on_here(None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

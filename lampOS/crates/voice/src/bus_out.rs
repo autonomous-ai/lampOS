@@ -193,6 +193,59 @@ impl DecisionOut {
     }
 }
 
+/// Each answered or failed turn's exchange with the model
+/// (`voice/exchange`, #9211): on the bus with no words, ever (its calls'
+/// names and its stages' times), since any lamp part may subscribe there;
+/// its words, for a turn the lamp answered only, handed to `words`:
+/// lamp-peek's words socket, which takes them only while its monitor flag
+/// is there and only for a listener the kernel names lamp-peek
+/// (`lamp_ipc::monitor::send_words`).
+pub struct ExchangeOut {
+    exchange: Publisher,
+    words: Box<dyn FnMut(&lamp_msgs::VoiceExchange) + Send>,
+}
+
+impl ExchangeOut {
+    pub fn on(root: &Path) -> io::Result<Self> {
+        Self::with_words(root, |exchange| {
+            lamp_ipc::monitor::send_words(lamp_msgs::VoiceExchange::TOPIC, || {
+                serde_json::to_value(exchange).ok()
+            });
+        })
+    }
+
+    /// Its words handed to `words` in place of lamp-peek's socket.
+    pub fn with_words(
+        root: &Path,
+        words: impl FnMut(&lamp_msgs::VoiceExchange) + Send + 'static,
+    ) -> io::Result<Self> {
+        let bus = Bus::new(root)?;
+        Ok(Self {
+            exchange: bus.publisher_declared(
+                lamp_msgs::VoiceExchange::TOPIC,
+                &lamp_msgs::VoiceExchange::declaration(),
+                SOURCE,
+            )?,
+            words: Box::new(words),
+        })
+    }
+
+    /// Says `exchange`: its words to `words` only when the lamp `answered`
+    /// the turn and they were kept, then the bus's copy with none. One its
+    /// own check refuses is not sent; a send that fails changes nothing
+    /// for the voice.
+    pub fn tell(&mut self, exchange: lamp_msgs::VoiceExchange, answered: bool, now_us: u64) {
+        if exchange.check().is_err() {
+            return;
+        }
+        let bare = exchange.clone().without_words();
+        if answered && exchange != bare {
+            (self.words)(&exchange);
+        }
+        let _ = self.exchange.publish_json(now_us, &bare);
+    }
+}
+
 /// The decision to say for `decision`, `handed` the newest hand-over's
 /// step said. A turn that handed work over ends as that hand-over, with the
 /// turn's tools, time and host added, never as `answered`: the latest
@@ -1712,6 +1765,107 @@ mod tests {
         // A later turn with no hand-over is answered.
         let weather = VoiceDecision::answered(10, ["weather"]);
         assert_eq!(keeping_hand_over(&mut handed, weather.clone()), weather);
+    }
+
+    /// #9211: a turn's exchange goes on the bus with no words, ever; its
+    /// words go to lamp-peek's words socket only for a turn the lamp
+    /// answered and only while the monitor flag is there: a held line's
+    /// never, even with the flag, and a flag removed mid-turn stops the
+    /// next hand-over.
+    #[test]
+    fn an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek() {
+        use lamp_ipc::monitor::{FLAG_NAME, WORDS_SOCKET_NAME, line, send_from};
+        use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
+        use std::io::Read;
+        let (bus, root) = bus("exchange");
+        let peek = root.join("peek");
+        std::fs::create_dir_all(&peek).unwrap();
+        let (flag, socket) = (peek.join(FLAG_NAME), peek.join(WORDS_SOCKET_NAME));
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        std::fs::write(&flag, b"").unwrap();
+        let (looked, sent_to) = (flag.clone(), socket.clone());
+        let mut out = ExchangeOut::with_words(&root, move |exchange| {
+            let message = serde_json::to_value(exchange).unwrap();
+            send_from(
+                &looked,
+                &sent_to,
+                &line(VoiceExchange::TOPIC, &message),
+                |_| true,
+            );
+        })
+        .unwrap();
+        let mut watch = bus
+            .subscribe_typed(VoiceExchange::TOPIC, "watch", VoiceExchange::TYPE)
+            .unwrap();
+        let exchange = VoiceExchange {
+            request: 3,
+            calls: vec![ExchangeCall {
+                name: "weather".into(),
+                args: Some(ExchangeWords::of("{\"city\":\"Hanoi\"}")),
+                result: Some(ExchangeWords::of("Clear and warm")),
+            }],
+            words_ms: Some(300),
+            cue_ms: None,
+            chat_first_ms: Some(900),
+            first_answer_audio_ms: Some(1_400),
+            sent: Some(ExchangeWords::of("What is the weather in Hanoi?")),
+            reply: Some(ExchangeWords::of("Clear and warm in Hanoi.")),
+        };
+        let on_the_bus = |watch: &mut lamp_bus::Subscriber, request: u64| {
+            let message = watch
+                .recv(Duration::from_millis(500))
+                .unwrap()
+                .expect("on the bus");
+            let text = String::from_utf8(message.payload.clone()).unwrap();
+            for word in ["Hanoi", "Clear", "sent", "reply", "args", "result", "text"] {
+                assert!(!text.contains(word), "{word} in {text}");
+            }
+            let said = message.parse::<VoiceExchange>().unwrap();
+            assert_eq!(said.request, request);
+            said
+        };
+        let handed = |listener: &std::os::unix::net::UnixListener| {
+            let (mut stream, _) = listener.accept().ok()?;
+            stream.set_nonblocking(false).unwrap();
+            let mut text = String::new();
+            stream.read_to_string(&mut text).unwrap();
+            Some(serde_json::from_str::<serde_json::Value>(&text).unwrap())
+        };
+        // Answered, with the flag: the words to lamp-peek alone.
+        out.tell(exchange.clone(), true, 1);
+        assert_eq!(on_the_bus(&mut watch, 3), exchange.clone().without_words());
+        let got = handed(&listener).expect("handed to lamp-peek");
+        assert_eq!(got["topic"], "voice/exchange");
+        assert_eq!(got["message"]["reply"]["text"], "Clear and warm in Hanoi.");
+        assert_eq!(
+            got["message"]["calls"][0]["result"]["text"],
+            "Clear and warm"
+        );
+        // Held (not answered), the flag still there: no words anywhere.
+        out.tell(
+            VoiceExchange {
+                request: 4,
+                ..exchange.clone()
+            },
+            false,
+            2,
+        );
+        on_the_bus(&mut watch, 4);
+        assert!(handed(&listener).is_none(), "a held line's words went out");
+        // The flag removed mid-turn: the next answered turn hands nothing.
+        std::fs::remove_file(&flag).unwrap();
+        out.tell(
+            VoiceExchange {
+                request: 5,
+                ..exchange.clone()
+            },
+            true,
+            3,
+        );
+        on_the_bus(&mut watch, 5);
+        assert!(handed(&listener).is_none(), "words went with the flag gone");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// A root short enough for a socket's path, which the system's own

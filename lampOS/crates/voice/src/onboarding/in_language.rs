@@ -1189,6 +1189,427 @@ type Line = (&'static str, [&'static str; 5]);
 /// skill.toml`) and the code's (`skill.rs`).
 #[rustfmt::skip]
 pub(super) const LINES: &[Line] = &[
+    ("Let's try another one, like: tell me to stand up every hour.", [
+        "Mình thử việc khác nhé, chẳng hạn: nhắc mình đứng dậy mỗi giờ.",
+        "別のことを試しましょう。たとえば、1時間ごとに立ち上がるように教えて、と言ってください。",
+        "我们试试别的吧，比如：每小时提醒我站起来。",
+        "다른 걸 해 봐요. 예를 들어, 한 시간마다 일어서라고 알려 달라고 해 보세요.",
+        "Essayons autre chose, par exemple : rappelle-moi de me lever toutes les heures.",
+    ]),
+    // Approved required-face walk, #8971. Keep older entries unchanged for the
+    // switch-off walk; these exact sentences and slots introduce no new cues.
+    ("Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.", [
+        "Chào bạn! Mình là đèn của bạn. Mình làm quen nhé. Bước một, Wi-Fi, đã xong rồi. Mất khoảng năm phút thôi. Bạn ngồi chỗ quen thuộc và nhìn mình nhé.",
+        "こんにちは！あなたのLampです。お互いを知りましょう。最初のWi-Fi接続はもう完了しています。約5分かかります。いつもの場所に座って、私を見てください。",
+        "你好！我是你的台灯。我们互相认识一下吧。第一步Wi-Fi已经完成了。大约需要五分钟。坐在你平时坐的地方，看着我。",
+        "안녕하세요! 저는 당신의 램프예요. 서로 알아가 봐요. 첫 단계인 Wi-Fi는 이미 끝났어요. 5분 정도 걸려요. 평소 앉는 자리에 앉아 저를 봐 주세요.",
+        "Bonjour ! Je suis votre lampe. Faisons connaissance. La première étape, le Wi-Fi, est déjà faite. Cela prend environ cinq minutes. Asseyez-vous à votre place habituelle et regardez-moi.",
+    ]),
+    ("I'll learn your face so I know you and keep your memories yours.", [
+        "Mình sẽ học khuôn mặt bạn để nhận ra bạn và giữ những ký ức của bạn đúng là của bạn.",
+        "あなたを見分けて、あなたの思い出をあなただけのものとして保てるように、顔を覚えますね。",
+        "我会记住你的脸，这样就能认出你，让你的记忆只属于你。",
+        "당신을 알아보고 당신의 기억을 당신만의 것으로 지킬 수 있도록 얼굴을 익힐게요.",
+        "Je vais apprendre à reconnaître votre visage pour savoir qui vous êtes et garder vos souvenirs bien à vous.",
+    ]),
+    ("Could you scoot a little closer? I'd love a good look at you.", [
+        "Bạn nhích lại gần một chút nhé? Mình muốn nhìn bạn rõ hơn.",
+        "もう少し近くに来てもらえますか？あなたの顔をよく見たいです。",
+        "你能稍微靠近一点吗？我想好好看看你。",
+        "조금만 더 가까이 와 주실래요? 얼굴을 잘 보고 싶어요.",
+        "Pourriez-vous vous rapprocher un peu ? J'aimerais bien vous voir.",
+    ]),
+    ("Now turn your head a little to the left… and to the right. Perfect!", [
+        "Giờ bạn quay đầu sang trái một chút… rồi sang phải. Tuyệt rồi!",
+        "では、顔を少し左に向けて…次は右に。ばっちりです！",
+        "现在把头稍微转向左边……再转向右边。很好！",
+        "이제 고개를 왼쪽으로 조금 돌려 주세요… 그리고 오른쪽으로요. 좋아요!",
+        "Maintenant, tournez un peu la tête à gauche… puis à droite. Parfait !",
+    ]),
+    ("Take your time. Just look my way, like we're chatting.", [
+        "Bạn cứ thong thả nhé. Chỉ cần nhìn về phía mình như lúc mình trò chuyện thôi.",
+        "ゆっくりで大丈夫です。おしゃべりしているつもりで、こちらを見てください。",
+        "慢慢来。像我们聊天时那样，看着我就好。",
+        "천천히 하셔도 돼요. 우리 대화하듯이 저를 바라봐 주세요.",
+        "Prenez votre temps. Regardez simplement vers moi, comme si nous discutions.",
+    ]),
+    ("Got it! I'll know you from now on.", [
+        "Được rồi! Từ giờ mình sẽ nhận ra bạn.",
+        "覚えました！これからはあなたがわかります。",
+        "记住了！以后我就认得你了。",
+        "기억했어요! 이제부터 당신을 알아볼 거예요.",
+        "Ça y est ! Je vous reconnaîtrai désormais.",
+    ]),
+    ("Got it, {name}! I'll know you from now on.", [
+        "Được rồi, {name}! Từ giờ mình sẽ nhận ra bạn.",
+        "覚えました、{name}さん！これからはあなたがわかります。",
+        "记住了，{name}！以后我就认得你了。",
+        "기억했어요, {name}님! 이제부터 당신을 알아볼 거예요.",
+        "Ça y est, {name} ! Je vous reconnaîtrai désormais.",
+    ]),
+    ("I couldn't finish learning your face just now. Let's try again.", [
+        "Vừa rồi mình chưa học xong khuôn mặt bạn. Mình thử lại nhé.",
+        "今は顔を覚えきれませんでした。もう一度やってみましょう。",
+        "刚才我没能记好你的脸。我们再试一次吧。",
+        "방금은 얼굴을 다 익히지 못했어요. 다시 해 봐요.",
+        "Je n'ai pas pu finir d'apprendre à reconnaître votre visage. Essayons encore.",
+    ]),
+    ("{name}, did I get that right?", [
+        "{name}, mình nghe đúng chưa?",
+        "{name}さん、で合っていますか？",
+        "{name}，我没听错吧？",
+        "{name}님, 제가 제대로 들었나요?",
+        "{name}, j'ai bien compris ?",
+    ]),
+    ("Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.", [
+        "Vuốt đầu mình nhé. Chạm nhẹ là mình thức dậy hoặc chú ý tới bạn, còn chạm khi mình đang nói là mình im.",
+        "頭をなでてください。軽くたたくと目を覚ましたり気づいたりします。話している最中に触れると静かになります。",
+        "摸摸我的头。轻拍一下我就会醒来或注意到你，我说话时摸一下我就会安静。",
+        "제 머리를 쓰다듬어 주세요. 톡 치면 깨어나거나 집중하고, 말하는 중에 만지면 조용해져요.",
+        "Caressez-moi la tête. Une petite tape me réveille ou attire mon attention, et une caresse pendant que je parle me fait taire.",
+    ]),
+    ("Whenever you want me, start with 'Hey Lamp'. Give it a try when I stop talking.", [
+        "Khi nào cần mình, bạn bắt đầu bằng 'Hey Lamp' nhé. Thử nói khi mình ngừng nói nha.",
+        "私に用があるときは「Hey Lamp」から始めてください。私が話し終わったら、試してみてください。",
+        "需要我时，先说“Hey Lamp”。等我说完，你来试试。",
+        "제가 필요할 때는 'Hey Lamp'로 시작해 주세요. 제가 말을 마치면 한번 해 보세요.",
+        "Quand vous avez besoin de moi, commencez par « Hey Lamp ». Essayez quand j'aurai fini de parler.",
+    ]),
+    ("That's me! Say 'Hey Lamp' whenever you need me.", [
+        "Mình đây! Cứ nói 'Hey Lamp' mỗi khi cần mình nhé.",
+        "私です！必要なときはいつでも「Hey Lamp」と呼んでください。",
+        "就是我！需要我时，随时说“Hey Lamp”。",
+        "저예요! 필요할 때마다 'Hey Lamp'라고 불러 주세요.",
+        "C'est moi ! Dites « Hey Lamp » chaque fois que vous avez besoin de moi.",
+    ]),
+    ("Almost! Say 'Hey Lamp' one more time, a little louder.", [
+        "Gần được rồi! Nói 'Hey Lamp' thêm một lần nữa, to hơn chút nhé.",
+        "あと少しです！もう一度、少し大きな声で「Hey Lamp」と言ってください。",
+        "差一点！再说一次“Hey Lamp”，稍微大声一点。",
+        "거의 됐어요! 'Hey Lamp'를 조금 더 크게 한 번만 더 말해 주세요.",
+        "Presque ! Dites encore une fois « Hey Lamp », un peu plus fort.",
+    ]),
+    ("No worries. Just say 'Hey Lamp' whenever you need me.", [
+        "Không sao đâu. Cứ nói 'Hey Lamp' mỗi khi cần mình nhé.",
+        "大丈夫です。必要なときはいつでも「Hey Lamp」と呼んでください。",
+        "没关系。需要我时，说“Hey Lamp”就好。",
+        "괜찮아요. 필요할 때마다 'Hey Lamp'라고 불러 주세요.",
+        "Pas de souci. Dites simplement « Hey Lamp » quand vous avez besoin de moi.",
+    ]),
+    ("Want to see something fun? Say 'Hey Lamp, turn blue.'", [
+        "Muốn xem điều thú vị không? Nói 'Hey Lamp, chuyển sang màu xanh dương.' nhé.",
+        "楽しいことを見てみませんか？「Hey Lamp、青にして」と言ってください。",
+        "想看点有趣的吗？说“Hey Lamp，变成蓝色。”",
+        "재미있는 걸 보고 싶으세요? 'Hey Lamp, 파란색으로 바꿔 줘.'라고 말해 보세요.",
+        "Envie de voir quelque chose d'amusant ? Dites « Hey Lamp, passe au bleu. »",
+    ]),
+    ("Ta-da! That's a skill. I can learn lots of them.", [
+        "Ta-da! Đó là một kỹ năng. Mình có thể học nhiều kỹ năng lắm.",
+        "じゃーん！これがスキルです。いろいろ覚えられますよ。",
+        "看！这就是一个技能。我能学会好多呢。",
+        "짜잔! 이런 게 스킬이에요. 저는 많은 스킬을 배울 수 있어요.",
+        "Et voilà ! C'est une compétence. Je peux en apprendre plein.",
+    ]),
+    ("Now let's make one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink water every 30 minutes.'", [
+        "Giờ mình cùng tạo một kỹ năng nhé. Bạn nói điều bạn muốn, chẳng hạn 'Hey Lamp, nhắc mình uống nước mỗi 30 phút.'",
+        "では、一緒に一つ作りましょう。「Hey Lamp、30分ごとに水を飲むように教えて」など、してほしいことを言ってください。",
+        "现在我们一起来做一个。告诉我你想要什么，比如“Hey Lamp，每30分钟提醒我喝水。”",
+        "이제 함께 하나 만들어 봐요. 'Hey Lamp, 30분마다 물 마시라고 알려 줘.'처럼 원하는 걸 말해 주세요.",
+        "Maintenant, créons-en une ensemble. Dites-moi ce que vous aimeriez, par exemple « Hey Lamp, rappelle-moi de boire de l'eau toutes les 30 minutes. »",
+    ]),
+    ("I made {skill}. You can change it any time in the app.", [
+        "Mình đã tạo {skill}. Bạn có thể đổi bất cứ lúc nào trong app.",
+        "{skill}を作りました。アプリでいつでも変更できます。",
+        "我做好了{skill}。你随时可以在 App 里修改。",
+        "{skill}을 만들었어요. 언제든 앱에서 바꿀 수 있어요.",
+        "J'ai créé {skill}. Vous pouvez la modifier à tout moment dans l'application.",
+    ]),
+    ("Just a moment, I'm getting my latest update.", [
+        "Chờ mình một chút nhé, mình đang tải bản cập nhật mới nhất.",
+        "少しお待ちください。最新の更新を取得しています。",
+        "稍等一下，我正在获取最新更新。",
+        "잠깐만 기다려 주세요. 최신 업데이트를 받고 있어요.",
+        "Un instant, je récupère ma dernière mise à jour.",
+    ]),
+    ("My software update is finished.", [
+        "Mình đã cập nhật phần mềm xong rồi.",
+        "ソフトウェアの更新が終わりました。",
+        "我的软件更新完成了。",
+        "소프트웨어 업데이트가 끝났어요.",
+        "La mise à jour de mon logiciel est terminée.",
+    ]),
+    ("All set!", [
+        "Xong rồi!", "準備できました！", "准备好了！", "준비됐어요!", "Tout est prêt !",
+    ]),
+    ("Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!", [
+        "Cảm ơn bạn đã kiên nhẫn. Có nhiều kỹ năng trong Store ở trong app. Giờ đến lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chúc bạn vui!",
+        "お付き合いありがとうございました。アプリのStoreにはたくさんのスキルがあります。今度はあなたの番です。「Hey Lamp」と呼んで何でも聞いてください。たくさん話しかけてくださいね。話すほど、あなたのことがわかってきます。楽しんでください！",
+        "谢谢你的耐心。App 的 Store 里有很多技能。现在轮到你了：说“Hey Lamp”，问我任何问题。常和我聊天吧，聊得越多，我就越了解你。玩得开心！",
+        "기다려 줘서 고마워요. 앱의 Store에는 많은 스킬이 있어요. 이제 당신 차례예요. 'Hey Lamp'라고 말하고 무엇이든 물어보세요. 자주 이야기해 주세요. 대화할수록 당신을 더 잘 알게 돼요. 즐겁게 지내요!",
+        "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous maintenant : dites « Hey Lamp » et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !",
+    ]),
+    // The walk Lamp leads by voice (#8871, `onboarding::walk_v2`).
+    ("Sit where you usually do and look at me, so I always know where to find you.", [
+        "Bạn ngồi chỗ quen thuộc và nhìn mình nhé, để mình luôn biết tìm bạn ở đâu.",
+        "いつもの場所に座って、私を見てください。いつでもあなたを見つけられるように。",
+        "坐在你平时坐的地方，看着我，这样我总能找到你。",
+        "평소 앉는 자리에 앉아서 저를 봐 주세요. 그래야 늘 당신을 찾을 수 있어요.",
+        "Asseyez-vous à votre place habituelle et regardez-moi, pour que je sache toujours où vous trouver.",
+    ]),
+    ("There you are.", [
+        "Thấy bạn rồi.",
+        "見えました。",
+        "看到你了。",
+        "보여요.",
+        "Vous voilà.",
+    ]),
+    ("Pet my head. That's how you can say hi or hush me without a word.", [
+        "Vuốt đầu mình nhé. Vậy là bạn chào hay bảo mình im mà không cần nói.",
+        "頭をなでてください。言葉なしで、あいさつしたり静かにさせたりできます。",
+        "摸摸我的头。这样不用说话就能跟我打招呼，或让我安静。",
+        "제 머리를 쓰다듬어 주세요. 말없이 인사하거나 조용히 시킬 수 있어요.",
+        "Caressez-moi la tête. C'est dire bonjour ou me faire taire sans un mot.",
+    ]),
+    ("Mmm, nice.", [
+        "Ưm, dễ chịu quá.",
+        "うーん、気持ちいい。",
+        "嗯，真舒服。",
+        "음, 좋아요.",
+        "Mmm, agréable.",
+    ]),
+    // The walk v2's phase 2 (#8871): coached re-asks, missing hardware and
+    // Call Lamp.
+    ("I can't see you yet. Sit in front of me and look my way.", [
+        "Mình chưa thấy bạn. Ngồi trước mặt mình và nhìn về phía mình nhé.",
+        "まだ見えません。私の前に座って、こちらを見てください。",
+        "我还看不到你。坐到我前面，看着我。",
+        "아직 안 보여요. 제 앞에 앉아서 저를 봐 주세요.",
+        "Je ne vous vois pas encore. Asseyez-vous devant moi et regardez-moi.",
+    ]),
+    ("Come sit where you usually do, facing me.", [
+        "Lại ngồi chỗ quen thuộc của bạn, quay về phía mình nhé.",
+        "いつもの場所に座って、こちらを向いてください。",
+        "来你平时坐的地方坐下，面向我。",
+        "평소 앉는 자리에 앉아서 저를 향해 주세요.",
+        "Venez vous asseoir à votre place habituelle, face à moi.",
+    ]),
+    ("Just look at me from your seat for a moment.", [
+        "Chỉ cần nhìn mình từ chỗ bạn ngồi một chút thôi.",
+        "座ったまま、少しだけこちらを見てください。",
+        "坐在座位上看我一会儿就好。",
+        "앉은 자리에서 잠깐만 저를 봐 주세요.",
+        "Regardez-moi juste un instant depuis votre place.",
+    ]),
+    ("Pet the top of my head, right here.", [
+        "Vuốt đỉnh đầu mình nhé, ngay đây này.",
+        "頭のてっぺんをなでてください、ここです。",
+        "摸摸我的头顶，就是这里。",
+        "제 머리 위를 쓰다듬어 주세요, 바로 여기요.",
+        "Caressez le haut de ma tête, juste ici.",
+    ]),
+    ("Just a light tap on top.", [
+        "Chỉ cần chạm nhẹ lên đỉnh đầu thôi.",
+        "上を軽くトンとたたくだけで大丈夫です。",
+        "在顶上轻轻拍一下就好。",
+        "위쪽을 가볍게 톡 쳐 주기만 하면 돼요.",
+        "Juste une petite tape sur le dessus.",
+    ]),
+    ("Touch the top of my head, gently.", [
+        "Chạm nhẹ nhàng lên đỉnh đầu mình nhé.",
+        "頭のてっぺんに、そっと触れてください。",
+        "轻轻碰一下我的头顶。",
+        "제 머리 위를 살짝 만져 주세요.",
+        "Touchez doucement le haut de ma tête.",
+    ]),
+    ("Try it: Hey Lamp, turn blue.", [
+        "Thử đi: Hey Lamp, chuyển sang màu xanh dương.",
+        "やってみて：Hey Lamp、青にして。",
+        "试试看：Hey Lamp，变成蓝色。",
+        "해 보세요: Hey Lamp, 파란색으로 바꿔 줘.",
+        "Essayez : Hey Lamp, passe au bleu.",
+    ]),
+    ("Say 'Hey Lamp, turn blue', and watch my light.", [
+        "Nói 'Hey Lamp, chuyển sang màu xanh dương', rồi xem đèn của mình nhé.",
+        "「Hey Lamp、青にして」と言って、私の光を見てください。",
+        "说“Hey Lamp，变成蓝色”，然后看我的灯光。",
+        "'Hey Lamp, 파란색으로 바꿔 줘'라고 말하고 제 불빛을 보세요.",
+        "Dites « Hey Lamp, passe au bleu » et regardez ma lumière.",
+    ]),
+    ("Just ask me for a colour, like blue.", [
+        "Cứ bảo mình đổi màu, ví dụ màu xanh dương.",
+        "色をお願いしてみて。たとえば青。",
+        "让我换个颜色就行，比如蓝色。",
+        "색깔을 말해 보세요. 파란색처럼요.",
+        "Demandez-moi juste une couleur, comme le bleu.",
+    ]),
+    ("Try: remind me to drink water every 30 minutes.", [
+        "Thử nói: nhắc tôi uống nước mỗi 30 phút.",
+        "言ってみて：30分ごとに水を飲むよう知らせて。",
+        "试试说：每30分钟提醒我喝水。",
+        "이렇게 말해 보세요: 30분마다 물 마시라고 알려 줘.",
+        "Essayez : rappelle-moi de boire de l'eau toutes les 30 minutes.",
+    ]),
+    ("Tell me one thing to do for you, like a reminder.", [
+        "Nói mình một việc để làm giúp bạn, như một lời nhắc.",
+        "私にしてほしいことを一つ教えてください。たとえばリマインダー。",
+        "告诉我一件要帮你做的事，比如一个提醒。",
+        "제가 해 드릴 일 하나를 말해 주세요. 알림 같은 거요.",
+        "Dites-moi une chose à faire pour vous, comme un rappel.",
+    ]),
+    ("My head pads aren't working right now, so we'll skip touch.", [
+        "Cảm biến trên đầu mình đang không hoạt động, nên mình bỏ qua bước chạm nhé.",
+        "頭のセンサーが今は動いていないので、タッチは飛ばしますね。",
+        "我头上的感应区现在不能用，所以我们跳过触摸。",
+        "지금 머리 센서가 작동하지 않아서 터치는 건너뛸게요.",
+        "Les capteurs de ma tête ne marchent pas pour l'instant, alors on passe le toucher.",
+    ]),
+    ("My camera's off, so I'll learn where you sit later.", [
+        "Camera của mình đang tắt, nên mình sẽ học chỗ bạn ngồi sau nhé.",
+        "カメラがオフなので、座る場所はあとで覚えますね。",
+        "我的摄像头关着，所以之后再记住你坐在哪里。",
+        "카메라가 꺼져 있어서 앉는 자리는 나중에 배울게요.",
+        "Ma caméra est éteinte, alors j'apprendrai votre place plus tard.",
+    ]),
+    ("Say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.", [
+        "Nói 'Hey Lamp' ba lần nhé, để mình học giọng bạn từ chỗ bạn ngồi và không bao giờ bỏ lỡ bạn.",
+        "「Hey Lamp」と3回言ってください。座った場所からの声を覚えて、聞き逃さないように。",
+        "说三次“Hey Lamp”，让我从你的座位学会你的声音，再也不会错过你。",
+        "'Hey Lamp'를 세 번 말해 주세요. 앉은 자리에서 목소리를 배워 절대 놓치지 않을게요.",
+        "Dites « Hey Lamp » trois fois, pour que j'apprenne votre voix depuis votre place et ne vous manque jamais.",
+    ]),
+    ("Got it, two more.", [
+        "Được rồi, thêm hai lần nữa.",
+        "OK、あと2回。",
+        "好的，还有两次。",
+        "좋아요, 두 번 더요.",
+        "C'est noté, encore deux.",
+    ]),
+    ("One more.", [
+        "Thêm một lần nữa.",
+        "あと1回。",
+        "再一次。",
+        "한 번 더요.",
+        "Encore une.",
+    ]),
+    ("I didn't catch that. Try again when I stop talking.", [
+        "Mình chưa nghe rõ. Thử lại khi mình nói xong nhé.",
+        "聞き取れませんでした。私が話し終えたら、もう一度どうぞ。",
+        "我没听清。等我说完再试一次。",
+        "잘 못 들었어요. 제 말이 끝나면 다시 해 보세요.",
+        "Je n'ai pas bien entendu. Réessayez quand j'ai fini de parler.",
+    ]),
+    ("Wait till I finish, then say it.", [
+        "Đợi mình nói xong rồi hãy nói nhé.",
+        "私が話し終わるまで待ってから言ってください。",
+        "等我说完再说。",
+        "제 말이 끝날 때까지 기다렸다가 말해 주세요.",
+        "Attendez que j'aie fini, puis dites-le.",
+    ]),
+    ("Say 'Hey Lamp' a bit louder.", [
+        "Nói 'Hey Lamp' to hơn một chút nhé.",
+        "「Hey Lamp」をもう少し大きな声で。",
+        "“Hey Lamp”说得再大声一点。",
+        "'Hey Lamp'를 조금 더 크게 말해 주세요.",
+        "Dites « Hey Lamp » un peu plus fort.",
+    ]),
+    ("Come a little closer.", [
+        "Lại gần mình một chút nhé.",
+        "もう少し近くに来てください。",
+        "再靠近一点。",
+        "조금 더 가까이 와 주세요.",
+        "Approchez-vous un peu.",
+    ]),
+    ("Just say 'Hey Lamp'.", [
+        "Chỉ cần nói 'Hey Lamp'.",
+        "「Hey Lamp」と言うだけで大丈夫です。",
+        "只要说“Hey Lamp”就行。",
+        "'Hey Lamp'라고만 말하면 돼요.",
+        "Dites simplement « Hey Lamp ».",
+    ]),
+    ("Can I remember your face? Then I'll know it's you, not a guest. It stays on this lamp.", [
+        "Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn, không phải khách. Nó chỉ ở trên đèn này.",
+        "お顔を覚えてもいいですか？お客さんではなく、あなただとわかります。このLampの中だけに残ります。",
+        "我可以记住你的脸吗？这样我就知道是你，不是客人。它只留在这盏灯上。",
+        "얼굴을 기억해도 될까요? 손님이 아니라 당신인 걸 알 수 있어요. 이 램프에만 남아요.",
+        "Puis-je retenir votre visage ? Je saurai que c'est vous, pas un invité. Il reste sur cette lampe.",
+    ]),
+    ("We'll do this later.", [
+        "Mình làm phần này sau nhé.",
+        "これはあとでやりましょう。",
+        "这个我们稍后再做。",
+        "이건 나중에 해요.",
+        "On fera ça plus tard.",
+    ]),
+    ("Say 'Hey Lamp, turn blue.' See how easy asking is.", [
+        "Hãy nói 'Hey Lamp, đổi sang màu xanh dương.' Xem nhờ mình dễ thế nào.",
+        "「Hey Lamp、青にして」と言ってください。頼むのがどれだけ簡単かわかります。",
+        "说'Hey Lamp，变成蓝色。'看看请我帮忙有多简单。",
+        "'Hey Lamp, 파란색으로 바꿔 줘'라고 말해 보세요. 부탁이 얼마나 쉬운지 보세요.",
+        "Dites « Hey Lamp, passe au bleu. » Vous verrez comme c'est simple.",
+    ]),
+    ("Just say: turn blue.", [
+        "Chỉ cần nói: đổi sang màu xanh dương.",
+        "「青にして」と言うだけです。",
+        "只要说：变成蓝色。",
+        "그냥 '파란색으로 바꿔 줘'라고 하세요.",
+        "Dites simplement : passe au bleu.",
+    ]),
+    ("See? Just ask.", [
+        "Thấy chưa? Cứ nhờ là được.",
+        "ほらね？頼むだけです。",
+        "看到了吗？说一声就行。",
+        "봤죠? 말만 하면 돼요.",
+        "Vous voyez ? Il suffit de demander.",
+    ]),
+    ("Okay, we'll skip trying a skill for now.", [
+        "Được, mình bỏ qua phần thử kỹ năng lúc này nhé.",
+        "わかりました、スキルを試すのは今はやめておきましょう。",
+        "好的，试技能这一步先跳过。",
+        "알겠어요, 스킬 써 보기는 지금은 건너뛸게요.",
+        "D'accord, on passe l'essai d'une compétence pour l'instant.",
+    ]),
+    ("Earlier we skipped trying a skill. Let's try it now.", [
+        "Lúc nãy mình bỏ qua phần thử kỹ năng. Giờ thử nhé.",
+        "さっきはスキルを試すのを飛ばしました。今やってみましょう。",
+        "刚才我们跳过了试技能。现在试试吧。",
+        "아까 스킬 써 보기를 건너뛰었어요. 지금 해 봐요.",
+        "Tout à l'heure, on a passé l'essai d'une compétence. Essayons maintenant.",
+    ]),
+    ("Teach me something you'd like, for example 'remind me to drink water every 30 minutes'.", [
+        "Dạy mình một điều bạn thích, ví dụ 'nhắc tôi uống nước mỗi 30 phút'.",
+        "やってほしいことを教えてください。たとえば「30分ごとに水を飲むよう知らせて」。",
+        "教我一件你想让我做的事，比如'每 30 分钟提醒我喝水'。",
+        "원하는 걸 가르쳐 주세요. 예를 들면 '30분마다 물 마시라고 알려 줘'.",
+        "Apprenez-moi une chose que vous aimeriez, par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
+    ]),
+    ("Or: turn the light warm at 8 pm, or tell me to stand up every hour.", [
+        "Hoặc: bật đèn vàng ấm lúc 8 giờ tối, hay nhắc tôi đứng dậy mỗi giờ.",
+        "ほかにも「夜8時に明かりを暖かくして」や「1時間ごとに立つよう言って」もできます。",
+        "或者：晚上 8 点把灯调暖，或者每小时提醒我站起来。",
+        "아니면: 저녁 8시에 불빛을 따뜻하게 해 줘, 또는 한 시간마다 일어나라고 말해 줘.",
+        "Ou : passe la lumière en chaud à 20 h, ou dis-moi de me lever toutes les heures.",
+    ]),
+    ("I made {skill}. Change it any time in the app.", [
+        "Mình đã tạo {skill}. Bạn đổi được bất cứ lúc nào trong app.",
+        "{skill}を作りました。アプリでいつでも変えられます。",
+        "我做好了{skill}。随时可以在 App 里修改。",
+        "{skill}을(를) 만들었어요. 앱에서 언제든 바꿀 수 있어요.",
+        "J'ai créé {skill}. Modifiable à tout moment dans l'app.",
+    ]),
+    ("Okay, we'll skip making a skill for now.", [
+        "Được, mình bỏ qua phần tạo kỹ năng lúc này nhé.",
+        "わかりました、スキルを作るのは今はやめておきましょう。",
+        "好的，做技能这一步先跳过。",
+        "알겠어요, 스킬 만들기는 지금은 건너뛸게요.",
+        "D'accord, on passe la création d'une compétence pour l'instant.",
+    ]),
+    ("Earlier we skipped making a skill. Let's try it now.", [
+        "Lúc nãy mình bỏ qua phần tạo kỹ năng. Giờ thử nhé.",
+        "さっきはスキルを作るのを飛ばしました。今やってみましょう。",
+        "刚才我们跳过了做技能。现在试试吧。",
+        "아까 스킬 만들기를 건너뛰었어요. 지금 해 봐요.",
+        "Tout à l'heure, on a passé la création d'une compétence. Essayons maintenant.",
+    ]),
     ("Let's get set up first! It'll only take a few minutes. Please follow my instructions step-by-step, and once we're done, you can ask me anything. Sit where you usually sit and look at me. I'll tell you when I see you.", [
         "Mình cùng cài đặt trước nhé! Chỉ mất vài phút thôi. Bạn làm theo từng bước mình hướng dẫn, xong rồi thì hỏi mình gì cũng được. Bạn ngồi chỗ quen thuộc và nhìn về phía mình. Khi thấy bạn, mình sẽ báo.",
         "まずは設定をしましょう！数分で終わります。私の案内に沿って一つずつ進めてください。終わったら、何でも聞いてくださいね。いつも座る場所に座って、私の方を見てください。見えたらお知らせします。",
@@ -1891,6 +2312,14 @@ pub(super) fn said(note: String, language: Option<Language>) -> String {
                     },
                 );
             }
+            // The walk Lamp leads by voice (#8871): "All set!" and what it
+            // learned, said as its parts are.
+            if let Some((name, rest)) = find_all_set(part) {
+                return super::walk_v2::done_rest_in(rest, language).map_or_else(
+                    || part.to_owned(),
+                    |said| format!("{}{said}", super::walk_v2::all_set(language, name)),
+                );
+            }
             if let Some((name, rest)) = find_all_done(part) {
                 return line_in(rest, language).map_or_else(
                     || part.to_owned(),
@@ -1908,10 +2337,25 @@ pub(super) fn said(note: String, language: Option<Language>) -> String {
 /// opening before it ("... Four quick steps, just a few minutes. ").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Counter {
-    Step { at: usize, of: usize, intro: bool },
+    Step {
+        at: usize,
+        of: usize,
+        intro: bool,
+    },
+    /// The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2`):
+    /// Wi-Fi counted as step one, so the walk's first ask is "Step 2 of
+    /// 7: " and its last "Step 7 of 7, the last one: ", after the opening
+    /// "Hi! Let's get to know each other. About three minutes. ".
+    Wifi {
+        at: usize,
+        of: usize,
+        intro: bool,
+    },
 }
 
 const EN_INTRO: &str = "Hi! I'm your lamp. Let's get to know each other. ";
+const EN_WIFI_INTRO: &str = "Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have ";
+const EN_WIFI_DONE: &str = " steps. Wi-Fi is done. Now step ";
 const EN_NUMBERS: [&str; 9] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
@@ -1943,7 +2387,16 @@ impl Counter {
     /// Its words in `language`, English with none, ending where the
     /// step's own line begins.
     fn said(self, language: Option<Language>) -> String {
-        let Self::Step { at, of, intro } = self;
+        let (at, of, intro) = match self {
+            Self::Step { at, of, intro } => (at, of, intro),
+            Self::Wifi { at, of, intro } => {
+                return if intro {
+                    wifi_opening(at, of, language)
+                } else {
+                    wifi_step(at, of, language)
+                };
+            }
+        };
         let last = at == of;
         let (opening, step) = match language {
             None => {
@@ -2024,6 +2477,9 @@ impl Counter {
     /// in upper case). `at` and `of` are read back only as far as the
     /// words say them: the last step is `at == of`.
     fn find(quoted: &str) -> Option<(Self, String)> {
+        if let Some(found) = Self::find_wifi(quoted) {
+            return Some(found);
+        }
         let (intro, of, rest) = match quoted.strip_prefix(EN_INTRO) {
             Some(rest) => {
                 let (count, rest) = rest.split_once(" quick step")?;
@@ -2055,6 +2511,98 @@ impl Counter {
             (None, None) => (1, 1),
         };
         Some((Self::Step { at, of, intro }, first_letter(line, true)))
+    }
+}
+
+impl Counter {
+    /// [`Self::find`] for the walk Lamp leads by voice's words: the
+    /// opening ("Hi! Let's get to know each other. We have seven steps.
+    /// Wi-Fi is done. Now step two: "), or "Step 3 of 7: " or "Step 7 of 7, the last one: ".
+    fn find_wifi(quoted: &str) -> Option<(Self, String)> {
+        if let Some(rest) = quoted.strip_prefix(EN_WIFI_INTRO) {
+            let (of, rest) = rest.split_once(EN_WIFI_DONE)?;
+            let (at, line) = rest.split_once(": ")?;
+            let word = |said: &str| Some(1 + EN_NUMBERS.iter().position(|number| *number == said)?);
+            let (of, at) = (word(of)?, word(at)?);
+            return (1..=of).contains(&at).then(|| {
+                (
+                    Self::Wifi {
+                        at,
+                        of,
+                        intro: true,
+                    },
+                    first_letter(line, true),
+                )
+            });
+        }
+        let (intro, rest) = (false, quoted);
+        let rest = rest.strip_prefix("Step ")?;
+        let (at, rest) = rest.split_once(" of ")?;
+        let at: usize = at.parse().ok()?;
+        let (of, line) = match rest.split_once(", the last one: ") {
+            Some((of, line)) if !of.contains(':') => (of, line),
+            _ => rest.split_once(": ")?,
+        };
+        let of: usize = of.parse().ok()?;
+        (1..=of)
+            .contains(&at)
+            .then(|| (Self::Wifi { at, of, intro }, first_letter(line, true)))
+    }
+}
+
+/// The walk Lamp leads by voice's step words (#8871, the owner: "saying
+/// the step matters"): "Step 2 of 7: ", the last "Step 7 of 7, the last
+/// one: ", in `language`.
+fn wifi_step(at: usize, of: usize, language: Option<Language>) -> String {
+    let last = at == of;
+    match (language, last) {
+        (None, false) => format!("Step {at} of {of}: "),
+        (None, true) => format!("Step {at} of {of}, the last one: "),
+        (Some(Language::Vietnamese), false) => format!("Bước {at} trên {of}: "),
+        (Some(Language::Vietnamese), true) => format!("Bước {at} trên {of}, bước cuối: "),
+        (Some(Language::Japanese), false) => format!("ステップ{at}/{of}："),
+        (Some(Language::Japanese), true) => format!("ステップ{at}/{of}、最後です："),
+        (Some(Language::Chinese), false) => format!("第{at}步，共{of}步："),
+        (Some(Language::Chinese), true) => format!("第{at}步，共{of}步，最后一步："),
+        (Some(Language::Korean), false) => format!("{of}단계 중 {at}단계: "),
+        (Some(Language::Korean), true) => format!("{of}단계 중 {at}단계, 마지막이에요: "),
+        (Some(Language::French), false) => format!("Étape {at} sur {of} : "),
+        (Some(Language::French), true) => format!("Étape {at} sur {of}, la dernière : "),
+    }
+}
+
+/// The walk's opening with Wi-Fi counted (#8871, the owner's words), `of`
+/// steps in all, the first ask step `at`: "Hi! Let's get to know each
+/// other. We have seven steps. Wi-Fi is done. Now step two: ", in
+/// `language`.
+fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
+    match language {
+        None => format!(
+            "{EN_WIFI_INTRO}{}{EN_WIFI_DONE}{}: ",
+            number(&EN_NUMBERS, of),
+            number(&EN_NUMBERS, at)
+        ),
+        Some(Language::Vietnamese) => format!(
+            "Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có {} bước. Wi-Fi xong rồi. Giờ là bước {}: ",
+            number(&VI_NUMBERS, of),
+            number(&VI_NUMBERS, at)
+        ),
+        Some(Language::Japanese) => format!(
+            "こんにちは！仲良くなりましょう。数分かかりますが、あなたのお役に立つためです。全部で{of}ステップです。Wi-Fiは完了です。では、ステップ{at}："
+        ),
+        Some(Language::Chinese) => format!(
+            "你好！我们来认识一下吧。要花几分钟，但能让我更好地帮你。一共{}步。Wi-Fi 已经好了。现在第{}步：",
+            number(&ZH_NUMBERS, of),
+            number(&ZH_NUMBERS, at)
+        ),
+        Some(Language::Korean) => format!(
+            "안녕하세요! 서로 알아가 봐요. 몇 분 걸리지만, 제가 더 잘 도와드릴 수 있어요. 모두 {of}단계예요. Wi-Fi는 끝났어요. 이제 {at}단계: "
+        ),
+        Some(Language::French) => format!(
+            "Bonjour ! Faisons connaissance. Ça prend quelques minutes, mais ça m'aide à bien vous servir. Il y a {} étapes. Le Wi-Fi est fait. Maintenant, étape {} : ",
+            number(&FR_NUMBERS, of),
+            number(&FR_NUMBERS, at)
+        ),
     }
 }
 
@@ -2107,6 +2655,15 @@ fn step_words() -> Vec<String> {
                     of: 1,
                     intro: false,
                 }])
+                // The walk Lamp leads by voice's (#8871): "Step 2 of 7: "
+                // .. "Step 7 of 7, the last one: ".
+                .chain((2..=9).flat_map(|of| {
+                    (2..=of).map(move |at| Counter::Wifi {
+                        at,
+                        of,
+                        intro: false,
+                    })
+                }))
                 .map(move |counter| counter.said(language))
         })
         .collect()
@@ -2185,7 +2742,17 @@ fn without_other_asks(text: &str, step: &str, ask: &str) -> String {
 /// the walk knows it: "All done, Mia!" (#4080).
 pub(super) fn with_name(note: &str, name: Option<&str>) -> String {
     match name.filter(|name| !name.trim().is_empty()) {
-        Some(name) => note.replacen("\"All done! ", &format!("\"All done, {}! ", name.trim()), 1),
+        Some(name) => note
+            .replacen("\"All done! ", &format!("\"All done, {}! ", name.trim()), 1)
+            .replacen(
+                "\"All set! ",
+                &if super::walk_v2::short_name(name) {
+                    format!("\"All set, {}! ", name.trim())
+                } else {
+                    "\"All set! ".to_owned()
+                },
+                1,
+            ),
         None => note.to_owned(),
     }
 }
@@ -2208,6 +2775,15 @@ fn all_done(language: Language, name: Option<&str>) -> String {
 
 /// "All done!" or "All done, X!" at a quoted line's start: the name, and
 /// the rest of the line.
+fn find_all_set(quoted: &str) -> Option<(Option<&str>, &str)> {
+    if let Some(rest) = quoted.strip_prefix("All set! ") {
+        return Some((None, rest));
+    }
+    let rest = quoted.strip_prefix("All set, ")?;
+    let (name, rest) = rest.split_once("! ")?;
+    Some((Some(name), rest))
+}
+
 fn find_all_done(quoted: &str) -> Option<(Option<&str>, &str)> {
     if let Some(rest) = quoted.strip_prefix("All done! ") {
         return Some((None, rest));
@@ -2274,6 +2850,41 @@ mod tests {
             ]
             .map(str::to_owned),
         );
+        notes.extend(super::super::walk_v2::NOTES.map(str::to_owned));
+        notes.extend(
+            super::super::walk_v2::coached_notes()
+                .into_iter()
+                .map(str::to_owned),
+        );
+        notes.push(super::super::walk_v2::MAKE_DONE.replace("{skill}", "drink water"));
+        // These are the runtime bridge's actual fixed utterances, not new
+        // coaching. Keep the inventory tied to its source until its constants
+        // become a shared public script definition.
+        let face_source = include_str!("required_face_flow.rs");
+        for line in [
+            "I'll learn your face so I know you and keep your memories yours.",
+            "Could you scoot a little closer? I'd love a good look at you.",
+            "Now turn your head a little to the left… and to the right. Perfect!",
+            "Take your time. Just look my way, like we're chatting.",
+            "I couldn't finish learning your face just now. Let's try again.",
+            "Got it! I'll know you from now on.",
+        ] {
+            assert!(face_source.contains(line), "face script changed: {line}");
+            notes.push(format!(
+                "(Say only this, nothing before or after it: \"{line}\")"
+            ));
+        }
+        for line in [
+            "Got it, Generated! I'll know you from now on.",
+            "Generated, did I get that right?",
+            "Just a moment, I'm getting my latest update.",
+            "All set!",
+            "What should I call you?",
+        ] {
+            notes.push(format!(
+                "(Say only this, nothing before or after it: \"{line}\")"
+            ));
+        }
         assert!(notes.len() > 60, "{}", notes.len());
         notes
     }
@@ -2311,6 +2922,28 @@ mod tests {
                     "{told}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn required_face_dynamic_slots_and_done_keep_names_exactly_once() {
+        for language in ALL {
+            for english in [
+                "Generated, did I get that right?",
+                "Got it, Generated! I'll know you from now on.",
+                "I made Generated. You can change it any time in the app.",
+            ] {
+                let translated = line_in(english, language).unwrap();
+                assert_eq!(translated.matches("Generated").count(), 1, "{translated}");
+                assert!(!translated.contains('{') && !translated.contains('}'));
+                assert_ne!(translated, english);
+            }
+            let done = super::super::walk_v2::done_line();
+            let done = with_name(&done, Some("Generated"));
+            let translated = said(done.clone(), Some(language));
+            assert_eq!(translated.matches("Generated").count(), 1, "{translated}");
+            assert!(!translated.contains("Try asking me anything"));
+            assert_eq!(said(done.clone(), None), done);
         }
     }
 

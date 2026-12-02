@@ -12,6 +12,7 @@ missing and who is building it.
   `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-voice#subdirectory=lampOS/sdk/python"`
   (installed in a clean virtual environment on 10 Nov 2026; `lamp --help` runs)
 - JavaScript: [`js/`](js/README.md), `npm i --install-links /path/to/lampOS/lampOS/sdk/js`
+- OpenClaw drives the lamp: [`docs/openclaw-quickstart.md`](../docs/openclaw-quickstart.md)
 - MCP server for agents: [`mcp/`](mcp/README.md), `lamp-mcp`
   (`pip install ./lampOS/sdk/python ./lampOS/sdk/mcp`)
 
@@ -33,7 +34,7 @@ people, air and hands, by your computer's camera and microphone or by hand. Linu
 
 ```sh
 cd lampOS
-cargo build -p lamp-sim -p lamp-body -p lamp-control
+cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills   # lamp-skills: without it skill push is refused
 cd sdk/js && npm install
 node examples/twin/virtual-lamp.js --lamp-sim ../../target/debug/lamp-sim
 ```

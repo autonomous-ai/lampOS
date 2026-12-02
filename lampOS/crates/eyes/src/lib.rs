@@ -44,6 +44,7 @@ pub mod picture;
 pub mod remember_speaker;
 pub mod reopen;
 pub mod repair_writer;
+pub mod required_face;
 pub mod seems;
 pub mod seems_log;
 pub mod sight;

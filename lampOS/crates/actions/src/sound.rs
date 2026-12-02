@@ -13,6 +13,11 @@
 //! (docs/actions.md). The step is reasoned, not yet heard by a person.
 
 use crate::Outcome;
+use lamp_ipc::action_evidence::Reporter;
+use lamp_msgs::{
+    ActionEffect, ActionEffectKind, ActionEffectResult, ActionOrigin, SpeakerMuteChange,
+    VolumeDirection,
+};
 use std::{
     io,
     process::{Command, Stdio},
@@ -28,6 +33,16 @@ pub const FLOOR: u8 = 10;
 pub trait Mixer {
     fn get(&mut self) -> io::Result<u8>;
     fn set(&mut self, level: u8) -> io::Result<()>;
+
+    /// Optional fresh diagnostic baseline for absolute writes. Implementations
+    /// must bound their own work to DIAGNOSTIC_WAIT, independently of get/set.
+    /// Unsupported backends supply unknown evidence without an extra read.
+    fn diagnostic_get(&mut self) -> io::Result<u8> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no bounded volume probe",
+        ))
+    }
 }
 
 /// Retained evidence from the sole mixer owner. A later successful read cannot
@@ -43,6 +58,8 @@ pub(crate) struct Observation {
 /// The rules, over whatever control there is.
 pub struct Volume<M> {
     mixer: M,
+    evidence: Reporter,
+    pending_effect: Option<RawEffect>,
     /// The product's ceiling, never replaced by a temporary limit.
     product_ceiling: u8,
     /// A temporary raw ceiling, independent of the person's volume.
@@ -63,6 +80,47 @@ pub struct Volume<M> {
     keeper: Option<Box<dyn crate::kept_volume::Keep + Send>>,
 }
 
+/// Operation-local raw evidence, deliberately separate from permission and
+/// display caches. A write invalidates the endpoint even when set returns Err;
+/// an actual readback survives a later target-validation or reply failure.
+#[derive(Default)]
+struct RawEffect {
+    before: Option<u8>,
+    after: Option<u8>,
+    writing: bool,
+}
+
+impl RawEffect {
+    fn read(&mut self, raw: Option<u8>) {
+        if !self.writing {
+            self.before = raw;
+        }
+        self.after = raw;
+    }
+
+    fn effect(self, origin: ActionOrigin) -> ActionEffect {
+        let mut effect = ActionEffect::unknown(ActionEffectKind::Volume, origin);
+        if let (Some(before), Some(after)) = (self.before, self.after) {
+            effect.volume_direction = match after.cmp(&before) {
+                std::cmp::Ordering::Greater => VolumeDirection::Up,
+                std::cmp::Ordering::Less => VolumeDirection::Down,
+                std::cmp::Ordering::Equal => VolumeDirection::Unchanged,
+            };
+            effect.effect_result = if before == after {
+                ActionEffectResult::NoChange
+            } else {
+                ActionEffectResult::Applied
+            };
+            effect.speaker_mute = match (before == 0, after == 0) {
+                (false, true) => SpeakerMuteChange::Muted,
+                (true, false) => SpeakerMuteChange::Unmuted,
+                _ => SpeakerMuteChange::Unchanged,
+            };
+        }
+        effect
+    }
+}
+
 const UNREAD: &str = "I could not read my speaker's volume.";
 const UNCONFIRMED: &str = "I could not confirm my speaker's volume changed.";
 const UNCHANGED: &str = "I could not change my speaker's volume.";
@@ -71,6 +129,8 @@ impl<M: Mixer> Volume<M> {
     pub fn new(mixer: M, ceiling: u8) -> Self {
         Self {
             mixer,
+            evidence: Reporter::default(),
+            pending_effect: None,
             product_ceiling: ceiling.clamp(1, 100),
             limit: None,
             before_mute: None,
@@ -82,6 +142,39 @@ impl<M: Mixer> Volume<M> {
             heard_raw: None,
             keeper: None,
         }
+    }
+
+    /// Attach the sole volume owner's observer before startup restoration.
+    /// It remains source-unknown until a fresh mixer observation succeeds.
+    pub fn reporting(mut self, reporter: Reporter) -> Self {
+        self.evidence = reporter;
+        self
+    }
+
+    fn observing<T>(
+        &mut self,
+        origin: ActionOrigin,
+        absolute: bool,
+        action: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if !self.evidence.enabled() {
+            return action(self);
+        }
+        let ticket = self.evidence.begin(ActionEffectKind::Volume, origin);
+        let mut raw = RawEffect::default();
+        if absolute {
+            let before = self.mixer.diagnostic_get().ok().filter(|raw| *raw <= 100);
+            self.evidence.source_known(before.is_some());
+            raw.read(before);
+        }
+        self.pending_effect = Some(raw);
+        let result = action(self);
+        let raw = self
+            .pending_effect
+            .take()
+            .expect("volume observation is scoped");
+        ticket.finish(raw.effect(origin));
+        result
     }
 
     /// Each level a person's change leaves is told to `keeper`; a mute and
@@ -132,6 +225,12 @@ impl<M: Mixer> Volume<M> {
     /// itself must be in 1..=ceiling: a control that rounds a point down to
     /// silence, or up past the ceiling, is not a level set back.
     pub fn restore(&mut self, kept: u8) -> Result<u8, String> {
+        self.observing(ActionOrigin::Automatic, true, |owner| {
+            owner.restore_inner(kept)
+        })
+    }
+
+    fn restore_inner(&mut self, kept: u8) -> Result<u8, String> {
         self.lowered = None;
         let ceiling = self.ceiling();
         let now = self.write(kept.clamp(1, ceiling))?;
@@ -146,7 +245,8 @@ impl<M: Mixer> Volume<M> {
     /// [`Volume::restore`], tried again `every` while it fails, a new try
     /// begun only before `start_by` has passed: so the whole wait, mixer
     /// calls included, is at most `start_by` plus one try (a set and a read,
-    /// each at most [`AMIXER_WAIT`]).
+    /// each at most [`AMIXER_WAIT`], plus the opt-in [`DIAGNOSTIC_WAIT`]
+    /// pre-read). Process scheduling, spawn and reap add their own overhead.
     pub fn restore_within(
         &mut self,
         kept: u8,
@@ -208,6 +308,11 @@ impl<M: Mixer> Volume<M> {
     fn read(&mut self) -> io::Result<u8> {
         self.observed = None;
         let result = self.mixer.get();
+        let raw = result.as_ref().ok().copied().filter(|raw| *raw <= 100);
+        self.evidence.source_known(raw.is_some());
+        if let Some(effect) = self.pending_effect.as_mut() {
+            effect.read(raw);
+        }
         if let Ok(raw) = result {
             self.heard_raw = Some(raw);
         }
@@ -219,8 +324,13 @@ impl<M: Mixer> Volume<M> {
         // Successful write-in-progress invalidation is not itself observation
         // loss. The following real read or write failure settles its evidence.
         self.observed = None;
+        if let Some(effect) = self.pending_effect.as_mut() {
+            effect.writing = true;
+            effect.after = None;
+        }
         let result = self.mixer.set(raw);
         if result.is_err() {
+            self.evidence.source_known(false);
             self.record_observation(None);
         }
         result
@@ -260,6 +370,12 @@ impl<M: Mixer> Volume<M> {
     /// The result reports the actual level, not proof of durable storage;
     /// the caller owns the limit's lifetime and restart recovery.
     pub fn set_limit(&mut self, limit: Option<u8>) -> Result<Level, String> {
+        self.observing(ActionOrigin::Automatic, false, |owner| {
+            owner.set_limit_inner(limit)
+        })
+    }
+
+    fn set_limit_inner(&mut self, limit: Option<u8>) -> Result<Level, String> {
         if limit.is_some_and(|limit| !(1..=100).contains(&limit)) {
             return Err("volume limit must be a whole number from 1 to 100".into());
         }
@@ -345,6 +461,10 @@ impl<M: Mixer> Volume<M> {
     }
 
     pub fn up(&mut self) -> Outcome {
+        self.observing(ActionOrigin::Unknown, false, |owner| owner.up_inner())
+    }
+
+    fn up_inner(&mut self) -> Outcome {
         let Ok(current) = self.read() else {
             return Outcome::Failed(UNREAD.into());
         };
@@ -362,6 +482,10 @@ impl<M: Mixer> Volume<M> {
     }
 
     pub fn down(&mut self) -> Outcome {
+        self.observing(ActionOrigin::Unknown, false, |owner| owner.down_inner())
+    }
+
+    fn down_inner(&mut self) -> Outcome {
         let Ok(current) = self.read() else {
             return Outcome::Failed(UNREAD.into());
         };
@@ -382,6 +506,10 @@ impl<M: Mixer> Volume<M> {
     }
 
     pub fn mute(&mut self) -> Outcome {
+        self.observing(ActionOrigin::Unknown, false, |owner| owner.mute_inner())
+    }
+
+    fn mute_inner(&mut self) -> Outcome {
         let Ok(current) = self.read() else {
             return Outcome::Failed(UNREAD.into());
         };
@@ -400,6 +528,10 @@ impl<M: Mixer> Volume<M> {
     }
 
     pub fn unmute(&mut self) -> Outcome {
+        self.observing(ActionOrigin::Unknown, false, |owner| owner.unmute_inner())
+    }
+
+    fn unmute_inner(&mut self) -> Outcome {
         let Ok(current) = self.read() else {
             return Outcome::Failed(UNREAD.into());
         };
@@ -478,6 +610,12 @@ impl<M: Mixer> Volume<M> {
     /// slider asks (#1396), read back: within a point of the level asked,
     /// or not done. Never past the ceiling.
     pub fn to_share(&mut self, volume: u8) -> Result<Level, String> {
+        self.observing(ActionOrigin::Unknown, true, |owner| {
+            owner.set_share_inner(volume)
+        })
+    }
+
+    fn set_share_inner(&mut self, volume: u8) -> Result<Level, String> {
         let raw = ((u16::from(volume.min(100)) * u16::from(self.ceiling()) + 50) / 100) as u8;
         let now = self.write(raw)?;
         if now > 0 {
@@ -500,36 +638,51 @@ pub struct Amixer {
 }
 
 pub const AMIXER_WAIT: Duration = Duration::from_millis(800);
+/// Opt-in evidence only: never borrow the command's 800 ms I/O budget.
+pub const DIAGNOSTIC_WAIT: Duration = Duration::from_millis(20);
 
 impl Amixer {
     fn run(&self, arguments: &[&str]) -> io::Result<String> {
-        let mut child = Command::new("amixer")
-            .args(["-c", &self.card])
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let started = Instant::now();
-        loop {
-            if let Some(status) = child.try_wait()? {
-                let output = child.wait_with_output()?;
-                if !status.success() {
-                    return Err(io::Error::other("amixer refused"));
-                }
-                return String::from_utf8(output.stdout)
-                    .map_err(|_| io::Error::other("amixer said something unreadable"));
+        self.run_with_budget(arguments, AMIXER_WAIT, Duration::from_millis(5))
+    }
+
+    fn run_with_budget(
+        &self,
+        arguments: &[&str],
+        budget: Duration,
+        poll: Duration,
+    ) -> io::Result<String> {
+        let mut command = Command::new("amixer");
+        command.args(["-c", &self.card]).args(arguments);
+        run_mixer(command, budget, poll)
+    }
+}
+
+fn run_mixer(mut command: Command, budget: Duration, poll: Duration) -> io::Result<String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let output = child.wait_with_output()?;
+            if !status.success() {
+                return Err(io::Error::other("amixer refused"));
             }
-            if started.elapsed() >= AMIXER_WAIT {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "amixer did not finish",
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(5));
+            return String::from_utf8(output.stdout)
+                .map_err(|_| io::Error::other("amixer said something unreadable"));
         }
+        if started.elapsed() >= budget {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "amixer did not finish",
+            ));
+        }
+        std::thread::sleep(poll);
     }
 }
 
@@ -542,6 +695,15 @@ pub fn percent(printed: &str) -> Option<u8> {
 }
 
 impl Mixer for Amixer {
+    fn diagnostic_get(&mut self) -> io::Result<u8> {
+        percent(&self.run_with_budget(
+            &["sget", &self.control],
+            DIAGNOSTIC_WAIT,
+            Duration::from_millis(1),
+        )?)
+        .ok_or_else(|| io::Error::other("amixer printed no level"))
+    }
+
     fn get(&mut self) -> io::Result<u8> {
         percent(&self.run(&["sget", &self.control])?)
             .ok_or_else(|| io::Error::other("amixer printed no level"))
@@ -1463,3 +1625,7 @@ pub(crate) mod tests {
         assert_eq!(percent("[300%]"), None);
     }
 }
+
+#[cfg(test)]
+#[path = "sound_evidence_tests.rs"]
+mod evidence_tests;

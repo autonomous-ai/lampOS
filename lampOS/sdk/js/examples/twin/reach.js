@@ -17,7 +17,9 @@ export function limitsOf(info) {
   for (const [name, joint] of Object.entries(info?.joints ?? {})) {
     if (!(finite(joint?.min_deg) && finite(joint?.max_deg) && joint.min_deg <= joint.max_deg)) continue;
     out[name] = { min: joint.min_deg, max: joint.max_deg };
-    if (info?.stands === true && ARM.includes(name) && finite(joint.folded_counts) && finite(joint.stand_counts)) {
+    // On the app's reach (#8983, `app_reach`) a computer's hold takes the arm past the stand: the body's own `min_deg`/`max_deg` are then
+    // that reach, and there is no stand cap to draw.
+    if (info?.stands === true && info?.app_reach !== true && ARM.includes(name) && finite(joint.folded_counts) && finite(joint.stand_counts)) {
       const stand = (joint.stand_counts - joint.folded_counts) * COUNT_DEG;
       out[name].pose = { min: Math.min(0, stand), max: Math.max(0, stand), stand };
     }

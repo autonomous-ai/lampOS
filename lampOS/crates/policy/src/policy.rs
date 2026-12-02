@@ -27,8 +27,8 @@ use crate::{
 };
 use lamp_bus::{Bus, Notice, Publisher, Subscriber};
 use lamp_msgs::{
-    AddonAsk, Addressed, Decision, Diagnostic, Faces, Level, NameHeard, RoomState, Rules, SkillAsk,
-    Speech, TaskStatus, Voice, VoiceArrival, VoiceState, VoiceTurn,
+    AddonAsk, Addressed, Decision, Diagnostic, Faces, GoalSet, Level, NameHeard, RoomState, Rules,
+    SkillAsk, Speech, TaskStatus, Voice, VoiceArrival, VoiceState, VoiceTurn,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -134,6 +134,23 @@ pub struct Totals {
 pub enum Note {
     /// The opt-in path retains its local judge after losing the slow worker.
     SlowGone,
+    /// A skill's ask (or an add-on's say) decided by the moment question
+    /// (`--gate`): its number, what the decision is about, the ask's act, the
+    /// choice, the hold that answered `wait` (`none` if no hold did), whether
+    /// a rule or the model decided, and whether it is shadow. Names and
+    /// numbers only, never the skill's words (the first builder, 1 Dec 2026:
+    /// the A/B could not see them).
+    MomentDecided {
+        ask: u64,
+        about: &'static str,
+        act: &'static str,
+        choice: &'static str,
+        hold: &'static str,
+        by_rule: bool,
+        shadow: bool,
+        /// Decisions alike folded since the last line ([`MomentLines`]).
+        alike: u64,
+    },
     /// Numeric answers from the opt-in judges; never speech or a key.
     Judge(judges::Notice),
     /// Accepted log records and completed writes are separate facts.
@@ -247,6 +264,20 @@ pub enum Note {
     },
     /// The thread that asks the decision model has ended.
     AskerGone,
+    /// The person's goals were changed on `goals/set` (#9152): who asked,
+    /// and what they are now, in counts only.
+    GoalsKept {
+        by: &'static str,
+        focus: usize,
+        quiet_hours: bool,
+        nudges_per_hour: u8,
+        nudges_per_day: u8,
+    },
+    /// A `goals/set` was refused: it failed its check, or the file could
+    /// not be written. The goals stay as they were.
+    GoalsRefused,
+    /// The goals file at the start could not be used: the defaults hold.
+    GoalsDefaulted,
     /// What the lamp did after a decision: whether it spoke, how long
     /// after the decision its first sound came (less than nothing if the
     /// sound came first), and how long after the last of what was heard.
@@ -383,6 +414,26 @@ impl fmt::Display for Note {
                 write!(f, "{topic} has no publisher (times={times})")
             }
             Self::SourceBack { topic } => write!(f, "{topic} has a publisher again"),
+            Self::MomentDecided {
+                ask,
+                about,
+                act,
+                choice,
+                hold,
+                by_rule,
+                shadow,
+                alike,
+            } => {
+                write!(
+                    f,
+                    "moment decision ask={ask} about={about} act={act} choice={choice} hold={hold} by={} shadow={shadow}",
+                    if by_rule { "rule" } else { "model" }
+                )?;
+                if alike > 0 {
+                    write!(f, " after {alike} alike")?;
+                }
+                Ok(())
+            }
             Self::Unreadable { topic } => write!(
                 f,
                 "a message on {topic} is not of its type: such messages are passed over"
@@ -416,6 +467,22 @@ impl fmt::Display for Note {
                 f,
                 "decisions are published again; unpublished={unpublished}"
             ),
+            Self::GoalsKept {
+                by,
+                focus,
+                quiet_hours,
+                nudges_per_hour,
+                nudges_per_day,
+            } => write!(
+                f,
+                "goals kept by={by} focus={focus} quiet_hours={quiet_hours} nudges={nudges_per_hour}/h {nudges_per_day}/day"
+            ),
+            Self::GoalsRefused => {
+                f.write_str("a goals/set was refused: the goals stay as they were")
+            }
+            Self::GoalsDefaulted => {
+                f.write_str("the goals file could not be used at the start: the default goals hold")
+            }
             Self::AskerGone => f.write_str(
                 "the thread that asks the decision model has ended: the rule decides from now on",
             ),
@@ -816,9 +883,47 @@ fn unix_ms() -> u64 {
 }
 
 /// Everything the loop holds between two turns.
+/// How long alike moment decisions in a row are folded into one journal
+/// line: at least one line this often while they go on.
+const MOMENT_LINE_EVERY: Duration = Duration::from_secs(30);
+
+/// The moment decisions said in the journal: each that differs from the last
+/// in what it is about, its act, its choice or its hold is said, and alike
+/// ones in a row are folded, one line at least every [`MOMENT_LINE_EVERY`].
+#[derive(Default)]
+struct MomentLines {
+    last: Option<(&'static str, &'static str, &'static str, &'static str)>,
+    said_at: Option<Instant>,
+    folded: u64,
+}
+
+impl MomentLines {
+    /// A decision of `kind` at `now`: how many alike were folded since the
+    /// last line, if this one is said, or none if it is folded.
+    fn line(
+        &mut self,
+        kind: (&'static str, &'static str, &'static str, &'static str),
+        now: Instant,
+    ) -> Option<u64> {
+        let alike = self.last == Some(kind)
+            && self
+                .said_at
+                .is_some_and(|at| now.saturating_duration_since(at) < MOMENT_LINE_EVERY);
+        if alike {
+            self.folded += 1;
+            return None;
+        }
+        self.last = Some(kind);
+        self.said_at = Some(now);
+        Some(std::mem::take(&mut self.folded))
+    }
+}
+
 struct Policy<'a> {
     bus: &'a Bus,
     say: &'a mut dyn FnMut(Note),
+    /// The moment decisions said in the journal, alike ones folded.
+    moment_lines: MomentLines,
     started: Instant,
     /// What the judge that is asked is called.
     judge_name: String,
@@ -1319,6 +1424,33 @@ impl Policy<'_> {
         // Published first: the skill is waiting for it.
         self.publish(&decided.decision);
         let line = &decided.line;
+        // A journal line with its act and its hold, so a run can see what
+        // the gate decided (the first builder, 1 Dec 2026); alike ones in a
+        // row are folded, as a reminder asked again every 2 s while held
+        // would fill it (Seventh's P3 on #9186).
+        let act = match line.context.act.as_str() {
+            "news" => "news",
+            "reminder" => "reminder",
+            "unprompted" => "unprompted",
+            _ => "other",
+        };
+        let choice = line.judgement.choice.as_str();
+        let hold = line.guard.map_or("none", crate::hello::Hold::as_str);
+        if let Some(alike) = self
+            .moment_lines
+            .line((line.about, act, choice, hold), Instant::now())
+        {
+            (self.say)(Note::MomentDecided {
+                ask: line.context.ask,
+                about: line.about,
+                act,
+                choice,
+                hold,
+                by_rule: line.judgement.from_rule,
+                shadow: line.shadow,
+                alike,
+            });
+        }
         match self.record.write(line.at_unix_ms, line) {
             Ok(()) => {
                 if let Some(missing) = self.log.right() {
@@ -1547,6 +1679,12 @@ impl Policy<'_> {
                 } else {
                     report
                 };
+                // Only with `--gate-by-rule`: greetings held by a goal.
+                let report = if hello.decides_by_rule() {
+                    report.with("hello_held_goal", totals.held_goal)
+                } else {
+                    report
+                };
                 // Only with `--hello-by-rule`: the judge asked in shadow.
                 let report = if hello.by_rule() {
                     report
@@ -1574,6 +1712,14 @@ impl Policy<'_> {
                             .with("moment_said", moment.said)
                             .with("moment_held_talking", moment.held_talking)
                             .with("moment_late", moment.late);
+                        // Only with `--gate-by-rule` (#9152).
+                        let report = if hello.decides_by_rule() {
+                            report
+                                .with("moment_held_goal", moment.held_goal)
+                                .with("moment_held_budget", moment.held_budget)
+                        } else {
+                            report
+                        };
                         if hello.obeys_rules() {
                             report.with("moment_held_rule", moment.held_rule)
                         } else {
@@ -1844,6 +1990,26 @@ fn run_inner<D: Decider + Send + 'static>(
         }
         _ => None,
     };
+    // The person's goals, with `--gate-by-rule` only (the core loop, #9152):
+    // kept in the log folder, changed on `goals/set`, told on `goals/state`,
+    // obeyed by the moment question and the hello question. With `--gate`
+    // alone nothing of it starts: no file, no topic (Reviewer-four, #9160).
+    let mut goal_sets = match hello.as_ref() {
+        Some(hello) if hello.answers_skills() && hello.decides_by_rule() => {
+            Some(Ear::new(bus, GoalSet::TOPIC, GoalSet::TYPE)?)
+        }
+        _ => None,
+    };
+    let mut goals_keeper = match goal_sets {
+        Some(_) => {
+            let (keeper, why) = crate::goals::Keeper::open(&options.log_dir);
+            if why.is_some() {
+                say(Note::GoalsDefaulted);
+            }
+            Some(keeper)
+        }
+        None => None,
+    };
     let judge_name = decider.name().to_owned();
     let (judges, judge_log) = match local {
         Some(local_options) => (
@@ -1855,6 +2021,7 @@ fn run_inner<D: Decider + Send + 'static>(
     let mut policy = Policy {
         bus,
         say,
+        moment_lines: MomentLines::default(),
         started: Instant::now(),
         judge_name,
         asker: Asker::start(decider, options.deadline)?,
@@ -1892,6 +2059,10 @@ fn run_inner<D: Decider + Send + 'static>(
         timing,
     };
     policy.second();
+    // The goals as they were kept, to the moment question before any ask.
+    if let (Some(keeper), Some(hello)) = (goals_keeper.as_ref(), policy.hello.as_mut()) {
+        hello.goals(keeper.goals().clone());
+    }
     if let Some(judges) = policy.judges.take() {
         judges.record_model(&mut policy);
         policy.judges = Some(judges);
@@ -2068,6 +2239,36 @@ fn run_inner<D: Decider + Send + 'static>(
             }
             kept_rules.source(policy.say);
         }
+        // The person's goals changed on `goals/set` (#9152), with
+        // `--gate-by-rule` only: kept whole in the file before the questions
+        // obey them, and told on `goals/state` until the bus takes them.
+        if let (Some(goal_sets), Some(keeper)) = (goal_sets.as_mut(), goals_keeper.as_mut()) {
+            for set in goal_sets.take::<GoalSet>(Duration::ZERO, unreadable, policy.say) {
+                match keeper.apply(&set, unix_ms()) {
+                    crate::goals::Applied::Changed => {
+                        let goals = keeper.goals().clone();
+                        (policy.say)(Note::GoalsKept {
+                            by: match set.by.as_str() {
+                                "person" => "person",
+                                "app" => "app",
+                                _ => "agent",
+                            },
+                            focus: goals.focus.len(),
+                            quiet_hours: goals.quiet_hours.is_some(),
+                            nudges_per_hour: goals.nudges_per_hour,
+                            nudges_per_day: goals.nudges_per_day,
+                        });
+                        if let Some(hello) = policy.hello.as_mut() {
+                            hello.goals(goals);
+                        }
+                    }
+                    crate::goals::Applied::Same => {}
+                    crate::goals::Applied::Refused(_) => (policy.say)(Note::GoalsRefused),
+                }
+            }
+            goal_sets.source(policy.say);
+            let _ = keeper.tell(policy.bus, NAME, now_us);
+        }
         // A hello due, with `--hello` only.
         if let Some(arrivals) = arrivals.as_mut() {
             for arrival in arrivals.take::<VoiceArrival>(Duration::ZERO, unreadable, policy.say) {
@@ -2210,4 +2411,67 @@ fn run_inner<D: Decider + Send + 'static>(
         let _ = asker.thread.join();
     }
     Ok(totals)
+}
+
+#[cfg(test)]
+mod moment_journal_tests {
+    use super::*;
+
+    /// The first builder, 1 Dec 2026: each moment decision is one journal
+    /// line with its act and its hold, names and numbers only.
+    #[test]
+    fn a_moment_decision_is_one_journal_line_with_its_act_and_hold() {
+        let held = Note::MomentDecided {
+            ask: 42,
+            about: "moment",
+            act: "reminder",
+            choice: "wait",
+            hold: "talking",
+            by_rule: true,
+            shadow: false,
+            alike: 0,
+        };
+        assert_eq!(
+            held.to_string(),
+            "moment decision ask=42 about=moment act=reminder choice=wait hold=talking by=rule shadow=false"
+        );
+        let said = Note::MomentDecided {
+            ask: 43,
+            about: "addon",
+            act: "unprompted",
+            choice: "say_now",
+            hold: "none",
+            by_rule: false,
+            shadow: true,
+            alike: 29,
+        };
+        assert_eq!(
+            said.to_string(),
+            "moment decision ask=43 about=addon act=unprompted choice=say_now hold=none by=model shadow=true after 29 alike"
+        );
+    }
+
+    /// Seventh's P3 on #9186: a reminder asked again every 2 s while held is
+    /// one line, then folded; a change is said at once with how many were
+    /// folded, and alike ones still get a line every 30 s.
+    #[test]
+    fn alike_moment_decisions_in_a_row_are_folded() {
+        let mut lines = MomentLines::default();
+        let start = Instant::now();
+        let held = ("moment", "reminder", "wait", "talking");
+        let said = ("moment", "reminder", "say_now", "none");
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert_eq!(lines.line(held, at(0)), Some(0));
+        for s in [2, 4, 6, 8] {
+            assert_eq!(lines.line(held, at(s)), None, "{s}");
+        }
+        assert_eq!(
+            lines.line(said, at(10)),
+            Some(4),
+            "a change, with the folded"
+        );
+        assert_eq!(lines.line(held, at(12)), Some(0));
+        assert_eq!(lines.line(held, at(14)), None);
+        assert_eq!(lines.line(held, at(42)), Some(1), "30 s on, a line again");
+    }
 }

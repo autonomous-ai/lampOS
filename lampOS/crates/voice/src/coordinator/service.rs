@@ -96,6 +96,15 @@ pub(super) fn storage_failed(trace: &mut SessionState, error: impl std::fmt::Dis
     );
     trace.onboarding_privacy_disabled = true;
 }
+pub(super) fn maintain_face_idle(trace: &mut SessionState) {
+    if let (Some(face), Some(storage)) = (&trace.required_face, &trace.onboarding_storage) {
+        crate::onboarding::required_face_flow::maintain_idle(
+            face,
+            &storage.client(),
+            monotonic_us(),
+        );
+    }
+}
 pub(super) fn poll_storage(trace: &mut SessionState) {
     let result = trace
         .onboarding_storage
@@ -151,6 +160,24 @@ fn supervise_with_checkpoint(
             Ok(storage) => trace.onboarding_storage = Some(storage),
             Err(error) => storage_failed(trace, error),
         }
+        if crate::onboarding::walk_v2::on() {
+            let result = std::env::var_os(crate::known_faces::ENVIRONMENT)
+                .map(PathBuf::from)
+                .ok_or_else(|| io::Error::other("required-face Eyes endpoint unavailable"))
+                .and_then(|socket| {
+                    crate::onboarding::required_face_flow::start(&paths.progress, socket)
+                });
+            match result {
+                Ok(shared) => trace.required_face = Some(shared),
+                Err(error) => {
+                    record(
+                        trace,
+                        json!({"kind":"onboarding_face_start_unavailable",
+                        "error":error.to_string(),"at_us":monotonic_us()}),
+                    )?;
+                }
+            }
+        }
     }
     let result = run_service_loop(
         trace,
@@ -171,7 +198,12 @@ fn supervise_with_checkpoint(
     } else {
         Ok(())
     };
-    crate::service_privacy::finish(result, shutdown)
+    let face_shutdown = trace
+        .required_face
+        .take()
+        .map(crate::onboarding::required_face_flow::finish)
+        .transpose();
+    crate::service_privacy::finish(result, shutdown.and(face_shutdown.map(|_| ())))
 }
 fn run_service_loop(
     trace: &mut SessionState,
@@ -183,6 +215,7 @@ fn run_service_loop(
 ) -> Result<()> {
     let mut cycle = 0u64;
     loop {
+        maintain_face_idle(trace);
         poll_storage(trace);
         if termination.signal_name().is_some() {
             return Ok(());

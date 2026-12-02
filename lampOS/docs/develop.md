@@ -181,7 +181,7 @@ lamp's lease events (`lease.state`, `lease.lost_why`):
 
 | what happens at the lamp | your lease |
 |---|---|
-| someone talks to the lamp | `suspended` (`conversation`), then `held` again when the talk ends |
+| the voice thinks or speaks (not on a bare listening) | `suspended` (`conversation`), then `held` again when the talk ends or the voice listens again |
 | a hand on its head, or someone says "stop" | `lost` (`hand`, `stop_heard`) |
 | the privacy switch, a pause, or sleep | `lost` (`private`, `paused`, `asleep`); new takes are refused |
 | the owner takes it in the app, or revokes this computer | `lost` (`taken_by_owner_app`, `revoked`) |
@@ -474,6 +474,7 @@ granted, and the picture still waits for the owner's yes.
 
 ## Where next
 
+- [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through lamp-mcp (the hackathon path).
 - [control.md](control.md): every op, its fields, the rates and errors.
 - [sdk/python/README.md](../sdk/python/README.md), [sdk/js/README.md](../sdk/js/README.md):
   each SDK, its examples (`greet`, `follow`, `phrase`, `pomodoro`,

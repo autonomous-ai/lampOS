@@ -688,11 +688,41 @@ impl Subscriber {
     /// full queue, or was sent in the moment before the publisher knew of
     /// this subscriber, has no later one behind it to show the gap.
     pub fn recv(&mut self, timeout: Duration) -> io::Result<Option<Message>> {
-        if let Some(message) = self.queued(timeout)? {
+        self.recv_before(timeout, None)
+    }
+
+    /// Like [`Self::recv`], with an absolute monotonic deadline in addition
+    /// to the socket wait. At the deadline, stop even if rejected datagrams
+    /// keep arriving; do not drain the queue or fall back to `latest`.
+    /// An already elapsed deadline does no work, even with a zero timeout.
+    ///
+    /// A datagram read as the deadline elapses is held for the next call.
+    /// One whose accounting has begun is finished and counted normally;
+    /// unexamined traffic is not counted as received or discarded. Checks
+    /// cannot preempt a system call or scheduling delay, so this is not a
+    /// hard realtime guarantee. Ordinary `recv`, including its zero-timeout
+    /// drain, retains its existing behavior.
+    pub fn recv_with_deadline(
+        &mut self,
+        timeout: Duration,
+        deadline: Instant,
+    ) -> io::Result<Option<Message>> {
+        self.recv_before(timeout, Some(deadline))
+    }
+
+    fn recv_before(
+        &mut self,
+        timeout: Duration,
+        deadline: Option<Instant>,
+    ) -> io::Result<Option<Message>> {
+        if let Some(message) = self.queued(timeout, deadline)? {
             return Ok(Some(message));
         }
+        if deadline_reached(deadline) {
+            return Ok(None);
+        }
         match self.kept_news() {
-            Some(kept) => self.queued_or(kept),
+            Some(kept) => self.queued_or(kept, deadline),
             None => Ok(None),
         }
     }
@@ -705,9 +735,13 @@ impl Subscriber {
     fn queued_or(
         &mut self,
         (header, payload): (wire::Header, Vec<u8>),
+        deadline: Option<Instant>,
     ) -> io::Result<Option<Message>> {
-        if let Some(message) = self.queued(Duration::ZERO)? {
+        if let Some(message) = self.queued(Duration::ZERO, deadline)? {
             return Ok(Some(message));
+        }
+        if deadline_reached(deadline) {
+            return Ok(None);
         }
         // The queue may have held this very value and passed it over as
         // expired: it is then not news a second time.
@@ -719,23 +753,56 @@ impl Subscriber {
     }
 
     /// The next message from the socket, waiting at most `timeout` for it.
-    fn queued(&mut self, timeout: Duration) -> io::Result<Option<Message>> {
+    fn queued(
+        &mut self,
+        timeout: Duration,
+        deadline: Option<Instant>,
+    ) -> io::Result<Option<Message>> {
+        self.queued_from(timeout, deadline, UnixDatagram::recv)
+    }
+
+    fn queued_from(
+        &mut self,
+        timeout: Duration,
+        deadline: Option<Instant>,
+        mut receive: impl FnMut(&UnixDatagram, &mut [u8]) -> io::Result<usize>,
+    ) -> io::Result<Option<Message>> {
         let started = Instant::now();
         let mut left = timeout;
         loop {
+            // Check on every iteration, including Interrupted retries and
+            // held datagrams, not only when the socket becomes empty.
+            if let Some(deadline) = deadline {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Ok(None);
+                }
+                left = left.min(remaining);
+            }
             // What was read ahead to see whether anything was waiting
             // comes first.
             let read = match self.held.take() {
                 Some(length) => Ok(length),
                 None => {
                     self.wait(left)?;
-                    self.socket.recv(&mut self.buffer)
+                    if deadline_reached(deadline) {
+                        return Ok(None);
+                    }
+                    receive(&self.socket, &mut self.buffer)
                 }
             };
             match read {
                 Ok(length) => {
+                    if deadline_reached(deadline) {
+                        self.held = Some(length);
+                        return Ok(None);
+                    }
                     let arrived = wire::split(&self.topic, &self.buffer[..length])
                         .map(|(header, payload)| (header, payload.to_vec()));
+                    if deadline_reached(deadline) {
+                        self.held = Some(length);
+                        return Ok(None);
+                    }
                     match arrived {
                         Ok((header, payload)) if self.news(&header) => {
                             let message = self.account(header, payload);
@@ -925,6 +992,10 @@ impl Subscriber {
     }
 }
 
+fn deadline_reached(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|deadline| Instant::now() >= deadline)
+}
+
 /// Remove the socket file at `path` if nobody is bound to it, and say
 /// whether it went. A process that exec's or is killed never reaches Drop,
 /// and leaves its subscribers' files; `lamp-update` exec's itself onto each
@@ -968,6 +1039,240 @@ mod tests {
     use super::*;
     use crate::Kind;
 
+    struct DeadlineRoot(PathBuf);
+
+    impl DeadlineRoot {
+        fn new() -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let root = std::env::temp_dir().join(format!(
+                "lbdl{}-{}",
+                process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            Self(root)
+        }
+
+        fn bus(&self) -> Bus {
+            Bus::new(&self.0).unwrap().rescan_every(Duration::ZERO)
+        }
+    }
+
+    impl Drop for DeadlineRoot {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn an_elapsed_deadline_leaves_queued_held_and_latest_values_unaccounted() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "body").unwrap();
+        publisher.publish_json(1, &1).unwrap();
+        let mut subscriber = bus.subscribe("servos", "follow").unwrap();
+        let elapsed = Instant::now();
+        assert!(
+            subscriber
+                .recv_with_deadline(Duration::ZERO, elapsed)
+                .unwrap()
+                .is_none()
+        );
+        assert!(subscriber.looked.is_none());
+        let kept = subscriber.kept_news().unwrap();
+        assert!(subscriber.queued_or(kept, Some(elapsed)).unwrap().is_none());
+        assert_eq!(subscriber.statistics().received, 0);
+        assert!(subscriber.heard.is_empty());
+        // A future deadline still permits latest fallback with a short wait.
+        let future = Instant::now() + Duration::from_secs(5);
+        assert_eq!(
+            subscriber
+                .recv_with_deadline(Duration::ZERO, future)
+                .unwrap()
+                .unwrap()
+                .header
+                .seq,
+            1
+        );
+        for seq in 2..=3 {
+            publisher.publish_json(seq, &seq).unwrap();
+            if seq == 2 {
+                assert!(subscriber.waiting());
+                assert!(subscriber.holds());
+            }
+            assert!(
+                subscriber
+                    .recv_with_deadline(Duration::from_secs(5), elapsed)
+                    .unwrap()
+                    .is_none()
+            );
+            assert_eq!(subscriber.holds(), seq == 2);
+            assert_eq!(subscriber.statistics().received, seq - 1);
+            let message = subscriber
+                .recv_with_deadline(Duration::ZERO, future)
+                .unwrap()
+                .unwrap();
+            assert_eq!((message.header.seq, message.gap), (seq, 0));
+        }
+        assert_eq!(
+            (
+                subscriber.statistics().received,
+                subscriber.statistics().datagrams
+            ),
+            (3, 2)
+        );
+    }
+
+    #[test]
+    fn deadline_and_legacy_zero_timeout_preserve_rejections_and_owed_gaps() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut limited = bus
+            .subscribe_typed("test", "limited", "test/Expected")
+            .unwrap();
+        let mut legacy = bus
+            .subscribe_typed("test", "legacy", "test/Expected")
+            .unwrap();
+        let sender = UnixDatagram::unbound().unwrap();
+        for subscriber in [&limited, &legacy] {
+            sender.send_to(b"malformed", &subscriber.path).unwrap();
+            for (seq, kind, expiry) in [
+                (1, "Other", None),
+                (3, "Expected", Some(1)),
+                (3, "Expected", Some(1)),
+                (5, "Expected", None),
+            ] {
+                let header = serde_json::json!({"topic":"test", "kind":"event", "enc":"json",
+                    "source":"hand", "boot":"0123456789abcdef", "seq":seq, "at_us":1,
+                    "at_unix_ms":1, "type":format!("test/{kind}"), "expires_ms":expiry});
+                sender
+                    .send_to(format!("{header}\n1").as_bytes(), &subscriber.path)
+                    .unwrap();
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let bounded = limited
+            .recv_with_deadline(Duration::ZERO, deadline)
+            .unwrap()
+            .unwrap();
+        let drained = legacy.recv(Duration::ZERO).unwrap().unwrap();
+        for (subscriber, message) in [(&limited, bounded), (&legacy, drained)] {
+            assert_eq!((message.header.seq, message.gap), (5, 2));
+            assert_eq!(
+                (
+                    subscriber.malformed(),
+                    subscriber.wrong_type(),
+                    subscriber.expired(),
+                    subscriber.repeated()
+                ),
+                (1, 1, 1, 1)
+            );
+            let stats = subscriber.statistics();
+            assert_eq!((stats.received, stats.datagrams, stats.gaps), (1, 1, 2));
+        }
+    }
+
+    #[test]
+    fn interrupted_retry_cannot_extend_the_deadline_or_hide_rejections() {
+        let root = DeadlineRoot::new();
+        let mut subscriber = root.bus().subscribe("test", "interrupt").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        let mut reads = 0;
+        let message = subscriber
+            .queued_from(Duration::ZERO, Some(deadline), |_, buffer| {
+                reads += 1;
+                assert!(reads <= 4, "retried after the absolute deadline");
+                if reads < 4 {
+                    buffer[0] = b'?';
+                    Ok(1)
+                } else {
+                    // Deterministic EINTR at the boundary, without process-wide
+                    // signals or a race with another thread.
+                    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                    Err(io::ErrorKind::Interrupted.into())
+                }
+            })
+            .unwrap();
+        assert!(message.is_none());
+        assert_eq!((reads, subscriber.malformed()), (4, 3));
+        assert_eq!(subscriber.statistics().received, 0);
+        assert!(!subscriber.holds());
+    }
+
+    #[test]
+    fn a_datagram_read_at_the_deadline_is_held_without_being_counted_twice() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut subscriber = bus.subscribe("test", "late").unwrap();
+        let mut publisher = bus.publisher("test", Kind::Event, "sender").unwrap();
+        publisher.publish_json(1, &7).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        assert!(
+            subscriber
+                .queued_from(Duration::from_secs(5), Some(deadline), |socket, buffer| {
+                    let read = socket.recv(buffer);
+                    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                    read
+                })
+                .unwrap()
+                .is_none()
+        );
+        assert!(subscriber.holds());
+        assert_eq!(subscriber.statistics().received, 0);
+        assert!(
+            subscriber
+                .recv_with_deadline(Duration::ZERO, deadline)
+                .unwrap()
+                .is_none()
+        );
+        assert!(subscriber.holds());
+        let message = subscriber.recv(Duration::ZERO).unwrap().unwrap();
+        assert_eq!(message.parse::<u64>().unwrap(), 7);
+        assert_eq!(
+            (
+                subscriber.statistics().received,
+                subscriber.statistics().datagrams
+            ),
+            (1, 1)
+        );
+        assert_eq!((subscriber.malformed(), subscriber.repeated()), (0, 0));
+    }
+
+    #[test]
+    fn a_continuously_replenished_rejected_socket_stops_at_the_deadline() {
+        let root = DeadlineRoot::new();
+        let mut subscriber = root.bus().subscribe("test", "flood").unwrap();
+        let sender = UnixDatagram::unbound().unwrap();
+        sender.set_nonblocking(true).unwrap();
+        let path = subscriber.path.clone();
+        let started = Instant::now();
+        let deadline = started + Duration::from_millis(100);
+        let mut sent = 0;
+        assert!(
+            subscriber
+                .queued_from(Duration::from_secs(5), Some(deadline), |socket, buffer| {
+                    // Replenish before every real socket read: the test cannot pass
+                    // just because the producer lost a scheduling race and went dry.
+                    assert!(sent < 1_000_000, "deadline failed to stop the drain");
+                    sender.send_to(b"malformed", &path).unwrap();
+                    sent += 1;
+                    socket.recv(buffer)
+                })
+                .unwrap()
+                .is_none()
+        );
+        let elapsed = started.elapsed();
+        assert!(sent > 0);
+        assert!(elapsed >= Duration::from_millis(100));
+        assert!(
+            elapsed < Duration::from_secs(3),
+            "deadline took {elapsed:?}"
+        );
+        assert_eq!(subscriber.malformed() + u64::from(subscriber.holds()), sent);
+        assert_eq!(subscriber.statistics().received, 0);
+        assert!(subscriber.recv(Duration::ZERO).unwrap().is_none());
+        assert_eq!(subscriber.malformed(), sent);
+    }
+
     #[test]
     fn the_kept_value_is_not_taken_ahead_of_messages_still_in_the_queue() {
         let root = std::env::temp_dir().join(format!("lbs{}", process::id()));
@@ -982,7 +1287,10 @@ mod tests {
         // third in the file, and all three in the queue behind it.
         let kept = subscriber.kept_news().expect("the third, in the file");
         assert_eq!(kept.0.seq, 3);
-        let message = subscriber.queued_or(kept).unwrap().expect("the first");
+        let message = subscriber
+            .queued_or(kept, None)
+            .unwrap()
+            .expect("the first");
         assert_eq!((message.header.seq, message.gap), (1, 0));
         for seq in 2..=3 {
             let message = subscriber.recv(Duration::from_secs(5)).unwrap().unwrap();
@@ -1003,7 +1311,10 @@ mod tests {
         let mut other = bus.subscribe("servos", "other").unwrap();
         assert_eq!(publisher.publish_json(5, &5).unwrap().delivered, 1);
         let kept = other.kept_news().expect("the value, in the file");
-        let message = other.queued_or(kept).unwrap().expect("the kept value");
+        let message = other
+            .queued_or(kept, None)
+            .unwrap()
+            .expect("the kept value");
         assert_eq!((message.header.seq, message.gap), (2, 0));
         assert_eq!(message.parse::<u64>().unwrap(), 5);
         assert!(other.recv(Duration::ZERO).unwrap().is_none());

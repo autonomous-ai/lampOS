@@ -93,10 +93,11 @@ differs. Folders are what the unit makes or names.
 | air's bus clock | `lamp-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `lamp-tasks serve` | orangepi | `/var/lib/lampos-tasks/` (0700); `/run/lampos-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
 | mood | `lamp-mood serve --zone system` (off unless `LAMP_MOOD=on`, `mood.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
+| world | `lamp-world --zone system --bus-root /run/lampos-bus` (off unless `LAMP_WORLD=on`, `world.md`) | lampos | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
 | addons | `lamp-addons serve` (off unless `LAMP_ADDONS=on`, `addons.md`) | lampos | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
 | services | `lamp-services --store /var/lib/lampos-services --run /run/lampos-services --run-calls` (on in the product unit, `LAMP_SERVICES=on`, with writes, `LAMP_SERVICES_WRITE=on`, since 4 Nov, and Google Calendar's moves and cancels, `LAMP_CALENDAR_EDITS=on`, since 11 Nov; `services.md`) | root, group lampos, no capability | `/var/lib/lampos-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/lampos-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`lamp-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `lamp-control serve` (off unless `LAMP_CONTROL=on`, `control.md`) | lampos | `/var/lib/lampos-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/lampos-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
-| peek | `lamp-peek` (the owner's dev monitor, #5883: off unless `LAMP_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `lampos.target`, `lamp-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | lampos | `/run/lampos-peek/` (0700, the admin socket) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
+| peek | `lamp-peek` (the owner's dev monitor, #5883: off unless `LAMP_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `lampos.target`, `lamp-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | lampos | `/run/lampos-peek/` (0700, the admin socket); `/var/lib/lampos-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once lamp-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
 | play | `lamp-play` (the lamp plays a URL, #7415: off unless `LAMP_PLAY_URL=on`, which no product unit sets; in `lampos.target` like the other parts, `control.md`) | `DynamicUser`, no capability | none (`/run/lamp-play/`, 0755, its `RuntimeDirectory`) | none | the internet only (IPv4, https 443, hosts the cloud named for a play); `play.sock`, served to lamp-control's cgroup alone |
 | seen | `lamp-seen frame-link`, then `lamp-seen serve` (off unless `LAMP_SEEN_ACTIVITY=on`, which the unit sets, `seen.md`); in the target before the eyes | lampos | `/var/lib/lampos-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); `/run/lampos-seen/` (0700, kept until the lamp restarts: the frame link's boots, `frame-link.env`, which the eyes read by `--frame-link-boots`, and `eyes-visits.env`) | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/lampOS/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`); the voice's `say.sock`; the eyes' frame link; the perception service, with the switch and the opt-in |
 | npu | `lamp-npu serve` (`LAMP_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | lampos (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/lampos-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/lampos-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/lampOS/apps`, read only; the bus, read only | `npu.sock` (lamp-control only, which forwards `pose` with its own `LAMP_NPU=on`); the Store, for a model |
@@ -151,7 +152,7 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`LAMP_SCHEDULE_SOCKET`, `LAMP_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood** | Ears, air and mood only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world** | Ears, air, mood and world only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `lampos.target`, each started by `multi-user.target` on its own:
@@ -2331,23 +2332,149 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      nothing runs `hermes gateway`. One not set is `config`. Then
      `hermes --version` is run as `lampos`, and its first line journaled;
      failing, `installer`.
-   - **Another Hermes moved aside:** a Hermes in `/var/lib/lampos-hermes`
-     that is not this build's (its checkout at another commit or on a
-     branch, a `hermes` with no checkout at a commit, or the folder
-     another user's) is moved whole to `/var/lib/lampos-hermes.old` before
-     the install, after the free-space check, and removed once the new
-     Hermes has run. A failed install keeps it there; a later try that
-     finds another one in the folder with one aside already removes that
-     one instead. A link at the folder is removed, never followed. A
-     checkout at the pinned commit left by a try that was cut off is kept:
-     the installer repairs it in place.
+   - **Another Hermes staged beside, then swapped in:** a Hermes in
+     `/var/lib/lampos-hermes` that is not this build's (its checkout at
+     another commit or on a branch, a `hermes` with no checkout at a
+     commit, or the folder another user's) stays in place, serving, while
+     the new one is installed into `/var/lib/lampos-hermes.new`, after the
+     free-space check. Hermes's tree is not relocatable (its checkout, its
+     uv, its Python and the venv uv builds all live under the folder, with
+     absolute paths in shebangs, `pyvenv.cfg` and entry points), so every
+     installer stage, the config and the first `hermes --version` run with
+     `/var/lib/lampos-hermes.new` bind-mounted on `/var/lib/lampos-hermes`
+     in a mount namespace of their own (`unshare --mount --propagation
+     private`, as root, then `runuser` to `lampos`): every path the tree
+     holds names `/var/lib/lampos-hermes`, where it runs once renamed there.
+     Its checkout and `hermes` are checked in the staging folder, and the
+     verify is journaled "staged in /var/lib/lampos-hermes.new and
+     verified". A staging failure keeps the Hermes in place with its
+     entry points, and its gateway is never stopped. It keeps `.new` too,
+     as a try cut off by the watch (`privacy_lost`, `interrupted`) does: a
+     stage past its bound (`timeout`), or a network or uv failure, leaves
+     one the next try repairs in place instead of staging some 2.4 GB
+     again. The next try keeps a `.new` that is `lampos`'s with its
+     checkout at the pin or not made yet, and the installer repairs it in
+     place, as it does a cut-off checkout in the folder; one at another
+     commit, another user's or not a folder is removed first, and so is a
+     staged Hermes whose verify failed (its config not set, or
+     `--version` not run): a broken tree is never repaired. An `.old` left over is removed. Both happen before the
+     free-space check, so a leftover is not counted against it. A swap cut
+     off between its two renames (no `/var/lib/lampos-hermes`, the Hermes
+     that ran in `.old`) is undone at the next try's start: `.old` renamed
+     back, Hermes's state carried back out of `.new` (it is marked), then
+     the kept `.new` swapped in as any other. A link or a file
+     at the folder is removed, never followed, and the install made in
+     place. A checkout at the pinned
+     commit left by a try that was cut off is kept: the installer repairs
+     it in place.
+   - **Hermes's gateway around the swap** (`hermes_install/cutover.rs`,
+     #9007's class; OpenClaw's #9008 cutover is the model): the gateway
+     (`lamp-hermes-gateway.service`) runs Hermes from
+     `/var/lib/lampos-hermes`. Only once the staged Hermes is verified (or,
+     for a link there, before it is removed; never for Hermes already at
+     the pin) its `ActiveState` is read with `systemctl show`; a running
+     one (`active`, `activating`, `reloading` or `deactivating`) is
+     stopped, journaled "stopped for the swap", and a state not read is
+     `serve` with nothing swapped: a `.new` at the pin (`lampos`'s) is kept
+     for the next try, as after a staging failure, and only one the
+     installer can't repair is removed. Then
+     Hermes's own state is carried into the staged tree, since the swap
+     replaces the whole folder: every top-level entry of
+     `/var/lib/lampos-hermes/.hermes` but `hermes-agent` (the checkout, the
+     code), `tools` (the pinned uv and its Python) and `installs` (PM's
+     dependency environments) is renamed into
+     `/var/lib/lampos-hermes.new/.hermes` (one file system), replacing the
+     staged fresh entry: its sessions and messages (`state.db`),
+     `memories/`, the user's `skills/`, `SOUL.md`, `cron/`, `kanban.db`,
+     `.env` and `config.yaml` (lamp-tasks merges it again after its
+     restart). `hermes-agent`, `tools` and `installs` are the staged ones,
+     built and verified with the new code, so a pin that changes Hermes's
+     dependencies runs on them, not on the old pin's. PM's opt-out record
+     (`installs/*/declined-packages.json`) is the staged one too: the
+     lamp's installs always pass `--skip-browser --skip-computer-use`. A
+     stopped gateway's runtime markers (`*.lock`, `*.pid`, `*.sock`, as
+     `gateway.lock`, `gateway.pid`, `gateway.sock`) are not carried: they
+     name a process that is gone, and a pid carried could match another
+     process and read as a gateway running; they stay with the old tree
+     and go with it. Nothing outside `.hermes` is carried: the rest of the
+     folder is the installer's `HOME`, its `.local` (uv, Python, the venv,
+     `hermes`) and caches, all code, taken from the stage. A carry refused
+     partway renames the entries carried back, so the Hermes that ran is
+     whole (`serve`, its gateway started again). The tree that ran is
+     marked (`.lampos-carrying`, outside `.hermes`) before the carry and
+     unmarked once it is undone, so a try cut off between the carry and
+     the swap gets the state back at the next try's start, from `.new`
+     into the folder, before `.new` is cleared or repaired. **The gateway
+     never runs on a marked tree:** its unit has
+     `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
+     start (at boot, by the keeper, by hand) is skipped, not failed, while
+     the mark is there; a start on the stripped tree would write a fresh
+     `state.db` that the take-back then keeps over the user's (it puts back
+     only names the folder lacks, so a name the cut never reached stays
+     the user's own). A round writes the unit anew when its text differs,
+     so a lamp already installed gets the line at its next round. The
+     keeper does not wait for the next install try: at its look between
+     rounds, with Hermes's gateway wanted and down, no Hermes install
+     asked or under way, Harness's one-shot idle, and the mark there (one
+     `symlink_metadata` when it is not), it asks Harness's one-shot to put
+     the state back (an ask with `recover`, which installs nothing and
+     leaves the install's record as it is) and starts it; lamp-update's own
+     sandbox cannot write Hermes's folder. The one-shot takes the state
+     back as an install's start does and journals "Hermes's state a
+     cut-off carry had moved put back in /var/lib/lampos-hermes before the
+     gateway's start"; the ask holds the keeper's next look while it runs,
+     and the look after starts the gateway. A recovery that fails leaves
+     the mark and the gateway stopped, and is asked again at every look
+     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
+     once per distinct error (the last kept in the records folder's
+     `hermes-recover-error`); the next install try takes it back too. So
+     after a cut-off carry the gateway is down for the one-shot's
+     recovery and the keeper's next look (10 s at most) plus its own
+     start, never until someone logs in. Then two
+     renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
+     `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
+     refused, the first is undone, and the state carried back), journaled
+     "swapped for the Hermes staged ..., with Hermes's own state carried
+     (<entries>)"; then the entry points are written and, as OpenClaw's does,
+     a running lamp-tasks is started again (`systemctl try-restart
+     lamp-tasks.service`) and its merge waited for: the gateway reads its
+     `config.yaml` at its start, and the new one holds only lamp-update's
+     keys until lamp-tasks merges the forwarder as its provider and the
+     skills. The merge is seen as `provider: "custom:lamp"` in
+     `.hermes/config.yaml`, looked for every 250 ms for 20 s at most
+     (journaled "settings merged by lamp-tasks in N ms", or "not merged
+     ... starts without the lamp's provider"); with lamp-tasks not running
+     there is nothing to wait for. Then the gateway is started again
+     (journaled "started after the swap"), before the old Hermes is
+     removed, so the gap is the stop, the carry (its renames, and the
+     deletes of the staged fresh entries it replaces), the two swap
+     renames, the entry points, lamp-tasks' restart and merge (20 s at
+     most) and the gateway's own start. On lamp-ee17, before `tools` and
+     `installs` were taken from the stage, the carry's deletes (mostly the
+     staged `tools` and `installs` it replaced) took 16.4 s of a 17.7 s
+     stop-to-start. The start is made under the agent
+     gateway start lock, only while it is still enabled and OpenClaw's
+     gateway is down; otherwise it is journaled "left stopped" and the
+     keeper starts it at its next look if Hermes is still the lamp's
+     agent. A gateway that was not running is never started here: the
+     keeper (`gateway_on`, by `gateway_wanted` in `lamp-update.service`)
+     is the only one that starts an idle Hermes's gateway, so the one-shot
+     reads no selection. While a Hermes install is asked (its ask file in
+     the records folder) or recorded `installing`, the keeper's look
+     between rounds starts no wanted Hermes gateway, so none is started in
+     the middle of the swap; a not-wanted one is still stopped. When the
+     entry points are not written after the swap (`entry`), the Hermes
+     that ran is put back from `/var/lib/lampos-hermes.old` (its state
+     carried back out of the new one first, then the new one removed), its
+     entry points kept, and the gateway started on it again.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
-     or no `/usr/local/lib/lampos` folder, is `entry`. Then the old Hermes
-     removed, and, after an install that ran the installer,
-     `systemctl try-restart lamp-tasks.service`: lamp-tasks merges Hermes's
-     settings at its start (the forwarder as its provider, the lamp's
-     skills), and is started only if it was running. Hermes there at the
+     or no `/usr/local/lib/lampos` folder, is `entry`. Then, after an
+     install that ran the installer, `systemctl try-restart
+     lamp-tasks.service`: lamp-tasks merges Hermes's settings at its start
+     (the forwarder as its provider, the lamp's skills), and is started
+     only if it was running; then a gateway stopped for the swap started
+     again (above), and then the old Hermes removed. Hermes there at the
      pin with an older build's wrapper gets its config and both scripts
      again, with no installer and no restart.
    - **The one-shot's sandbox:** `ReadWritePaths=/usr/local/bin
@@ -2454,12 +2581,14 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `not_started`, `privacy_lost` and `interrupted` at the next round
      whose window is open (`RETRY_IN_NEXT_WINDOW`), that is the next
      round reached outside the setup walk. Every retry waits for its
-     window. A failed install takes out the
+     window. A failed install (except a staging failure, or one that put
+     back the Hermes its gateway ran, above) takes out the
      wrapper and the namespace script, but keeps its partial
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made
-     yet, and moves it aside (or removes it) otherwise; a `/var/lib/lampos-hermes.old` set aside
-     before the failure stays until a later install's new Hermes runs.
+     yet, and stages a new one beside it otherwise; a staging failure or a
+     try the watch cut off leaves `/var/lib/lampos-hermes.new` for the
+     next try's repair, but a failed verify removes it (above).
    - **The parts' units** (`deploy/product`): unchanged; none sets
      `LAMP_HERMES_ON_LAMP` in this change, and none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
@@ -3622,10 +3751,12 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   pinned release archive with `tar`. Each is written under a temporary name
   and renamed into place only when it matches; the voice's two go beside
   its binary through `current/`, and a round carries them to the next
-  build. Every model, the name part's own `name.onnx` among them
-  (`1d238ca7…`, the model lamp-4ace and lamp-52e6 run), is in one release of
-  ours, `models-2026-10-16`, with each model's licence beside it (the first
-  builder on #811, 2026-10-16 13:58; the fifth made it). The same-voice
+  build. Every model is in one release of ours, `models-2026-10-16`, with
+  each model's licence beside it (the first builder on #811, 2026-10-16
+  13:58; the fifth made it), except the name part's own `name.onnx`: since
+  2 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
+  release `models-2026-12-01` with its source and credit lines beside it
+  (#8907, #9226); the October one was `1d238ca7…`. The same-voice
   check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
   `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
   with its licence beside it, placed beside the voice through `current/`;

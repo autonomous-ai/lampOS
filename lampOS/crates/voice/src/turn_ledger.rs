@@ -288,7 +288,7 @@ pub const LOCAL_WRITES: [&str; 10] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 37] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 38] = [
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -317,6 +317,7 @@ pub const CANCEL_REASONS: [(&str, Terminal); 37] = [
     ("reminder_deferred", Terminal::CancelledOther),
     ("onboarding_sentence", Terminal::CancelledOther),
     ("onboarding_near_call", Terminal::CancelledOther),
+    ("onboarding_face_absent", Terminal::CancelledOther),
     ("not_speech", Terminal::CancelledOther),
     ("nothing_said", Terminal::CancelledOther),
     ("unclear", Terminal::CancelledOther),

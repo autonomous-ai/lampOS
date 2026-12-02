@@ -1,5 +1,81 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
+
+Reuse Mobile's walk instead of a second setup engine. The inspected phase-1
+head is [`6640ffee2c2089e86e61c41f50aeab25a3092915`](https://github.com/autonomous-ai/lampOS/commit/6640ffee2c2089e86e61c41f50aeab25a3092915),
+`mobile/8871-walk-lamp`: the implementation begins at
+`90dfdf3a9c175b5cfcf5c994fbeb6704c3d72101`, with warm-line changes at
+`ba79b31a9a1f6585576be05938eede84e88deffc`. Keep its existing
+`LAMP_ONBOARDING_WALK_V2`, step order/counter, walk-owned skill evidence and
+progress reporting. The inspected phase-2 head is
+[`cf9619d84e2d74c73bd73a69da9db5926ce04c7d`](https://github.com/autonomous-ai/lampOS/commit/cf9619d84e2d74c73bd73a69da9db5926ce04c7d),
+`mobile/8871-walk-lamp-2`; its `voice/src/onboarding/{walk_v2,in_language}.rs`
+and existing onboarding owner supply coached retries, pause/resume and
+whole-walk redo handling, the three-call step and translated walk lines.
+These exact sources, not an assumed current branch tip, are the reuse
+baseline. The required-face controller is an override within that walk:
+the old optional-face/name-needed rule does not govern this trial. A
+declined name remains absent while face setup proceeds.
+
+Reuse the existing SFace/YuNet product models, `who::align_full`, unit-print
+normalization, `facing::yaw_deg` and `Picture`'s native-to-working scale.
+No new recognizer or model weights are introduced. First's [29 November
+public-photo comparison](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663)
+sets the v2 gallery's recognition threshold to 0.395 for the trial, including
+imported identities. The switch-off legacy reader stays at 0.363; enrollment
+verification stays at 0.50 with a 0.15 margin. No fitting to lamp trial outcomes
+is permitted. For
+native geometry, inspect Fourth's [quality helper at
+`1e3692d652a26de8a9f1d2a3aa7606ac46b294a7`](https://github.com/autonomous-ai/lampOS/blob/1e3692d652a26de8a9f1d2a3aa7606ac46b294a7/lampOS/crates/eyes/src/quality.rs)
+from `fourth/face-quality-20261128`, draft [#8981](https://github.com/autonomous-ai/lampOS/pull/8981).
+The inspected `quality.rs` SHA-256 is
+`78f34a9167ba585b78fee2d4a7a323f86366efbc7adefb25529bb729f483b50b`.
+`required_face::trial` mechanically adapts its geometry/native-frame checks
+with provenance, requires an unclipped box, and uses the existing signed
+eye-line/nose yaw projection. The scale formula remains the exact
+no-upsample `Picture` formula. The trial does not import a default blur
+limit or invent the confirmed-person verdict that this helper lacks.
+
+The owner's [trial profile](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249105989)
+supplies the explicit observation limits: one complete YuNet detection,
+confidence at least 0.85, native eye distance at least 48 pixels,
+front within 15 degrees and left/right through 40 degrees, and a front-only
+1.4-times closer cue. The [correction](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249172153)
+calls this a trial cue response, not spoof resistance. A screen or replay
+can satisfy such observations. The shared gate keeps
+`TrialCueFitAlone` distinct from `ConfirmedFitAlone`; unavailable quality
+cannot become the latter. Blur and a qualified person decision still need
+their own measured operating points before any default-on proposal.
+
+Move the already shared required-face proof rules into `lamp-msgs`, retaining
+Voice's old proof import as a re-export. Reuse `lamp-turn-owner::BootId`,
+the existing caller identity witness and monotonic acquisition clock,
+bounded `lamp-ipc::private_store` loading/replacement and the product's
+stable-ID shape. One off-thread owner extends that storage pattern with a
+version-2 sidecar, source-v1 digest checks, exact-attempt receipts and a
+generation/permission permit held across rename and directory sync. It
+never asks a model to allocate an identity or declare durability. Legacy
+writers are fenced for the whole trial lifetime; scoped v2 erasure uses
+the same writer, while imported-v1 erasure remains explicitly unavailable.
+The same exact-receipt release operation permits a later explicit redo
+without deleting history. On redo the authoritative binding pins the
+existing bank, all fresh verification prints score against it, and the
+stable identity revision/anchor/spare bank stay unchanged. New coverage
+coefficients belong to that attempt's retained evidence. The history is
+bounded to 128 receipts within 2 MiB and refuses capacity exhaustion rather
+than evicting prior proof. Legacy ingress is read-only, and the projected
+known-face record is fenced by acquisition, runtime generation and the
+original camera permission hold.
+
+Generated fixtures exercise numerical boundaries, source/cue continuity,
+anonymous IDs, revocation and known-digest recovery. They do not qualify
+recognition accuracy, liveness or lamp latency. The code remains behind the
+existing walk switch, with no unit enabled. See the
+[Eyes runtime](eyes.md#required-face-setup-trial-8971) and
+[local protocol](msgs.md#required-face-local-contract-8971-not-a-bus-topic)
+for the bounded recipe and remaining runtime limits.
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before
@@ -2419,3 +2495,56 @@ Sterling and Toby.
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
 
+
+
+## #9013: carry over the measured setup-walk repairs
+
+Compared Mobile's exact `ea656385433c429abef175815b2ecca33f861d0e` source and
+run-line regressions with #9013 `b6c2f2801e37bccf3f6ec100b7d6c237bfe936aa`.
+Reuse its asked-on-playback contract, bounded blue-try recognition, fixed-line
+pass-through and premature/closed-step reply regressions. Adapt retry and
+cut-make evidence to #9013's persisted budgets and producer-bound receipts.
+Keep the existing V1 off-switch serialization, stop, privacy and calibration
+paths. Do not port the optional face/name-only exit: the owner's required-face
+rule remains. Do not copy per-reply-piece filesystem reads or the optional
+face-save acknowledgement cache; bounded owner snapshots and required-face
+playback already supply stronger boundaries. See the [item-by-item record](setup-benchmark-carryover.md).
+
+## Observe direct calls without changing them (#9145, 2026-11-30)
+
+Keep the current Actions, Body, Tasks, Say and Control parsers, authorization,
+execution and replies as the behavior baseline. Reuse `lamp-bus` event
+publication and the bounded worker pattern in `bus::logging`; share the new
+content-free schema in Msgs and the queue/clock/caller handling in IPC. The
+existing stream/SCM credential boundaries identify only fixed caller classes.
+No V1 command routing, telemetry transport or separate daemon is introduced.
+The new observation is a server receipt, not a physical success claim.
+[The contract](actions-done.md) names the initial six boundaries and the
+qualification still owed on the lamp.
+
+
+## #9145 v2: owner evidence, command receipts and coverage
+
+V1 `hal/drivers/voice/_internal/live_playback.py` counts successful speaker
+writes instead of provider generation and consumes existing mixer output on
+control/API threads without capture-thread I/O (`record_written`,
+`observe_mixer`). Keep those boundaries, not its content-bearing log fields,
+250 ms activity approximation or cached percentage as an action outcome.
+Current Rust `Volume` and the accepted speaker receipts are the implementation
+baseline: reporting off retains their reads, decisions and replies unchanged.
+
+Keep #9168's v1 command receipts. Add distinct fixed v2 observation records
+from the effect owner, rather than inventing socket commands for automatic
+changes or inferring applied effects from receipt success. Control forwarding
+must not double-count Actions' mixer observation. Physical input recognition
+and Voice cancellation/playback context have separate kinds and owners.
+
+Reuse bus clock identity and bounded reporter queues. Add pre-queue observation
+sequences and closed-prefix checkpoints with loss/rejection/source-gap totals;
+open work cannot close a tail. Preserve unknown when readback, context or
+coverage is missing. The only added hardware probe is the enabled absolute-
+volume diagnostic baseline, with a separate 20 ms timeout and unknown on
+failure; no probe while off. Its board cost is unmeasured. Coverage is not
+exposure, uptime is not a denominator, and nothing becomes a reward. The
+[EN](actions-done.md#v2-owner-observations-and-coverage) and
+[VI](vi/actions-done_vi.md) contracts name the precise limits.

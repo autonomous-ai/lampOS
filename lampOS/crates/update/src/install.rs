@@ -142,6 +142,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-mood.service",
         include_str!("../../../deploy/product/lamp-mood.service"),
     ),
+    // One snapshot of the moment for the other parts (#9154, docs/world.md);
+    // off unless set.
+    (
+        "lamp-world.service",
+        include_str!("../../../deploy/product/lamp-world.service"),
+    ),
     // What the lamp sees for its skills (#6543, docs/seen.md); off unless
     // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose frame link it keeps.
     (
@@ -389,6 +395,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-update.service",
     "lamp-voice.service",
     "lamp-waking.service",
+    "lamp-world.service",
 ];
 /// The existing recorder command: local bounded notes, never a cloud send.
 pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf");
@@ -815,6 +822,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
     "2b668599daeadaaf20562188b169326221e950b0e7da42e173c5866eaa5b787c", // #8708: the offline ring clips, each reminder's words as sound
     "f36f4b63210494cc8848061509c7b085996bfbf3154f2059c58111e0ad623d3c", // #7415: lamp-npu's state folder, its fetched models

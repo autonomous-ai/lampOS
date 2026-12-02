@@ -1552,7 +1552,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 31, "{gated:?}");
+    assert_eq!(gated.len(), 32, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -6098,7 +6098,9 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
 /// The pinned list itself: every model under `/opt/lampOS`, from our models
 /// releases, pinned by a whole SHA-256; the voice's two the ones the turn-end
 /// worker checks, and `name.onnx` the one the lamps run (the first builder
-/// on #811, 13:58). The same-voice check's CAM++ (#829) is the one
+/// on #811, 13:58): since 1 Dec heylamp-7, from its own release
+/// `models-2026-12-01` (#8907), pinned here by its whole SHA-256 and size.
+/// The same-voice check's CAM++ (#829) is the one
 /// docs/same-voice.md pins, placed beside the voice, and no product unit names
 /// it; the product's updater turns on models in a round (same-voice step 2).
 /// The ears' YAMNet pair (#6232) is the one `classes.rs` pins, from its own
@@ -6121,9 +6123,14 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let yamnet_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11/";
     let campplus = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+    let name_release =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
+    let name_path = "/opt/lampOS/name/models/name.onnx";
     for model in &models {
         let from = if model.path.ends_with(campplus) {
             same_voice_release
+        } else if model.path == name_path {
+            name_release
         } else if model.path.starts_with("/opt/lampOS/ears/") {
             yamnet_release
         } else {
@@ -6131,6 +6138,13 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         };
         assert!(model.url.starts_with(from), "{}", model.url);
     }
+    let name = models.iter().find(|m| m.path == name_path).unwrap();
+    assert_eq!(name.url, format!("{name_release}name.onnx"));
+    assert_eq!(name.bytes, 124_135);
+    assert_eq!(
+        name.sha256,
+        "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35"
+    );
     let same_voice = models.iter().find(|m| m.path.ends_with(campplus)).unwrap();
     assert_eq!(
         same_voice.path,

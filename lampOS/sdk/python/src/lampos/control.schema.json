@@ -27,7 +27,7 @@
       "format": "date-time"
     },
     "grant": {
-      "description": "What a paired client may do. body: gestures, moves, look, joints; light; speak: say and sound; look: presence events; hear: registered phrases; sound: sound classes; skills: its own skills put on the lamp, which run on their own after it goes; air: the air sensor's readings (get air, air.changed); device: the lamp's own processor, memory, disk and temperatures (get device); camera: the camera's pictures (camera.snapshot, camera.stream) and a person's pose in a picture of the computer's own (pose), never while the lamp is private; microphone: the microphone's sound (microphone.stream), never while the lamp is private; speaker: sound played through the lamp's speaker, any sound and not only the lamp's own voice (speaker.stream), never while the lamp is private; notes: its own small key/value notes kept on the lamp (notes.set, notes.get, notes.delete, notes.list), gone with its revoke; speech: every line the lamp says out loud (lamp.said), which can be personal, never what a person says to it; volume: the speaker's volume alone (volume, get volume, volume.changed), never a sound, which speak gives too.",
+      "description": "What a paired client may do. body: gestures, moves, look, joints; light; speak: say and sound; look: presence events; hear: registered phrases; sound: sound classes; skills: its own skills put on the lamp, which run on their own after it goes; air: the air sensor's readings (get air, air.changed); device: the lamp's own processor, memory, disk and temperatures (get device); camera: the camera's pictures (camera.snapshot, camera.stream) and a person's pose in a picture of the computer's own (pose), never while the lamp is private; microphone: the microphone's sound (microphone.stream), never while the lamp is private; speaker: sound played through the lamp's speaker, any sound and not only the lamp's own voice (speaker.stream), never while the lamp is private; notes: its own small key/value notes kept on the lamp (notes.set, notes.get, notes.delete, notes.list), gone with its revoke; speech: every line the lamp says out loud (lamp.said), which can be personal, never what a person says to it; volume: the speaker's volume alone (volume, get volume, volume.changed), never a sound, which speak gives too; agent: tasks started on the lamp's own agent (agent.task, task.progress, task.done), given only by the owner in the app, which is the owner's consent, and never by default.",
       "enum": [
         "body",
         "light",
@@ -43,7 +43,8 @@
         "speaker",
         "notes",
         "speech",
-        "volume"
+        "volume",
+        "agent"
       ]
     },
     "part": {
@@ -71,7 +72,9 @@
         "body.state",
         "air.changed",
         "volume.changed",
-        "lamp.said"
+        "lamp.said",
+        "task.progress",
+        "task.done"
       ]
     },
     "state_name": {
@@ -279,6 +282,9 @@
         },
         {
           "$ref": "#/$defs/speaker.stream"
+        },
+        {
+          "$ref": "#/$defs/agent.task"
         }
       ]
     },
@@ -1199,6 +1205,30 @@
       ],
       "additionalProperties": false
     },
+    "agent.task": {
+      "description": "Starts a task on the lamp's own agent (OpenClaw only), in the person's words. Needs agent, and no lease; not held to quiet hours. Off unless the lamp's LAMP_TASKS_COMPUTER_TASKS is on. At most one a minute and 20 a day from a computer, even with the door's rates off. Answered with task and engine once the task has started; its steps come as task.progress and its end as task.done, to this computer alone.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "agent.task"
+        },
+        "text": {
+          "description": "What the agent is to do: 1 to 2000 characters (Unicode scalar values), not only white space.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "text"
+      ],
+      "additionalProperties": false
+    },
     "listen.set": {
       "description": "This computer's mute: false holds it (`mute: held`) until it says true (`mute: lifted`, or `nothing_held`), its last connection closes, it is revoked, or a hand on the head lifts it, said as a done cut_short on the listen.set that held it. A stop doesn't lift it. Needs hear.",
       "type": "object",
@@ -1413,7 +1443,7 @@
     "reply": {
       "oneOf": [
         {
-          "description": "Taken. A pair reply carries client and grants; hello carries lamp, grants and limits; lease.take and lease.renew carry lease and until; get carries state, the states asked for by name; skill.push carries got for each part but the last, and skill (and moves) for the last; skill.list carries skills; app.push carries got for each part but the last, and app for the last; app.list carries apps; app.remove carries removed; camera.snapshot carries jpeg, bytes and age_ms; camera.stream carries stream and, on, fps and fps_now; pose carries pose, width, height, model and ms; sound.upload carries got for each part but the last, and sound for the last; sound.list carries sounds; sound.remove carries removed; notes.set carries key and bytes; notes.get carries key, found and, when found, value; notes.delete carries key and deleted; notes.list carries keys, count, total, bytes, keys_max and bytes_max; turn.end carries turn and started; listen.set carries mute; microphone.stream carries stream and, on, sample_rate, channels, format, block_ms and source.",
+          "description": "Taken. A pair reply carries client and grants; hello carries lamp, grants and limits; lease.take and lease.renew carry lease and until; get carries state, the states asked for by name; skill.push carries got for each part but the last, and skill (and moves) for the last; skill.list carries skills; app.push carries got for each part but the last, and app for the last; app.list carries apps; app.remove carries removed; camera.snapshot carries jpeg, bytes and age_ms; camera.stream carries stream and, on, fps and fps_now; pose carries pose, width, height, model and ms; sound.upload carries got for each part but the last, and sound for the last; sound.list carries sounds; sound.remove carries removed; notes.set carries key and bytes; notes.get carries key, found and, when found, value; notes.delete carries key and deleted; notes.list carries keys, count, total, bytes, keys_max and bytes_max; turn.end carries turn and started; listen.set carries mute; microphone.stream carries stream and, on, sample_rate, channels, format, block_ms and source; agent.task carries task and engine.",
           "type": "object",
           "properties": {
             "re": {
@@ -1913,6 +1943,15 @@
             },
             "bytes_max": {
               "type": "integer"
+            },
+            "task": {
+              "description": "agent.task's: the task's number on the lamp, as task.progress and task.done carry it.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "engine": {
+              "description": "agent.task's: the agent that took the task; only openclaw for now.",
+              "type": "string"
             },
             "turn": {
               "description": "turn.end's: \"ended\"; speaker.stream's: this stream's number (a speaker.ended with another turn is not this stream's end).",
@@ -3066,6 +3105,92 @@
           "if": {
             "properties": {
               "ev": {
+                "const": "task.progress"
+              }
+            }
+          },
+          "then": {
+            "description": "One step of a task this computer started with agent.task, sent to it alone (needs agent). tool, args and result are the agent's own words, cut short by the lamp: untrusted text.",
+            "properties": {
+              "task": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number agent.task answered."
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The step's number within the task."
+              },
+              "kind": {
+                "enum": [
+                  "call",
+                  "reply",
+                  "error"
+                ],
+                "description": "A tool call of the agent's, its reply, or an error."
+              },
+              "tool": {
+                "type": "string"
+              },
+              "args": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean",
+                "description": "Whether the step went well, when the agent said."
+              }
+            },
+            "required": [
+              "task",
+              "n",
+              "kind"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
+                "const": "task.done"
+              }
+            }
+          },
+          "then": {
+            "description": "A task this computer started with agent.task has settled, once per task, sent to it alone (needs agent).",
+            "properties": {
+              "task": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The number agent.task answered."
+              },
+              "state": {
+                "enum": [
+                  "finished",
+                  "needs_input",
+                  "stopped",
+                  "failed"
+                ]
+              },
+              "result": {
+                "type": "string",
+                "description": "The last reply step's result the lamp saw for this task: the agent's last words, cut short by the lamp, untrusted text. Left out when no reply step was seen."
+              }
+            },
+            "required": [
+              "task",
+              "state"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ev": {
                 "const": "camera.frame"
               }
             }
@@ -3396,6 +3521,10 @@
             "null"
           ],
           "description": "Whether this lamp may stand; with false, the arm has no poses."
+        },
+        "app_reach": {
+          "type": "boolean",
+          "description": "Whether a computer's hold and move take the app's reach (LAMP_BODY_APP_REACH with the reach map read and holding, #8983): the shoulder's, the elbow's and the pitch's min_deg and max_deg are then that reach around the stand, not the fold to the stand."
         },
         "speed_deg_s": {
           "type": [

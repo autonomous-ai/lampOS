@@ -254,10 +254,18 @@ name = "lamp-msgs"
 version = "0.1.0"
 dependencies = [
  "lamp-bus",
+ "lamp-turn-owner",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "lamp-turn-owner"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

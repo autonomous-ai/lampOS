@@ -255,6 +255,20 @@ pub const KEPT_FILE: &str = lamp_agent_gateway::hermes::STATE_PATH;
 /// read by lamp-tasks at each check.
 pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 
+/// A virtual lamp's OpenClaw gateway (lamp-sim `--tasks`): `ws://127.0.0.1:PORT` only, never another host.
+pub const DESK_GATEWAY_URL: &str = "LAMP_TASKS_DESK_GATEWAY_URL";
+/// A virtual lamp's gateway token file, in place of `/var/lib/lampos-openclaw/gateway-token`.
+pub const DESK_GATEWAY_TOKEN: &str = "LAMP_TASKS_DESK_GATEWAY_TOKEN";
+
+/// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
+pub fn desk_gateway(value: Option<&str>) -> Option<String> {
+    let port = value?.strip_prefix("ws://127.0.0.1:")?;
+    port.parse::<u16>()
+        .ok()
+        .filter(|port| *port > 0)
+        .map(|port| format!("ws://127.0.0.1:{port}"))
+}
+
 /// The lamp's real session for `engine`:
 /// - OpenClaw: its gateway on loopback ([`crate::gateway::PORT`]), its
 ///   token from the product's file, the one kept session `agent:main:lamp`,
@@ -268,11 +282,19 @@ pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
-            let cfg = lamp_agent_gateway::openclaw::Config {
+            let mut cfg = lamp_agent_gateway::openclaw::Config {
                 url: format!("ws://127.0.0.1:{}", crate::gateway::PORT),
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..lamp_agent_gateway::openclaw::Config::default()
             };
+            // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
+            // file. The product's unit sets neither.
+            if let Some(url) = desk_gateway(std::env::var(DESK_GATEWAY_URL).ok().as_deref()) {
+                cfg.url = url;
+            }
+            if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
+                cfg.token_path = path.into();
+            }
             Some(Box::new(lamp_agent_gateway::openclaw::Session::new(cfg)))
         }
         EngineKind::Hermes => {
@@ -476,6 +498,19 @@ pub enum End {
     Aborted,
 }
 
+/// A direct turn as the steps' reader sees it (#9211, `steps.rs`): its run
+/// id once handed over (lamp-tasks' own key, `lamp-<name>-<n>`, which the
+/// gateway keeps as the run's id), when its hand-over began (ms since
+/// 1970), whether it ended, and when: its run's last event as the gateway
+/// told it (`Progress::updated_at`), when known.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunSeen {
+    pub run: Option<String>,
+    pub sent_unix_ms: Option<u64>,
+    pub ended: bool,
+    pub ended_unix_ms: Option<u64>,
+}
+
 #[derive(Clone, Debug)]
 struct Run {
     /// The engine whose session it is handed to.
@@ -497,6 +532,9 @@ struct Run {
     /// whose count is still high after its reset never loops on resets.
     rotated: bool,
     run: Option<RunId>,
+    /// When its hand-over began, the first one tried (#9211: the steps'
+    /// window in the kept session, [`Direct::run_seen`]).
+    sent_at: Option<SystemTime>,
     progress: Option<Progress>,
     end: Option<End>,
 }
@@ -825,6 +863,25 @@ impl Direct {
         self.lock().find(agent).is_some()
     }
 
+    /// `agent`'s turn as the steps' reader follows it in the kept session
+    /// (#9211); `None` for one not here.
+    pub fn run_seen(&self, agent: &str) -> Option<RunSeen> {
+        let ms = |at: SystemTime| {
+            let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+            u64::try_from(since.as_millis()).ok()
+        };
+        self.lock().find(agent).map(|run| RunSeen {
+            run: run.run.as_ref().map(|id| id.0.clone()),
+            sent_unix_ms: run.sent_at.and_then(ms),
+            ended: run.end.is_some(),
+            ended_unix_ms: run
+                .end
+                .as_ref()
+                .and(run.progress.as_ref())
+                .and_then(|progress| ms(progress.updated_at)),
+        })
+    }
+
     /// A turn with agent id `agent`, answered `answer`, for the crate's
     /// tests of the store.
     #[cfg(test)]
@@ -849,6 +906,7 @@ impl Direct {
             reset_spent: false,
             rotated: false,
             run: Some(RunId("run-test".into())),
+            sent_at: None,
             progress: None,
             end: Some(end),
         });
@@ -1179,6 +1237,7 @@ impl Direct {
             reset_spent: false,
             rotated: false,
             run: None,
+            sent_at: None,
             progress: None,
             end: None,
         });
@@ -1283,6 +1342,7 @@ impl Direct {
             None
         };
         let began = Instant::now();
+        let sent_at = SystemTime::now();
         let sent = match adopted {
             Some(run) => {
                 eprintln!(
@@ -1311,6 +1371,7 @@ impl Direct {
                         cancelled = Some(run.clone());
                     }
                     entry.run = Some(run);
+                    entry.sent_at.get_or_insert(sent_at);
                     entry.progress = progress;
                 }
                 drop(inner);
@@ -2451,6 +2512,7 @@ pub fn listed_of(
         reset_spent: false,
         rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
     })
@@ -2497,6 +2559,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         reset_spent: false,
         rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
     })

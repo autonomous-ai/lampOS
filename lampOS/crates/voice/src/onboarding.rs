@@ -15,6 +15,9 @@
 //! Off unless `LAMP_ONBOARDING=on` and `LAMP_ONBOARDING_FILE` names an
 //! absolute path: then nothing here runs, no function is declared and no
 //! file is read or written.
+#[cfg(test)]
+mod explicit_start_tests;
+pub(crate) mod forget;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;
 pub(crate) mod harness_line;
@@ -24,8 +27,18 @@ pub(crate) mod learn_later;
 pub(crate) mod legacy_words;
 pub(crate) mod near;
 pub(crate) mod privacy;
+pub(crate) mod reconcile;
+pub mod required_face;
+pub(crate) mod required_face_flow;
 pub mod skill;
 pub(crate) mod storage;
+pub(crate) mod walk_v2;
+
+/// Initial mailbox/storage settling time. App progress is published only
+/// when the current ask reaches accepted speaker playback, not while queued.
+const ASKED_LEAD_US: u64 = 1_500_000;
+/// The app's progress save cannot hold the first spoken line indefinitely.
+const ASKED_STORAGE_WAIT_US: u64 = 5_000_000;
 #[cfg(test)]
 pub(crate) use legacy_words::*;
 #[cfg(test)]
@@ -45,6 +58,7 @@ use std::{
 
 pub const ENVIRONMENT: &str = "LAMP_ONBOARDING";
 pub const FILE_ENVIRONMENT: &str = "LAMP_ONBOARDING_FILE";
+const PRODUCT_SETUP_DONE: &str = "/var/lib/lampos-setup/done";
 /// `on`: a step the model ends is nudged to report itself once answered,
 /// "who you are" falls back to the name heard, and "where you sit" takes a
 /// steady face after its guide while the head moves (row 10 try 4 on
@@ -207,6 +221,14 @@ pub enum Step {
     RoomSounds,
     FaceExpressions,
     Preferences,
+    /// The walk's own, with `LAMP_ONBOARDING_WALK_V2` on (#8871): a skill
+    /// tried by voice ("turn blue"), done when a light call ran from the
+    /// person's own line. Never in the skill file: its words are in code
+    /// ([`walk_v2`]), and an older build refuses a new step there.
+    TrySkill,
+    /// The walk's own as [`Step::TrySkill`]: a skill made by voice, done
+    /// when `make_skill` made one from the person's own line.
+    MakeSkill,
 }
 
 impl Step {
@@ -225,6 +247,8 @@ impl Step {
             Step::RoomSounds => ROOM_SOUNDS,
             Step::FaceExpressions => FACE_EXPRESSIONS,
             Step::Preferences => "preferences",
+            Step::TrySkill => walk_v2::TRY_SKILL,
+            Step::MakeSkill => walk_v2::MAKE_SKILL,
         }
     }
 
@@ -239,6 +263,8 @@ impl Step {
             "room_sounds" => Some(Self::RoomSounds),
             "face_expressions" => Some(Self::FaceExpressions),
             "preferences" => Some(Self::Preferences),
+            walk_v2::TRY_SKILL if walk_v2::on() => Some(Self::TrySkill),
+            walk_v2::MAKE_SKILL if walk_v2::on() => Some(Self::MakeSkill),
             _ => None,
         }
     }
@@ -262,6 +288,11 @@ impl Step {
             "who" | "name" | "my_name" | "who_i_am" => Some(Self::WhoYouAre),
             "pet" | "head" => Some(Self::Touch),
             "voice" | "sound" | "how_i_sound" => Some(Self::HowYouSound),
+            "call_lamp" if walk_v2::on() => Some(Self::HowYouSound),
+            "try" | "try_a_skill" if walk_v2::on() => Some(Self::TrySkill),
+            "make" | "make_a_skill" | "teach" | "teach_lamp" if walk_v2::on() => {
+                Some(Self::MakeSkill)
+            }
             _ => None,
         })
     }
@@ -275,7 +306,7 @@ impl Step {
         matches!(
             self,
             Step::WhereYouSit | Step::WhoYouAre | Step::Touch | Step::Preferences
-        )
+        ) || (walk_v2::on() && matches!(self, Step::TrySkill | Step::MakeSkill))
     }
 
     /// What the model may report of this step: a measured step only that
@@ -286,7 +317,10 @@ impl Step {
             | Step::Touch
             | Step::Privacy
             | Step::HowYouSound
-            | Step::GivingWay => outcome == Outcome::Skipped,
+            | Step::GivingWay
+            // Done only by a call that ran from the person's line (#8871).
+            | Step::TrySkill
+            | Step::MakeSkill => outcome == Outcome::Skipped,
             _ => outcome != Outcome::NotAvailable,
         }
     }
@@ -296,7 +330,12 @@ impl Step {
     fn says_its_skip(self) -> bool {
         matches!(
             self,
-            Step::WhereYouSit | Step::Touch | Step::HowYouSound | Step::GivingWay
+            Step::WhereYouSit
+                | Step::Touch
+                | Step::HowYouSound
+                | Step::GivingWay
+                | Step::TrySkill
+                | Step::MakeSkill
         )
     }
 
@@ -477,6 +516,62 @@ pub struct Progress {
     /// Reviewer-lead's P3). An older voice ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tried: Vec<String>,
+    /// A voice pause belongs to this walk across a restart. Old readers ignore it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_paused: bool,
+    /// Strict spoken Hey Lamp evidence, separate from acoustic calibration.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_call_accepted: bool,
+    /// First Call Lamp opportunity; restart cannot renew the three-minute bound.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub walk_v2_call_started_unix_ms: u64,
+    /// The optional name was confirmed or explicitly declined. Face enrollment
+    /// is a separate required phase and cannot be completed by this decision.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_name_decided: bool,
+    /// Invalidates delayed skill evidence on pause, person loss and redo.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub walk_v2_evidence_generation: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub walk_v2_face_attempts: u64,
+    /// Recovery lines already reserved durably for this face attempt.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub walk_v2_face_fault_lines: u8,
+    /// The bounded recovery budget was exhausted; only a direct retry clears it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_face_fault_paused: bool,
+    /// Receipt whose exact success sentence was played whole before this walk
+    /// recorded who_you_are done. No name or old face save can substitute.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_v2_face_receipt: Option<BootId>,
+    /// Private stable-target digest paired with that receipt, never a display name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_v2_face_target: Option<[u8; 32]>,
+    /// Non-identifying token held only while both private stores are scrubbed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_v2_face_scrub: Option<BootId>,
+    /// Confirmed redo is durable before the old face transaction is released
+    /// or cancelled. The face worker clears it only after that exact handoff.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_face_redo: bool,
+    /// A verified identity existed before redo. Fresh target resolution must
+    /// not fall back to allocating another identity, even across a crash.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_face_existing_required: bool,
+    /// Preserve a legacy outcome while the new required phase is unfinished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_v2_legacy_who: Option<Kept>,
+    /// Bounded unsuccessful task attempts in the six public v2 steps.
+    #[serde(default, skip_serializing_if = "no_walk_failures")]
+    pub walk_v2_failures: [u8; 6],
+    /// Two exact failed tool-call hashes per skill exercise. Retained with the
+    /// attempt counters so a repeated mailbox append is not another attempt.
+    #[serde(default, skip_serializing_if = "no_failed_calls")]
+    pub walk_v2_failed_calls: [Vec<String>; 2],
+    /// The example was refused by the current maker. This chooses another
+    /// suggestion; it is neither a completed exercise nor a failed attempt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_make_refused: bool,
     /// Durable deduplication of verified physical-close/reopen completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy_done_attempt: Option<BootId>,
@@ -673,6 +768,18 @@ fn is_zero(value: &u8) -> bool {
     *value == 0
 }
 
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
+fn no_walk_failures(value: &[u8; 6]) -> bool {
+    value.iter().all(|attempts| *attempts == 0)
+}
+
+fn no_failed_calls(value: &[Vec<String>; 2]) -> bool {
+    value.iter().all(Vec::is_empty)
+}
+
 /// The onboarding file's steps as a build from before `later` (#3996) reads
 /// them. That build's `Outcome` has no `later`, and its storage refuses a
 /// file it cannot parse, so a lamp put back to it (the updater's confirm
@@ -774,17 +881,17 @@ impl Progress {
     /// invitation never played (the voice stopped between its offer and its
     /// first audio) is given back, so the next offer asks it again with the
     /// same number. Only while the step has no outcome, only a prompt
-    /// with no try of its own, and only once per part per setup/redo (a
-    /// second restart before first audio counts it); the marks are cleared
-    /// either way.
-    pub(crate) fn give_unheard_back(&mut self) {
+    /// with no try of its own. The legacy walk returns it only once per
+    /// part per setup/redo. Active v2 may return it again within its durable
+    /// three-minute opportunity; saved v2 metadata never enables this off.
+    pub(crate) fn give_unheard_back(&mut self, walk_v2: bool) {
         let open = !self.steps.contains_key(Step::HowYouSound.name());
         let (near, sentence) = (
             std::mem::take(&mut self.near_call_unheard),
             std::mem::take(&mut self.sentence_unheard),
         );
         if open
-            && !self.near_call_given_back
+            && (!self.near_call_given_back || walk_v2)
             && near != 0
             && near == self.near_call_prompts
             && self.near_call_tries.len() < usize::from(near)
@@ -802,6 +909,28 @@ impl Progress {
     pub(crate) fn check(&self) -> io::Result<()> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid onboarding progress");
         if self.privacy_invitation_tries > 2 || self.giving_way_tries > giving_way::MOST_TRIES {
+            return Err(invalid());
+        }
+        if self.walk_v2_face_fault_lines > 2
+            || self.walk_v2_failures.iter().any(|attempts| *attempts > 2)
+        {
+            return Err(invalid());
+        }
+        if self
+            .walk_v2_face_target
+            .is_some_and(|target| target == [0; 32] || self.walk_v2_face_receipt.is_none())
+        {
+            return Err(invalid());
+        }
+        if self.walk_v2_failed_calls.iter().any(|calls| {
+            calls.len() > 2
+                || calls.iter().any(|key| {
+                    key.len() != 64
+                        || !key
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                })
+        }) {
             return Err(invalid());
         }
         if self.face_again_names.len() > MOST_TOLD_IDS
@@ -841,6 +970,7 @@ impl Progress {
                 kept.outcome == Outcome::Done
                     && self.sentence_prompts == 0
                     && tries.is_empty()
+                    && !self.walk_v2_call_accepted
             })
         {
             return Err(invalid());
@@ -884,6 +1014,14 @@ struct OwedNote {
     unsaid: u8,
     /// [`Onboarding::owed`] is this line owed again: said once it is quiet.
     again: bool,
+}
+
+#[derive(Clone, Copy)]
+struct NameInvitation {
+    turn: (BootId, u64),
+    asking: Asking,
+    walk: u64,
+    generation: u64,
 }
 
 #[derive(Default)]
@@ -1108,6 +1246,131 @@ pub(crate) const CAMERA_RECEIPT_MS: u64 = 2_000;
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
 const EYES_SOURCE: &str = "eyes";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ProductSetup {
+    #[default]
+    Pending,
+    Absent,
+    Present,
+    Unavailable,
+}
+
+impl ProductSetup {
+    fn checked(result: io::Result<()>) -> Self {
+        match result {
+            Ok(()) => Self::Present,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::Absent,
+            Err(_) => Self::Unavailable,
+        }
+    }
+
+    fn at(path: &Path) -> Self {
+        // A dangling symlink still means a marker exists, never a first run.
+        Self::checked(std::fs::symlink_metadata(path).map(|_| ()))
+    }
+}
+
+struct SetupProbe {
+    requests: std::sync::mpsc::SyncSender<std::sync::mpsc::SyncSender<ProductSetup>>,
+    pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl SetupProbe {
+    fn start(check: impl Fn() -> ProductSetup + Send + 'static) -> io::Result<Self> {
+        let pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let working = pending.clone();
+        let (requests, work) =
+            std::sync::mpsc::sync_channel::<std::sync::mpsc::SyncSender<ProductSetup>>(1);
+        let _worker = std::thread::Builder::new()
+            .name("walk-setup-gate".into())
+            .spawn(move || {
+                while let Ok(reply) = work.recv() {
+                    let result = check();
+                    working.store(false, std::sync::atomic::Ordering::Release);
+                    let _ = reply.try_send(result);
+                }
+            })?;
+        Ok(Self { requests, pending })
+    }
+
+    fn request(&self) -> WalkStartGate {
+        let unavailable = || WalkStartGate {
+            product: ProductSetup::Unavailable,
+            ..WalkStartGate::default()
+        };
+        // A stalled read has exactly one owner across every voice cycle.
+        // Later cycles fail closed immediately; none queues another probe.
+        if self
+            .pending
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            return unavailable();
+        }
+        let (reply, result) = std::sync::mpsc::sync_channel(1);
+        if self.requests.try_send(reply).is_err() {
+            self.pending
+                .store(false, std::sync::atomic::Ordering::Release);
+            return unavailable();
+        }
+        WalkStartGate {
+            result: Some(result),
+            ..WalkStartGate::default()
+        }
+    }
+}
+
+#[derive(Default)]
+struct WalkStartGate {
+    product: ProductSetup,
+    result: Option<std::sync::mpsc::Receiver<ProductSetup>>,
+    /// Local to this voice cycle. Neither saved progress nor a restored pause
+    /// can authorize another automatic start after a restart.
+    explicitly_started: bool,
+    control_fenced: bool,
+}
+
+impl WalkStartGate {
+    fn probe() -> Self {
+        static PROBE: std::sync::OnceLock<Option<SetupProbe>> = std::sync::OnceLock::new();
+        PROBE
+            .get_or_init(|| {
+                SetupProbe::start(|| ProductSetup::at(Path::new(PRODUCT_SETUP_DONE))).ok()
+            })
+            .as_ref()
+            .map_or_else(
+                || Self {
+                    product: ProductSetup::Unavailable,
+                    ..Self::default()
+                },
+                SetupProbe::request,
+            )
+    }
+
+    fn poll(&mut self) {
+        let Some(result) = self.result.as_ref() else {
+            return;
+        };
+        match result.try_recv() {
+            Ok(product) => self.product = product,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.product = ProductSetup::Unavailable;
+            }
+        }
+        self.result = None;
+    }
+
+    fn allowed(&self) -> bool {
+        self.explicitly_started || self.product == ProductSetup::Absent
+    }
+}
+
 pub struct Onboarding {
     file: PathBuf,
     definition: Arc<skill::Definition>,
@@ -1116,6 +1379,9 @@ pub struct Onboarding {
     committed: Progress,
     storage: storage::Client,
     initialized: bool,
+    /// Product setup completion is checked off the interaction loop. A saved
+    /// walk alone never arms a new voice cycle on an already configured lamp.
+    start_gate: WalkStartGate,
     /// The progress was first loaded in this voice cycle ([`Progress::give_unheard_back`]).
     started: bool,
     storage_epoch: u64,
@@ -1191,6 +1457,52 @@ pub struct Onboarding {
     nudge: bool,
     /// [`FIRST_TRIES_ENVIRONMENT`].
     first_tries: bool,
+    /// The walk Lamp leads by voice ([`walk_v2`], `LAMP_ONBOARDING_WALK_V2`,
+    /// #8871): try and make a skill after how you sound, Wi-Fi counted as
+    /// step one, the state lines and the done line of what was learned.
+    walk_v2: bool,
+    /// A skill may be made by voice (`LAMP_MAKE_SKILL=on`): "make a skill"
+    /// is offered only then.
+    make_on: bool,
+    /// The state lines last set ([`walk_v2::set_state`]), by what they say.
+    state_key: Option<(Step, usize, usize, bool, bool)>,
+    /// An actual whole prompt's answer window. Never restored or renewed by
+    /// publishing an unchanged state, polling, or a model-generated line.
+    answer_opened_unix_ms: Option<u64>,
+    /// Optional name gets a bounded quiet opportunity after actual whole
+    /// playback, independent of the required face phase's completion gate.
+    name_answer_since_us: Option<u64>,
+    name_invitation: Option<NameInvitation>,
+    /// Set only after the receipt-backed success line played completely.
+    /// Legacy mailbox/tool reports never set this completion capability.
+    required_face_complete: bool,
+    face_flow: required_face_flow::Flow,
+    /// The walk step told to the app as asked (#8871), with when in Unix
+    /// ms ([`lamp_msgs::OnboardingPending::asking`]), observed only when
+    /// the current ask actually starts accepted playback.
+    asked_told: Option<(Step, u64)>,
+    /// Bounded current playback evidence for app ask timing.
+    playing: Option<(BootId, u64)>,
+    words_turn: Option<u64>,
+    playing_words: String,
+    /// The person paused the walk by voice (#8871 phase 2, `{"walk":
+    /// "pause"}` from the worker after its one confirm): nothing is asked
+    /// until they carry on. Since when nobody has been in view while
+    /// paused, and whether the one offer to carry on was made since.
+    voice_paused: bool,
+    /// Every walk step is needed (#8871, the owner): a step tried and not
+    /// done is asked again, coached, never ended `later`. How many times
+    /// each was asked again, the step asked again next and from when
+    /// ([`walk_v2::reask_gap_us`]), and the step just asked again, whose
+    /// failed or later line is never said.
+    coached: std::collections::BTreeMap<Step, u8>,
+    reask: Option<(Step, u64)>,
+    reasked: Option<Step>,
+    paused_gone_since_us: Option<u64>,
+    paused_offered: bool,
+    asked_held_us: Option<u64>,
+    /// Whether the walk's first ask was held for the app once already.
+    asked_lead_done: bool,
     /// [`harness_line::ENVIRONMENT`] (#5488).
     harness_line: bool,
     /// The tasks part's request socket (`LAMP_TASKS_DIR`) the read below
@@ -1643,6 +1955,11 @@ impl Onboarding {
         walk.eyes = lamp_bus::Bus::from_environment().ok();
         walk.nudge = std::env::var(NUDGE_ENVIRONMENT).as_deref() == Ok("on");
         walk.first_tries = std::env::var(FIRST_TRIES_ENVIRONMENT).as_deref() == Ok("on");
+        walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
+        if walk_v2::on() {
+            walk.set_walk_v2();
+            walk.start_gate = WalkStartGate::probe();
+        }
         walk.harness_line = std::env::var(harness_line::ENVIRONMENT).as_deref() == Ok("on");
         if walk.harness_line {
             walk.harness_socket = harness_line::socket_from_environment();
@@ -1650,16 +1967,18 @@ impl Onboarding {
         walk.face_kept =
             std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
         // As the second route's face save reads it: names checked too.
-        walk.face_no_ask = walk.face_kept
+        walk.face_no_ask = !walk.walk_v2
+            && walk.face_kept
             && crate::known_faces::face_no_ask_on()
             && std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref() == Ok("checked");
-        walk.learn_later = learn_later::switched(
-            std::env::var(learn_later::ENVIRONMENT).ok().as_deref(),
-            walk.face_no_ask,
-            std::env::var(crate::remember_speaker::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        );
+        walk.learn_later = !walk.walk_v2
+            && learn_later::switched(
+                std::env::var(learn_later::ENVIRONMENT).ok().as_deref(),
+                walk.face_no_ask,
+                std::env::var(crate::remember_speaker::ENVIRONMENT)
+                    .ok()
+                    .as_deref(),
+            );
         if walk.learn_later {
             walk.learn_known = std::env::var(crate::known_faces::ENVIRONMENT)
                 .ok()
@@ -1698,6 +2017,27 @@ impl Onboarding {
         Self::with_definition(file, storage, skill::fixture())
     }
 
+    /// The walk Lamp leads by voice ([`walk_v2`]): its two steps and their
+    /// words put in the order this voice snapshot holds; the file is as it is.
+    pub(crate) fn set_walk_v2(&mut self) {
+        let mut definition = (*self.definition).clone();
+        walk_v2::extend(&mut definition);
+        self.definition = Arc::new(definition);
+        self.walk_v2 = true;
+        // Unit fixtures explicitly model a new lamp. Production replaces this
+        // with the asynchronous product-marker probe before the first poll.
+        #[cfg(test)]
+        {
+            self.start_gate.product = ProductSetup::Absent;
+        }
+        self.face_flow.configure_words();
+        self.nudge = false;
+        // The approved v2 walk teaches one call in at most three attempts.
+        // Existing acoustic calibration is neither replaced nor erased.
+        self.near.three_calls = false;
+        self.near.v2 = true;
+    }
+
     pub(crate) fn with_definition(
         file: PathBuf,
         storage: storage::Client,
@@ -1710,6 +2050,7 @@ impl Onboarding {
             committed: Progress::default(),
             storage,
             initialized: false,
+            start_gate: WalkStartGate::default(),
             started: false,
             storage_epoch: 0,
             storage_busy: true,
@@ -1765,6 +2106,26 @@ impl Onboarding {
             body_heard: false,
             nudge: false,
             first_tries: false,
+            walk_v2: false,
+            make_on: false,
+            state_key: None,
+            answer_opened_unix_ms: None,
+            name_answer_since_us: None,
+            name_invitation: None,
+            required_face_complete: false,
+            face_flow: required_face_flow::Flow::default(),
+            asked_told: None,
+            playing: None,
+            words_turn: None,
+            playing_words: String::new(),
+            voice_paused: false,
+            coached: std::collections::BTreeMap::new(),
+            reask: None,
+            reasked: None,
+            paused_gone_since_us: None,
+            paused_offered: false,
+            asked_held_us: None,
+            asked_lead_done: false,
             harness_line: false,
             harness_socket: None,
             harness_read: None,
@@ -1857,6 +2218,9 @@ impl Onboarding {
 
     /// One bounded completion snapshot; all filesystem work belongs to storage.
     pub(crate) fn poll_storage(&mut self, now_us: u64) {
+        if self.walk_v2 {
+            self.start_gate.poll();
+        }
         let snapshot = match self.storage.snapshot() {
             Ok(snapshot) => snapshot,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return,
@@ -1926,10 +2290,20 @@ impl Onboarding {
                 return;
             };
             self.desired = progress.clone();
+            if self.walk_v2 {
+                self.voice_paused = progress.walk_v2_paused;
+                self.desired.walk_v2_evidence_generation =
+                    self.desired.walk_v2_evidence_generation.max(1);
+                if progress.walk_v2_face_receipt.is_none()
+                    && let Some(legacy) = self.desired.steps.remove(Step::WhoYouAre.name())
+                {
+                    self.desired.walk_v2_legacy_who.get_or_insert(legacy);
+                }
+            }
             // Only as this voice cycle starts, never after a fence in it:
             // a prompt it offered stays its own to give back (#3754).
             if !std::mem::replace(&mut self.started, true) {
-                self.desired.give_unheard_back();
+                self.desired.give_unheard_back(self.walk_v2);
             }
             self.park_out_of_order(
                 std::time::SystemTime::now()
@@ -1972,6 +2346,7 @@ impl Onboarding {
         }
         self.near_stored(snapshot.epoch, snapshot.revision, now_us);
         self.checkpoint_bytes = snapshot.checkpoint;
+        self.prepare_start_control();
         if let Some((revision, lines)) = snapshot.mailbox {
             if self.mailbox_revision != Some((snapshot.epoch, revision)) {
                 self.mailbox_revision = Some((snapshot.epoch, revision));
@@ -2164,6 +2539,9 @@ impl Onboarding {
     /// A step's first ask with its counter (#4080): "Step N of M." opens
     /// its line; the walk's intro also says how many steps there are.
     fn counted_note(&self, step: Step, note: String, intro: bool) -> String {
+        if self.walk_v2 {
+            return note;
+        }
         match self.step_count(step) {
             Some((at, of)) => {
                 in_language::with_counter(&note, in_language::Counter::Step { at, of, intro })
@@ -2175,11 +2553,12 @@ impl Onboarding {
     fn step_available(&self, step: Step) -> bool {
         match step {
             Step::Privacy => self.privacy_available(),
-            Step::HowYouSound => self.near_available(),
+            Step::HowYouSound => self.walk_v2 || self.near_available(),
             Step::RoomSounds => self.no_slide,
             Step::FaceExpressions => self.face_ask,
             Step::GivingWay => self.giving_way_available(),
             Step::Touch => (self.available)(step) && self.touches.is_some(),
+            Step::MakeSkill => (self.available)(step) && self.make_on,
             _ => (self.available)(step),
         }
     }
@@ -2751,7 +3130,40 @@ impl Onboarding {
         pending.walk = self.pet_response_until_us.is_none() && self.under_way().unwrap_or(true);
         pending.walk_id = self.committed.walk_id;
         pending.steps_ended = self.steps_ended();
+        // The walk Lamp leads by voice (#8871): its steps, for the app,
+        // and the one asked while the walk is under way.
+        if self.walk_v2 {
+            pending.walk_steps = self.walk_steps();
+            pending.asking = self
+                .asked_told
+                .filter(|_| self.under_way() == Some(true))
+                .filter(|(step, _)| {
+                    !self.desired.steps.contains_key(step.name())
+                        && self.led.as_ref().is_some_and(|led| led.step == *step)
+                })
+                .map(|(step, at)| lamp_msgs::OnboardingStepAsked {
+                    step: step.name().to_owned(),
+                    at,
+                    // "How you sound"'s calls counted (#8871 phase 2).
+                    tries: (step == Step::HowYouSound).then(|| lamp_msgs::OnboardingTries {
+                        ok: u8::from(self.desired.walk_v2_call_accepted),
+                        need: 1,
+                    }),
+                });
+        }
         pending
+    }
+
+    /// The walk's steps as the app counts them after Wi-Fi (#8871): the
+    /// order's walk steps this lamp offers.
+    fn walk_steps(&self) -> Vec<String> {
+        self.definition
+            .order
+            .iter()
+            .copied()
+            .filter(|step| walk_v2::WALK.contains(step))
+            .map(|step| step.name().to_owned())
+            .collect()
     }
 
     /// The walk's four steps that ended, as committed, in the order they
@@ -2763,29 +3175,43 @@ impl Onboarding {
         if self.committed.walk_id.is_none() {
             return Vec::new();
         }
-        let mut ended: Vec<_> = [
-            Step::WhereYouSit,
-            Step::WhoYouAre,
-            Step::Touch,
-            Step::HowYouSound,
-        ]
-        .into_iter()
-        .filter_map(|step| {
-            let kept = self
-                .committed
-                .steps
-                .get(step.name())
-                .filter(|kept| kept.outcome != Outcome::Later)?;
-            Some(lamp_msgs::OnboardingStepEnded {
-                step: step.name().to_owned(),
-                outcome: serde_json::to_value(kept.outcome)
-                    .ok()?
-                    .as_str()?
-                    .to_owned(),
-                at: kept.ended_at_unix_ms?,
+        // The walk Lamp leads by voice (#8871): its six steps, and a step
+        // left for later told as `later`, which the app shows so.
+        let steps: Vec<Step> = if self.walk_v2 {
+            self.definition
+                .order
+                .iter()
+                .copied()
+                .filter(|step| walk_v2::WALK.contains(step))
+                .collect()
+        } else {
+            vec![
+                Step::WhereYouSit,
+                Step::WhoYouAre,
+                Step::Touch,
+                Step::HowYouSound,
+            ]
+        };
+        let walk_v2 = self.walk_v2;
+        let mut ended: Vec<_> = steps
+            .into_iter()
+            .filter_map(|step| {
+                let kept = self
+                    .committed
+                    .steps
+                    .get(step.name())
+                    .filter(|kept| walk_v2 || kept.outcome != Outcome::Later)?;
+                Some(lamp_msgs::OnboardingStepEnded {
+                    step: step.name().to_owned(),
+                    outcome: serde_json::to_value(kept.outcome)
+                        .ok()?
+                        .as_str()?
+                        .to_owned(),
+                    at: kept.ended_at_unix_ms?,
+                    tries: None,
+                })
             })
-        })
-        .collect();
+            .collect();
         ended.sort_by_key(|ended| ended.at);
         ended
     }
@@ -2808,7 +3234,9 @@ impl Onboarding {
     }
 
     pub(crate) fn invitation_binding(&self) -> Option<(BootId, u64)> {
-        self.near_binding()
+        self.face_flow
+            .binding()
+            .or_else(|| self.near_binding())
             .or_else(|| self.giving_binding())
             .or_else(|| self.privacy_invitation_binding())
             .or(self.opener_turn)
@@ -2821,8 +3249,24 @@ impl Onboarding {
     /// An owed line handed out by this loop's tick is bound the same way
     /// ([`OwedNote`]).
     pub(crate) fn bind_opener(&mut self, voice_boot: BootId, turn: u64) -> bool {
+        if self.face_flow.bindable {
+            return self.bind_required_face(voice_boot, turn);
+        }
         if std::mem::take(&mut self.owed_note.bindable) && turn != 0 {
             self.owed_note.turn = Some((voice_boot, turn));
+            let is_name = self.owed_note.line.as_ref().is_some_and(|(line, asking)| {
+                *asking == self.asking()
+                    && self
+                        .led
+                        .as_ref()
+                        .and_then(|led| led.name_said.as_ref())
+                        .and_then(|name| said_as_is(&format!("{name}, did I get that right?")))
+                        .as_ref()
+                        == Some(line)
+            });
+            if is_name {
+                self.bind_name_invitation(voice_boot, turn);
+            }
             return true;
         }
         if !std::mem::take(&mut self.opener_said) || turn == 0 {
@@ -2830,7 +3274,29 @@ impl Onboarding {
         }
         self.opener_turn = Some((voice_boot, turn));
         self.opener_asking = self.asking();
+        self.bind_name_invitation(voice_boot, turn);
         true
+    }
+
+    fn bind_name_invitation(&mut self, boot: BootId, turn: u64) {
+        if self.walk_v2
+            && !self.voice_paused
+            && !self.desired.walk_v2_name_decided
+            && self
+                .asking()
+                .is_some_and(|(step, at)| step == Step::WhoYouAre && at.is_some())
+            && self.desired.walk_id == self.committed.walk_id
+            && self.desired.walk_v2_evidence_generation
+                == self.committed.walk_v2_evidence_generation
+            && let Some(walk) = self.committed.walk_id.filter(|id| *id != 0)
+        {
+            self.name_invitation = Some(NameInvitation {
+                turn: (boot, turn),
+                asking: self.asking(),
+                walk,
+                generation: self.desired.walk_v2_evidence_generation,
+            });
+        }
     }
 
     /// The intro is kept as said (`opened`) only when its turn was heard
@@ -2922,12 +3388,11 @@ impl Onboarding {
     /// line heard as no words) was never heard: the step is asked again as
     /// soon as the lamp may speak and the room is quiet, [`MOST_UNSAID`]
     /// times at most, not left waiting [`STEP_GIVE_UP_US`] in silence.
-    /// Only while that same ask is led and the person has said no words
-    /// since it: words heard are answered by the normal path, never met
-    /// with "Nobody has spoken" (the Reviewer-lead's P3 on #5532). One
-    /// partly played is not said again.
+    /// In the legacy walk, only an unsaid ask before any person words is
+    /// retried. V2 repeats its whole fixed ask after either Cut or Unsaid,
+    /// including after words; the next tick still waits for quiet.
     fn first_note_finished(&mut self, then: Asking, delivery: Delivery, now_us: u64) {
-        if delivery != Delivery::Unsaid {
+        if delivery != Delivery::Unsaid && !(self.walk_v2 && delivery == Delivery::Cut) {
             return;
         }
         let Some(led) = self
@@ -2937,7 +3402,9 @@ impl Onboarding {
         else {
             return;
         };
-        let again = !led.words && led.first_unsaid < MOST_UNSAID;
+        // Run 11: an unsaid fixed first ask still needs to play after words.
+        let v2_step = self.walk_v2 && walk_v2::WALK.contains(&led.step);
+        let again = (!led.words || v2_step) && led.first_unsaid < MOST_UNSAID;
         if again {
             led.asked_us = None;
             led.guided_us = None;
@@ -2954,6 +3421,102 @@ impl Onboarding {
     /// counted for good (#3754). Called on every poll while it is latched.
     pub(crate) fn invitation_sounded(&mut self, voice_boot: BootId, turn: u64) {
         self.near_invitation_sounded(voice_boot, turn);
+        self.turn_sounded(voice_boot, turn);
+    }
+
+    /// A lamp turn's first audio reached the speaker (the coordinator, on
+    /// every poll while it plays): if it asks the step led, the app is told
+    /// that step asked now ([`Self::ask_playing`]).
+    pub(crate) fn turn_sounded(&mut self, voice_boot: BootId, turn: u64) {
+        if !self.walk_v2 {
+            return;
+        }
+        self.playing = Some((voice_boot, turn));
+        self.ask_playing(voice_boot, turn);
+    }
+
+    /// The lamp's words so far in its turn `turn`, cumulative (the
+    /// coordinator, as they come): a step's ask in them tells the app once
+    /// that turn is playing ([`Self::ask_playing`]).
+    pub(crate) fn turn_words(&mut self, turn: u64, text: &str) {
+        if !self.walk_v2 {
+            return;
+        }
+        if self.words_turn != Some(turn) {
+            self.words_turn = Some(turn);
+            self.playing_words.clear();
+        }
+        if text.len() <= 4_096 {
+            self.playing_words = text.to_owned();
+        } else {
+            self.playing_words.clear();
+        }
+        if let Some((boot, playing)) = self.playing.filter(|(_, playing)| *playing == turn) {
+            self.ask_playing(boot, playing);
+        }
+    }
+
+    /// The walk v2 (the owner, 30 Nov: the phone moves to a step's page
+    /// when Lamp starts saying its ask, not when the step before ends): the
+    /// step led is told to the app as asked ([`lamp_msgs::OnboardingPending
+    /// ::asking`], `at` the Unix ms its ask began playing) once a turn that
+    /// asks it is playing: the walk's own first line of it (its first note,
+    /// "how you sound"'s call prompt), or any turn whose words say its ask
+    /// with its own "step n of N" (a model turn, a fixed re-ask). Never
+    /// while the ask is only queued (run 12 on lamp-9adf: told 15:57:18.74,
+    /// before Lamp's line), never for another step's words (run 11:
+    /// make a skill told on "Step 6 of 7", its own ask never said).
+    fn ask_playing(&mut self, voice_boot: BootId, turn: u64) {
+        if !self.walk_v2
+            || self.under_way() != Some(true)
+            || self.voice_paused
+            || self.storage_failed
+            || !self.walk_start_allowed()
+        {
+            return;
+        }
+        let Some(step) = self
+            .led
+            .as_ref()
+            .map(|led| led.step)
+            .filter(|step| walk_v2::WALK.contains(step))
+        else {
+            return;
+        };
+        if self.desired.steps.contains_key(step.name())
+            || self.asked_told.is_some_and(|(told, _)| told == step)
+        {
+            return;
+        }
+        let bound = Some((voice_boot, turn));
+        let own = (self.opener_turn == bound
+            && self.opener_asking.is_some_and(|(asked, _)| asked == step))
+            || (step == Step::HowYouSound && self.near_binding() == bound);
+        let place = self
+            .state_key
+            .filter(|(keyed, ..)| *keyed == step)
+            .map(|(_, at, of, ..)| (at, of));
+        let said = self.words_turn == Some(turn)
+            && place.is_some()
+            && !self.playing_words.trim().is_empty()
+            && walk_v2::model_turn_misses(step, &self.playing_words, place).is_none();
+        if !own && !said {
+            return;
+        }
+        let at = (self.unix_clock)();
+        self.asked_told = Some((step, at));
+        eprintln!(
+            "lamp-voice: onboarding: {}: its ask began playing: told to the app as asked ({})",
+            step.name(),
+            if own {
+                "the walk's own line"
+            } else {
+                "a turn that says its ask"
+            }
+        );
+        self.records
+            .push(json!({"kind":"onboarding_step_told","step":step.name(),
+            "state":"asked","playing_at_unix_ms":at,"at_us":lamp_ipc::monotonic_us()}));
     }
 
     pub(crate) fn invitation_refused(&mut self, token: u64, now_us: u64) {
@@ -2969,6 +3532,28 @@ impl Onboarding {
         delivery: Delivery,
         now_us: u64,
     ) {
+        self.required_face_finished(voice_boot, turn, delivery, now_us);
+        let bound = self.opener_turn == Some((voice_boot, turn))
+            || self.owed_note.turn == Some((voice_boot, turn));
+        if self.walk_v2 && bound && delivery == Delivery::Whole && !self.voice_paused {
+            self.answer_opened_unix_ms = Some((self.unix_clock)());
+            self.state_key = None;
+        }
+        if self
+            .name_invitation
+            .is_some_and(|name| name.turn == (voice_boot, turn))
+        {
+            let name = self.name_invitation.take().unwrap();
+            if delivery == Delivery::Whole
+                && !self.voice_paused
+                && !self.desired.walk_v2_name_decided
+                && name.asking == self.asking()
+                && Some(name.walk) == self.desired.walk_id
+                && name.generation == self.desired.walk_v2_evidence_generation
+            {
+                self.name_answer_since_us = Some(now_us);
+            }
+        }
         self.near_invitation_finished(voice_boot, turn, delivery, now_us);
         self.giving_invitation_finished(voice_boot, turn, delivery, now_us);
         self.privacy_invitation_finished(voice_boot, turn, delivery, now_us);
@@ -3042,11 +3627,43 @@ impl Onboarding {
         &self.committed
     }
 
+    /// Start authority is separate from saved walk progress. Marker I/O never
+    /// runs here; only the startup probe or a current confirmed redo grants it.
+    pub(crate) fn walk_start_allowed(&self) -> bool {
+        !self.walk_v2
+            || (self.start_gate.allowed()
+                && self.desired.walk_v2_face_scrub.is_none()
+                && self.face_flow.shared_ready())
+    }
+
+    fn prepare_start_control(&mut self) {
+        // Loading or briefly contending on the face worker is not a new
+        // product-start decision and must not invalidate setup generations.
+        if !self.walk_v2
+            || self.start_gate.allowed()
+            || !self.initialized
+            || self.start_gate.control_fenced
+        {
+            return;
+        }
+        self.start_gate.control_fenced = true;
+        // A prior process's yes cannot start this process. Commit a fresh
+        // generation before publishing a quiet explicit-start control binding.
+        self.fence_walk_evidence();
+        if !self.storage_failed {
+            if self.desired.walk_id.is_none_or(|id| id == 0) {
+                self.desired.walk_id = Some((self.unix_clock)().max(1));
+            }
+            self.save();
+        }
+    }
+
     /// Whether the lamp is in the middle of leading a step.
     pub fn leading(&self) -> bool {
-        self.owed.is_some()
-            || self.closing.is_some()
-            || self.led.as_ref().is_some_and(|led| led.asked_us.is_some())
+        self.walk_start_allowed()
+            && (self.owed.is_some()
+                || self.closing.is_some()
+                || self.led.as_ref().is_some_and(|led| led.asked_us.is_some()))
     }
 
     /// Whether the walk is under way (#3747, the lead on #1711: no sleep
@@ -3059,7 +3676,7 @@ impl Onboarding {
     /// progress is read, for the caller to keep what it last knew. Not a
     /// walk whose storage failed: it leads nothing.
     pub fn under_way(&self) -> Option<bool> {
-        if self.storage_failed {
+        if self.storage_failed || !self.walk_start_allowed() {
             return Some(false);
         }
         self.initialized.then(|| {
@@ -3076,17 +3693,31 @@ impl Onboarding {
     /// coordinator tells the body it listens, so its gaze turns the head to
     /// the face in small corrections) before it asks to be moved.
     pub fn looking(&self) -> bool {
-        self.led
-            .as_ref()
-            .is_some_and(|led| led.step == Step::WhereYouSit && led.asked_us.is_some())
+        self.walk_start_allowed()
+            && self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.step == Step::WhereYouSit && led.asked_us.is_some())
+    }
+
+    /// Inhibit ordinary ring output before announcing the required-face
+    /// phase, and keep it inhibited through faults, pauses and retries.
+    pub(crate) fn face_light_hold(&self) -> bool {
+        self.walk_v2
+            && ((self.walk_start_allowed()
+                && self.desired.walk_v2_name_decided
+                && !self.committed.steps.contains_key(Step::WhoYouAre.name()))
+                || self.face_flow.needs_light_hold())
     }
 
     /// The walk has not begun and waits for a face (#5931): for [`RISE_US`]
     /// from its first wait the lamp rises and looks, as for a call, so a
     /// lamp folded after a reset sees the person who set it up.
     pub fn rising(&self, now_us: u64) -> bool {
-        self.waiting_since_us
-            .is_some_and(|since| now_us.saturating_sub(since) < RISE_US)
+        self.walk_start_allowed()
+            && self
+                .waiting_since_us
+                .is_some_and(|since| now_us.saturating_sub(since) < RISE_US)
             && self.led.as_ref().is_some_and(|led| {
                 led.step == Step::WhereYouSit && led.asked_us.is_none() && !self.desired.opened
             })
@@ -3101,13 +3732,16 @@ impl Onboarding {
     /// asked-back name and yes end the step, keeping the name, so the two
     /// never both end it (the first builder on #2526).
     pub fn heard(&mut self, text: &str, now_us: u64) {
+        if self.required_face_retry_heard(text, now_us) {
+            return;
+        }
         self.heard_words(text);
         if text.chars().any(char::is_alphanumeric) {
             self.lamp_spoke_last = false;
             self.learn_later_heard(text, now_us);
         }
         let nudge = self.nudge;
-        let face_kept = self.face_kept;
+        let face_kept = self.face_kept || self.walk_v2;
         let language = self.language;
         let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_some()) else {
             return;
@@ -3336,6 +3970,21 @@ impl Onboarding {
         };
         if ask_hello {
             self.hello_after_us = Some(now_us);
+        }
+        if self.walk_v2 && led.step == Step::WhoYouAre && !self.desired.walk_v2_name_decided {
+            if led.heard.read_back == Some(true) && led.heard.name_yes {
+                self.desired.owner = led.name_said.clone();
+                self.desired.walk_v2_name_decided = true;
+                self.answer_opened_unix_ms = None;
+                self.name_answer_since_us = None;
+                self.state_key = None;
+                self.save();
+            } else if names_someone && let Some(name) = led.name_said.as_deref() {
+                self.name_answer_since_us = None;
+                self.name_invitation = None;
+                self.owed = said_as_is(&format!("{name}, did I get that right?"));
+            }
+            return;
         }
         if done {
             let step = led.step;
@@ -3623,6 +4272,26 @@ impl Onboarding {
         face: Option<Framing>,
         still: bool,
     ) -> Option<String> {
+        if self.walk_v2 {
+            if !self.walk_start_allowed() {
+                // Keep the bounded storage mailbox available for a direct
+                // confirmed setup request, without invitations or face work.
+                self.poll_storage(now_us);
+                self.publish_state(false);
+                if !self.walk_start_allowed() {
+                    return None;
+                }
+            }
+            // A step just asked again says no failed or later line.
+            if self.reasked.take().is_some() {
+                self.owed = None;
+                self.owed_after = None;
+            }
+            self.publish_state(paused || self.voice_paused);
+            if self.voice_paused {
+                return self.tick_voice_paused(now_us, quiet_us, can_speak, face);
+            }
+        }
         // "Preferences"' hello: once the model has answered the quiet hours
         // (its words came), or [`HELLO_WAIT_US`] after them if it says
         // nothing, owed while that step is still led.
@@ -3673,6 +4342,111 @@ impl Onboarding {
         Some(said)
     }
 
+    /// The state lines for where the walk stands now (#8871), set for the
+    /// second route's worker as they change: the step led, else the next
+    /// one, while the walk is under way; none once it is over.
+    fn publish_state(&mut self, paused: bool) {
+        if self.walk_v2 && !self.walk_start_allowed() {
+            self.state_key = None;
+            let ready = self.initialized
+                && !self.storage_failed
+                && self.start_gate.control_fenced
+                && self.committed.walk_id.is_some_and(|id| id != 0)
+                && self.desired.walk_id == self.committed.walk_id
+                && self.committed.walk_v2_evidence_generation != 0
+                && self.desired.walk_v2_evidence_generation
+                    == self.committed.walk_v2_evidence_generation;
+            walk_v2::set_state(ready.then(|| walk_v2::StateLines {
+                explicit_start_required: true,
+                walk_id: self.committed.walk_id,
+                evidence_generation: self.committed.walk_v2_evidence_generation,
+                ..walk_v2::state_lines(Step::WhereYouSit, 2, 7, self.language)
+            }));
+            return;
+        }
+        if self.walk_v2 && paused && self.state_key.is_some_and(|(_, _, _, waits, _)| waits) {
+            self.fence_walk_evidence();
+        }
+        // The ask waits for an answer: led and asked, the walk not paused.
+        let waits = !paused
+            && self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.asked_us.is_some() && walk_v2::WALK.contains(&led.step));
+        let step = self
+            .led
+            .as_ref()
+            .map(|led| led.step)
+            .or_else(|| self.next_step())
+            .filter(|step| walk_v2::WALK.contains(step))
+            .filter(|_| self.under_way() == Some(true));
+        let key = step.and_then(|step| {
+            let offered = self.walk_steps();
+            let at = offered.iter().position(|name| name == step.name())?;
+            Some((step, at + 2, offered.len() + 1, waits, self.voice_paused))
+        });
+        if key == self.state_key {
+            return;
+        }
+        self.state_key = key;
+        walk_v2::set_state(key.map(|(step, at, of, waits, paused)| {
+            let mut lines = walk_v2::StateLines {
+                waits,
+                paused,
+                walk_id: self.committed.walk_id,
+                evidence_generation: self.desired.walk_v2_evidence_generation,
+                name_pending: step == Step::WhoYouAre && !self.desired.walk_v2_name_decided,
+                make_refused: self.desired.walk_v2_make_refused,
+                step_closed: self.desired.steps.contains_key(step.name()),
+                setup_done: self.walk_over(),
+                closed_steps: walk_v2::WALK
+                    .iter()
+                    .filter(|step| self.desired.steps.contains_key(step.name()))
+                    .map(|step| step.name().to_owned())
+                    .collect(),
+                ..walk_v2::state_lines(step, at, of, self.language)
+            };
+            if let Some(opened) = self.answer_opened_unix_ms {
+                lines.open_answer_at(opened);
+            }
+            lines
+        }));
+    }
+
+    /// The walk paused by voice (#8871 phase 2): nothing asked, the step
+    /// kept to carry on at. When the person comes back into view after
+    /// [`GONE_US`] away, one offer to carry on, then quiet again.
+    fn tick_voice_paused(
+        &mut self,
+        now_us: u64,
+        quiet_us: u64,
+        can_speak: bool,
+        face: Option<Framing>,
+    ) -> Option<String> {
+        if self.drop_led().is_some() {
+            self.records
+                .push(json!({"kind":"onboarding_stopped","why":"paused_by_voice","at_us":now_us}));
+        }
+        if face.is_none() {
+            self.paused_gone_since_us.get_or_insert(now_us);
+            return None;
+        }
+        let back = self
+            .paused_gone_since_us
+            .take()
+            .is_some_and(|since| now_us.saturating_sub(since) >= GONE_US);
+        if !back || self.paused_offered || !can_speak || quiet_us < START_QUIET_US {
+            return None;
+        }
+        let step = self
+            .next_step()
+            .filter(|step| walk_v2::WALK.contains(step))?;
+        self.paused_offered = true;
+        self.records
+            .push(json!({"kind":"onboarding_carry_on_offered","step":step.name(),"at_us":now_us}));
+        Some(walk_v2::carry_on_offer(step, self.language))
+    }
+
     fn tick_led(
         &mut self,
         now_us: u64,
@@ -3684,6 +4458,9 @@ impl Onboarding {
     ) -> Option<String> {
         self.opener_said = false;
         self.poll_storage(now_us);
+        if !self.walk_start_allowed() {
+            return None;
+        }
         self.look_for_receipt_eyes();
         // Read every tick, so what came before the ask is never taken. One
         // felt after "touch" was asked is kept with the step until it is
@@ -3786,11 +4563,35 @@ impl Onboarding {
         }
         if !self.step_available(step) {
             self.finish(step, Outcome::NotAvailable, None, now_us);
+            // Never stuck on missing hardware (#8871, the first builder's
+            // change 2): the walk says so in one line and goes on.
+            if self.walk_v2
+                && let Some(line) = walk_v2::not_available_line(step)
+            {
+                self.owed = Some(line.to_owned());
+            }
             return None;
+        }
+        // Settle the first mailbox/save before offering the first ask. The
+        // app is told only at accepted playback in ask_playing; queued or
+        // bound prompts do not move the phone to a new page.
+        if self.walk_v2 && walk_v2::WALK.contains(&step) && !self.asked_lead_done {
+            let since = *self.asked_held_us.get_or_insert(now_us);
+            let waited = now_us.saturating_sub(since);
+            if self.committed.walk_id.is_none() && waited >= ASKED_STORAGE_WAIT_US {
+                self.storage_failed("walk progress did not commit before the first-ask bound");
+                return None;
+            }
+            if waited < ASKED_LEAD_US || self.committed.walk_id.is_none() {
+                self.save();
+                return None;
+            }
+            self.asked_lead_done = true;
         }
         // A face saved before "who you are" was asked (#3640): done by it,
         // not asked for a name the lamp has just kept.
         if step == Step::WhoYouAre
+            && !self.walk_v2
             && self.face_saved_unasked
             && self
                 .led
@@ -3874,6 +4675,16 @@ impl Onboarding {
         let gone = self
             .seen_us
             .is_none_or(|seen| now_us.saturating_sub(seen) >= GONE_US);
+        // Asked again after a miss (#8871): its gap first, then its coached
+        // line in place of the first note.
+        let coach = if self.led.as_ref().is_some_and(|led| led.asked_us.is_none()) {
+            match self.coach_due(step, now_us) {
+                Some(None) => return None,
+                coach => coach.flatten(),
+            }
+        } else {
+            None
+        };
         let led = self.led.as_mut()?;
         let Some(asked_us) = led.asked_us else {
             // With the nudge on, the walk's first ask waits for someone
@@ -3902,6 +4713,11 @@ impl Onboarding {
                     json!({"kind":"onboarding_step","step":step.name(),"state":"asked",
                         "offered_again":again.is_some(),"at_us":now_us}),
                 );
+                if let Some(coach) = coach {
+                    self.opener_said = self.walk_v2;
+                    self.save();
+                    return Some(coach);
+                }
                 if again.is_some() {
                     self.save();
                     self.owed = Some(self.step_note(step, true, true));
@@ -3931,13 +4747,86 @@ impl Onboarding {
             }
             return None;
         };
-        if gone {
+        if gone && !(self.walk_v2 && step == Step::WhoYouAre && self.desired.walk_v2_name_decided) {
+            if self.walk_v2 {
+                self.fence_walk_evidence();
+            }
             self.nudge_record(false, now_us);
             self.drop_led();
             self.records.push(
                 json!({"kind":"onboarding_stopped","why":"nobody_there","step":step.name(),"at_us":now_us}),
             );
             return None;
+        }
+        // Required face has its own receipt/playback lifecycle. A quiet
+        // person, a model report, or an old five-print save cannot finish it.
+        if self.walk_v2 && step == Step::WhoYouAre && self.desired.walk_v2_name_decided {
+            return self.required_face_line(can_speak && quiet_us >= START_QUIET_US, now_us);
+        }
+        if self.walk_v2
+            && step == Step::WhoYouAre
+            && self
+                .name_answer_since_us
+                .is_some_and(|since| now_us.saturating_sub(since) >= 30_000_000)
+            && can_speak
+            && quiet_us >= START_QUIET_US
+        {
+            // Optional information may stay unknown. This is neither a
+            // decline nor a failed task attempt, and never completes face.
+            self.desired.owner = None;
+            self.desired.walk_v2_name_decided = true;
+            self.name_answer_since_us = None;
+            self.answer_opened_unix_ms = None;
+            self.state_key = None;
+            self.records
+                .push(json!({"kind":"onboarding_name_unanswered","at_us":now_us}));
+            self.save();
+            return None;
+        }
+        // The name phase has its own actual-playback timer. It must never
+        // fall through to the legacy name timeout or the seat geometry path.
+        if self.walk_v2 && step == Step::WhoYouAre {
+            return None;
+        }
+        // One reminder is sufficient for a quiet prompt. Silence does not
+        // create failed attempts or an unlimited coaching loop.
+        if self.walk_v2
+            && walk_v2::WALK.contains(&step)
+            && step != Step::HowYouSound
+            && step != Step::WhoYouAre
+            && !self.coached.contains_key(&step)
+            && !led.words
+            && !led.touched
+            && !touched
+            && can_speak
+            && !(step == Step::WhoYouAre && (led.heard.name || led.heard.save_held_us.is_some()))
+        {
+            let times = self
+                .coached
+                .get(&step)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(1);
+            let gap = walk_v2::reask_gap_us(times);
+            let since = asked_us
+                .max(led.guided_us.unwrap_or(0))
+                .max(led.lamp_said_us.unwrap_or(0));
+            if now_us.saturating_sub(since) >= gap && quiet_us >= gap.min(walk_v2::REMIND_QUIET_US)
+            {
+                led.asked_us = Some(now_us);
+                led.guided_us = Some(now_us);
+                self.coached.insert(step, times);
+                self.records
+                    .push(json!({"kind":"onboarding_asked_again","step":step.name(),
+                    "not":"silence","times":times,"at_us":now_us}));
+                eprintln!(
+                    "lamp-voice: onboarding: {}: nothing said in {} s: asked again, coached, time {times}",
+                    step.name(),
+                    gap / 1_000_000
+                );
+                self.opener_said = true;
+                return Some(self.coached_note(step, times));
+            }
         }
         if step == Step::Touch {
             // Done only by a touch Controls felt; one reminder, then failed.
@@ -3957,7 +4846,7 @@ impl Onboarding {
             {
                 // No touch felt after the one reminder: failed, said, and the
                 // walk moves on (#4080, the lead's rule; it was `later`, #3996).
-                if self.touch_later {
+                if self.touch_later || self.walk_v2 {
                     self.finish(step, Outcome::Later, None, now_us);
                     self.owed = Some(self.later_line(step));
                 } else {
@@ -3971,6 +4860,9 @@ impl Onboarding {
                 && led.guided_us == Some(asked_us)
                 && now_us.saturating_sub(asked_us)
                     <= TOUCH_GIVE_UP_US + TOUCH_REMIND_GRACE_US - TOUCH_REMIND_HEARD_US
+                // Asked again, coached (#8871 phase 2): the coaching is its
+                // reminder.
+                && !self.coached.contains_key(&step)
             {
                 led.guided_us = Some(now_us);
                 self.records
@@ -4002,6 +4894,7 @@ impl Onboarding {
         // starts on. Its yes runs the save in the worker; the face wait runs
         // from the question, as from any of the lamp's words.
         if step == Step::WhoYouAre
+            && !self.walk_v2
             && self.face_kept
             && !self.face_no_ask
             && !led.face_only
@@ -4019,9 +4912,19 @@ impl Onboarding {
             );
             self.records
                 .push(json!({"kind":"onboarding_face_asked","at_us":now_us}));
-            return Some(skill::FACE_ASK.to_owned());
+            // The owner's shorter face question with the walk Lamp leads
+            // by voice (#8871).
+            return Some(
+                if self.walk_v2 {
+                    walk_v2::FACE_ASK
+                } else {
+                    skill::FACE_ASK
+                }
+                .to_owned(),
+            );
         }
         if step == Step::WhoYouAre
+            && !self.walk_v2
             && quiet_us >= START_QUIET_US
             && !save_held
             && (led.heard.done_while_held
@@ -4058,7 +4961,36 @@ impl Onboarding {
             self.name_only(face_only, told);
             return None;
         }
-        if step != Step::WhereYouSit {
+        // The walk Lamp leads by voice (#8871): one reminder after a quiet
+        // ask, then the give-up asks once more, then it is later, said so.
+        if walk_v2::STEPS.contains(&step) {
+            // A make takes up to its own bound before it answers.
+            let give_up = STEP_GIVE_UP_US
+                + if step == Step::MakeSkill {
+                    crate::make_skill_local::longest_make().as_micros() as u64
+                } else {
+                    0
+                };
+            let since = asked_us.max(led.lamp_said_us.unwrap_or(0));
+            if now_us.saturating_sub(since) >= give_up && quiet_us >= TIMED_OUT_QUIET_US {
+                let again = led.asked_again == 0 && !led.words;
+                self.records.push(json!({"kind":"onboarding_stopped",
+                    "why":"no conversation","step":step.name(),
+                    "asked_again":again,"at_us":now_us}));
+                if again {
+                    self.led = Some(Led {
+                        step,
+                        asked_again: 1,
+                        ..Led::default()
+                    });
+                } else {
+                    self.finish(step, Outcome::Later, None, now_us);
+                    self.owed = Some(self.later_line(step));
+                }
+            }
+            return None;
+        }
+        if step != Step::WhereYouSit && !(self.walk_v2 && step == Step::WhoYouAre) {
             // Nor does the give-up end it while a face save is held (the
             // Reviewer-lead's P3 on #5415): a hold that began late in the
             // step still gets its yes.
@@ -4239,6 +5171,17 @@ impl Onboarding {
     /// (one day in the shipped data) and
     /// never before the walk is over (First's addition 2).
     fn next_step(&self) -> Option<Step> {
+        if self.walk_v2 {
+            // Later is a truthful end for non-face steps, not an automatic
+            // restart of their attempt budget. An explicit confirmed redo
+            // is the only way to start those steps again.
+            return self
+                .definition
+                .order
+                .iter()
+                .copied()
+                .find(|step| !self.desired.steps.contains_key(step.name()));
+        }
         let unix_s = unix_ms() / 1_000;
         if self.privacy_flow.context.is_some()
             && self.definition.order.contains(&Step::Privacy)
@@ -4370,6 +5313,8 @@ impl Onboarding {
             Step::HowYouSound => {
                 self.desired.near_call_tries.clear();
                 self.desired.near_call_prompts = 0;
+                self.desired.walk_v2_call_started_unix_ms = 0;
+                self.near.v2_started_us = None;
                 self.desired.sentence_prompts = 0;
                 self.desired.near_call_unheard = 0;
                 self.desired.sentence_unheard = 0;
@@ -4516,7 +5461,11 @@ impl Onboarding {
                     json!({"kind":"onboarding_first_update","state":"done_told","at_us":now_us}),
                 );
                 self.first_update = Some(hold);
-                return Some(Some(own_line(FIRST_UPDATE_DONE_LINE.to_owned())));
+                return Some(Some(own_line(if self.walk_v2 {
+                    "(Say only this, nothing before or after it: \"My software update is finished.\")".to_owned()
+                } else {
+                    FIRST_UPDATE_DONE_LINE.to_owned()
+                })));
             }
             if now_us.saturating_sub(since) < FIRST_UPDATE_DONE_WAIT_US {
                 self.first_update = Some(hold);
@@ -4545,13 +5494,52 @@ impl Onboarding {
                 hold.told = Some(at);
                 self.records
                     .push(json!({"kind":"onboarding_first_update","state":"told","at_us":now_us}));
-                own_line(FIRST_UPDATE_LINE.to_owned())
+                own_line(if self.walk_v2 {
+                    "(Say only this, nothing before or after it: \"Just a moment, I'm getting my latest update.\")".to_owned()
+                } else {
+                    FIRST_UPDATE_LINE.to_owned()
+                })
             });
         self.first_update = Some(hold);
         Some(line)
     }
 
     fn finish(&mut self, step: Step, outcome: Outcome, framing: Option<Framing>, now_us: u64) {
+        if self.walk_v2
+            && step == Step::WhoYouAre
+            && (outcome != Outcome::Done
+                || !self.required_face_complete
+                || self.desired.walk_v2_face_redo
+                || self.committed.walk_v2_face_redo)
+        {
+            // This capability is private to the verified receipt + whole
+            // success playback path. No generic report can end required face.
+            self.records
+                .push(json!({"kind":"onboarding_face_end_refused",
+                "why":"required_receipt_playback","at_us":now_us}));
+            return;
+        }
+        let mut outcome = outcome;
+        if self.walk_v2
+            && outcome == Outcome::Failed
+            && step != Step::HowYouSound
+            && let Some(index) = walk_v2::WALK
+                .iter()
+                .position(|candidate| *candidate == step)
+        {
+            let attempts = self.desired.walk_v2_failures[index]
+                .saturating_add(1)
+                .min(2);
+            self.desired.walk_v2_failures[index] = attempts;
+            if attempts < 2 {
+                self.ask_again(step, outcome, now_us);
+                self.save();
+                return;
+            }
+            outcome = Outcome::Later;
+        }
+        self.answer_opened_unix_ms = None;
+        self.state_key = None;
         // A step that fails or goes unsaid while the model service refuses
         // is no answer of the person's (#4265): held as `later`, never failed
         // on it, and offered again by `next_step`'s `later` rules.
@@ -4566,6 +5554,14 @@ impl Onboarding {
                     .and_then(|value| value.as_str().map(str::to_owned))
                     .unwrap_or_default()
             );
+            Outcome::Later
+        } else {
+            outcome
+        };
+        // The walk Lamp leads by voice (#8871): a step tried that didn't
+        // work is offered again as one nobody tried, and the app shows it
+        // as later. Mapped here alone.
+        let outcome = if self.walk_v2 && outcome == Outcome::Failed && walk_v2::again_later(step) {
             Outcome::Later
         } else {
             outcome
@@ -4651,7 +5647,12 @@ impl Onboarding {
             || (step != Step::Preferences && !ended_before && (last || ended_the_walk))
         {
             // Kept without a name: the name is the one known when it is said.
-            self.closing = Some(self.preferences_done().to_owned());
+            // The walk Lamp leads by voice says what it learned (#8871).
+            self.closing = Some(if self.walk_v2 {
+                walk_v2::done_line()
+            } else {
+                self.preferences_done().to_owned()
+            });
             // Dated once per setup, for the app, once the closing finished
             // (`Progress::done_at_unix_ms`, #6353).
             if self.desired.done_at_unix_ms.is_none() {
@@ -4670,6 +5671,83 @@ impl Onboarding {
         );
         self.park_out_of_order(at_unix_s, now_us);
         self.save();
+    }
+
+    /// A walk step not done, asked again (#8871): its led state let go,
+    /// its failed or later line not said ([`Self::reasked`]), and its next
+    /// ask a coached line after [`walk_v2::reask_gap_us`].
+    fn ask_again(&mut self, step: Step, outcome: Outcome, now_us: u64) {
+        let times = self.coached.entry(step).or_insert(0);
+        *times = times.saturating_add(1);
+        let times = *times;
+        eprintln!(
+            "lamp-voice: onboarding: {} not done ({}): asked again, coached, time {times}: every walk step is needed",
+            step.name(),
+            serde_json::to_value(outcome)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        );
+        self.records
+            .push(json!({"kind":"onboarding_asked_again","step":step.name(),
+            "not":outcome,"times":times,"at_us":now_us}));
+        if self.led.as_ref().is_some_and(|led| led.step == step) {
+            self.led = None;
+        }
+        let after = now_us.saturating_add(walk_v2::reask_gap_us(times));
+        if step == Step::HowYouSound {
+            // Its calls start anew: a bar that couldn't be made from them
+            // is no start for the next.
+            self.invalidate_near();
+            self.desired.near_call_tries.clear();
+            self.desired.near_call_prompts = 0;
+            self.desired.walk_v2_call_started_unix_ms = 0;
+            self.near.v2_started_us = None;
+            self.desired.sentence_prompts = 0;
+            self.desired.near_call_unheard = 0;
+            self.desired.sentence_unheard = 0;
+            self.desired.near_call_given_back = false;
+            self.desired.sentence_given_back = false;
+            self.forget_near();
+            self.near.missed = 0;
+            self.near.miss = None;
+            self.near.retry_after_us = after;
+            self.save();
+        }
+        self.reask = Some((step, after));
+        self.reasked = Some(step);
+        self.owed = None;
+        self.owed_after = None;
+    }
+
+    /// The coached ask for `step` when it is asked again, once its gap is
+    /// over: `Some(None)` while it waits, `Some(Some(line))` when due (the
+    /// coached line, or none for a step asked with its own note again),
+    /// `None` when it isn't being asked again.
+    fn coach_due(&mut self, step: Step, now_us: u64) -> Option<Option<String>> {
+        let (again, after) = self.reask?;
+        if again != step {
+            return None;
+        }
+        if now_us < after {
+            return Some(None);
+        }
+        self.reask = None;
+        let times = self.coached.get(&step).copied().unwrap_or(1);
+        Some(Some(self.coached_note(step, times)))
+    }
+
+    fn coached_note(&self, step: Step, times: u8) -> String {
+        if self.walk_v2
+            && step == Step::MakeSkill
+            && (self.desired.walk_v2_make_refused
+                || !self.desired.walk_v2_failed_calls[1].is_empty())
+        {
+            return walk_v2::MAKE_FALLBACK.to_owned();
+        }
+        walk_v2::coach(step, times)
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.step_note(step, true, false))
     }
 
     /// The closing owed, as said now: "All done, {Name}!" with the owner
@@ -4723,6 +5801,22 @@ impl Onboarding {
         self.dirty = self.desired != self.committed || self.erase_on_commit;
     }
 
+    fn fence_walk_evidence(&mut self) {
+        self.playing = None;
+        self.words_turn = None;
+        self.playing_words.clear();
+        self.name_answer_since_us = None;
+        self.name_invitation = None;
+        self.fence_required_face(lamp_ipc::monotonic_us());
+        match self.desired.walk_v2_evidence_generation.checked_add(1) {
+            Some(next) => self.desired.walk_v2_evidence_generation = next,
+            None => self.storage_failed = true,
+        }
+        self.state_key = None;
+        self.answer_opened_unix_ms = None;
+        self.save();
+    }
+
     /// "Who you are" ended with a name read back and never said yes to, and
     /// no face saved, on a lamp that keeps faces (#5669): no name is known,
     /// so nothing is said about one and no id of it is kept. It ends
@@ -4748,6 +5842,13 @@ impl Onboarding {
     /// face and a read-back's yes first, and an older lamp-skills refuses a
     /// new key.
     fn step_note(&self, step: Step, again: bool, visit: bool) -> String {
+        if self.walk_v2
+            && step == Step::MakeSkill
+            && (self.desired.walk_v2_make_refused
+                || !self.desired.walk_v2_failed_calls[1].is_empty())
+        {
+            return walk_v2::MAKE_FALLBACK.to_owned();
+        }
         if step == Step::WhoYouAre && self.face_no_ask {
             return skill::WHO_YOU_ARE_NO_ASK.to_owned();
         }
@@ -4887,7 +5988,8 @@ impl Onboarding {
     ) -> Option<String> {
         // One face in view: with two, "may I remember your face" is no
         // one's in particular, nor is the face a save takes.
-        let due = self.desired.face_again
+        let due = !self.walk_v2
+            && self.desired.face_again
             && self.face_kept
             && !self.face_no_ask
             && can_speak
@@ -5023,6 +6125,23 @@ impl Onboarding {
     /// every other step keeps what it ended with.
     fn redo_step(&mut self, step: Step, now_us: u64) {
         self.storage_failed = false;
+        if self.walk_v2 {
+            self.fence_walk_evidence();
+            if let Some(index) = walk_v2::WALK
+                .iter()
+                .position(|candidate| *candidate == step)
+            {
+                self.desired.walk_v2_failures[index] = 0;
+            }
+            match step {
+                Step::TrySkill => self.desired.walk_v2_failed_calls[0].clear(),
+                Step::MakeSkill => {
+                    self.desired.walk_v2_failed_calls[1].clear();
+                    self.desired.walk_v2_make_refused = false;
+                }
+                _ => {}
+            }
+        }
         self.desired.steps.remove(step.name());
         self.desired.yes_redone(step.name());
         self.redoing_one = Some(step);
@@ -5031,6 +6150,8 @@ impl Onboarding {
                 self.forget_near();
                 self.near.generation = 0;
                 self.desired.near_call_prompts = 0;
+                self.desired.walk_v2_call_started_unix_ms = 0;
+                self.near.v2_started_us = None;
                 self.desired.near_call_tries.clear();
                 self.desired.sentence_prompts = 0;
                 self.desired.near_call_unheard = 0;
@@ -5043,6 +6164,18 @@ impl Onboarding {
                 self.desired.giving_way_tries = 0;
             }
             Step::WhoYouAre => {
+                if self.walk_v2 {
+                    self.fence_walk_evidence();
+                    self.desired.walk_v2_face_redo = true;
+                    self.desired.walk_v2_face_existing_required |=
+                        self.desired.walk_v2_face_receipt.is_some();
+                    self.desired.walk_v2_face_receipt = None;
+                    self.desired.walk_v2_face_target = None;
+                    self.desired.walk_v2_name_decided = false;
+                    self.desired.walk_v2_face_fault_lines = 0;
+                    self.desired.walk_v2_face_fault_paused = false;
+                    self.required_face_complete = false;
+                }
                 self.face_saved_unasked = false;
                 self.face_saved_name = None;
                 self.desired.face_again = false;
@@ -5065,11 +6198,104 @@ impl Onboarding {
 
     /// What the model reported through the provider worker: a step's end,
     /// one step asked for again, or that the walk starts again.
+    fn current_walk_control(&self, told: &Value) -> bool {
+        self.committed.walk_id.is_some_and(|id| id != 0)
+            && self.desired.walk_id == self.committed.walk_id
+            && told.get("walk_id").and_then(Value::as_u64) == self.committed.walk_id
+            && self.desired.walk_v2_evidence_generation != 0
+            && self.desired.walk_v2_evidence_generation
+                == self.committed.walk_v2_evidence_generation
+            && told.get("evidence_generation").and_then(Value::as_u64)
+                == Some(self.desired.walk_v2_evidence_generation)
+    }
+
+    fn current_walk_skill_evidence(&self, told: &Value) -> bool {
+        self.walk_start_allowed()
+            && self.current_walk_control(told)
+            && self.desired.walk_v2_face_target == self.committed.walk_v2_face_target
+            && walk_v2::same_face_target(told, self.committed.walk_v2_face_target)
+    }
+
+    /// Consume only current, durably bound walk controls and task outcomes.
     fn apply_mailbox(&mut self, lines: &str, now_us: u64) {
         for line in lines.lines() {
-            let Ok(told) = serde_json::from_str::<Value>(line) else {
+            let Ok(mut told) = serde_json::from_str::<Value>(line) else {
                 continue;
             };
+            let verified_forget = self.walk_v2
+                && told
+                    .get("required_face_forgotten")
+                    .and_then(|value| serde_json::from_value::<forget::Effect>(value.clone()).ok())
+                    .is_some_and(|effect| {
+                        effect.matches(
+                            &self.committed,
+                            &self.desired,
+                            self.face_flow.forget_target(),
+                        )
+                    });
+            if self.walk_v2 && told.get("required_face_forgotten").is_some() {
+                if !verified_forget {
+                    self.records
+                        .push(json!({"kind":"onboarding_forget_refused","at_us":now_us}));
+                    continue;
+                }
+                told = json!({"face_forgotten":true});
+            }
+            // The walk paused or carried on by voice (#8871 phase 2): the
+            // worker's, after the person's own words.
+            if self.walk_v2
+                && let Some(walk) = told.get("walk").and_then(Value::as_str)
+            {
+                if !self.current_walk_control(&told) {
+                    self.records.push(json!({"kind":"onboarding_voice_refused",
+                        "walk":walk,"why":"stale_binding","at_us":now_us}));
+                    continue;
+                }
+                match walk {
+                    "name_declined"
+                        if !self.desired.walk_v2_name_decided
+                            && !self.voice_paused
+                            && self.led.as_ref().is_some_and(|led| {
+                                led.step == Step::WhoYouAre && led.asked_us.is_some()
+                            }) =>
+                    {
+                        self.desired.owner = None;
+                        self.desired.walk_v2_name_decided = true;
+                        self.name_answer_since_us = None;
+                        self.answer_opened_unix_ms = None;
+                        self.state_key = None;
+                        self.save();
+                    }
+                    "pause" if !self.voice_paused => {
+                        self.fence_walk_evidence();
+                        eprintln!(
+                            "lamp-voice: onboarding: paused by voice: nothing asked until they carry on"
+                        );
+                        self.voice_paused = true;
+                        self.desired.walk_v2_paused = true;
+                        self.paused_offered = false;
+                        self.paused_gone_since_us = None;
+                        self.invalidate_near();
+                        self.answer_opened_unix_ms = None;
+                        self.state_key = None;
+                        self.save();
+                    }
+                    "resume"
+                        if self.walk_start_allowed()
+                            && self.voice_paused
+                            && self.committed.walk_v2_paused =>
+                    {
+                        eprintln!("lamp-voice: onboarding: carried on by voice");
+                        self.voice_paused = false;
+                        self.desired.walk_v2_paused = false;
+                        self.save();
+                    }
+                    _ => {}
+                }
+                self.records
+                    .push(json!({"kind":"onboarding_voice","walk":walk,"at_us":now_us}));
+                continue;
+            }
             // A face forgotten ([`face_forgotten`]): one saved earlier no
             // longer answers "who you are", and the owner mark goes, whoever's
             // face it was, so a later face saved under that name is never
@@ -5105,6 +6331,9 @@ impl Onboarding {
                 continue;
             }
             if told.get("face_forgotten").and_then(Value::as_bool) == Some(true) {
+                if self.walk_v2 && !verified_forget {
+                    continue;
+                }
                 if let Some(gone) = told.get("owner").and_then(Value::as_str)
                     && !self
                         .desired
@@ -5114,11 +6343,42 @@ impl Onboarding {
                 {
                     continue;
                 }
+                if self.walk_v2 {
+                    self.fence_required_face(now_us);
+                    self.required_face_complete = false;
+                    self.desired.walk_v2_face_receipt = None;
+                    self.desired.walk_v2_face_target = None;
+                    self.desired.walk_v2_name_decided = false;
+                    self.desired.walk_v2_face_redo = false;
+                    self.desired.walk_v2_face_existing_required = false;
+                    self.desired.steps.remove(Step::WhoYouAre.name());
+                    self.desired.walk_v2_paused = true;
+                    self.voice_paused = true;
+                    self.fence_walk_evidence();
+                }
                 self.face_saved_unasked = false;
                 self.face_saved_name = None;
-                if self.desired.owner.take().is_some() {
+                if self.desired.owner.take().is_some() || self.walk_v2 {
                     self.save();
                 }
+                continue;
+            }
+            // Legacy name-only rows cannot bind an association to a v2 face.
+            // A qualified producer captured this exact identity before its work.
+            if self.walk_v2
+                && (told.get("owner_linked").is_some() || told.get("owner_renamed").is_some())
+                && (!self.face_flow.shared_ready()
+                    || !self.current_walk_control(&told)
+                    || self.committed.walk_v2_face_target.is_none()
+                    || self.committed.walk_v2_face_target != self.desired.walk_v2_face_target
+                    || !walk_v2::same_face_target(&told, self.committed.walk_v2_face_target)
+                    || self.committed.walk_v2_face_receipt.is_none()
+                    || self.committed.walk_v2_face_receipt != self.desired.walk_v2_face_receipt
+                    || told
+                        .get("face_receipt")
+                        .and_then(|v| serde_json::from_value::<BootId>(v.clone()).ok())
+                        != self.committed.walk_v2_face_receipt)
+            {
                 continue;
             }
             // The owner's face renamed ([`owner_renamed`]): the owner is
@@ -5163,11 +6423,23 @@ impl Onboarding {
                 continue;
             }
             if told.get("redo").and_then(Value::as_bool) == Some(true) {
+                if self.walk_v2
+                    && (told.get("walk_confirmed").and_then(Value::as_bool) != Some(true)
+                        || !self.current_walk_control(&told)
+                        || !self.face_flow.confirm_erased_redo())
+                {
+                    self.records.push(json!({"kind":"onboarding_redo_refused",
+                        "why":"confirmation_missing","at_us":now_us}));
+                    continue;
+                }
                 self.storage_failed = false;
-                self.invalidate_privacy(privacy::Invalidation::Redo);
+                if !self.walk_v2 {
+                    self.invalidate_privacy(privacy::Invalidation::Redo);
+                }
                 self.forget_near();
                 self.near.generation = 0;
                 self.redo_giving();
+                self.near.v2_started_us = None;
                 self.face_saved_unasked = false;
                 self.face_saved_name = None;
                 self.privacy_flow.loaded = true;
@@ -5177,7 +6449,36 @@ impl Onboarding {
                 self.privacy_flow.no_receipt_since = None;
                 self.privacy_flow.waited_out = false;
                 self.privacy_flow.generation = 0;
+                let previous = self.desired.clone();
                 self.desired = self.desired.redone();
+                if self.walk_v2 {
+                    self.start_gate.explicitly_started = true;
+                    self.start_gate.result = None;
+                    self.desired.walk_v2_face_fault_lines = 0;
+                    self.desired.walk_v2_face_fault_paused = false;
+                    // This walk has no privacy lesson; redo does not revoke
+                    // unrelated existing permissions or acoustic calibration.
+                    self.desired.yes_redone_at_unix_s = previous.yes_redone_at_unix_s;
+                    self.desired.yes_taken_back = previous.yes_taken_back;
+                    self.voice_paused = false;
+                    self.desired.walk_v2_face_redo = true;
+                    self.desired.walk_v2_face_existing_required = previous
+                        .walk_v2_face_existing_required
+                        || previous.walk_v2_face_receipt.is_some();
+                    self.desired.walk_v2_evidence_generation = previous.walk_v2_evidence_generation;
+                    self.fence_walk_evidence();
+                    self.coached.clear();
+                    self.reask = None;
+                    self.reasked = None;
+                    self.paused_offered = false;
+                    self.paused_gone_since_us = None;
+                    self.asked_told = None;
+                    self.asked_held_us = None;
+                    self.asked_lead_done = false;
+                    self.state_key = None;
+                    self.answer_opened_unix_ms = None;
+                    self.required_face_complete = false;
+                }
                 self.redoing_one = None;
                 self.opener_turn = None;
                 self.opener_unsaid = 0;
@@ -5205,6 +6506,13 @@ impl Onboarding {
                 .and_then(Step::named)
                 .filter(|step| *step != Step::Privacy)
             {
+                if self.walk_v2 {
+                    // V2 reset is the local whole-walk confirmation protocol.
+                    // Old queued model packets cannot reopen an individual step.
+                    self.records.push(json!({"kind":"onboarding_redo_refused",
+                        "why":"confirmation_missing","at_us":now_us}));
+                    continue;
+                }
                 // A step out of the order keeps its outcome (#5499): the walk
                 // never leads it, and lamp-update reads it as over.
                 if self.definition.order.contains(&step) {
@@ -5223,6 +6531,26 @@ impl Onboarding {
                 Some(name) => name.as_str().and_then(Step::named),
                 None => self.led.as_ref().map(|led| led.step),
             };
+            if told.get("example_refused").and_then(Value::as_bool) == Some(true) {
+                if self.walk_v2
+                    && step == Some(Step::MakeSkill)
+                    && told.get("by").and_then(Value::as_str) == Some(crate::made_skill::MAKE)
+                    && told.get("outcome").is_none()
+                    && !self.voice_paused
+                    && !self.desired.walk_v2_make_refused
+                    && self
+                        .led
+                        .as_ref()
+                        .is_some_and(|led| led.step == Step::MakeSkill && led.asked_us.is_some())
+                    && !self.desired.steps.contains_key(Step::MakeSkill.name())
+                    && self.current_walk_skill_evidence(&told)
+                {
+                    self.desired.walk_v2_make_refused = true;
+                    self.state_key = None;
+                    self.save();
+                }
+                continue;
+            }
             let outcome = told
                 .get("outcome")
                 .and_then(Value::as_str)
@@ -5230,6 +6558,12 @@ impl Onboarding {
             let (Some(step), Some(outcome)) = (step, outcome) else {
                 continue;
             };
+            if self.walk_v2 && step == Step::WhoYouAre {
+                self.records
+                    .push(json!({"kind":"onboarding_face_report_ignored",
+                    "why":"required_receipt_only","at_us":now_us}));
+                continue;
+            }
             // Only the step being led, and a measured step only skipped:
             // "where you sit" is done by what the eyes see and "touch" by
             // what Controls feels, never by a word.
@@ -5237,6 +6571,78 @@ impl Onboarding {
                 .led
                 .as_ref()
                 .is_some_and(|led| led.step == step && led.asked_us.is_some());
+            if self.walk_v2 && led && outcome == Outcome::Failed && walk_v2::STEPS.contains(&step) {
+                let by = told.get("by").and_then(Value::as_str);
+                let from_attempt = matches!(
+                    (step, by),
+                    (Step::TrySkill, Some("light_colour")) | (Step::MakeSkill, Some("make_skill"))
+                );
+                if from_attempt && !self.voice_paused && self.current_walk_skill_evidence(&told) {
+                    let Some(key) = told
+                        .get("attempt_key")
+                        .and_then(Value::as_str)
+                        .filter(|key| {
+                            key.len() == 64
+                                && key
+                                    .bytes()
+                                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                        })
+                    else {
+                        continue;
+                    };
+                    let index = usize::from(step == Step::MakeSkill);
+                    let calls = &mut self.desired.walk_v2_failed_calls[index];
+                    if calls.len() >= 2 || calls.iter().any(|seen| seen == key) {
+                        continue;
+                    }
+                    calls.push(key.to_owned());
+                    self.finish(step, Outcome::Failed, None, now_us);
+                    if self
+                        .desired
+                        .steps
+                        .get(step.name())
+                        .is_some_and(|kept| kept.outcome == Outcome::Later)
+                    {
+                        self.owed = Some(self.later_line(step));
+                    }
+                }
+                continue;
+            }
+            // The walk Lamp leads by voice (#8871): "try a skill" and "make a
+            // skill" end done only by a call the worker saw run from the
+            // person's own line, and only while led; the walk says the end.
+            if led && outcome == Outcome::Done && walk_v2::STEPS.contains(&step) {
+                // A delayed worker result cannot finish a later retry, redo or
+                // resumed walk, even when the same public step is led again.
+                if self.walk_v2 && (self.voice_paused || !self.current_walk_skill_evidence(&told)) {
+                    continue;
+                }
+                let by = told.get("by").and_then(Value::as_str);
+                let line = match step {
+                    Step::TrySkill if by.is_some_and(walk_v2::is_light_call) => {
+                        Some(walk_v2::TRY_DONE.to_owned())
+                    }
+                    Step::MakeSkill if by == Some(crate::made_skill::MAKE) => walk_v2::read_back(
+                        told.get("made").and_then(Value::as_str).unwrap_or_default(),
+                        told.get("does").and_then(Value::as_str).unwrap_or_default(),
+                        self.language,
+                    ),
+                    _ => None,
+                };
+                if let Some(line) = line {
+                    eprintln!(
+                        "lamp-voice: onboarding: {} done by {}",
+                        step.name(),
+                        by.unwrap_or_default()
+                    );
+                    self.records.push(
+                        json!({"kind":"onboarding_heard","step":step.name(),"by":by,"at_us":now_us}),
+                    );
+                    self.finish(step, Outcome::Done, None, now_us);
+                    self.owed_after = self.owed.replace(line);
+                    continue;
+                }
+            }
             // A face `remember_my_face` saved (#3740) is no report of the
             // model's: its nudge record says so, and the walk's record names
             // the face save as what ended the step (the Reviewer-lead's P3s on
@@ -5402,9 +6808,10 @@ impl Onboarding {
     }
 }
 
-#[cfg(test)]
 impl Drop for Onboarding {
     fn drop(&mut self) {
+        self.fence_required_face(lamp_ipc::monotonic_us());
+        #[cfg(test)]
         if let Some(owner) = self.fixture_storage.as_mut() {
             let _ = owner.finish(std::time::Duration::from_secs(2));
         }
@@ -6444,7 +7851,14 @@ pub(crate) fn installed_order() -> Option<&'static [Step]> {
         .get_or_init(|| {
             skill::read_installed(Path::new(crate::skill_words::INSTALLED))
                 .ok()
-                .map(|definition| definition.order)
+                // The walk Lamp leads by voice (#8871): the runner's order.
+                .map(|definition| {
+                    if walk_v2::on() {
+                        walk_v2::with_steps(&definition.order)
+                    } else {
+                        definition.order
+                    }
+                })
         })
         .as_deref()
 }
@@ -6497,12 +7911,24 @@ fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
 }
 
 fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
+    if call.name == REDO && walk_v2::on() {
+        // A model proposal cannot stand in for the person's fresh answer to
+        // the local start-over confirmation. In particular, repetition is
+        // never permission to reset the whole walk.
+        return (
+            json!({"error":"Nothing was redone. Ask whether they want to start setup over; the walk waits for their direct confirmation."}),
+            true,
+        );
+    }
     let line = match call.name.as_str() {
         // One step, or the whole walk only when it was asked for by name:
         // on lamp-06c1 on 28 Oct "redo the touch step" reached a redo with no
         // step, which reopened every step (#3754).
         REDO => match call.args.get("step").and_then(Value::as_str) {
             Some(REDO_ALL) => json!({"redo": true}),
+            // The walk Lamp leads by voice (#8871, lamp-9adf at 16443:
+            // "redo the whole setup, from the start" refused twice): words
+            // for the whole walk are the whole walk.
             Some(said) => match Step::spoken(said) {
                 Some(step) => match redo_one(step, order) {
                     Ok(line) => line,
@@ -6510,11 +7936,25 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
                 },
                 None => return refuse_redo(order),
             },
+            // With the walk Lamp leads by voice, never refused twice in a
+            // row: the second ask with no step is the whole walk.
             None => return refuse_redo(order),
         },
         STEP => {
             let step = call.args.get("step").and_then(Value::as_str);
             let outcome = call.args.get("outcome").and_then(Value::as_str);
+            // Every walk step is needed (#8871 phase 2, the owner): with
+            // the walk Lamp leads by voice, a skip is never taken, and the
+            // model says so warmly and asks once more.
+            if walk_v2::on()
+                && outcome.and_then(Outcome::named) == Some(Outcome::Skipped)
+                && step
+                    .filter(|step| !step.is_empty())
+                    .map(Step::named)
+                    .is_none_or(|step| step.is_some_and(|step| walk_v2::WALK.contains(&step)))
+            {
+                return (json!({"error": walk_v2::SKIP_REFUSED}), true);
+            }
             // No step named: the step the runner leads now, which only it
             // knows (#5499). It takes it only for that step, as it may end.
             if step.is_none_or(str::is_empty) && outcome.and_then(Outcome::named).is_some() {
@@ -6717,6 +8157,9 @@ pub fn owner_gone(file: &Path, owner: &str) {
 /// lamp on 3 Nov: a face saved at setup under a misheard name, renamed,
 /// then dropped as forgotten). The rest of the file is kept as it is.
 pub fn owner_renamed(file: &Path, from: &str, to: &str) {
+    if walk_v2::on() {
+        return;
+    }
     if let Err(error) = post(file, &json!({"owner_renamed": {"from": from, "to": to}})) {
         eprintln!("lamp-voice: onboarding: the owner's face renamed, not noted: {error}");
     }
@@ -6727,6 +8170,9 @@ pub fn owner_renamed(file: &Path, from: &str, to: &str) {
 /// #7501): the walk keeps `name` as the owner only while it keeps none, so
 /// it is set once and never over one. The rest of the file is kept as it is.
 pub fn owner_linked(file: &Path, name: &str) {
+    if walk_v2::on() {
+        return;
+    }
     if let Err(error) = post(file, &json!({"owner_linked": name})) {
         eprintln!("lamp-voice: onboarding: the owner's face linked, not noted: {error}");
     }
@@ -6740,7 +8186,23 @@ fn same_owner(one: &str, other: &str) -> bool {
 
 /// One line for the runner, appended to the mailbox, at most 16 KiB in all.
 fn post(file: &Path, line: &Value) -> io::Result<()> {
+    let v2 = walk_v2::on();
+    let _guard = v2.then(|| reconcile::mailbox_guard(file)).transpose()?;
+    if v2
+        && let Some(value) = line.get("required_face_forgotten")
+        && !serde_json::from_value::<forget::Effect>(value.clone())
+            .is_ok_and(|effect| effect.producer_current(file))
+    {
+        return Ok(());
+    }
+    post_locked(file, line, v2)
+}
+
+/// Caller owns the v2 mailbox lock and has performed its final ticket check.
+fn post_locked(file: &Path, line: &Value, v2: bool) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
+        .mode(if v2 { 0o600 } else { 0o666 })
         .append(true)
         .create(true)
         .open(mailbox_of(file))
@@ -11462,9 +12924,17 @@ mod tests {
             };
             says.publish_json(at_us + 1, &status).unwrap();
         }
-        for language in [None, Some(crate::language::Language::Vietnamese)] {
+        for (language, v2) in [
+            (None, false),
+            (Some(crate::language::Language::Vietnamese), false),
+            (None, true),
+            (Some(crate::language::Language::Vietnamese), true),
+        ] {
             let (mut room, file, mut says) = first_update_room("fu-done");
             room.walk.language = language;
+            if v2 {
+                room.walk.set_walk_v2();
+            }
             let at = unix_ms();
             first_update_written(&file, at);
             update_now(&mut says, room.at, "watching");
@@ -11472,7 +12942,13 @@ mod tests {
             ended(&mut says, room.at, "switched", at + 500);
             std::fs::remove_file(&file).unwrap();
             let said = room.wait(7 * S, Some(NEAR_MIDDLE));
-            let words = if language.is_some() {
+            let words = if v2 {
+                if language.is_some() {
+                    "Mình đã cập nhật phần mềm xong rồi."
+                } else {
+                    "My software update is finished."
+                }
+            } else if language.is_some() {
                 "Mình đã cập nhật phần mềm xong rồi, giờ mình sẵn sàng rồi nhé."
             } else {
                 "My software update is finished, and I'm ready now."
@@ -13729,6 +15205,112 @@ mod tests {
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
     }
 
+    /// Run 11 on lamp-9adf (30 Nov): with the walk v2, "who you are"'s first
+    /// ask was retired unsaid by a line that began right after it was handed
+    /// out, and was never heard. A step's first ask is always said whole:
+    /// asked again, its own first line, though words were heard since.
+    #[test]
+    fn the_walk_v2_says_a_first_ask_left_unsaid_again_after_words() {
+        let mut room = walk_v2_room("v2-first-unsaid-words");
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        let mut note = None;
+        while note.is_none() && room.at < 60 * S {
+            room.walk.drain_storage_for_test(room.at);
+            note = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let first = note.expect("who you are asked");
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk.heard_line("My name is John.");
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Unsaid, room.at);
+        room.said = room.at;
+        let records = room.walk.take_records();
+        assert!(
+            records
+                .iter()
+                .any(|line| line["kind"] == "onboarding_note_unsaid"
+                    && line["step"] == "who_you_are"
+                    && line["said_again"] == true),
+            "{records:?}"
+        );
+        let again = room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE));
+        assert_eq!(again, [first], "the step's own first ask, whole");
+    }
+
+    /// Run 11 on lamp-9adf (30 Nov): with the walk v2, "who you are"'s first
+    /// ask was retired unsaid by a line that began right after it was handed
+    /// out, and was never heard. A step's first ask is always said whole:
+    /// asked again, its own first line, though words were heard since.
+    #[test]
+    fn the_walk_v2_says_a_first_ask_cut_again_in_full_after_words() {
+        let mut room = walk_v2_room("v2-first-cut-words");
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        let mut note = None;
+        while note.is_none() && room.at < 60 * S {
+            room.walk.drain_storage_for_test(room.at);
+            note = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let first = note.expect("who you are asked");
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk.heard_line("My name is John.");
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        room.said = room.at;
+        let records = room.walk.take_records();
+        assert!(
+            records
+                .iter()
+                .any(|line| line["kind"] == "onboarding_note_unsaid"
+                    && line["step"] == "who_you_are"
+                    && line["said_again"] == true),
+            "{records:?}"
+        );
+        let again = room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE));
+        assert_eq!(again, [first], "the step's own first ask, whole");
+    }
+
     /// A first note any of which played (whole, or cut by someone speaking)
     /// is not said again while the step waits for its answer.
     #[test]
@@ -14451,6 +16033,904 @@ mod tests {
             }
         }
     }
+
+    /// #8871: the walk Lamp leads by voice, its switch on: the shipped
+    /// skill's order with try and make a skill after how you sound, the
+    /// file as it is.
+    fn walk_v2_room(name: &str) -> Room {
+        walk_v2::set_on_for_test(true);
+        set_under_way(true);
+        let mut room = Room::new(name);
+        room.walk.definition =
+            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.make_on = true;
+        room.walk.set_walk_v2();
+        room.walk.desired.walk_v2_evidence_generation = 1;
+        room
+    }
+
+    /// The walk's first two steps done, kept as committed: touch is next.
+    fn walked_to_touch(room: &mut Room) {
+        room.walk.desired.walk_id = Some(1);
+        room.walk.desired.walk_v2_name_decided = true;
+        room.walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
+        room.walk.desired.walk_v2_face_target = Some([7; 32]);
+        let now = unix_ms() / 1_000;
+        for step in [Step::WhereYouSit, Step::WhoYouAre] {
+            room.walk.desired.steps.insert(
+                step.name().into(),
+                Kept {
+                    outcome: Outcome::Done,
+                    at_unix_s: now,
+                    framing: None,
+                    offered_at_unix_s: None,
+                    later_offers: 0,
+                    ended_at_unix_ms: Some(unix_ms()),
+                },
+            );
+        }
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+    }
+
+    /// The walk's first four steps ended `outcome`, kept as committed.
+    fn walked_to_try(room: &mut Room, outcome: Outcome) {
+        room.walk.desired.walk_v2_name_decided = true;
+        room.walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
+        room.walk.desired.walk_v2_face_target = Some([7; 32]);
+        let now = unix_ms() / 1_000;
+        for step in [
+            Step::WhereYouSit,
+            Step::WhoYouAre,
+            Step::Touch,
+            Step::HowYouSound,
+        ] {
+            room.walk.desired.steps.insert(
+                step.name().into(),
+                Kept {
+                    outcome,
+                    at_unix_s: now,
+                    framing: None,
+                    offered_at_unix_s: None,
+                    later_offers: 0,
+                    ended_at_unix_ms: Some(unix_ms()),
+                },
+            );
+        }
+        // How you sound done is its sentence part's, which asked.
+        room.walk.desired.sentence_prompts = 1;
+        room.walk.desired.walk_id = Some(1);
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+    }
+
+    fn v2_order(room: &Room) -> Vec<Step> {
+        room.walk.definition.order.clone()
+    }
+
+    fn v2_control(room: &Room, control: &str) -> String {
+        json!({"walk":control,"walk_id":room.walk.committed.walk_id,
+            "evidence_generation":room.walk.committed.walk_v2_evidence_generation})
+        .to_string()
+    }
+
+    #[test]
+    fn v2_name_timer_ignores_previous_step_and_fenced_playback() {
+        let mut room = walk_v2_room("v2-name-receipt");
+        room.wait(12 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.walk.led.as_ref().unwrap().step, Step::WhoYouAre);
+        room.walk.name_answer_since_us = None;
+        let boot = BootId::new([6; 16]).unwrap();
+        room.walk.owed_note = OwedNote {
+            bindable: true,
+            line: Some((
+                walk_v2::SIT_DONE.to_owned(),
+                Some((Step::WhereYouSit, Some(1))),
+            )),
+            ..OwedNote::default()
+        };
+        assert!(room.walk.bind_opener(boot, 10));
+        room.walk
+            .invitation_finished(boot, 10, Delivery::Whole, room.at);
+        assert!(room.walk.name_answer_since_us.is_none());
+        room.walk.opener_said = true;
+        assert!(room.walk.bind_opener(boot, 11));
+        assert!(room.walk.name_invitation.is_some());
+        room.walk.fence_walk_evidence();
+        room.walk.drain_storage_for_test(room.at);
+        room.walk
+            .invitation_finished(boot, 11, Delivery::Whole, room.at + 1);
+        assert!(room.walk.name_answer_since_us.is_none());
+        room.walk.opener_said = true;
+        assert!(room.walk.bind_opener(boot, 12));
+        room.walk
+            .invitation_finished(boot, 12, Delivery::Cut, room.at + 2);
+        assert!(room.walk.name_answer_since_us.is_none());
+        assert!(room.walk.led.as_ref().unwrap().asked_us.is_none());
+        // Advancing three seconds makes the next mailbox read due. Settle
+        // that real asynchronous read before expecting the retry's note.
+        room.walk.drain_storage_for_test(room.at + 3 * S);
+        assert!(
+            room.walk
+                .tick(
+                    room.at + 3 * S,
+                    3 * S,
+                    true,
+                    false,
+                    Some(NEAR_MIDDLE),
+                    room.still
+                )
+                .is_some()
+        );
+        assert!(room.walk.bind_opener(boot, 13));
+        room.walk
+            .invitation_finished(boot, 13, Delivery::Whole, room.at + 4 * S);
+        assert_eq!(room.walk.name_answer_since_us, Some(room.at + 4 * S));
+    }
+
+    #[test]
+    fn v2_forget_applies_only_to_its_current_verified_identity_and_receipt() {
+        let mut room = walk_v2_room("v2-forget-bound");
+        walked_to_touch(&mut room);
+        let person = lamp_msgs::required_face::PersonId::new("p-0123456789abcdef").unwrap();
+        room.walk.desired.walk_v2_face_target = Some(person.target_digest());
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        let mut row = json!({"required_face_forgotten":{
+            "ticket":{"walk_id":room.walk.committed.walk_id,
+                "generation":room.walk.committed.walk_v2_evidence_generation,
+                "receipt":room.walk.committed.walk_v2_face_receipt},
+            "erased":{"person":"p-0123456789abcdef","before":{"privacy_epoch":1,"reset_generation":2},
+                "after":{"privacy_epoch":1,"reset_generation":3}}}});
+        room.walk
+            .apply_mailbox("{\"face_forgotten\":true}", room.at);
+        assert!(room.walk.desired.walk_v2_face_receipt.is_some());
+        row["required_face_forgotten"]["erased"]["person"] = json!("p-fedcba9876543210");
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert!(room.walk.desired.walk_v2_face_receipt.is_some());
+        row["required_face_forgotten"]["erased"]["person"] = json!("p-0123456789abcdef");
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert!(room.walk.desired.walk_v2_face_receipt.is_none());
+        assert!(room.walk.desired.walk_v2_face_target.is_none());
+        assert!(!room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
+        assert!(room.walk.voice_paused);
+        room.walk.drain_storage_for_test(room.at);
+        let generation = room.walk.committed.walk_v2_evidence_generation;
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.walk.desired.walk_v2_evidence_generation, generation);
+    }
+
+    #[test]
+    fn v2_name_decline_continues_anonymously_but_cannot_complete_face() {
+        let mut room = walk_v2_room("v2-no-name");
+        room.wait(12 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhoYouAre)
+        );
+        room.walk
+            .apply_mailbox(&v2_control(&room, "name_declined"), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert!(room.walk.committed.walk_v2_name_decided);
+        assert!(room.walk.committed.owner.is_none());
+        assert!(!room.walk.voice_paused);
+        assert!(room.walk.face_light_hold());
+        for outcome in [
+            Outcome::Done,
+            Outcome::Skipped,
+            Outcome::Later,
+            Outcome::Failed,
+        ] {
+            room.walk.finish(Step::WhoYouAre, outcome, None, room.at);
+        }
+        room.walk.apply_mailbox(
+            "{\"step\":\"who_you_are\",\"outcome\":\"done\",\"by\":\"remember_my_face\"}",
+            room.at,
+        );
+        assert!(!room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
+        assert!(room.walk.desired.walk_v2_face_receipt.is_none());
+    }
+
+    #[test]
+    fn refused_make_changes_the_example_without_completing_or_spending_an_attempt() {
+        let mut room = walk_v2_room("v2-make-refused");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        room.walk
+            .finish(Step::TrySkill, Outcome::Done, None, room.at);
+        room.walk.drain_storage_for_test(room.at);
+        room.wait(5 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.walk.led.as_ref().unwrap().step, Step::MakeSkill);
+        let row = json!({"step":"make_skill", "by":"make_skill", "example_refused":true,
+            "walk_id":room.walk.committed.walk_id,
+            "evidence_generation":room.walk.committed.walk_v2_evidence_generation,
+            "face_target":room.walk.committed.walk_v2_face_target});
+        for (key, value) in [
+            ("walk_id", json!(0)),
+            ("evidence_generation", json!(0)),
+            ("face_target", json!(vec![8u8; 32])),
+            ("by", json!("model_guess")),
+            ("outcome", json!("done")),
+        ] {
+            let mut stale = row.clone();
+            stale[key] = value;
+            room.walk.apply_mailbox(&stale.to_string(), room.at);
+            assert!(!room.walk.desired.walk_v2_make_refused, "{key}");
+        }
+        room.walk.voice_paused = true;
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert!(!room.walk.desired.walk_v2_make_refused);
+        room.walk.voice_paused = false;
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert!(room.walk.committed.walk_v2_make_refused);
+        assert_eq!(room.outcome(Step::MakeSkill), None);
+        assert_eq!(room.walk.committed.walk_v2_failures[5], 0);
+        assert!(room.walk.committed.walk_v2_failed_calls[1].is_empty());
+        assert_eq!(
+            room.walk.step_note(Step::MakeSkill, true, false),
+            walk_v2::MAKE_FALLBACK
+        );
+        assert_eq!(
+            room.walk.coached_note(Step::MakeSkill, 1),
+            walk_v2::MAKE_FALLBACK
+        );
+        room.walk.publish_state(false);
+        assert!(walk_v2::state().unwrap().make_refused);
+        let restored: Progress =
+            serde_json::from_slice(&std::fs::read(&room.walk.file).unwrap()).unwrap();
+        assert!(restored.walk_v2_make_refused);
+        let mut off = Room::new("v2-refused-off");
+        off.walk.apply_mailbox(&row.to_string(), off.at);
+        assert!(!off.walk.desired.walk_v2_make_refused);
+    }
+
+    #[test]
+    fn v2_actual_failed_exercises_are_bounded_and_stale_rows_do_not_count() {
+        let mut room = walk_v2_room("v2-failure-bound");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        let mut row = json!({"step":"try_skill","outcome":"failed","by":"light_colour",
+            "walk_id":room.walk.committed.walk_id,"evidence_generation":0,
+            "face_target":room.walk.committed.walk_v2_face_target,
+            "attempt_key":"a".repeat(64)});
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+        row["evidence_generation"] = json!(room.walk.desired.walk_v2_evidence_generation);
+        row["by"] = json!("model_guess");
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+        row["by"] = json!("light_colour");
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.walk.desired.walk_v2_failures[4], 1);
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        room.wait(20 * S, Some(NEAR_MIDDLE));
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(
+            room.walk.desired.walk_v2_failures[4], 1,
+            "duplicate append is one attempt"
+        );
+        row["attempt_key"] = json!("b".repeat(64));
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.walk.desired.walk_v2_failures[4], 2);
+        assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Later));
+        assert_ne!(room.outcome(Step::TrySkill), Some(Outcome::Done));
+    }
+
+    #[test]
+    fn v2_skill_mailbox_requires_the_durable_enrolled_target_for_success_and_failure() {
+        for outcome in ["done", "failed"] {
+            let mut room = walk_v2_room(&format!("v2-skill-person-{outcome}"));
+            walked_to_try(&mut room, Outcome::Done);
+            room.wait(4 * S, Some(NEAR_MIDDLE));
+            let row = json!({"step":"try_skill","outcome":outcome,"by":"light_colour",
+                "walk_id":room.walk.committed.walk_id,
+                "evidence_generation":room.walk.committed.walk_v2_evidence_generation,
+                "face_target":room.walk.committed.walk_v2_face_target,
+                "attempt_key":"a".repeat(64)});
+            for target in [Value::Null, json!(vec![8u8; 32]), json!(vec![7u8; 31])] {
+                let mut forged = row.clone();
+                forged["face_target"] = target;
+                room.walk.apply_mailbox(&forged.to_string(), room.at);
+                assert_eq!(room.outcome(Step::TrySkill), None);
+                assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            }
+            room.walk.desired.walk_v2_face_target = Some([8; 32]);
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.desired.walk_v2_face_target = Some([7; 32]);
+            room.walk.committed.walk_v2_face_target = None;
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.committed.walk_v2_face_target = Some([7; 32]);
+            let generation = room.walk.desired.walk_v2_evidence_generation;
+            room.walk.desired.walk_v2_evidence_generation += 1;
+            let mut not_durable = row.clone();
+            not_durable["evidence_generation"] =
+                json!(room.walk.desired.walk_v2_evidence_generation);
+            room.walk.apply_mailbox(&not_durable.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.desired.walk_v2_evidence_generation = generation;
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            room.walk.drain_storage_for_test(room.at);
+            if outcome == "done" {
+                assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Done));
+            } else {
+                assert_eq!(room.walk.desired.walk_v2_failures[4], 1);
+                assert_eq!(room.outcome(Step::TrySkill), None);
+            }
+        }
+    }
+
+    #[test]
+    fn v2_delayed_skill_success_cannot_cross_pause_or_redo_generation() {
+        let mut room = walk_v2_room("v2-stale-skill");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        let row = json!({"step":"try_skill","outcome":"done","by":"light_colour",
+            "walk_id":room.walk.committed.walk_id,
+            "face_target":room.walk.committed.walk_v2_face_target,
+            "evidence_generation":room.walk.desired.walk_v2_evidence_generation});
+        room.walk
+            .apply_mailbox(&v2_control(&room, "pause"), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        room.walk
+            .apply_mailbox(&v2_control(&room, "resume"), room.at);
+        room.wait(6 * S, Some(NEAR_MIDDLE));
+        room.walk.apply_mailbox(&row.to_string(), room.at);
+        assert_eq!(room.outcome(Step::TrySkill), None);
+    }
+
+    #[test]
+    fn v2_old_controls_cannot_resume_a_later_pause_or_reset_the_walk() {
+        let mut room = walk_v2_room("v2-stale-controls");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        let pause = v2_control(&room, "pause");
+        let old_redo = json!({"redo":true,"walk_confirmed":true,
+            "walk_id":room.walk.committed.walk_id,
+            "evidence_generation":room.walk.committed.walk_v2_evidence_generation})
+        .to_string();
+        room.walk.apply_mailbox("{\"walk\":\"pause\"}", room.at);
+        assert!(!room.walk.voice_paused);
+        room.walk.apply_mailbox(&pause, room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert!(room.walk.voice_paused);
+        let old_resume = v2_control(&room, "resume");
+        room.walk.apply_mailbox(&old_resume, room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert!(!room.walk.voice_paused);
+        room.walk
+            .apply_mailbox(&v2_control(&room, "pause"), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        let generation = room.walk.committed.walk_v2_evidence_generation;
+        for stale in [&old_resume, &pause, &old_redo] {
+            room.walk.apply_mailbox(stale, room.at);
+            assert!(room.walk.voice_paused);
+            assert_eq!(room.walk.desired.walk_v2_evidence_generation, generation);
+            assert!(room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
+        }
+        room.walk
+            .apply_mailbox(&v2_control(&room, "resume"), room.at);
+        assert!(!room.walk.voice_paused);
+    }
+
+    #[test]
+    fn the_walk_v2_puts_try_and_make_a_skill_after_how_you_sound_in_memory_only() {
+        let room = walk_v2_room("v2-order");
+        assert_eq!(
+            room.walk.definition.order,
+            [
+                Step::WhereYouSit,
+                Step::WhoYouAre,
+                Step::Touch,
+                Step::HowYouSound,
+                Step::TrySkill,
+                Step::MakeSkill
+            ]
+        );
+        // The shipped file is unchanged: an older build still loads it.
+        let shipped = skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+        assert_eq!(shipped.order.len(), 4);
+        assert!(!shipped.steps.contains_key(&Step::TrySkill));
+        // The model may only skip them.
+        for step in walk_v2::STEPS {
+            assert!(step.reportable(Outcome::Skipped));
+            assert!(!step.reportable(Outcome::Done));
+            assert!(!step.reportable(Outcome::Failed));
+        }
+    }
+
+    /// A light call from the person's line ends "try a skill", said "See?
+    /// Just ask.", then "make a skill" is asked; the skill
+    /// made is read back, and the done line says what was learned.
+    #[test]
+    fn a_light_call_and_a_skill_made_from_their_lines_end_the_walk_read_back() {
+        let mut room = walk_v2_room("v2-walk");
+        room.walk.desired.owner = Some("Mia".into());
+        walked_to_try(&mut room, Outcome::Done);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+        let order = v2_order(&room);
+        // A lamp's own turn's light is no try.
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            "light_colour",
+            false,
+            &mut json!({"ok": true}),
+        );
+        room.walk.heard_line("Make it blue.");
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            "light_colour",
+            true,
+            &mut json!({"ok": true}),
+        );
+        let notes = room.wait(5 * S, Some(NEAR_MIDDLE));
+        assert_eq!(notes, [walk_v2::TRY_DONE, walk_v2::MAKE_FIRST], "{notes:?}");
+        assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Done));
+        room.walk.heard_line("Remind me to stand every hour.");
+        let mut made = json!({"made": "stand-up-hourly", "on": true,
+            "description": "Tells you to stand up every hour.", "next": "I made it."});
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            crate::made_skill::MAKE,
+            true,
+            &mut made,
+        );
+        assert_eq!(made["next"], walk_v2::MAKE_READ_BACK_NEXT);
+        let notes = room.wait(8 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            notes,
+            [
+                "(Say only this, nothing before or after it: \"I made stand up hourly: it tells you to stand up every hour. You can change it any time in the app.\")",
+                "(Say only this, nothing before or after it: \"All done, Mia! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")",
+            ],
+            "{notes:?}"
+        );
+        assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Done));
+        assert_eq!(room.walk.under_way(), Some(false));
+        // The app hears every step's outcome, and the walk's steps.
+        let pending = room.walk.pending();
+        let ended: Vec<_> = pending
+            .steps_ended
+            .iter()
+            .map(|e| e.step.as_str())
+            .collect();
+        assert!(
+            ended.contains(&"try_skill") && ended.contains(&"make_skill"),
+            "{ended:?}"
+        );
+        // No touch pads nor near-call evidence in this room: not offered.
+        assert_eq!(
+            pending.walk_steps,
+            [
+                "where_you_sit",
+                "who_you_are",
+                "touch",
+                "how_you_sound",
+                "try_skill",
+                "make_skill"
+            ]
+        );
+    }
+
+    /// Evidence while another step is led, or a model's own done, ends
+    /// nothing: only the walk's evidence while the step is asked.
+    #[test]
+    fn a_light_call_before_try_a_skill_or_a_models_done_ends_nothing() {
+        let mut room = walk_v2_room("v2-not-led");
+        walked_to_try(&mut room, Outcome::Done);
+        let order = v2_order(&room);
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            "light_colour",
+            true,
+            &mut json!({"ok": true}),
+        );
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        let call = ToolCall {
+            id: "c".into(),
+            name: STEP.into(),
+            args: json!({"step": "try_skill", "outcome": "done"}),
+        };
+        let (answer, _) = run_in(&room.walk.file, &call, Some(&order));
+        assert!(
+            answer.get("error").is_some() || answer["ok"] == true,
+            "{answer}"
+        );
+        room.walk.apply_mailbox("{\"outcome\":\"done\"}\n", room.at);
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        // The model cannot manufacture a successful exercise or skip one.
+        // The runner owns the bounded incomplete exit.
+        let skip = ToolCall {
+            id: "skip".into(),
+            name: STEP.into(),
+            args: json!({"step":"try_skill","outcome":"skipped"}),
+        };
+        let (answer, _) = run_in(&room.walk.file, &skip, Some(&order));
+        assert!(answer.get("error").is_some());
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::TrySkill), None);
+    }
+
+    /// Silence (#8871 phase 2, the owner): one simpler reminder after 10 s
+    /// of quiet, then asked again, coached, a new line each time, the gaps
+    /// growing gently (15, 25, 40, then 60 s): never stuck more than 30 s
+    /// at first, never left for later.
+    #[test]
+    fn a_silent_try_has_one_reminder_and_bounded_retries_then_later() {
+        let mut room = walk_v2_room("v2-silent");
+        walked_to_try(&mut room, Outcome::Done);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+        let said = room.wait(5 * 60 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Later));
+        assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+        // One reminder and one new attempt, then a truthful exit.
+        assert_eq!(
+            said.iter()
+                .filter(|line| line.as_str() == walk_v2::TRY_FIRST)
+                .count(),
+            2
+        );
+        assert!(said.iter().any(|line| line == walk_v2::LATER));
+        assert!(said.iter().any(|line| line == walk_v2::MAKE_FIRST));
+        assert_eq!(room.walk.next_step(), Some(Step::MakeSkill));
+    }
+
+    /// The owner's rule: with the walk Lamp leads by voice, a step tried
+    /// and not done, or left for later, is asked again; without it, failed
+    /// or later as before.
+    #[test]
+    fn with_the_walk_v2_a_step_not_done_is_asked_again_only_with_its_switch() {
+        for v2 in [false, true] {
+            let mut room = if v2 {
+                walk_v2_room("v2-failed")
+            } else {
+                Room::new("v1-failed")
+            };
+            room.walk
+                .finish(Step::Touch, Outcome::Failed, None, room.at);
+            room.walk
+                .finish(Step::WhereYouSit, Outcome::Failed, None, room.at);
+            room.walk
+                .finish(Step::MakeSkill, Outcome::Later, None, room.at);
+            room.walk.save();
+            room.walk.drain_storage_for_test(room.at);
+            // Phase 2: every walk step is needed, so none ends failed or
+            // later; each is asked again.
+            let ended = (!v2).then_some(Outcome::Failed);
+            assert_eq!(room.outcome(Step::Touch), ended);
+            assert_eq!(room.outcome(Step::WhereYouSit), ended);
+            assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Later));
+        }
+    }
+
+    /// Wi-Fi is step one (#8871): the first ask is "Step 2 of n:", the last
+    /// "Step n of n, the last one:", and the state lines count from the
+    /// real state.
+    #[test]
+    fn the_walk_v2_keeps_six_public_ids_without_speaking_counts() {
+        let mut room = walk_v2_room("v2-counted");
+        room.walk.counted = true;
+        room.walk.set_near_available(true);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [walk_v2::SIT_FIRST]);
+        assert_eq!(room.walk.pending().walk_steps.len(), 6);
+        for words in ["Which step are we on?", "Is setup done?", "How many more?"] {
+            let line = walk_v2::state_words(words).unwrap();
+            assert!(line.contains("Where you sit"), "{line}");
+            assert!(
+                !line.contains("step 2") && !line.contains("of 6") && !line.contains("Wi-Fi"),
+                "{line}"
+            );
+        }
+        assert!(walk_v2::state().is_some_and(|lines| lines.waits));
+        room.wait(GONE_US + S, None);
+        assert!(walk_v2::state().is_some_and(|lines| !lines.waits));
+        walk_v2::set_state(None);
+    }
+
+    /// The owner, 30 Nov: the phone moves to a step's page when Lamp starts
+    /// saying its ask. The app is told the step asked only once a turn that
+    /// asks it is playing: never while the step is only led or its ask
+    /// queued (run 12 on lamp-9adf), never on another step's words (run 11:
+    /// "Step 6 of 7" taken for make a skill).
+    #[test]
+    fn the_app_is_told_a_step_asked_when_its_ask_starts_playing() {
+        let mut room = walk_v2_room("v2-asked");
+        let mut note = None;
+        while note.is_none() && room.at < 10 * S {
+            room.walk.drain_storage_for_test(room.at);
+            note = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        assert!(note.is_some(), "where you sit asked");
+        // Handed out, not playing: not told.
+        assert!(room.walk.pending().asking.is_none());
+        let boot = BootId::new([3; 16]).unwrap();
+        assert!(room.walk.bind_opener(boot, 1));
+        assert!(room.walk.pending().asking.is_none(), "bound, not playing");
+        // Another turn playing tells nothing.
+        room.walk.turn_sounded(boot, 7);
+        assert!(room.walk.pending().asking.is_none());
+        // Its first audio at the speaker: told, now.
+        let first_at = std::time::Instant::now();
+        room.walk.invitation_sounded(boot, 1);
+        let asked = room.walk.pending().asking.expect("told");
+        let first = first_at.elapsed();
+        assert_eq!(asked.step, "where_you_sit");
+        let mut repeated = Vec::with_capacity(1_000);
+        for _ in 0..1_000 {
+            let at = std::time::Instant::now();
+            room.walk.invitation_sounded(boot, 1);
+            assert_eq!(
+                room.walk.pending().asking.as_ref().map(|a| a.step.as_str()),
+                Some("where_you_sit")
+            );
+            repeated.push(at.elapsed());
+        }
+        repeated.sort_unstable();
+        eprintln!(
+            "carryover host accepted-playback to pending: first={first:?}, repeated p95={:?}, n=1000; excludes Cloud polling, network and phone rendering",
+            repeated[950]
+        );
+        assert!(repeated[950] < std::time::Duration::from_millis(1));
+        let wire = serde_json::to_value(room.walk.pending()).unwrap();
+        assert_eq!(wire["asking"]["step"], "where_you_sit");
+        assert!(wire["walk_steps"].is_array());
+        // Cloud may first look only after the step closes. Its cached ask
+        // must not reopen that page, including after a reconnect.
+        room.walk
+            .finish(Step::WhereYouSit, Outcome::Done, Some(NEAR_MIDDLE), room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert!(room.walk.pending().asking.is_none());
+        assert!(
+            room.walk
+                .pending()
+                .steps_ended
+                .iter()
+                .any(|end| end.step == "where_you_sit")
+        );
+        room.walk.turn_sounded(boot, 1);
+        assert!(
+            room.walk.pending().asking.is_none(),
+            "late playback cannot reopen it"
+        );
+        // Switch off: no `asking`.
+        let mut off = Room::new("v2-asked-off");
+        off.wait(4 * S, Some(NEAR_MIDDLE));
+        assert!(off.walk.pending().asking.is_none());
+    }
+
+    /// A model turn asks a step: told when that turn plays with the step's
+    /// own "step n of N", not on another step's number.
+    #[test]
+    fn a_model_turn_that_asks_the_step_tells_the_app_as_it_plays() {
+        let mut room = walk_v2_room("v2-asked-model");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(3 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        let place = room.walk.state_key.map(|(_, at, of, ..)| (at, of)).unwrap();
+        // Drop what the walk's own first line may have told.
+        room.walk.asked_told = None;
+        let boot = BootId::new([4; 16]).unwrap();
+        // Another step's number, playing: not this step's ask.
+        room.walk
+            .turn_words(20, "Step 5 of 7: say 'Hey Lamp' three times.");
+        room.walk.turn_sounded(boot, 20);
+        assert!(room.walk.pending().asking.is_none());
+        // Its own ask, words before the audio: told when it plays.
+        let ask = format!(
+            "Step {} of {}: say 'Hey Lamp, turn blue.' See how easy asking is.",
+            place.0, place.1
+        );
+        room.walk.turn_words(21, &ask);
+        assert!(room.walk.pending().asking.is_none(), "not playing yet");
+        room.walk.turn_sounded(boot, 21);
+        assert_eq!(room.walk.pending().asking.unwrap().step, "try_skill");
+    }
+
+    /// #8871 phase 2: with the switch on, the model can't skip a walk
+    /// step; it is told to plead and ask again. Off, a skip is as before.
+    #[test]
+    fn with_the_walk_v2_a_models_skip_is_refused_warmly() {
+        let file = std::env::temp_dir().join(format!("lvo-skip-{}", std::process::id()));
+        let call = |step: Option<&str>| ToolCall {
+            id: "c".into(),
+            name: STEP.into(),
+            args: match step {
+                Some(step) => json!({"step": step, "outcome": "skipped"}),
+                None => json!({"outcome": "skipped"}),
+            },
+        };
+        walk_v2::set_on_for_test(true);
+        for step in [Some("touch"), Some("try_skill"), None] {
+            let (answer, _) = answer(&file, &call(step), None);
+            assert_eq!(answer["error"], walk_v2::SKIP_REFUSED, "{step:?}");
+        }
+        assert!(!file.exists(), "nothing posted");
+        walk_v2::set_on_for_test(false);
+        let (answer, _) = answer(&file, &call(Some("touch")), None);
+        assert!(answer.get("error").is_none(), "{answer}");
+        let _ = std::fs::remove_file(file);
+    }
+
+    /// #8871 phase 2, the owner: touch never ends later or failed with the
+    /// walk Lamp leads by voice; no touch felt, it is asked again with a
+    /// coached line, a new one each time, quiet between; a touch then is
+    /// done.
+    #[test]
+    fn with_the_walk_v2_touch_wait_is_bounded_and_late_touch_is_not_success() {
+        use lamp_msgs::TouchEvent;
+        let root = PathBuf::from(format!("/tmp/lvon-v2t-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let mut room = walk_v2_room("v2-touch");
+        room.walk.touches = Some(
+            bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)
+                .unwrap(),
+        );
+        let mut says = bus
+            .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+            .unwrap();
+        walked_to_touch(&mut room);
+        let asked = room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(asked, [walk_v2::TOUCH_FIRST]);
+        let said = room.wait(8 * 60 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::Touch), Some(Outcome::Later), "{said:?}");
+        assert!(
+            said.iter()
+                .filter(|line| line.as_str() == walk_v2::TOUCH_FIRST)
+                .count()
+                <= 1
+        );
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        for (at, touch) in touches.iter().enumerate() {
+            says.publish_json(at as u64 + 1, touch).unwrap();
+        }
+        room.wait(5 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::Touch), Some(Outcome::Later));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The first builder's change 2: a step this lamp's body can't do
+    /// completes itself with one line saying so; setup never waits on it.
+    #[test]
+    fn with_the_walk_v2_a_step_without_its_hardware_completes_with_one_line() {
+        let mut room = walk_v2_room("v2-no-pads");
+        walked_to_touch(&mut room);
+        // No touch pads on this lamp (no Controls' touches).
+        assert!(room.walk.touches.is_none());
+        let mut said = Vec::new();
+        for _ in 0..3 {
+            said.extend(room.wait(4 * S, Some(NEAR_MIDDLE)));
+        }
+        assert_eq!(room.outcome(Step::Touch), Some(Outcome::NotAvailable));
+        assert_eq!(
+            said.iter()
+                .filter(|note| note.as_str() == walk_v2::TOUCH_NOT_AVAILABLE)
+                .count(),
+            1,
+            "{said:?}"
+        );
+    }
+
+    /// #8871 phase 2: paused by voice, nothing is asked and the step is
+    /// kept; back in view after being away, one offer to carry on, then
+    /// quiet; carried on, the same step is asked again.
+    #[test]
+    fn a_walk_paused_by_voice_offers_once_and_carries_on_at_the_same_step() {
+        let mut room = walk_v2_room("v2-paused");
+        walked_to_try(&mut room, Outcome::Done);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+        room.walk
+            .apply_mailbox(&v2_control(&room, "pause"), room.at);
+        assert_eq!(room.wait(60 * S, Some(NEAR_MIDDLE)), NONE);
+        assert!(walk_v2::state().is_some_and(|lines| lines.paused && !lines.waits));
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        // Away, then back: one offer.
+        assert_eq!(room.wait(GONE_US + S, None), NONE);
+        assert_eq!(
+            room.wait(6 * S, Some(NEAR_MIDDLE)),
+            [
+                "(Say only this, nothing before or after it: \"Shall we carry on? We were at Try a skill.\")"
+            ]
+        );
+        room.wait(GONE_US + S, None);
+        assert_eq!(
+            room.wait(30 * S, Some(NEAR_MIDDLE)),
+            NONE,
+            "offered once a pause"
+        );
+        room.walk
+            .apply_mailbox(&v2_control(&room, "resume"), room.at);
+        assert_eq!(room.wait(6 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+    }
+
+    /// lamp-9adf at 16443: "Hey Lamp, redo the whole setup, from the
+    /// start." reached `redo_setup` with no step, refused twice. With the
+    /// walk Lamp leads by voice, the whole walk's words redo it, and a
+    /// second ask with no step is never refused; without it, as before.
+    #[test]
+    fn a_whole_setup_redo_requires_a_fresh_confirmation_for_this_walk() {
+        let mut room = walk_v2_room("v2-redo");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        let redo = ToolCall {
+            id: "r".into(),
+            name: REDO.into(),
+            args: json!({"step":"the whole setup"}),
+        };
+        for _ in 0..2 {
+            let (answer, _) = run_in(&room.walk.file, &redo, None);
+            assert!(answer.get("error").is_some(), "{answer}");
+        }
+        room.walk.apply_mailbox("{\"redo\":true}", room.at);
+        assert!(!room.walk.desired.steps.contains_key(Step::TrySkill.name()));
+        assert!(room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
+        let mut rows = Vec::new();
+        assert!(walk_v2::talk_words("start over", |row| rows.push(row.clone())).is_some());
+        assert!(rows.is_empty());
+        assert!(walk_v2::talk_words("yes", |row| rows.push(row.clone())).is_some());
+        assert_eq!(rows.len(), 1);
+        room.walk.apply_mailbox(&rows[0].to_string(), room.at);
+        assert!(!room.walk.desired.steps.contains_key(Step::WhoYouAre.name()));
+        assert!(room.walk.desired.walk_v2_face_receipt.is_none());
+        // Replaying the old confirmation cannot reset the new walk.
+        let generation = room.walk.desired.walk_v2_evidence_generation;
+        room.walk.apply_mailbox(&rows[0].to_string(), room.at);
+        assert_eq!(room.walk.desired.walk_v2_evidence_generation, generation);
+    }
+
+    /// With the switch off nothing changes: no new steps, no state lines,
+    /// the heartbeat as before.
+    #[test]
+    fn with_the_walk_v2_off_the_walk_is_as_before() {
+        walk_v2::set_on_for_test(false);
+        let mut room = Room::new("v2-off");
+        room.walk.definition =
+            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        walk_v2::set_state(None);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert!(!room.walk.definition.order.contains(&Step::TrySkill));
+        assert_eq!(walk_v2::state(), None);
+        assert!(room.walk.pending().walk_steps.is_empty());
+        for step in [Step::TrySkill, Step::MakeSkill] {
+            assert_eq!(Step::named(step.name()), None);
+            assert_eq!(Step::spoken(step.name()), None);
+            assert!(!step.available());
+            let report = ToolCall {
+                id: "generated-off-report".into(),
+                name: STEP.into(),
+                args: json!({"step":step.name(),"outcome":"skipped"}),
+            };
+            let (answer, _) = run_in(&room.walk.file, &report, None);
+            assert!(answer.get("error").is_some(), "{answer}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -14459,3 +16939,5 @@ mod giving_way_flow_tests;
 mod near_flow_tests;
 #[cfg(test)]
 mod privacy_flow_tests;
+#[cfg(test)]
+mod walk_end_to_end_tests;

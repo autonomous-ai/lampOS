@@ -272,6 +272,10 @@ pub const UNIT_TEXT: &str = "\
 [Unit]
 Description=lampOS Hermes API gateway (lamp-hermes-gateway)
 After=network-online.target lamp-cloud.service
+# Never on a Hermes whose state a cut-off pin bump carried partly into /var/lib/lampos-hermes.new: a start there
+# writes a fresh state.db over which the user's is not put back. The start is skipped, not failed, until lamp-update's
+# keeper has Harness's one-shot put that state back (lampOS/docs/install.md).
+ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
@@ -469,9 +473,18 @@ pub fn after_round(
 /// disabled and stopped whether they are there or not, so a gateway left
 /// running never holds OpenClaw's start. Already as wanted, nothing is run
 /// or said. A `failed` gateway (past its start limit) is left to the next
-/// round, which resets it, as OpenClaw's.
+/// round, which resets it, as OpenClaw's. While a Hermes install is asked
+/// or under way (its [`hermes_install::ASK`] in `records`, or recorded
+/// `installing`), a wanted gateway is left as it is, nothing run or said:
+/// the install stops a running one before it swaps Hermes's folder and
+/// starts it again after (`hermes_install/cutover.rs`), so a look never
+/// starts it in the middle of the swap. Neither, and Hermes's folder marked
+/// as carrying (a swap cut off: [`ask_recovery`]), a wanted gateway is not
+/// started until Harness's one-shot has put Hermes's state back; with no
+/// mark, that costs one `symlink_metadata`.
 pub fn keep_between_rounds(
     root: &Path,
+    records: &Path,
     systemd: &mut dyn Systemd,
     gateway: Gateway,
     say: &mut dyn FnMut(&str),
@@ -479,6 +492,15 @@ pub fn keep_between_rounds(
     let there =
         fs::symlink_metadata(on(root, NS)).is_ok() && fs::symlink_metadata(unit_path(root)).is_ok();
     if !there && gateway != Gateway::NotWanted {
+        return;
+    }
+    let installing =
+        records.join(hermes_install::ASK).exists() || hermes_install::installing(records);
+    if installing && gateway == Gateway::Wanted {
+        return;
+    }
+    if gateway == Gateway::Wanted && hermes_install::cut_off_carry(root) {
+        ask_recovery(root, records, systemd, say);
         return;
     }
     let enabled = fs::symlink_metadata(on(root, WANTS)).is_ok();
@@ -497,6 +519,34 @@ pub fn keep_between_rounds(
         // as a round's look would, never left for a round hours away.
         let round = gateway == Gateway::Wanted && !enabled;
         keep_gateway(root, systemd, gateway, round, say);
+    }
+}
+
+/// A wanted gateway's start with Hermes's folder marked as carrying (a pin
+/// bump's swap cut off, Hermes's state maybe partly in the staging folder):
+/// with the gateway down and Harness's one-shot idle, the one-shot asked
+/// ([`hermes_install::ask_recover`]) and started, to put that state back as
+/// root (this process's sandbox cannot write Hermes's folder). The start
+/// waits: the ask holds the next look while the one-shot answers it, and
+/// the look after starts the gateway once the mark is gone, or asks again.
+/// The one-shot says the outcome, a failure once per distinct error.
+fn ask_recovery(root: &Path, records: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) {
+    if !gateway_down(systemd) || openclaw_install::one_shot_at_work(systemd) {
+        return;
+    }
+    let asked = hermes_install::ask_recover(records)
+        .map_err(|error| error.to_string())
+        .and_then(|()| crate::harness_install::start(root, systemd));
+    if let Err(why) = asked {
+        let _ = fs::remove_file(records.join(hermes_install::ASK));
+        let said = records.join(hermes_install::RECOVER_SAID);
+        let why = format!("{} not started: {why}", crate::harness_install::UNIT);
+        if fs::read_to_string(&said).ok().as_deref() != Some(why.as_str()) {
+            say(&format!(
+                "{UNIT} not started: Hermes's state a cut-off carry moved is not put back yet, as {why}; tried again at the next look"
+            ));
+            let _ = write_whole(&said, why.as_bytes(), 0o600);
+        }
     }
 }
 

@@ -87,6 +87,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
+mod exchange;
+pub use exchange::*;
 mod selftest;
 pub use selftest::*;
 mod skills;
@@ -101,6 +103,9 @@ mod attachments;
 pub use attachments::*;
 mod skill_ask;
 pub use skill_ask::*;
+// The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
+mod goals;
+pub use goals::*;
 mod addon;
 pub use addon::*;
 mod arbitration;
@@ -132,13 +137,22 @@ pub use devices::*;
 
 mod activity;
 pub use activity::*;
+mod action_done;
+pub use action_done::*;
+mod action_evidence;
+pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
 pub use speaker_state::*;
+mod world;
+pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+
+/// Strict local required-face IPC and verification proof; no bus topic.
+pub mod required_face;
 
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact
 /// marked with its source, and a live context line never kept (#7415).
@@ -455,6 +469,11 @@ pub struct BodyLimits {
     pub heat_stop: u8,
     /// Whether the lamp may stand: the shoulder and the elbow are driven.
     pub stands: bool,
+    /// Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding,
+    /// #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that reach around the stand,
+    /// not the fold to the stand. Absent (false) from a body that says nothing of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_reach: bool,
 }
 
 impl BodyLimits {
@@ -1204,12 +1223,13 @@ pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The voice's turns' verdicts (#1155) and decisions (#7267), apart from
-/// the first topics.
+/// The voice's turns' verdicts (#1155), decisions (#7267) and exchanges
+/// (#9211), apart from the first topics.
 pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (VoiceTurn::TOPIC, VoiceTurn::declaration()),
         (VoiceDecision::TOPIC, VoiceDecision::declaration()),
+        (VoiceExchange::TOPIC, VoiceExchange::declaration()),
     ]
 }
 
@@ -2829,6 +2849,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(mute_topics())
         .chain(tasks_topics())
         .chain(logging_topics())
+        .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics())
         .chain(onboarding_topics())
@@ -2840,6 +2861,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(tone_topics())
         .chain(line_topics())
         .chain(skill_ask_topics())
+        .chain(goals_topics())
         .chain(addon_topics())
         .chain(privacy_topics())
         .chain(sound_class_topics())
@@ -2862,6 +2884,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
+        .chain(world_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 

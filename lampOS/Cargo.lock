@@ -2525,10 +2525,13 @@ dependencies = [
 name = "lamp-ipc"
 version = "0.1.0"
 dependencies = [
+ "lamp-bus",
+ "lamp-msgs",
  "libc",
  "nix 0.29.0",
  "rustix",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -2640,6 +2643,7 @@ name = "lamp-msgs"
 version = "0.1.0"
 dependencies = [
  "lamp-bus",
+ "lamp-turn-owner",
  "rustix",
  "serde",
  "serde_json",
@@ -2712,6 +2716,7 @@ dependencies = [
  "axum",
  "futures-util",
  "lamp-bus",
+ "lamp-ipc",
  "lamp-keeper",
  "lamp-msgs",
  "libc",
@@ -3127,6 +3132,7 @@ dependencies = [
  "lamp-controls",
  "lamp-ears",
  "lamp-expression",
+ "lamp-eyes",
  "lamp-gemini",
  "lamp-health",
  "lamp-ipc",
@@ -3193,6 +3199,18 @@ dependencies = [
 [[package]]
 name = "lamp-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "lamp-world"
+version = "0.1.0"
+dependencies = [
+ "lamp-bus",
+ "lamp-local-time",
+ "lamp-msgs",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
 
 [[package]]
 name = "lazy_static"

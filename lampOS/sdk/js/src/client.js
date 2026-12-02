@@ -12,7 +12,7 @@ import { hostname } from 'node:os';
 import { WebSocket } from './ws.js';
 import * as debug from './debug.js';
 import * as schema from './schema.js';
-import { LampError, NotPaired, WrongLamp, byCode, fromReply } from './errors.js';
+import { LampError, NotPaired, Unreachable, WrongLamp, byCode, fromReply } from './errors.js';
 import { Keyring, b64, isPin, pinOf, proof, unb64 } from './keys.js';
 import { POSES_STEP_MS, posesToFrames } from './moves.js';
 
@@ -93,6 +93,8 @@ function agentSocket() {
 // frame is sent.
 // With `socketPath`: a unix socket, no TLS and no pin. The agent socket's own check (the kernel's word on
 // who connects) is what lets this program in; the control socket's is its owner check and the run's token.
+const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN']);
+
 function open(host, port, pin, socketPath) {
   return new Promise((resolve, reject) => {
     if (!socketPath && !isPin(pin)) {
@@ -124,7 +126,12 @@ function open(host, port, pin, socketPath) {
       wake?.();
     });
     ws.on('close', () => wake?.());
-    ws.on('error', reject);
+    ws.on('error', (error) => {
+      // Nothing answered at the address: say where, why, and what to check (as the Python SDK does), not a bare errno.
+      if (!socketPath && UNREACHABLE.has(error.code)) {
+        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}): check the lamp's address, that the owner turned developer access on in the app, and that this computer is on the lamp's network; for a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
+      } else reject(error);
+    });
     const next = async (ms = 10_000) => {
       const until = Date.now() + ms;
       while (!frames.length) {
@@ -1251,6 +1258,18 @@ export class Lamp {
   // "a hand on the head", names the request that held it
   // (`lamp.on('done', ...)`). A `stop` doesn't lift it. Needs hear.
   setListening(on) { return this.act('listen.set', { on }); }
+  // A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent"): starts it, in `text`'s words
+  // (1 to 2000 characters), on the lamp's own agent (OpenClaw only). Resolves `{ task, engine: 'openclaw' }` once the
+  // task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone
+  // (`lamp.on('task.done', ...)`). Needs agent, which only the owner gives in the app. Refused `off` unless the
+  // lamp's LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day. `task.done` carries `result`, the agent's
+  // last reply (untrusted), when one was seen. The real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
+  // lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows
+  // the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran".
+  async agentTask(text) {
+    const { task, engine } = await this.act('agent.task', { text });
+    return { task, engine };
+  }
   async stop() {
     const reply = await this.act('stop', {});
     const following = this.following;

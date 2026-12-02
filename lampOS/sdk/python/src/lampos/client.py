@@ -115,7 +115,9 @@ def _no_answer(host: str, port: int, error: BaseException) -> str:
     reason = str(error) or type(error).__name__
     line = (
         f"no answer from {host}:{port} ({reason}): check the lamp's address, that the owner "
-        "turned developer access on in the app, and that this computer is on the lamp's network"
+        "turned developer access on in the app, and that this computer is on the lamp's network; "
+        "for a `lamp fake`, it ends when you stop it and a new run has a new address, so start it again and "
+        "`lamp pair` again (or use the LAMPOS_HOME it printed)"
     )
     if sys.platform == "darwin" and getattr(error, "errno", None) == _MAC_NO_ROUTE:
         line += (
@@ -1701,6 +1703,25 @@ class Lamp:
         `cut_short`, "a hand on the head", names the request that held it
         (`lamp.on("done", ...)`). A `stop` doesn't lift it. Needs hear."""
         return await self._act("listen.set", False, on=on)
+
+    # A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent").
+
+    async def agent_task(self, text: str) -> dict:
+        """Start a task on the lamp's own agent (OpenClaw only), in `text`'s
+        words (1 to 2000 characters). The reply is `{"task": <number>,
+        "engine": "openclaw"}` once the task has started; its steps come as
+        `task.progress` and its end as `task.done`, to this computer alone
+        (`lamp.on("task.done", ...)`). Needs agent, which only the owner
+        gives in the app. Refused `off` unless the lamp's
+        LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day.
+        `task.done` carries `result`, the agent's last reply (untrusted),
+        when one was seen. The real agent runs only on a lamp with
+        LAMP_TASKS_COMPUTER_TASKS=on in lamp-tasks and OpenClaw as its agent;
+        the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only
+        shows the event shape, and its answers say "stand-in brain on the
+        virtual lamp: no real agent ran"."""
+        reply = await self._act("agent.task", False, text=text)
+        return {"task": reply.get("task"), "engine": reply.get("engine")}
 
     async def stop(self) -> dict:
         reply = await self._act("stop", False)

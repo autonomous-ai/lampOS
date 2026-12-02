@@ -185,6 +185,16 @@ before is not a gap. On a `latest` topic, `recv` with nothing waiting returns
 the file's value if the subscriber has not had it, so the newest value
 arrives though its datagram was dropped.
 
+`Subscriber::recv_with_deadline(timeout, deadline)` adds an absolute monotonic
+deadline to that socket wait. It checks between rejected datagrams and
+interrupted retries, before consuming a held datagram and before latest
+fallback. An elapsed deadline does no work. A datagram read at the cutoff is
+held for the next call without changing counters; accounting already started
+finishes normally. This bounds draining under sustained rejected traffic, not
+system-call or scheduler delays. Existing `recv`, including its zero-timeout
+drain, is unchanged. The [action-receipt auditor](actions-done.md) uses one
+deadline for its whole observation interval.
+
 A program that waits on several topics at once can `poll` their sockets: a
 `Subscriber` is `AsFd`, readable when a datagram waits. One already read
 ahead (to find out whether anything was waiting) is no longer in the socket,
@@ -461,6 +471,7 @@ of each, and its kind and period as a declaration, are in
 | `voice/state` | Resting, listening, thinking or speaking; with `LAMP_SIMPLE_CALL=on`, a person's line is said resting until a call may make it the lamp's (#8875, second-voice.md) | latched | Voice | When it changes, and once a second |
 | `voice/turn` | A turn's verdict: its request, and whether it was `answered` or its answer `held_back` as not said to the lamp, as the voice's journal says it (#1155, [policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)) | stream | Voice, on the bus as `room/state` is | Once for each turn the rule judged, as its answer is let out or held back; again, `held_back`, when the model declines the line (`not_for_me`) |
 | `voice/decision` | What the lamp decided on a turn (#7267, `VoiceDecision`): `answered` with the functions it called (names only, at most 8, each at most 40 bytes); `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`), and its stage (`prepared`, `started`, `declined`); `held_back`; or `error` with a short code name. With `first_reply_ms` (words heard to first answer audio) and `host_request` (the earlier request it steers or joins) when known; a request may have several, the latest per request wins. Names and numbers only, never words | stream | The second voice, on the bus as `voice/turn` is | `answered` once a turn its model finished (or declined after a tool ran), with that turn's tools; `held_back` as `voice/turn` says it; `handed` once at each step of a hand-over: prepared, started (the yes taken in code, or the model's confirm), declined (the person's no, or a corrected ask replacing it); a turn that handed work over then ends as that hand-over with its tools and time added, never `answered`, so the latest per request still shows it |
+| `voice/exchange` | A turn's exchange with the second voice's model (#9211, `VoiceExchange`): its request, each tool it called in the order called (names only on the bus, at most 16), and its stages' times as the session's `answer_stages` has them (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`). Never words on the bus: the line sent, the reply and each call's arguments and result (each at most 2,048 bytes, cut on a whole character, saying so) go only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, while its monitor flag `/run/lampos-peek/monitor` is there (looked at before each hand-over), to a listener the kernel names `lamp-peek.service` as `lampos` (`SO_PEERCRED` and its cgroup, as the eyes' frames go to lamp-control alone, `lamp_ipc::monitor`), and only for a turn the lamp answered. The Gemini Live route has none: its words heard and said are `voice/heard` and `voice/said` | stream | The second voice, with the bus on | Once a turn the lamp answered or that failed on its way, as it ends; none for a line held back or declined |
 | `voice/tone` | How a line sounded against the person's own way of speaking: its request, its arousal (calm -1 to lively +1, from its prosody), how sure, and its valence (down -1 to glad +1, from its words, when a word says it). Numbers only ([voice-tone.md](voice-tone.md)) | stream | Voice, with `LAMP_VOICE_TONE=on` | Once a line, when its words come |
 | `memory/forgot` | Memory has forgotten everything under a person, asked by the app or by voice: their id only, or none for every person ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)) | event | Memory, with `--bus-root` | Once a forget |
 | `voice/link` | Whether the provider can be reached | latched | Voice, with `LAMP_BUS=on` and `LAMP_VOICE_LINK=on` (#830): unavailable once down for 5 s, reason `transport` | Once a second |
@@ -688,7 +699,7 @@ are unchanged.
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
 | `tasks/status` | latest, no period, no lifespan | `lamp-tasks serve --progress` | The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, [tasks.md](tasks.md), "Telling") and, with `LAMP_PROGRESS_NEWS=on`, for progress; `lamp-peek`'s Tasks section and overview, read as the kept value ([peek.md](peek.md), #7208) |
-| `tasks/step` | event, no period, no lifespan | `lamp-tasks serve` with `LAMP_TASKS_STEPS=on` (off unless set, off in the product): a watched OpenClaw task's steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read ([tasks.md](tasks.md), "An agent's steps", #7267) | `lamp-peek`, in every mode; only a step's arguments and result need monitor mode (#7267 PR 3) |
+| `tasks/step` | event, no period, no lifespan | `lamp-tasks serve` while lamp-peek's monitor flag is there, or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read ([tasks.md](tasks.md), "An agent's steps", #7267) | `lamp-peek`, in every mode. Never words on the bus since #9211: a step's arguments, result, reply (the agent's answer, up to 4,096 bytes) and prompt (up to 4,096) go only to lamp-peek's words socket in monitor mode, as `voice/exchange`'s do |
 
 The [`TaskStatus` message](msgs.md#the-tasks-contract) says, as typed state,
 how each piece of work the lamp handed over is going; the agent's words stay
@@ -699,10 +710,13 @@ holds every task, so a subscriber that starts late has them all. Without
 
 The [`TaskStep` message](msgs.md#the-tasks-contract) (#7267) is one step an
 agent took: the task's number, its engine, the step's number, when, its kind
-(`call`, `reply`, `error`), the tool called (at most 40 bytes), the start of
-its arguments and of its result (each at most 120 bytes, cut on a whole
-character), and whether it succeeded when the transcript says. It carries words, so its publisher will be
-switched and off unless set. The task's number is the same one
+(`call`, `reply`, `error`, or `prompt` for step 0, the task's prompt,
+#9211), the tool called (at most 40 bytes), and whether it succeeded when
+the transcript says. Its arguments and result (a call's or an error's at
+most 120 bytes, a reply's or the prompt's at most 4,096, cut on a whole
+character) are words, so on the bus they are always empty: they go only to
+lamp-peek's words socket in monitor mode (#9211, [peek.md](peek.md)). Its
+publisher is switched and off unless set. The task's number is the same one
 `tasks/status` and `voice/decision` give.
 
 ## Optional skills topic (seventh builder, 2026-10-16)
@@ -892,3 +906,23 @@ Version 2 (#8830) is for the lamp's recorder, and lamp-control tells an app vers
 | `voice/turn_accounting` | latest, no period promised, no lifespan | `lamp-voice` (serve mode, with `LAMP_DOCTOR_TURNS=on`, off in every unit), every ten minutes on the monotonic clock from the ledger's start, idle or not, and once on an in-order stop | the lamp's recorder (#8830); never an app |
 
 [`TurnAccounting`](msgs.md): cumulative counts since the epoch (admitted, finalized, finalized with no admission, evicted, finished after eviction, told, refused, failed on the bus, lost at the queue, cases and proofs left out) and two gauges (open turns, records pending), with the last record's sequence, its own sequence and the one it follows (a gap is a lost snapshot), the clock's trust and a jump flag (the wall clock moved over two minutes against the monotonic one, or back, so its deltas belong to no one bucket), and `saturated` (a count stopped at its most; every count is then a lower bound). The publishing thread makes it after the records queued before it, so a record still queued is pending, never told. On an in-order stop the caller waits one second at most for the thread to reach the stop, which is queued behind the records already queued: the thread tells those first (each write as slow as the bus makes it), then the last snapshot with `clean_stop`. If the thread is behind a slow write, or the queue is full, past that second there is no final snapshot, and that is an unknown stop, not proof of a crash. Records not yet told stay `pending`; turns still open stay open. The ten-minute snapshot is due on the thread's own deadline, so a queue that never empties does not put it off. A missing `clean_stop` is an unknown stop, not proof of a crash. Best effort: it never waits on the voice.
+
+## Direct-call receipts (#9145)
+
+`actions/done` is an optional `lamp_msgs/ActionDone` v1 event, without a
+retained value or promised period. Six direct socket boundaries submit through
+a 64-entry queue after their existing reply/intake decision; the queue worker
+uses this bus, with no command-path publication I/O. A full queue loses a
+receipt, never a command. [The contract and read-only audit](actions-done.md)
+name the fixed metadata, drop limits and the holder’s one-hour check.
+
+V2 adds a distinct `record=observation` shape on the same wire declaration;
+it does not reinterpret a command reply or invent commands for physical and
+automatic events. `actions/coverage` (`lamp_msgs/ActionCoverage` v1 Event,
+768 bytes) names supported owner paths and closes a sequence prefix, including
+the quiet tail, with cumulative queue/publication/rejection losses. Both
+publishers stamp the host monotonic clock; their header boots are distinct, so
+the coverage payload names the observation publisher's boot. Old readers
+refuse an unknown observation shape safely. The [v2 contract](actions-done.md#v2-owner-observations-and-coverage)
+defines authoritative owners, deduplication, unknown intervals and why source
+uptime is not exposure. The switch remains off.

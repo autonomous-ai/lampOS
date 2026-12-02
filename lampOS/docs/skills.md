@@ -373,7 +373,7 @@ must not leave a step silently undone)*.
 | `[present]` | no | The skill's values with `LAMP_NUDGES_PRESENT=on` in the loading process's environment (#5207; off unless set, and set in the product's `lamp-skills.service`, `lamp-skills-manage@.service` and `lamp-cloud.service`, and in `lamp-voice.service` for a skill's state told by voice, `LAMP_SKILL_STATE_TOLD`): `lamp-skills`, the manage helper (`lamp-skills-manage@`) and `lamp-cloud` (the skills page and report) each read it, so it is set in all three together: each key it gives stands in for the same key of the file whole (a `[present.trigger]` is the whole trigger, a `[[present.while]]` list every condition, a `[[present.do]]` list every step). Only `enabled`, `trigger`, `while`, `most_a_day`, `active`, `quiet`, `budget`, `rest`, `ask` and `do` (`PRESENT_KEYS`): when and how often a skill starts itself and what it does, never what it may read or use, its kind, its tool or its `[stop]`. The file as written and the file with them are both checked at every load, switch on or off, so a `[present]` that would not load refuses the skill (`[present]: why`). Read by `lamp_skills::load` at each load; `load_with` takes it as an argument. A case's `present = true` replays the skill with them. On a product lamp: Sip of water (no `rearm`: again every 30 minutes while they stay), Comfort break (`enabled = true`; no `rearm`: again every 75 minutes while they stay) and Welcome back. Since the owner, 27 Nov, no other wellbeing nudge has a `[present]` (A meal check and Quiet focus dropped their `wellbeing` `[present.budget]`) |
 | `[stop]` | no | A function by which a person stops what the skill starts itself (#1685): `tool`, its name, as a `tool`'s (a lowercase letter, then at most 47 lowercase letters, digits and `_`; not the skill's own `tool`; one skill's, as a tool's name is, but for one shared by skills of one `[budget]` group or one `[stop] group` (below): then it is one function for all of them, described with the first one's `about` in folder order, with a yes-or-no, `all`, beside `how`; called without `all`, it stops the one of them that started or was asked last, and with `all` (or before any of them has) every one (`all`'s words, and the wellbeing skills' `about`, since #7473: `all` for "the nudges", plural or in general, and left out only for one, "that one" or "this nudge", the one that came last; before, "stop the nudges" stopped only the last one on lamp-06c1), the words naming which, as "Done: none of the water nudges until tomorrow morning." A kind (#6543): `kind`, a lowercase letter then lowercase letters, digits and single hyphens between them, at most 32 bytes, the word the shared function names this skill by beside its name ("stop telling me about drinks"); when any skill sharing it declares one, the function offers a `kind`, a word of a list (each enabled sharing skill's `kind`, or its name, sorted), and through `use_skill` its line says "Its kind is one of …" and the call's `kind` is passed on. With a kind offered, the function's description is the `about` and then `STOP_KIND_LEAD`, "When they name a kind ('stop the water nudge', 'no more eye nudges'), give that kind: never all, and never the one that came last.", and the kind's words say to give it whenever they name one, singular or plural (#7473: on lamp-06c1, told only the `about`, the model stopped the last nudge for "snooze only the eyes nudges", 3 of 3); with none offered the description is the `about`, byte for byte. The ten wellbeing skills declare their kinds (#7473, Heron's HOLD; `posture` since the owner's call of 23 Nov split it from Sit back; Stretch break's `stretch` since the owner, 27 Nov): `water`, `eyes`, `stand-up`, `stretch`, `break`, `meal`, `sit-back`, `posture`, `wind-down` and `focus`, so on the product the kind is always offered, and their `about` says `all` is for "the nudges" with no kind named, so "no more eye nudges" stops only the eyes. **The lamp reads the words** (#7473, the owner's call, 19 Nov: on lamp-06c1 the model passed neither `kind` nor `all`, 0 of 7), read strictly so an ordinary sentence never picks a scope (the HOLD on #7473, c7007369316): when a shared stop offering kinds is called with `snooze`, `off` or `on` for a line a person said, directly or through `use_skill`, the voice (`lamp_voice::stop_scope`) reads that turn's own words (`Thread::heard_in_own_line`, the line held for the request, never another utterance's) before lamp-skills gets the call, with no second model call. First, a kind the nudges are about: a kind's word directly after "about", "about my" or "for my" (`ABOUT_WORDS`; "stop the nudges about drinking water", "turn off the nudges for my posture", "snooze the reminders about my eyes"), and any joined to it by "and" or "or", give that `kind`; a bare "for" is a time and not read ("stop the nudges for this evening" is all; the third HOLD on #7473, c7008469040). Then, the nudges in general (`ALL_WORDS`: "the nudges", "all nudges", "all the nudges", "all of them", "everything", "all reminders") give `all` true and no `kind`, whatever kind word is near ("Snooze everything for an hour, I need to focus", "Stop the nudges while I eat"). Else a kind naming the nudges gives that `kind` and no `all`: a kind's word (`KIND_WORDS`, one table: water: "water", "drink", "drinking", "sip"; eyes: "eye", "eyes", "screen"; stand-up: "stand", "standing", "stand up"; break: "break", "breaks"; stretch: "stretch", "stretches", "stretch break" (since the owner, 27 Nov; a kind's words once read are not read again from inside, so "the stretch break reminders" is the stretch alone, not Comfort break too); sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down: "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch", "dinner"; focus: "focus") directly before "nudge", "reminder" or "one" (singular or plural, `NOUNS`), or before another kind's word that is, after "and" or "or" ("the water and eye nudges", a list of both, `["water","eyes"]`); only a kind the function offers, whole words, any case. A kind word anywhere else names nothing ("I need to focus", "this evening", "I can't stand these reminders"). Anything else, "it", "that one" and "this one" among it, leaves the model's call as it sent it (`kind`, `all`, or neither, the last), so the model's `all` stays all unless a kind names the nudges: "Turn it all off" and "stop all of it" keep the model's `all` (no phrase is added to the owner's list). A line that leaves a kind out, "except", "but" or "not" within three words before a kind's word (`BUT_WORDS`: "stop all the nudges except water", "everything but the water one"), also leaves the model's call as sent. Only kinds naming the nudges are read, so room talk merged into a Live line (`Thread::hold_line` falls back to the newest words heard) adds a kind only as "the dinner nudges" would, and the journal names what was set. A clear scope replaces the model's. A line nobody spoke, a `[stop.done]` way and a stop with no kinds are as the model sent them. The words are **English only for now**: a line in another language reads as nothing, so a Vietnamese lamp keeps the model's call; Vietnamese words come after the owner reviews the map. The journal says "the heard words set kind=… all=… (the model sent kind=… all=…)". A call's `kind` may be such a list: each kind's skills; a kind none of them is (a stale one) is left out and the rest are stopped, the words naming only those; a list of none of them, an empty one, or one with a word empty or not a word changes nothing. The words back name exactly what changed, each stopped skill by its `kind` (else its name), and when only some of them changed, say so: "Done: none of the eyes nudges until tomorrow morning. Only those: every other nudge is as it was, so never say all of them. Tell them so in a few words." (#7473: "the rest your eyes nudges" was said back as "the water nudges and the rest", and the last one alone as "no nudges at all"); every one of them is "the wellbeing nudges". Tests: `lamp_voice::stop_scope`'s and `lamp_voice::tools`' `a_shared_stop_goes_with_the_scope_the_words_set`. Called with a kind, it stops (or snoozes, or puts on again) only the skills of that kind, matched against the declared kinds first and against the skills' names only when no declared kind is it (a kind that is another skill's name stops only the kind), an empty one refused ("Nothing changed: the kind is empty. …"), its case and a hyphen, underscore or space not told apart, `all` not read, the words naming the one or the kind; a kind none of them is changes nothing, and the model is told "Nothing changed: none of these is "naps". The kinds are drinks, meals, tired; or leave the kind out." An off by kind is kept in the same off file by each skill's name, as any off. With no `kind` declared the function is as before, byte for byte, a call without a kind is as before, and a call with a `kind` is refused with "Say how: snooze, off or on.", as before; through `use_skill`, a skill whose own choice or yes-or-no is named `kind` takes it as before, and only a stop function (its `how` the three ways, then any `[stop.done]` way) has a kind. The wellbeing skills share `wellbeing_nudges` so a session counts it once: a product session already declares 31 of its 32; or by the skills under the skills folder that name the same `group` in their `[stop]` (#7401: lowercase letters, digits and hyphens; refused beside a `[budget]`; a pushed skill's shares nothing), with the skills of the `[budget]` group of that name too (#8377: Posture, in no `[budget]`, shares the wellbeing nudges' function, test `a_stop_group_shares_a_budget_groups_function_from_a_skill_in_no_budget`), and with no limit of its own: the seen reactions' `seen_remarks`, `group = "seen-remarks"`, and, since the owner, 27 Nov, the ten wellbeing nudges' `wellbeing_nudges`, `group = "wellbeing"`, in no budget (Posture, Stretch break, A meal check and Quiet focus among them). A `[stop] group` of a `[budget]` group's name shares that group's function (before, the two names were kept apart), so a made skill in the `[budget]` group `wellbeing` ("Manners by default") shares the same `wellbeing_nudges`. **`apart`** (the owner, 27 Nov: "it must not sound like a machine reading out a list"), optional, 1 s to 1 h, only with `group` (refused at load: `[stop] apart goes with [stop] group`, `[stop] apart is 1s to 1h`): a member naming its own `apart` never starts itself within the largest `apart` any member names of any such member's start, its own included (#9053, the owner's call at 17:55 on 30 Nov, the first builder on #9053: at most 1 an hour, shared by all of them; Seventh's P2 on #9062), save its own retry of a line never heard (below; a member of the group with no `apart` is neither held nor holds; a skill outside the `[stop] group` joins its `apart` by `[apart]`, below); held back, its chance is kept, as in a `[budget]`'s `gap` (gate `budget-gap`, journal `its GROUP group ran lately, N left`), and taken once it has passed, if its trigger still holds. Only counted runs are held back and marked (a `follows` word after a run, Sit back's thanks, neither), with no count an hour, and a day's most only by `per_day`, below; the mark is kept across a restart (#9053, with the holds: "A hold kept across a restart"); like a `[budget]`'s `per_day`, the mark and the `per_day` count below begin again at a reboot (the holds file is on tmpfs) and when the local day moves (the local time first known, or a timezone change); and a line never heard (`Engine::unsaid`) keeps it (Twelve's HOLD on #8868, rule 8): its retry, after `UNHEARD_RETRY_US` (30 s), is never held by its own mark (only its counted nudge's: a `follows` word never heard, as Sit back's thanks, frees nothing, Thirteen's P2-1 on #9062, test `an_unheard_thanks_does_not_free_sit_back_from_the_hour`), but another member still waits the gap, and the members held wait first come, first served (`Engine::apart_waits`, as a `[budget]`'s `budget-first`), so on a lamp whose voice refuses them (for another reason than the slide or a mute, #9053) nudges due together retry the gap apart, each in turn, with no cap on the tries (test `unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). The ten wellbeing nudges, Posture among them, name `apart = "60m"` (#9053: the boss, 30 Nov, "the lamp speaks too much"; the owner, 30 Nov, "yes both please": one an hour shared and a day's most; 10 minutes earlier that day, 1 minute since the owner's 27 Nov before), so two due together come an hour apart, whichever kinds, and one kind due again within the hour (A sip of water's 30-minute `cooldown`) waits it too; each kind keeps its own timers otherwise (tests `two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart`, `two_wellbeing_nudges_within_minutes_both_speak`, `two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart`, `a_posture_line_and_a_sip_due_together_come_an_hour_apart`). **`per_day`** (#9053, the owner, 30 Nov), optional, 1 to 48, only with `apart` (refused at load: `[stop] per_day goes with [stop] apart`, `an apart group's per_day is 1 to 48`): the most lines a lamp local day the members of the `apart` group start between them, by the least any member names (`Skill::apart_per_day`, `apart_per_day_of`); counted at each counted nudge start of a member, per local day as a `[budget]`'s `per_day` (`group_day`), and kept across a restart with the holds as a `[budget]` group's day. Past it, the day's next due line is dropped (gate `apart-day`, journal `its wellbeing group's 6 a day already run`), and a new day begins again. A line never heard (unsaid, let pass behind the slide, or unwritten) gives its place in the day back (`Engine::give_back_apart_day`), so a line retried after 30 s is counted once. The ten wellbeing nudges and the four seen reactions name `per_day = 6`, so at most 6 wellbeing lines a day, whichever kinds (tests `the_seventh_wellbeing_line_of_a_day_is_not_said_and_a_new_day_begins_again`, `the_wellbeing_days_count_is_kept_across_a_restart`, `a_days_most_without_an_apart_or_out_of_range_is_refused`, in `crates/skills/tests/it/holds.rs`; Python `test_a_days_most_for_an_apart_group_is_checked_as_the_loader_checks_it`). **After talk** (#9053, our person, 30 Nov): a skill with an `apart`, by `[stop]` or `[apart]`, also starts nothing itself while the person talks with the lamp, nor within a minute after (`AFTER_TALK_US`; gate `after-talk`, journal `they talked with the lamp lately, N left`). The talk is read from `voice/state`: `listening` or `thinking` opens it, a `speaking` in it keeps it open, and `resting` ends it; the lamp's own line from rest is no talk. Held so, a chance is kept as one a `[[while]]` holds back for the talk (a seen rise for its `wait`), and a line never heard in a talk is not tried again in its pauses, only a minute after it ends; outside a talk it still tries again after 30 s (tests `a_wellbeing_line_waits_a_minute_after_talk`, `an_unheard_wellbeing_line_is_not_tried_again_in_the_talk`, `an_unheard_nudge_retries_no_sooner_than_30_s`). The end of a talk is kept across a restart with the holds; a talk still open is not, and the voice's next `voice/state` opens it again. **Let pass behind the slide** (#9053, our person, 30 Nov: "if it pass because of privacy slide or anything, let it pass"; "we dont need to ask user to stand up, after the privacy slide"): a skill with an `apart` (the 14 wellbeing lines; Stuffy air is not one) whose line went unheard while the privacy slide was closed or the lamp muted lets it pass (`Engine::let_pass`): its chance is spent, its `cooldown` counts from that try, nothing is given back and it is not tried again after 30 s, so it comes next at its own timer, never as the slide opens; the journal says `SKILL's line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again`. The slide is read as the seen reactions' `drops_kept` is (the newest `voice/privacy` within 3 s: closed unless `permitted`, none said closed). A line unheard for another reason (the voice busy) is told `Engine::unsaid` as before and tries again after 30 s (tests `a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`, `the_wellbeing_lines_and_no_other_are_let_pass`, its non-member Stuffy air, in `crates/skills/src/main.rs`). Its run never heard (the say dropped, `Engine::unsaid`) is then no longer the one that came last, so a "stop that" stops the line they heard), and `about`, when the model calls it, 1 to 512 bytes with no control characters (`about = "When someone asks you to stop the stretch breaks, for today or for good, or to have them again."`). It is one function in the tools file, with one choice, `how`: `snooze`, nothing the skill starts itself until the next local 06:00 (12 h on with the local time not known); `off`, nothing until it is turned `on`; `on`, as before, a snooze or an off lifted. A chance that comes meanwhile is spent. What a person asks of the skill's own `tool` is not stopped. The model is answered with words to pass on, as a tool's say note: "Done: none of these until tomorrow morning. Tell them so in a few words."; another `how`, or none, is refused with "Say how: snooze, off or on." A snooze is in memory, kept through a short restart on the same boot beside the holds ("A hold kept across a restart"); a reboot forgets it. `off` is kept with `--state-dir DIR` as one line in `DIR/off`, the skill's name and nothing else (no person, no time), written whole beside it, synced, and moved over it, the folder synced after, so a power cut leaves the old file or the new one whole and the move holds (the reviewer's P3), and read at the start, so off stays off across a restart; `on` takes the line away. A line that is not a skill's name is passed over; one of a skill not loaded is kept, for when it is put on again. The product's unit gives `--state-dir /var/lib/lampos-skills-state` (`StateDirectory=lampos-skills-state`, mode 0700, the folder #1732's daily journal shares). Without `--state-dir`, off lasts until the program stops, and the model is told "only until the lamp restarts". `[stop.done]`, in a skill's `[stop]`, gives the function one more `how` for that skill alone (c6972988862, A sip of water's `just_drank`): `how`, a lowercase letter, then at most 31 lowercase letters, digits and `_`, none of the three; `for`, 1 minute to 6 hours; `about`, what it means, 1 to 160 bytes with no control characters, told after the three in `how`'s description as "; just_drank: …". Called with it, each skill sharing the function that declares that `how` starts nothing itself for its `for` from the call, a snooze as above (a longer one already there is kept), whichever came last and with or without `all`, and the model is told "Done: no sip of water nudge for the next 30 minutes. Answer them as you would; no need to mention it." A chance that comes during that rest is kept, as in the quiet hours, and comes once it ends; one under a longer snooze is spent as above. Called with a kind as well, it rests the same skills, the kind checked as above first. Counted against a session's 32 as any skill's function, and reached through `use_skill` with `LAMP_USE_SKILL=on`, its `how` as the call's `choice`; `lamp-skills list` counts it. Only with a trigger, not with `each`, whose items' runs are news *(chosen)*. Tests (`crates/skills/tests/it/skills.rs`): `a_skills_stop_*`, `a_shared_stop_named_with_a_kind_stops_only_that_kind`, `a_kind_turned_off_is_kept_across_a_restart`, `a_shared_stop_with_no_kind_declared_refuses_a_kind`, `a_kind_matches_declared_kinds_before_names` (and `lamp_voice::use_skill`'s `a_shared_stops_kind_is_passed_on_and_offered_only_when_taken`, `a_skills_own_parameter_named_kind_passes_through`, `a_stray_key_on_a_kinded_skill_names_kind`), `off_is_kept_as_one_line_*`, `the_program_keeps_a_skill_off_across_a_restart`, `the_program_forgets_a_snooze_at_a_restart` |
 | `[apart]` | no | `group` and `for` (#9053): a skill outside a `[stop] group` (or with none) joins that group's `[stop] apart`: it never starts itself within the largest `apart` of the group (its own `for` among them) of another member's start, holds the others back the same way, and waits a minute after a talk, as a `[stop] apart` member does. `group`, lowercase letters, digits and hyphens; `for`, 1 s to 1 h. Refused beside a `[budget]` (`[apart] is for a skill in no [budget] group`) or a `[stop] apart` (`[apart] or [stop] apart, not both`). `per_day`, optional, 1 to 48: the group's most a local day, as `[stop] per_day` (above). The four seen reactions name `group = "wellbeing"`, `for = "60m"`, `per_day = 6`, so they and the wellbeing nudges are an hour apart and 6 a day between them; their own `[stop]` is unchanged. Stuffy air is not in the gap (the owner, 30 Nov: it stays outside), so it keeps no after-talk minute either. A seen rise held back by the gap is let go, as one past its `wait` (test `a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap`). A pushed skill never joins an `apart` group a skill on the lamp names, by `[apart]` or `[stop] apart`, as it never joins a lamp skill's `[budget]` group (Thirteen's P2-3 on #9062: it would take the shared hour and lower the day's most; refused `its apart group "wellbeing" is a skill's on the lamp: a pushed skill never joins one`; a lamp skill that fails to load still holds its group; test `a_pushed_skill_never_joins_a_lamp_skills_apart_group`). Tests `every_wellbeing_line_shares_one_hour_gap_and_six_a_day`, `apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range` |
-| `[ask] policy` | yes, with a trigger | The Policy's question asked before anything is done *(chosen: required, since every trigger is something the lamp starts itself)*. A tool's call is not asked about: a person asked for it. Not with the core grant `sleep` (#940), which asks nobody, the Policy or `LAMP_SKILLS_ASK`: the night's sleep is the creature's own, as Expression's built-in sleep was |
+| `[ask] policy` | yes, with a trigger | The Policy's question asked before anything is done *(chosen: required, since every trigger is something the lamp starts itself)*. A tool's call is not asked about: a person asked for it. Not with the core grant `sleep` (#940), which asks nobody, the Policy or `LAMP_SKILLS_ASK`: the night's sleep is the creature's own, as Expression's built-in sleep was. With `lamp-policy --gate-by-rule` (the core loop, #9152, [policy.md](policy.md#the-core-loops-goals-and-nudge-budget-9152)) the ask is decided by the rules alone, and the person's goals (quiet hours, focus windows) and the nudge budget (1 an hour, 6 a day, every skill counted) hold it too, a greeting included; a reminder the person set is never held by a goal. With `LAMP_REMINDER_WAITS_FOR_POLICY=on`, a reminder (`policy = "reminder"`) the Policy answers `wait` is kept and asked again every 2 s while its trigger holds, for at most 120 s from its first ask, never let go on a `wait`; its first `wait` is said as an event, the asks again quietly; the voice waits for its say meanwhile ([switches.md](switches.md)). |
 | `[[do]]` | at least one | The steps, in order. Within one table: body, then light, then say, then sound, then remind |
 | `do.body.look_at` | no | Only `"face"`. The largest face in view goes to the body's `gaze.sock` as the eyes send one (`{"face":{"x","y","size","turned":0}}`) |
 | `do.body.gesture` | no | One of the body's clips, sent to `mood.sock` as `{"gesture":NAME}`: its six gestures (`nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`) and the V1 moves kept as clips (#979: `acknowledge`, `curious`, `happy`, `caring`, `surprised`, `confused`, `sleepy`, `excited`, `scanning`, and the dances `dance_chill`, `dance_groove`, `dance_hype`, `dance_waltz`, `dance_jazz`), checked against the body's own table (`lamp_body::clips::ALL`); not `idle`, the body's own. Or a table with clips for each value of the `[choice]`, and only those (`{ calm = ["dance_chill", "dance_waltz"], jazz = ["dance_jazz"] }`): one is picked by the call's choice, from all of them when the call gives none. A clip (or a `move`) after another in the same run is sent when the body says on `body/gesture` that the one before is `over` ([body.md](body.md), "On the bus"): the body takes a gesture only while none plays, so one sent while the first plays is dropped (#999, lamp-06c1's ask 8), and when the body begins a clip is not known from the send (a standing lamp began one 280–350 ms after it, a rising one later) nor from `body/joint_states` (the lean as the lamp speaks moves them too): lamp-06c1's asks 19, 22 and 23 (#1199). `body/gesture` is subscribed to before each clip is sent. If the body says the clip before was `dropped`, nothing more is sent (with `LAMP_BODY_REQUESTS=on` and `lamp-body --arbitration on`, #940, the body names whose a drop was, why and who holds the body: a run takes only its own clip's drop, not another skill's of the same clip, and `done` says `the body dropped nod (dropped: busy, skill, held by skill:dance)`; a drop of the run's last clip, which no next clip waits on, is said at the run's end, only with both switches on; each is in the journal as `lamp-skills: skill:<name>: the body dropped ...`); if it says no `over` within the longest that clip plays at any energy level (`lamp_body::energy::longest_us`, #8153: level 5 plays a cut clip for all of its V1 recording), 100 ms and 3 s more (a gesture waits up to 3 s for a rise), the next is not sent either, and the run's `done` says why: so without `body/gesture` (lamp-body without `LAMP_BUS=on`) a run plays only its first clip. A clip the body let go because it was pushed, or that ended as the run stopped, is said `over` too; a push or a pause still sends nothing more. Every step after it waits too; it is not sent, nor any after it, if meanwhile `body/hand` said a push or `lamp/pause` a pause. A folded lamp is stood up for it at any hour: the body has no idea of night or of Expression's sleep. Only the Policy's unprompted question ("not late at night", under `LAMP_SKILLS_ASK=policy` with the hour known) keeps a sleeping lamp down; with `skip`, nothing does ([body.md](body.md)). **A tool's call while the body is down** (#6834: a customer lamp's body stopped at every start, then did not stand, every gesture dropped, and the voice said it was dancing): a run with a gesture, a move or a stand is refused before anything is made when `lamp/health` (fresh, within 15 s) says the body is `error` (stopped, or let go asking for a hand), `stale` or missing, or `body/limits` (within 30 s) says it does not stand this run. The model is told `CANNOT_MOVE` ("I can't move right now, so I did nothing. Say so in a few words; never say you are moving or dancing. Why:") and the body's own reason, such as its ask to be folded; nothing is sent to `mood.sock`, and the call is no run for its `[again]` (#8640). With neither read, nothing changes (`lamp_skills::body_down`; test `a_gesture_is_refused_aloud_while_the_body_is_down`) |
@@ -3362,10 +3362,15 @@ core = []       # a core skill's alone (kind = "core"): its core-only grants
   what it lacks: `lamp-skills: not loaded: /var/lib/lampOS/skills/x: not
   permitted: a [[while]] reads voice/state, and voice/state is not in
   [permissions] topics`. A topic in `NEVER_READ` is no skill's to read,
-  whatever it lists (#7267). There are two: `tasks/step`, an agent's
-  steps with its tool's words ([tasks.md](tasks.md), "An agent's steps"),
-  and `voice/decision`, the tools a turn called for what was said. Both
-  are shown only on the owner's dev monitor. A skill that lists one is
+  whatever it lists (#7267). There are four: `tasks/step`, an agent's
+  steps ([tasks.md](tasks.md), "An agent's steps"); `voice/decision`, the
+  tools a turn called for what was said; `lamp/did`, what the lamp did and
+  why (#7757); and `voice/exchange`, a turn's exchange with the model, its
+  tools in order and its stages' times (#9211). Since #9211 none of them
+  carries words on the bus: a step's and an exchange's words go only to
+  lamp-peek's own socket in monitor mode ([peek.md](peek.md)). The
+  steps, decisions and exchanges are shown only on the owner's dev
+  monitor. A skill that lists one is
   refused at load with `[permissions] topics: <topic> is never a skill's
   to read`.
   Declaring more than it reads is allowed; the
@@ -5253,7 +5258,7 @@ gone ([switches.md](switches.md)). What happens:
     to say only "Alright, I won't make it."
     (`make_skill_local::WONT_MAKE_NEXT`), asking nothing. The make looks
     for a no once, when the skill is written, and in the same lock marks
-    itself finishing (`OneAsk::dropped_or_finishing`): a no after that,
+    itself finishing (`OneAsk::settled`): a no after that,
     while the manage helper puts it on (which can take seconds) or its
     line is said, is told it is too late to stop, that they'll hear in a
     moment and can ask to remove it then
@@ -5266,7 +5271,121 @@ gone ([switches.md](switches.md)). What happens:
     the same way: the note has the model call a decline or a wait as
     `answer: "no"`, which drops it with the same line, and never say it is
     on or how to start it before the yes; a skill's writes, on already,
-    still call nothing on a decline. The `request` parameter says never to
+    still call nothing on a decline.
+
+    **A change said while it is made changes it, never cancels it**
+    (#7912, lamp-9adf, 19 Nov, both runs: "…remind me to take a break
+    after forty five minutes", then "make it fifty", was answered
+    "Alright, I won't make it." and nothing was made). Both notes (the
+    make under way's, and a voice make's code waiting for its yes) tell
+    the model that a line that changes the skill or adds to it (a number,
+    its name, another step) is `answer: "change"` with `request`, the ask
+    as it is now, whole, with their change in it, never the change alone,
+    merged by the model (#7936's ROW on lamp-9adf, 20 Nov 01:15: "every
+    thirty minutes…", then "make it forty five minutes", was made again
+    from the first ask with the model's words of the change after it, and
+    both DeepSeek and the agent kept `cooldown = "30m"`). Only the notes
+    say so, never `request`'s own parameter, and the change has no
+    argument of its own beside `answer`'s `change`: `make_skill`'s
+    parameters are held to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of
+    `lamp_gemini::MAX_TOOL_JSON_BYTES`' 4,096; 3,746 with the product's
+    switches on). And the notes say that a change is never a no: only a line that
+    means stop declines it. Whether a line is a change, a no or about
+    something else is the model's judgment, never a word list; code
+    applies it (`make_skill_local::making_changed`). A change counts only
+    from whoever asked for the make (their person in the memory scope,
+    kept with the ask, `AskedBy`; a make that waited its turn keeps the
+    one read at its ask) or the lamp's owner, the queue's cancel rule
+    (Heron's HOLD 1 on #7936): anyone else's, or a line no one known said,
+    changes nothing, never enters the make's heard line, and is told only
+    whoever asked can change it (`"error": "not_theirs"`); of a skill made
+    a moment ago, that they can ask for one of their own. A line that is
+    the asker's only by their face alone in view
+    (`LAMP_PERSON_SCOPE_ONE_FACE_READS`) is no line of theirs to act on
+    (`services::acting_person`, the owner's own rule; a waiting make's
+    cancel reads it too). The same rule holds for a no to a make under
+    way: a guest's "never mind" never drops the owner's make, told it is
+    still being made (`NOT_THEIRS_NO_NEXT`). A change that
+    would make the ask longer than `made_skill::MOST_REQUEST_BYTES` changes
+    nothing and is told so at once (`"error": "too_long"`), never
+    "changed" and then "too long". Under way, the change is held for the
+    make: at its last look (`OneAsk::settled`) the skill written first is
+    let go as a declined one is (`forget_unput`, never said) and the ask
+    made again, in the same make, from all three, in order: the first
+    request whole, labelled its earlier wording
+    (`make_skill_local::EARLIER_WORDING`), so a wrong merge or a `request`
+    that gives only the change never loses its trigger or steps (Twelve's
+    and Heron's HOLD on #7936 at bdd4728407); the model's `request` for the
+    newest change, if it gave one (`AS_NOW`); and the person's latest word,
+    said to win over any earlier wording wherever they differ
+    (`LATEST_WORD_WINS`): each change's heard line in order, or the model's
+    words of it when no line was heard, so the statement is never dropped.
+    How they differ is the maker's to read, never code's. The change's
+    heard line goes after the first (a write is held to both); a later no or
+    change still finds it under way. The change's turn is told it is taken
+    (`"changed": true`, `CHANGED_NEXT`), never that it won't be made. A
+    change after "never mind", while the make is still under way, takes
+    the make back: it is made, with the change. One past the last look is
+    told it is almost done and the change can be asked once it is ready
+    (`FINISHING_CHANGE_NEXT`). A voice make's code waiting for its yes,
+    changed by its make's id or the wait's own: with `LAMP_MAKE_QUEUE` the
+    remake first takes the queue's slot from the make that waits
+    (`make_queue::retake`, HOLD 2), so a make queued behind it never starts
+    beside the remake and the one yes wait is never shared; while another
+    make holds the slot nothing changes (`"error": "busy"`). Then the wait
+    is dropped, its package (never on) forgotten, and the change's turn is
+    told at once, as under way (`CHANGED_NEXT`, HOLD 3); the remake runs
+    off the turn (`second_provider::worker::run_remade`), held to whoever
+    asked first, its line said through the say service as a make that
+    waited its turn's is, which frees the slot. A remake that fails with
+    no line of its own (the part not running, a brief refused, the judge's
+    unclear ask with `LAMP_MAKE_NO_ASKS`) says why, "I couldn't make it
+    with your change: …", whatever the person said since, as a queued
+    make's failure is; one dropped by their later no says nothing
+    (`run_remade_with`). A make changed under way whose turn was then cut
+    says its line through the say service too, a failure as well, whatever
+    the person said since: the change's own line is no going on from it
+    (`make_skill_local::take_changed_here`; #7936's ROW on lamp-9adf at
+    09ede55c76, "make it seven thirty instead", its remake's failure never
+    said). A make done and on is told its change is `change_skill`'s
+    (#8008, `made_change`): that skill by its name, the change in their
+    words, changed in place under its name, never a new make of the whole
+    ask beside it (`made_change_next`); its record stands until that make
+    begins on the thread (`made_skill::ChangeAs`, read in `OneAsk::begin_in`),
+    so a model that calls nothing keeps "already made" and the yes asked
+    again in place. One with code of its own whose yes wait is gone was
+    never put on: told it waits for their yes again, made again with the
+    change and read back, never "made". That is where #7912's change meets
+    #8008's: `make_skill`'s `approve_id` branch is read first, so `answer:
+    "change"` with a make's id is a make under way's or one waiting for its
+    yes, and a change to a skill already made is `change_skill`'s call,
+    run as `make_skill`'s with `change`. A line
+    about something else leaves the make alone. "change" on a wait that is
+    no voice make's (a skill's task, a remove, a record let go) reads as
+    unclear, never as a no. Tests:
+    `a_change_said_while_made_makes_it_with_the_change`,
+    `a_change_while_made_is_remade_from_the_whole_ask_the_latest_word_winning`,
+    `a_remake_is_made_from_the_merged_ask_the_latest_word_said_to_win`,
+    `a_change_only_request_keeps_the_first_ask_the_latest_word_winning`,
+    `a_change_to_a_make_waiting_for_its_yes_makes_it_again`,
+    `a_change_counts_only_from_its_asker_or_the_owner`,
+    `a_face_only_line_never_changes_the_askers_make`,
+    `a_change_after_a_waiting_yes_is_told_before_it_is_made_again`,
+    `make_queue_runs::a_remake_that_fails_says_its_line`,
+    `made_line::a_change_mid_make_whose_remake_fails_is_said_after_the_cut`,
+    `a_change_to_a_wait_of_no_make_reads_as_unclear`,
+    `a_change_past_the_longest_ask_is_told_at_once`,
+    `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
+    `never_mind_said_while_made_ends_it`,
+    `a_change_said_while_made_is_made_with_it_never_declined` (failed
+    first, on lamp-voice before the fix),
+    `a_never_mind_said_while_made_still_ends_it`,
+    `a_change_to_a_skill_made_a_moment_ago_is_change_skills`,
+    `a_change_skill_told_but_not_called_keeps_the_already_made_guard`,
+    `a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again`,
+    `an_unrelated_line_while_made_leaves_the_make_alone`.
+
+    The `request` parameter says never to
     call it for an ask the person takes back in the same line ("make a
     skill that waters my plants. Actually, never mind."). Only a make
     still under way is told so: one ended (waiting for its yes, failed or
@@ -6054,8 +6173,8 @@ does the rest:
   remove takes it with the skill.
 
 A change adds nothing to `make_skill`'s parameters, which the product holds
-to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of the link's 4,096, #8002; 3,737
-with the product's switches on, as before #8008): its own function's
+to `PRODUCT_MOST_PARAMETERS_BYTES` (3,750 of the link's 4,096, #8002; 3,746
+with the product's switches on, #7912's `change` answer in, as before #8008): its own function's
 parameters are 233 bytes and its description 277, within the link's
 bounds by themselves, and the product's own functions are 51 (55 with
 the route's 4, within `second_provider::MAX_TOOLS`' 64).
@@ -7866,8 +7985,11 @@ the same code for both writers.
   playback ends and ring and body show the thinking look
   (`ring_wire::RingPhase::Waiting`) until the next audio; the answer then
   plays under a new playback to its end and the turn settles. A microphone
-  stall that cuts the turn mid-wait no longer drops the body to rest (#7418):
-  the worker tells the coordinator how many makes' work runs now
+  stall that cuts the turn mid-wait no longer drops the body to rest (#7418),
+  and a make that waited its turn in the queue (`run_queued_with`, its
+  line through the say service, no turn waiting on it) thinks the same way
+  while it runs: the person is waiting in both cases.
+  The worker tells the coordinator how many makes' work runs now
   (`ProviderOutput::MakesUnderWay`, counted from the work's start until it
   returns, never while its line waits in the say service, never for a make
   let run on), and with no turn the body thinks on until the line's own
@@ -7876,10 +7998,15 @@ the same code for both writers.
   spoken stop, the body pushed, a computer's end, the microphone not
   allowed and the second route's worker gone end it (a gap cut doesn't),
   and after a stop no count re-arms it until the count has gone to 0; any
-  turn, the person's included, takes over at once. Past its deep pose the
-  head wanders slowly around it ([body.md](body.md), "A long thinking
-  wanders"), so a long one never reads as a machine stuck. Tests:
-  `a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line`,
+  turn, the person's included, takes over at once. Each end is in the
+  trace as `make_held_ended` with its `why`, the bound's as `"bound"`.
+  Past its deep pose the head wanders slowly around it in pitch, roll and
+  the base's yaw, never still more than about 6 s at any energy level, each
+  step led by an axis the body's bounds leave room to move ([body.md](body.md),
+  "A long thinking wanders"), so a long one never reads as a machine stuck;
+  a lamp kept down (resting from a load or heat, seated) doesn't wander.
+  Tests: `a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line`,
+  `a_capture_gap_keeps_a_makes_thinking_with_no_turn`,
   `a_count_queued_behind_a_stop_never_re_arms_a_makes_thinking`,
   `a_makes_bound_moves_on_only_for_a_new_make`,
   `a_second_worker_that_exits_mid_make_rests_at_once`,
@@ -7887,7 +8014,12 @@ the same code for both writers.
   `a_cut_make_is_under_way_while_its_work_runs_not_while_its_line_is_said`,
   `a_make_let_run_on_is_no_longer_under_way` and
   `the_second_worker_tells_the_makes_under_way_only_on_the_one_path`, with
-  `a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`. Off: today's line,
+  `a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`,
+  `a_long_thinking_moves_the_heads_pitch_and_roll_and_is_never_still_for_long`,
+  `a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long`,
+  `a_long_thinkings_joints_are_kept_awake_through_its_wander`,
+  `a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long` and
+  `a_kept_down_lamps_long_thinking_moves_nothing`. Off: today's line,
   and no second. Tests: `the_one_path_waiting_line_says_how_long`,
   `a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_more`,
   `a_one_path_makes_waiting_line_completes_its_generation_after_its_audio`
@@ -10055,6 +10187,8 @@ The first three prove that built-in behaviour moves onto the framework; the
 last two that a new skill needs no new code.
 
 ## Who builds what
+
+Kept as history: the October plan, and who built each piece.
 
 | Piece | Builder |
 |---|---|

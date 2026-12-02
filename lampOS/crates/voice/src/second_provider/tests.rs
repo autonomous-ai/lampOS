@@ -16,6 +16,7 @@ mod day_shed_held;
 mod decline_silent;
 mod desk_noticing_state;
 mod dont_know;
+mod exchange_words;
 mod face_sticky;
 mod forces_past_name;
 mod held_consent;
@@ -50,6 +51,7 @@ mod remove_words;
 mod round_one_forced;
 mod schedule_change;
 mod sent_write;
+mod setup_input;
 mod short_done;
 mod short_sound_name;
 mod skill_claim;
@@ -570,6 +572,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 (format!("words_end:{unfinished:?}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
+            ProviderOutput::PersonTranscript { request, .. } => {
+                (format!("person_transcript:{request}"), false)
+            }
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
@@ -7364,6 +7369,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         privacy_generation: 1,
         on: true,
         updating: None,
+        state: None,
     })
     .unwrap();
     engine.submit(serde_json::from_str(&wire).unwrap());

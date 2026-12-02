@@ -28,7 +28,7 @@ use crate::{
     progress::{Choice, LocalTime},
     rules::{Kept, Kind},
 };
-use lamp_msgs::{AddonAsk, Decision, Rules, SkillAsk};
+use lamp_msgs::{AddonAsk, Decision, Goals, Rules, SkillAsk};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -50,6 +50,12 @@ pub const MOST_ASKING: Duration = Duration::from_millis(1_500);
 pub const ASKER_WAITS: Duration = Duration::from_secs(2);
 /// No more asks than this wait to be decided.
 const MOST_WAITING: usize = 4;
+/// The nudge budget's spans (#9152).
+const HOUR_MS: u64 = 3_600_000;
+const DAY_MS: u64 = 86_400_000;
+/// The most nudges said that are remembered: the largest budget a day can
+/// be (`u8::MAX`), so any budget is counted in full (Reviewer-four, #9160).
+const MOST_GRANTS: usize = u8::MAX as usize;
 /// What the rule gives when no model answers. Authored, not measured.
 pub const RULE_YES: f32 = 0.6;
 pub const RULE_NO: f32 = 0.1;
@@ -72,6 +78,15 @@ pub struct Options {
     pub local: Option<Arc<LocalTime>>,
     /// An add-on's say is answered for real (`--act addon`); else shadow.
     pub act_addon: bool,
+    /// Every ask is decided by the rules alone, with no model asked
+    /// (`--gate-by-rule`, the core loop #9152): the hard rules, the goals and
+    /// the nudge budget, then [`fallback`]. Off unless set.
+    pub by_rule: bool,
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set is held
+    /// only while the voice listens, thinks or speaks, or within
+    /// [`REMINDER_QUIET`] after it stopped or a line was heard, not for the
+    /// 15 s of quiet the lamp's own initiative waits for.
+    pub reminder_at_a_pause: bool,
 }
 
 impl Options {
@@ -80,9 +95,25 @@ impl Options {
             deadline: deadline.min(MOST_ASKING),
             local,
             act_addon: false,
+            by_rule: false,
+            reminder_at_a_pause: false,
         }
     }
 }
+
+/// Where the policy reads [`Options::reminder_at_a_pause`]: `on` exactly, off
+/// unless set. The same switch has lamp-skills ask the Policy again about a
+/// reminder it holds, and lamp-voice wait for its say (`docs/switches.md`).
+pub const REMINDER_AT_A_PAUSE_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
+
+/// With [`Options::reminder_at_a_pause`], how long after the last talk a
+/// reminder the person set may be said: a natural pause, the voice not
+/// listening, thinking or speaking, and none of that nor a line heard for
+/// about 3 s (the first builder, 1 Dec 2026; `hello`'s `talked`). The
+/// 15 s of quiet (`hello::QUIET_FOR`) is the bar for what the lamp starts
+/// itself; a reminder is the person's own ask, so a one-person desk hears it
+/// at the first real pause, not after 15 s of silence.
+pub const REMINDER_QUIET: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Judgement {
@@ -260,6 +291,10 @@ pub struct Totals {
     pub held_talking: u64,
     /// With `--rules`.
     pub held_rule: u64,
+    /// Held by the nudge budget (the core loop's goals, #9152).
+    pub held_budget: u64,
+    /// Held by the quiet hours or a focus window (#9152).
+    pub held_goal: u64,
     /// Asks let go undecided: their askers had stopped waiting.
     pub late: u64,
 }
@@ -293,6 +328,16 @@ pub struct Moment {
     addons: BTreeMap<u64, String>,
     /// The newest rules about speaking first, given with `--rules` only.
     rules: Kept,
+    /// What the person wants of the lamp over time (`goals/state`, #9152):
+    /// the quiet hours, focus windows and the nudge budget.
+    goals: Goals,
+    /// When each nudge (`unprompted`, a skill's or an add-on's) was let say
+    /// in the last day, in Unix milliseconds: the budget counts them.
+    granted: VecDeque<u64>,
+    /// With [`Options::reminder_at_a_pause`]: whether the voice listens,
+    /// thinks or speaks, or did or heard a line within [`REMINDER_QUIET`], as
+    /// the hello question says before each turn ([`Self::reminder_talking`]).
+    reminder_talking: bool,
     totals: Totals,
 }
 
@@ -328,6 +373,9 @@ impl Moment {
             waiting: VecDeque::new(),
             addons: BTreeMap::new(),
             rules: Kept::default(),
+            goals: Goals::default(),
+            granted: VecDeque::new(),
+            reminder_talking: false,
             totals: Totals::default(),
         })
     }
@@ -348,6 +396,54 @@ impl Moment {
         self.rules.set(rules);
     }
 
+    /// The person's goals, newest (`goals/state`, #9152).
+    pub fn goals(&mut self, goals: Goals) {
+        self.goals = goals;
+    }
+
+    /// Whether every ask is decided by the rules alone (`--gate-by-rule`).
+    pub fn by_rule(&self) -> bool {
+        self.options.by_rule
+    }
+
+    /// With `--gate-by-rule`, whether the lamp's local time at `unix_ms` is
+    /// inside the person's quiet hours or a focus window; never with no
+    /// local time known (#9152). The hello question asks it too.
+    pub fn goal_holds(&self, unix_ms: u64) -> bool {
+        self.options.by_rule
+            && self
+                .local_minute(unix_ms)
+                .is_some_and(|minute| self.goals.quiet_at(minute))
+    }
+
+    /// The minute of the lamp's local day at `unix_ms`, if its time is known.
+    fn local_minute(&self, unix_ms: u64) -> Option<u16> {
+        self.options.local.as_ref().map(|local| {
+            let minutes = (unix_ms / 60_000) as i64 + i64::from(local.offset_minutes_at(unix_ms));
+            minutes.rem_euclid(1_440) as u16
+        })
+    }
+
+    /// Whether the nudges let say in the last hour, or the last day, have
+    /// spent the person's budget.
+    fn nudges_spent(&self, unix_ms: u64) -> bool {
+        let within = |span: u64| {
+            self.granted
+                .iter()
+                .filter(|at| unix_ms.saturating_sub(**at) < span)
+                .count()
+        };
+        within(HOUR_MS) >= usize::from(self.goals.nudges_per_hour)
+            || within(DAY_MS) >= usize::from(self.goals.nudges_per_day)
+    }
+
+    /// Whether the voice listens, thinks or speaks now, or did or heard a
+    /// line within [`REMINDER_QUIET`]: what holds a reminder with
+    /// [`Options::reminder_at_a_pause`].
+    pub fn reminder_talking(&mut self, talking: bool) {
+        self.reminder_talking = talking;
+    }
+
     /// The hard rules, by how things are now: someone talking to the lamp,
     /// then a rule kept for what the ask would do. A reminder the person set
     /// is held by the first only: no kept rule about speaking first is
@@ -358,10 +454,25 @@ impl Moment {
         } else {
             Kind::Unprompted
         };
-        if room_now.talking {
+        // A reminder the person set waits for a natural pause, with the
+        // switch; anything the lamp starts itself for the 15 s of quiet.
+        let talking = if act == REMINDER && self.options.reminder_at_a_pause {
+            self.reminder_talking
+        } else {
+            room_now.talking
+        };
+        if talking {
             Some(Hold::Talking)
         } else if act == REMINDER {
             None
+        } else if self.goal_holds(unix_ms) {
+            // The person's quiet hours or a focus window (#9152), with
+            // `--gate-by-rule` only: nothing the lamp would start itself, a
+            // reminder they set aside.
+            Some(Hold::Goal)
+        } else if self.options.by_rule && act == "unprompted" && self.nudges_spent(unix_ms) {
+            // The nudge budget, every source counted, the same switch.
+            Some(Hold::Budget)
         } else if self.rules.hold(
             kind,
             unix_ms,
@@ -499,6 +610,10 @@ impl Moment {
         if let Some(hold) = self.hold(&context.act, room_now, unix_ms) {
             return Some(self.decide(context, None, Some(hold), Duration::ZERO, unix_ms));
         }
+        // `--gate-by-rule` (#9152): the rules decide at once, no model asked.
+        if self.options.by_rule {
+            return Some(self.decide(context, None, None, Duration::ZERO, unix_ms));
+        }
         if self.asker_gone {
             return Some(self.decide(context, None, None, Duration::ZERO, unix_ms));
         }
@@ -574,8 +689,9 @@ impl Moment {
                 fallback(&context),
                 BTreeMap::new(),
                 rule(),
-                // A reminder is never asked about: nothing failed.
-                (context.act != REMINDER).then_some(Failed::Unreachable {
+                // A reminder is never asked about, nor anything with
+                // `--gate-by-rule`: nothing failed.
+                (context.act != REMINDER && !self.options.by_rule).then_some(Failed::Unreachable {
                     during: "asking",
                     kind: io::ErrorKind::BrokenPipe,
                 }),
@@ -585,6 +701,8 @@ impl Moment {
         match held {
             Some(Hold::Talking) => self.totals.held_talking += 1,
             Some(Hold::KeptRule) => self.totals.held_rule += 1,
+            Some(Hold::Budget) => self.totals.held_budget += 1,
+            Some(Hold::Goal) => self.totals.held_goal += 1,
             Some(Hold::GreetedRecently | Hold::GreetedPerson) | None => {}
         }
         if held.is_some() {
@@ -602,6 +720,25 @@ impl Moment {
         }
         let about = if addon { AddonAsk::ABOUT } else { ABOUT };
         let shadow = addon && !self.options.act_addon;
+        // A nudge let say for real spends the budget, whoever asked (#9152):
+        // never a shadow decision, which says nothing, and only with
+        // `--gate-by-rule`, where the budget is kept at all. The history is
+        // a day long and never longer than the largest budget needs.
+        if self.options.by_rule
+            && !shadow
+            && judgement.choice == Choice::SayNow
+            && context.act == "unprompted"
+        {
+            self.granted.push_back(unix_ms);
+            while self
+                .granted
+                .front()
+                .is_some_and(|at| unix_ms.saturating_sub(*at) >= DAY_MS)
+                || self.granted.len() > MOST_GRANTS
+            {
+                self.granted.pop_front();
+            }
+        }
         let decision = Decision {
             about: about.to_owned(),
             choice: judgement.choice.as_str().to_owned(),
@@ -1401,5 +1538,414 @@ mod tests {
             1,
             "only the add-on's state names an add-on"
         );
+    }
+    // The core loop's goals and nudge budget, and `--gate-by-rule` (#9152).
+
+    /// Midnight UTC of a day in 2026, so a minute of the day is plain.
+    const MIDNIGHT_MS: u64 = 20_420 * 86_400_000;
+    const MINUTE_MS: u64 = 60_000;
+
+    fn by_rule() -> (Moment, std::sync::Arc<std::sync::Mutex<Vec<Duration>>>) {
+        let (_go, gate) = mpsc::channel();
+        // Leaked so the decider's channel stays open for the test's length.
+        std::mem::forget(_go);
+        let given = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let decider = Held {
+            go: gate,
+            given: given.clone(),
+        };
+        let options = Options {
+            by_rule: true,
+            ..Options::new(
+                Duration::from_secs(3),
+                Some(Arc::new(crate::progress::LocalTime::Offset(0))),
+            )
+        };
+        (Moment::start(decider, options).unwrap(), given)
+    }
+
+    fn quiet_now() -> Now {
+        Now {
+            room: Room::Quiet,
+            someone_here: Some(true),
+            quiet_s: 300,
+            talking: false,
+            spoke_up_last_hour: 0,
+        }
+    }
+
+    fn asked_of(skill: &str, act: &str, number: u64) -> SkillAsk {
+        SkillAsk {
+            ask: number,
+            skill: skill.into(),
+            act: act.into(),
+            person: None,
+            away_min: None,
+            there_s: None,
+        }
+    }
+
+    /// One ask, decided at `minute` of the day, `now` as given.
+    fn decide_one(moment: &mut Moment, ask: SkillAsk, minute: u64, now: Now) -> Decided {
+        let t = Instant::now();
+        moment.asked(&ask, t);
+        moment
+            .turn(t, MIDNIGHT_MS + minute * MINUTE_MS, now)
+            .expect("the rules decide at once")
+    }
+
+    #[test]
+    fn by_rule_every_ask_is_decided_at_once_and_no_model_is_asked() {
+        let (mut moment, given) = by_rule();
+        let said = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 1),
+            14 * 60,
+            quiet_now(),
+        );
+        assert_eq!(
+            (
+                said.decision.choice.as_str(),
+                said.decision.by.as_str(),
+                said.line.guard
+            ),
+            ("say_now", crate::policy::RULE, None)
+        );
+        assert_eq!(
+            said.line.failed, None,
+            "nothing failed: no model was meant to be asked"
+        );
+        assert!(
+            given.lock().unwrap().is_empty(),
+            "the model was never asked"
+        );
+        assert_eq!(said.decision.ask, Some(1));
+    }
+
+    #[test]
+    fn the_nudge_budget_lets_one_an_hour_from_every_skill_and_news_is_not_a_nudge() {
+        let (mut moment, _) = by_rule();
+        let quiet = quiet_now();
+        let first = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 1),
+            9 * 60,
+            quiet,
+        );
+        assert_eq!(first.decision.choice, "say_now");
+        // Another skill's nudge ten minutes later: the same budget.
+        let second = decide_one(
+            &mut moment,
+            asked_of("drink-water", "unprompted", 2),
+            9 * 60 + 10,
+            quiet,
+        );
+        assert_eq!(
+            (second.decision.choice.as_str(), second.line.guard),
+            ("wait", Some(Hold::Budget))
+        );
+        // News of work handed over is not a nudge.
+        let news = decide_one(
+            &mut moment,
+            asked_of("task-news", "news", 3),
+            9 * 60 + 11,
+            quiet,
+        );
+        assert_eq!(news.decision.choice, "say_now");
+        // An hour after the first, a nudge may again.
+        let later = decide_one(
+            &mut moment,
+            asked_of("drink-water", "unprompted", 4),
+            10 * 60 + 1,
+            quiet,
+        );
+        assert_eq!(later.decision.choice, "say_now");
+        assert_eq!(moment.totals().held_budget, 1);
+    }
+
+    #[test]
+    fn the_days_budget_holds_once_spent_even_an_hour_apart() {
+        let (mut moment, _) = by_rule();
+        moment.goals(Goals {
+            nudges_per_hour: 1,
+            nudges_per_day: 2,
+            ..Goals::default()
+        });
+        let quiet = quiet_now();
+        for (number, minute) in [(1, 8 * 60), (2, 10 * 60)] {
+            let said = decide_one(
+                &mut moment,
+                asked_of("stretch-break", "unprompted", number),
+                minute,
+                quiet,
+            );
+            assert_eq!(said.decision.choice, "say_now");
+        }
+        let third = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 3),
+            12 * 60,
+            quiet,
+        );
+        assert_eq!(third.line.guard, Some(Hold::Budget));
+    }
+
+    #[test]
+    fn a_focus_window_holds_the_lamps_own_initiative_but_never_a_reminder_the_person_set() {
+        let (mut moment, _) = by_rule();
+        let set = lamp_msgs::GoalSet {
+            op: "set".into(),
+            kind: "focus".into(),
+            window: Some(lamp_msgs::GoalWindow {
+                from_min: 9 * 60,
+                to_min: 12 * 60,
+            }),
+            per_hour: None,
+            per_day: None,
+            by: "person".into(),
+        };
+        moment.goals(Goals::default().applied(&set, 1).unwrap());
+        let quiet = quiet_now();
+        let nudge = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 1),
+            10 * 60,
+            quiet,
+        );
+        assert_eq!(
+            (nudge.decision.choice.as_str(), nudge.line.guard),
+            ("wait", Some(Hold::Goal))
+        );
+        let news = decide_one(
+            &mut moment,
+            asked_of("task-news", "news", 2),
+            10 * 60,
+            quiet,
+        );
+        assert_eq!(news.line.guard, Some(Hold::Goal));
+        // The person asked for this reminder at this time: it is said.
+        let reminder = decide_one(
+            &mut moment,
+            asked_of("reminders", REMINDER, 3),
+            10 * 60,
+            quiet,
+        );
+        assert_eq!(reminder.decision.choice, "say_now");
+        // After the window, the lamp's own initiative may again.
+        let after = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 4),
+            12 * 60,
+            quiet,
+        );
+        assert_eq!(after.decision.choice, "say_now");
+        assert_eq!(moment.totals().held_goal, 2);
+    }
+
+    #[test]
+    fn a_nudge_proposed_while_someone_talks_waits_and_is_said_after_the_pause() {
+        let (mut moment, _) = by_rule();
+        let talking = Now {
+            talking: true,
+            ..quiet_now()
+        };
+        let held = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 1),
+            15 * 60,
+            talking,
+        );
+        assert_eq!(
+            (held.decision.choice.as_str(), held.line.guard),
+            ("wait", Some(Hold::Talking))
+        );
+        // The skill asks again once the room is quiet: said, and only now
+        // does it spend the budget.
+        let said = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 2),
+            15 * 60 + 2,
+            quiet_now(),
+        );
+        assert_eq!(
+            (said.decision.choice.as_str(), said.line.guard),
+            ("say_now", None)
+        );
+        assert_eq!(moment.totals().held_talking, 1);
+        assert_eq!(moment.totals().held_budget, 0);
+    }
+
+    #[test]
+    fn without_a_known_local_time_the_goals_hold_nothing_but_the_budget_still_counts() {
+        let (_go, gate) = mpsc::channel::<()>();
+        std::mem::forget(_go);
+        let decider = Held {
+            go: gate,
+            given: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+        };
+        let options = Options {
+            by_rule: true,
+            ..Options::new(Duration::from_secs(3), None)
+        };
+        let mut moment = Moment::start(decider, options).unwrap();
+        moment.goals(Goals {
+            quiet_hours: Some(lamp_msgs::GoalWindow {
+                from_min: 0,
+                to_min: 1_439,
+            }),
+            ..Goals::default()
+        });
+        let quiet = quiet_now();
+        let first = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 1),
+            600,
+            quiet,
+        );
+        assert_eq!(first.decision.choice, "say_now");
+        let second = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 2),
+            610,
+            quiet,
+        );
+        assert_eq!(second.line.guard, Some(Hold::Budget));
+    }
+
+    /// Reviewer-three and Reviewer-four on #9160: a shadow add-on decision
+    /// says nothing, so it never spends the nudge budget; the next real
+    /// nudge, a skill's, is said.
+    #[test]
+    fn a_shadow_add_on_never_spends_the_live_nudge_budget() {
+        let (mut moment, _) = by_rule();
+        let t = Instant::now();
+        moment.asked_addon(
+            &AddonAsk {
+                proposal: 77,
+                addon: "happy-with-music".into(),
+                why: "music".into(),
+                sure: 0.7,
+            },
+            t,
+        );
+        let shadow = moment
+            .turn(t, MIDNIGHT_MS + 14 * 60 * MINUTE_MS, quiet_now())
+            .unwrap();
+        assert_eq!(shadow.decision.choice, "say_now");
+        assert!(shadow.decision.shadow);
+        let live = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 78),
+            14 * 60 + 1,
+            quiet_now(),
+        );
+        assert!(!live.decision.shadow);
+        assert_eq!(
+            (live.decision.choice.as_str(), live.line.guard),
+            ("say_now", None),
+            "a shadow proposal must not consume the real budget"
+        );
+    }
+
+    /// Reviewer-four on #9160: without `--gate-by-rule` no nudge said is
+    /// recorded for the budget, and with it the history never holds more
+    /// than the largest budget a day needs.
+    #[test]
+    fn the_budgets_history_is_kept_only_by_rule_and_bounded_by_count() {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut plain = Moment::start(
+            Counted(asked.clone()),
+            Options::new(Duration::from_secs(3), None),
+        )
+        .unwrap();
+        let t = Instant::now();
+        for number in 1..=3 {
+            plain.asked(&asked_of("stretch-break", "unprompted", number), t);
+            let said = (0..2_000)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(1));
+                    plain.turn(t, MIDNIGHT_MS, quiet_now())
+                })
+                .expect("the model's answer is taken up");
+            assert_eq!(said.decision.choice, "say_now");
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert!(
+            plain.granted.is_empty(),
+            "nothing recorded without --gate-by-rule"
+        );
+        let (mut moment, _) = by_rule();
+        moment.goals(Goals {
+            nudges_per_hour: u8::MAX,
+            nudges_per_day: u8::MAX,
+            ..Goals::default()
+        });
+        let mut held = 0;
+        for number in 1..=300 {
+            let decided = decide_one(
+                &mut moment,
+                asked_of("stretch-break", "unprompted", number),
+                10 * 60,
+                quiet_now(),
+            );
+            if decided.line.guard == Some(Hold::Budget) {
+                held += 1;
+            }
+        }
+        assert_eq!(
+            (moment.granted.len(), held),
+            (MOST_GRANTS, 300 - MOST_GRANTS)
+        );
+    }
+
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
+    /// reminder the person set is held only while the voice listens, thinks
+    /// or speaks, or within `REMINDER_QUIET` after it stopped or a line was
+    /// heard. In steady talk, at a pause of
+    /// 3 s or more, it is said while a nudge is still held by the 15 s; a
+    /// line a moment ago holds it too. Without the switch it waits for the
+    /// 15 s, as before. No model is asked for any of them.
+    #[test]
+    fn with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not() {
+        let steady = Now {
+            room: Room::Quiet,
+            someone_here: Some(true),
+            quiet_s: 3,
+            talking: true,
+            spoke_up_last_hour: 0,
+        };
+        let decide = |at_a_pause: bool, reminder_talking: bool, act: &str| {
+            let options = Options {
+                reminder_at_a_pause: at_a_pause,
+                ..Options::new(Duration::from_secs(3), None)
+            };
+            let mut moment = Moment::start(Gone, options).unwrap();
+            moment.reminder_talking(reminder_talking);
+            let now = Instant::now();
+            moment.asked(
+                &SkillAsk {
+                    ask: 7,
+                    skill: "reminders".into(),
+                    act: act.into(),
+                    person: None,
+                    away_min: None,
+                    there_s: None,
+                },
+                now,
+            );
+            moment
+                .turn(now, 0, steady)
+                .map(|decided| (decided.decision.choice, decided.line.guard))
+        };
+        let wait = Some(("wait".to_owned(), Some(Hold::Talking)));
+        assert_eq!(
+            decide(true, false, REMINDER),
+            Some(("say_now".to_owned(), None)),
+            "a reminder at a 3 s pause"
+        );
+        assert_eq!(decide(true, false, "unprompted"), wait, "a nudge there");
+        assert_eq!(decide(true, false, "news"), wait, "news there");
+        assert_eq!(decide(true, true, REMINDER), wait, "a line a moment ago");
+        assert_eq!(decide(false, false, REMINDER), wait, "without the switch");
     }
 }

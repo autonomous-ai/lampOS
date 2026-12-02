@@ -1979,6 +1979,10 @@ fn worker_command(
             role,
             var(crate::ring_update::ENVIRONMENT).as_deref(),
         ))
+        .envs(ring_capture_barrier_worker_environment(
+            role,
+            var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
+        ))
         .envs(rest_through_sounds_worker_environment(
             role,
             var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
@@ -3369,6 +3373,8 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+        // A call heard that no line took: the next line is its question.
+        crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -3503,6 +3509,9 @@ fn second_route_worker_environment(
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
+        // The walk Lamp leads by voice (#8871): its order and its try and
+        // make evidence are the worker's too.
+        crate::onboarding::walk_v2::ENVIRONMENT,
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
@@ -3660,6 +3669,12 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
+        // The core loop (#9152): each line's verdict beside the policy's
+        // decision on it, each turn told the room from `world/state`, and
+        // goals set by voice on `goals/set`.
+        crate::policy_ask::ENVIRONMENT,
+        crate::world_told::ENVIRONMENT,
+        crate::policy_goals::ENVIRONMENT,
     ]
     .into_iter()
     .filter(|_| role == "second")
@@ -3705,6 +3720,17 @@ fn ring_update_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::ring_update::ENVIRONMENT, "on"))
+}
+
+// The same default-off walk switch reaches the ring as exact `on` only.
+// A fresh or restarted physical writer then stays blank until the owner's
+// first explicit hold/release handshake, before ordinary authority can paint.
+fn ring_capture_barrier_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
 // Resting through sounds at night (#1672, #4285), the same narrow way: the
@@ -3895,6 +3921,7 @@ mod tests {
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+            crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -3947,6 +3974,7 @@ mod tests {
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
+            crate::onboarding::walk_v2::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             crate::make_skill_agent::ENVIRONMENT,
@@ -4043,6 +4071,9 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
+            crate::policy_ask::ENVIRONMENT,
+            crate::world_told::ENVIRONMENT,
+            crate::policy_goals::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             assert_eq!(
@@ -4448,6 +4479,52 @@ mod tests {
                     output.stdout,
                     expected.as_bytes(),
                     "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ring_capture_barrier_passes_only_exact_on_to_the_actual_worker_command() {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+        let boot = new_boot().unwrap();
+        let name = crate::onboarding::walk_v2::ENVIRONMENT;
+        for value in [
+            None,
+            Some(OsString::from("on")),
+            Some(OsString::from("off")),
+            Some(OsString::from("ON")),
+            Some(OsString::from("true")),
+            Some(OsString::from("1")),
+            Some(OsString::from("on ")),
+            Some(OsString::from("")),
+            Some(OsString::from_vec(vec![0xff])),
+        ] {
+            let expected = (value.as_deref() == Some(std::ffi::OsStr::new("on")))
+                .then_some(std::ffi::OsStr::new("on"));
+            let command = worker_command(
+                Path::new("/bin/true"),
+                Path::new("/run/lampos-voice"),
+                "ring",
+                (boot, boot),
+                &[],
+                |asked| (asked == name).then(|| value.clone()).flatten(),
+            );
+            let got = command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value);
+            assert_eq!(got, expected);
+            for role in [
+                "provider", "second", "capture", "speaker", "denoise", "echo", "camera", "privacy",
+                "unknown",
+            ] {
+                // Existing provider/second propagation is independently
+                // unchanged; this new helper grants no additional role.
+                assert_eq!(
+                    ring_capture_barrier_worker_environment(role, value.as_deref()),
+                    None
                 );
             }
         }
@@ -5189,6 +5266,9 @@ mod tests {
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::light_told::ENVIRONMENT,
+                    crate::policy_ask::ENVIRONMENT,
+                    crate::world_told::ENVIRONMENT,
+                    crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
@@ -5256,6 +5336,7 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
+                    || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5317,6 +5398,7 @@ mod tests {
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
+                    || name == crate::onboarding::walk_v2::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
                     || name == crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
                     || name == crate::make_skill_agent::ENVIRONMENT
@@ -5555,6 +5637,7 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
+                    "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_AFTER_NOTE=on",
                     "LAMP_HISTORY_FORGET=on",
@@ -5649,6 +5732,7 @@ mod tests {
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_ONE_REPLY_WINDOW=on",
@@ -5758,8 +5842,11 @@ mod tests {
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",
+                    "LAMP_VOICE_ASK_POLICY=on",
                     "LAMP_VOICE_DAY_TALLY=on",
+                    "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",
@@ -5778,6 +5865,7 @@ mod tests {
                 vec![
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",

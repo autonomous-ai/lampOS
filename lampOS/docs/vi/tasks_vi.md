@@ -2403,7 +2403,32 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   45 s bound)"); một lần xem trên lần khởi động đã được giữ, hoặc bị giữ
   bởi khoảng cách giữa các lần đọc, không đọc và không ghi dòng nào, nên
   gateway đã ấm thì im lặng (lamp-ee17, 30/11: một lần giao việc bị giữ
-  chờ 67 s mà không có dòng nào). **Được báo trong lúc chờ (#7354):** một
+  chờ 67 s mà không có dòng nào). **Đọc qua RPC trước (`gateway::RpcFirst`):**
+  mỗi lần đọc hỏi RPC của chính Gateway trước (`exec.approvals.get` trên một
+  phiên loopback được giữ cho lần xem sau), giới hạn 15 s và không bao giờ
+  quá hạn của lần xem (`gateway::RPC_READ_WITHIN`), tính cả lúc kết nối (mức
+  sàn 30 s cho một lần kết nối của phiên bị tắt cho lần đọc này, nên một
+  Gateway nhận kết nối mà không bao giờ chào chỉ giữ một lần xem 15 s chứ
+  không phải 30 s, phần còn lại dành cho lần đọc qua CLI). 15 s chứ không
+  phải 3 s: lần kết nối đầu sau khi khởi động chậm trên Gateway bị giới hạn
+  CPU, và 3 s đã hết giờ hai lần trên lamp-ee17 (1/12, giới hạn CPU mặc
+  định), đẩy task đầu tiên sang lần đọc qua CLI (giữ ~70 s);
+  khi Gateway đã phục vụ thì nó trả lời trong vài mili giây. Phiên đọc này
+  không nhận lời hỏi phê duyệt: phiên của chính task trả lời chúng. Một lần đọc nó phục vụ được ghi một dòng "tasks: the
+  OpenClaw Gateway's approvals read over RPC: served in 206 ms" (lamp-ee17,
+  30/11; 2505 ms khi gateway bị giới hạn CPU 1 s). Chỉ khi nó thất bại mới
+  chạy lần đọc qua Node CLI ở trên, kèm một dòng "tasks: the OpenClaw
+  Gateway's approvals read over RPC: <why>; the CLI read". Một lệnh dừng
+  trong lúc đọc qua RPC kết thúc lần xem ngay (HOLD của #9197, 1/12: trước
+  đó lần xem chờ hết lần đọc, 14,9 s sau lệnh dừng): lần đọc chạy trên
+  thread riêng (`tasks-rpc-read`, giữ phiên loopback), còn lần xem chờ câu
+  trả lời và kiểm tra lệnh dừng mỗi 20 ms (`gateway::RPC_CANCEL_EVERY`, như
+  lần đọc qua CLI kiểm tra tiến trình con). Lần xem bị dừng không chạy lần
+  đọc qua CLI và không bao giờ được tính là sẵn sàng; nó ghi "tasks: the
+  OpenClaw Gateway's approvals read over RPC: stopped after <ms> ms". Lần
+  đọc bị bỏ lại chỉ chạy tiếp tới giới hạn của chính nó, và câu trả lời
+  của nó không bao giờ được dùng cho lần xem sau. Thread kết thúc cùng
+  probe, sau lần đọc đang chạy. **Được báo trong lúc chờ (#7354):** một
   lần chạy người dùng vừa hỏi bằng giọng nói được giao kèm
   `"tell_getting_ready": true` (lamp-skills, `task::asking_getting_ready`;
   lamp-tasks bỏ trường này khỏi dòng trước khi đọc,
@@ -6077,11 +6102,12 @@ cuối, không bao giờ là lời `about`). Một tác vụ có mặt trong b�
 đã được xác nhận: khi đang xếp hàng, khi đang được watch, hoặc khi đã ổn
 định, bị huỷ hay không gửi được trong lần boot này.
 
-**Các bước, chỉ với `LAMP_TASKS_STEPS=on`.** Trình đọc transcript
-(`steps.rs`, mục "Các bước của agent" bên dưới) chỉ chạy khi công tắc bật,
-như trước #7930 (`steps::switched`, `no_steps_reader_with_the_switch_off`).
-Khi tắt, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness show`.
-Khi bật, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
+**Các bước, khi được đọc.** Trình đọc transcript (`steps.rs`, mục "Các
+bước của agent" bên dưới) đọc khi cờ monitor của lamp-peek đang có hoặc với
+`LAMP_TASKS_STEPS=on` (#9211; trước đó chỉ với công tắc, #7930:
+`steps::switched`, `no_steps_read_with_the_switch_off_and_no_peek_flag`).
+Khi không đọc, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness
+show`. Khi đọc, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
 vụ đó (`steps::deliver`): chỉ số thứ tự của lần gọi và tên tool, không bao
 giờ là đối số, kết quả hay lời trả lời; bước đầy đủ vẫn lên `tasks/step`.
 Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn không đổi gì.
@@ -6107,8 +6133,8 @@ Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn
 | `updated_ms` | Lúc bản ghi đổi lần cuối, theo Unix ms |
 | `elapsed_s` | Từ `started_ms` đến giờ, hoặc đến lúc lần đầu thấy nó kết thúc |
 | `last_active_ms` | Lúc Harness thấy agent hoạt động lần cuối, theo Unix ms (từ `ps`); null khi không biết |
-| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ với `LAMP_TASKS_STEPS=on`) |
-| `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi `LAMP_TASKS_STEPS` tắt) |
+| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: có cờ monitor của lamp-peek, hoặc `LAMP_TASKS_STEPS=on`) |
+| `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi các bước không được đọc) |
 | `done` | Việc đã kết thúc chưa (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Chưa được giao cho agent dù `state` đọc `working`: true khi lần đọc của watch là `starting` hoặc `installing` (lượt OpenClaw direct xếp hàng trên một gateway khởi động lạnh; agent Harness trên máy tính còn đang khởi động, `ps` của nó được đọc ngay sau lần giao) và store không có trạng thái riêng; nếu không thì false (#8510). Trường này không làm đổi `state` |
 | `answer` | Câu trả lời, nhiều nhất 1.200 ký tự, cắt ở ký tự trọn vẹn; chỉ khi `done` là true, nếu không thì null |
@@ -6192,7 +6218,7 @@ Kiểm thử: `a_task_record_is_opened_updated_then_overwritten_by_a_later_obser
 `an_unknown_id_has_no_record` (`works.rs`);
 `a_task_handed_over_is_on_the_work_records_queued_working_then_done`
 (`engine.rs`); `a_work_record_gets_its_step_and_the_bus_the_whole_step`
-(`steps/tests.rs`); `no_steps_reader_with_the_switch_off` (`runtime.rs`);
+(`steps/tests.rs`); `no_steps_read_with_the_switch_off_and_no_peek_flag` (`runtime.rs`);
 `the_work_operations_take_an_id_or_a_limit_and_nothing_else`
 (`protocol.rs`). Bộ kit ROW bản ghi công việc (các chặng L0, L1, L2, L4,
 L4s, HW và bước put-back; drop-in nằm dưới `/run`, nên reboot sẽ bỏ chúng
@@ -6201,17 +6227,23 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `LAMP_LOCK_HOLDER` và `LAMP_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
-## Các bước của agent (`tasks/step`, #7267, tắt trừ khi `LAMP_TASKS_STEPS=on`)
+## Các bước của agent (`tasks/step`, #7267, khi có cờ monitor của lamp-peek hoặc `LAMP_TASKS_STEPS=on`)
 
 Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang được theo
 dõi, lamp-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
 bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 
-- **Công tắc:** `LAMP_TASKS_STEPS`, đúng chữ `on`. Tắt nếu không đặt, và
-  tắt trong unit sản phẩm (dòng trong `deploy/product/lamp-tasks.service`
-  để ở dạng comment). Khi tắt, không đọc gì, topic không được khai báo, và
-  phần lưu trữ không chuyển danh sách việc đang theo dõi sang; `step` của
-  bản ghi công việc để trống (mục "Bản ghi công việc" ở trên, #7930).
+- **Khi nào đọc (#9211):** khi cờ monitor `/run/lampos-peek/monitor` của
+  lamp-peek đang có (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
+  mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước (một `lstat`,
+  không giữ lại), vì lời của bước chỉ đi tới socket của peek ở chế độ
+  monitor. Công tắc `LAMP_TASKS_STEPS`, đúng chữ `on`, đọc bất kể cờ: bật
+  cưỡng bức cho dev. Tắt nếu không đặt, và tắt trong unit sản phẩm (dòng
+  trong `deploy/product/lamp-tasks.service` để ở dạng comment). Không có cả
+  hai thì không đọc gì, phần lưu trữ không chuyển danh sách việc đang theo
+  dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
+  để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo ở bước
+  đầu tiên, nên đèn không bao giờ đọc bước thì không bao giờ tạo topic.
 - **Transcript ở đâu:** OpenClaw 2026.11 lưu transcript trong SQLite, không
   phải trong file (đã đọc trên 52e6 ngày 16/11).
   - Database là `<state>/agents/<agent>/agent/openclaw-agent.sqlite`.
@@ -6224,6 +6256,40 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   `:harness-<agentId>`. Trên 52e6, key có đúng dạng
   `agent:main:harness-<uuid>`. Các sự kiện là những dòng `transcript_events`
   có `current_session_id` của dòng đó, đọc theo `seq`.
+- **Việc giao thẳng cho gateway (#9211, `LAMP_TASKS_OPENCLAW_DIRECT`):**
+  việc này không có phiên Harness. Mọi việc như vậy chạy trong phiên giữ
+  lại duy nhất của lamp-tasks, dòng `session_nodes` có key
+  `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, không
+  phân biệt hoa thường, `steps::kept`), mỗi việc là một run riêng,
+  `lamp-<tên lần giao>-<n>` ("handed over as ..." trong journal). Trên
+  lamp-52e6 ngày 1/12, việc 107 đi đường này và không bước nào được đăng,
+  vì chỉ tìm key `:harness-<agentId>`. Một việc thuộc đường giao thẳng khi
+  phiên OpenClaw giao thẳng của lamp-tasks giữ agent id của nó
+  (`Direct::run_seen`: run id khi đã giao, lúc bắt đầu giao, đã kết thúc
+  chưa). Khi đó:
+  - không đọc gì cho nó tới khi run của nó được giao;
+  - sự kiện có ghi run chỉ là của nó khi ghi đúng run của nó. Run được tìm
+    trong sự kiện và trong message của nó, ở các JSON pointer trong
+    `steps::RUN_ID_KEYS`: `/__openclaw/runId` (của assistant hay tool
+    result), `/runId`, và `/idempotencyKey` (của tin user, lưu dạng
+    `<runId>:user`, bỏ `:user`). Các key này chọn từ tin `chat.history` của
+    OpenClaw 2026.11.2 đã ghi trong
+    `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, chưa từ dòng
+    `transcript_events` của một đèn;
+  - sự kiện không ghi run là của nó khi đến từ lúc giao trở đi và không
+    muộn hơn lúc nó kết thúc: sự kiện cuối của run như gateway báo
+    (`Progress::updated_at`, `RunSeen::ended_unix_ms`); khi phiên giao
+    thẳng báo đã kết thúc, cũng không đọc gì quá sự kiện cuối của phiên lúc
+    đó. Phiên giao thẳng giao từng lượt một; nếu có lúc hai run của nó cùng
+    đang chạy, từ đó không việc nào lấy sự kiện không ghi run. Hai run nối
+    nhau mà lúc giao và lúc kết thúc chạm nhau (run sau được giao trước khi
+    run trước kết thúc, hoặc trong vòng một lần đọc, 1 s) thì sự kiện không
+    ghi run, có thời gian từ lúc giao run sau tới một lần đọc sau khi run
+    trước kết thúc, không thuộc việc nào (P2 của Reviewer-lead trên #9254:
+    sự kiện của việc sau, ghi trước khi đọc thấy việc trước kết thúc, đã vào
+    việc trước). Journal ghi một lần;
+  - nếu phiên giữ lại được làm mới (reset), phiên mới được đọc từ sự kiện
+    đầu, vì run tự lọc ra sự kiện của chính việc.
 - **Khi không đọc được database:** nếu database bị khóa, không có, hoặc
   thiếu bảng hay cột cần đọc, thì không đăng gì, và journal ghi một dòng.
   Một lần đọc lỗi không bao giờ được hiểu là "không có phiên". Nếu không
@@ -6243,7 +6309,10 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
     chạy). `args` là `arguments.command`, hoặc JSON gọn của các tham số.
   - Khi đọc thấy `toolResult`, cùng số bước đó được đăng lại với `result`
     và `ok`. Bản mới nhất của mỗi `(task, n)` là bản có hiệu lực.
-  - Lời trả lời của agent thành `reply`, với `tool` trống.
+  - Lời trả lời của agent thành `reply`, với `tool` trống. Từ #9211
+    `result` của `reply` (câu trả lời của agent) được giữ trọn tới 4.096
+    byte (trước là 120); `result` của `call` hay `error` và `args` vẫn cắt
+    ở 120 byte, đúng ranh giới ký tự.
   - `stopReason: "error"` hoặc `errorMessage` thành `error`.
   - Lời nhờ của người dùng (role `user`) không bao giờ được đăng.
   - Bỏ qua các loại sự kiện khác.
@@ -6256,6 +6325,26 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   nén thêm. Dòng giải nén ra quá 64 KiB, bị hỏng, hoặc có frame đòi window
   lớn hơn 1 MiB (đọc header trước, vì bộ giải nén sẽ giữ trước cả window,
   tới 100 MiB), thì bị bỏ qua và được đếm.
+- **Lời nhờ, bước 0 (#9211):** lời nhờ của mỗi việc OpenClaw đang theo
+  dõi, đúng như lamp-tasks đã giao (`prompt` của lần giao, không phải tin
+  nhắn user trong transcript, vì tin đó có thể có trước lúc bắt đầu theo
+  dõi), là bước 0, kiểu `prompt`, một lần mỗi lần chạy lamp-tasks, mang
+  thời điểm giao nếu việc giao trong lần khởi động này. Nó được ẩn bí mật
+  như `result` và cắt ở 4.096 byte, đúng ranh giới ký tự.
+- **Không có lời trên bus (#9211):** bus là thư mục mà phần nào của đèn
+  cũng subscribe được, nên mỗi bước lên `tasks/step` với `args` và
+  `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
+  đi tới socket lời của lamp-peek, `/run/lampos-peek/words.sock`, và chỉ
+  khi cờ monitor `/run/lampos-peek/monitor` của lamp-peek đang có (xem lại
+  trước mỗi bước, `lamp_ipc::monitor::send_words`). Nó chỉ được trao cho
+  bên nghe mà kernel gọi là `lamp-peek.service` chạy dưới `lampos`
+  (`SO_PEERCRED` và cgroup), và lamp-peek chỉ nhận từ `lamp-tasks.service`
+  dưới `lampos` hoặc `lamp-voice.service` dưới root, giống cách mắt chỉ
+  trao khung hình cho lamp-control. Bên gọi không bao giờ chờ: nó chỉ đặt
+  dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
+  ghi (mỗi lần ghi chờ tối đa 50 ms), nên lamp-peek bị treo hay backlog đầy
+  không giữ lượt nói hay bước nào. Dòng gặp hàng đợi đầy thì bị bỏ, và
+  journal ghi một lần (`lamp_ipc::monitor::Handover`).
 - **Không kỹ năng nào được đọc:** `tasks/step` (cùng `voice/decision`) nằm trong `NEVER_READ` của
   `lamp-skills`.
 - **Giới hạn:**
@@ -6266,7 +6355,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   ghi. Vị trí chỉ nằm trong bộ nhớ; sự kiện trên bus là bản duy nhất.
 - **Luồng riêng:** việc đọc, giải nén và parse chạy trên luồng riêng
   `tasks-steps`, không bao giờ trên vòng lặp nhận socket của voice.
-- **Ẩn bí mật:** trước khi cắt ở 40/120 byte, `args`, `result`, lời trả
+- **Ẩn bí mật:** trước khi cắt ở 40/120/4.096 byte, `args`, `result`, lời trả
   lời và lỗi được thay bằng `***` ở các chỗ sau: chữ sau `Bearer` hoặc
   `Basic`; giá trị của `NAME=value` có tên giống bí mật (KEY, TOKEN,
   SECRET, PASSWORD, AUTH, COOKIE), kể cả trong JSON tham số; và từ trông
@@ -6276,8 +6365,10 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   chờ kết quả). Thư mục state được resolve trước (`fs::canonicalize`), nên
   chỉ phần nằm dưới nó không được là link.
 - **Độ trễ:** bước lên bus trong vòng 1 s, và lên trang peek trong khoảng
-  2 s. Peek hiện bước ở mọi chế độ; chỉ tham số và kết quả của bước mới cần
-  chế độ monitor.
+  2 s. Peek hiện bước ở mọi chế độ; tham số, kết quả, lời trả lời và lời
+  nhờ chỉ hiện ở chế độ monitor, lấy từ socket lời của nó (#9211). Ở mục
+  Tasks của peek, thẻ của mỗi việc có link tới các thẻ Timeline có quyết
+  định ghi số việc đó (#9211).
 
 Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một

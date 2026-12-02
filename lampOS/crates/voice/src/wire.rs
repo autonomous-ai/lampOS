@@ -27,6 +27,12 @@ pub enum Control {
     Authority {
         snapshot: Snapshot,
     },
+    /// Private boot-scoped ring hold for required-face capture. The worker
+    /// acknowledges the completed blank before capture may begin.
+    RingHold {
+        token: u64,
+        held: bool,
+    },
     ConnectReference {
         peer: BootId,
     },
@@ -74,6 +80,7 @@ impl<'de> Deserialize<'de> for Control {
         #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
         enum StrictControl {
             Authority { snapshot: Snapshot },
+            RingHold { token: u64, held: bool },
             ConnectReference { peer: BootId },
             StartCapture {},
             ProviderOutputCapacity { through: u64 },
@@ -84,6 +91,7 @@ impl<'de> Deserialize<'de> for Control {
         }
         Ok(match StrictControl::deserialize(deserializer)? {
             StrictControl::Authority { snapshot } => Self::Authority { snapshot },
+            StrictControl::RingHold { token, held } => Self::RingHold { token, held },
             StrictControl::ConnectReference { peer } => Self::ConnectReference { peer },
             StrictControl::StartCapture {} => Self::StartCapture,
             StrictControl::ProviderOutputCapacity { through } => {
@@ -202,6 +210,11 @@ pub enum WorkerEvent {
     Ring {
         report: crate::ring_wire::RingFeedback,
     },
+    RingHeld {
+        token: u64,
+        held: bool,
+        finished_at_us: u64,
+    },
     DiagnosticsStarted {
         started: DiagnosticStarted,
     },
@@ -286,8 +299,9 @@ pub enum WorkerEvent {
         accepted_frames: usize,
         observed_at_us: u64,
     },
-    /// Successful physical drop/reset, including an empty old speech queue.
-    /// This never certifies playback completion or grants output authority.
+    /// Playback ledger epoch invalidated, including device loss without a
+    /// hardware discard. This does not prove physical stop, acoustic silence,
+    /// or playback completion, and grants no output authority.
     PlaybackClockReset {
         previous: QueuedRange,
         next_epoch: u64,
