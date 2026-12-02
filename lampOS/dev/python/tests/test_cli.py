@@ -122,6 +122,16 @@ def test_echo_ends_quietly_on_ctrl_c(capsys, at, monkeypatch):
     assert lm(capsys, "echo", "room/presence", "--lamp", at) == (0, "", "")
 
 
+def test_echo_once_never_waits_for_ever(capsys, at, monkeypatch):
+    # The Reviewer's P2 on #9427 at f7dca162: --once on a topic that says nothing (no kept value
+    # sent, as from an older bridge) waited for ever. It waits 5 s, then says so (exit 1).
+    monkeypatch.setattr(cli, "_ONCE_WITHIN", 0.3)
+    code, out, err = lm(capsys, "echo", "voice/heard", "--once", "--lamp", at)
+    assert (code, out, err) == (1, "", "lm: no message on voice/heard within 0.3 s\n")
+    code, _, err = lm(capsys, "echo", "my/never", "--once", "--timeout", "0.2", "--lamp", at)
+    assert code == 1 and "no topic 'my/never'" in err
+
+
 def test_echo_cuts_long_values_when_plain(capsys, bridge, at):
     bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kept={"format": "jpeg", "data": "x" * 30000}, kind="event")
     code, out, _ = lm(capsys, "echo", "camera/jpeg", "--once", "--lamp", at)

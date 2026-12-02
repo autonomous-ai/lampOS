@@ -37,6 +37,8 @@ from . import client
 from .errors import LampError, NotConnected, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
+# How long `lm echo --once` waits for its message unless --timeout says otherwise.
+_ONCE_WITHIN = 5.0
 
 # mDNS: the lamp's own name (lamp-xxxx.local) is announced by avahi with these services: V1's
 # _autonomous._tcp (scripts/provision/setup.sh), and _lampos._tcp, planned (docs/control.md).
@@ -97,6 +99,10 @@ def _parser() -> argparse.ArgumentParser:
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
     echo.add_argument("--once", action="store_true", help="print one message, then end")
+    echo.add_argument(
+        "--timeout", type=float, default=None,
+        help=f"end, as a failure, after this long with no message (with --once: {_ONCE_WITHIN:g} s)",
+    )
     hz = command("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
     hz.add_argument("topic")
     hz.add_argument("--window", type=int, default=100, help="how many messages the rate is taken over")
@@ -274,7 +280,10 @@ def _ls(args: argparse.Namespace) -> int:
 
 
 def _echo(args: argparse.Namespace) -> int:
-    with _connect(args) as lamp, lamp.listen(args.topic) as messages:
+    # --once never waits for ever: a topic that keeps no value, or a bridge that doesn't send it,
+    # may say nothing for a long time.
+    timeout = args.timeout if args.timeout is not None else (_ONCE_WITHIN if args.once else None)
+    with _connect(args) as lamp, lamp.listen(args.topic, timeout=timeout) as messages:
         for message in messages:
             if args.json:
                 _print_json(message)

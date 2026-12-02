@@ -427,6 +427,20 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
     assert 0.25 < time.monotonic() - started < 1.5
 
 
+def test_a_callers_timeout_bounds_the_wait_for_a_topic(bridge, conn):
+    # The Reviewer's P2 on #9427 at f7dca162: the rescan grace (2.5 s) never outlasts the caller's
+    # own timeout.
+    for look in (
+        lambda: conn.listen("my/never", timeout=0.1),
+        lambda: conn.subscribe("my/never", print, timeout=0.1),
+        lambda: conn.latest("my/never", timeout=0.1),
+    ):
+        started = time.monotonic()
+        with pytest.raises(lamp.UnknownTopic):
+            look()
+        assert time.monotonic() - started < 0.4
+
+
 @pytest.mark.parametrize("kind", ["event", "unknown", None], ids=["event", "unknown", "kind-not-said"])
 def test_an_event_is_never_replayed_to_a_later_listener_or_callback(bridge, conn, kind):
     # The Reviewer's P2 on #9427 at 2aded288fe: a later listener or callback was given an event
