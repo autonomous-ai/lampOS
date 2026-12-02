@@ -1109,7 +1109,7 @@ fn opens_with_the_name(heard: &str) -> bool {
 /// Whether `heard` opens with one of [`HEY_GREETINGS`] and then the lamp's
 /// name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
 /// lamb". Not "Hey man, …" nor "Hey, Lynn.".
-fn greets_the_lamp_by_name(heard: &str) -> bool {
+pub(crate) fn greets_the_lamp_by_name(heard: &str) -> bool {
     let mut words = past_a_filler(heard);
     words.next().is_some_and(|word| {
         HEY_GREETINGS

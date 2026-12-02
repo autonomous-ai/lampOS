@@ -6509,6 +6509,31 @@ after a take-over, but now for every turn:
         `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry`,
         `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
         and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
+    - **"Hey Lamp" in its words and the name heard near, with
+      `LAMP_SIMPLE_CALL_NEAR_HEY=on`** (off unless set; only with
+      `LAMP_SIMPLE_CALL`, and only while near hearings are read, as
+      `LAMP_NAME_NEAR` reads them): a line the rule holds is the call when
+      its words open with a greeting and the lamp's name itself ("Hey Lamp,
+      …", "Hi lamp.", past one filler: `attention::greets_the_lamp_by_name`)
+      and lamp-name heard the name near (`name/near`, 0.5 or more,
+      `NAME_NEAR_LEAST`) from 0.3 s before the line's first sound to 1.3 s
+      after it (`Heeding::near_name`). It needs both signs
+      (`worker::near_hey_calls`). The words alone stay held, as the product
+      owner ruled on 27 Nov ("keep it strictly 'Hey Lamp'. reason: false
+      positive"). So does a near hearing of words that don't greet the lamp
+      by name, such as room talk about it ("Hey, the lamp is on", "Hey,
+      lamp's broken"), "Lamp, …" with no greeting, or "Hey Dan, …".
+      - Why: on lamp-b028 on 2 Dec (#9391, Sixth's measure at 17414), 16 of
+        76 one-breath "Hey Lamp, <request>" calls at a normal level were
+        held, every one under the detector's 0.9. Of those, 14 were heard
+        near (0.5 to 0.9). `LAMP_NAME_NEAR` rules only a first word written
+        for the name, and never reaches this rule's verdict
+        (`Heeding::simple_verdict` reads lamp-name's wake hearings only).
+      - The journal says `request N: its words open "Hey Lamp" and lamp-name
+        heard the name near, at S, by its start: the call
+        (LAMP_SIMPLE_CALL_NEAR_HEY)`.
+      - Test: `simple_call_a_near_hearing_and_hey_lamp_in_its_words_is_the_call`
+        (both signs, on against off, and the eight held cases).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A

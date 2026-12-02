@@ -1924,6 +1924,26 @@ pub(crate) const SIMPLE_NOTE: &str =
 pub(crate) const SIMPLE_CALLED: &str =
     "lamp-name heard \"Hey Lamp\" at its start, or a tap or a computer's turn called it";
 
+/// Why a line is let out with `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391).
+pub(crate) const SIMPLE_NEAR_HEY: &str = "its words open \"Hey Lamp\" and lamp-name heard the name near by its start (LAMP_SIMPLE_CALL_NEAR_HEY)";
+
+/// `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): the near hearing's score when a line
+/// is the call by both signs, its words opening with a greeting and the
+/// lamp's name itself ("Hey Lamp, …", "Hi lamp.", past one filler;
+/// [`crate::attention::greets_the_lamp_by_name`]) and lamp-name's near
+/// hearing by its start at [`crate::second_provider::NAME_NEAR_LEAST`] or
+/// more. Either alone is no call: "Hey Lamp" in the words with no hearing
+/// stays held, as the product owner ruled on 27 Nov ("keep it strictly
+/// 'Hey Lamp'. reason: false positive"), and so does a near hearing of words
+/// that don't greet the lamp by name: "Hey, the lamp is on", "Hey, lamp's
+/// broken", "Lamp, …", "Hey Dan, …".
+pub(crate) fn near_hey_calls(heard: &str, near: Option<f32>) -> Option<f32> {
+    near.filter(|score| {
+        *score >= crate::second_provider::NAME_NEAR_LEAST
+            && crate::attention::greets_the_lamp_by_name(heard)
+    })
+}
+
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
 /// end of the lamp's last words.
 pub(crate) const SIMPLE_GOING_ON: &str =
@@ -5965,6 +5985,25 @@ pub fn serve(
                 heeding.taking_the_line_after_a_heard_call();
             }
         }
+        // A held line is the call on "Hey Lamp" in its words and the name
+        // heard near by its start (`LAMP_SIMPLE_CALL_NEAR_HEY=on`, #9391):
+        // only with `LAMP_SIMPLE_CALL` and the near hearings read
+        // (`LAMP_NAME_NEAR`).
+        if std::env::var(crate::second_provider::SIMPLE_CALL_NEAR_HEY_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+            && let Ok(mut heeding) = heeding.lock()
+        {
+            if heeding.hearing_near() {
+                eprintln!(
+                    "lamp-voice second: a line held by LAMP_SIMPLE_CALL is the call when its words open \"Hey Lamp\" and lamp-name heard the name near (0.5 or more) by its start (LAMP_SIMPLE_CALL_NEAR_HEY)"
+                );
+                heeding.calling_on_a_near_hey();
+            } else {
+                eprintln!(
+                    "lamp-voice second: LAMP_SIMPLE_CALL_NEAR_HEY is off: no near hearings are read (it needs LAMP_NAME_NEAR=on and the bus)"
+                );
+            }
+        }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
         if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
@@ -9361,6 +9400,9 @@ pub(crate) struct Heeding {
     /// ([`Self::taking_the_line_after_a_heard_call`]), only with
     /// `simple_call`.
     heard_call_takes_next: bool,
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY=on` ([`Self::calling_on_a_near_hey`]), only
+    /// with `simple_call` and a reader of near hearings (`LAMP_NAME_NEAR`).
+    near_hey: bool,
     /// With it, the hearings not placed yet, the lines judged lately and the
     /// call no line took ([`HeardCalls`]).
     heard_calls: HeardCalls,
@@ -10860,6 +10902,7 @@ impl Heeding {
             name_or_follow_up: false,
             simple_call: false,
             heard_call_takes_next: false,
+            near_hey: false,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
             policy_ask: None,
@@ -11349,6 +11392,15 @@ impl Heeding {
     /// starts only from a call a line was let out by.
     pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
         self.heard_call_takes_next = true;
+    }
+
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY=on` (#9391): a line the one rule holds is
+    /// the call when its words open "Hey Lamp" and lamp-name heard the name
+    /// near by its start ([`near_hey_calls`]). On lamp-b028 on 2 Dec, 16 of
+    /// 76 one-breath "Hey Lamp, …" calls were held, every one under the
+    /// detector's 0.9, 14 of them heard near (0.5 to 0.9).
+    pub(crate) fn calling_on_a_near_hey(&mut self) {
+        self.near_hey = true;
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -14974,6 +15026,17 @@ impl Heeding {
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
                 own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
+            // `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): "Hey Lamp" in its words and
+            // the name heard near by its start, both, is the call.
+            if self.near_hey
+                && own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
+                && let Some(score) = near_hey_calls(&seen.heard, self.near_name(seen.began_us))
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: its words open \"Hey Lamp\" and lamp-name heard the name near, at {score:.2}, by its start: the call (LAMP_SIMPLE_CALL_NEAR_HEY)"
+                );
+                own = crate::attention::Verdict::Play(SIMPLE_NEAR_HEY);
             }
             // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
             // beside the policy's own decision on the same line, in the
@@ -34476,6 +34539,129 @@ mod tests {
         assert!(
             !run("d", &[close_turned], &[close_turned], true),
             "turned to it but seen silent through the line (LAMP_TURNED_SPEAKING)"
+        );
+    }
+
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): on lamp-b028 on 2 Dec, 14 of 76
+    /// one-breath "Hey Lamp, …" calls were heard by lamp-name only near (0.5
+    /// to 0.9) and held. With the switch, "Hey Lamp" in the words and a near
+    /// hearing by the line's start, both, is the call. Either alone stays
+    /// held, as does room talk with the lamp in its words ("Hey, the lamp is
+    /// on", "Hey, lamp's broken"), "Lamp, …" with no greeting, another
+    /// person greeted, a hearing under 0.5 or outside the line's start. The
+    /// switch off: held as before.
+    #[test]
+    fn simple_call_a_near_hearing_and_hey_lamp_in_its_words_is_the_call() {
+        let _clock = clock_with_history();
+        let _one = crate::provider_worker::tests::one_thread();
+        let run = |n: u32, on: bool, heard: &str, score: Option<f32>, at_offset_us: i64| {
+            let root = std::path::PathBuf::from(format!("/tmp/lnh-{}-{n}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let mut heeding = Heeding::new(true, false, Some(&root), None);
+            heeding.as_the_only_voice(false, true, false);
+            heeding.hearing_only_said_to_me();
+            heeding.taking_simple_calls();
+            assert!(heeding.hearing_near());
+            if on {
+                heeding.calling_on_a_near_hey();
+            }
+            let mut near = bus
+                .publisher_declared(
+                    lamp_msgs::NameHeard::NEAR_TOPIC,
+                    &lamp_msgs::NameHeard::declaration(),
+                    "name",
+                )
+                .unwrap();
+            if let Some(score) = score {
+                near.publish_json(monotonic_us(), &lamp_msgs::NameHeard { score, ago_ms: 0 })
+                    .unwrap();
+            }
+            let began = monotonic_us().saturating_add_signed(-at_offset_us);
+            let signs = Signs {
+                room: crate::room_told::Room::Unknown,
+                going_on: false,
+                lamp_asked: false,
+                turned: None,
+                names: vec![],
+                near: false,
+                continues_from: None,
+                soft_lead_us: 0,
+            };
+            let verdict = heeding.heed_signs(9, (began, began + 2_200_000), heard, signs);
+            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+            let _ = std::fs::remove_dir_all(&root);
+            verdict
+        };
+        let held = Some(crate::second_provider::SIMPLE_HELD);
+        // Both signs: the call.
+        for (n, heard) in [
+            (1, "Hey Lamp, what time is it?"),
+            (2, "Hey lamp what time is it"),
+            (3, "Um, hi Lamp. Turn on the light."),
+        ] {
+            assert_eq!(run(n, true, heard, Some(0.62), 300_000), None, "{heard}");
+        }
+        assert_eq!(
+            run(4, false, "Hey Lamp, what time is it?", Some(0.62), 300_000),
+            held,
+            "the switch off"
+        );
+        // One sign alone, or room talk with the lamp in it: held.
+        for (n, heard, score, why) in [
+            (5, "Hey Lamp, what time is it?", None, "words, no hearing"),
+            (
+                6,
+                "Hey Lamp, what time is it?",
+                Some(0.45),
+                "a hearing under 0.5",
+            ),
+            (
+                7,
+                "What time is it?",
+                Some(0.8),
+                "a near hearing, no Hey Lamp",
+            ),
+            (
+                8,
+                "Lamp, what time is it?",
+                Some(0.8),
+                "the name with no greeting",
+            ),
+            (
+                9,
+                "Hey, the lamp is on again.",
+                Some(0.8),
+                "room talk about the lamp",
+            ),
+            (
+                10,
+                "Hey, lamp's broken again.",
+                Some(0.8),
+                "the lamp's, not the name",
+            ),
+            (
+                11,
+                "Hey Dan, is the lamp on?",
+                Some(0.8),
+                "another person greeted",
+            ),
+            (12, "Hey man, what's up?", Some(0.8), "not the name"),
+        ] {
+            assert_eq!(run(n, true, heard, score, 300_000), held, "{why}");
+        }
+        // A near hearing 2 s before the line began is not its start.
+        assert_eq!(
+            run(
+                13,
+                true,
+                "Hey Lamp, what time is it?",
+                Some(0.8),
+                -2_000_000
+            ),
+            held,
+            "a hearing outside the line's start"
         );
     }
 

@@ -1180,6 +1180,10 @@ pub fn simple_call_on() -> bool {
 /// start. The one rule's own carry, `after_the_call`, starts only from a
 /// call some line was let out by, so neither set it.
 pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
+/// Where the worker reads whether a line `LAMP_SIMPLE_CALL` holds is the
+/// call on "Hey Lamp" in its words and the name heard near by its start
+/// (#9391, [`worker::near_hey_calls`]); off unless `on`.
+pub const SIMPLE_CALL_NEAR_HEY_ENVIRONMENT: &str = "LAMP_SIMPLE_CALL_NEAR_HEY";
 
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
