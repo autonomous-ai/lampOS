@@ -60,12 +60,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.26
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.27
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.26 here, as on your lamp
+ok    lampos-kit 0.1.27 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 

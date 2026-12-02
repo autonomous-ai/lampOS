@@ -847,3 +847,15 @@ def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(
         assert lm(capsys, "mirror", "--no-open", "--lamp", at) == (0, f"http://[::1]:{bridge6.port}/\n", "")
     finally:
         bridge6.close()
+
+
+def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypatch):
+    # The Reviewer's P2 at 14a1f20240: lm find --seconds 0.08 took 0.295 s (0.094 s on 0.1.25),
+    # its fallback lookup started after the time was spent.
+    from test_client import the_budget_spent_on_ipv4
+
+    families = the_budget_spent_on_ipv4(monkeypatch)
+    started = time.monotonic()
+    code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
+    assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
+    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]

@@ -186,6 +186,9 @@ class Lamp:
         deadline = time.monotonic() + timeout
         try:
             sock = _ipv4_first(url, deadline)
+            if sock is None and time.monotonic() >= deadline:
+                # The time is spent: no fallback, whose own name lookup can't be cut short, starts.
+                raise TimeoutError
             self._ws = _ws_connect(
                 url,
                 sock=sock,
@@ -2126,8 +2129,9 @@ def _round_half_up(x: float) -> int:
 def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
     """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
     answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
-    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way.
-    Each address gets what is left of ``deadline`` (time.monotonic()), never a fresh timeout."""
+    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way,
+    while time is left. Each address gets what is left of ``deadline`` (time.monotonic()), never
+    a fresh timeout; the name lookup itself can't be cut short."""
     parts = urlsplit(url)
     host, port = parts.hostname or "", parts.port or DEFAULT_PORT
     if not host.lower().endswith(".local"):
