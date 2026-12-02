@@ -7,7 +7,9 @@
 // and the one found on the re-read (#9432, 08f09f9be):
 //   6. the person's chosen microphone is kept through a bridge restart, and said to be gone if it does not come back
 // and from the team's runs on a real lamp (TEAM-9):
-//   7. the ring shows the light the lamp shows: a program's glow (light/drawn) while it is fresh, then the person's
+//   7. the ring shows the light the lamp shows: a program's glow (light/drawn) while it is current, then the person's;
+//      a drawn light that is no light (null, {}, a colour there is not) is passed over; a light not said lately is
+//      said not to be current, whichever it is (8: a drawn light alone, with no message)
 
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -208,33 +210,98 @@ test('6. The chosen microphone is kept through a restart of the bridge, and said
   }
 });
 
-test('7. The ring shows what the lamp draws: a glow on light/drawn while fresh, then the person\'s light/state', async ({ page }) => {
+/** Sends `body` on `topic` through the page's Publish box. */
+async function publish(page: Page, topic: string, body: string) {
+  await page.fill('#publish-topic', topic);
+  await page.fill('#publish-body', body);
+  await page.click('#publish button[type="submit"]');
+  await expect(page.locator('#publish-note')).toContainText(`sent on ${topic}`);
+}
+
+test('7. The ring shows what the lamp draws: a glow on light/drawn while current, then the person\'s light/state', async ({ page }) => {
   const port = 8792;
-  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--light', 'warm,3', '--no-drawn'], { stdio: 'ignore' });
+  let bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--light', 'warm,3', '--no-drawn'], { stdio: 'ignore' });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // (the browser's own line for each refused reconnect, while the bridge is down on purpose, is no fault of the page)
+  page.on('console', (message) => { if (message.type() === 'error' && !message.text().startsWith('WebSocket connection to')) errors.push(message.text()); });
   const chip = page.locator('#light-chip');
   const ring = () => page.evaluate(() => window.mirror!.ring());
+  const warm = async () => { const [red, green, blue] = await ring(); return red > blue && green > 0.3; };
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
     expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
     await expect(chip).toContainText('warm · 3');
     await expect(chip).toHaveAttribute('data-source', 'light/state');
-    const [r, g, b] = await ring();
-    expect(r).toBeGreaterThan(b);
-    expect(g).toBeGreaterThan(0.3);
+    await expect(chip).toHaveAttribute('data-stale', 'false');
+    await expect.poll(warm).toBe(true);
+
+    // a null, an empty and a wrong drawn light: passed over, the person's light stands, nothing breaks
+    for (const bad of ['null', '{}', '{"on": true, "colour": "magenta", "level": 9}']) {
+      await publish(page, 'light/drawn', bad);
+      await page.waitForTimeout(400);
+      await expect(chip).toHaveText('warm · 3');
+      await expect(chip).toHaveAttribute('data-source', 'light/state');
+      await expect(chip).toHaveAttribute('data-stale', 'false');
+      expect(await warm()).toBe(true);
+    }
 
     // a program's glow: the ring draws it over the person's light, and says so on light/drawn
-    await page.fill('#publish-topic', 'light/drawn');
-    await page.fill('#publish-body', '{"on": true, "colour": "purple", "level": 4}');
-    await page.click('#publish button[type="submit"]');
-    await expect(chip).toContainText('purple · 4');
+    const purple = '{"on": true, "colour": "purple", "level": 4}';
+    await publish(page, 'light/drawn', purple);
+    await expect(chip).toHaveText('purple · 4');
     await expect(chip).toHaveAttribute('data-source', 'light/drawn');
     await expect.poll(async () => { const [red, green, blue] = await ring(); return blue > red && green < 0.05; }).toBe(true);
     await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-glow-light-drawn.png') });
+    // said again once a second, as the ring says what it drew: the person's light, said every half second meanwhile,
+    // does not cover it while it is current (each look comes 1 s after a drawn light, inside its 3 s life)
+    for (let second = 0; second < 3; second += 1) {
+      await publish(page, 'light/drawn', purple);
+      await page.waitForTimeout(1000);
+      await expect(chip).toHaveText('purple · 4');
+      await expect(chip).toHaveAttribute('data-source', 'light/drawn');
+      await expect(chip).toHaveAttribute('data-stale', 'false');
+    }
 
-    // no more said of it: after its 3 s life, the person's light again
-    await expect(chip).toContainText('warm · 3', { timeout: 6000 });
+    // no more said of it: after its 3 s life, the person's light again, current
+    await expect(chip).toHaveText('warm · 3', { timeout: 6000 });
     await expect(chip).toHaveAttribute('data-source', 'light/state');
-    await expect.poll(async () => { const [red, , blue] = await ring(); return red > blue; }).toBe(true);
+    await expect(chip).toHaveAttribute('data-stale', 'false');
+    await expect.poll(warm).toBe(true);
+
+    // the person's light going out of date too (the bridge gone): still shown, said not to be current
+    bridge.kill('SIGTERM');
+    await expect(chip).toHaveAttribute('data-stale', 'true', { timeout: 6000 });
+    await expect(chip).toHaveText('warm · 3 · not current');
+    await expect(chip).toHaveAttribute('data-source', 'light/state');
+    // and current again when it is said again
+    bridge = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--light', 'warm,3', '--no-drawn'], { stdio: 'ignore' });
+    await expect(chip).toHaveAttribute('data-stale', 'false', { timeout: 30_000 });
+    await expect(chip).toHaveText('warm · 3');
+    expect(errors).toEqual([]);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
+
+test('8. A drawn light alone goes out of date with no message, and is said to be', async ({ page }) => {
+  const port = 8791;
+  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--without', 'light/state', '--no-drawn'],
+    { stdio: 'ignore' });
+  const chip = page.locator('#light-chip');
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    await expect(chip).toHaveText('light not heard yet');
+    await publish(page, 'light/drawn', '{"on": true, "colour": "purple", "level": 4}');
+    await expect(chip).toHaveText('purple · 4');
+    await expect(chip).toHaveAttribute('data-source', 'light/drawn');
+    await expect(chip).toHaveAttribute('data-stale', 'false');
+    // (the joints and the rest go on; only the light is no longer said)
+    await expect(chip).toHaveAttribute('data-stale', 'true', { timeout: 6000 });
+    await expect(chip).toHaveText('purple · 4 · not current');
+    await expect(chip).toHaveAttribute('data-source', 'light/drawn');
+    expect(Number(await chip.evaluate((element) => getComputedStyle(element).opacity))).toBeLessThan(1);
+    await expect(page.locator('#lamp-note')).toContainText('live');
   } finally {
     bridge.kill('SIGTERM');
   }
