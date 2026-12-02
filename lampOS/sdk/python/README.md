@@ -434,6 +434,9 @@ An app's folder holds `app.json` (the manifest without `format`, `kind` and
 `files`), `src/` (its Python), `assets/` (WAV clips) and `skills/` (its
 companion skills). `name` defaults to the folder's; `skills` and `assets` to
 what is there.
+`help` (how the app is used, one to three plain sentences by language) is checked
+with the Store's own rules: English required, 1 to 300 bytes a language, at most
+3 lines, no quotes, markup or links.
 
 ### The commands
 
