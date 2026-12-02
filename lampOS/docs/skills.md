@@ -5391,8 +5391,10 @@ gone ([switches.md](switches.md)). What happens:
     answered "Dropped" in words with no call, and the make was kept 32 s
     later). One reader says whether a line declines the make
     (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
-    that", "cancel that", "don't make"); a bare stop ("Stop.", "Okay,
-    stop.") never does (First on #7570). With the make's note told, such a
+    that", "cancel that", "don't make"; a curly apostrophe reads as a
+    straight one, and a phrase right after "don't", "never", "won't" and
+    the like is none: "Don't forget it, make it fifty."); a bare stop
+    ("Stop.", "Okay, stop.") never does (First on #7570). With the make's note told, such a
     line forces round 1 to `make_skill` with only `approve_id`, `answer`
     and `request` (`make_skill_local::making_force`): the words decide only
     that the call is made; its answer, a no or a change, is still the
