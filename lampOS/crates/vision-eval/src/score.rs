@@ -11,6 +11,8 @@ use crate::{
 /// Tags that count as facing the lamp, and as turned away or covered.
 const FACING: &[&str] = &["facing"];
 const TURNED: &[&str] = &["turned", "head_down", "covered"];
+/// Ordinary work, in a solo session: reported, with no bar of its own.
+const WORK: &str = "work";
 /// On day 2 a person counts as known again if named this soon after sitting
 /// and held for this share of their facing seconds.
 const NEXT_DAY_NAMED_S: f64 = 10.0;
@@ -26,6 +28,8 @@ pub struct Score {
     pub facing: (u32, u32),
     /// The same while turned, head down or covered.
     pub turned: (u32, u32),
+    /// The same during ordinary work.
+    pub work: (u32, u32),
     /// Seconds from each arrival of a known person to their name; none if
     /// they were never named that sitting. Timed only when the lamp did not
     /// hold their name as they sat, and they were not being enrolled.
@@ -59,6 +63,7 @@ impl Score {
             self.turned.0 + other.turned.0,
             self.turned.1 + other.turned.1,
         );
+        self.work = (self.work.0 + other.work.0, self.work.1 + other.work.1);
         self.to_name.extend_from_slice(&other.to_name);
         self.named_as_they_sat += other.named_as_they_sat;
         self.enrolments += other.enrolments;
@@ -95,6 +100,9 @@ pub fn score(labels: &Labels, looks: &[Look]) -> Score {
         }
         if label.tags.iter().any(|tag| TURNED.contains(&tag.as_str())) {
             score.turned = (score.turned.0 + right, score.turned.1 + 1);
+        }
+        if label.tags.iter().any(|tag| tag == WORK) {
+            score.work = (score.work.0 + right, score.work.1 + 1);
         }
     }
     let mut previous: Option<&str> = None;
@@ -301,6 +309,12 @@ impl Score {
                 ),
                 bar: "≥ 90 %",
                 met: next_day.map(|value| value >= 0.9),
+            },
+            Row {
+                metric: "Owner held, ordinary work",
+                value: percent(share(self.work), self.work),
+                bar: "reported",
+                met: None,
             },
         ]
     }

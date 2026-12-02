@@ -19,10 +19,10 @@ use lamp_vision_eval::{
     looks::Look,
     read_jsonl,
     score::{self, Score},
-    script::{self, Do, Event, Person, SCREEN},
+    script::{self, Do, Event, Person, SCREEN, Script},
 };
 
-const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--from STEP] [--who-socket PATH] [--out DIR]
+const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--script guided|solo] [--from STEP] [--who-socket PATH] [--out DIR]
 lamp-vision-eval score SESSION_DIR...
 lamp-vision-eval bands SESSION_DIR...
 lamp-vision-eval agree SESSION_DIR [--replayed DIR]
@@ -36,7 +36,8 @@ With --remember (day 1), each enrolled person is first remembered by the eyes th
 eyes remember only letters). --day says which day this is (1 by default; 2 for the next
 day's light). Typing stop and Enter at any moment ends the session there; --from STEP, in a
 new recording with the same options, goes on from that step of the first person's script
-(asking them to sit down first when they would be seated).
+(asking them to sit down first when they would be seated). --script solo runs one person alone for about 20 minutes (docs/vision-eval.md, \"Alone at
+the lamp\"): they press Enter themselves, and a beep ends each countdown.
 
 score reads each session folder's timeline.jsonl and looks.jsonl and prints the identity
 rubric for them together; bands prints the same-person and impostor likeness bands and the
@@ -143,7 +144,7 @@ fn newest(root: &Path) -> Result<PathBuf, String> {
 fn session(args: &[String]) -> Result<(), String> {
     let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
     let mut who_socket = PathBuf::from("/run/lampos-eyes/who.sock");
-    let (mut out, mut from) = (None, None);
+    let (mut out, mut from, mut chosen) = (None, None, Script::Guided);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let mut value = || {
@@ -165,6 +166,7 @@ fn session(args: &[String]) -> Result<(), String> {
             "--remember" => remember = true,
             "--who-socket" => who_socket = PathBuf::from(value()?),
             "--out" => out = Some(PathBuf::from(value()?)),
+            "--script" => chosen = Script::parse(value()?)?,
             "--from" => {
                 from = Some(
                     value()?
@@ -178,9 +180,12 @@ fn session(args: &[String]) -> Result<(), String> {
     if people.is_empty() {
         return Err(format!("--people is required\n\n{USAGE}"));
     }
+    if chosen == Script::Solo && people.len() != 1 {
+        return Err("--script solo is for one person alone".to_owned());
+    }
     if let Some(from) = from {
         // Checked before anything is stamped.
-        script::resume(&script::steps_for(&people[0], remember), from)?;
+        script::resume(&chosen.steps(&people[0], remember), from)?;
     }
     let folder = match out {
         Some(folder) => folder,
@@ -197,7 +202,7 @@ fn session(args: &[String]) -> Result<(), String> {
     })?;
     let input = Input::start(BufReader::new(io::stdin()));
     for (place, person) in people.iter().enumerate() {
-        let steps = script::steps_for(person, remember);
+        let steps = chosen.steps(person, remember);
         let (first, seated) = match from.take() {
             Some(from) => script::resume(&steps, from)?,
             None => (0, false),
@@ -211,7 +216,14 @@ fn session(args: &[String]) -> Result<(), String> {
             );
             timeline.step(person, "arrive", &[])?;
             if !enter(&input)? {
-                return stopped(&mut timeline, &people[place..], first + 1, remember, day);
+                return stopped(
+                    &mut timeline,
+                    &people[place..],
+                    first + 1,
+                    remember,
+                    day,
+                    chosen,
+                );
             }
             timeline.seat(Some(&person.id))?;
         }
@@ -238,9 +250,31 @@ fn session(args: &[String]) -> Result<(), String> {
                     went_on
                 }
                 Do::Remember => remember_person(&mut timeline, &input, &who_socket, person)?,
+                Do::Confirm => enter(&input)?,
+                Do::GoNow(seconds) => {
+                    let went_on = enter(&input)?;
+                    if went_on {
+                        println!("  Go now.");
+                        if !count_down(seconds, &input) {
+                            false
+                        } else {
+                            timeline.seat(None)?;
+                            true
+                        }
+                    } else {
+                        false
+                    }
+                }
             };
             if !went_on {
-                return stopped(&mut timeline, &people[place..], index + 1, remember, day);
+                return stopped(
+                    &mut timeline,
+                    &people[place..],
+                    index + 1,
+                    remember,
+                    day,
+                    chosen,
+                );
             }
         }
     }
@@ -302,6 +336,7 @@ fn stopped(
     step: usize,
     remember: bool,
     day: u32,
+    chosen: Script,
 ) -> Result<(), String> {
     let (at_unix_ms, at_us) = Timeline::now();
     timeline.write(&Event::End { at_unix_ms, at_us })?;
@@ -309,8 +344,13 @@ fn stopped(
     println!(
         "\n\nStopped at step {step}: the labels end here. Stop the eyes' recording now. To go on \
          later, start a new recording and run the session with\n  --people {people} --day {day}{} \
-         --from {step}",
-        if remember { " --remember" } else { "" }
+         --from {step}{}",
+        if remember { " --remember" } else { "" },
+        if chosen == Script::Solo {
+            " --script solo"
+        } else {
+            ""
+        }
     );
     Ok(())
 }
@@ -327,7 +367,8 @@ fn count_down(seconds: u32, input: &Input) -> bool {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    println!("\r  done        ");
+    // A beep: someone out of view hears when the time is up.
+    println!("\r  done        \x07");
     true
 }
 
