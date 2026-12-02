@@ -2261,8 +2261,10 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
   trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng
   `nightly_nights`), ngày mới nhất trước, tối đa 32. Chỉ id và ngày, không
-  bao giờ kèm chữ. Voice hỏi một lần khi luồng đêm bắt đầu, với
-  `LAMP_NIGHTLY_ANY_QUIET=on`; memory cũ trả `unknown_op`.
+  bao giờ kèm chữ. Voice hỏi từ lần nhìn đầu tiên của luồng đêm, với
+  `LAMP_NIGHTLY_ANY_QUIET=on`, và hỏi lại ở mỗi lần nhìn khi chưa có câu
+  trả lời; memory cũ trả `unknown_op`. Chỉ id của người đã biết mới chiếm
+  một trong 32 chỗ.
 - `search`/`recall` với `nightly:true` thêm `nightly:[…]`, các mục hiện tại
   khớp truy vấn, trong ngày hay khoảng ngày theo ngày của mục, tối đa 8 và
   4.096 byte. Không có trường này, câu trả lời giữ nguyên từng byte.
