@@ -119,9 +119,10 @@ RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampo
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
 RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
  && chmod 0755 /usr/local/bin/harness
-# The voice's speech cache (crates/voice/src/say/tts_cache.rs DIR): on a lamp it is root's, in a container the voice runs as whichever user the launcher chose, and without
-# this folder open to it every start logged "a line rendered for the speech cache was not kept: Permission denied" for each warmed line and kept none.
-RUN mkdir -p /var/lib/lampOS/voice/tts-cache && chmod 0777 /var/lib/lampOS/voice/tts-cache
+# The folders the lamp's own services keep their state in (/var/lib/lampOS/voice: the speech cache, the task news told, the history marks; consent, skills, light ...): on a lamp
+# they are root's, in a container the services run as whichever user the launcher chose, and without them open to it each start logged "not kept: Permission denied" lines
+# and kept nothing (the speech cache, 3 Dec; the task news told, sim-1). Open as the folders above are (one user runs it all here).
+RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 0777 /var/lib/lampOS /var/lib/lampOS/voice /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent
 # The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
 COPY lampOS/skills/ /opt/lampos/builtin-skills/
 # The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
