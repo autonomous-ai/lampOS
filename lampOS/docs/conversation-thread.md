@@ -241,8 +241,10 @@ reminder its text; the fifth reader's HOLD on #9392). A reminder's note is
 told in full to its creator's turn alone, when the reminder rows
 (`LAMP_SERVICE_RECORDS_REMINDERS`) followed who set it
 (`reminder_rows::creator`, kept as `Thread::kept_for`); the rest are tied
-to no one, so every turn gets their words only. The room's lines of the
-person's own conversation are told as before, notes with them.
+to no one, so every turn gets their words only. Inside the person's own
+conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`) such a line is still its
+words only (the Reviewer-lead's HOLD on #9392); the conversation's other
+room lines are told as before, notes with them.
 A reminder said and an agent's answer said as an add-on's quoted line are
 kept as the lamp's own lines too, their words their note (`keep_written`);
 off, a quoted line is kept for no turn, as before (#2675).

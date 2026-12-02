@@ -1468,7 +1468,7 @@ của người khác, tin công việc chứa câu trả lời của agent, lờ
 nội dung của nó (HOLD của người đọc thứ năm trên #9392). Ghi chú của một lời
 nhắc việc chỉ được đưa đầy đủ cho lượt của người đã đặt nó, khi
 `LAMP_SERVICE_RECORDS_REMINDERS` biết ai đặt (`reminder_rows::creator`); mọi
-câu khác không gắn với ai và chỉ được đưa phần lời đã nói. Một lời nhắc việc đã nói và
+câu khác không gắn với ai và chỉ được đưa phần lời đã nói, kể cả trong cuộc nói chuyện của chính họ. Một lời nhắc việc đã nói và
 câu trả lời của agent nói qua kênh trích dẫn của add-on cũng được giữ như câu
 lamp tự nói, chính lời của chúng là ghi chú; tắt công tắc thì câu trích dẫn
 không được giữ cho lượt nào, như trước (#2675). Các câu đó đã được nói to

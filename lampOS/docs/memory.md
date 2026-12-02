@@ -824,7 +824,7 @@ agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
 reminder's note is told in full to its creator's turn alone, when
 `LAMP_SERVICE_RECORDS_REMINDERS` followed who set it
 (`reminder_rows::creator`); every other line is tied to no one and told as
-its words only. A reminder said and an
+its words only, inside the person's own conversation too. A reminder said and an
 agent's answer said as an add-on's quoted line are kept as the lamp's own
 lines too, their words their note; off, a quoted line is kept for no turn,
 as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
