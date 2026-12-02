@@ -71,7 +71,7 @@ def test_think_slow_shows_the_steps_and_says_the_answer(reached, capsys):
     load("think_slow").main("127.0.0.1")
     out = capsys.readouterr().out
     assert "step 1: call web_search" in out and "step 2: reply" in out and ANSWER in out
-    assert reached.calls[-1] == ("voice/say", {"text": ANSWER})
+    assert reached.calls[-1] == ("voice/say", {"text": ANSWER, "exact": True})
 
 
 def test_joint_states_prints_each_joint(reached, capsys):

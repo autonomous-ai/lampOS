@@ -11,6 +11,7 @@
     lamp.latest("air/state")                     # the kept value, or None
     lamp.publish("my/topic", {"x": 1})
     lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
+    lamp.say("Hello")                            # the same, word for word, tried again if not made in time
     lamp.think_fast("A warm one-line hello")     # the voice's chat model, about 1 s
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
     lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
@@ -60,6 +61,7 @@ __all__ = [
     "move_counts",
     "publish",
     "remove_app",
+    "say",
     "services",
     "start_app",
     "stop_app",
@@ -132,6 +134,10 @@ def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: flo
     return _the_lamp().call(service, request, timeout=timeout)
 
 
+def say(text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
+    return _the_lamp().say(text, retries=retries, timeout=timeout)
+
+
 def think_fast(prompt: str, system: str | None = None, *, timeout: float | None = 30.0) -> str:
     return _the_lamp().think_fast(prompt, system, timeout=timeout)
 
@@ -188,7 +194,7 @@ def close() -> None:
 
 # The module's functions say what the Lamp's methods say.
 for _name in (
-    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "think_fast", "think_slow", "move",
+    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "say", "think_fast", "think_slow", "move",
     "deploy", "apps", "logs", "start_app", "stop_app", "remove_app",
 ):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
