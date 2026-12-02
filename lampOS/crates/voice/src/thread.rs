@@ -5088,9 +5088,10 @@ mod tests {
     /// say?" found nothing. A line the lamp began itself (a written note:
     /// task news, a reminder, a skill's say such as a wellbeing nudge) is the
     /// room's, said aloud: a known person's turn is told it within the
-    /// chat's window, whenever it was said, marked as the room's, with its
-    /// note. Another person's own lines never; the room's spoken talk
-    /// outside their conversation as before; off, nothing new.
+    /// chat's window, whenever it was said, marked as the room's: the words
+    /// said aloud, never its note (the fifth reader's HOLD on #9392). Another
+    /// person's own lines never; the room's spoken talk outside their
+    /// conversation as before; off, nothing new.
     #[test]
     fn the_lamps_own_lines_are_told_to_a_known_persons_turn() {
         let a = crate::remember::person_id("A");
@@ -5128,10 +5129,9 @@ mod tests {
         let told =
             thread.recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both);
         assert_eq!(lamps(&told), own, "A's turn: the lamp's own lines");
-        assert_eq!(
-            told[0].written.as_deref(),
-            Some("Tell them the report Hermes wrote is done."),
-            "told with its note"
+        assert!(
+            told.iter().all(|said| said.written.is_none()),
+            "the words said, never the note: {told:?}"
         );
         // The lamp's lines alone, the room's conversation lines off.
         let alone = RoomTold {
@@ -5203,6 +5203,73 @@ mod tests {
             thread
                 .recent_told_after_note(&a, at(180), REMEMBERED_FOR, EXCHANGES, None, both)
                 .is_empty()
+        );
+    }
+
+    /// #9364, the fifth reader's HOLD on #9392 (P2): a line the lamp began
+    /// carries a note that says more than was said and belongs to one
+    /// person: B's task news holds Hermes's answer, B's reminder its text.
+    /// Told to A's turn, each is the words said aloud only, never its note.
+    /// A note kept for one person ([`Thread::kept_for`]: a reminder's
+    /// creator) is told in full to that person alone. Within their own
+    /// conversation's room lines, as before (`LAMP_CONVERSATION_ROOM_LINES_TOLD`).
+    #[test]
+    fn a_line_the_lamp_began_is_told_to_another_person_as_its_words_only() {
+        let a = crate::remember::person_id("A");
+        let b = crate::remember::person_id("B");
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let both = RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let answer = "Hermes answered: B's inbox holds two letters from the clinic.";
+        let mut thread = Thread::new();
+        thread.written_for(1, &format!("Tell them their task is done. {answer}"), None);
+        thread.lamp_for(1, "Your inbox summary is ready.", at(0), None);
+        // A reminder B set: kept for B.
+        thread.written_for(2, "Call the clinic about the test results.", None);
+        thread.kept_for(2, &b);
+        thread.lamp_for(2, "Time for your call.", at(60), None);
+        let notes = |recent: &[Recent]| -> Vec<Option<String>> {
+            recent.iter().map(|said| said.written.clone()).collect()
+        };
+        for told in [
+            both,
+            RoomTold {
+                lines: false,
+                lamps: true,
+            },
+        ] {
+            let theirs =
+                thread.recent_told_after_note(&a, at(120), REMEMBERED_FOR, EXCHANGES, None, told);
+            assert_eq!(
+                theirs
+                    .iter()
+                    .map(|said| said.lamp.as_str())
+                    .collect::<Vec<_>>(),
+                ["Your inbox summary is ready.", "Time for your call."],
+                "A's turn: the words said"
+            );
+            assert_eq!(notes(&theirs), [None, None], "A's turn: never a note");
+            let bs =
+                thread.recent_told_after_note(&b, at(120), REMEMBERED_FOR, EXCHANGES, None, told);
+            assert_eq!(
+                notes(&bs),
+                [
+                    None,
+                    Some("Call the clinic about the test results.".to_owned())
+                ],
+                "B's turn: B's reminder in full, the news tied to no one as its words"
+            );
+        }
+        // The room's turn is told the room's as before, notes and all.
+        assert!(
+            format!(
+                "{:?}",
+                thread.recent_for(None, at(120), REMEMBERED_FOR, EXCHANGES)
+            )
+            .contains(answer)
         );
     }
 

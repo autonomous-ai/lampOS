@@ -27407,9 +27407,10 @@ mod tests {
     /// 2 Dec: a wellbeing nudge said, then the owner's own "What did you just
     /// say?". Each line the lamp began itself is kept as the room's
     /// ([`keep_written`] with the scoped context): a skill's say, a reminder
-    /// and task news (3 min before). The owner's turn is told each, its note
-    /// and the room's mark first, then the lamp's words; another person's
-    /// own line never. With the room's conversation lines alone (the product
+    /// and task news (3 min before). The owner's turn is told each as the
+    /// room's mark, then the lamp's words: what was said aloud, never the
+    /// note (the fifth reader's HOLD on #9392); another person's own line
+    /// never. With the room's conversation lines alone (the product
     /// before), none of them: the question came before the owner's first
     /// exchange. A turn of the room's is told them either way.
     #[test]
@@ -27471,13 +27472,11 @@ mod tests {
                 .iter()
                 .position(|message| *message == Message::assistant(words))
                 .unwrap_or_else(|| panic!("{words:?} not told: {told:?}"));
-            assert_eq!(
-                told[at - 2],
-                Message::system(format!(
-                    "(A note you were given in writing, not words anyone said: {note})"
-                ))
-            );
             assert_eq!(told[at - 1], Message::system(SAID_IN_THE_ROOM));
+            assert!(
+                !serde_json::to_string(&told).unwrap().contains(note),
+                "{note:?} is a note, not words said: {told:?}"
+            );
         }
         assert!(
             !serde_json::to_string(&told)
@@ -28497,10 +28496,24 @@ mod tests {
     /// lamp's lines, its words its note, and a known person's turn is told
     /// it; off, as before: the reminder kept as the room's with no note and
     /// not told to the person, the quoted line not kept at all (#2675).
+    /// The fifth reader's HOLD on #9392: the note is told in full only to
+    /// the one it is for, the reminder's creator
+    /// (`reminder_rows::creator`); every other turn is told the words said.
     #[test]
     fn a_reminder_and_an_agents_quoted_answer_are_the_lamps_lines_with_the_switch() {
         let now = std::time::Instant::now();
         let owner = crate::remember::person_id("Owner Dee");
+        let other = crate::remember::person_id("Other Ann");
+        // The owner set reminder 7 by voice (`LAMP_SERVICE_RECORDS_REMINDERS`).
+        crate::service_records::on_for_test(true);
+        crate::service_records::reminder_rows::on_for_test(true);
+        crate::service_records::reminder_rows::after_call(
+            "set_reminder",
+            &serde_json::json!({"text": "Water the plants.", "time": "18:00"}),
+            Some(&serde_json::json!({"setter": &owner})),
+            &serde_json::json!({"status": "committed", "id": 7}),
+            1_000,
+        );
         let reminder = ProviderInput::Reminder {
             request: 1,
             session: 1,
@@ -28510,7 +28523,7 @@ mod tests {
             late_by_ms: None,
             also: Vec::new(),
             again: false,
-            ids: Vec::new(),
+            ids: vec![7],
             timer: false,
         };
         let quoted = ProviderInput::Written {
@@ -28551,10 +28564,27 @@ mod tests {
                 "{said}"
             );
             if lamp_lines {
-                assert_eq!(told[0].written.as_deref(), Some("Water the plants."));
                 assert_eq!(
-                    told[1].written.as_deref(),
-                    Some("Hermes: the report is done.")
+                    told[0].written.as_deref(),
+                    Some("Water the plants."),
+                    "the creator's turn: their reminder in full"
+                );
+                assert_eq!(told[1].written, None, "the agent's answer: its words only");
+                let others = thread.recent_told_after_note(
+                    &other,
+                    now,
+                    std::time::Duration::from_secs(600),
+                    12,
+                    None,
+                    crate::thread::RoomTold {
+                        lines: true,
+                        lamps: true,
+                    },
+                );
+                assert_eq!(others.len(), 2, "{others:?}");
+                assert!(
+                    others.iter().all(|said| said.written.is_none()),
+                    "another person's turn: the words said, never a note: {others:?}"
                 );
             }
             // Off, the quoted line is kept for no turn, the room's either.
