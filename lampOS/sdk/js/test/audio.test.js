@@ -301,3 +301,38 @@ test('no microphone message the page sends is near the twin\'s 16 KiB frame cap,
     assert.ok(biggest <= SEND_SAMPLES * 2 && biggest < CAP / 4, `${rate} Hz: the biggest message is ${biggest} bytes`);
   }
 });
+
+test('the page as the lamp\'s speaker alone: the voice plays here, the microphone is never asked for and stays off', async () => {
+  const { made, audio } = browser();
+  const answer = await audio.speaker();
+  assert.equal(answer.ok, true);
+  assert.deepEqual(made.json, [{ type: 'page_audio', on: true }], 'the twin is told this page is the lamp\'s audio page');
+  assert.equal(made.tracks.length, 0, 'no getUserMedia: no microphone, no prompt');
+  assert.equal(audio.state(), 'off', 'the microphone mode is untouched');
+  assert.equal(audio.speakerOnly(), true);
+  audio.hear(voiceBlock());
+  assert.equal(audio.speaking(), true, 'the lamp\'s voice plays');
+  assert.equal(made.players.length, 1);
+});
+
+test('a speaker-only page that lost its link is attached again when the link is back, and the lamp refusing it ends it', async () => {
+  const { made, audio } = browser();
+  await audio.speaker();
+  audio.lost();
+  assert.equal(audio.speakerOnly(), false, 'the server forgot this page');
+  await audio.opened();
+  assert.equal(audio.speakerOnly(), true, 'attached again');
+  assert.equal(made.json.filter((m) => m.on === true).length, 2);
+  audio.told({ type: 'page_audio', on: false, why: 'another page is the lamp\'s speaker' });
+  assert.equal(audio.speakerOnly(), false);
+  assert.equal(made.tracks.length, 0);
+});
+
+test('a start after speaker() adds the microphone and the speaker stays', async () => {
+  const { made, audio } = browser();
+  await audio.speaker();
+  await audio.start();
+  assert.equal(audio.state(), 'listening');
+  assert.equal(audio.speakerOnly(), true);
+  assert.equal(made.tracks.length, 1);
+});

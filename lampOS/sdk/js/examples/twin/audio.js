@@ -122,6 +122,8 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
   let node = null;
   let speakTimer = null;
   let resumeOnOpen = false; // the link dropped under a listening page: the microphone comes back when the link does
+  let speakerOn = false;    // this page is the lamp's SPEAKER alone (no microphone): the lamp's voice plays here
+  let speakerBack = false;  // the link dropped under a speaker-only page: it is attached again when the link is
   const players = new Set(); // the voice's blocks scheduled and not yet ended: stop and a lost link cancel them, not only the clock
   let generation = 0;
   let starting = 0; // starts in flight
@@ -166,6 +168,18 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
     state: () => state,
     /** Whether the lamp's voice is playing now. */
     speaking: () => playing,
+    /** Whether this page is the lamp's speaker without its microphone (`speaker()`). */
+    speakerOnly: () => speakerOn,
+    /** The lamp's voice plays in this page, and the microphone stays off: no getUserMedia, no prompt. For a person who only wants to HEAR the lamp (the dev panel's sound). `start()` later adds the microphone to it. */
+    async speaker() {
+      try {
+        context ??= new AudioContextClass();
+        await context.resume?.();
+      } catch (error) { return { ok: false, why: `${error?.message ?? error}` }; }
+      speakerOn = true;
+      sendJson({ type: 'page_audio', on: true });
+      return { ok: true };
+    },
     events,
     async start() {
       if (stream) return state;
@@ -223,11 +237,11 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
     /** The microphone is let go (its tracks stopped); the lamp's speaker still plays. */
     mute() { resumeOnOpen = false; generation += 1; if (!stream && starting === 0) return state; release(); emit('muted'); return state; },
     unmute() { return state === 'muted' ? api.start() : Promise.resolve(state); },
-    stop() { resumeOnOpen = false; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); sendJson({ type: 'page_audio', on: false }); emit('off'); },
+    stop() { resumeOnOpen = false; speakerOn = false; speakerBack = false; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); sendJson({ type: 'page_audio', on: false }); emit('off'); },
     /** The link to the twin dropped: the server forgot this page as the lamp's audio, so the microphone is let go here too (never left live, never saying listening); the person starts it again. */
-    lost() { resumeOnOpen = state === 'listening' || starting > 0; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); if (state !== 'off') emit('off'); },
+    lost() { resumeOnOpen = state === 'listening' || starting > 0; speakerBack = speakerOn; speakerOn = false; generation += 1; release(); silence(); clock.reset(); clearTimeout(speakTimer); if (playing) emit('idle'); if (state !== 'off') emit('off'); },
     /** The link is up again (the page's websocket reconnected): a microphone the drop took is started again (the browser remembers the permission), so the person need not press it twice. */
-    opened() { if (!resumeOnOpen) return Promise.resolve(state); resumeOnOpen = false; return api.start(); },
+    opened() { if (speakerBack) { speakerBack = false; void api.speaker(); } if (!resumeOnOpen) return Promise.resolve(state); resumeOnOpen = false; return api.start(); },
     /** Whether the microphone is waiting for the link to come back, for the page's label. */
     reconnecting: () => resumeOnOpen,
     /** A binary message from the twin: the lamp's voice, with the kind byte 2 first. */
@@ -254,6 +268,7 @@ export function createAudio({ send, sendJson, events = new EventTarget(), media 
       if (message?.type !== 'page_audio') return;
       // The lamp is not taking the page's audio: a start still waiting (permission, worklet) is void too, so it can neither open the
       // microphone nor say on:true after this refusal.
+      if (message.on === false) speakerOn = false;
       if (message.on === false && (stream || starting > 0)) { generation += 1; release(); emit('denied', { why: message.why }); }
     },
   };
