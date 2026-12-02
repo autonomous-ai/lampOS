@@ -7,8 +7,9 @@ use base64::Engine as _;
 use lamp_bus::{Bus, Header};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 /// The camera's channel: the bridge's own, never a bus topic.
@@ -157,6 +158,71 @@ impl Table {
 
     pub fn get(&self, id: u32) -> Option<Arc<Channel>> {
         self.by_id.get(&id).cloned()
+    }
+}
+
+/// The most topics clients brought onto the bus that are remembered: past
+/// it, the one nobody has published for longest is forgotten, and it is a
+/// channel again as long as the bus lists it.
+const MOST_MADE: usize = 1024;
+
+/// The topics clients publish on through the bridge, and those a client
+/// brought onto the bus (no such topic there before its advertise). A topic
+/// a client made is a channel while a client publishes on it, and for a
+/// while after the last one stops ([`crate::Config::unpublished_for`], an
+/// app's restart, say); then it is left out though the bus still lists it,
+/// until a client advertises it again. One that was on the bus before, or
+/// that something besides the bridge publishes, is never left out.
+#[derive(Default)]
+pub struct ClientTopics {
+    /// By topic, how many of its clients' channels publish on it now.
+    held: HashMap<String, usize>,
+    /// The topics a client made, and since when nobody publishes each.
+    made: HashMap<String, Option<Instant>>,
+}
+
+impl ClientTopics {
+    /// A client advertised `topic`, which the bus had no such topic before
+    /// when `new`.
+    pub fn advertised(&mut self, topic: &str, new: bool) {
+        *self.held.entry(topic.to_owned()).or_default() += 1;
+        if new || self.made.contains_key(topic) {
+            if !self.made.contains_key(topic) && self.made.len() >= MOST_MADE {
+                let oldest = self
+                    .made
+                    .iter()
+                    .filter_map(|(topic, since)| since.map(|since| (since, topic.clone())))
+                    .min();
+                if let Some((_, topic)) = oldest {
+                    self.made.remove(&topic);
+                }
+            }
+            self.made.insert(topic.to_owned(), None);
+        }
+    }
+
+    /// A client's channel on `topic` stopped publishing: unadvertised, or
+    /// the client went.
+    pub fn released(&mut self, topic: &str, now: Instant) {
+        let Some(count) = self.held.get_mut(topic) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            self.held.remove(topic);
+            if let Some(since) = self.made.get_mut(topic) {
+                *since = Some(now);
+            }
+        }
+    }
+
+    /// The topics a client made that nobody has published on for `grace`.
+    pub fn unpublished(&self, now: Instant, grace: Duration) -> Vec<String> {
+        self.made
+            .iter()
+            .filter(|(_, since)| since.is_some_and(|since| now.duration_since(since) >= grace))
+            .map(|(topic, _)| topic.clone())
+            .collect()
     }
 }
 

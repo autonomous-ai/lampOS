@@ -404,7 +404,11 @@ impl Client {
             }
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
-                    self.publishing.remove(&id);
+                    if let Some(publisher) = self.publishing.remove(&id) {
+                        self.shared
+                            .client_topics()
+                            .released(publisher.topic(), Instant::now());
+                    }
                 }
             }
             Ok(ClientOp::Other(op)) => {
@@ -476,7 +480,10 @@ impl Client {
     }
 
     /// A channel the client will publish on: a bus publisher named
-    /// `bridge`, of kind `latest` where the topic is declared so.
+    /// `bridge`, of kind `latest` where the topic is declared so or the
+    /// client asks for it (`lamp_kind`), so programs can share a state a new
+    /// listener is given at once; else `event`. Counted as one of the
+    /// topic's publishers ([`crate::channels::ClientTopics`]).
     async fn advertise(&mut self, channel: ClientChannel) {
         if channel.encoding != wire::JSON {
             let why = format!(
@@ -505,15 +512,54 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
-        let bus = &self.shared.config.bus;
-        let kind = match bus.declaration(&channel.topic) {
-            Ok(Some(declared)) if declared.kind == Kind::Latest => Kind::Latest,
-            _ => Kind::Event,
+        let bus = self.shared.config.bus.clone();
+        let declared = bus.declaration(&channel.topic).ok().flatten();
+        let kind = match (
+            channel.lamp_kind.as_deref(),
+            declared.map(|declared| declared.kind),
+        ) {
+            (None, Some(Kind::Latest)) => Kind::Latest,
+            (None, _) => Kind::Event,
+            (Some(crate::channels::LATEST), Some(Kind::Event)) => {
+                let why = format!("{} is declared event: it keeps no value", channel.topic);
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+            (Some(crate::channels::EVENT), Some(Kind::Latest)) => {
+                let why = format!("{} is declared latest: it keeps its value", channel.topic);
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+            (Some(crate::channels::LATEST), _) => Kind::Latest,
+            (Some(crate::channels::EVENT), _) => Kind::Event,
+            (Some(other), _) => {
+                let why = format!(
+                    "channel {}: lamp_kind is latest or event, not {other}",
+                    channel.id
+                );
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
         };
-        match bus.publisher(&channel.topic, kind, feeds::NAME) {
+        // Whether the bus had the topic before: one a client makes goes from
+        // the channels once no client publishes on it.
+        let topic = channel.topic.clone();
+        let listed = tokio::task::spawn_blocking(move || {
+            bus.topics()
+                .map(|topics| topics.iter().any(|found| found.name == topic))
+        })
+        .await;
+        let new = matches!(listed, Ok(Ok(false)));
+        match self
+            .shared
+            .config
+            .bus
+            .publisher(&channel.topic, kind, feeds::NAME)
+        {
             Ok(mut publisher) => {
                 publisher.stamp_monotonic_clock();
                 self.publishing.insert(channel.id, publisher);
+                self.shared.client_topics().advertised(&channel.topic, new);
             }
             Err(error) => {
                 let why = format!("{}: {error}", channel.topic);
@@ -601,7 +647,11 @@ impl Client {
     fn end(&mut self) {
         self.tasks.abort_all();
         self.subscriptions.clear();
-        self.publishing.clear();
+        let now = Instant::now();
+        let mut topics = self.shared.client_topics();
+        for (_, publisher) in self.publishing.drain() {
+            topics.released(publisher.topic(), now);
+        }
     }
 }
 
