@@ -290,8 +290,16 @@ pub fn said(ids: &[u64], now_ms: u64) -> Vec<Kept> {
 /// The one known person who set every reminder `ids` (#9364): the reminder
 /// line the lamp says of them is theirs, its text told in full to their turn
 /// alone. None when one is not followed or two creators share the line.
-pub fn creator(_ids: &[u64]) -> Option<String> {
-    None
+pub fn creator(ids: &[u64]) -> Option<String> {
+    kept::followed(|all| {
+        let mut creators = ids
+            .iter()
+            .map(|id| all.iter().find(|one| one.id == *id).map(|one| &one.person));
+        let first = creators.next()??;
+        creators
+            .all(|person| person == Some(first))
+            .then(|| first.clone())
+    })
 }
 
 /// A forget of `person`'s everything, or everyone's (`None`): their

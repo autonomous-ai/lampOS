@@ -17562,7 +17562,9 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// #2675). With `lamp_lines` ([`LAMP_LINES_TOLD`], #9364, the lead's rule of
 /// 2 Dec: everything the lamp says aloud is in the history the next turn
 /// sees), a quoted line (an agent's answer) and a reminder are kept as the
-/// lamp's own lines too, their words their note.
+/// lamp's own lines too, their words their note; a reminder's note kept for
+/// its creator, when known, the one turn told it in full
+/// ([`crate::thread::Thread::recent_told_after_note`]).
 fn keep_written(
     thread: &mut crate::thread::Thread,
     command: &ProviderInput,
@@ -17590,7 +17592,16 @@ fn keep_written(
             ..
         } => thread.quoted(*request),
         ProviderInput::Written { request, text, .. } => note(thread, *request, text),
-        ProviderInput::Reminder { request, text, .. } if lamp_lines => note(thread, *request, text),
+        ProviderInput::Reminder {
+            request, text, ids, ..
+        } if lamp_lines => {
+            note(thread, *request, text);
+            // Its text is its creator's: told in full to their turn alone
+            // (the fifth reader's HOLD on #9392).
+            if let Some(person) = crate::service_records::reminder_rows::creator(ids) {
+                thread.kept_for(*request, &person);
+            }
+        }
         _ => {}
     }
 }

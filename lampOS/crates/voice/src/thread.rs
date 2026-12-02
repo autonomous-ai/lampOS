@@ -2351,10 +2351,17 @@ impl Thread {
         lineage: Option<NoteVersion>,
         told: RoomTold,
     ) -> Vec<Recent> {
-        self.recent_of(
-            &self.recent_picks_told(person, now, within, most, lineage, told),
-            true,
-        )
+        let picks = self.recent_picks_noted(person, now, within, most, lineage, told);
+        let indexes: Vec<usize> = picks.iter().map(|&(index, _)| index).collect();
+        let mut recent = self.recent_of(&indexes, true);
+        // A line the lamp began, told only as one of its lines: the words
+        // said aloud, never its note (the fifth reader's HOLD on #9392).
+        for (said, &(_, noted)) in recent.iter_mut().zip(picks.iter().rev()) {
+            if !noted {
+                said.written = None;
+            }
+        }
+        recent
     }
 
     /// The indexes in the thread of the exchanges
@@ -2381,6 +2388,27 @@ impl Thread {
         lineage: Option<NoteVersion>,
         told: RoomTold,
     ) -> Vec<usize> {
+        self.recent_picks_noted(person, now, within, most, lineage, told)
+            .into_iter()
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// [`Self::recent_picks_told`], each with whether its note is told: not
+    /// for a line the lamp began that is told only as one of its lines
+    /// ([`RoomTold::lamps`]): its note says more than was said, and may be
+    /// another person's (task news holds the agent's answer, a reminder
+    /// its text). Their own, their conversation's, and a line kept for
+    /// them ([`Self::kept_for`]: a reminder's creator) are told with it.
+    fn recent_picks_noted(
+        &self,
+        person: &str,
+        now: Instant,
+        within: Duration,
+        most: usize,
+        lineage: Option<NoteVersion>,
+        told: RoomTold,
+    ) -> Vec<(usize, bool)> {
         let mut later = now;
         let mut start = self.exchanges.len();
         for (index, exchange) in self.exchanges.iter().enumerate().rev() {
@@ -2401,29 +2429,32 @@ impl Thread {
             .iter()
             .enumerate()
             .rev()
-            .filter(|(index, exchange)| {
+            .filter_map(|(index, exchange)| {
                 let theirs = exchange.whose.as_deref() == Some(person);
                 let rooms = told.lines
                     && exchange.whose.is_none()
-                    && first_theirs.is_some_and(|first| *index >= first);
+                    && first_theirs.is_some_and(|first| index >= first);
                 // A room's line that kept for them by the one-face rule
-                // ([`Self::kept_for`]), in this conversation or an earlier one.
-                let kept_theirs = told.lines
+                // ([`Self::kept_for`]), in this conversation or an earlier
+                // one; or a line the lamp began for them (a reminder they set).
+                let kept_theirs = (told.lines || (told.lamps && exchange.lamp_began()))
                     && exchange.whose.is_none()
                     && exchange.kept_for.as_deref() == Some(person);
                 // A line the lamp began itself, whenever said within the
-                // window ([`RoomTold::lamps`]).
+                // window ([`RoomTold::lamps`]): its words only.
                 let lamps = told.lamps && exchange.lamp_began();
-                (theirs || rooms || kept_theirs || lamps)
+                let noted = theirs || rooms || kept_theirs;
+                ((noted || lamps)
                     && now.saturating_duration_since(exchange.at) <= within
                     && (exchange.lamp.chars().any(char::is_alphanumeric) || exchange.unheard)
-                    && !exchange.let_go
+                    && !exchange.let_go)
+                    .then_some((index, exchange, noted))
             })
             .take(most)
-            .filter(|(_, exchange)| {
+            .filter(|(_, exchange, _)| {
                 exchange.whose.as_deref() != Some(person) || !Self::in_note(exchange, lineage)
             })
-            .map(|(index, _)| index)
+            .map(|(index, _, noted)| (index, noted))
             .collect()
     }
 
