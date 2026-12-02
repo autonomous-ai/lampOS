@@ -1139,7 +1139,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_MEMORY_STRENGTH` | When you only said you might do something, the lamp remembers it as a maybe, not as done or booked. |
 | `LAMP_MEMORY_KEEP_HEARD` | When you ask the lamp to remember something, it keeps your own words rather than its rewording. |
 | `LAMP_KEEP_ANSWERS_AT_ONCE` | When you only ask the lamp to remember something, it says it will at once, without the usual pause. |
-| `LAMP_KEEP_DATES` | When you ask the lamp to remember something for "tomorrow" or "next Friday", it keeps the date too, so it still knows which day you meant later. |
+| `LAMP_KEEP_DATES` | Ask the lamp to remember something for "tomorrow" and it keeps the real date with it. |
 | `LAMP_MEMORY_NEWER_FIRST` | When you tell the lamp something has changed, it recalls your newer words before the old ones. |
 | `LAMP_APP_MEMORY` | In an app session, like a coach's, the lamp answers from the app's note and last question; it keeps neither. |
 | `LAMP_APP_TOOLS` | During an app session, the lamp can use the app's tools for you, on your turn only; it keeps nothing of them. |
