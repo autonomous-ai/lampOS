@@ -427,3 +427,39 @@ test("12. The fake bridge, as lamp-bridge, refuses a page from another origin an
   });
   expect(refused).toBe('InvalidStatus 403');
 });
+
+// The Reviewer's HOLD on #9470 (680c788353), held here and in tests/unit/link.test.ts:
+//  13. a refused subscription whose row is closed before its retry leaves no timer running (it spun at no delay)
+
+test('13. A refused subscription whose row is closed before its retry leaves no timer running', async ({ page }) => {
+  // (every timer the page sets is counted)
+  await page.addInitScript(() => {
+    const set = window.setTimeout.bind(window);
+    const counted = { all: 0, zero: 0 };
+    Object.assign(window, { timers: counted });
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      counted.all += 1;
+      if (!delay) counted.zero += 1;
+      return set(handler, delay, ...rest);
+    }) as typeof window.setTimeout;
+  });
+  const port = 8788;
+  const bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--refuse-subscribe', 'mic2/audio'], { stdio: 'ignore' });
+  const timers = () => page.evaluate(() => ({ ...(window as unknown as { timers: { all: number; zero: number } }).timers }));
+  try {
+    await connected(page, `/?lamp=127.0.0.1:${port}`);
+    const row = page.locator('.topic[data-topic="mic2/audio"]');
+    await row.locator('.topic-head').click();                     // (open: watched, so subscribed, and refused)
+    await expect(row.locator('.preview')).toContainText('refused by the bridge: mic2/audio: the feed could not be opened');
+    await row.locator('.topic-head').click();                     // (closed before its retry)
+    const before = await timers();
+    await page.waitForTimeout(1600);
+    const after = await timers();
+    expect(after.zero - before.zero, 'timers at no delay over 1.6 s').toBe(0);
+    expect(after.all - before.all, 'timers over 1.6 s').toBeLessThan(5);
+    expect(await page.evaluate(() => window.mirror!.link.refusalOf('mic2/audio'))).toBeNull();
+    expect(await page.evaluate(() => window.mirror!.link.reading('mic2/audio'))).toBe(false);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});
