@@ -1057,12 +1057,15 @@ this room" until someone asks to be recognised.
   per print; `none` with the best), the near gate and the threshold. No
   name, no id: only numbers, always on (#3126; width, turn, across and age #7424).
   Beside it, the sticky plan's T0 line (`who::recognition_told`):
-  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms`,
+  `recognition best 0.341 height 0.152 (near at 0.1, same at 0.363) second 0.120 eyes 14.2 px turned -12 deg score 0.91 print 152 ms path held`,
   the best likeness and the largest face's height again, then `second` (the
   best cosine against anyone else's prints), `eyes` (the near face's eye
   distance in pixels), `turned` (its turn in degrees), `score` (the
-  detector's) and `print` (the print's time in ms), each `none` when not
-  measured. Numbers only as well.
+  detector's), `print` (the print's time in ms), each `none` when not
+  measured, and `path`, the way the check went (`identity::Path`: `found`,
+  `held`, `let_go` and the rest, as the recording names them; scholes-P1's
+  F3), said once the check has decided, so a journal shows why a name was
+  kept or let go. Numbers and the path only, never a name.
 - **Kept.** `--people FILE` (on lamp-4ace `/var/lib/lampos-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
