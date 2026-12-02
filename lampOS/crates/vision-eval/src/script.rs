@@ -54,7 +54,7 @@ impl Event {
     }
 }
 
-/// A participant: an id (never their name), whether the lamp is meant to
+/// A participant: an id of letters (never their name), whether the lamp is meant to
 /// know them, and whether they have glasses to put on.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Person {
@@ -69,13 +69,12 @@ impl Person {
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut parts = text.split(':');
         let id = parts.next().unwrap_or_default();
-        if id.is_empty()
-            || id.len() > 16
-            || !id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        {
-            return Err(format!("{text}: an id is 1 to 16 letters, digits, _ or -"));
+        // Letters only: the eyes remember a face under a name, and take
+        // only letters there (`who::plain_name`); `P1` is refused by them.
+        if id.is_empty() || id.len() > 16 || !id.chars().all(|c| c.is_ascii_alphabetic()) {
+            return Err(format!(
+                "{text}: an id is 1 to 16 letters, as PA or SB (the eyes remember only letters)"
+            ));
         }
         let enrolled = match parts.next() {
             Some("enrolled") => true,
@@ -95,6 +94,20 @@ impl Person {
             enrolled,
             glasses,
         })
+    }
+
+    /// The person as `--people` takes them back.
+    pub fn text(&self) -> String {
+        format!(
+            "{}:{}{}",
+            self.id,
+            if self.enrolled {
+                "enrolled"
+            } else {
+                "stranger"
+            },
+            if self.glasses { ":glasses" } else { "" }
+        )
     }
 }
 
@@ -215,6 +228,21 @@ pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
     steps
 }
 
+/// Where a session resumed with `--from N` starts in `steps` (N counts from
+/// 1, as the runner numbers them), and whether the person must sit down
+/// first: the steps left out end with them in the seat.
+pub fn resume(steps: &[Step], from: usize) -> Result<(usize, bool), String> {
+    if from == 0 || from > steps.len() {
+        return Err(format!("--from is a step from 1 to {}", steps.len()));
+    }
+    let seated = steps[..from - 1]
+        .iter()
+        .rev()
+        .find(|step| matches!(step.action, Do::Arrive | Do::Leave))
+        .is_some_and(|step| step.action == Do::Arrive);
+    Ok((from - 1, seated))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,23 +250,52 @@ mod tests {
     #[test]
     fn people_parse_and_refuse() {
         assert_eq!(
-            Person::parse("P1:enrolled:glasses").unwrap(),
+            Person::parse("PA:enrolled:glasses").unwrap(),
             Person {
-                id: "P1".into(),
+                id: "PA".into(),
                 enrolled: true,
                 glasses: true
             }
         );
-        assert!(!Person::parse("S1:stranger").unwrap().enrolled);
-        assert!(Person::parse("P1").is_err());
-        assert!(Person::parse("P1:friend").is_err());
+        assert!(!Person::parse("SA:stranger").unwrap().enrolled);
+        assert!(Person::parse("PA").is_err());
+        assert!(Person::parse("PA:friend").is_err());
         assert!(Person::parse("Ann Smith:enrolled").is_err());
-        assert!(Person::parse("P1:enrolled:hat").is_err());
+        assert!(Person::parse("PA:enrolled:hat").is_err());
+        // The eyes refuse a digit in a name: the dry run's P1 was not remembered.
+        assert!(Person::parse("P1:enrolled").is_err());
+        assert!(Person::parse("P_A:enrolled").is_err());
+        for text in ["PA:enrolled:glasses", "SB:stranger"] {
+            assert_eq!(Person::parse(text).unwrap().text(), text);
+        }
+    }
+
+    #[test]
+    fn a_session_resumes_seated_or_not() {
+        let person = Person::parse("PA:enrolled").unwrap();
+        let steps = steps_for(&person, true);
+        let number = |name: &str| steps.iter().position(|step| step.name == name).unwrap() + 1;
+        // Step 8 (lean) follows the arrival: sit down first, then lean.
+        assert_eq!(number("lean"), 8);
+        assert_eq!(resume(&steps, 8), Ok((7, true)));
+        // From the start, or just after leaving, nobody sits down first.
+        assert_eq!(resume(&steps, 1), Ok((0, false)));
+        assert_eq!(
+            resume(&steps, number("away")),
+            Ok((number("away") - 1, false))
+        );
+        assert_eq!(
+            resume(&steps, number("back")),
+            Ok((number("back") - 1, false))
+        );
+        assert!(resume(&steps, number("screen")).unwrap().1);
+        assert!(resume(&steps, 0).is_err());
+        assert!(resume(&steps, steps.len() + 1).is_err());
     }
 
     #[test]
     fn the_script_follows_the_protocol() {
-        let enrolled = Person::parse("P1:enrolled:glasses").unwrap();
+        let enrolled = Person::parse("PA:enrolled:glasses").unwrap();
         let steps = steps_for(&enrolled, true);
         assert_eq!(steps[0].action, Do::Arrive);
         assert_eq!(steps[1].action, Do::Remember);
@@ -252,7 +309,7 @@ mod tests {
             .sum();
         assert_eq!(timed, 425);
         // A stranger is never remembered; no glasses, no glasses step.
-        let stranger = Person::parse("S1:stranger").unwrap();
+        let stranger = Person::parse("SA:stranger").unwrap();
         let steps = steps_for(&stranger, true);
         assert!(
             steps
