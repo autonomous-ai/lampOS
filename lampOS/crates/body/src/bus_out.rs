@@ -762,9 +762,25 @@ pub fn tell(
     tell_told(&news, step, bus, false, journal);
 }
 
+/// A drop's or an end's fate (`dropped: a hand holds it`, `ended: by a
+/// hand`) in plain words, for `body/gesture`'s `reason`: `a hand holds it`,
+/// `ended by a hand`; an end by no one, what ended it (`replaced by a newer
+/// motion`).
+pub fn reason(fate: &str) -> String {
+    if let Some(why) = fate.strip_prefix("dropped: ") {
+        return why.to_owned();
+    }
+    match fate.strip_prefix("ended: ") {
+        Some(by) if by.starts_with("by ") => format!("ended {by}"),
+        Some(what) => what.to_owned(),
+        None => fate.to_owned(),
+    }
+}
+
 /// The same, and with `telling` (`lamp-body --arbitration on`, #940), a
 /// drop or an end on `body/gesture` also says whose it was, why, and who
-/// holds the body; without it, the message is as it always was.
+/// holds the body; without it, the message is as it always was. Either
+/// way a drop or an end says its `reason` ([`reason`]), last, for the kit.
 pub fn tell_told(
     news: &[ToldNews],
     step: u64,
@@ -779,10 +795,11 @@ pub fn tell_told(
             GestureState::Dropped => {}
         }
         if let Some(bus) = bus.as_deref_mut() {
+            let said = why.map(reason);
             if telling {
-                bus.gesture_told(name, *state, *why, *told);
+                bus.gesture_marked(name, *state, *why, *told, None, said.as_deref());
             } else {
-                bus.gesture(name, *state);
+                bus.gesture_marked(name, *state, None, Told::default(), None, said.as_deref());
             }
         }
     }
@@ -1088,14 +1105,22 @@ impl BusOut {
     /// The same, saying whose it was, why and who holds the body, each
     /// when known (#940).
     pub fn gesture_told(&mut self, name: &str, state: GestureState, why: Option<&str>, told: Told) {
-        self.gesture_marked(name, state, why, told, None);
+        self.gesture_marked(name, state, why, told, None, None);
     }
 
     /// A move refused as it was read, dropped with why and its datagram's
     /// mark ([`crate::moves::mark`]), so lamp-control knows which of its
     /// sends it was (#8999).
     pub fn gesture_refused(&mut self, name: &str, why: &str, told: Told, mark: &str) {
-        self.gesture_marked(name, GestureState::Dropped, Some(why), told, Some(mark));
+        let said = reason(why);
+        self.gesture_marked(
+            name,
+            GestureState::Dropped,
+            Some(why),
+            told,
+            Some(mark),
+            Some(&said),
+        );
     }
 
     fn gesture_marked(
@@ -1105,6 +1130,7 @@ impl BusOut {
         why: Option<&str>,
         told: Told,
         mark: Option<&str>,
+        reason: Option<&str>,
     ) {
         let gesture = BodyGesture {
             name: name.to_owned(),
@@ -1113,6 +1139,7 @@ impl BusOut {
             why: why.map(str::to_owned),
             by: told.by.map(|by| by.as_str().to_owned()),
             mark: mark.map(str::to_owned),
+            reason: reason.map(str::to_owned),
         };
         if self.steps.try_send(Out::Gesture(gesture)).is_err() {
             self.gestures_let_go += 1;
@@ -2074,7 +2101,8 @@ mod tests {
 
     /// #940, the fifth's sixth condition: with `telling` a drop says whose
     /// it was, why and who holds the body; without it, the message is byte
-    /// for byte as before, whatever the news holds.
+    /// for byte as before, whatever the news holds, but for its `reason`,
+    /// last, said either way.
     #[test]
     fn a_drop_says_whose_it_was_why_and_who_holds_the_body_only_when_telling() {
         let root = std::path::PathBuf::from(format!("/tmp/lb-told-{}", std::process::id()));
@@ -2111,13 +2139,162 @@ mod tests {
             got,
             [
                 "{\"name\":\"nod\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
-                 \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",
+                 \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\",\
+                 \"reason\":\"busy, skill\"}",
                 "{\"name\":\"shy\",\"state\":\"began\"}",
-                "{\"name\":\"nod\",\"state\":\"dropped\"}",
+                "{\"name\":\"nod\",\"state\":\"dropped\",\"reason\":\"busy, skill\"}",
                 "{\"name\":\"shy\",\"state\":\"began\"}",
             ]
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Each gesture news's messages, as the body's step says them through
+    /// `tell_told` with `telling` or not.
+    fn told_on_the_bus(news: &[ToldNews], telling: bool, tag: &str) -> Vec<String> {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gestures = bus
+            .subscribe_typed(BodyGesture::TOPIC, "test", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        tell_told(news, 1, Some(&mut out), telling, |_| {});
+        let got = news
+            .iter()
+            .map(|_| {
+                let message = gestures
+                    .recv(Duration::from_secs(5))
+                    .unwrap()
+                    .expect("a gesture");
+                String::from_utf8(message.payload).unwrap()
+            })
+            .collect();
+        std::fs::remove_dir_all(root).unwrap();
+        got
+    }
+
+    /// The body's reason for a drop or an end reaches `body/gesture` in
+    /// plain words, `--arbitration` off as the product runs and on: a
+    /// gesture a hand stops before it began, one playing a hand ends, one
+    /// asked while paused, asleep or past the reach.
+    #[test]
+    fn a_drop_and_an_end_say_their_reason_with_arbitration_off_and_on() {
+        let mut said = GestureSaid::default();
+        let mut news = Vec::new();
+        for step in 0..4 {
+            let mut seen = glimpse(step);
+            seen.gesture = (1..3).contains(&step).then_some("nod");
+            if step == 1 {
+                seen.gesture_fates.push(("shy", "dropped: a hand holds it"));
+                seen.gesture_fates.push(("laugh", "dropped: paused"));
+                seen.gesture_fates.push(("wave", "dropped: asleep"));
+            }
+            if step == 3 {
+                seen.gesture_fates.push(("nod", "ended: by a hand"));
+            }
+            news.extend(said.step_told(&seen));
+        }
+        let reasons = |messages: Vec<String>| -> Vec<(String, Option<String>, Option<String>)> {
+            messages
+                .iter()
+                .map(|message| {
+                    let gesture: BodyGesture = serde_json::from_str(message).unwrap();
+                    (gesture.name, gesture.reason, gesture.why)
+                })
+                .collect()
+        };
+        let plain = [
+            ("shy", Some("a hand holds it")),
+            ("laugh", Some("paused")),
+            ("wave", Some("asleep")),
+            ("nod", None),
+            ("nod", Some("ended by a hand")),
+        ];
+        for telling in [false, true] {
+            let got = reasons(told_on_the_bus(&news, telling, "reason"));
+            let wanted: Vec<_> = plain
+                .iter()
+                .zip(&news)
+                .map(|((name, reason), ((_, _, why), _))| {
+                    (
+                        (*name).to_owned(),
+                        reason.map(str::to_owned),
+                        why.filter(|_| telling).map(str::to_owned),
+                    )
+                })
+                .collect();
+            assert_eq!(got, wanted, "telling {telling}");
+        }
+        // A move refused as it was read, past the reach: said with why and
+        // its mark as before, and its reason.
+        let root = std::path::PathBuf::from(format!("/tmp/lb-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gestures = bus
+            .subscribe_typed(BodyGesture::TOPIC, "test", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let why = "dropped: a move this body cannot play: frame 1 takes joint 2 300 counts, farther than 250, this lamp's yaw reach (--reach)";
+        out.gesture_refused("wiggle", why, Told::default(), "00000000000000aa");
+        let message = gestures.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            String::from_utf8(message.payload).unwrap(),
+            format!(
+                "{{\"name\":\"wiggle\",\"state\":\"dropped\",\"why\":{},\"mark\":\"00000000000000aa\",\"reason\":{}}}",
+                serde_json::json!(why),
+                serde_json::json!(&why["dropped: ".len()..])
+            )
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// With `--arbitration` off, as the product runs, each message on
+    /// `body/gesture` is byte for byte what it was before `reason`, with
+    /// `reason` added last on a drop or an end: no old reader sees another
+    /// field change.
+    #[test]
+    fn with_arbitration_off_the_rest_of_each_message_is_as_it_was() {
+        let news: Vec<ToldNews> = [
+            ("nod", GestureState::Began, None),
+            ("nod", GestureState::Over, None),
+            (
+                "shy",
+                GestureState::Dropped,
+                Some("dropped: another gesture plays"),
+            ),
+            (
+                "nod",
+                GestureState::Dropped,
+                Some("ended: replaced by a newer motion"),
+            ),
+        ]
+        .into_iter()
+        .map(|news| (news, Told::default()))
+        .collect();
+        let now = told_on_the_bus(&news, false, "asitwas");
+        for (((name, state, why), _), now) in news.iter().zip(&now) {
+            let before = serde_json::to_string(&serde_json::json!({
+                "name": name,
+                "state": state,
+            }))
+            .unwrap();
+            let wanted = match why {
+                None => before,
+                Some(fate) => format!(
+                    "{},\"reason\":{}}}",
+                    &before[..before.len() - 1],
+                    serde_json::json!(reason(fate))
+                ),
+            };
+            assert_eq!(now, &wanted);
+        }
+        assert_eq!(
+            reason("ended: replaced by a newer motion"),
+            "replaced by a newer motion"
+        );
     }
 
     #[test]
@@ -2161,6 +2338,7 @@ mod tests {
             why: None,
             by: None,
             mark: None,
+            reason: None,
         };
         assert_eq!(
             got,

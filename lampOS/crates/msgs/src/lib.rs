@@ -2429,7 +2429,8 @@ pub enum GestureState {
 /// Under `lamp-body --arbitration on`, a gesture dropped or ended also says
 /// whose it was, why, and who holds the body, so the asker that lost is
 /// told (#940); each is left out when not known, and with the switch off
-/// the message is as before.
+/// the message is as before but for `reason`: a gesture dropped or ended
+/// says it whatever the switches, the body's plain words for the kit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyGesture {
     pub name: String,
@@ -2450,6 +2451,13 @@ pub struct BodyGesture {
     /// (#8999).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
+    /// Why it was dropped or ended, in the body's plain words, whatever its
+    /// switches (`a hand holds it`, `paused`, `asleep`, `a move this body
+    /// cannot play: …`, `ended by a hand`): what a kit's program reads, before
+    /// `why`. None for `began` and `over`, and from a body before it. Last,
+    /// so the rest of the message is as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl BodyGesture {
@@ -4108,6 +4116,7 @@ mod tests {
                     why: None,
                     by: None,
                     mark: None,
+                    reason: None,
                 },
                 &format!("{{\"name\":\"nod\",\"state\":\"{word}\"}}"),
             );
@@ -4122,9 +4131,37 @@ mod tests {
                 why: Some("dropped: busy, skill".into()),
                 by: Some("skill:stretch-break".into()),
                 mark: None,
+                reason: None,
             },
             "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
              \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",
+        );
+        // A drop or an end says its reason whatever the switches, last: with
+        // the switch off, the rest as before.
+        round_trip(
+            &BodyGesture {
+                name: "nod".into(),
+                state: GestureState::Dropped,
+                source: None,
+                why: None,
+                by: None,
+                mark: None,
+                reason: Some("a hand holds it".into()),
+            },
+            "{\"name\":\"nod\",\"state\":\"dropped\",\"reason\":\"a hand holds it\"}",
+        );
+        round_trip(
+            &BodyGesture {
+                name: "dance_groove".into(),
+                state: GestureState::Dropped,
+                source: Some("skill:dance".into()),
+                why: Some("dropped: busy, skill".into()),
+                by: Some("skill:stretch-break".into()),
+                mark: None,
+                reason: Some("busy, skill".into()),
+            },
+            "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
+             \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\",\"reason\":\"busy, skill\"}",
         );
         assert!(
             !first_topics()
