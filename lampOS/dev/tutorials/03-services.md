@@ -12,7 +12,7 @@ A service accepts a request and returns a response. Speech reports its outcome a
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Run only on a lamp the holder has cleared for one word and one nod; this tutorial’s automated verification uses a fake bridge.
+Finish [Topics](02-topics.md). Use a lamp you can speak through and move, with clear space around it. Automated tests use a simulated response; check the actual sound and motion separately.
 
 ## Tasks
 

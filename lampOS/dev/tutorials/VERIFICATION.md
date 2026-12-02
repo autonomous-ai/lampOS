@@ -5,6 +5,39 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## First-timer corrections after the 22:40 report
+
+Tutorial 6 now requests one **three-degree base-yaw** turn and return, named
+`tutorial-turn`; other joints stay at zero. The earlier pitch-only program
+reported delivery/began/over on the real lamp but showed no pitch movement
+(FT-10/RD-12). That old physical failure remains open evidence, not a pass
+transferred to this new example. Three yaw degrees encode as34counts, inside
+the40-count default yaw reach described by the body. The page requires a
+standing, awake lamp and explains possible start delay and later drops.
+
+- The revised exact Markdown suite passes **28 tests in5.72s**, including the
+  native yaw request shape. It ran from a separate learner folder with spaces
+  in both its path and the source-checkout path, using the README's exact
+  `LAMP_SOURCE` / `LAMP_PYTHON_SOURCE` commands and the existing installed
+  Python environment. No new environment or clean-machine install is claimed.
+- The read-only runner's quoted absolute path was also invoked from that folder
+  with `--help`; all README and lesson shell blocks pass `bash -n`.
+- The unchanged new page6 block ran against the MuJoCo simulator source at
+  `d9c1e755c636807026bc4954c663d00de9b9a461`, installed Python from that same
+  source, loopback only, `--silent`, model credentials removed. It measured
+  **2.844degrees yaw span**, **0.139degrees return error**,27joint samples;
+  `began` at4ms and `over` at2.004s after the call began. This checks dispatch
+  and the two-second trajectory in simulation, not physical latency or motion.
+  The simulator exited0 on Ctrl-C. [Metadata receipt](evidence/yaw-sim-20261202.json);
+  local probe `/tmp/9445-yaw-sim.py`, raw simulator log `/tmp/9445-yaw-sim.log`.
+
+Reader pages no longer use internal role names, issue numbers or Mac2 setup
+instructions. Lesson1 establishes one `lamp-tutorials` folder; verification
+stays there and addresses the checkout with an explicit absolute path, so it
+uses that same `.venv`. Historical records below retain their original wording
+and source boundaries. The new yaw program still needs its own real-lamp run;
+prior observed yaw commands had different frames/angles.
+
 ## Current camera event-contract correction
 
 Reviewer HOLD [7349991517](https://github.com/autonomous-ai/lampOS/pull/9445#issuecomment-7349991517)
