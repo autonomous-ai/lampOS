@@ -2,7 +2,7 @@
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
 #   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
-#   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys)
+#   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys; `keys set relay --stdin` takes one line piped in)
 #   tools/virtual-lamp-docker.sh pair [--name NAME] [--grants a,b]   (a fresh pairing code for a program of yours, in the command a real lamp takes)
 #   tools/virtual-lamp-docker.sh sim people 1 | sim air co2_ppm=1500 | sim hear "good night lamp" | sim sound door   (what lamp-sim does by hand on a lamp: the lamp's own folder is found in the container, you never type it)
 #
@@ -93,7 +93,9 @@ if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user 
 tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 # The keys store (lamp-sim keys ...): a folder of yours, 0700, outside any git tree, mounted where lamp-sim looks for it.
 if [ "${1:-}" = keys ]; then
-  exec docker run --rm -it ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
+  # -t only when this terminal is one: `keys set relay --stdin` with one line piped in (a setup script that read the key from a file) is refused by Docker under -t.
+  tty=(); [ -t 0 ] && tty=(-t)
+  exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
 echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
