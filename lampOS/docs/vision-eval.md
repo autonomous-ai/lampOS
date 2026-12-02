@@ -128,12 +128,20 @@ or with a window behind the person.
   person, the path the check took, and the name held after the look. See
   [eyes.md](eyes.md), "Recording looks for measuring".
 - **`lamp-vision-eval`** (`crates/vision-eval`, built):
-  - `session --people P1:enrolled:glasses,P2:enrolled,S1:stranger
-    [--remember] [--day 2] [--who-socket PATH]` runs the script on the
-    lamp beside a recording: it shows each step, waits its seconds or for
-    Enter when someone sits down or leaves, asks the eyes to remember
-    enrolled people with `--remember`, and writes `timeline.jsonl` into
-    the newest recording's folder.
+  - `session --people PA:enrolled:glasses,PB:enrolled,SA:stranger
+    [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
+    script on the lamp beside a recording: it shows each step, waits its
+    seconds or for Enter when someone sits down or leaves, asks the eyes to
+    remember enrolled people with `--remember`, and writes `timeline.jsonl`
+    into the newest recording's folder. An id is letters only (the eyes
+    remember a face under a name, and refuse a digit in one: the dry run's
+    `P1` was not remembered). Typing `stop` and Enter, at any moment, ends
+    the session there and says how to go on; `--from STEP`, in a new
+    recording with the same options, goes on from that step of the first
+    person's script, asking them to sit down first when they would be
+    seated. Type `stop` before leaving the seat: the labels say the person
+    sits until it is typed. An Enter typed during a countdown is thrown
+    away, so it cannot stamp the next seat change early.
   - `score SESSION_DIR...` prints the rubric for the sessions together.
   - `bands SESSION_DIR...` prints the same-person and impostor likeness
     bands, and the true and false accepts at each bar from 0.250 to 0.500.
