@@ -1,3 +1,21 @@
+## 2026-12-03 — release-candidate guide corrections
+
+- First's 03:55 laptop-tester findings fixed: #9429 5cefc2a47a cookbook,
+  #9441 9b077cc2ab runbook and #9446 8b75591187 CLI/concepts. Links now
+  target first/kit-integration; targets exist at 0a2cf39586. Gaze guidance
+  says stand first: folded dispatch can return sent without movement.
+  light/drawn is distinguished from the person's base light/state setting.
+- Mirror matches the start guide's illustrative 192.168.1.42:8765 URL.
+  Fresh cec/0.1.28 capture injects reach success and intercepts browser open;
+  it is not a network/device capture. Other 17 console excerpts unchanged.
+  All 18 command forms, retained-capture comparisons, shell/Python syntax,
+  fences and diff checks pass. No executable recipe changed. Evidence:
+  /private/tmp/third9446-rc-guide-20261203. No new runtime/device run.
+- First reports lm move, tutorial 06 and new_gesture.py twice passing on
+  the real lamp; this remains attributed, not Third's own physical test.
+  Fresh reads: c7358615479 / c7358616258 / c7358616956. Two current reads
+  still needed before ready conversion; pending --always remains explicit.
+
 ## 2026-12-03 — deployed app completion policy
 
 - #9446 ce932cf4fe documents #9447 bc96d910ed: exit 0 stays finished across
