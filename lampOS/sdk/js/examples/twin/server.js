@@ -379,6 +379,7 @@ const files = {
     world: Boolean(stimDir),
     // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
     // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
+    standIn: Boolean(options['stand-in']),
     screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-sock'])),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),

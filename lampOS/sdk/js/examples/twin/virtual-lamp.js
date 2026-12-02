@@ -17,6 +17,7 @@
 //                   person stand-in, DIR/world.sock), then lamp-sim takes it with --mujoco; the real lamp-body, lamp-control, skills and
 //                   voice run on it unchanged. --mujoco-python PATH (default python3: needs tools/mujoco/requirements.txt), --mujoco-body
 //                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
+//                   --stand-in: the person stand-in walks in the room (the body's people file stays 0 without it; the page draws no person without it).
 //                   --screen-camera DEV: the room's front wall shows the laptop camera (a v4l2 device such as /dev/video0; `lavfi:SOURCE` is an ffmpeg test pattern). Off by
 //                   default and PRIVATE: the body keeps only its newest picture in memory and hands it to the page over DIR/screen-out.sock; nothing is written to disk.
 //                   Without it the wall takes pictures a page sends (a Mac's browser camera, on a click and a grant) on DIR/screen-feed.sock, and is a plain wall until then.
@@ -53,7 +54,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -169,7 +170,7 @@ export async function start(options, log = console.log) {
       // --screen-camera DEV: the wall shows the laptop's camera (PRIVATE, off by default): the body textures it for the lamp's own eyes and hands its newest picture to the page from memory (DIR/screen-out.sock).
       const screen = options['screen-camera'];
       screenSock = screen ? join(dir, 'screen-out.sock') : undefined;
-      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed'])], {
+      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed']), ...(options.flags.includes('--stand-in') ? ['--stand-in'] : [])], {
         env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl' }, stdio: ['ignore', 'pipe', 'inherit'],
       });
       children.push(body);
@@ -198,6 +199,7 @@ export async function start(options, log = console.log) {
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
       ...(screenSock ? ['--screen-camera', '--screen-sock', screenSock] : []),
+      ...(options.flags.includes('--stand-in') ? ['--stand-in'] : []),
       ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
