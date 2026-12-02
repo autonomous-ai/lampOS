@@ -64,7 +64,7 @@ def expression(asleep: bool) -> dict[str, Any]:
     """expression/state as Expression says it (lamp_msgs/ExpressionState): ``asleep`` is what the
     body's night latch reads."""
     return {
-        "stamp": {"at_us": 1, "seq": 1}, "enabled": True,
+        "stamp": {"clock_id": "boot-1203", "at_us": 5_000_000_000, "seq": 1}, "enabled": True,
         "behaviours": ["sleeping"] if asleep else ["breathing"],
         "missing": [], "warnings": [], "body": True, "light": True, "asleep": asleep,
     }
@@ -347,6 +347,7 @@ def no_default_lamp(monkeypatch):
     lamp._default = None
     monkeypatch.setattr(lamp.client, "_move_names", set())
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
+    monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
     yield
     lamp.close()
     lamp._default = None

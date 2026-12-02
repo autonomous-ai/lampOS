@@ -799,3 +799,42 @@ def test_one_deadline_covers_a_local_names_lookup_addresses_and_handshake(monkey
     with pytest.raises(lamp.NotConnected):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
     assert time.monotonic() - started < 0.16
+
+
+def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
+    """The Reviewer's probe on #9468 at 14a1f20240: lamp-1a2b.local's A lookup at once, its one
+    IPv4 address taking all the time it is given, and the full lookup (IPv6 too) 200 ms; the
+    families looked up, for the test to read."""
+    families: list[int] = []
+    resolve, dial = socket.getaddrinfo, socket.create_connection
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            families.append(family)
+            if family != socket.AF_INET:
+                time.sleep(0.2)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    def unanswered(address, timeout=None, *args, **kwargs):
+        if address[0] == "lamp-1a2b.local":  # by name, as the standard library does: it looks it up first
+            socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM)
+            address = ("10.9.9.1", address[1])
+        if address[0] == "10.9.9.1":
+            time.sleep(timeout or 0)
+            raise TimeoutError("timed out")
+        return dial(address, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(socket, "create_connection", unanswered)
+    return families
+
+
+def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
+    # The Reviewer's P2 at 14a1f20240: the IPv4 address took the whole 80 ms, then the fallback
+    # still started its own (blocking) lookup: 0.291 s. None starts once no time is left.
+    families = the_budget_spent_on_ipv4(monkeypatch)
+    started = time.monotonic()
+    with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
+        lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
+    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
