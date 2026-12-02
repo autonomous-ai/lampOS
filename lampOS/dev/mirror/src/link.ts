@@ -19,8 +19,10 @@ export type ServiceSide = { encoding?: string; schemaName?: string; schemaEncodi
 export type Service = { id: number; name: string; type: string; request?: ServiceSide; response?: ServiceSide };
 export type ServerInfo = { name: string; capabilities: string[]; supportedEncodings?: string[]; sessionId?: string };
 export type LinkState = { phase: 'connecting' | 'open' | 'closed'; retryInMs?: number; why?: string };
-/** A message on a topic: the payload as JSON (or as text, if it is not JSON) and how many bytes it was. */
-export type Listener = (message: unknown, bytes: number) => void;
+/** A message on a topic: the payload as JSON (or as text, if it is not JSON), how many bytes it was, and the time
+    the bridge gave it (ns since 1970, by the lamp's clock: a bus message's sending time; for the bridge's camera/jpeg,
+    the picture's capture time). */
+export type Listener = (message: unknown, bytes: number, sentNs: bigint) => void;
 
 type Pending = { resolve: (reply: unknown) => void; reject: (error: Error) => void; timer: number };
 
@@ -53,6 +55,11 @@ export class Link {
   onChannels: () => void = () => {};
   onServices: () => void = () => {};
   onStatus: (level: number, message: string) => void = () => {};
+  /** Every message, as it comes: its topic and the time the bridge gave it (for the lamp's clock, fresh.ts). */
+  onMessage: (topic: string, sentNs: bigint) => void = () => {};
+  /** The bridge refused what this page published on `topic` (a warning or an error status that names the topic or
+      its channel). Foxglove's protocol acknowledges nothing it takes, so a publish is only ever "sent", or refused. */
+  onRefused: (topic: string, why: string) => void = () => {};
 
   private socket: WebSocket | null = null;
   private wanted = new Map<string, Set<Listener>>();      // topic -> who reads it (kept across connections)
@@ -88,13 +95,19 @@ export class Link {
     };
   }
 
+  /** Whether anyone on this page reads `topic`. */
+  reading(topic: string): boolean {
+    return (this.wanted.get(topic)?.size ?? 0) > 0;
+  }
+
   /** The channel the bridge has for a topic, if it has one now. */
   channelOf(topic: string): Channel | undefined {
     for (const channel of this.channels.values()) if (channel.topic === topic) return channel;
     return undefined;
   }
 
-  /** Publishes `message` (JSON) on `topic`, any topic: the bridge puts it on the lamp's bus as source `bridge`. */
+  /** Sends `message` (JSON) to be published on `topic`, any topic: the bridge puts it on the lamp's bus as source
+      `bridge`, or refuses it with a status (onRefused). */
   publish(topic: string, message: unknown): void {
     const socket = this.ready();
     if (!this.info?.capabilities.includes('clientPublish')) throw new Error('this bridge takes no messages (no clientPublish)');
@@ -222,6 +235,18 @@ export class Link {
     if (asks.length) this.send({ op: 'subscribe', subscriptions: asks });
   }
 
+  /** A status that names a topic this page publishes on, or its channel: the bridge refused it. The channel is
+      let go (and taken back from the bridge), so the next publish on the topic advertises it again. */
+  private refused(words: string) {
+    for (const [topic, id] of this.published) {
+      if (!refers(words, topic, id)) continue;
+      this.published.delete(topic);
+      this.send({ op: 'unadvertise', channelIds: [id] });
+      this.onRefused(topic, words);
+      return;
+    }
+  }
+
   private text(data: string) {
     let message: Record<string, unknown>;
     try {
@@ -239,9 +264,12 @@ export class Link {
         };
         this.onState(this.state);
         break;
-      case 'status':
-        this.onStatus(Number(message.level) || 0, String(message.message ?? ''));
+      case 'status': {
+        const level = Number(message.level) || 0, words = String(message.message ?? '');
+        if (level >= 1) this.refused(words);
+        this.onStatus(level, words);
         break;
+      }
       case 'advertise':
         for (const channel of (message.channels as Channel[]) ?? []) {
           if (typeof channel?.id === 'number' && typeof channel.topic === 'string') this.channels.set(channel.id, channel);
@@ -292,11 +320,13 @@ export class Link {
     if (op === OP_MESSAGE && data.byteLength >= 13) {
       const at = this.subscriptions.get(view.getUint32(1, true));
       if (!at) return;
+      const sentNs = view.getBigUint64(5, true);
+      this.onMessage(at.topic, sentNs);
       const payload = new Uint8Array(data, 13);
       const message = parse(payload);
       for (const listener of [...(this.wanted.get(at.topic) ?? [])]) {
         try {
-          listener(message, payload.byteLength);
+          listener(message, payload.byteLength, sentNs);
         } catch (error) {
           console.error(`[mirror] a reader of ${at.topic} failed`, error);
         }
@@ -310,4 +340,11 @@ export class Link {
       call.resolve(parse(new Uint8Array(data, 13 + length)));
     }
   }
+}
+
+/** Whether a bridge's status is about `topic` or the page's channel `id` for it: lamp-bridge says "<topic>: <why>",
+    "a message on <topic> ...", or "channel <id> ...". */
+export function refers(words: string, topic: string, id: number): boolean {
+  return words.startsWith(`${topic}:`) || words.includes(` on ${topic} `) || words.endsWith(` on ${topic}`)
+    || new RegExp(`\\bchannel ${id}\\b`).test(words);
 }

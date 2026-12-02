@@ -44,6 +44,8 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   // The camera
   await expect.poll(() => page.locator('#camera').evaluate((image: HTMLImageElement) => image.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0);
   await expect(page.locator('#camera-note')).toContainText('Hz');
+  await expect(page.locator('#camera-note')).toContainText(/captured \d+\.\d s ago/);
+  await expect(page.locator('#camera')).toHaveAttribute('data-stale', 'false');
   await page.locator('#camera-pane').screenshot({ path: join(SHOTS, 'camera.png') });
 
   // Topics: a value that updates, a rate, one opened, the filter
@@ -75,7 +77,8 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await page.fill('#publish-topic', 'mirror/test');
   await page.fill('#publish-body', '{"x": 42}');
   await page.click('#publish button[type="submit"]');
-  await expect(page.locator('#publish-note')).toContainText('published on mirror/test');
+  await expect(page.locator('#publish-note')).toContainText('sent on mirror/test');
+  await expect(page.locator('#publish-note')).toHaveAttribute('data-bad', 'false');
   await expect(page.locator('.topic[data-topic="mirror/test"] .preview')).toContainText('{"x":42}', { timeout: 5000 });
 
   // Captions and the voice's state
