@@ -12,8 +12,8 @@ def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
     demo = load("new_gesture")
     def mood(request):
         bridge.emit("body/gesture", {"name": "another", "state": "over"})
-        bridge.emit("body/gesture", {"name": "kit-curious", "state": "began"})
-        bridge.emit("body/gesture", {"name": "kit-curious", "state": "over"})
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "began"})
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "over"})
         return {"sent": True}
     bridge.add_service("body/mood", mood)
     demo.main()
@@ -33,7 +33,7 @@ def test_move_does_not_call_failed_send_completion(bridge, load, reply):
 
 def test_move_reports_body_refusal(bridge, load):
     def mood(request):
-        bridge.emit("body/gesture", {"name": "kit-curious", "state": "dropped", "why": "held"})
+        bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": "held"})
         return {"sent": True}
     bridge.add_service("body/mood", mood)
     with pytest.raises(RuntimeError, match="held"):
@@ -140,3 +140,60 @@ def test_replay_rejects_overflow_number_in_payload_before_any_output(load, tmp_p
     with pytest.raises(ValueError):
         load("record_replay").replay(path)
     assert not sent
+
+
+BAD_TOPICS = ["/".join(("a" * 30, "b" * 30, "c" * 28)), "a" * 33,
+              "subs", "a/latest", "a/pubs/x", "declaration/value", "1a", "_a",
+              "has-hyphen", "Upper", "a/", "a//b", "a/é"]
+
+
+@pytest.mark.parametrize("topic", BAD_TOPICS)
+def test_replay_validates_all_prefixed_native_names_before_any_publish(load, tmp_path, monkeypatch, topic):
+    demo = load("record_replay")
+    monkeypatch.setattr(demo.time, "sleep", lambda seconds: None)  # Invalid files must never wait.
+    path = tmp_path / "invalid-destination.json"
+    path.write_text(json.dumps({"seconds": 60, "messages": [[0, "valid/topic", {}], [0, topic, {}]]}))
+    sent = []
+    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    with pytest.raises(ValueError):
+        demo.replay(path)
+    assert sent == []
+
+
+@pytest.mark.parametrize("topic", BAD_TOPICS)
+def test_record_identifies_unreplayable_source_before_file_or_subscription(load, tmp_path, monkeypatch, topic):
+    path = tmp_path / "not-created.json"
+    subscribed = []
+    monkeypatch.setattr(lamp, "subscribe", lambda *args: subscribed.append(args))
+    with pytest.raises(ValueError, match="Unreplayable"):
+        load("record_replay").record(None, path, ["valid/topic", topic])
+    assert not path.exists() and not subscribed
+
+
+def test_native_topic_length_boundary_applies_after_prefix(load):
+    demo = load("record_replay")
+    source = "/".join(("a" * 32, "b" * 32, "c" * 18))
+    assert len(demo.destination(source)) == 96
+    with pytest.raises(ValueError, match="Unreplayable"):
+        demo.destination(source + "c")
+
+
+def test_previous_move_completion_cannot_hide_this_runs_drop(bridge, load):
+    names = []
+    def mood(request):
+        name = request["move"]["name"]
+        if names:
+            bridge.emit("body/gesture", {"name": names[-1], "state": "over"})
+            bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "held"})
+        else:
+            bridge.emit("body/gesture", {"name": name, "state": "over"})
+        names.append(name)
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    demo = load("new_gesture")
+    demo.main()
+    with pytest.raises(RuntimeError, match="held"):
+        demo.main()
+    assert len(set(names)) == 2
+    assert all(len(name) <= 32 and name.startswith("kit-curious-") for name in names)
+    assert not bridge.violations
