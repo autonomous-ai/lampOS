@@ -1,0 +1,21 @@
+{
+  "version": "0.1.47",
+  "builds": {
+    "darwin-arm64": {
+      "url": "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/tui/0.1.47/harness-tui-darwin-arm64",
+      "sha256": "4ae94175f953a6cddb5ca2f776a693ccaecb7d8d01ca0fe56ee7b3d7aec4daba"
+    },
+    "darwin-x64": {
+      "url": "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/tui/0.1.47/harness-tui-darwin-x64",
+      "sha256": "daae001c81a2f36e8707946dda1a42fe979de40a1cb0f2c3bb61336b2a51ea61"
+    },
+    "linux-arm64": {
+      "url": "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/tui/0.1.47/harness-tui-linux-arm64",
+      "sha256": "3dbe148a44e81b8181ccbb9f288cc3d628a663fd5d9e65fceb0e3a97644a1315"
+    },
+    "linux-x64": {
+      "url": "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/tui/0.1.47/harness-tui-linux-x64",
+      "sha256": "7211d6e5857c306a9c1544ff39efae8553ff9747b8146ccf303fe7c434f5dd6c"
+    }
+  }
+}
