@@ -1,0 +1,115 @@
+{
+  "schema": "lamp-kit-read-surfaces/1",
+  "version_before": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "checks": [
+    {
+      "name": "Lamp enter/protocol/closed",
+      "result": {
+        "entered_self": true,
+        "open": true,
+        "protocol": "foxglove.websocket.v1"
+      }
+    },
+    {
+      "name": "Lamp.server_info",
+      "result": {
+        "name": "lamp-bridge",
+        "capabilities": [
+          "clientPublish",
+          "services"
+        ]
+      }
+    },
+    {
+      "name": "Lamp.topics/services",
+      "result": {
+        "topics": 128,
+        "services": 20
+      }
+    },
+    {
+      "name": "Lamp.latest",
+      "result": {
+        "joints": 5
+      }
+    },
+    {
+      "name": "Listener enter/iter/next/dropped",
+      "result": {
+        "joints": 5,
+        "dropped": 7,
+        "delay_s": 0.6
+      }
+    },
+    {
+      "name": "Listener exit/close",
+      "result": {
+        "iteration_stopped": true
+      }
+    },
+    {
+      "name": "Lamp.subscribe/Subscription enter/dropped",
+      "result": {
+        "callback_joints": 5,
+        "dropped": 6
+      }
+    },
+    {
+      "name": "Subscription exit/close",
+      "result": {
+        "callbacks_stopped": true
+      }
+    },
+    {
+      "name": "Lamp.call readonly",
+      "result": {
+        "service": "apps/list",
+        "list_response": true
+      }
+    },
+    {
+      "name": "camera/jpeg",
+      "result": {
+        "jpeg_bytes": 4724,
+        "jpeg_markers_valid": true,
+        "first_event_ms": 353.327
+      }
+    },
+    {
+      "name": "mic1/audio",
+      "result": {
+        "advertised": false
+      }
+    },
+    {
+      "name": "mic2/audio",
+      "result": {
+        "pcm_bytes": 640,
+        "sample_rate": 16000,
+        "channels": 1,
+        "format": "S16LE",
+        "first_event_ms": 178.505
+      }
+    },
+    {
+      "name": "Lamp exit/close/closed",
+      "result": {
+        "closed": true,
+        "idempotent_close": true
+      }
+    }
+  ],
+  "mutations": false,
+  "passed": true,
+  "version_after": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  }
+}
