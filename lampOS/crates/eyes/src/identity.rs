@@ -189,6 +189,24 @@ impl Mismatch {
     }
 }
 
+/// The bars the decision matches at: the product's ([`Bars::PRODUCT`]), or
+/// others for the replay's tuning (`lamp-eyes-replay --bars`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bars {
+    /// A match ([`who::SAME_PERSON`]).
+    pub same: f32,
+    /// T7's match again of someone matched recently
+    /// ([`who::REMATCH_LIKENESS`]).
+    pub rematch: f32,
+}
+
+impl Bars {
+    pub const PRODUCT: Self = Self {
+        same: who::SAME_PERSON,
+        rematch: who::REMATCH_LIKENESS,
+    };
+}
+
 /// One recognition check, as the decision reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct Check<'a> {
@@ -200,6 +218,8 @@ pub struct Check<'a> {
     pub now: Instant,
     /// `LAMP_FACE_TAKEOVER_SCORE` (`who::takeover_score_on`).
     pub takeover_score: bool,
+    /// The bars it matches at.
+    pub bars: Bars,
 }
 
 /// The way the check went, as the recording names it (`--record on`).
@@ -300,7 +320,7 @@ pub fn check(
 ) -> Decision {
     let near_id = look.near.and_then(|near| near.id);
     if let Some(print) = look.print {
-        if let Some(decision) = mismatched(state, print, look.near) {
+        if let Some(decision) = mismatched(state, print, look.near, look.bars) {
             return decision;
         }
         return Decision::Printed(printed(state, look, print, near_id, photo));
@@ -346,7 +366,12 @@ pub fn check(
 /// rematch at the lower one (a fake face at 0.303 was rematched as the one
 /// let go, in the solo session's third hold). A print not clear enough
 /// neither adds to the run nor ends it, and is decided as before.
-fn mismatched(state: &mut State<'_>, print: &[f32], near: Option<Near<'_>>) -> Option<Decision> {
+fn mismatched(
+    state: &mut State<'_>,
+    print: &[f32],
+    near: Option<Near<'_>>,
+    bars: Bars,
+) -> Option<Decision> {
     let gate = state.mismatch.gate?;
     let name = state.known.as_ref()?.0.clone();
     if state.mismatch.of.as_deref() != Some(name.as_str()) {
@@ -356,7 +381,7 @@ fn mismatched(state: &mut State<'_>, print: &[f32], near: Option<Near<'_>>) -> O
     }
     if state
         .people
-        .who(print)
+        .who_at(print, bars.same)
         .is_some_and(|(found, _)| !who::is_same_name(&found, &name))
     {
         return None;
@@ -421,7 +446,7 @@ fn printed(
     let now = look.now;
     let mut found = state
         .people
-        .who(print)
+        .who_at(print, look.bars.same)
         .map(|(name, likeness)| (name, likeness, now));
     // A T7 rematch is written held, never as a real match (Friday's P1 on
     // #7933).
@@ -438,10 +463,11 @@ fn printed(
             // them. No name in the journal.
             None => {
                 let people = state.people;
-                let rematch = state.recent.rematch(
+                let rematch = state.recent.rematch_at(
                     now,
                     |name| people.likeness_to(name, print),
                     people.best_likeness(print).map(|(how, _)| how),
+                    look.bars.rematch,
                 );
                 match who::held_rematch(rematch, held_name.as_deref()) {
                     Some(Rematch::Taken(name, likeness)) => {
@@ -673,6 +699,7 @@ mod tests {
                     near,
                     now,
                     takeover_score: false,
+                    bars: Bars::PRODUCT,
                 },
                 |_| None,
             )
@@ -1001,6 +1028,7 @@ mod tests {
             near: None,
             now,
             takeover_score: false,
+            bars: Bars::PRODUCT,
         };
         let decided = check(&mut state, look(&ann), |_| {
             asked += 1;

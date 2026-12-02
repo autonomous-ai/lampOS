@@ -31,7 +31,7 @@ use lamp_eyes::{
 };
 use serde::Deserialize;
 
-const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--out DIR]
+const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--bars BARS] [--cache FILE] [--out DIR]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -43,7 +43,12 @@ face_recognition_sface_2021dec.onnx. --unit is the eyes' unit file whose Environ
 set the switches the decision reads (LAMP_FACE_STICKY and the rest); without it they are read
 from this process's environment, as the eyes read them. --gate turns LAMP_FACE_MISMATCH_LETS_GO
 on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
-tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor), each optional. Writes looks.jsonl, one line per look in the recording's format,
+tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor), each optional. --bars sets other bars than the product's, for tuning: same=L (a match,
+0.363), rematch=L (T7's, 0.30), hold=L (a miss still like them, and the mismatch's bar, 0.30),
+sticky=S (the sticky hold from the held face's last sighting, 30), each optional. --cache FILE
+keeps each look's faces and the near face's print at a check (owner-only; prints are a
+person's): read when it is there, so detection and recognition run once per recording, written
+when it is not. Writes looks.jsonl, one line per look in the recording's format,
 checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
 likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
 default, made new).";
@@ -167,7 +172,47 @@ struct Options {
     models: PathBuf,
     unit: Option<PathBuf>,
     gate: Option<identity::Gate>,
+    bars: Tuning,
+    cache: Option<PathBuf>,
     out: Option<PathBuf>,
+}
+
+/// `--bars`: the bars and the sticky hold, the product's unless set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tuning {
+    bars: identity::Bars,
+    hold: Option<f32>,
+    sticky: Option<Duration>,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            bars: identity::Bars::PRODUCT,
+            hold: None,
+            sticky: None,
+        }
+    }
+}
+
+fn tuning(text: &str) -> Result<Tuning, String> {
+    let mut tuning = Tuning::default();
+    for pair in text.split(',').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair
+            .split_once('=')
+            .ok_or_else(|| format!("--bars: {pair} is not key=value"))?;
+        let number = value
+            .parse::<f32>()
+            .map_err(|_| format!("--bars: {value} is not a number"))?;
+        match key {
+            "same" => tuning.bars.same = number,
+            "rematch" => tuning.bars.rematch = number,
+            "hold" => tuning.hold = Some(number),
+            "sticky" => tuning.sticky = Some(Duration::from_secs_f32(number)),
+            _ => return Err(format!("--bars: {key} is not known")),
+        }
+    }
+    Ok(tuning)
 }
 
 /// `--gate`'s limits over the product's: `after=3,below=0.3,score=0.85`.
@@ -207,7 +252,7 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
 
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut recording, mut people, mut models, mut unit, mut out) = (None, None, None, None, None);
-    let mut limits = None;
+    let (mut limits, mut bars, mut cache) = (None, Tuning::default(), None);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let value = rest
@@ -220,6 +265,8 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--models" => models = Some(value?),
             "--unit" => unit = Some(value?),
             "--gate" => limits = Some(gate(&value?.to_string_lossy())?),
+            "--bars" => bars = tuning(&value?.to_string_lossy())?,
+            "--cache" => cache = Some(value?),
             "--out" => out = Some(value?),
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
@@ -233,6 +280,8 @@ fn options(args: &[String]) -> Result<Options, String> {
         models: need(models, "--models")?,
         unit,
         gate: limits,
+        bars,
+        cache,
         out,
     })
 }
@@ -287,11 +336,23 @@ fn run(args: &[String]) -> Result<(), String> {
     let mut lines = BufWriter::new(private_file(&written)?);
     let gate = options
         .gate
-        .or(switches.mismatch.then_some(identity::Gate::PRODUCT));
+        .or(switches.mismatch.then_some(identity::Gate::PRODUCT))
+        .map(|gate| identity::Gate {
+            below: options.bars.hold.unwrap_or(gate.below),
+            ..gate
+        });
+    if options.bars != Tuning::default() {
+        eprintln!("lamp-eyes-replay: tuned {:?}", options.bars);
+    }
     if let Some(gate) = gate {
         eprintln!("lamp-eyes-replay: LAMP_FACE_MISMATCH_LETS_GO on, {gate:?}");
     }
-    let mut replay = Replay::new(switches, gate, &detector, &recogniser);
+    let mut replay = Replay::new(switches, gate, options.bars, &detector, &recogniser);
+    let cached = match &options.cache {
+        Some(path) if path.exists() => Some(read_cache(path)?),
+        _ => None,
+    };
+    let mut caching = Vec::new();
     let (mut count, mut checks) = (0_u64, 0_u64);
     for recorded in &looks {
         let people = if recorded.look < enrolled {
@@ -299,17 +360,36 @@ fn run(args: &[String]) -> Result<(), String> {
         } else {
             &everyone
         };
-        let frame = recorded
-            .frame
-            .as_ref()
-            .and_then(|name| fs::read(options.recording.join("frames").join(name)).ok());
-        let look = replay.look(recorded, frame.as_deref(), people);
+        let sight = match &cached {
+            Some(cached) => cached.get(&recorded.look).cloned().flatten(),
+            None => {
+                let frame = recorded
+                    .frame
+                    .as_ref()
+                    .and_then(|name| fs::read(options.recording.join("frames").join(name)).ok());
+                let sight = replay.sight(frame.as_deref(), recorded.check.is_some());
+                if options.cache.is_some() {
+                    caching.push(cache_line(recorded.look, sight.as_ref()));
+                }
+                sight
+            }
+        };
+        let look = replay.look(recorded, sight.as_ref(), people);
         checks += u64::from(look.check.is_some());
         count += 1;
         let text = serde_json::to_string(&look).map_err(|error| error.to_string())?;
         writeln!(lines, "{text}").map_err(|error| say(&written, &error))?;
     }
     lines.flush().map_err(|error| say(&written, &error))?;
+    if let (Some(path), None) = (&options.cache, &cached) {
+        let mut text = caching.join("\n");
+        text.push('\n');
+        write_private(path, text.as_bytes())?;
+        eprintln!(
+            "lamp-eyes-replay: the faces and prints kept in {}",
+            path.display()
+        );
+    }
     let checked = out.join("checks.jsonl");
     let mut text = replay.checks.join("\n");
     text.push('\n');
@@ -338,6 +418,100 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
+/// What a look's frame gives: the working picture's size, the faces found,
+/// and at a check the near face's print and how long it took.
+#[derive(Clone, Debug, PartialEq)]
+struct Sight {
+    filled: (usize, usize),
+    faces: Vec<Face>,
+    print: Option<Vec<f32>>,
+    print_ms: Option<u128>,
+}
+
+/// The near face: the tallest at least `who::NEAR_ENOUGH` of the picture,
+/// as the look loop takes it.
+fn near_of(faces: &[Face], tall: f32) -> Option<usize> {
+    faces
+        .iter()
+        .enumerate()
+        .filter(|(_, face)| face.height / tall >= NEAR_ENOUGH)
+        .max_by(|a, b| (a.1.height / tall).total_cmp(&(b.1.height / tall)))
+        .map(|(index, _)| index)
+}
+
+/// One cache line: a look's sight, or none when its frame gave nothing.
+fn cache_line(look: u64, sight: Option<&Sight>) -> String {
+    let json = sight.map_or_else(
+        || serde_json::json!({ "look": look }),
+        |sight| {
+            let faces: Vec<serde_json::Value> = sight
+                .faces
+                .iter()
+                .map(|face| {
+                    let marks: Vec<f32> = face.marks.iter().flat_map(|(x, y)| [*x, *y]).collect();
+                    serde_json::json!([face.score, face.x, face.y, face.width, face.height, marks])
+                })
+                .collect();
+            serde_json::json!({
+                "look": look,
+                "filled": [sight.filled.0, sight.filled.1],
+                "faces": faces,
+                "print": sight.print,
+                "print_ms": sight.print_ms.map(|ms| u64::try_from(ms).unwrap_or(u64::MAX)),
+            })
+        },
+    );
+    json.to_string()
+}
+
+#[derive(Deserialize)]
+struct CacheLine {
+    look: u64,
+    #[serde(default)]
+    filled: Option<(usize, usize)>,
+    #[serde(default)]
+    faces: Vec<(f32, f32, f32, f32, f32, [f32; 10])>,
+    #[serde(default)]
+    print: Option<Vec<f32>>,
+    #[serde(default)]
+    print_ms: Option<u64>,
+}
+
+fn read_cache(path: &Path) -> Result<std::collections::BTreeMap<u64, Option<Sight>>, String> {
+    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    text.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let line: CacheLine = serde_json::from_str(line)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            let sight = line.filled.map(|filled| Sight {
+                filled,
+                faces: line
+                    .faces
+                    .iter()
+                    .map(|(score, x, y, width, height, marks)| Face {
+                        score: *score,
+                        x: *x,
+                        y: *y,
+                        width: *width,
+                        height: *height,
+                        marks: [
+                            (marks[0], marks[1]),
+                            (marks[2], marks[3]),
+                            (marks[4], marks[5]),
+                            (marks[6], marks[7]),
+                            (marks[8], marks[9]),
+                        ],
+                    })
+                    .collect(),
+                print: line.print.clone(),
+                print_ms: line.print_ms.map(u128::from),
+            });
+            Ok((line.look, sight))
+        })
+        .collect()
+}
+
 /// The replay's state across looks: what the eyes keep between them.
 struct Replay<'a> {
     switches: Switches,
@@ -350,6 +524,7 @@ struct Replay<'a> {
     takeover: Takeover,
     known: Option<identity::Known>,
     mismatch: identity::Mismatch,
+    bars: identity::Bars,
     /// The first look's time, and the instant it stands for.
     start: Option<(u64, Instant)>,
     /// One JSON line per check: the near face's measures, likeness, path.
@@ -360,9 +535,17 @@ impl<'a> Replay<'a> {
     fn new(
         switches: Switches,
         gate: Option<identity::Gate>,
+        tuning: Tuning,
         detector: &'a Detector,
         recogniser: &'a Recogniser,
     ) -> Self {
+        let mut held = switches.held();
+        if let Some(hold) = tuning.hold {
+            held = held.holds_at(hold);
+        }
+        if let Some(sticky) = tuning.sticky {
+            held = held.sticky_for(sticky);
+        }
         let mut ids = Ids::default();
         ids.follows = bus_out::follows_on(switches.known_hold, switches.refound);
         Self {
@@ -371,7 +554,8 @@ impl<'a> Replay<'a> {
             recogniser,
             ids,
             judge: activity::Judge::default(),
-            held: switches.held(),
+            held,
+            bars: tuning.bars,
             recent: Recent::default(),
             takeover: Takeover::default(),
             known: None,
@@ -388,7 +572,48 @@ impl<'a> Replay<'a> {
     }
 
     /// One look, as the look loop makes it; its line.
-    fn look(&mut self, recorded: &Recorded, frame: Option<&[u8]>, people: &People) -> record::Look {
+    /// What a frame gives, as the look loop makes it: decoded (the full
+    /// frame kept with the hold on, for the print), its faces found, and at
+    /// a check the near face's print. None when it cannot be read.
+    fn sight(&self, frame: Option<&[u8]>, check: bool) -> Option<Sight> {
+        let full_crop = self.held.on();
+        let (picture, full) = frame.and_then(|bytes| {
+            if full_crop {
+                Picture::from_jpeg_full(bytes)
+                    .ok()
+                    .map(|(picture, full)| (picture, Some(full)))
+            } else {
+                Picture::from_jpeg(bytes)
+                    .ok()
+                    .map(|picture| (picture, None))
+            }
+        })?;
+        let faces = self.detector.find(&picture).ok()?;
+        let tall = picture.filled.1.max(1) as f32;
+        let began = Instant::now();
+        let print = near_of(&faces, tall)
+            .filter(|_| check)
+            .and_then(|index| match full.as_ref() {
+                Some(full) => who::align_full(full, &faces[index].marks),
+                None => who::align(&picture, &faces[index].marks),
+            })
+            .and_then(|aligned| self.recogniser.print(&aligned).ok());
+        let print_ms = print.as_ref().map(|_| began.elapsed().as_millis());
+        Some(Sight {
+            filled: picture.filled,
+            faces,
+            print,
+            print_ms,
+        })
+    }
+
+    /// One look, as the look loop makes it; its line.
+    fn look(
+        &mut self,
+        recorded: &Recorded,
+        sight: Option<&Sight>,
+        people: &People,
+    ) -> record::Look {
         let now_us = recorded.at_us;
         let now = self.instant(now_us);
         let mut line = record::Look {
@@ -405,55 +630,33 @@ impl<'a> Replay<'a> {
             taking: recorded.taking,
             dropped: recorded.dropped,
         };
-        // As the loop: the full frame kept with the hold on, for the print.
-        let full_crop = self.held.on();
-        let decoded = frame.ok_or_else(String::new).and_then(|bytes| {
-            if full_crop {
-                Picture::from_jpeg_full(bytes).map(|(picture, full)| (picture, Some(full)))
-            } else {
-                Picture::from_jpeg(bytes).map(|picture| (picture, None))
-            }
-        });
         // A frame that cannot be read is a look that made nothing.
-        if let Ok((picture, full)) = decoded
-            && let Ok(faces) = self.detector.find(&picture)
-        {
-            self.seen(
-                &mut line,
-                now_us,
-                now,
-                &picture,
-                full.as_ref(),
-                &faces,
-                recorded,
-                people,
-            );
+        if let Some(sight) = sight {
+            self.seen(&mut line, now_us, now, sight, recorded, people);
         }
         line.known = self.known.as_ref().map(|known| known.0.clone());
         line
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn seen(
         &mut self,
         line: &mut record::Look,
         now_us: u64,
         now: Instant,
-        picture: &Picture,
-        full: Option<&lamp_eyes::picture::Frame>,
-        faces: &[Face],
+        sight: &Sight,
         recorded: &Recorded,
         people: &People,
     ) {
+        let (faces, filled) = (sight.faces.as_slice(), sight.filled);
         // The bus's part (`BusOut::saw`): passing ids and the sitter's judge.
         let boxes: Vec<[f32; 4]> = faces
             .iter()
-            .map(|face| bus_out::edges(face, picture.filled))
+            .map(|face| bus_out::edges(face, filled))
             .collect();
         let numbers = self.ids.of(&boxes, now_us);
         self.judge
-            .looked(now_us, &activity::Look::all(faces, picture.filled));
-        let tall = picture.filled.1.max(1) as f32;
+            .looked(now_us, &activity::Look::all(faces, filled));
+        let tall = filled.1.max(1) as f32;
         let ids = &self.ids;
         self.held.looked(
             |id| {
@@ -464,13 +667,8 @@ impl<'a> Replay<'a> {
             who::any_near(faces, tall),
         );
         let heights: Vec<f32> = faces.iter().map(|face| face.height / tall).collect();
-        let near = faces
-            .iter()
-            .zip(&heights)
-            .enumerate()
-            .filter(|(_, (_, height))| **height >= NEAR_ENOUGH)
-            .max_by(|a, b| a.1.1.total_cmp(b.1.1));
-        line.saw(faces, picture.filled, near.map(|(index, _)| index));
+        let near = near_of(faces, tall).map(|index| (index, (&faces[index], &heights[index])));
+        line.saw(faces, filled, near.map(|(index, _)| index));
         let speaking = self.switches.speaking;
         let near_id = near
             .and_then(|(index, _)| numbers.get(index))
@@ -509,14 +707,7 @@ impl<'a> Replay<'a> {
                 );
             }
         }
-        let began = Instant::now();
-        let print = near
-            .and_then(|(_, (face, _))| match full.filter(|_| self.held.on()) {
-                Some(full) => who::align_full(full, &face.marks),
-                None => who::align(picture, &face.marks),
-            })
-            .and_then(|aligned| self.recogniser.print(&aligned).ok());
-        let print_ms = print.as_ref().map(|_| began.elapsed().as_millis());
+        let (print, print_ms) = (sight.print.clone(), sight.print_ms);
         let likeness = print.as_deref().map_or_else(Vec::new, |print| {
             people
                 .names()
@@ -524,8 +715,7 @@ impl<'a> Replay<'a> {
                 .filter_map(|name| people.likeness_to(&name, print).map(|how| (name, how)))
                 .collect()
         });
-        let seen =
-            near.map(|(_, (face, _))| identity::near(face, picture.filled, near_id.as_deref()));
+        let seen = near.map(|(_, (face, _))| identity::near(face, filled, near_id.as_deref()));
         let measures = serde_json::json!({
             "look": recorded.look,
             "at_unix_ms": recorded.at_unix_ms,
@@ -556,6 +746,7 @@ impl<'a> Replay<'a> {
                 near: seen,
                 now,
                 takeover_score: self.switches.takeover_score,
+                bars: self.bars,
             },
             |_| None,
         );
@@ -639,6 +830,45 @@ mod tests {
         let unit = "Environment=LAMP_FACE_MISMATCH_LETS_GO=on\n";
         assert!(Switches::from_unit(unit).mismatch);
         assert!(!Switches::from_unit("").mismatch);
+    }
+
+    #[test]
+    fn bars_take_other_values_than_the_products() {
+        let tuned = tuning("same=0.4,rematch=0.33,hold=0.32,sticky=15").unwrap();
+        assert_eq!((tuned.bars.same, tuned.bars.rematch), (0.4, 0.33));
+        assert_eq!(
+            (tuned.hold, tuned.sticky),
+            (Some(0.32), Some(Duration::from_secs(15)))
+        );
+        assert_eq!(tuning("").unwrap(), Tuning::default());
+        assert_eq!(Tuning::default().bars, identity::Bars::PRODUCT);
+        assert!(tuning("same").is_err() && tuning("speed=1").is_err() && tuning("same=x").is_err());
+    }
+
+    #[test]
+    fn a_sight_reads_back_from_its_cache_line_as_it_was_written() {
+        let face = Face {
+            score: 0.912_345_6,
+            x: 101.25,
+            y: 40.125,
+            width: 30.5,
+            height: 38.75,
+            marks: [(1.1, 2.2), (3.3, 4.4), (5.5, 6.6), (7.7, 8.8), (9.9, 10.1)],
+        };
+        let sight = Sight {
+            filled: (320, 240),
+            faces: vec![face],
+            print: Some((0..128).map(|index| (index as f32).sin() / 11.3).collect()),
+            print_ms: Some(152),
+        };
+        let path =
+            std::env::temp_dir().join(format!("lamp-eyes-replay-cache-{}", std::process::id()));
+        let text = [cache_line(7, Some(&sight)), cache_line(8, None)].join("\n");
+        std::fs::write(&path, text).unwrap();
+        let read = read_cache(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(read[&7], Some(sight));
+        assert_eq!(read[&8], None);
     }
 
     #[test]
