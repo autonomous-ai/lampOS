@@ -21,13 +21,17 @@
 //! `LAMP_PRESENCE=on`, [`away`] says whether anyone is at the lamp, from the
 //! faces and the voice's lines, on `room/presence` (#1677). With
 //! `LAMP_TURN_TO_ANSWERED=on`, [`answered`] picks the face seen asking as an
-//! answer begins, for the body to turn to while it lasts (#1810).
+//! answer begins, for the body to turn to while it lasts (#1810). With
+//! `LAMP_EYES_CAMERA_IMAGE=on`, [`camera_image`] keeps the camera's newest
+//! frame in a file the `lampos` group may read and says it on
+//! `camera/image`, as ROS programs follow an image topic (#9416).
 pub mod activity;
 pub mod answered;
 pub mod away;
 pub mod blendshapes;
 pub mod bus_out;
 pub mod camera_helper;
+pub mod camera_image;
 pub mod change;
 pub mod face_repair;
 pub mod faces;
