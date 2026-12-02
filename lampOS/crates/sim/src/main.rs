@@ -358,6 +358,8 @@ struct VoicePlan {
     bus_root: PathBuf,
     /// The lamp's eyes' picture (`sight.jpg`) for the voice's looks and full looks, only when the lamp has the camera grant (`--camera`).
     look_file: Option<PathBuf>,
+    /// lamp-tasks' sockets' folder, when the real lamp-tasks serves it (`--tasks-outside`): the voice hands spoken work to it.
+    tasks_folder: Option<PathBuf>,
 }
 
 impl VoicePlan {
@@ -404,6 +406,16 @@ impl VoicePlan {
                 launch
                     .set
                     .push(("LAMP_THREAD_FILE".to_owned(), thread.display().to_string()));
+            }
+        }
+        // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
+        // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
+        if let Some(folder) = &self.tasks_folder {
+            let harness = Path::new("/usr/local/bin/harness");
+            if harness.exists() {
+                launch
+                    .set
+                    .extend(lamp_sim::real_voice::tasks_environment(folder, harness));
             }
         }
         // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
@@ -527,6 +539,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 dir: dir.to_owned(),
                 bin: bin.clone(),
                 bus_root: bus_root.clone(),
+                tasks_folder: lamp_sim::tasks::outside(args).then(|| lamp_sim::tasks::folder(dir)),
                 look_file: args
                     .iter()
                     .any(|a| a == "--camera" || a == "--camera=always")
