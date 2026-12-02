@@ -99,6 +99,11 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/python/tests"
+      - name: Hackathon starter examples, using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          # Required after #9429 integrates: no conditional skip for missing examples.
+          LAMP_PYTHON_SOURCE="$KIT_ROOT/dev/python" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/examples/tests"
       - name: Fresh source installation using the guide package path
         run: |
           python -m venv "$RUNNER_TEMP/guide-venv"
