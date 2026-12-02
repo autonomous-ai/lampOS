@@ -3,7 +3,7 @@
 ## Organisers · preparation card
 
 **Fill each handout before doors open:** network/password · lamp's `.local` name ·
-kit release/commit · Python ZIP install command · starter ZIP · help-desk contact.
+kit release/commit · start-guide install command · starter ZIP · help-desk contact.
 Take the tested kit version from [#9418](https://github.com/autonomous-ai/lampOS/issues/9418),
 then freeze the downloads. This draft does not designate a release.
 
@@ -23,8 +23,8 @@ then freeze the downloads. This draft does not designate a release.
 - [ ] **Label each lamp and matching card with its `.local` name.** Record its
   table/team. Confirm the physical label before running any program.
 - [ ] **Prepare downloads.** Cache the tested kit ZIP. Supply a starter ZIP that
-  extracts as `examples/` in the team's folder. Fill `<KIT_COMMIT>` below with
-  the tested commit; PyPI's unrelated `lamp` is not this client. Rehearse on a
+  extracts as `examples/` in the team's folder. Use the start guide’s install line below;
+  PyPI’s unrelated `lamp` is not this client. Freeze the tested download for the event. Rehearse on a
   clean laptop and pre-download if installation cannot fit the ten-minute track.
 - [ ] **Check optional services.** Test actual results: fast needs `think.sock`,
   slow needs matching bridge/client integration, and `memory/call` is not open
@@ -48,15 +48,15 @@ separate local-network prompt too.
 **0–2 minutes:** join the organiser's LAN. Match your lamp's physical label and
 card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
 
-**2–5 minutes:** use the card's **filled-in** install command (`<KIT_COMMIT>` is
-only a placeholder). Extract the supplied starter ZIP here as `examples/`.
+**2–5 minutes:** use the same install line as the start guide; it will change
+to the lamp-served wheel when available. Extract the starter ZIP as `examples/`.
 
 ```sh
 mkdir -p lamp-hackathon
 cd lamp-hackathon
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "https://github.com/autonomous-ai/lampOS/archive/<KIT_COMMIT>.zip#subdirectory=lampOS/dev/python"
+pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
 export LAMP=lamp-xxxx.local
 ```
 
@@ -70,15 +70,18 @@ with lamp.connect():
 PY
 ```
 
+The read should print a joint-state object with names and positions. `None`
+means no sample arrived: ask the organiser before proceeding.
+
 **7–10 minutes:** with the organiser's lamp ready and its movement space clear:
 
 ```sh
 python examples/new_gesture.py
 ```
 
-Expect one small curious look and a matching `body/gesture` result. `dropped`
-means the body declined it; ask the organiser. Change one small pose value and
-explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/524328efd1478ba28debdb3ba441d1b51c17831d/lampOS/dev/examples/README.md)
+Expect a base turn and small arm sway, then a matching `body/gesture` result.
+A refusal prints its reason; ask the organiser. Change one small pose value and
+explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/third/kit-examples-9418/lampOS/dev/examples/README.md)
 has seven more programs. Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.
 
