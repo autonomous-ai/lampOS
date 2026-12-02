@@ -961,6 +961,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_SKILL_YES_CARRY` | After the lamp reads back a skill it made, your "Yes." counts even if it took a while. |
 | `LAMP_CONVERSATION_CARRIES_OWN_TRACK` | A hand over your face mid-talk no longer makes the lamp treat your next line as someone else's. |
 | `LAMP_CONVERSATION_CARRIED_MEMORY` | Mid-talk, while only your face is in view, the lamp recalls and saves for you, but never forgets anything. |
+| `LAMP_CONVERSATION_LAMP_LINES_TOLD` | Ask the lamp what it just reminded or told you, and it knows what it said. |
 | `LAMP_HELD_WORDS_SEEN` | When a cough or knock cuts you off just after you spoke to the lamp, it still answers what you said as yours. |
 | `LAMP_BACKCHANNEL_DEBUG` | Nothing you'd notice: for debugging, it logs short replies like "yeah" said while the lamp talks. |
 | `LAMP_ASIDES_HOLD` | Short asides like "wow" or "hmm, interesting" while the lamp talks no longer stop its story. |
