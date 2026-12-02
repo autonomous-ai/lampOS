@@ -122,6 +122,7 @@ pub const UNITS: &[&str] = &[
     "lamp-apps-start.service",
     "lamp-body-port.service",
     "lamp-body.service",
+    "lamp-bridge.service",
     "lamp-cloud.service",
     "lamp-control.service",
     "lamp-controls.service",
