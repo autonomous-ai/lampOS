@@ -295,7 +295,7 @@ The admin socket's `{"clients": true}` answer also says `listening`: whether the
 - **Listening:** `--listen`, `0.0.0.0:7731` by default. TLS 1.3 only, and only `/v1`: any other path is 404 before the WebSocket opens.
   - Frames are capped at 64 KiB, text only. With `LAMP_NPU=on`, a `pose` alone may be up to 256 KiB, from a computer that said hello on the lamp's own network or an app on the lamp (off, every door reads 64 KiB at most); any other frame over 64 KiB is answered `bad_request` ("frame over 64 KiB: …") and its connection closed. The remote door (`--remote on`), the local agent's socket and the run socket read 64 KiB at most.
   - The TLS and WebSocket handshakes must finish within 10 s of the TCP connection, or it is closed.
-  - At most 32 connections at once, and 16 from one address (4 until 3 Dec 2026: each OpenClaw run keeps a `lamp-mcp` connected and host apps reach the door as 127.0.0.1 through the container's door relay). Past either, a new connection is closed at once, holding nothing, and the journal says so once a minute for that address (`lamp-control: connections from <address> at the limit (16)`; `connections at the limit (32)` for the total). An accept that fails waits 100 ms before the next.
+  - At most 128 connections at once (32 until 3 Dec 2026; about 163 kB each idle, 21 MB in all, measured), and 16 from one address (4 until 3 Dec 2026: each OpenClaw run keeps a `lamp-mcp` connected and host apps reach the door as 127.0.0.1 through the container's door relay). Past either, a new connection is closed at once, holding nothing, and the journal says so once a minute for that address (`lamp-control: connections from <address> at the limit (16)`; `connections at the limit (32)` for the total). An accept that fails waits 100 ms before the next.
   - A connection that hasn't said `hello` within 30 s of its welcome is closed, a `pair` first included, and other frames before it buy no more time. One quiet for 2 minutes after `hello` is closed too. A WebSocket ping or pong counts, so a client that only listens stays open on its keepalive.
   - Lease changes (a lapse, a conversation, a hand) go to every connection of the computer that held the lease.
 - **The owner's side:** `--admin-socket`, `/run/lampos-control/admin.sock`, 0600 in a 0700 folder, one JSON object a line:
@@ -448,7 +448,7 @@ no state, a blank credential or a state that names no installed build, `build` i
    `retry_ms`); junk proofs never void the owner's code.
 3. **The lamp** checks the proof, keeps `{key, name, grants, paired_at}` in
    `/var/lib/lampos-control/clients.json` (0600, written whole and renamed
-   over, at most 16 computers; the code isn't spent when the lamp is full,
+   over, at most 128 computers (16 until 3 Dec 2026); the code isn't spent when the lamp is full,
    and the same key pairing again replaces itself; a grant the file names
    that this build doesn't know, a newer lamp-control's kept before an
    update went back, is never granted and is written back as it was, so an

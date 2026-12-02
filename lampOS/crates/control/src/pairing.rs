@@ -48,8 +48,14 @@ pub const HELLO_CONTEXT: &[u8] = b"lampos/v1/hello\0";
 pub const CODE_FOR_US: u64 = 5 * 60 * 1_000_000;
 /// The least time between two pairing tries, across every connection.
 pub const TRY_EVERY_US: u64 = 1_000_000;
-/// How many computers one lamp keeps paired.
-pub const CLIENTS_MAX: usize = 16;
+/// How many computers one lamp keeps paired. 128 (was 16, 3 Dec 2026, the
+/// owner's decision). What held a count of 16 was checked: the store is one
+/// JSON file read whole (no size cap), the paired-by side file's cap
+/// ([`crate::paired_by::FILE_MOST_BYTES`]) holds 128 marks in about a tenth
+/// of it, and the app's computer list (`control.clients`, read by lamp-cloud
+/// up to 64 KiB) stays under that with 128 computers of the longest names
+/// (`server::tests::the_computers_list_of_128_fits_what_the_app_reads`).
+pub const CLIENTS_MAX: usize = 128;
 
 /// A fresh nonce for a connection's `welcome`.
 pub fn nonce(random: &dyn SecureRandom) -> [u8; 32] {
