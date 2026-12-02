@@ -424,3 +424,26 @@ fn the_kits_two_examples_are_ready_to_push() {
     assert_eq!(step.run, "scripts/main.py");
     assert!(slow.grants.is_empty());
 }
+
+#[test]
+fn the_kits_two_examples_pushed_load_as_the_running_program_loads_them() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/examples/skills");
+    let lamp = lamp();
+    for name in ["pep-talk", "evening-plan"] {
+        let out = lamp.dir.path().join("out");
+        let _ = fs::remove_dir_all(&out);
+        let bytes = fs::read(pack(&examples.join(name), &out).unwrap()).unwrap();
+        let sha = sha256_hex(&bytes);
+        fs::write(lamp.kit.join(format!("{sha}.tar")), &bytes).unwrap();
+        let done = install(&lamp, &sha);
+        assert_eq!(done["done"]["name"], name, "{done}");
+        assert_eq!(done["done"]["on"], true, "{done}");
+    }
+    let fast = loaded(&lamp, "pep-talk").unwrap();
+    assert_eq!(fast.tool.as_deref(), Some("pep_talk"));
+    // The developer folder's, as a computer's push: its script is carried.
+    let slow = loaded(&lamp, "evening-plan").unwrap();
+    assert_eq!(slow.pushed_by.as_deref(), Some("developer kit"));
+    let step = slow.task_step().expect("a task for the lamp's agent");
+    assert_eq!(step.run, "scripts/main.py");
+}

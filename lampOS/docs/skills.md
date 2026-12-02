@@ -3005,9 +3005,11 @@ loads it as it loads theirs, within 2 s:
   asker by its unit (`package::Asker::Bridge`, `package::BRIDGE`) and reads
   the kit's own switch at each request: `/etc/lampOS/kit/on`, set and
   cleared by root's `lamp-setup kit on|off` (#9438), on only as a plain
-  file, never a link, owned by root, writable by root alone, holding `on`
+  file, never a link, owned by root with mode 0644 and holding exactly
+  `on` and a line end, in `/etc/lampOS/kit` (root's, 0755) inside
+  `/etc/lampOS` (root's, written by no one else, open to pass through)
   (`lamp_skills::kit_flag::on`, a stand-in for #9438's
-  `lamp_update::developer::on()` until it lands). Off, the bridge is
+  `lamp_update::developer::on()` with its rules, until it lands). Off, the bridge is
   answered `the developer kit is off on this lamp: it changes the lamp's
   skills only while the kit is on` (`package::KIT_OFF`), before its line
   is read, with nothing done. The app's Connect SDK
