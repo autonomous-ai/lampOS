@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from conftest import FakeBody
+from conftest import FakeBody, FakeRing
 
 import lamp
 
@@ -254,3 +254,34 @@ def test_a_light_held_past_the_lamps_close_lapses_quietly(bridge, conn, monkeypa
         time.sleep(0.2)
     assert [record.getMessage() for record in caplog.records if "light" in record.getMessage()] == []
     assert glow._renewing is not None and not glow._renewing.is_alive()
+
+
+def test_a_light_says_whether_the_ring_showed_it(bridge, conn, monkeypatch):
+    # Confirmed by default (the RC1 developer's run, 3 Dec): the ring's own word on the light,
+    # light/reached once shown, light/outranked when held under another, by its source.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.3)
+    FakeBody(bridge).known_to(conn)
+    ring = FakeRing(bridge)
+    until(lambda: {"light/reached", "light/outranked"} <= {each["topic"] for each in conn.topics()})
+    with conn.light("cyan", 4) as glow:
+        assert (glow.shown, glow.outranked_by) == (True, None)
+    ring.says = "outranked"
+    with conn.light("cyan", 4, seconds=2) as glow:
+        assert (glow.shown, glow.outranked_by) == (False, "skill:dance")
+    ring.says = None  # said neither, as while the lamp talks: not known, after a little while
+    started = time.monotonic()
+    with conn.light("cyan", 4) as glow:
+        assert glow.shown is None and 0.25 < time.monotonic() - started < 1.0
+    ring.says = "reached"
+    started = time.monotonic()
+    with conn.light("cyan", 4, wait=False) as glow:  # asked, and nothing waited for
+        assert glow.shown is None and time.monotonic() - started < 0.2
+    until(lambda: [topic for topic, _ in bridge.published].count("light/request") == 8)  # each asked and given back
+
+
+def test_a_lamp_without_the_rings_word_is_not_waited_on(bridge, conn):
+    FakeBody(bridge).known_to(conn)  # no light/reached nor light/outranked: a lamp before #1146
+    started = time.monotonic()
+    glow = conn.light("warm", 2, seconds=1)
+    assert glow.shown is None and time.monotonic() - started < 0.3
+    glow.release()

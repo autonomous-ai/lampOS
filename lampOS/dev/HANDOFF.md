@@ -37,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 235 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 319 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -70,10 +70,17 @@ reference are Builder #3's.
 - **Helpers (the hackathon team's asks, 3 Dec):** `lamp.light(colour, level, seconds=None)` asks
   for the ring on `light/request`, its claim on the lamp's clock (`expression/state`'s stamp),
   asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
-  (a claim until now). `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail from its
-  blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder; Pillow's
-  block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a frame on
-  this Mac, about 35 ms on the lamp). `think_slow` returns a SlowAnswer, a `str` with `.task_id`
+  (a claim until now); it waits 2 s at most for the ring's word, `glow.shown` True on
+  `light/reached`, False on `light/outranked` (`outranked_by` its source), None for neither
+  (`wait=False` doesn't wait). `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
+  from its blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder;
+  Pillow's block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a
+  frame on this Mac, about 35 ms on the lamp); it takes the camera/jpeg message itself, its
+  data's base64 text or bytes. Every segment, table and size is checked against the data there
+  is, as libjpeg checks them, before anything is made for the picture (the Reviewer's P3 on
+  #9479): what it can't decode honestly (progressive, CMYK, YCCK, RGB, 12-bit, over 16
+  megapixels, a broken file) is a ValueError, never another error or a wrong picture; tested
+  on pictures made block by block and on every cut and byte change of six small JPEGs. `think_slow` returns a SlowAnswer, a `str` with `.task_id`
   and `.store`. `lamp.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
   #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
   moves are named after `LAMP_APP`, else its folder when its file is `main.py`, else its file.
@@ -103,11 +110,17 @@ reference are Builder #3's.
   to use, in the library, `lm find`, `doctor` and `mirror` alike (the second reader's P2 on
   #9468). Mirror's address writes an IPv6 zone `%25`, as RFC 6874 has it. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
-- **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
-  listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
-  first; an event's past messages are never replayed. `publish` keeps the bus's name rule
-  (`crates/bus/src/name.rs`, ROS's) before sending, and `lm pub` says "sent", since nothing
-  confirms a message; a refusal the bridge states in a status fails it (exit 1).
+- **Topics:** a topic not advertised yet is waited for (ROS's habit: listen first, then start
+  the publisher): without a timeout until it comes, a name near one there said once as a
+  warning (the RC1 developer's run: an app listening for a teammate's topic crash-looped); with
+  one, up to it, never past `seconds`, then UnknownTopic. A name no topic can have (a space, a
+  capital) is a ValueError at once. Only a `"lamp_kind": "latest"` channel has a kept value,
+  which every listener gets first; an event's past messages are never replayed. `publish`
+  keeps the bus's name rule (`crates/bus/src/name.rs`, ROS's) before sending; `latest=True`
+  (`lm pub --latest`) advertises a topic it makes as `lamp_kind` latest (#9491), so programs
+  share a state, the default an event; a topic programs made goes about 10 s after none
+  publishes it. `lm pub` says "sent", since nothing confirms a message; a refusal the bridge
+  states in a status fails it (exit 1).
 - **think_slow (#9433):** subscribes to `think/slow/events` first, matches both `task_id` and
   `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
   unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
@@ -118,13 +131,20 @@ reference are Builder #3's.
   "not rendered".
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
-  1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
-  reach (`body/limits`), or a joint outside it now (`body/joint_states`), is a warning. With
-  `wait=True` (`lm move` and `lm call body/mood` with a gesture wait by default, `--no-wait`
-  not), the body's word on `body/gesture`: `over` returns, `dropped` raises `ServiceError` with
-  its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
-  `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
-  nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
+  1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first. Where `body/limits`
+  gives a joint's move `reach` (#9484: counts each side of standing, what a move sent is held
+  to), a frame past it is refused before sending (ValueError, naming the joint and the
+  degrees); a frame that drives a joint past its least or most is a warning, and a lamp at
+  rest outside a joint's window (folded) is no warning. It waits by default (`wait=False` only
+  sends), as `lm move` and `lm call body/mood` with a gesture do (`--no-wait` not): the body's
+  word on `body/gesture`, `over` returns, `dropped` raises `ServiceError` with its `reason`
+  first (#9484: plain words on every drop and end), else its `why`, `asleep` said with the
+  skill that holds the nights (`expression/state`'s `asleep`, `expression/sleep_claim`); only
+  with neither, for a move, that its name may be one past the body's 64, said as a maybe.
+  `lamp.gesture(name)` plays one of the body's own, as its `body/limits` names them (#9484),
+  else the six (`GESTURES`), refusing another at once with the name near it; one sent anyway
+  is dropped at once, "not a gesture this body has". A program's moves are named after
+  `LAMP_APP` on the lamp, else its folder when its file is `main.py`, else its file (`move`
   for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
   carry no request id, so the reader numbers each message as it receives it (before it does
   anything with it), and the writer marks the request's write with that count, just before and
@@ -142,7 +162,10 @@ reference are Builder #3's.
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
   `apps/start`; `timeout` is each answer's, from when the files have gone out. The name is the
-  file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`.
+  file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`. The bridge
+  (#9447) starts a program again only after a failure: an exit 0 is `finished`, said as done
+  by `lm deploy`, `lm start` and `lm apps`; `always=True` (`lm deploy --always`) sends
+  `restart: "always"`, and only then (a bridge before it restarts every program).
   `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
   `follow=True` each new one after: it listens first (waiting for a channel just made) and only
   then asks for the kept lines, and a kept line's own live copy, come before or after, is given
@@ -157,9 +180,18 @@ reference are Builder #3's.
   `metadata.library_version`, with `library` its distribution; else the wheel named at `/pip/`)
   and gives the lamp's own install line
   to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
-  under 100) or folded. Both try every address a name resolves to, in turn, as connecting does.
-  Ctrl-C stopping a one-shot command exits 130 ("interrupted before it finished"); a stream
-  ends quietly. With `--json` anywhere, a command line argparse refuses is `{"error", "exit"}`.
+  under 100) or folded, a hand the body feels (`body/hand` pushed: moves dropped until it lets
+  go), and whether think fast runs (a `think/fast` call with no prompt: lamp-tasks refuses it
+  without the model, the bridge says "no such socket" when its socket isn't there). Both try
+  every address a name resolves to, in turn, as connecting does; `lm find` says an address
+  given once. `lm mirror` exits 3 only for a name that doesn't resolve: where Python can't
+  reach the lamp (macOS's Local Network allows each app on its own) it gives the page by
+  address all the same, with why and the fix. The Local Network fix is the start page's words:
+  quit the app and open it again; a new tab or window isn't enough. `--lamp` takes Mirror's
+  own address too, `http://host:8765/`. Ctrl-C stopping a one-shot command exits 130
+  ("interrupted before it finished"), `lm echo --once` too; a stream ends quietly. `--json` is
+  JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a
+  command line argparse refuses `{"error", "exit"}`.
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
   never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
