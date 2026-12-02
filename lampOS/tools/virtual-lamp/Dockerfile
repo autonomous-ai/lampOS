@@ -44,14 +44,16 @@ RUN apt-get update \
 WORKDIR /src
 COPY lampOS/ ./lampOS/
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
-# The sources are touched: the target folder is a build cache that outlives this layer, and a source COPY'd with an older time than the cache's objects
-# would be taken as built (a stale lamp-sim library under a new main).
+# The sources of a crate whose files changed since the last build are touched (its hash is kept in the cache folder): the target folder is a build cache that
+# outlives this layer, and a source COPY'd with an older time than the cache's objects would be taken as built (a stale lamp-sim library under a new main).
+# A crate that did not change keeps its objects, so the next build compiles only what changed.
 ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
- && find crates -name '*.rs' -exec touch {} + \
+ && for c in crates/*/; do n=$(basename "$c"); h=$(find "$c" -type f | sort | xargs sha256sum | sha256sum | cut -c1-64); \
+    if [ "$(cat "target/.src-$n" 2>/dev/null)" != "$h" ]; then find "$c" -name '*.rs' -exec touch {} +; echo "$h" > "target/.src-$n"; fi; done \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-actions -p lamp-schedule \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && mkdir -p /out \
