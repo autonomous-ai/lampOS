@@ -48,8 +48,11 @@ pub const SEALED_V: u64 = 1;
 /// on it, so it is bounded short.
 pub const WAIT: Duration = Duration::from_secs(3);
 
-/// The most bytes read of lamp-control's answer: 16 computers' rows at most.
-const ANSWER_MOST: u64 = 64 * 1024;
+/// The most bytes read of lamp-control's answer: 128 computers' rows at
+/// most (65 KB with the longest names and every grant, measured in
+/// lamp-control's `the_computers_list_of_128_fits_what_the_app_reads`, which
+/// holds this cap), with room for more grants. It was 64 KiB for 16.
+const ANSWER_MOST: u64 = 256 * 1024;
 
 /// How long `system.info` waits for lamp-control's `features`.
 const FEATURES_WAIT: Duration = Duration::from_millis(300);
