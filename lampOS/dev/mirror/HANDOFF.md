@@ -13,8 +13,11 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   connecting or "disconnected, retrying in N s" (it reconnects by itself, 0.5 s doubling to 5 s), the bridge's
   name, and how many topics and services there are. The default address is the page's own host and port.
 - **The lamp:** lamp-school's 3D lamp (`lampOS/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
-  path, nothing copied), posed from `body/joint_states` and lit from `light/state`, with the five joints in degrees
-  and the light's colour and level. Orbit and zoom with the mouse.
+  path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
+  the lamp shows: `light/drawn` (what the ring drew, a program's `light/request` glow included) while it is fresh,
+  said within 3 s by its arrival and, once the lamp's clock is known, by its sending time; else the person's
+  `light/state` (dimmed in the chip when that too is older than 3 s). The chip says which (`data-source`, and its
+  title). Orbit and zoom with the mouse.
 - **Camera:** `camera/jpeg`, its rate, size and capture age. A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
@@ -48,7 +51,10 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   `fromCounts(counts - STAND)` with `STAND = [1900, 2044, 2015, 2639, 2570]` (head pitch up-positive, fewer counts).
 - `body/limits` (`lamp_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
   replace STAND's for those two.
-- `light/state` (`lamp_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`), `level` 1 to 5.
+- `light/drawn` and `light/state` (both `lamp_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
+  `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
+  each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
+  nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
 - `mic1/audio`, `mic2/audio` (`lamp_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
   `lamp_msgs/Audio` or its name ends in `audio`, `sleep_audio` or `play`.
@@ -80,18 +86,22 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   (lamp-school degrees), `--light red,5` the light, and `--camera-age 3600` makes every capture an hour old. As
   lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
-  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It serves `dist/`, so
+  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It says `light/drawn` as
+  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). It serves `dist/`, so
   build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age and the refusal matcher, with no
-  browser (`tests/unit/`, 18 tests).
+  browser (`tests/unit/`, 22 tests).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Eight tests, all passing on 2 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432: a burst of
+  Nine tests, all passing on 2 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
   or loudness; a Stop while the start is held wins, and a refused start leaves Listen off; `invalid//topic` shows
   the refusal, twice; a capture an hour old shows "captured 1.0 h ago", dimmed; mic2 chosen and listening stays
   chosen and read through a bridge restart, stays chosen and "not advertised" (mic1 not read) when the bridge comes
-  back without it, and plays again when it is back (the old selection code fails this). `tests/mirror.spec.ts`:
+  back without it, and plays again when it is back (the old selection code fails this); a purple glow published
+  on `light/drawn` over a warm `light/state` turns the ring and the chip purple, and after 3 s with no more said
+  the ring is warm again (Mirror reading `light/state` only fails this). `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
   the filter works, `dev/echo` returns its request, a publish on `mirror/test` comes back as a topic, captions
@@ -115,5 +125,7 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
    would remove that dependency (lamp-school's owner's call).
 5. `motion.ts` pulls lamp-school's `clips.json` (about 40 KB) into the bundle through `stage.ts`; an alias to a stub
    would drop it if size gets tight.
-6. Possible additions: the ring per pixel when a computer draws pixels (Mirror shows the named colour only), a
+6. Possible additions: the ring per pixel when a computer draws pixels (`light/drawn` names only the nearest colour,
+   which Mirror shows; the pixels themselves are on `light/request`), the ring's own patterns (breathe, candle,
+   pulse), a
    ghost of `commanded` beside `position`, Foxglove layouts (later, as the owner said).

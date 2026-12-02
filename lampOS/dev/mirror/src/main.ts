@@ -13,7 +13,7 @@ import './style.css';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
-import { LampClock, ago, captureAge } from './fresh.ts';
+import { LampClock, ShownLight, ago, captureAge } from './fresh.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -100,14 +100,30 @@ const jointCells = NAMES.map((name) => {
 });
 link.subscribe('body/joint_states', (message) => lamp?.joints(message as object));
 link.subscribe('body/limits', (message) => lamp?.limits(message as object));
-link.subscribe('light/state', (message) => {
-  lamp?.light(message as object);
-  const light = message as { on?: boolean; colour?: string; level?: number };
+// The ring shows the light the lamp shows: what its ring drew (light/drawn, a program's glow from light/request
+// included) while that is fresh, else the person's own light (light/state). fresh.ts ShownLight chooses.
+const shownLight = new ShownLight();
+let lightShown = '';
+const showLight = () => {
+  const now = shownLight.now(performance.now(), lampClock.lampNowMs());
+  if (!now) return;
+  const key = JSON.stringify([now.source, now.stale, now.light]);
+  if (key === lightShown) return;
+  lightShown = key;
+  lamp?.light(now.light as object);
+  const light = now.light as { on?: boolean; colour?: string; level?: number };
   lightChip.dataset.on = String(light.on !== false);
+  lightChip.dataset.source = now.source;
+  lightChip.dataset.stale = String(now.stale);
+  lightChip.title = now.source === 'light/drawn' ? 'What the ring draws (light/drawn)'
+    : `The person's light (light/state): the ring has not said lately what it draws${now.stale ? ', and the light has not been said lately either' : ''}`;
   lightChip.querySelector('span')!.textContent = light.on === false ? `off (${light.colour ?? '?'})` : `${light.colour ?? '?'} · ${light.level ?? '?'}`;
   const swatch = lightChip.querySelector('i')!;
   swatch.style.background = light.on === false ? 'transparent' : (TINT_CSS[String(light.colour)] ?? '#ffb547');
-});
+};
+link.subscribe('light/state', (message) => { shownLight.fromState(message); showLight(); });
+link.subscribe('light/drawn', (message, _bytes, sentNs) => { shownLight.fromDrawn(message, sentNs); showLight(); });
+window.setInterval(showLight, 250);
 const TINT_CSS: Record<string, string> = {
   yellow: '#ffcc00', red: '#ff2a2a', green: '#1fff3a', blue: '#2f6bff', cyan: '#00e5ff', purple: '#a000ff', orange: '#ff6a00',
   pink: '#ff5a8a', white: '#fff0dc', warm: '#ff9a1f',
@@ -491,6 +507,7 @@ declare global {
       ready: Promise<boolean>; drawn: () => number[]; said: () => number[]; soundBlocks: () => number; link: Link;
       listening: () => { phase: string; topic: string; note: string; lost: number; blocks: number; cancelled: number; pending: number; sequence: number | null; level: number };
       Player: typeof Player;
+      ring: () => number[];
     };
   }
 }
@@ -501,4 +518,5 @@ window.mirror = {
     pending: player.pending, sequence: player.header?.sequence ?? null, level: player.levelAt(),
   }),
   Player,
+  ring: () => lamp?.ringNow() ?? [],
 };
