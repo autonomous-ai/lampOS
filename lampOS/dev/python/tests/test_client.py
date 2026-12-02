@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import struct
 import threading
@@ -204,11 +205,11 @@ def test_a_service_that_goes_away_mid_call_fails_the_call(bridge, conn):
 def test_unknown_topics_and_services_raise_with_a_suggestion(conn, monkeypatch):
     monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.05)  # each unknown topic waits this long first
     with pytest.raises(lamp.UnknownTopic, match="did you mean 'room/presence'"):
-        conn.listen("room/presense")
+        conn.listen("room/presense", timeout=0.05)  # a timeout given: no topic in it is an error
     with pytest.raises(lamp.UnknownTopic):
-        conn.latest("no/such")
+        conn.latest("no/such", timeout=0.05)
     with pytest.raises(lamp.UnknownTopic):
-        conn.subscribe("no/such", print)
+        conn.subscribe("no/such", print, timeout=0.05)
     with pytest.raises(lamp.UnknownService, match="did you mean 'voice/say'"):
         conn.call("voice/sya", {"text": "Hi"})
     assert issubclass(lamp.UnknownTopic, LookupError)
@@ -418,10 +419,9 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
         bridge.wait_for(lambda: "my/late" in bridge.subscribed())
         bridge.emit("my/late", {"x": 1})
         assert next(late) == {"x": 1}
-    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.3)
     started = time.monotonic()
     with pytest.raises(lamp.UnknownTopic):
-        conn.listen("my/never")
+        conn.listen("my/never", timeout=0.3)
     assert 0.25 < time.monotonic() - started < 1.5
 
 
@@ -466,9 +466,9 @@ def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeyp
         bridge.wait_for(lambda: "my/later_too" in bridge.subscribed())
         bridge.emit("my/later_too", {"x": 2})
         until(lambda: got == [{"x": 2}])
-    # Without one, a name that isn't there is a mistake, said after the rescan's wait; and
-    # seconds bounds the wait as it bounds the listening.
-    for look in (lambda: conn.listen("my/never"), lambda: conn.listen("my/never", seconds=0.2, timeout=5)):
+    # A timeout given, a name not there within it is a mistake; and seconds bounds the wait as it
+    # bounds the listening.
+    for look in (lambda: conn.listen("my/never", timeout=0.1), lambda: conn.listen("my/never", seconds=0.2, timeout=5)):
         started = time.monotonic()
         with pytest.raises(lamp.UnknownTopic):
             look()
@@ -838,3 +838,107 @@ def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
     with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
     assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_the_time(monkeypatch):
+    # The second reader's P2 on #9468 at 0f3be47d99, in the library too: an A lookup failing only
+    # after the time (a Mac's takes about 5 s) was said "no answer ... is the lamp on?".
+    def unanswered(host, *args, **kwargs):
+        time.sleep(0.15)
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unanswered)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-zzzz.local", timeout=0.1)
+    assert str(raised.value) == (
+        "could not connect to the lamp's bridge at ws://lamp-zzzz.local:8765: "
+        "[Errno 8] nodename nor servname provided, or not known"
+    )
+
+
+def test_an_address_found_once_the_time_is_spent_is_never_said_silent(monkeypatch):
+    tried: list = []
+
+    def late(host, port, *args, **kwargs):
+        time.sleep(0.15)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+
+    def dial(address, *args, **kwargs):
+        tried.append(address)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(socket, "getaddrinfo", late)
+    monkeypatch.setattr(socket, "create_connection", dial)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-1a2b.local", timeout=0.1)
+    assert re.fullmatch(
+        r"looking up lamp-1a2b\.local took 0\.\d s, all the time given, so 10\.9\.9\.1 wasn't tried: "
+        r"connect by its address, 10\.9\.9\.1, which needs no lookup",
+        str(raised.value),
+    ), raised.value
+    assert tried == []
+
+
+def test_a_topic_not_there_yet_is_waited_for_until_it_comes_without_a_timeout(bridge, conn, caplog):
+    # The RC1 developer's run (3 Dec): a program listening for a teammate's topic failed after
+    # 2.5 s, and its app was restarted again and again. As ros2 topic echo: it waits.
+    threading.Timer(3.0, lambda: bridge.add_topic("team/score", kind="event")).start()
+    got: list = []
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        with conn.listen("team/score") as scores, conn.subscribe("team/score", got.append):
+            bridge.wait_for(lambda: "team/score" in bridge.subscribed(), 5)
+            bridge.emit("team/score", {"n": 1})
+            assert next(scores) == {"n": 1}
+            until(lambda: got == [{"n": 1}])
+    assert caplog.records == []  # no name near it: nothing to say
+    # A name near one there is said once, as a warning: a typo would wait for ever otherwise.
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        with conn.listen("room/presense", seconds=0.2) as listened:
+            assert list(listened) == []  # its seconds end it
+    assert [record.getMessage() for record in caplog.records] == [
+        "lamp: no topic 'room/presense' on this lamp yet, waiting for it; did you mean 'room/presence'?"
+    ]
+
+
+def test_a_name_no_topic_can_have_is_refused_at_once(conn):
+    for name in ("Bad Topic", "Room/presence", "room//presence", "/room", "room/", ""):
+        started = time.monotonic()
+        with pytest.raises(ValueError, match="a topic's name is words of a-z, 0-9, _ and -, joined by /"):
+            conn.listen(name)
+        assert time.monotonic() - started < 0.1
+    with pytest.raises(ValueError, match="no topic can be named"):
+        conn.subscribe("Bad Topic", print)
+    with pytest.raises(ValueError, match="no topic can be named"):
+        conn.latest("Bad Topic")
+    with pytest.raises(TypeError, match="a topic is a name"):
+        conn.listen(42)  # type: ignore[arg-type]
+    with conn.listen("apps/desk-nudge/log", seconds=0.05):  # the bridge's own: a program's log
+        pass
+
+
+def test_mirrors_address_is_taken_as_the_lamps(bridge):
+    # The RC1 developer's run: --lamp http://host:8765/, Mirror's address, exited 3.
+    with lamp.connect(f"http://127.0.0.1:{bridge.port}/") as by_page:
+        assert by_page.url == f"ws://127.0.0.1:{bridge.port}"
+    assert lamp.client._url("http://lamp-1a2b.local/", 8765) == "ws://lamp-1a2b.local:8765"
+    assert lamp.client._url("https://10.0.0.5:8443", 8765) == "wss://10.0.0.5:8443"
+
+
+def test_a_topic_published_as_latest_keeps_its_newest_for_who_listens_later(bridge, conn, caplog):
+    # #9491 (first/kit-topics at 9df893894e): a client may advertise a topic it makes as latest,
+    # so programs share a state, said on the advertise as lamp_kind; the default stays an event.
+    conn.publish("team/score", {"n": 3}, latest=True)
+    conn.publish("team/score", {"n": 4}, latest=True)
+    conn.publish("team/chat", {"text": "hi"})
+    until(lambda: len(bridge.published) == 3)
+    advertised = [each["channels"][0] for each in bridge.ops if each.get("op") == "advertise"]
+    assert [(each["topic"], each.get("lamp_kind")) for each in advertised] == [("team/score", "latest"), ("team/chat", None)]
+    with lamp.connect("127.0.0.1", bridge.port) as later:
+        assert later.latest("team/score") == {"n": 4}  # given at once to one that listens later
+        assert later.latest("team/chat", timeout=0.2) is None  # an event keeps nothing
+    with pytest.raises(ValueError, match="team/score is published here as latest topic: a connection publishes a topic as one kind"):
+        conn.publish("team/score", {"n": 5})
+    # A topic the bus declares an event can't keep a value: the bridge says so, and it is logged.
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        conn.publish("voice/heard", {"text": "hi"}, latest=True)
+        until(lambda: any("voice/heard is declared event: it keeps no value" in each.getMessage() for each in caplog.records))

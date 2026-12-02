@@ -18,9 +18,12 @@ You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's 
 3.12 with `brew install python@3.12` or `uv python install 3.12`.
 
 On a Mac, first let your terminal reach the lamp: in System Settings > Privacy & Security > Local
-Network, turn on the app you start Python from (Terminal, VS Code, Cursor), then quit it and open
-it again (a new tab isn't enough). Without it, pip says `[Errno 65] No route to host`, then
-`No matching distribution found for lampos-kit`.
+Network, turn on the app you start Python from (Terminal, VS Code, Cursor), then quit the app and
+open it again; a new tab or window isn't enough. Without it, pip says `[Errno 65] No route to
+host`, then `No matching distribution found for lampos-kit`. If Python runs under tmux, SSH, a
+background job or an AI agent, no app shows up in that list: run it from Terminal.app instead, or
+reach the lamp through a forward on this computer, `LAMP=127.0.0.1:PORT` (an address alone,
+`LAMP=<the lamp's IP>`, is held back the same way).
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
@@ -60,12 +63,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.28
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.32
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.28 here, as on your lamp
+ok    lampos-kit 0.1.32 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -199,14 +202,21 @@ played move
 Each frame is degrees from standing: head pitch (up), head roll, base yaw (to the lamp's right),
 shoulder and elbow, 600 ms apart (`--step-ms`), from standing back to standing in 1.5 to 10
 seconds. The body keeps each joint within its reach on your lamp: the base turns freely, the head
-nods only a little (a few degrees up, barely any down), and `lm move` says which frame asks a
-joint for more than it can do. `played` is the body's word once the move is over.
+nods only a little (a few degrees up, barely any down). Where the lamp says how far a move may
+take a joint, a frame past that is refused before anything is sent, naming the joint and the
+degrees; one past a joint's window is said, and the joint goes only as far as it reaches.
+`played` is the body's word once the move is over; `lamp.move` waits for it too (`wait=False`
+only sends), and says the body's reason when it drops one. The body's own gestures are
+`lamp.gesture("nod")`: nod, headshake, greeting, laugh, shy or stretching (`lamp.GESTURES`).
+`body/gaze` does nothing on a folded lamp: stand it first, with a small move, or
+`lamp.move(..., wait=True)`.
 
 A move's name is like a file name: reuse it; changing the frames under the same name replaces the
 move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
-its moves `move` (`--name` for another) and `lamp.move` names a program's after its file, the same
-each run. A program that should give way to talk asks as a skill: `--priority skill --source
-skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`.
+its moves `move` (`--name` for another), and `lamp.move` names a program's after its app on the
+lamp (`LAMP_APP`), else its folder for a `main.py`, else its file, the same each run. A program
+that should give way to talk asks as a skill: `--priority skill --source skill:my-show`, or
+`lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
 **Next:** no lamp at hand?
@@ -235,25 +245,30 @@ points `lm` and your programs at it: try `lm call body/mood '{"gesture":"nod"}'`
 | You want | In Python | With `lm` |
 |---|---|---|
 | Every topic and service | `lamp.topics()`, `lamp.services()` | `lm ls` |
-| A topic's messages | `lamp.listen(topic)`, `lamp.subscribe(topic, fn)` | `lm echo topic` |
+| A topic's messages | `lamp.listen(topic)`, `lamp.subscribe(topic, fn)`: one not there yet is waited for | `lm echo topic` |
 | A topic's kept value | `lamp.latest(topic)` | `lm echo topic --once` |
 | How often a topic speaks | | `lm hz topic` |
-| Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
+| Your own message on the bus | `lamp.publish(topic, message)`; `latest=True` keeps the newest for who listens later | `lm pub topic '{"n": 1}'`, `--latest` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
 | Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
-| The ring's light, given back after | `with lamp.light("warm", 3):` (ten colours, levels 1 to 5) | |
-| A camera frame as a small grey picture | `lamp.thumbnail(frame["data"])`: 30 rows of 40, pure Python | |
-| Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None | |
+| The ring's light, given back after | `with lamp.light("warm", 3) as glow:` (ten colours, levels 1 to 5; each its own, the newest shown); `glow.shown` says whether the ring showed it. `light/drawn` shows what the ring shows; `light/state` is the person's base setting | |
+| A camera frame as a small grey picture | `lamp.thumbnail(frame)`: 30 rows of 40, pure Python | |
+| Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None (and on a lamp whose bridge is before #9447) | |
 | Which library you have | `lamp.__version__` | `lm --version` |
 | Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
-| A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
-| Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |
+| A move, and whether it played | `lamp.move(frames)` (`wait=False` only sends) | `lm move '[[...]]'` |
+| One of the body's own gestures | `lamp.gesture("nod")` | `lm call body/mood '{"gesture": "nod"}'` |
+| Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")`; `always=True` to start it again after an exit 0 | `lm deploy hello.py`, `--always`, `lm logs hello -f` |
 | To see it all | | `lm mirror` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
 all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
 can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
+With `--json` every command writes JSON Lines, one document a line, a failure as
+`{"error", "exit"}` too. A program on the lamp that exits 0 is done (`finished` in `lm apps`), and
+is started again only after a failure, or after any exit when deployed `--always`. A topic your
+programs made goes away about 10 s after none publishes it any more, and comes back with the next.
 
 ## 8. Troubleshooting
 
@@ -264,9 +279,12 @@ Start with `lm doctor`: it checks each step to the lamp, and says how to fix the
 2. **`... doesn't resolve`** or `nodename nor servname provided`: check the name on the lamp's
    label, or use its address from your router's list of devices, as `--lamp 192.168.1.42`.
 3. **`No route to host`** on macOS: allow your terminal (or IDE) under System Settings > Privacy &
-   Security > Local Network, then open a new terminal. The browser asks on its own.
+   Security > Local Network, then quit the app and open it again; a new tab or window isn't
+   enough. The browser asks on its own, so `lm mirror` still gives Mirror's address.
 4. **`no topic 'room/presense' on this lamp; did you mean 'room/presence'?`**: a typo; `lm ls`
-   lists them. A topic you just published shows up within 2 seconds.
+   lists them. A topic you just published shows up within 2 seconds. Without a timeout, a
+   listen waits for a topic not there yet (a teammate's program not started), saying once the
+   name near it when there is one.
 5. **`the body dropped ...: the lamp is asleep`**: say "Hey Lamp" to wake it, then try again.
    Another reason, or **`outcome: dropped`** from a say: the lamp was busy (talking with someone,
    held by a hand, or private); try again. **`... failed: no such socket`**: that part of the lamp

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import re
 import sys
 import threading
@@ -37,6 +38,29 @@ LIMITS = {
         {"name": "head_pitch", "min": 1864, "max": 2029, "home": 2014},
     ],
     "speed": 300.0, "acceleration": 1800.0, "force": 600, "heat_stop": 69, "stands": True,
+}
+# The same lamp's body/limits from a body that says each joint's move reach (#9484, first/kit-
+# drop-why at 61f547d774: bus_out.rs body_limits, msgs JointReach): what a move sent is held to,
+# counts each side of standing, `low` toward fewer (the head's pitch: up). The product's today's
+# reach, moves::FARTHEST with the base's yaw at its --reach 250: wider than min and max for the
+# head's pitch (200 against 150 up), narrower for the base (250 against the gaze's 480).
+LIMITS_WITH_REACH = {
+    **LIMITS,
+    "joints": [
+        {**joint, "reach": {"low": reach, "high": reach}}
+        for joint, reach in zip(LIMITS["joints"], (250, 350, 350, 200, 200))
+    ],
+}
+# With the app's reach (LAMP_BODY_APP_REACH with the reach map holding): 90% of each joint's own
+# range from the pose, each side its own (moves.rs Reach::of_hardware; the body's own test's
+# numbers), and app_reach true.
+LIMITS_APP_REACH = {
+    **LIMITS,
+    "joints": [
+        {**joint, "reach": {"low": low, "high": high}}
+        for joint, (low, high) in zip(LIMITS["joints"], ((150, 150), (918, 378), (870, 378), (15, 15), (400, 1000)))
+    ],
+    "app_reach": True,
 }
 STANDING = {
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
@@ -75,9 +99,10 @@ class FakeBody:
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
     {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
     an event: began, then over; or dropped, as a lamp asleep drops it seconds later, with "why"
-    only under the body's arbitration (lamp_msgs/BodyGesture). The body's own gestures come there
-    too. Its limits, its joints and whether the lamp sleeps are kept values, as a lamp keeps them:
-    body/limits, body/joint_states, expression/state and expression/sleep_claim (night-sleep on)."""
+    only under the body's arbitration, and, from #9484's body on, "reason", last, whatever its
+    switches (lamp_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
+    joints and whether the lamp sleeps are kept values, as a lamp keeps them: body/limits,
+    body/joint_states, expression/state and expression/sleep_claim (night-sleep on)."""
 
     def __init__(
         self,
@@ -85,14 +110,17 @@ class FakeBody:
         *,
         drop: bool = False,
         why: str | None = None,
+        reason: str | None = None,
         asleep: bool = False,
         silent: bool = False,
         after: float = 0.05,
         stale: bool = False,
         flood: int = 0,
+        limits: dict[str, Any] = LIMITS,
     ) -> None:
         self.bridge = bridge
-        self.drop, self.why, self.silent, self.after = drop, why, silent, after
+        self.drop, self.why, self.reason, self.silent, self.after = drop, why, reason, silent, after
+        self.fields: dict[str, Any] | None = None  # a drop's message past name and state, exactly, when set
         self.stale = stale  # an earlier send of the same name is told of first: its over
         # Builder #3's #9429 case: this many events at once before the answer, the first this
         # one's drop (held by a hand), then others', then a began and an over of the same name.
@@ -100,7 +128,7 @@ class FakeBody:
         self.told = threading.Event()  # it has said its word on the last request
         self.asked: list[Any] = []
         bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
-        bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=LIMITS, kind="latest")
+        bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=limits, kind="latest")
         bridge.kept["body/joint_states"] = STANDING
         bridge.add_topic("expression/state", "lamp_msgs/ExpressionState", kept=expression(asleep), kind="latest")
         bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
@@ -125,6 +153,13 @@ class FakeBody:
         self.asked.append(request)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
+        known = (self.bridge.kept.get("body/limits") or {}).get("gestures")
+        if request.get("gesture") is not None and known and name not in known:
+            # #9484 (first/kit-drop-why at 9582b16a8f): a name the body hasn't is dropped as it is
+            # read, at once, its message as the body's own test has it.
+            said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
+            threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
+            return {"sent": True}
         if name and self.flood:
             self.bridge.emit("body/gesture", {"name": name, "state": "dropped", "why": "dropped: held by a hand"})
             for _ in range(self.flood - 3):
@@ -140,14 +175,43 @@ class FakeBody:
             self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own
-        if self.drop:
-            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", **({"why": self.why} if self.why else {})})
+        if self.drop:  # why, then reason last, as the body orders its fields
+            said = {**({"why": self.why} if self.why else {}), **({"reason": self.reason} if self.reason else {})}
+            said = said if self.fields is None else self.fields
+            self.bridge.emit("body/gesture", {"name": name, "state": "dropped", **said})
             self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
         time.sleep(self.after)
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         self.told.set()
+
+
+class FakeRing:
+    """The ring's word on each light asked for on light/request (lamp-voice; lamp_msgs LightReached,
+    #1146, and LightOutranked, #940): light/reached {source, light} once it has shown it on resting
+    frames for 350 ms (here 50 ms), or light/outranked {source, by} when it holds it under another;
+    events, kept nowhere, said for a request that holds, never for one given back. ``says``:
+    "reached", "outranked" (by ``by``) or None, as while the lamp talks."""
+
+    def __init__(self, bridge: FakeBridge, says: str | None = "reached", by: str = "skill:dance") -> None:
+        self.bridge, self.says, self.by = bridge, says, by
+        bridge.add_topic("light/reached", "lamp_msgs/LightReached", kind="event")
+        bridge.add_topic("light/outranked", "lamp_msgs/LightOutranked", kind="event")
+        bridge.on_publish.append(self._heard)
+
+    def _heard(self, topic: str, request: Any) -> None:
+        if topic != "light/request" or not isinstance(request, dict) or not self.says:
+            return
+        claim, now = request.get("claim") or {}, self.bridge.kept["expression/state"]["stamp"]["at_us"]
+        if claim.get("until_us", 0) <= now + 100_000:  # given back (asked until now): nothing said
+            return
+        said = (
+            ("light/reached", {"source": claim.get("source"), "light": request.get("light")})
+            if self.says == "reached"
+            else ("light/outranked", {"source": claim.get("source"), "by": self.by})
+        )
+        threading.Timer(0.05, self.bridge.emit, said).start()
 
 
 class FakeAgent:
@@ -243,18 +307,24 @@ class FakeAgent:
 
 class FakeApps:
     """The bridge's apps/* services as lamp-bridge gives them (DESIGN, "Deploy"; dev/bridge/src/
-    apps.rs on first/kit-deploy at a23573c398): apps/deploy {name, entry, files: {path: base64}}
-    keeps a program (a-z, 0-9 and - for its name, paths inside its folder, 5 MiB at most) and
-    starts it; apps/start, apps/stop and apps/list answer with each one's {name, state, pid,
-    started, restarts, last_exit} (started and each exit's "at" in seconds since 1970), apps/remove
-    with {name, removed}, apps/logs with its last 200 lines. A program's output comes on the
-    bridge-made event channel apps/<name>/log, a line a message: {"stream": "stdout", "stderr" or
-    "bridge", "line", "ts"}, and the bridge says its own lines there (started, exited)."""
+    apps.rs on first/kit-deploy at a23573c398, and at bc96d910ed for restart and finished, #9447):
+    apps/deploy {name, entry, files: {path: base64}, restart} keeps a program (a-z, 0-9 and - for
+    its name, paths inside its folder, 5 MiB at most; restart "on-failure", unless given, or
+    "always") and starts it; apps/start, apps/stop and apps/list answer with each one's {name,
+    state, pid, started, restarts, last_exit} (started and each exit's "at" in seconds since 1970),
+    apps/remove with {name, removed}, apps/logs with its last 200 lines. A program's output comes
+    on the bridge-made event channel apps/<name>/log, a line a message: {"stream": "stdout",
+    "stderr" or "bridge", "line", "ts"}, and the bridge says its own lines there (started,
+    exited). One that exits 0 is "finished", not started again until apps/start, unless deployed
+    with restart "always", which starts it again after any exit."""
 
     def __init__(self, bridge: FakeBridge, *, keeps_lines: bool = True, starts: str = "runs") -> None:
         self.bridge = bridge
-        self.starts = starts  # "runs"; "exits", as one ending with code 3 at once; "fails", as a spawn that failed
+        # "runs"; "exits", as one ending with code 3 at once; "finishes", as one ending with exit 0
+        # at once (ask, speak, exit); "fails", as a spawn that failed.
+        self.starts = starts
         self.apps: dict[str, dict[str, Any]] = {}
+        self.always: dict[str, bool] = {}  # each program's restart: "always" or not
         self.files: dict[str, dict[str, bytes]] = {}
         self.kept: dict[str, list[dict[str, Any]]] = {}
         for verb in ("deploy", "start", "stop", "remove", "list", *(("logs",) if keeps_lines else ())):
@@ -279,6 +349,10 @@ class FakeApps:
             raise RuntimeError(f"the files are over {5 * 1024 * 1024} bytes")
         if entry not in decoded:
             raise RuntimeError(f"the entry {entry} is not among the files")
+        restart = request.get("restart", "on-failure")
+        if restart not in ("always", "on-failure"):
+            raise RuntimeError('restart is "always" or "on-failure"')
+        self.always[name] = restart == "always"
         if name not in self.apps:  # the bridge makes the program's log channel
             self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
         self.files[name] = decoded
@@ -305,6 +379,16 @@ class FakeApps:
             self.say(app["name"], "exited with code 3", "bridge")
             self.say(app["name"], "restarting in 1 s", "bridge")
             app.update(state="restarting", pid=None, restarts=app["restarts"] + 1, last_exit={"code": 3, "signal": None, "at": time.time()})
+        elif self.starts == "finishes":
+            self.say(app["name"], "done for today")
+            self.say(app["name"], "exited with code 0", "bridge")
+            app.update(pid=None, last_exit={"code": 0, "signal": None, "at": time.time()})
+            if self.always[app["name"]]:
+                self.say(app["name"], "restarting in 1 s", "bridge")
+                app.update(state="restarting", restarts=app["restarts"] + 1)
+            else:  # its work done: kept so, and not started again until apps/start
+                self.say(app["name"], "finished (exit 0): not started again until apps/start", "bridge")
+                app.update(state="finished")
 
     def _start(self, request: dict[str, Any]) -> dict[str, Any]:
         app = self._app(request)
@@ -342,10 +426,11 @@ class FakeApps:
 
 @pytest.fixture(autouse=True)
 def no_default_lamp(monkeypatch):
-    """Each test begins as a fresh program does: no default connection, no moves sent, and no
-    file of its own (whatever ran pytest), so its moves are named "move"."""
+    """Each test begins as a fresh program does: no default connection, no moves sent, no light
+    asked for, and no file of its own (whatever ran pytest), so its moves are named "move"."""
     lamp._default = None
     monkeypatch.setattr(lamp.client, "_move_names", set())
+    monkeypatch.setattr(lamp.client, "_glow_numbers", itertools.count(1))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
     yield
