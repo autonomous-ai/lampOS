@@ -137,7 +137,10 @@ design says.
     `exited with code C` (or `ended by signal S`), `restarting in N s` and
     `ended pid N and its group, left running by an earlier bridge`. A line over
     16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
-    removal under way, one change of an app's folder at a time.
+    removal under way, one change of an app's folder at a time. An apps call
+    runs to its end on a task of its own, its caller there or gone: a client
+    that leaves part way through a redeploy no longer leaves the old version
+    stopped and the new one not started (its answer simply goes nowhere).
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -196,7 +199,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 31 unit + 2 cli + 33 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 31 unit + 2 cli + 34 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
