@@ -610,3 +610,18 @@ def test_a_gesture_is_checked_against_the_names_the_body_says(bridge, conn):
     with pytest.raises(ValueError, match=re.escape("not 'laugh'; a move of your own is lamp.move()")):
         conn.gesture("laugh")  # one of the product's six, but not this body's
     assert body.asked == [{"gesture": "wiggle"}]
+
+
+
+def test_a_gesture_is_never_sent_past_its_one_deadline(bridge, conn):
+    # An independent pre-read's P2: with body/limits there but silent, gesture("nod", timeout=0.05)
+    # took 1.067 s reading the body's names, and still sent the gesture (wait=False: 1.009 s, sent).
+    body = FakeBody(bridge).known_to(conn)
+    bridge.kept.pop("body/limits")  # there, and says nothing yet
+    for wait in (True, False):
+        started = time.monotonic()
+        with pytest.raises(lamp.Timeout, match=re.escape("nod wasn't sent: its 0.05 s went on reading the body's gestures")):
+            conn.gesture("nod", timeout=0.05, wait=wait)
+        assert time.monotonic() - started < 0.4
+    assert body.asked == [] and [service for service, _ in bridge.calls] == []
+    assert conn.gesture("nod", timeout=3) == {"name": "nod", "state": "over"}  # time enough: the six, and played

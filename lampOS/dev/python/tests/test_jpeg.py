@@ -266,6 +266,16 @@ REFUSED = [
     ("two-ids-alike", edited(SMALL, 0xC0, at(9, 1)), "a broken JPEG: two components with one id"),
     ("no-components", edited(SMALL, 0xC0, lambda p: p[:5] + b"\x00"), "a broken JPEG: a frame header is wrong"),
     ("12-bit", edited(SMALL, 0xC0, at(0, 12)), "only an 8-bit JPEG, not a 12-bit one"),
+    # An independent pre-read's P2: a scan of a band or a pass of the coefficients (a progressive
+    # one's fields in a baseline header) was decoded, and so was a 0 step, as a flat grey.
+    ("a-band-from-1", edited(SMALL, 0xDA, at(7, 1)), "only a baseline JPEG: its first scan is a progressive one's"),
+    ("a-band-to-5", edited(SMALL, 0xDA, at(8, 5)), "only a baseline JPEG: its first scan is a progressive one's"),
+    ("a-first-pass", edited(SMALL, 0xDA, at(9, 0x01)), "only a baseline JPEG: its first scan is a progressive one's"),
+    ("a-later-pass", edited(SMALL, 0xDA, at(9, 0x10)), "only a baseline JPEG: its first scan is a progressive one's"),
+    ("a-dc-step-of-0", edited(SMALL, 0xDB, at(1, 0)), "a broken JPEG: a quantisation table with a step of 0"),
+    ("an-ac-step-of-0", edited(SMALL, 0xDB, at(40, 0)), "a broken JPEG: a quantisation table with a step of 0"),
+    ("a-16-bit-step-of-0", edited(SMALL, 0xDB, lambda p: bytes([0x10]) + bytes(2) + bytes([0, 8] * 63)),
+     "a broken JPEG: a quantisation table with a step of 0"),
     ("two-frame-headers", SMALL.replace(b"\xff\xc4", parts(SMALL)[3] + b"\xff\xc4", 1), "a broken JPEG: two frame headers"),
     ("a-scan-before-its-frame", edited(SMALL, 0xC0, lambda p: b""), "a broken JPEG: a scan before its frame header"),
     ("a-segment-past-the-end", SMALL[:SMALL.index(b"\xff\xc4") + 2] + b"\xff\xff" + SMALL[SMALL.index(b"\xff\xc4") + 4:],

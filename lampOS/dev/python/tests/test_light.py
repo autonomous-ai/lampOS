@@ -152,7 +152,7 @@ def ringed(conn) -> callable:
     own (a give-back's until_us), as the ring takes what was asked before it."""
     sent: list[tuple[int, dict]] = []
     latest = [0]
-    publish, lamp_now = conn.publish, conn._lamp_now
+    publish, lamp_now = conn._publish, conn._lamp_now  # every light asked goes through _publish
 
     def now() -> tuple[str, int]:
         clock, at = lamp_now()
@@ -164,7 +164,7 @@ def ringed(conn) -> callable:
             sent.append((latest[0] + 1, message))
         return publish(topic, message, *args, **kwargs)
 
-    conn._lamp_now, conn.publish = now, recording
+    conn._lamp_now, conn._publish = now, recording
 
     def shown() -> str | None:
         ring = Ring()
@@ -285,3 +285,130 @@ def test_a_lamp_without_the_rings_word_is_not_waited_on(bridge, conn):
     glow = conn.light("warm", 2, seconds=1)
     assert glow.shown is None and time.monotonic() - started < 0.3
     glow.release()
+
+
+
+def replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, *, old_source: str, old: tuple = ("warm", 3)):
+    """Reviewer-three's probe on #9493 at 95e769fbcb: a light asked without waiting, its receipt
+    from the ring on its way, then red 5 at skill:probe, which the ring says nothing of; the lamp's
+    clock read just after the new listener subscribed, slowed so that the old receipt is in its
+    inbox before the new request goes out."""
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    ring = FakeRing(bridge)
+    until(lambda: "light/reached" in conn._channel_of)
+    sent = threading.Event()
+    bridge.on_publish.append(lambda topic, payload: sent.set() if topic == "light/request" else None)
+    earlier = conn.light(*old, seconds=5, source=old_source, wait=False)
+    assert sent.wait(2)
+    ring.says = None  # nothing for the new light: only the earlier one's receipt is coming
+    clock = conn._lamp_now
+
+    def slowed() -> tuple[str, int]:
+        until(lambda: "light/reached" in bridge.subscribed())
+        time.sleep(0.12)  # an ordinary clock read's or network's delay, after subscribing, before sending
+        return clock()
+
+    monkeypatch.setattr(conn, "_lamp_now", slowed)
+    newer = conn.light("red", 5, seconds=5, source="skill:probe")
+    return earlier, newer
+
+
+def test_an_earlier_lights_receipt_never_confirms_its_replacement(bridge, conn, monkeypatch):
+    # Reviewer-three's P2 on #9493: the old warm receipt said shown=True for red, which got none.
+    earlier, newer = replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, old_source="skill:probe")
+    assert (earlier.held, newer.shown, newer._light["colour"]) == (False, None, "red")
+
+
+def test_another_sources_earlier_receipt_is_no_word_on_this_light(bridge, conn, monkeypatch):
+    earlier, newer = replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, old_source="skill:other")
+    assert (earlier.held, newer.shown) == (True, None)
+
+
+def test_a_fresh_light_is_confirmed_by_its_own_receipt_and_none_is_unknown(bridge, conn, monkeypatch):
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    ring = FakeRing(bridge)
+    until(lambda: "light/reached" in conn._channel_of)
+    assert conn.light("red", 5, seconds=5, source="skill:control").shown is True
+    ring.says = None
+    assert conn.light("red", 5, seconds=5, source="skill:quiet").shown is None
+
+
+def test_a_receipt_that_could_be_an_earlier_same_lights_is_not_known(bridge, conn, monkeypatch):
+    # The ring's words name a source, never a request: the same light asked again under the same
+    # source, or light/outranked (which names no light) after an earlier light of it, could be
+    # the earlier one's word. Not known, never True or False.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    ring = FakeRing(bridge)
+    until(lambda: "light/reached" in conn._channel_of)
+    assert conn.light("red", 5, seconds=5, source="skill:again").shown is True
+    assert conn.light("red", 5, seconds=5, source="skill:again").shown is None  # the same light: either's
+    assert conn.light("blue", 2, seconds=5, source="skill:again").shown is True  # its own light named
+    ring.says = "outranked"
+    glow = conn.light("cyan", 4, seconds=5, source="skill:again")
+    assert (glow.shown, glow.outranked_by) == (None, None)  # outranked names no light: either's
+    glow = conn.light("cyan", 4, seconds=5, source="skill:alone")
+    assert (glow.shown, glow.outranked_by) == (False, "skill:dance")  # no earlier light of its source
+
+
+
+def test_replacements_of_one_source_go_out_in_order_whole(bridge, conn):
+    # An independent pre-read's P2: with the older light's renewal (or release) in flight, two
+    # replacements registered, the second asked for, then the renewal went out: warm, red, warm,
+    # and the newest red said held. One replacement at a time, the older over before the newer asks.
+    FakeBody(bridge).known_to(conn)
+    for in_flight in ("renewal", "release"):
+        source = f"skill:race-{in_flight}"
+        warm = conn.light("warm", 3, source=source, wait=False)
+        warm._lock.acquire()  # its renewal (or release) under way, as on its own thread
+        replacements: list = []
+        threads = [
+            threading.Thread(target=lambda colour=colour: replacements.append(conn.light(colour, 5, source=source, wait=False)))
+            for colour in ("red", "pink")
+        ]
+        for thread in threads:
+            thread.start()
+        time.sleep(0.2)  # both replacements begun, neither able to go past the older
+        clock, now = conn._lamp_now()
+        until_us = now + (4_000_000 if in_flight == "renewal" else 0)
+        conn._publish("light/request", {"claim": dict(warm._claim, clock_id=clock, until_us=until_us), "light": warm._light})
+        warm._lock.release()
+        for thread in threads:
+            thread.join(3)
+        def asked() -> list:
+            return [payload for topic, payload in bridge.published if topic == "light/request" and payload["claim"]["source"] == source]
+
+        until(lambda: len(asked()) >= 3)
+        time.sleep(0.3)  # all that is going out, gone out
+        held = [each for each in replacements if each.held]
+        assert len(replacements) == 2 and len(held) == 1  # one held: the newest
+        said = [(each["light"]["colour"], each["claim"]["until_us"] > now) for each in asked()]
+        # The older's in-flight word first, then each replacement in turn, the held one last.
+        assert said[1:] == [("warm", in_flight == "renewal"), (replacements[0]._light["colour"], True),
+                            (held[0]._light["colour"], True)], said
+        held[0].release()
+
+
+def test_one_light_source_per_program(bridge, conn):
+    # An independent pre-read's P2: warm on one connection and red on another under the same source,
+    # then the first's release took the red light away while the second still said held.
+    FakeBody(bridge).known_to(conn)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    try:
+        warm = conn.light("warm", 3, source="skill:shared", wait=False)
+        with pytest.raises(ValueError, match=re.escape("another connection of this program holds a light of source 'skill:shared': one source per program")):
+            other.light("red", 5, source="skill:shared", wait=False)
+        warm.release()
+        red = other.light("red", 5, source="skill:shared", wait=False)  # let go: its own now
+        assert red.held
+        red.release()
+        shared = lambda: [p["light"]["colour"] for t, p in bridge.published if t == "light/request" and p["claim"]["source"] == "skill:shared"]  # noqa: E731
+        until(lambda: len(shared()) == 4)
+        assert shared() == ["warm", "warm", "red", "red"]  # each asked, then given back: red never under warm
+        lingering = other.light("blue", 2, source="skill:closing", wait=False)
+        other.close()  # a closed connection holds nothing
+        assert lingering.held and conn.light("blue", 2, source="skill:closing", wait=False).held
+    finally:
+        other.close()
