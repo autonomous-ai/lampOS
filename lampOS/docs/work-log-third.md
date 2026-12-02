@@ -1,3 +1,35 @@
+## 2026-12-02 — eight hackathon starters submitted for reads
+
+- #9418 split Third's new kit work into #9420; core-loop work is paused.
+  Draft #9429 at `50b96efa05`, branch `third/kit-examples-9418`, contains
+  eight `import lamp` starters, 35–64 lines each, README and scoped tests.
+  No transferred vision code, product runtime, switch or deployment changed.
+- Client `53e3b919a9`, Python 3.13.14 on Mac: 93 tests and 55 subtests pass,
+  including the package's existing fake Foxglove bridge. Syntax, headers,
+  whitespace and README local link/anchor checks pass. No Rust/Go/web edits.
+- Full synthetic minute: 626 payloads recorded in 60.009 s and replayed in
+  60.009 s, equal/in order, only `demo/replay/*`, no protocol violations.
+  Face qualifying publication to loopback service handler: 0.447, 0.436,
+  0.452 ms first/repeated, excluding dwell and any physical movement.
+  Actual-client concurrent-model test keeps an arrival greeting silent
+  when presence leaves before the model result. These are laptop fixtures.
+- Own joint poses, not human poses, per First c7347243807. Source correction
+  c7347296998: mood move frames are encoder counts, explicitly converted
+  from small degree poses. Body sent means dispatch; custom move watches
+  its body lifecycle result. Say checks the terminal outcome.
+- Reproduced a Python dependency fault with synthetic loopback data: task 7
+  begun/settled in store A reads replacement store B's reused task ID answer.
+  #9418 c7347740184 asks the client owner to carry/validate store identity
+  through both final reads. Slow-aloud qualification stays held for the fix.
+- READ ASK c7347826572 and #9423 c7347827501 request two independent reads;
+  #9420 c7347828364 has progress and the holder-run request. Draft also
+  awaits corrected bridge retention, #9419 Tasks integration and all eight
+  physical runs. ARM64 46897437430 and Clippy 46897437249 were pending at
+  this entry. No device access, lamp run, release promote or direct merge.
+- Evidence: `/private/tmp/third-kit9418-20261202`; all four task helpers
+  returned and were closed. Setup #9354 is now in base `6ec9b13536`;
+  actual first-time rounds remain lead-arranged and unrun by Third.
+
 ## 2026-12-02 — setup observation kit read; vision handed over
 
 - Per #9348, stopped speaking-face work and posted one handover on each:
