@@ -1494,7 +1494,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
 /// for a reason (#7771).
 const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
-    // path (the plan is at its 64). The voice's start removes it
+    // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
     // only until the next.
     (
