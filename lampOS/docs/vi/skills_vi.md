@@ -1877,7 +1877,9 @@ sau:
     "Dropped" bằng lời, không gọi gì, và lần tạo vẫn được giữ 32 giây sau).
     Một reader duy nhất quyết định một câu có rút lại lần tạo không
     (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
-    that", "cancel that", "don't make"); một lệnh dừng trơn ("Stop.",
+    that", "cancel that", "don't make"; dấu nháy cong đọc như nháy thẳng,
+    và một cụm đứng ngay sau "don't", "never", "won't"… thì không tính:
+    "Don't forget it, make it fifty."); một lệnh dừng trơn ("Stop.",
     "Okay, stop.") thì không bao giờ (First trên #7570). Khi note của lần
     tạo đã được báo, câu như vậy buộc vòng 1 gọi `make_skill` chỉ với
     `approve_id`, `answer` và `request` (`make_skill_local::making_force`):

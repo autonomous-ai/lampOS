@@ -2663,10 +2663,17 @@ const TAKES_BACK: &[&str] = &[
 /// phrase right after a word that turns it round is none ("Don't forget
 /// it, make it fifty.": Seventh's P3s on #9405).
 pub fn takes_back(said: &str) -> bool {
-    let words = format!(" {} ", crate::not_speech::plain_words(said).join(" "));
-    TAKES_BACK
-        .iter()
-        .any(|phrase| words.contains(&format!(" {phrase} ")))
+    let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
+    TAKES_BACK.iter().any(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        words.windows(phrase.len()).enumerate().any(|(at, window)| {
+            window
+                .iter()
+                .zip(&phrase)
+                .all(|(word, want)| word.as_str() == *want)
+                && !(at > 0 && TURNED_ROUND.contains(&words[at - 1].as_str()))
+        })
+    })
 }
 
 /// Words that, right before a phrase of [`TAKES_BACK`], turn it round.
