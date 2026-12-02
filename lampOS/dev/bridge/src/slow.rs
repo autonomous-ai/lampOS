@@ -1140,6 +1140,7 @@ mod tests {
             config: crate::Config::new(bus, paths),
             channels: Mutex::new(crate::channels::Table::new()),
             client_topics: Mutex::default(),
+            rescanning: tokio::sync::Mutex::default(),
             changed: watch::Sender::new(0),
             feeds: crate::feeds::Feeds::default(),
             slow: Jobs::default(),

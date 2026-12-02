@@ -72,7 +72,15 @@ design says.
   program's state is given at once to one that subscribes later), refused
   where the bus declares the other (`… is declared event: it keeps no
   value`), or a word that isn't one. Each `clientMessageData` must be JSON
-  and is published with the monotonic clock stamped. Any topic but
+  and is published with the monotonic clock stamped, its publisher reading
+  the topic's subscribers again before each message (lamp-bus otherwise goes
+  on with those it read up to 200 ms before): a message a client sends after
+  the bridge took on any client's subscribe reaches that subscriber (rc2's
+  tutorial 04 lost one `listen` in twenty). A topic no channel had is
+  advertised to every client at its first message, the bus read at once
+  (reads one at a time, in order), not at the next 2 s read: tutorial 04's
+  `listen` begins a median 24 ms after its first publish (200 runs here;
+  0.8 to 1.8 s on a lamp before). Any topic but
   `camera/image`, the eyes' own (what it names is a file the bridge reads),
   refused; at most 128 channels per client.
 - **Client topics go away** (the rc1 developer run: a lamp went from 118 to
@@ -274,7 +282,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 44 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 46 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 

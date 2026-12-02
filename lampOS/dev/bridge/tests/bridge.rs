@@ -469,6 +469,95 @@ fn advertise(id: u32, topic: &str, kind: Option<&str>) -> Value {
     json!({"op": "advertise", "channels": [channel]})
 }
 
+/// Tutorial 04 as a program runs it (`dev/tutorials/04-publish.md`): a
+/// connection of its own, "ready" published at once on a new topic,
+/// `listen` as soon as its channel is advertised, then `wanted` published
+/// and read back within 5 s. How long from the first publish to the
+/// channel, and whether `wanted` came back.
+async fn tutorial_04(lamp: &Lamp, run: u32) -> (Duration, bool) {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos();
+    let topic = format!("tutorial/hello/run_{:08x}{run:04x}", nanos);
+    let mut program = Client::connect(lamp).await;
+    program.send(advertise(1, &topic, None)).await;
+    let began = Instant::now();
+    program.publish(1, json!({"stage": "ready"})).await;
+    program.subscribe(2, &topic).await;
+    let waited = began.elapsed();
+    let wanted = json!({"stage": "wanted", "run": run});
+    program.publish(1, wanted.clone()).await;
+    let until = Instant::now() + Duration::from_secs(5);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        match tokio::time::timeout(left, program.next()).await {
+            Ok(Event::Data {
+                subscription: 2,
+                payload,
+            }) if payload == wanted => return (waited, true),
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    (waited, false)
+}
+
+/// Rc2 on a lamp (bridge `984ca4e500`): one run of tutorial 04 in twenty
+/// waited 5 s for `wanted` and got nothing. Its `listen` came 149 ms after
+/// "ready", within the 200 ms its publisher went on with the subscribers it
+/// had read then, before the bridge's reader for the `listen` was there.
+/// Each message of a client now reads them again; 200 runs, none lost, the
+/// bus read every 100 ms as in the other tests.
+#[tokio::test]
+async fn a_message_after_a_listen_always_reaches_it() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut lost = Vec::new();
+    for run in 0..200 {
+        // Each loss waits its 5 s: three say enough.
+        if !tutorial_04(&lamp, run).await.1 {
+            lost.push(run);
+            if lost.len() == 3 {
+                break;
+            }
+        }
+    }
+    assert!(lost.is_empty(), "runs that lost wanted: {lost:?}");
+}
+
+/// The same 200 runs with the bridge's own read of the bus 10 s away: a
+/// topic a client publishes on is advertised to every client at once, so
+/// `listen` begins within 100 ms of the first publish (0.8 to 1.8 s on the
+/// lamp before, a rescan's), and nothing is lost.
+#[tokio::test]
+async fn tutorial_04_is_advertised_at_once_and_never_loses_its_message() {
+    let lamp =
+        Lamp::start_configured(|_, _| {}, |config| config.rescan = Duration::from_secs(10)).await;
+    let (mut waits, mut lost) = (Vec::new(), Vec::new());
+    for run in 0..200 {
+        let (waited, heard) = tutorial_04(&lamp, run).await;
+        // Never a read of the bus away (10 s here).
+        assert!(
+            waited < Duration::from_secs(2),
+            "run {run}: listen began {waited:?} after the first publish"
+        );
+        waits.push(waited);
+        if !heard {
+            lost.push(run);
+            if lost.len() == 3 {
+                break;
+            }
+        }
+    }
+    assert!(lost.is_empty(), "runs that lost wanted: {lost:?}");
+    waits.sort();
+    let (median, worst) = (waits[100], waits[199]);
+    eprintln!("tutorial 04: first publish to listen, median {median:?}, worst {worst:?}");
+    assert!(
+        median < Duration::from_millis(100),
+        "median {median:?}, worst {worst:?}"
+    );
+}
+
 /// The rc1 developer run (a lamp went from 118 to 145 topics in an hour of
 /// tutorials): a topic a client brings onto the bus goes from the channels
 /// once no client publishes on it (here 300 ms after, 10 s on a lamp),
