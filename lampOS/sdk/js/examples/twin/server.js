@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { parse } from './args.js';
-import { createWorldBridge } from './worldbridge.js';
+import { createScreenFeed, createWorldBridge } from './worldbridge.js';
 import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos';
 import { FakeLamp } from 'lampos/testing';
 import { limitsOf } from './reach.js';
@@ -375,6 +375,7 @@ const files = {
     world: Boolean(stimDir),
     // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
     // window stays open for the LAN page) only when the twin was started with --screen-camera, and the lamp has the camera grant.
+    standIn: Boolean(options['stand-in']),
     screenCamera: Boolean(options['screen-camera']) && lamp.grants.includes('camera'),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
@@ -475,8 +476,23 @@ server.on('clientError', dropBadClient);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 server.on('upgrade', (request, socket, head) => {
   const path = parseUrl(request.url)?.pathname;
-  if ((path !== '/live' && !(path === '/world.ws' && stimDir)) || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
+  if ((path !== '/live' && !((path === '/world.ws' || path === '/screen.ws') && stimDir)) || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (path === '/screen.ws') {
+    // The wall camera from the page's own browser camera: pictures go on to the body, one sender at a time (a new one takes over), nothing is kept.
+    screenWss.handleUpgrade(request, socket, head, (page) => {
+      for (const old of screenSenders) old.close();
+      screenSenders.add(page);
+      page.on('error', () => page.terminate());
+      // Stopping, a closed tab or a lost socket all say "screen off" to the body, so its last picture goes at once; a sender that was taken over says nothing.
+      page.on('close', () => { screenSenders.delete(page); if (screenSenders.size === 0) screenFeed?.clear(); });
+      page.on('message', (data, isBinary) => {
+        if (isBinary && Buffer.isBuffer(data)) screenFeed?.send(data);
+        else if (String(data) === 'off') screenFeed?.clear();
+      });
+    });
     return;
   }
   if (path === '/world.ws') {
@@ -494,6 +510,9 @@ server.on('upgrade', (request, socket, head) => {
   wss.handleUpgrade(request, socket, head, (page) => wss.emit('connection', page, request));
 });
 const worldWss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const screenWss = new WebSocketServer({ noServer: true, maxPayload: 300 * 1024 });
+const screenSenders = new Set();
+const screenFeed = stimDir ? createScreenFeed({ path: `${stimDir}/screen-feed.sock` }) : null;
 const worldPages = new Set();
 const worldBridge = stimDir ? createWorldBridge({ path: `${stimDir}/world-stream.sock`, send: (line) => { for (const page of worldPages) if (page.readyState === 1) page.send(line); } }) : null;
 wss.on('connection', (page) => {

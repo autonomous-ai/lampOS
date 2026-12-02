@@ -210,6 +210,7 @@ const ghostShown = { ...shown };
 let bodyReach = null;
 const limits = {};
 const asked = { ...shown };
+let lightSet = false; // the lamp has reported its light (the MuJoCo room draws it warm only until the first report)
 function pose() {
   for (const joint of model.joints) {
     const bone = bones[joint.name];
@@ -227,7 +228,9 @@ function pose() {
   }
   if (ghost) ghost.scene.visible = Boolean(bodyReach) && model.joints.some((joint) => bodyReach.pastReach(limits[joint.name], asked[joint.name]));
 }
-renderer.setAnimationLoop(() => { pose(); controls.update(); renderer.render(scene, camera); });
+const frame = () => { pose(); controls.update(); renderer.render(scene, camera); };
+renderer.setAnimationLoop(frame);
+window.twinFrame = frame; // for a recording that sets its own clock: one frame, drawn now
 
 // What the real body will do (reach.js, from `get body`'s min_deg and max_deg, sent by the server): the solid lamp takes the pose the body will
 // take (the slider held inside its reach), a faint ghost shows what was asked, and a joint past its reach is marked in amber. The page only
@@ -352,33 +355,56 @@ document.getElementById('copy').addEventListener('click', async () => {
       // The room around the lamp, when a MuJoCo body sends one: it is made at the first frame of the stream, so a page with no body
       // behind it (no socket, no frames) shows the lamp alone as before: no walls, no floor, the desk disc and the camera untouched.
       if (table.world) {
-        const { createWorld, connectWorld } = await import(withToken('/world.js'));
-        let room = null;
-        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
-          if (!room) {
-            room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
-            // The camera takes the room in once, like the film, and not after the viewer has moved it.
-            room.frame(camera, controls);
+        const { createWorld, connectWorld, startWallCamera, CAMERA, CAMERA_WIDE } = await import(withToken('/world.js'));
+        let room = null; let moved = false; let wide = false; let gliding = null; let last = performance.now();
+        controls.addEventListener('start', () => { moved = true; gliding = null; });
+        setInterval(() => { const now = performance.now(); if (gliding && gliding((now - last) / 1000)) gliding = null; last = now; }, 33);
+        // Made at the first frame (and only then is `window.twinRoom` set: the page draws the lamp as a room's lamp only with a body behind it).
+        const made = () => {
+          room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera), standIn: Boolean(table.standIn) });
+          // The camera takes the room in once, like the film, and not after the viewer has moved it.
+          window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
+          window.twinView = { camera, controls }; // so a screenshot can look at the wall
+          room.frame(camera, controls);
+          // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
+          if (table.screenCamera && table.camera) {
+            room.mirrored(true); // the body's screen file arrives upside down
+            let n = 0;
+            let held = null;                // the picture the wall shows: closed when the next takes its place, so none is kept
+            const next = async () => {
+              try {
+                window.twinSend?.({ type: 'camera_on' });
+                const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+                if (response.ok) { const picture = await createImageBitmap(await response.blob()); room.show(picture); held?.close(); held = picture; }
+              } catch { /* the wall stays as it was */ }
+              setTimeout(next, 250);
+            };
+            next();
           }
+          // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
+          if (!table.screenCamera && navigator.mediaDevices?.getUserMedia) {
+            const button = document.createElement('button');
+            button.id = 'wallbtn'; button.textContent = 'camera wall';
+            button.style.cssText = 'position:fixed;left:12px;bottom:44px;z-index:5;font:12px system-ui;padding:4px 10px;border-radius:12px;border:1px solid #888;background:#222c;color:#eee;cursor:pointer';
+            document.body.append(button);
+            let wall = null; let sender = null;
+            button.addEventListener('click', async () => {
+              if (wall) { wall.stop(); wall = null; if (sender?.readyState === 1) sender.send('off'); sender?.close(); sender = null; button.textContent = 'camera wall'; return; }
+              try {
+                sender = new WebSocket(`ws://${location.host}${withToken('/screen.ws')}`);
+                wall = await startWallCamera({ mediaDevices: navigator.mediaDevices, room, send: (blob) => { if (sender?.readyState === 1 && sender.bufferedAmount < 600000) sender.send(blob); } });
+                button.textContent = 'camera wall: on (stop)';
+              } catch { wall = null; sender?.close(); sender = null; button.textContent = 'camera wall (no camera)'; }
+            });
+          }
+        };
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          if (!room) made();
           room.apply(frame);
+          // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
+          const here = room.standIn && Boolean(frame.person);
+          if (!moved && here !== wide) { wide = here; gliding = room.glide(camera, controls, wide ? CAMERA_WIDE : CAMERA); }
         });
-        // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
-        if (table.screenCamera && table.camera) {
-          let n = 0;
-          let held = null;                // the picture the wall shows: closed when the next takes its place, so none is kept
-          const next = async () => {
-            try {
-              window.twinSend?.({ type: 'camera_on' });
-              const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
-              if (response.ok) {
-                const picture = await createImageBitmap(await response.blob());
-                if (room) { room.show(picture); held?.close(); held = picture; } else picture.close();
-              }
-            } catch { /* the wall stays as it was */ }
-            setTimeout(next, 250);
-          };
-          next();
-        }
       }
     })
     .catch(() => {});
@@ -463,6 +489,7 @@ document.getElementById('copy').addEventListener('click', async () => {
 
 // The live link.
 let ws;
+window.twinFeed = (data) => ws?.onmessage?.({ data: JSON.stringify(data), replayed: true }); // for a recording: a state as the server sends it
 // STOP: once pressed, no drag leaves this page until Resume (the server holds the same line and says what it did).
 let stopped = false;
 let holdTimer = null;
@@ -575,6 +602,7 @@ function connect() {
   ws.onopen = () => { log('connected'); window.dispatchEvent(new CustomEvent('twin-open')); };
   ws.onclose = () => { log('disconnected; retrying'); setTimeout(connect, 1000); };
   ws.onmessage = (message) => {
+    if (window.twinMute && !message.replayed) return; // a recording that feeds its own states
     const data = JSON.parse(message.data);
     if (data.type === 'holding') {
       // The server holds the body lease this long after the last drag, then gives it back and the arm eases to the stand: said, so it is no surprise.
@@ -672,14 +700,25 @@ function connect() {
         const deg = joints[name]?.deg;
         return typeof stand === 'number' && Math.abs(stand) > 5 && typeof deg === 'number' && Math.abs(deg) < Math.abs(stand) / 3;
       };
-      document.getElementById('resting').hidden = !(nearFold('shoulder') && nearFold('elbow'));
+      const folded = nearFold('shoulder') && nearFold('elbow');
+      // In the MuJoCo room a folded body (or one that sends no limits) is drawn standing, at its own stand when it says one (else 50 and 45 degrees, the lamps' usual),
+      // until it stands: the lamp is drawn as it would greet you, and not as a heap.
+      const nearHome = (name) => typeof joints[name]?.deg === 'number' && Math.abs(joints[name].deg) < 8;
+      if (window.twinRoom && (folded || (!limits.shoulder?.pose && nearHome('shoulder') && nearHome('elbow')))) {
+        for (const [name, fallback] of [['shoulder', 50], ['elbow', 45]]) { const stand = limits[name]?.pose?.stand; wanted[name] = typeof stand === 'number' ? stand : fallback; asked[name] = wanted[name]; }
+      }
+      document.getElementById('resting').hidden = window.twinRoom ? true : !folded;
     }
-    const light = lamp.light ?? {};
+    // A room with a MuJoCo body: until the lamp has reported a light, it is drawn ON in its warm white (as lamp-school's stage has it);
+    // from its first report on, what it says (colour, pixels, off) is obeyed, so an off lamp is drawn off.
+    const reported = lamp.light ?? {};
+    if (lamp.light) lightSet = true;   // the lamp has said what its light is, on or off: that is what is drawn
+    const light = (window.twinRoom && !lightSet) ? { on: true, colour: 'warm', level: 4 } : reported;
     const on = light.on === true && TINTS[light.colour];
     const share = on ? Math.min(5, Math.max(1, light.level ?? 3)) / 5 : 0;
     const tint = new THREE.Color(...(on ? TINTS[light.colour] : [0.13, 0.13, 0.13]));
     disc.material.color.copy(on ? tint.clone().multiplyScalar(0.4 + 0.6 * share) : tint);
-    const pixels = Array.isArray(lamp.light?.shows?.pixels) && lamp.light.shows.pixels.length === RING.pixels && lamp.light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? lamp.light.shows.pixels : null;
+    const pixels = Array.isArray(light.shows?.pixels) && light.shows.pixels.length === RING.pixels && light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? light.shows.pixels : null;
     // The ring's pixels are capped (120 of 255) as the real ring's are, and a flat dot has no bloom, so
     // the dots are drawn brighter than the lamp says (display only, like the glow).
     pixelDots.forEach((dot, i) => { dot.material.color.set(pixels ? pixels[i] : disc.material.color); dot.material.color.multiplyScalar(DOT_GAIN); });
