@@ -46,7 +46,7 @@ use base64::Engine as _;
 use rustix::process::Pid;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Component, Path, PathBuf},
@@ -94,6 +94,8 @@ const RAN_WELL: Duration = Duration::from_secs(30);
 const END_WITHIN: Duration = Duration::from_secs(2);
 /// How long it has, after SIGKILL, until none of it is left.
 const GONE_WITHIN: Duration = Duration::from_secs(1);
+/// How often a group that outlived that is tried again.
+const RETRY: Duration = Duration::from_secs(2);
 /// How long an ended app's lines have to come in before its readers end.
 const DRAIN_WITHIN: Duration = Duration::from_millis(500);
 /// The longest log line sent whole; a longer one is cut.
@@ -152,6 +154,10 @@ struct Status {
     started: Option<f64>,
     restarts: u64,
     last_exit: Option<Value>,
+    /// Why the app is `stopping` until some of its process group, which
+    /// outlived SIGKILL, has ended: until then nothing more of it starts,
+    /// and a stop, a start, a redeploy and a removal fail saying so.
+    stuck: Option<String>,
 }
 
 /// An app's lines: to every client listening now, and its last
@@ -332,9 +338,11 @@ impl Apps {
     ) {
         let mut apps = lock(&self.apps);
         if let Some(app) = apps.get(name) {
-            if run && !*app.wanted.borrow() {
-                lock(&app.status).state = "starting";
+            let mut status = lock(&app.status);
+            if run && !*app.wanted.borrow() && status.state != "stopping" {
+                status.state = "starting";
             }
+            drop(status);
             app.wanted.send_replace(run);
             return;
         }
@@ -374,11 +382,21 @@ impl Apps {
         };
         let until = Instant::now() + Duration::from_secs(5);
         while Instant::now() < until {
-            if !matches!(lock(&status).state, "starting" | "stopping") {
-                return;
+            {
+                let status = lock(&status);
+                if !matches!(status.state, "starting" | "stopping") || status.stuck.is_some() {
+                    return;
+                }
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+
+    /// Why the app `name` is stuck `stopping`, if it is.
+    fn stuck(&self, name: &str) -> Option<String> {
+        lock(&self.apps)
+            .get(name)
+            .and_then(|app| lock(&app.status).stuck.clone())
     }
 
     fn status(&self, name: &str) -> Option<Value> {
@@ -388,37 +406,55 @@ impl Apps {
     }
 
     /// Wait until the app, told to stop, is `stopped`: its process ended, all
-    /// of its group, and what a killed bridge left of it.
-    async fn ended(&self, name: &str) {
+    /// of its group, and what a killed bridge left of it. Not stopped (some
+    /// of its group outlived SIGKILL, or the time a stop takes went by), why:
+    /// the app stays `stopping`, and its supervisor goes on ending it.
+    async fn ended(&self, name: &str) -> Result<(), String> {
         let status = lock(&self.apps).get(name).map(|app| app.status.clone());
         let Some(status) = status else {
-            return;
+            return Ok(());
         };
         let until = Instant::now() + END_WITHIN + GONE_WITHIN + Duration::from_secs(2);
-        while Instant::now() < until {
+        loop {
             {
                 let status = lock(&status);
                 if status.pid.is_none() && status.state == "stopped" {
-                    return;
+                    return Ok(());
                 }
+                if let Some(why) = &status.stuck {
+                    return Err(format!("{name} is not stopped: {why}"));
+                }
+            }
+            if Instant::now() >= until {
+                return Err(format!("{name} is not stopped yet"));
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 
     /// Stop the app `name`, all of it, and take it out, its supervisor ended:
-    /// its log, and whether it was to run. What a killed bridge left of it,
-    /// or a supervisor ended part way, is the caller's to end
-    /// ([`end_leftover`]).
-    async fn take(&self, name: &str) -> Option<(Arc<Log>, bool)> {
-        let wanted = lock(&self.apps)
+    /// its log, and whether it was to run. Not stopped ([`Apps::ended`]), it
+    /// stays, to run again as it was once it has ended, and this fails. What a
+    /// killed bridge left of it is the caller's to end ([`end_leftover`]).
+    async fn take(&self, name: &str) -> Result<Option<(Arc<Log>, bool)>, String> {
+        let Some(wanted) = lock(&self.apps)
             .get(name)
-            .map(|app| app.wanted.send_replace(false))?;
-        self.ended(name).await;
-        let app = lock(&self.apps).remove(name)?;
+            .map(|app| app.wanted.send_replace(false))
+        else {
+            return Ok(None);
+        };
+        if let Err(why) = self.ended(name).await {
+            if let Some(app) = lock(&self.apps).get(name) {
+                app.wanted.send_replace(wanted);
+            }
+            return Err(why);
+        }
+        let Some(app) = lock(&self.apps).remove(name) else {
+            return Ok(None);
+        };
         app.supervisor.abort();
         let _ = app.supervisor.await;
-        Some((app.log, wanted))
+        Ok(Some((app.log, wanted)))
     }
 
     /// `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`.
@@ -453,6 +489,11 @@ impl Apps {
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
                 apps.register(shared, &name, &entry, true, None);
                 apps.settled(&name).await;
+                if let Some(why) = apps.stuck(&name) {
+                    return Err(format!(
+                        "{name} is not started: {why}; it starts once that has ended"
+                    ));
+                }
                 Ok(apps.status(&name).unwrap_or(Value::Null))
             }
             "apps/stop" => {
@@ -465,7 +506,7 @@ impl Apps {
                 if let Some(app) = lock(&apps.apps).get(&name) {
                     app.wanted.send_replace(false);
                 }
-                apps.ended(&name).await;
+                apps.ended(&name).await?;
                 Ok(apps.status(&name).unwrap_or(Value::Null))
             }
             "apps/logs" => {
@@ -483,8 +524,12 @@ impl Apps {
                 if !known && !folder.is_dir() {
                     return Err(format!("no app {name} is deployed"));
                 }
-                apps.take(&name).await;
-                end_leftover(root, &name).await;
+                apps.take(&name)
+                    .await
+                    .map_err(|why| format!("nothing was removed: {why}"))?;
+                end_leftover(root, &name)
+                    .await
+                    .map_err(|why| format!("nothing was removed: {why}"))?;
                 shared.remove_log_channel(&log_topic(&name));
                 remove_folder(root, &name)
                     .map_err(|error| format!("{}: {error}", folder.display()))?;
@@ -520,9 +565,10 @@ fn remove_folder(root: &Path, name: &str) -> io::Result<()> {
 /// short (a bridge killed, the power gone) left in `root`: a whole new
 /// version (its note, written last, in it) whose app's folder is gone takes
 /// its place, as its deploy was about to; an old version put aside goes
-/// back to a folder that is gone, and is deleted where its app has one; a
-/// half-written new version, a half-removed folder and a half-unpacked
-/// library are deleted.
+/// back to a folder that is gone. A version beside is deleted only where a
+/// whole one is in place, or when it is not whole itself: one that can't
+/// take its place (a rename refused) stays as it is, said, for the next
+/// start. A half-removed folder and a half-unpacked library are deleted.
 fn reconcile(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -541,11 +587,22 @@ fn reconcile(root: &Path) {
                 continue;
             };
             let (aside, folder) = (root.join(name), root.join(app));
-            if !folder.exists() && aside.join(NOTE).is_file() && fs::rename(&aside, &folder).is_ok()
-            {
-                eprintln!("lamp-bridge: app {app} {done}, after a cut");
+            if !aside.exists() {
+                continue;
+            }
+            if read_note(&folder).is_some() || read_note(&aside).is_none() {
+                // A whole version is in place, or this one is not whole.
+                let _ = fs::remove_dir_all(&aside);
+            } else if folder.exists() {
+                eprintln!(
+                    "lamp-bridge: app {app}: {name} is kept: the app's folder holds no whole version"
+                );
+            } else if let Err(error) = fs::rename(&aside, &folder) {
+                eprintln!(
+                    "lamp-bridge: app {app}: {name} is kept, it could not take its place: {error}"
+                );
             } else {
-                let _ = fs::remove_dir_all(aside);
+                eprintln!("lamp-bridge: app {app} {done}, after a cut");
             }
         }
     }
@@ -671,20 +728,40 @@ async fn deploy(
         }
         Err(_) => return Err("the files could not be written".into()),
     }
-    // The old version stopped, all of its processes, a killed bridge's too.
-    let old = apps.take(name).await;
-    end_leftover(&root, name).await;
-    let log = old.as_ref().map_or_else(Log::new, |(log, _)| log.clone());
+    // The old version stopped, all of its processes, a killed bridge's too:
+    // else nothing is replaced, and the old version is as it was.
     let folder = root.join(name);
-    let replaced = root.join(format!("{REPLACED}{name}"));
-    if let Err(error) = swap(&folder, &staged, &replaced) {
-        let _ = fs::remove_dir_all(&staged);
-        // The old version as it was, running if it was.
-        if let Some((_, wanted)) = old
+    let old = match apps.take(name).await {
+        Ok(old) => old,
+        Err(why) => {
+            let _ = fs::remove_dir_all(&staged);
+            return Err(format!("nothing was replaced: {why}"));
+        }
+    };
+    let (log, was_wanted) = match old {
+        Some((log, wanted)) => (log, Some(wanted)),
+        None => (Log::new(), None),
+    };
+    let put_back = |log: Arc<Log>| {
+        if let Some(wanted) = was_wanted
             && let Some((entry, _)) = read_note(&folder)
         {
             apps.register(shared, name, &entry, wanted, Some(log));
         }
+    };
+    if let Err(why) = end_leftover(&root, name).await {
+        let _ = fs::remove_dir_all(&staged);
+        put_back(log);
+        return Err(format!("nothing was replaced: {why}"));
+    }
+    let replaced = root.join(format!("{REPLACED}{name}"));
+    if let Err(error) = swap(&folder, &staged, &replaced) {
+        // The new version is let go only once a whole one is back in place;
+        // else both stay, for the next start (`reconcile`).
+        if read_note(&folder).is_some() {
+            let _ = fs::remove_dir_all(&staged);
+        }
+        put_back(log);
         return Err(format!("{}: {error}", folder.display()));
     }
     say(&log, "bridge", "deployed");
@@ -699,12 +776,20 @@ async fn deploy(
 
 /// The new version `staged` into the app's `folder`, the old one put aside
 /// whole as `replaced` first; on a failure, the old one back in its place.
+/// A version put aside before is deleted only while a whole one is in place:
+/// with none there, it is the one kept, and the new one goes in beside it.
 fn swap(folder: &Path, staged: &Path, replaced: &Path) -> io::Result<()> {
-    if replaced.exists() {
-        fs::remove_dir_all(replaced)?;
-    }
     let had = folder.exists();
     if had {
+        if replaced.exists() {
+            if read_note(folder).is_none() {
+                return Err(io::Error::other(format!(
+                    "{} is kept: the app's folder holds no whole version",
+                    replaced.display()
+                )));
+            }
+            fs::remove_dir_all(replaced)?;
+        }
         fs::rename(folder, replaced)?;
     }
     fs::rename(staged, folder).inspect_err(|_| {
@@ -790,25 +875,29 @@ async fn supervise(
             () = until_unwanted(&mut wanted) => true,
         };
         lock(&status).state = "stopping";
-        // However it ended, all of its group ends with it.
-        let gone = match group {
-            Some(group) => end_group(group, Some(&mut child)).await,
+        // However it ended, all of its group ends with it, before anything
+        // else of the app: a group that outlives SIGKILL keeps it `stopping`.
+        match group {
+            Some(group) => {
+                end_for_sure(
+                    group,
+                    pid.unwrap_or_default(),
+                    Some(&mut child),
+                    &status,
+                    &log,
+                )
+                .await;
+            }
             None => {
                 let _ = child.start_kill();
-                true
             }
-        };
+        }
         if stopped {
             let exit = tokio::time::timeout(GONE_WITHIN, child.wait()).await;
             exited(&log, &status, exit.ok().and_then(Result::ok));
         }
-        if !gone {
-            say(&log, "bridge", "some of its processes could not be ended");
-        }
         drain(readers).await;
-        if gone {
-            let _ = fs::remove_file(pidfile(&root, &name));
-        }
+        let _ = fs::remove_file(pidfile(&root, &name));
         {
             let mut status = lock(&status);
             status.pid = None;
@@ -847,23 +936,13 @@ async fn clean_up(
         status.state = "stopping";
         status.pid = Some(pid);
     }
-    let gone = end_group(group, None).await;
-    if gone {
-        let _ = fs::remove_file(pidfile(root, name));
-        say(
-            log,
-            "bridge",
-            &format!("ended pid {pid} and its group, left running by an earlier bridge"),
-        );
-    } else {
-        say(
-            log,
-            "bridge",
-            &format!(
-                "pid {pid}'s group, left running by an earlier bridge, could not all be ended"
-            ),
-        );
-    }
+    end_for_sure(group, pid, None, status, log).await;
+    let _ = fs::remove_file(pidfile(root, name));
+    say(
+        log,
+        "bridge",
+        &format!("ended pid {pid} and its group, left running by an earlier bridge"),
+    );
     let mut status = lock(status);
     status.pid = None;
     status.state = if *wanted.borrow() {
@@ -871,6 +950,49 @@ async fn clean_up(
     } else {
         "stopped"
     };
+}
+
+/// End the process group `group` of the app's process `pid`, all of it
+/// ([`end_group`]), however long that takes: when some of it outlives
+/// SIGKILL, the app stays `stopping` with that pid, said `stuck`, so nothing
+/// more of it starts and a stop, start, redeploy or removal fails
+/// ([`Apps::ended`]), and the group is tried again every [`RETRY`] until
+/// none of it is left. `child`, its leader when this bridge started it, is
+/// reaped meanwhile.
+async fn end_for_sure(
+    group: Pid,
+    pid: u32,
+    mut child: Option<&mut Child>,
+    status: &Mutex<Status>,
+    log: &Log,
+) {
+    if end_group(group, child.as_deref_mut()).await {
+        return;
+    }
+    let why = format!("pid {pid}'s process group is not all ended after SIGKILL");
+    say(
+        log,
+        "bridge",
+        &format!("{why}; trying again every {} s", RETRY.as_secs()),
+    );
+    {
+        let mut status = lock(status);
+        status.state = "stopping";
+        status.pid = Some(pid);
+        status.stuck = Some(why);
+    }
+    loop {
+        tokio::time::sleep(RETRY).await;
+        if end_group(group, child.as_deref_mut()).await {
+            break;
+        }
+    }
+    lock(status).stuck = None;
+    say(
+        log,
+        "bridge",
+        &format!("pid {pid}'s process group has ended"),
+    );
 }
 
 /// The readers' last lines, for at most [`DRAIN_WITHIN`]; then they are
@@ -1017,19 +1139,42 @@ fn leftover(root: &Path, name: &str) -> Option<(u32, Pid)> {
 }
 
 /// End what is left of the app `name` ([`leftover`]), its pidfile removed
-/// once none of it is: the pid, when something was left.
-async fn end_leftover(root: &Path, name: &str) -> Option<u32> {
-    let (pid, group) = leftover(root, name)?;
-    if end_group(group, None).await {
-        let _ = fs::remove_file(pidfile(root, name));
+/// once none of it is: the pid, when something was left; why not, when some
+/// of it outlives SIGKILL (its pidfile kept, for the next try).
+async fn end_leftover(root: &Path, name: &str) -> Result<Option<u32>, String> {
+    let Some((pid, group)) = leftover(root, name) else {
+        return Ok(None);
+    };
+    if !end_group(group, None).await {
+        return Err(format!(
+            "pid {pid}'s process group, left by an earlier bridge, is not all ended after SIGKILL"
+        ));
     }
-    Some(pid)
+    let _ = fs::remove_file(pidfile(root, name));
+    Ok(Some(pid))
+}
+
+/// Process groups the tests make outlive SIGKILL, as a process stuck in the
+/// kernel would ([`test_stick_group`]). The bridge itself never adds one.
+static STUCK_GROUPS: Mutex<BTreeSet<i32>> = Mutex::new(BTreeSet::new());
+
+/// For the tests only: make the bridge take the process group `group` for
+/// one some of which outlives SIGKILL (`stuck`), or as it is.
+#[doc(hidden)]
+pub fn test_stick_group(group: i32, stuck: bool) {
+    let mut groups = lock(&STUCK_GROUPS);
+    if stuck {
+        groups.insert(group);
+    } else {
+        groups.remove(&group);
+    }
 }
 
 /// Whether some process of the group `group` is left that the bridge may
 /// signal (one that has ended but is not yet reaped counts).
 fn group_left(group: Pid) -> bool {
     rustix::process::test_kill_process_group(group).is_ok()
+        || lock(&STUCK_GROUPS).contains(&group.as_raw_nonzero().get())
 }
 
 /// End the process group `group`, all of it: SIGTERM, and SIGKILL to what is
@@ -1260,6 +1405,56 @@ mod tests {
         // A new version that is not there: the old one back in its place.
         swap(&folder, &staged, &replaced).unwrap_err();
         assert_eq!(says(&folder).as_deref(), Some("new"));
+        // With no whole version in place, one put aside before is kept: the
+        // new one goes in beside it (the deploy deletes it once registered).
+        fs::remove_dir_all(&folder).unwrap();
+        version(&replaced, "kept", true);
+        version(&staged, "newer", true);
+        swap(&folder, &staged, &replaced).unwrap();
+        assert_eq!(says(&folder).as_deref(), Some("newer"));
+        assert_eq!(says(&replaced).as_deref(), Some("kept"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The tests' folders, owned by whoever runs them: a folder made 0500
+    /// refuses a rename for anyone but root, who is never refused.
+    fn root_ignores_modes() -> bool {
+        rustix::process::geteuid().is_root()
+    }
+
+    #[test]
+    fn a_whole_version_that_cannot_take_its_place_is_kept_whole() {
+        if root_ignores_modes() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("lbr-keep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // A deploy cut after the old version was put aside, its new one whole
+        // beside it, nothing in the app's place: and the apps' folder now
+        // refuses every rename (0500), as the Reviewer's repro on #9447 did.
+        version(&root.join(".deploying-app"), "new", true);
+        version(&root.join(".replaced-app"), "old", true);
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+        reconcile(&root);
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        for (aside, said) in [(".deploying-app", "new"), (".replaced-app", "old")] {
+            assert_eq!(
+                says(&root.join(aside)).as_deref(),
+                Some(said),
+                "{aside} is kept"
+            );
+            assert!(
+                read_note(&root.join(aside)).is_some(),
+                "{aside} is kept whole"
+            );
+        }
+        assert!(!root.join("app").exists());
+        // Once the rename can be made, the next start puts the new version in
+        // place, and only then lets the old one go.
+        reconcile(&root);
+        assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
+        assert!(!root.join(".deploying-app").exists() && !root.join(".replaced-app").exists());
         fs::remove_dir_all(&root).unwrap();
     }
 }

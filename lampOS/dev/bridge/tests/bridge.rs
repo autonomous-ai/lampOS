@@ -1708,6 +1708,185 @@ async fn a_deploy_cut_short_is_finished_when_the_bridge_starts() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_group_that_outlives_sigkill_keeps_its_app_stopping_and_nothing_replaces_it() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let forever = "import time\nwhile True:\n    time.sleep(0.1)\n";
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("held", "main.py", &[("main.py", forever)]),
+        )
+        .await
+        .unwrap();
+    let pid = deployed["pid"].as_i64().unwrap() as i32;
+    // As if some of its group were stuck in the kernel past SIGKILL (the
+    // Reviewer's fault injection on #9447, here a hook of the bridge's).
+    lamp_bridge::test_stick_group(pid, true);
+    let stop = client.call("apps/stop", json!({"name": "held"})).await;
+    assert!(
+        stop.as_ref()
+            .is_err_and(|why| why.contains("not all ended after SIGKILL")),
+        "a stop fails: {stop:?}"
+    );
+    let stopping = |state: &Value| state["state"] == "stopping" && state["pid"] == pid;
+    let state = app_state(&mut client, "held").await.unwrap();
+    assert!(stopping(&state), "{state}");
+    // Nothing more of it starts, nothing replaces it, nothing removes it.
+    let start = client.call("apps/start", json!({"name": "held"})).await;
+    assert!(
+        start.as_ref().is_err_and(|why| why.contains("not started")),
+        "{start:?}"
+    );
+    let redeploy = client
+        .call(
+            "apps/deploy",
+            deploy_request("held", "main.py", &[("main.py", "print('new')\n")]),
+        )
+        .await;
+    assert!(
+        redeploy
+            .as_ref()
+            .is_err_and(|why| why.starts_with("nothing was replaced")),
+        "{redeploy:?}"
+    );
+    let main = lamp.root.join("apps/held/main.py");
+    assert_eq!(
+        std::fs::read_to_string(&main).unwrap(),
+        forever,
+        "the old version stays"
+    );
+    assert!(!lamp.root.join("apps/.deploying-held").exists());
+    let remove = client.call("apps/remove", json!({"name": "held"})).await;
+    assert!(
+        remove
+            .as_ref()
+            .is_err_and(|why| why.starts_with("nothing was removed")),
+        "{remove:?}"
+    );
+    assert!(main.is_file());
+    let state = app_state(&mut client, "held").await.unwrap();
+    assert!(stopping(&state), "{state}");
+    assert!(
+        lamp.root.join("apps/.run/held.pid").is_file(),
+        "its pidfile is kept"
+    );
+    // Once its group has ended, the app goes on: started, as the start asked.
+    lamp_bridge::test_stick_group(pid, false);
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "held").await.unwrap();
+        if state["state"] == "running" {
+            assert_ne!(state["pid"], pid, "a new process: {state}");
+            break;
+        }
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let kept = client
+        .call("apps/logs", json!({"name": "held"}))
+        .await
+        .unwrap();
+    let said = |text: &str| {
+        kept["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|line| line["line"].as_str().unwrap().contains(text))
+    };
+    assert!(
+        said("not all ended after SIGKILL") && said("has ended"),
+        "{kept}"
+    );
+    client
+        .call("apps/remove", json!({"name": "held"}))
+        .await
+        .unwrap();
+}
+
+/// When the process `pid` started, as the bridge's pidfiles name it.
+fn start_time_of(pid: i32) -> String {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        let after = stat.rsplit_once(')').unwrap().1;
+        return format!("linux:{}", after.split_whitespace().nth(19).unwrap());
+    }
+    let out = std::process::Command::new("ps")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    format!("ps:{}", String::from_utf8_lossy(&out.stdout).trim())
+}
+
+#[tokio::test]
+async fn a_leftover_that_outlives_sigkill_keeps_a_stopped_app_stopping() {
+    use std::os::unix::process::CommandExt;
+    // What a bridge killed outright left of a stopped app: a process leading
+    // a group of its own, named by the app's pidfile; some of the group stuck.
+    let mut leftover = std::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = leftover.id() as i32;
+    lamp_bridge::test_stick_group(pid, true);
+    let lamp = Lamp::start_with(
+        move |_, run| {
+            let apps = run.parent().unwrap().join("apps");
+            let app = apps.join("quiet");
+            std::fs::create_dir_all(&app).unwrap();
+            std::fs::create_dir_all(apps.join(".run")).unwrap();
+            std::fs::write(app.join("main.py"), "import time\ntime.sleep(30)\n").unwrap();
+            std::fs::write(
+                app.join(".lamp-app.json"),
+                r#"{"entry":"main.py","stopped":true}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                apps.join(".run/quiet.pid"),
+                json!({"pid": pid, "start": start_time_of(pid), "boot": boot_id()}).to_string(),
+            )
+            .unwrap();
+        },
+        Some(fake_library()),
+    )
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    // Never `stopped` while some of the leftover outlives SIGKILL: `stopping`
+    // with its pid, and a stop or removal fails saying why.
+    let state = app_state(&mut client, "quiet").await.unwrap();
+    assert_eq!(
+        (&state["state"], &state["pid"]),
+        (&json!("stopping"), &json!(pid)),
+        "{state}"
+    );
+    let stop = client.call("apps/stop", json!({"name": "quiet"})).await;
+    assert!(
+        stop.as_ref()
+            .is_err_and(|why| why.contains("not all ended after SIGKILL")),
+        "{stop:?}"
+    );
+    let remove = client.call("apps/remove", json!({"name": "quiet"})).await;
+    assert!(remove.is_err(), "{remove:?}");
+    assert!(lamp.root.join("apps/quiet").is_dir());
+    // The leftover itself died at SIGTERM: reaped here, and its group no
+    // longer stuck, the app is stopped, and stays so.
+    leftover.wait().unwrap();
+    lamp_bridge::test_stick_group(pid, false);
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "quiet").await.unwrap();
+        if state["state"] == "stopped" {
+            assert_eq!(state["pid"], Value::Null, "{state}");
+            break;
+        }
+        assert_eq!(state["state"], "stopping", "{state}");
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!lamp.root.join("apps/.run/quiet.pid").exists());
+}
+
 /// A port nobody listens on now.
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
