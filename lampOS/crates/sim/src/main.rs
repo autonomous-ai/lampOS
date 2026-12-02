@@ -993,6 +993,9 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         .env("LAMP_BODY_GAZE_DEFAULT", "on")
         .env("LAMP_BODY_REACH_MAP", "on")
         .env("LAMP_BODY_APP_REACH", "on")
+        // The roll and the yaw a computer's hold takes, from the map's turn tables (`turn.safe_roll_runs`, `safe_yaw_runs`),
+        // as the shoulder, the elbow and the pitch are: without it the roll stays at --reach's 1 count (0.1 degrees).
+        .env("LAMP_BODY_TURN_REACH", "on")
         .env("LAMP_BODY_REACH_MAP_FILE", &map)
         .args([
             "--device",
@@ -1050,7 +1053,10 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         // stand-in's head there from its own geometry; nothing else does. `--gaze`: the MuJoCo head camera's
         // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
         // right, more pitch tips the head down), in counts.
-        .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
+        .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE])
+        // The product unit's own (deploy/product/lamp-body.service): a held look turns the base as far as the gaze would,
+        // 480 counts (42.2 degrees) each way, not --reach's 250 (22 degrees), and `body/limits` says that yaw.
+        .args(["--gaze-reach", "480,120"]);
     // On a desktop lamp-control runs as the developer, not as `lampos` under
     // systemd, so lamp-body must be told to let this user hold the body (its
     // own opt-in, never passed by a product unit). A lamp-body from before that
@@ -1176,6 +1182,7 @@ mod tests {
             .collect();
         assert_eq!(env["LAMP_BODY_REACH_MAP"], "on");
         assert_eq!(env["LAMP_BODY_APP_REACH"], "on");
+        assert_eq!(env["LAMP_BODY_TURN_REACH"], "on");
         let map = dir.join(lamp_sim::reach::FILE);
         assert_eq!(env["LAMP_BODY_REACH_MAP_FILE"], map.display().to_string());
         let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
@@ -1186,6 +1193,16 @@ mod tests {
         };
         assert_eq!(after("--reach-map-owner-self"), Some("on"));
         assert_eq!(after("--unit-id"), Some(lamp_sim::reach::UNIT));
+        // The product unit's gaze reach, so the base turns as far as on a real lamp.
+        assert_eq!(after("--gaze-reach"), Some("480,120"));
+        let unit = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/lamp-body.service"),
+        )
+        .unwrap();
+        assert!(
+            unit.contains("--gaze-reach 480,120"),
+            "the product unit's gaze reach changed: follow it here"
+        );
         let written: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&map).unwrap()).unwrap();
         assert_eq!(written["unit"], lamp_sim::reach::UNIT);
