@@ -1625,6 +1625,52 @@ async fn a_stop_or_removal_ends_the_programs_whole_process_group() {
 }
 
 #[tokio::test]
+async fn a_redeploy_finishes_though_its_caller_leaves() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let folder = lamp.root.join("apps/redo");
+    let mut first = Client::connect(&lamp).await;
+    first
+        .call(
+            "apps/deploy",
+            deploy_request("redo", "main.py", &[("main.py", &family("runs"))]),
+        )
+        .await
+        .unwrap();
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    let (leader, child) = generations(&folder)[0];
+    // A redeploy, its caller gone while the old version's child has its 2 s.
+    let new = "import time\nopen('ran', 'w').write('new')\nwhile True:\n    time.sleep(0.1)\n";
+    first
+        .send_call(
+            "apps/deploy",
+            deploy_request("redo", "main.py", &[("main.py", new)]),
+        )
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(first);
+    // It goes on to its end: the old version gone, the new one running.
+    let ran = folder.join("ran");
+    until("the new version runs", || {
+        std::fs::read_to_string(&ran).is_ok_and(|said| said == "new")
+    })
+    .await;
+    let mut second = Client::connect(&lamp).await;
+    let state = app_state(&mut second, "redo").await.unwrap();
+    assert_eq!(state["state"], "running", "{state}");
+    assert!(
+        !running(leader) && !running(child),
+        "the old version is gone"
+    );
+    second
+        .call("apps/remove", json!({"name": "redo"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn a_program_that_exits_takes_what_it_started_with_it() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
