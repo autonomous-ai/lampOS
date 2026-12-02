@@ -154,3 +154,47 @@ def test_slow_actual_client_reads_private_observation_once(bridge, load, state, 
     if spoken:
         assert spoken[0]["text"] == answer and spoken[0]["exact"] is True
     assert not bridge.violations
+
+
+@pytest.mark.parametrize("during", ["stays", "departs", "unknown", "lost_continuity"])
+def test_nudge_revalidates_after_delayed_body_reply(bridge, load, monkeypatch, during):
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    listeners = []
+    real_listen = lamp.listen
+    def listen(*args, **kwargs):
+        listener = real_listen(*args, **kwargs)
+        listeners.append(listener)
+        return listener
+    monkeypatch.setattr(lamp, "listen", listen)
+    def mood(request):
+        entered.set()
+        assert release.wait(3)
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+    thread, errors = start(load("sitting_nudge").main, minutes=.001)
+    try:
+        bridge.wait_for(lambda: "room/presence" in bridge.subscribed())
+        for _ in range(12):
+            bridge.emit("room/presence", PRESENT)
+            if entered.wait(.04):
+                break
+        assert entered.is_set()
+        before = listeners[0].dropped
+        if during == "lost_continuity":
+            bridge.emit("room/presence", AWAY)
+            bridge.emit("room/presence", PRESENT)
+            bridge.wait_for(lambda: listeners[0].dropped > before)
+        else:
+            current = PRESENT if during == "stays" else AWAY if during == "departs" else {}
+            bridge.emit("room/presence", current)
+            bridge.wait_for(lambda: lamp.latest("room/presence") == current)
+        release.set()
+        thread.join(3)
+        assert not thread.is_alive()
+        spoken = [request for name, request in bridge.calls if name == "voice/say"]
+        assert len(spoken) == (1 if during == "stays" else 0)
+        assert not errors
+    finally:
+        release.set()
+        finish(bridge, thread, errors)
