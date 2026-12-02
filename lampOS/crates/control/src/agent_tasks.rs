@@ -799,7 +799,8 @@ mod tests {
     fn a_task_starts_on_the_lamps_own_engine_openclaw_or_hermes_and_no_other() {
         use std::os::unix::net::UnixListener;
         for (engine, starts) in [("openclaw", true), ("hermes", true), ("claude", false)] {
-            let dir = std::env::temp_dir().join(format!("agent-engine-{engine}-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("agent-engine-{engine}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let (public, app) = (
