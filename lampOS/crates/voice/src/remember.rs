@@ -29306,6 +29306,119 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
+    /// The Reviewer-lead's P2 on #9393: the memory answers one client at a
+    /// time (`memory/src/server.rs`: accept, then serve, in one loop), so a
+    /// search asked beside the kept list can hold the kept list past
+    /// [`HITS_WITHIN`]. Against such a server, taking the search first
+    /// whenever both wait, the kept things are still told, the slow search
+    /// is let go, and the turn waits no longer than the bound.
+    #[test]
+    fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
+        const NOW: u64 = 1_792_000_000_000;
+        let socket = std::env::temp_dir().join(format!(
+            "lamp-remember-hits-journal-one-at-a-time-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let served = std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(2);
+            let mut answered = 0;
+            while answered < 2 && Instant::now() < until {
+                let Ok((first, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                };
+                // Let a request asked beside it queue up too.
+                std::thread::sleep(Duration::from_millis(10));
+                let mut waiting = vec![first];
+                while let Ok((next, _)) = listener.accept() {
+                    waiting.push(next);
+                }
+                let mut asked: Vec<(UnixStream, Value)> = waiting
+                    .into_iter()
+                    .map(|stream| {
+                        stream.set_nonblocking(false).unwrap();
+                        let mut line = String::new();
+                        BufReader::new(stream.try_clone().unwrap())
+                            .read_line(&mut line)
+                            .unwrap();
+                        (stream, serde_json::from_str(&line).unwrap())
+                    })
+                    .collect();
+                // The worst order: the search first, the kept list after.
+                asked.sort_by_key(|(_, request)| request["op"] == "kept");
+                // One at a time, never on a thread of its own.
+                for (stream, request) in asked {
+                    let answer = if request["op"] == "kept" {
+                        json!({"ok":true,"entries":[
+                            {"id":1,"at_unix_ms":NOW,"text":"The garden gate sticks."}
+                        ]})
+                    } else {
+                        std::thread::sleep(Duration::from_millis(300));
+                        json!({"ok":true,"entries":[
+                            {"id":5,"kind":"exchange","at_unix_ms":NOW,"heard":"The garden needs water.","said":""}
+                        ]})
+                    };
+                    let _ = (&stream).write_all(format!("{answer}\n").as_bytes());
+                    answered += 1;
+                }
+            }
+            answered
+        });
+        let started = Instant::now();
+        let (note, journal) = hits_with_journal(&socket, None, "the garden", NOW, None, &[]);
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(250), "{took:?}");
+        assert_eq!(
+            note.map(|(note, _)| note),
+            Some(format!(
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_ROOM_NOTE}"
+            ))
+        );
+        assert_eq!(journal, HitsCount::default());
+        served.join().unwrap();
+        let _ = std::fs::remove_file(&socket);
+    }
+
+    /// The Reviewer-lead's P3 on #9393: a journal line holding every word
+    /// of a kept thing told is a repeat and left out, but not one that says
+    /// no where the kept thing does not: that is a correction. The words
+    /// are not stemmed, so "drank" is not "drink".
+    #[test]
+    fn a_journal_line_correcting_a_kept_thing_is_never_taken_for_a_repeat() {
+        const NOW: u64 = 1_792_000_000_000;
+        let today = local_day(NOW, None);
+        let kept = ["drink tea".to_owned()];
+        for (heard, told) in [
+            ("I drink tea.", false),
+            ("I don't drink tea anymore", true),
+            ("I drink green tea", false),
+            ("I drank tea", true),
+            ("I never drink tea", true),
+            ("I no longer drink tea", true),
+        ] {
+            let answer = json!({"ok":true,"entries":[
+                {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":heard,"said":"Okay."}
+            ]});
+            assert_eq!(
+                journal_told(&answer, "tea", Some("p-1"), today, None, &[], &kept).is_some(),
+                told,
+                "{heard}"
+            );
+        }
+        // A kept thing that says no itself: the same no again is a repeat.
+        let kept = ["don't drink tea".to_owned()];
+        let answer = json!({"ok":true,"entries":[
+            {"id":1,"kind":"exchange","at_unix_ms":NOW,"heard":"I don't drink tea.","said":"Okay."}
+        ]});
+        assert_eq!(
+            journal_told(&answer, "tea", Some("p-1"), today, None, &[], &kept),
+            None
+        );
+    }
+
     /// #9390: off, a turn's hits are [`hits_note_counted`]'s byte for byte,
     /// the journal never asked and no journal count said; on, it is asked.
     #[test]
