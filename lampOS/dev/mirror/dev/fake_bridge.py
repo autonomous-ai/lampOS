@@ -17,7 +17,7 @@ Services: dev/echo (answers with what it was sent), voice/say (says it on voice/
 A message a page publishes goes to every subscriber of its topic, on a new channel if the topic is new; a topic that
 is no topic name (an empty part, as in invalid//topic) is refused with a status, as lamp-bridge refuses what the bus
 will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
-every capture that much older.
+every capture that much older. --without TOPIC starts a bridge that never has that topic (a microphone gone).
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
   npm run build && .venv/bin/python dev/fake_bridge.py [--port 8765] [--host 127.0.0.1]
@@ -125,8 +125,9 @@ class Client:
 
 
 class Bridge:
-    def __init__(self, dist: Path) -> None:
+    def __init__(self, dist: Path, without: frozenset[str] = frozenset()) -> None:
         self.dist = dist
+        self.without = without  # --without: topics this bridge never has
         self.channels: dict[int, dict] = {}
         self.by_topic: dict[str, int] = {}
         self.kept: dict[str, bytes] = {}
@@ -155,7 +156,8 @@ class Bridge:
             ("schedule/next", "json"), ("controls/state", "lamp_msgs/ControlsState"), ("ears/classes", "lamp_msgs/SoundClasses"),
             ("lamp/did", "lamp_msgs/LampDid"),
         ]:
-            self.channel(topic, schema)
+            if topic not in without:
+                self.channel(topic, schema)
 
     # ------------------------------------------------------------------ channels and messages
 
@@ -173,6 +175,8 @@ class Bridge:
 
     def publish(self, topic: str, message: object, keep: bool = True, at_ns: int | None = None) -> None:
         """Out to every subscriber; `at_ns` is the time in its message frame (by default now, its sending time)."""
+        if topic in self.without:
+            return
         cid = self.channel(topic)
         payload = json.dumps(message, separators=(",", ":")).encode()
         if keep:
@@ -476,12 +480,13 @@ async def main() -> None:
     ask.add_argument("--pose", help="hold the joints still: pitch,roll,yaw,shoulder,elbow in degrees from standing (lamp-school's pose)")
     ask.add_argument("--light", help="hold the light: a colour and a level, e.g. warm,4 (level 0: off)")
     ask.add_argument("--camera-age", type=float, default=0.0, help="seconds every camera capture is older than now (default 0)")
+    ask.add_argument("--without", action="append", default=[], help="a topic this bridge never has (again for more)")
     args = ask.parse_args()
     global HELD
     if args.pose:
         pitch, roll, yaw, shoulder, elbow = (float(v) for v in args.pose.split(","))
         HELD = {"head_pitch": pitch, "head_roll": roll, "base_yaw": yaw, "shoulder": shoulder, "elbow": elbow}
-    bridge = Bridge(args.dist)
+    bridge = Bridge(args.dist, frozenset(args.without))
     if args.light:
         colour, level = args.light.split(",")
         bridge.held_light = (colour, int(level))

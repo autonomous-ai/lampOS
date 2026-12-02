@@ -177,7 +177,15 @@ const showListening = () => {
 };
 const listening = new Listening(player, (topic, listener) => link.subscribe(topic, listener), showListening);
 listen.addEventListener('click', () => { void listening.toggle(); });
-audioTopic.addEventListener('change', () => listening.choose(audioTopic.value));
+/** The sound topic the person listens to, or will on Listen: the first offered (mic1/audio if there is one) until
+    they choose another. It is kept through a lost link and through an inventory that comes back without it, shown
+    as not advertised, and listened to again when it is advertised again: never silently swapped for another. */
+let chosenSound = '';
+audioTopic.addEventListener('change', () => {
+  chosenSound = audioTopic.value;
+  listening.choose(chosenSound);
+  syncSoundTopics();
+});
 $<HTMLInputElement>('#volume').addEventListener('input', (event) => player.setVolume(Number((event.target as HTMLInputElement).value)));
 window.setInterval(() => {
   const now = performance.now(), level = listening.phase === 'on' ? player.levelAt(now) : 0;
@@ -185,20 +193,26 @@ window.setInterval(() => {
   meter.style.transform = `scaleX(${loud.toFixed(3)})`;
   const header = player.header, quiet = player.quietFor(now);
   const counted = `${player.lost ? ` · ${player.lost} lost` : ''}${player.cancelled ? ` · ${player.cancelled} skipped to catch up` : ''}`;
+  const missing = chosenSound && !link.channelOf(chosenSound)
+    ? (link.state.phase === 'open' ? `${chosenSound} is not advertised${listening.phase === 'on' ? ': it plays when it is again' : ''}` : 'waiting for the lamp')
+    : '';
   audioNote.textContent = listening.phase === 'starting' ? 'starting the sound…'
-    : listening.phase === 'off' ? (listening.note || (audioTopic.options.length ? '' : 'no sound topic'))
+    : listening.phase === 'off' ? (listening.note || missing || (audioTopic.options.length ? '' : 'no sound topic'))
+      : missing ? missing
       : !header ? 'waiting for sound'
         : `${(header.sample_rate / 1000).toFixed(header.sample_rate % 1000 ? 1 : 0)} kHz · ${header.channels === 1 ? 'mono' : `${header.channels} ch`}${counted}${quiet > 1 ? ` · no sound for ${ago(quiet)}` : ''}`;
 }, 100);
-const syncSoundTopics = () => {
-  const topics = [...new Set([...link.channels.values()].filter(isSound).map((channel) => channel.topic))].sort();
-  const was = audioTopic.value;
-  if (topics.join('\n') !== [...audioTopic.options].map((option) => option.value).join('\n')) {
-    audioTopic.replaceChildren(...topics.map((topic) => new Option(topic, topic)));
-    audioTopic.value = topics.includes(was) ? was : topics.includes('mic1/audio') ? 'mic1/audio' : (topics[0] ?? '');
+function syncSoundTopics() {
+  const offered = [...new Set([...link.channels.values()].filter(isSound).map((channel) => channel.topic))].sort();
+  if (!chosenSound && offered.length) chosenSound = offered.includes('mic1/audio') ? 'mic1/audio' : offered[0];
+  const shown = chosenSound && !offered.includes(chosenSound) ? [...offered, chosenSound].sort() : offered;
+  const label = (topic: string) => (offered.includes(topic) ? topic : `${topic} (not advertised)`);
+  if (shown.map(label).join('\n') !== [...audioTopic.options].map((option) => option.text).join('\n')) {
+    audioTopic.replaceChildren(...shown.map((topic) => new Option(label(topic), topic)));
   }
-  if (audioTopic.value) listening.choose(audioTopic.value);
-};
+  audioTopic.value = chosenSound;
+  if (chosenSound) listening.choose(chosenSound);
+}
 
 const captions = $<HTMLOListElement>('#captions');
 const voiceState = $('#voice-state');

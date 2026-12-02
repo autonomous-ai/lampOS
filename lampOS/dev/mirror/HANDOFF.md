@@ -26,7 +26,10 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   behind the lamp, never two at once; the queue never runs more than 600 ms ahead: a burst cancels what is queued and
   the newest block starts the line again. Another stream, or a lost link, forgets the last one's queue, sequence and
   loudness; the meter shows nothing after 400 ms without sound. A Stop pressed while the browser is still starting the
-  sound wins, and a start that fails says why and leaves Listen off. Captions from `voice/heard` and `voice/said`
+  sound wins, and a start that fails says why and leaves Listen off. The sound topic chosen (mic1/audio until the
+  person picks another) is kept through a lost link and a bridge that comes back without it: it stays selected,
+  marked "(not advertised)", the note says it is not advertised, nothing else is played, and it plays again when it
+  is advertised again. Captions from `voice/heard` and `voice/said`
   (words still coming in italics, replaced as they grow), and `voice/state`.
 - **Topics:** every topic with its type, rate and latest value on one line; a click opens it as pretty JSON (long
   strings such as base64 cut short); a filter. Sound topics are read only while open or listened to. A topic that
@@ -77,15 +80,19 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   (lamp-school degrees), `--light red,5` the light, and `--camera-age 3600` makes every capture an hour old. As
   lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
-  advertised and silent. It serves `dist/`, so build first.
+  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It serves `dist/`, so
+  build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age and the refusal matcher, with no
   browser (`tests/unit/`, 18 tests).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Seven tests, all passing on 2 Dec. `tests/review.spec.ts` holds the Reviewer's five findings on #9432: a burst of
+  Eight tests, all passing on 2 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432: a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
   or loudness; a Stop while the start is held wins, and a refused start leaves Listen off; `invalid//topic` shows
-  the refusal, twice; a capture an hour old shows "captured 1.0 h ago", dimmed. `tests/mirror.spec.ts`: (1) connected, the model loads, the drawn pose moves more than 2 degrees
+  the refusal, twice; a capture an hour old shows "captured 1.0 h ago", dimmed; mic2 chosen and listening stays
+  chosen and read through a bridge restart, stays chosen and "not advertised" (mic1 not read) when the bridge comes
+  back without it, and plays again when it is back (the old selection code fails this). `tests/mirror.spec.ts`:
+  (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
   the filter works, `dev/echo` returns its request, a publish on `mirror/test` comes back as a topic, captions
   come, Listen plays over 20 blocks at "16 kHz · mono", nothing overflows at 900 px, no console errors; (2) a held
