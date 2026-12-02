@@ -752,3 +752,50 @@ def test_lm_fast_answers_as_the_lamp_unless_no_persona(capsys, bridge, at):
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     assert lm(capsys, "fast", "Label: tea", "--no-persona", "--system", "One word.", "--lamp", at)[0] == 0
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label: tea", "system": "One word.", "persona": False})
+
+
+def test_lm_call_voice_say_waits_past_the_voices_own_expiry(capsys, bridge, at, monkeypatch):
+    # The kit reader's P2: lm call voice/say gave up at 30 s, the bridge's own expiry of a line.
+    waited: list[object] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append((service, timeout))
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--lamp", at)[0] == 0
+    assert lm(capsys, "call", "body/mood", '{"mood": "calm"}', "--lamp", at)[0] == 0
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--timeout", "5", "--lamp", at)[0] == 0
+    assert waited == [("voice/say", 35.0), ("body/mood", 30.0), ("voice/say", 5.0)]
+
+
+def a_lamp_that_answers_a_only(monkeypatch, slow: float = 0.0) -> None:
+    """lamp-1a2b.local is 127.0.0.1 to mDNS's A question (after ``slow`` s); the AAAA question waits
+    1 s, as a lamp that never answers it makes a Mac wait 5 s."""
+    resolve = socket.getaddrinfo
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            time.sleep(slow if family == socket.AF_INET else 1.0)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+
+
+def test_mirror_opens_a_local_lamp_by_its_address(capsys, bridge, monkeypatch):
+    # The laptop run: Chrome found no lamp-dbda.local (NXDOMAIN) where the same page by IP worked.
+    a_lamp_that_answers_a_only(monkeypatch)
+    started = time.monotonic()
+    code, out, _ = lm(capsys, "mirror", "--no-open", "--lamp", f"lamp-1a2b.local:{bridge.port}")
+    assert (code, out) == (0, f"http://127.0.0.1:{bridge.port}/\n")
+    assert time.monotonic() - started < 0.8  # IPv4 asked for first, alone
+
+
+def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys, bridge, monkeypatch):
+    a_lamp_that_answers_a_only(monkeypatch, slow=1.1)
+    code, out, _ = lm(capsys, "doctor", "--lamp", f"lamp-1a2b.local:{bridge.port}")
+    assert code == 0
+    assert "note  lamp-1a2b.local is 127.0.0.1, but looking it up took 1.1 s\n" in out
+    assert f"      fix: export LAMP=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out

@@ -158,7 +158,10 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     call = command("call", _call, "call a service and print its answer")
     call.add_argument("service")
     call.add_argument("request", nargs="?", default="{}", help="the request, a JSON object (default {})")
-    call.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
+    call.add_argument(
+        "--timeout", type=_seconds, default=None,
+        help="seconds to wait (default 30; voice/say 35, past the 30 s after which the voice gives up a line)",
+    )
     call.add_argument(
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
@@ -248,6 +251,8 @@ def _find(args: argparse.Namespace) -> int:
     return OK if found else UNREACHABLE
 
 
+# A name lookup this slow is said, with the address to use instead.
+_SLOW_LOOKUP = 1.0
 _UNRESOLVED_FIX = "check the name on the lamp's label, lamp- and four letters or digits; or use its IP address, from your router's list of devices"
 
 
@@ -316,13 +321,20 @@ def _doctor(args: argparse.Namespace) -> int:
         check(False, str(error), "a name, lamp-xxxx.local, or an IP address, with :port if it has its own")
         return done(USAGE)
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
+    looked = time.monotonic()
     try:
         addresses = _addresses(host, port)
     except OSError as error:
         check(False, f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host))
         return done(UNREACHABLE)
+    took = time.monotonic() - looked
     said_all = " or ".join(addresses)
-    check(True, f"{host} is {said_all}" if addresses != [host] else f"the address is {host}")
+    if took >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
+        at = addresses[0] if port == client.DEFAULT_PORT else _hostport(addresses[0], port)
+        check(True, f"{host} is {said_all}, but looking it up took {took:.1f} s",
+              f"export LAMP={at}, and open Mirror at http://{_hostport(addresses[0], port)}/", note=True)
+    else:
+        check(True, f"{host} is {said_all}" if addresses != [host] else f"the address is {host}")
     address, error = _first_reached(addresses, port, 3)
     if error is not None:
         said, fix = _port_trouble(error)
@@ -380,7 +392,14 @@ def _version_key(version: str) -> tuple[int, ...]:
 
 
 def _addresses(host: str, port: int) -> list[str]:
-    """Every address ``host`` resolves to, in the system's order, each once (OSError: none)."""
+    """Every address ``host`` resolves to, each once (OSError: none). A .local name's IPv4 ones
+    are asked for first, alone: a lamp answers mDNS's A question and not AAAA, and a system
+    asking both waits 5 s for the second; only when there are none, the usual way."""
+    if host.lower().endswith(".local"):
+        try:
+            return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)))
+        except OSError:
+            pass
     return list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
 
 
@@ -436,10 +455,14 @@ def _mirror(args: argparse.Namespace) -> int:
     parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        socket.create_connection((host, port), timeout=3).close()
+        addresses = _addresses(host, port)
     except OSError as error:
+        raise NotConnected(f"can't find the lamp {host}: {error}") from None
+    address, error = _first_reached(addresses, port, 3)
+    if error is not None:
         raise NotConnected(f"can't reach the lamp's bridge at {parts.netloc}: {error}") from None
-    page = f"http://{parts.netloc}/"
+    # By its address: a browser may find no .local name (Chrome says NXDOMAIN) where lm does.
+    page = f"http://{_hostport(address, port)}/" if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
     _print_json({"mirror": page}) if args.json else print(page)
@@ -569,13 +592,21 @@ def _call(args: argparse.Namespace) -> int:
     name = _body_name(request) if args.service == "body/mood" and not args.no_wait else None
     with _connect(args) as lamp:
         if name is None:
-            _print_answer(lamp.call(args.service, request, timeout=args.timeout), args)
+            _print_answer(lamp.call(args.service, request, timeout=_call_timeout(args)), args)
             return OK
         # A gesture or a move: the answer says only that the body has it, which is printed at
         # once; its word on body/gesture, whether it played, may come seconds later.
         event = _await_body(lamp, request, name, args, on_sent=lambda answer: _print_answer(answer, args))
     _print_json(event) if args.json else print(f"played {name}")
     return OK
+
+
+def _call_timeout(args: argparse.Namespace) -> float:
+    """--timeout, or 30 s; voice/say's 35 s, past the bridge's own 30 s expiry of a line, so its
+    outcome ("expired") comes back rather than a timeout here (and no retry says it twice)."""
+    if args.timeout is not None:
+        return args.timeout
+    return client._SAY_WITHIN if args.service == "voice/say" else 30.0
 
 
 def _print_answer(answer: Any, args: argparse.Namespace) -> None:
@@ -595,6 +626,8 @@ def _body_name(request: dict[str, Any]) -> str | None:
 def _await_body(
     lamp: client.Lamp, request: dict[str, Any], name: str, args: argparse.Namespace, on_sent: Callable[[Any], Any] | None = None
 ) -> dict[str, Any]:
+    if args.timeout is None:  # lm call's default, for a gesture or a move
+        args.timeout = 30.0
     """Ask the body for a gesture or a move, and wait for its word: the over event, or ServiceError
     for a drop, saying why. A lamp asleep drops what it's asked: said first, as it may take a while."""
     asleep = lamp._asleep()
