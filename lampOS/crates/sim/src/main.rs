@@ -356,7 +356,7 @@ struct VoicePlan {
     dir: PathBuf,
     bin: PathBuf,
     bus_root: PathBuf,
-    /// The lamp's eyes' picture (`sight.jpg`) for the voice's looks, only when the lamp has the camera grant (`--camera`).
+    /// The lamp's eyes' picture (`sight.jpg`) for the voice's looks and full looks, only when the lamp has the camera grant (`--camera`).
     look_file: Option<PathBuf>,
 }
 
@@ -394,7 +394,21 @@ impl VoicePlan {
         // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
         // Only with the camera grant; without it no picture exists and none is sent. No LAMP_LOOK_FULL: that waits for lamp-eyes' larger still.
         if let Some(file) = &self.look_file {
-            launch.set.push(("LAMP_EYES_LOOK_FILE".to_owned(), file.display().to_string()));
+            // As the product's lamp-voice.service sets them: the working frame, and the full look ("what do you see" is one still the eyes
+            // keep in look.jpg for the ask's id) with the eyes' socket the ask goes to. `lamp_sim::eyes` answers it from the same picture.
+            let dir = file.parent().unwrap_or(Path::new("."));
+            launch.set.extend([
+                ("LAMP_EYES_LOOK_FILE".to_owned(), file.display().to_string()),
+                ("LAMP_LOOK_FULL".to_owned(), "on".to_owned()),
+                (
+                    "LAMP_EYES_FULL_LOOK_FILE".to_owned(),
+                    dir.join(lamp_sim::eyes::STILL).display().to_string(),
+                ),
+                (
+                    "LAMP_EYES_PERMIT_SOCKET".to_owned(),
+                    dir.join(lamp_sim::eyes::SOCKET).display().to_string(),
+                ),
+            ]);
         }
         Ok(launch)
     }
@@ -478,6 +492,12 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 lamp_sim::real_voice::key_home(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
             if !home.in_memory {
                 eprintln!("lamp-sim: {}", lamp_sim::real_voice::on_disk_line(&home));
+            }
+            if args
+                .iter()
+                .any(|a| a == "--camera" || a == "--camera=always")
+            {
+                lamp_sim::eyes::start(dir)?;
             }
             let plan = VoicePlan {
                 keys,

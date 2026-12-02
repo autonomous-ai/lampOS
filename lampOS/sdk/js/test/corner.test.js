@@ -55,7 +55,7 @@ test('"camera off" while a picture is on its way leaves the picture off', async 
   const ask = () => new Promise((resolve) => { answer = resolve; });
   const win = { addEventListener() {} };
   const corner = createCorner({ view: doc.createElement(), table: { camera: true }, ask, doc, win });
-  const [img, , , , bar] = corner.root.children;
+  const img = corner.root.children[0]; const bar = corner.root.children.at(-1);   // the add-a-computer box sits between
   const [cam] = bar.children;
   cam.handlers.click();            // on: the first ask is out
   cam.handlers.click();            // off while it is away
@@ -71,7 +71,7 @@ test('with the camera on, a picture is drawn', async () => {
   const doc = fakeDoc();
   const ask = async () => ({ blob: new Blob(['x']) });
   const corner = createCorner({ view: doc.createElement(), table: { camera: true }, ask, doc, win: { addEventListener() {} } });
-  const [img, , , , bar] = corner.root.children;
+  const img = corner.root.children[0]; const bar = corner.root.children.at(-1);   // the add-a-computer box sits between
   bar.children[0].handlers.click();
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(img.hidden, false);
