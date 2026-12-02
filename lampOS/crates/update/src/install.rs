@@ -827,6 +827,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "e44d3fb30c4903720e9d5a6a7e5bee940060e963b39411bf6de12aff5a173a2b", // #9438: independent kit flag and recovery debt
     "a9ff85b4eccc9d7f4847f20b87061f674b506323eca876f6f85674d8b3968751", // #9418: developer-deployed apps
     "91e48461f45bdabb369f074c4dfe2d0b7e35fa84e55f20da6686c38ecdf5e4d7", // #9418: incomplete developer change debt
     "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
