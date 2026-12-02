@@ -211,6 +211,16 @@ pub fn set(path: &Path, at: usize, value: &str, fix_mode: bool) -> Result<Kept, 
     let full = format!("{group}.{name}");
     let value = text_of(&full, "the prompt", value)?
         .ok_or_else(|| Refusal(format!("{full} is empty: nothing was stored")))?;
+    // A pasted command line is not a key (a terminal paste of `tools/virtual-lamp-docker.sh keys set relay` and the next line landed here as the key):
+    // a value with a space, or one that begins like a path or an option, is refused and nothing is stored.
+    if value.chars().any(char::is_whitespace)
+        || value.starts_with("tools/")
+        || value.starts_with('-')
+    {
+        return Err(Refusal(format!(
+            "{full}: that is not a key (it has a space, or begins with tools/ or -: it looks like a command or an option). Nothing was stored. Run the command again and paste ONLY the key at the prompt"
+        )));
+    }
     // A key is sent to the address beside it, so that address must be one lamp-voice would take: https, a host, no ? # or @.
     if matches!(full.as_str(), "own.deepseek_url" | "relay.url")
         && !crate::real_voice::service_url_ok(&value)
@@ -757,7 +767,7 @@ mod tests {
     fn a_quote_and_a_backslash_in_a_key_round_trip() {
         let dir = folder("quote");
         let path = dir.join("keys.toml");
-        let odd = r#"a"b\c d"#;
+        let odd = r#"a"b\cd"#; // no space: a key with one is refused (a pasted command line)
         set(&path, at("openai"), odd, false).unwrap();
         let keys = crate::keys::load(&|_| None, Some(&path)).unwrap();
         assert_eq!(keys.openai.as_ref().unwrap().expose(), odd);
@@ -949,6 +959,35 @@ mod tests {
         assert_eq!(run(&dir, &["set", "nope"], "200", KEY).1, 2);
         assert_eq!(run(&dir, &["set", "openai", "--key=abc"], "200", KEY).1, 2);
         assert_eq!(run(&dir, &["set", "openai"], "200", "").1, 2);
+    }
+
+    #[test]
+    fn a_pasted_command_line_is_not_taken_as_a_key() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-pasted-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        let path = dir.join("voice-keys.toml");
+        let at = KEYS
+            .iter()
+            .position(|(group, name, _)| (*group, *name) == ("relay", "key"))
+            .unwrap();
+        for pasted in [
+            "tools/virtual-lamp-docker.sh keys set relay",
+            "tools/virtual-lamp-docker.sh",
+            "--stdin",
+            "-k abc",
+            "two words",
+        ] {
+            let refused = set(&path, at, pasted, false).expect_err(pasted);
+            assert!(refused.0.contains("Nothing was stored"), "{}", refused.0);
+            assert!(!path.exists(), "nothing is written for {pasted:?}");
+        }
+        assert!(
+            set(&path, at, "sk-realkey123_ABC.def", false).is_ok(),
+            "a real key is kept"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
