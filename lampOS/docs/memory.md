@@ -4250,6 +4250,22 @@ night away).
   process); a day before today, within 3 days, at most 32 person-days
   held, in memory only. Days itself gives only that person's own records
   with their own words.
+- **Any quiet window (`LAMP_NIGHTLY_ANY_QUIET=on`, #9396, a proposal
+  waiting for First's yes; off unless set):** the hours are dropped. At
+  any hour, once a day has ended, the first look where the 20 minutes'
+  quiet, the slide and the budget hold runs the pass; the budget (16
+  calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
+  and weekly chapters follow the same gate. From the night thread's
+  first look the voice asks Days `nightly_pending {days_back:3}` (the
+  known persons' days with exchanges that no nightly apply has reached,
+  ids and days only, never words; `memory-days.md`) and merges it into the
+  list, so a restart or an update before the pass loses no day. With no
+  answer (Days not listening yet, at boot) it asks again at each later
+  look, until `ok:true`; an older lamp-memory answers `unknown_op`, and
+  the list is this run's, as off. The nobody-at-the-desk gate
+  (`LAMP_DESK_OWNER_HOLD`) waits on #9372: until it merges, a pass may run
+  while someone sits quietly at the desk (a marked hook in `nightly.rs`),
+  and the row before switch-on checks it. Off, byte for byte as before.
 - **What is sent:** `nightly_prepare {person, day, after_id}`; the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
@@ -4304,7 +4320,10 @@ night away).
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a
   failure, closed empty after a second, within the caps; the switches passed
-  through; counts-only journal) and `nightly_prompt::tests`, against fixed
+  through; counts-only journal; with any quiet window: a missed night at a
+  daytime quiet window, never while someone talks or the slide is closed,
+  the per-day budget, a restart rebuilt from Days, an older memory's
+  `unknown_op`, and off unchanged) and `nightly_prompt::tests`, against fixed
   Days answers as the contract has them (the memory side is a separate
   pull request).
 
