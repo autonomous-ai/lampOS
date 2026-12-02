@@ -1552,7 +1552,9 @@ Gemini's 16,384-byte instruction; the second route then sizes what it tells
 after its steady prompt by its own 65,536 bytes, `SECOND_TOLD_BYTES`) and carries their summary in its own `"summary"` field (their latest
 weekly chapter, else their newest talk note, at most 8,192 bytes), told as
 background and never listed; every note's facts are ranked promises and
-dated first, then kind weight times recency, at most 32
+dated first, then kind weight times recency, at most 20 (so the room's and
+the person's leave the voice's 64 sources room for recalls); the voice reads
+the open's answer to four times the cap and 4 KB
 ([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
 is unchanged byte for byte; an older memory refuses it and the session has
 no note.
@@ -1614,8 +1616,9 @@ With the voice's `LAMP_MEMORY_WEEKLY_CHAPTERS=on` beside
 owner's yes on 16 Nov, C109), the night thread also writes one
 short chapter (at most 600 bytes) of each known person's week, once, the first
 night after the week ends, from the items the nightly pass kept that week
-(`weekly_prepare`, `weekly_apply`). A chapter is never in the session note:
-only a known person's own recall naming a day or a span ("what did we talk
+(`weekly_prepare`, `weekly_apply`). A chapter is never in the session note
+(but as a known person's summary in a `rich` one, `LAMP_MEMORY_NOTE_RICH`,
+#9389, off): only a known person's own recall naming a day or a span ("what did we talk
 about last week") is told at most two of their chapters (`chapters`). Never
 the room's; a forget of anything under it, forget everything and forgetting
 the person take it; it closes 90 days after its week. Rules and limits:
