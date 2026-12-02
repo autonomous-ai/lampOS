@@ -1,0 +1,774 @@
+//! Nightly summaries (#9395, a proposal behind the voice's
+//! `LAMP_MEMORY_NIGHTLY_SUMMARY`): one short "who this person is" summary
+//! per known person, rewritten by the voice's night thread after that
+//! person's day was applied, from the previous summary and the person's
+//! current nightly items (what pass B already checked and kept), never from
+//! an exchange.
+//!
+//! Split as a weekly chapter is (`chapters.rs`): `summary_prepare` gives a
+//! bounded input and a job that keeps only ids, the voice asks the lamp's
+//! model, and `summary_apply` checks the one summary it proposes with the
+//! chapter's rules (`chapters::check`: cites of the job's items, `grounded`,
+//! `private_kind`) and a byte cap the job set (the owner's larger), and
+//! keeps it in place of the previous one, or counts why not and leaves the
+//! previous one. A summary rests on every item its job gave and on all the
+//! one it replaced rested on: any of those rows going (a forget of it or of
+//! what it rests on, its own expiry, forget everything, forgetting the
+//! person) takes the summary ([`gone`], from `days::erase`). Only a known
+//! person's own scope: the room, a rules scope and an unknown speaker are
+//! `bad_person`. A summary is never searched, listed or in the session note;
+//! `summary` reads it. No model is called here and nothing is spoken or
+//! shown. The contract is `docs/memory-days.md`, "Nightly summaries".
+use crate::{
+    chapters::check,
+    days::{Days, Error, Result, ensure_person},
+    nightly::{DAY_MS, bad, known},
+    store::{Day, Person},
+};
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+
+/// A summary's text at most, in bytes: the lamp's owner's, and anyone
+/// else's (every person's on a lamp with no owner).
+pub const OWNER_BYTES: usize = 4_096;
+pub const OTHER_BYTES: usize = 1_024;
+/// A summary's input at most: items, and encoded bytes with the previous
+/// summary.
+pub const SUMMARY_ITEMS: usize = 64;
+pub const SUMMARY_INPUT_BYTES: usize = 32 * 1024;
+/// A summary's cites at most.
+pub const SUMMARY_CITES: usize = 32;
+/// The kinds a summary is made from; feelings only when the voice sends
+/// `feelings:true` (its `LAMP_MEMORY_NIGHTLY_FEELINGS`).
+const FROM: &str = "('episode','fact','profile','ahead')";
+const FROM_FEELINGS: &str = "('episode','fact','profile','ahead','feeling')";
+
+fn job_number(job: &str) -> Result<u64> {
+    job.strip_prefix('s')
+        .and_then(|n| n.parse::<u64>().ok())
+        .filter(|n| *n > 0 && *n < i64::MAX as u64)
+        .ok_or_else(|| bad("invalid summary job ID"))
+}
+
+/// The person's current summary: (its job, text).
+fn current(db: &rusqlite::Connection, person: &Person) -> Result<Option<(u64, String)>> {
+    Ok(db
+        .query_row(
+            "SELECT job,text FROM summaries WHERE person=?",
+            [person.as_str()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+impl Days {
+    /// `summary_prepare`: `person`'s current summary and current nightly
+    /// items, profile lines first and then the newest, at most
+    /// [`SUMMARY_ITEMS`] and [`SUMMARY_INPUT_BYTES`]; `None` with none.
+    /// `owner` sets the job's cap ([`OWNER_BYTES`], else [`OTHER_BYTES`]).
+    pub fn summary_prepare(
+        &mut self,
+        person: &Person,
+        owner: bool,
+        feelings: bool,
+    ) -> Result<Option<Value>> {
+        known(person)?;
+        let from = if feelings { FROM_FEELINGS } else { FROM };
+        let cap = if owner { OWNER_BYTES } else { OTHER_BYTES };
+        ensure_person(&self.db, person)?;
+        let tx = self.db.transaction()?;
+        let rows = tx
+            .prepare(&format!("SELECT e.id,n.kind,e.day,e.text,n.detail FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind IN {from} ORDER BY n.kind='profile' DESC,e.at_unix_ms DESC,e.id DESC"))?
+            .query_map([person.as_str()], |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let previous = current(&tx, person)?;
+        let mut input = json!({"job":"s0000000000000000000","person":person.as_str(),
+            "most_bytes":cap,"previous":previous.as_ref().map(|(_, text)| text),"items":[]});
+        let mut bytes = input.to_string().len();
+        let mut items = vec![];
+        for (id, kind, day, text, detail) in rows {
+            let item = crate::nightly::told(id, &kind, &day, &text, &detail);
+            let size = item.to_string().len() + 1;
+            if items.len() == SUMMARY_ITEMS || bytes + size > SUMMARY_INPUT_BYTES {
+                break;
+            }
+            bytes += size;
+            items.push(item);
+        }
+        if items.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<u64> = items.iter().filter_map(|i| i["id"].as_u64()).collect();
+        let ids_text = serde_json::to_string(&ids).map_err(|_| bad("encoding"))?;
+        // One job a person: a newer prepare makes the older one stale.
+        tx.execute("DELETE FROM summary_jobs WHERE person=?", [person.as_str()])?;
+        tx.execute(
+            "INSERT INTO summary_jobs(person,at_unix_ms,ids,prev,cap,state) VALUES(?1,?2,?3,?4,?5,'pending')",
+            params![
+                person.as_str(),
+                self.now,
+                ids_text,
+                previous.map_or(0, |(job, _)| job),
+                cap as u64
+            ],
+        )?;
+        let job = tx.last_insert_rowid();
+        tx.commit()?;
+        input["job"] = json!(format!("s{job}"));
+        input["items"] = Value::Array(items);
+        Ok(Some(input))
+    }
+
+    /// `summary_apply`: the one summary of `proposal` (`{"summary":{"text",
+    /// "cites"}}`) checked and kept in place of the previous one, or
+    /// dropped, its reason counted, and the previous one left.
+    pub fn summary_apply(&mut self, person: &Person, job: &str, proposal: &Value) -> Result<Value> {
+        known(person)?;
+        let job = job_number(job)?;
+        let now = self.now;
+        let night = Day::at(now, &self.local)
+            .ok_or_else(|| Error::new("bad_day", "the clock is outside the calendar"))?
+            .to_string();
+        let tx = self.db.transaction()?;
+        let saved: Option<(String, String, u64, u64, String)> = tx
+            .query_row(
+                "SELECT state,ids,prev,cap,result FROM summary_jobs WHERE job=? AND person=?",
+                params![job, person.as_str()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let Some((state, ids, prev, cap, result)) = saved else {
+            return Err(Error::new(
+                "stale",
+                "the summary job is gone or belongs to another person",
+            ));
+        };
+        if state == "done" {
+            return serde_json::from_str(&result)
+                .map_err(|_| bad("stored summary result is invalid"));
+        }
+        let given: Vec<u64> =
+            serde_json::from_str(&ids).map_err(|_| bad("stored summary job is invalid"))?;
+        let previous = current(&tx, person)?;
+        let checked = match check(
+            &tx,
+            person,
+            &given,
+            proposal.get("summary"),
+            cap as usize,
+            SUMMARY_CITES,
+            // The job gave feelings only when the prepare was sent them.
+            FROM_FEELINGS,
+        )? {
+            // The summary the model was given went since (a forget): what
+            // it carried over may be forgotten.
+            Ok(_) if previous.as_ref().map_or(0, |(job, _)| *job) != prev => Err("forgotten"),
+            checked => checked,
+        };
+        let answer = match checked {
+            Ok((text, _, edges)) => {
+                let cites: Vec<u64> = proposal["summary"]["cites"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .collect();
+                // What the previous summary rested on, the new one rests
+                // on too: it may carry it over.
+                let mut rids: Vec<i64> = tx
+                    .query_row(
+                        "SELECT rids FROM summaries WHERE person=?",
+                        [person.as_str()],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()?
+                    .and_then(|rids| serde_json::from_str(&rids).ok())
+                    .unwrap_or_default();
+                rids.extend(edges);
+                rids.sort_unstable();
+                rids.dedup();
+                tx.execute(
+                    "INSERT OR REPLACE INTO summaries(person,job,night,at_unix_ms,text,cites,rids) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                    params![
+                        person.as_str(),
+                        job,
+                        night,
+                        now,
+                        text,
+                        json!(cites).to_string(),
+                        json!(rids).to_string()
+                    ],
+                )?;
+                json!({"ok":true,"accepted":1,"reasons":{}})
+            }
+            Err("none") => json!({"ok":true,"accepted":0,"reasons":{}}),
+            Err(reason) => json!({"ok":true,"accepted":0,"reasons":{reason:1}}),
+        };
+        tx.execute(
+            "UPDATE summary_jobs SET state='done',result=?2,at_unix_ms=?3 WHERE job=?1",
+            params![job, answer.to_string(), now],
+        )?;
+        tx.commit()?;
+        Ok(answer)
+    }
+
+    /// `summary`: `person`'s current summary (`{"text","night","cites"}`),
+    /// or `None`. Only a known person's own; for the session note's
+    /// summary section (#9389), never read out or listed.
+    pub fn summary(&mut self, person: &Person) -> Result<Option<Value>> {
+        known(person)?;
+        Ok(self
+            .db
+            .query_row(
+                "SELECT text,night,cites FROM summaries WHERE person=?",
+                [person.as_str()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+            .map(|(text, night, cites)| {
+                json!({"text":text,"night":night,
+                    "cites":serde_json::from_str::<Value>(&cites).unwrap_or(json!([]))})
+            }))
+    }
+}
+
+/// Every summary resting on a doomed row goes, in the caller's transaction
+/// before the rows are erased (`days::erase`): a forget, an expiry, an item
+/// giving way, forget everything.
+pub(crate) fn gone(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    tx.execute(
+        "DELETE FROM summaries WHERE EXISTS (SELECT 1 FROM json_each(summaries.rids) j WHERE j.value IN (SELECT rid FROM doomed))",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Expiry: summary jobs past a day go (their summaries stay).
+pub(crate) fn expire(tx: &rusqlite::Transaction<'_>, now: u64) -> Result<()> {
+    tx.execute(
+        "DELETE FROM summary_jobs WHERE at_unix_ms<?",
+        [now.saturating_sub(DAY_MS)],
+    )?;
+    Ok(())
+}
+
+/// A person's summary and jobs (every person's for `None`), on
+/// `forget_all` and `forget_person`.
+pub(crate) fn empty(tx: &rusqlite::Transaction<'_>, person: Option<&Person>) -> Result<()> {
+    for table in ["summary_jobs", "summaries"] {
+        tx.execute(
+            &format!("DELETE FROM {table} WHERE ?1 IS NULL OR person=?1"),
+            [person.map(Person::as_str)],
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{days_protocol::answer, store::Options};
+    use std::{fs, path::PathBuf};
+
+    /// Tuesday 2026-10-13, 00:00 UTC.
+    const NOW: u64 = 1_791_849_600_000;
+    const MAI: &str = "p-0123456789abcdef";
+    const LAN: &str = "p-fedcba9876543210";
+    const GOOD: &str = "Mai works at the city library shelving history books; her sister Lan visited for a pottery class.";
+
+    struct Scratch(PathBuf, Days);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("lamp-summaries-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            let store = Days::open(
+                Options {
+                    dir: dir.clone(),
+                    keep_days: 30,
+                    local: crate::store::LocalTime::Offset(0),
+                },
+                NOW,
+            )
+            .unwrap();
+            Self(dir, store)
+        }
+
+        fn ask(&mut self, request: Value, now: u64) -> Value {
+            serde_json::from_str(&answer(&mut self.1, request.to_string().as_bytes(), now).line)
+                .unwrap()
+        }
+
+        /// `who`'s day `days_ago`: their lines, and the items `items` (a
+        /// nightly proposal, ids by place) proposes on them; the kept
+        /// items' ids and the lines' ids.
+        fn day(
+            &mut self,
+            who: &str,
+            days_ago: u64,
+            lines: &[&str],
+            items: impl Fn(&[u64]) -> Value,
+        ) -> (Vec<u64>, Vec<u64>) {
+            let person = Person::new(who).unwrap();
+            let day_ms = NOW - days_ago * DAY_MS;
+            let ids: Vec<u64> = lines
+                .iter()
+                .enumerate()
+                .map(|(n, heard)| {
+                    self.1
+                        .append(&person, day_ms + 3_600_000 + n as u64, heard, "Nice.", &[])
+                        .unwrap()
+                })
+                .collect();
+            let day = Day::at(day_ms, &crate::store::LocalTime::Offset(0))
+                .unwrap()
+                .to_string();
+            let input = self.ask(json!({"op":"nightly_prepare","person":who,"day":day}), NOW);
+            let got = self.ask(
+                json!({"op":"nightly_apply","person":who,"job":input["input"]["job"],"proposal":items(&ids)}),
+                NOW,
+            );
+            assert_eq!(got["reasons"], json!({}), "{got}");
+            let kept = got["ids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_u64().unwrap())
+                .collect();
+            (kept, ids)
+        }
+
+        /// Mai's two days: the library job, and her sister's visit.
+        fn mai(&mut self) -> (Vec<u64>, Vec<u64>) {
+            let (mut items, mut lines) = self.day(
+                MAI,
+                2,
+                &["I started at the city library today.", "I shelve the history books."],
+                |ids| {
+                    json!({
+                        "episodes":[{"first":ids[0],"last":ids[1],"topic":"new library job","gist":"Started work at the city library, shelving history books."}],
+                        "facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]
+                    })
+                },
+            );
+            let (more, more_lines) = self.day(
+                MAI,
+                1,
+                &["My sister Lan visited and we went to a pottery class."],
+                |ids| {
+                    json!({"facts":[{"kind":"person","claim":"Sister Lan visited; they went to a pottery class.","cites":[ids[0]]}]})
+                },
+            );
+            items.extend(more);
+            lines.extend(more_lines);
+            (items, lines)
+        }
+
+        fn prepare(&mut self, who: &str, owner: bool) -> Value {
+            self.ask(
+                json!({"op":"summary_prepare","person":who,"owner":owner}),
+                NOW + 10,
+            )
+        }
+
+        fn apply(&mut self, who: &str, job: &Value, proposal: Value) -> Value {
+            self.ask(
+                json!({"op":"summary_apply","person":who,"job":job,"proposal":proposal}),
+                NOW + 20,
+            )
+        }
+
+        /// A summary of `text` citing `cites`, prepared and applied.
+        fn summed(&mut self, who: &str, owner: bool, text: &str, cites: &[u64]) -> Value {
+            let input = self.prepare(who, owner);
+            self.apply(
+                who,
+                &input["input"]["job"],
+                json!({"summary":{"text":text,"cites":cites}}),
+            )
+        }
+
+        fn summary(&mut self, who: &str) -> Value {
+            self.ask(json!({"op":"summary","person":who}), NOW + 30)["summary"].clone()
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_persons_items_make_one_summary_that_cites_them_and_replaces_the_last() {
+        let mut s = Scratch::new("made");
+        assert_eq!(s.prepare(MAI, false)["reason"], "nothing");
+        assert_eq!(s.summary(MAI), Value::Null);
+        let (items, _) = s.mai();
+        let input = s.prepare(MAI, false);
+        let given: Vec<u64> = input["input"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(given.len(), 3, "{input}");
+        assert!(items.iter().all(|id| given.contains(id)));
+        assert_eq!(input["input"]["previous"], Value::Null);
+        assert_eq!(input["input"]["most_bytes"], OTHER_BYTES);
+        // The job keeps ids only, never words.
+        let job: String =
+            s.1.db
+                .query_row("SELECT ids FROM summary_jobs", [], |r| r.get(0))
+                .unwrap();
+        assert!(!job.contains("library"));
+        let got = s.apply(
+            MAI,
+            &input["input"]["job"],
+            json!({"summary":{"text":GOOD,"cites":items}}),
+        );
+        assert_eq!(got, json!({"ok":true,"accepted":1,"reasons":{}}));
+        // Applied again: the same answer, nothing written twice.
+        assert_eq!(s.apply(MAI, &input["input"]["job"], json!({})), got);
+        let summary = s.summary(MAI);
+        assert_eq!(summary["text"], GOOD);
+        assert_eq!(summary["night"], "2026-10-13");
+        assert_eq!(summary["cites"], json!(items));
+        // The next night's job is given it, and its summary replaces it.
+        let next = s.prepare(MAI, false);
+        assert_eq!(next["input"]["previous"], GOOD);
+        let newer = "Mai works at the city library.";
+        let got = s.apply(
+            MAI,
+            &next["input"]["job"],
+            json!({"summary":{"text":newer,"cites":[items[0]]}}),
+        );
+        assert_eq!(got["accepted"], 1, "{got}");
+        assert_eq!(s.summary(MAI)["text"], newer);
+        let rows: u64 =
+            s.1.db
+                .query_row("SELECT count(*) FROM summaries", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(rows, 1);
+        // An older job, made stale by a newer prepare.
+        let old = s.prepare(MAI, false)["input"]["job"].clone();
+        s.prepare(MAI, false);
+        assert_eq!(s.apply(MAI, &old, json!({}))["error"], "stale");
+    }
+
+    #[test]
+    fn a_summary_is_checked_alone_and_a_dropped_one_leaves_the_last() {
+        let mut s = Scratch::new("checks");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        let long = "library ".repeat(OTHER_BYTES / 8 + 1);
+        let too_many: Vec<u64> = (1..=SUMMARY_CITES as u64 + 1).collect();
+        for (proposal, reason) in [
+            (json!({"summary":{"text":"","cites":[items[0]]}}), "shape"),
+            (json!({"summary":{"text":long,"cites":[items[0]]}}), "shape"),
+            (
+                json!({"summary":{"text":"Library\u{7}work.","cites":[items[0]]}}),
+                "shape",
+            ),
+            (json!({"summary":{"text":GOOD,"cites":[]}}), "shape"),
+            (
+                json!({"summary":{"text":GOOD,"cites":[items[0], items[0]]}}),
+                "shape",
+            ),
+            (json!({"summary":{"text":GOOD,"cites":too_many}}), "shape"),
+            (json!({"summary":{"text":GOOD}}), "shape"),
+            (
+                json!({"summary":{"text":GOOD,"cites":[999]}}),
+                "unknown_source",
+            ),
+            (
+                json!({"summary":{"text":"Planned a skydiving trip to Peru with the mountain club.","cites":items}}),
+                "grounded",
+            ),
+            (
+                json!({"summary":{"text":"Works at the city library; worried about her blood pressure medicine.","cites":items}}),
+                "private_kind",
+            ),
+        ] {
+            let job = s.prepare(MAI, false)["input"]["job"].clone();
+            let got = s.apply(MAI, &job, proposal.clone());
+            assert_eq!(got["reasons"], json!({reason:1}), "{proposal}: {got}");
+            assert_eq!(got["accepted"], 0);
+            assert_eq!(s.summary(MAI)["text"], GOOD, "the last one stays");
+        }
+        // Nothing proposed: closed, the last one stays.
+        let job = s.prepare(MAI, false)["input"]["job"].clone();
+        assert_eq!(
+            s.apply(MAI, &job, json!({})),
+            json!({"ok":true,"accepted":0,"reasons":{}})
+        );
+        assert_eq!(s.summary(MAI)["text"], GOOD);
+    }
+
+    #[test]
+    fn the_owners_cap_is_four_kilobytes_anyone_elses_one() {
+        let mut s = Scratch::new("caps");
+        let (items, _) = s.mai();
+        // About 2 KB, every word in what it cites.
+        let text = "Works at the city library shelving history books. ".repeat(40);
+        assert!(text.len() > OTHER_BYTES && text.len() <= OWNER_BYTES);
+        let other = s.summed(MAI, false, &text, &items);
+        assert_eq!(other["reasons"], json!({"shape":1}), "{other}");
+        assert_eq!(s.prepare(MAI, true)["input"]["most_bytes"], OWNER_BYTES);
+        let owner = s.summed(MAI, true, &text, &items);
+        assert_eq!(owner["accepted"], 1, "{owner}");
+        let over = "Works at the city library shelving history books. ".repeat(90);
+        assert!(over.len() > OWNER_BYTES);
+        assert_eq!(
+            s.summed(MAI, true, &over, &items)["reasons"],
+            json!({"shape":1})
+        );
+    }
+
+    #[test]
+    fn a_forget_of_anything_under_it_takes_it() {
+        let mut s = Scratch::new("forget");
+        // A cited item's line.
+        let (items, lines) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 40);
+        assert_eq!(s.summary(MAI), Value::Null);
+        // An item given but not cited: the model read it.
+        let mut s = Scratch::new("forget-uncited");
+        let (items, lines) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items[..2])["accepted"], 1);
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 40);
+        assert_eq!(s.summary(MAI), Value::Null);
+        // Carried over: an item the first summary rests on, past what the
+        // second job gives (closed here by hand), still takes the second.
+        let mut s3 = Scratch::new("forget-carried");
+        let (first, first_lines) = s3.day(
+            MAI,
+            2,
+            &["I started at the city library today."],
+            |ids| json!({"facts":[{"kind":"work","claim":"Works at the city library.","cites":[ids[0]]}]}),
+        );
+        assert_eq!(
+            s3.summed(MAI, false, "Works at the city library.", &first)["accepted"],
+            1
+        );
+        s3.1.db
+            .execute(
+                "UPDATE entries SET active=0 WHERE person=?1 AND id=?2",
+                params![MAI, first[0]],
+            )
+            .unwrap();
+        let (second, _) = s3.day(
+            MAI,
+            1,
+            &["My sister Lan visited and we went to a pottery class."],
+            |ids| json!({"facts":[{"kind":"person","claim":"Sister Lan visited; they went to a pottery class.","cites":[ids[0]]}]}),
+        );
+        let input = s3.prepare(MAI, false);
+        assert_eq!(input["input"]["items"].as_array().unwrap().len(), 1);
+        let got = s3.apply(
+            MAI,
+            &input["input"]["job"],
+            json!({"summary":{"text":"Works at the city library; sister Lan visited for a pottery class.","cites":second}}),
+        );
+        assert_eq!(got["accepted"], 1, "{got}");
+        s3.ask(
+            json!({"op":"forget","person":MAI,"id":first_lines[0]}),
+            NOW + 40,
+        );
+        assert_eq!(s3.summary(MAI), Value::Null);
+    }
+
+    #[test]
+    fn a_forget_during_the_pass_drops_it() {
+        let mut s = Scratch::new("pass");
+        let (items, lines) = s.mai();
+        let input = s.prepare(MAI, false);
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 15);
+        let got = s.apply(
+            MAI,
+            &input["input"]["job"],
+            json!({"summary":{"text":GOOD,"cites":&items[..2]}}),
+        );
+        assert_eq!(got["reasons"], json!({"forgotten":1}), "{got}");
+        assert_eq!(s.summary(MAI), Value::Null);
+        // The previous summary forgotten during the pass: what it carried
+        // may be forgotten.
+        let mut s = Scratch::new("pass-previous");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+        let input = s.prepare(MAI, false);
+        s.1.db.execute("DELETE FROM summaries", []).unwrap();
+        let got = s.apply(
+            MAI,
+            &input["input"]["job"],
+            json!({"summary":{"text":GOOD,"cites":items}}),
+        );
+        assert_eq!(got["reasons"], json!({"forgotten":1}), "{got}");
+    }
+
+    #[test]
+    fn forgetting_everything_or_the_person_takes_every_summary_and_job() {
+        for forget in [
+            json!({"op":"forget_all","person":MAI}),
+            json!({"op":"forget_person","person":MAI}),
+            json!({"op":"forget_all","person":null}),
+        ] {
+            let mut s = Scratch::new("everything");
+            let (items, _) = s.mai();
+            assert_eq!(s.summed(MAI, false, GOOD, &items)["accepted"], 1);
+            s.prepare(MAI, false);
+            s.ask(forget.clone(), NOW + 40);
+            let left: u64 = s
+                .1
+                .db
+                .query_row(
+                    "SELECT (SELECT count(*) FROM summaries)+(SELECT count(*) FROM summary_jobs)",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(left, 0, "{forget}");
+        }
+    }
+
+    #[test]
+    fn an_item_closing_takes_it() {
+        let mut s = Scratch::new("closing");
+        let until = Day::at(NOW + 2 * DAY_MS, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let (plan, _) = s.day(MAI, 1, &["My sister Lan visits on Thursday."], |ids| {
+            json!({"ahead":[{"what":"plan","text":"Sister Lan visits on Thursday.","until":until,"cites":[ids[0]]}]})
+        });
+        assert_eq!(
+            s.summed(MAI, false, "Sister Lan visits on Thursday.", &plan)["accepted"],
+            1
+        );
+        s.ask(json!({"op":"status","person":MAI}), NOW + DAY_MS);
+        assert_eq!(s.summary(MAI)["text"], "Sister Lan visits on Thursday.");
+        s.ask(json!({"op":"status","person":MAI}), NOW + 5 * DAY_MS);
+        assert_eq!(s.summary(MAI), Value::Null, "the plan closed");
+    }
+
+    #[test]
+    fn a_summary_is_each_persons_own_never_the_rooms_nor_searched_or_in_the_note() {
+        let mut s = Scratch::new("own");
+        let (items, _) = s.mai();
+        assert_eq!(s.summed(MAI, true, GOOD, &items)["accepted"], 1);
+        // Lan has none, and her job never has Mai's items.
+        s.day(LAN, 1, &["I play jazz piano on Fridays."], |ids| {
+            json!({"facts":[{"kind":"habit","claim":"Plays jazz piano on Fridays.","cites":[ids[0]]}]})
+        });
+        assert_eq!(s.summary(LAN), Value::Null);
+        let theirs = s.prepare(LAN, false).to_string();
+        assert!(
+            theirs.contains("jazz") && !theirs.contains("library"),
+            "{theirs}"
+        );
+        assert_eq!(theirs.matches("\"previous\":null").count(), 1);
+        // Mai's job cannot be applied as Lan's.
+        let job = s.prepare(MAI, false)["input"]["job"].clone();
+        assert_eq!(s.apply(LAN, &job, json!({}))["error"], "stale");
+        // The room, a rules scope, an unknown speaker: none of the three.
+        for person in [json!(null), json!("everyone"), json!("r-0123456789abcdef")] {
+            for mut request in [
+                json!({"op":"summary_prepare","owner":true}),
+                json!({"op":"summary_apply","job":"s1","proposal":{}}),
+                json!({"op":"summary"}),
+            ] {
+                if !person.is_null() {
+                    request["person"] = person.clone();
+                }
+                assert_eq!(s.ask(request, NOW + 50)["error"], "bad_person");
+            }
+        }
+        // Never searched, nor in the session note.
+        let found = s.ask(
+            json!({"op":"search","person":MAI,"query":"pottery class","limit":20}),
+            NOW + 60,
+        );
+        assert!(!found.to_string().contains(GOOD), "{found}");
+        let opened = s.ask(
+            json!({"op":"session_open","person":MAI,"session":"s1"}),
+            NOW + 70,
+        );
+        assert!(!opened.to_string().contains(GOOD), "{opened}");
+    }
+
+    #[test]
+    fn what_is_given_is_bounded_profile_lines_first() {
+        let mut s = Scratch::new("bounds");
+        for day in 1..=3u64 {
+            s.day(
+                MAI,
+                day,
+                &(0..30)
+                    .map(|n| format!("On day {day} I did thing {n}, a long line so the input grows."))
+                    .collect::<Vec<_>>()
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                |ids| {
+                    json!({"facts":ids.iter().enumerate().map(|(n, id)| json!({"kind":"other","claim":format!("Did thing {n} on day {day}, a long description so the input grows fast {id}."),"cites":[id]})).collect::<Vec<_>>()})
+                },
+            );
+        }
+        let input = s.prepare(MAI, true);
+        let items = input["input"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), SUMMARY_ITEMS);
+        assert!(input["input"].to_string().len() <= SUMMARY_INPUT_BYTES);
+        // The newest first: day 1's.
+        assert_eq!(items[0]["day"], "2026-10-12", "{}", items[0]);
+    }
+
+    #[test]
+    fn feelings_are_given_only_when_sent() {
+        let mut s = Scratch::new("feelings");
+        let person = Person::new(MAI).unwrap();
+        let line =
+            s.1.append(
+                &person,
+                NOW - DAY_MS + 3_600_000,
+                "I feel nervous about the new job.",
+                "Nice.",
+                &[],
+            )
+            .unwrap();
+        let input = s.ask(
+            json!({"op":"nightly_prepare","person":MAI,"day":"2026-10-12"}),
+            NOW,
+        );
+        let got = s.ask(
+            json!({"op":"nightly_apply","person":MAI,"job":input["input"]["job"],"feelings":true,
+                "proposal":{"feelings":[{"text":"Nervous about the new job.","cites":[line]}],
+                "facts":[{"kind":"work","claim":"Has a new job.","cites":[line]}]}}),
+            NOW,
+        );
+        assert_eq!(got["reasons"], json!({}), "{got}");
+        let off = s.prepare(MAI, false).to_string();
+        assert!(!off.contains("\"kind\":\"feeling\""), "{off}");
+        let on = s
+            .ask(
+                json!({"op":"summary_prepare","person":MAI,"feelings":true}),
+                NOW + 10,
+            )
+            .to_string();
+        assert!(on.contains("\"kind\":\"feeling\""), "{on}");
+    }
+}
