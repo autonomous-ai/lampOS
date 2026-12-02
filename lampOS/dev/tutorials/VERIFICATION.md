@@ -5,6 +5,33 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## 3 December team walkthrough wording follow-up
+
+Lesson 6 now explicitly warns that a folded lamp stands before the small move
+and that its first move may be dropped. The standing/awake preparation and
+no-automatic-resend rule remain. This follows the team-1203 report: the body
+journal distinguishes folded-to-standing admission from other dropped moves;
+it does not establish that every first move is dropped.
+
+Lesson 9 now shows illustrative progress-text placeholders instead of the
+fake fixture's `call`/`reply` event kinds. The prose explains the callback's
+text-first/kind-fallback behavior and that the number of lines can vary,
+including zero. No fabricated live response is presented as evidence.
+
+All nine Python programs and the test code are unchanged. The existing suite
+passed **29 tests in 5.91s** against the local-source 0.1.21 environment from
+bf2be1ca8949df3d4abbdbc76407e7fd077d3bb4, including exact program/output patterns,
+progress text and fallback checks. This does not attest a newer installed kit.
+
+```sh
+LAMP_PYTHON_SOURCE=/tmp/9445-progress-021/source/lampOS/dev/python \
+  /tmp/9445-progress-021/venv/bin/python -m pytest -q -p no:cacheprovider \
+  -o junit_family=xunit1 lampOS/dev/tutorials/tests \
+  --junitxml=/tmp/9445-team-notes-tests.xml
+```
+
+No new lamp action was performed for these wording changes.
+
 ## 3 December 0.1.21 progress-text display
 
 Lesson 9 now prints a step's `about` text when present, falling back to its
