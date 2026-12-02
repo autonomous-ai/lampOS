@@ -3512,6 +3512,9 @@ pub fn serve(
                 socket.as_deref(),
             )
     });
+    // One socket per line to the relay (`LAMP_VOICE_ONE_HOP`), when its
+    // chat, voice and listening all go there with its key.
+    let one_hop = super::one_hop::chosen(&config, route);
     let net = services(
         config,
         &provider,
@@ -4435,7 +4438,7 @@ pub fn serve(
         );
     }
     let mut engine = Engine::new(
-        Arc::new(net),
+        super::one_hop::over(net, one_hop),
         {
             let system = system.clone();
             move || system()
