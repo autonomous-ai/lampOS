@@ -47,7 +47,10 @@ speech or nod failure. The ordinary full-run behavior is unchanged.
   the bus; the kit currently exposes no delete-topic operation.
 - All fourteen services from #9418 are required. Missing services fail even if
   all advertised services work. An extra service without a reviewed safe fixture
-  also fails; the runner does not invent a request to it.
+  also fails; the runner does not invent a request to it. The newer integrated
+  bridge adds six `apps/*` services; this runner reports all six as explicit
+  uncovered failures. Their deploy/start/logs/stop/remove lifecycle is tracked
+  separately in `COVERAGE.md`; no app is created by this runner.
 - A reply must match its service's success shape. An error-shaped JSON response,
   dropped/refused speech, blank fast answer, missing slow final answer, or a
   timeout fails. `think/slow` uses the library's task-correlated helper and counts
@@ -94,7 +97,8 @@ output only; an embedding caller owns its logging configuration.
 The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
 Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
-and conformance tests plus the hackathon starter tests in `dev/examples/tests`,
+and conformance tests plus the hackathon starter tests in `dev/examples/tests`
+and exact beginner tutorial programs in `dev/tutorials/tests`,
 and checks that the package owns only the `lamp` namespace
 and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
@@ -141,3 +145,11 @@ observations. Post stumbles on #9418 and progress/results on #9421.
 Not shown by host tests: a clean OS walkthrough, an installed lamp, real agent
 completion, functional camera/mic, physical actuation, a rendered Mirror UI,
 network discovery at the venue, or end-to-end interaction latency.
+
+The native fixture sets `LAMP_BRIDGE_APPS` to its private temporary directory.
+The integrated bridge can resume deployed apps during startup; host tests must
+never read or resume the system app store, even when they make no apps calls.
+
+On the integrated slow adapter, the full host run makes three private Tasks
+status requests: tasks/call, slow preflight and lamp/socket. The deliberately
+incomplete status stub fails preflight before prepare/confirm; no task starts.
