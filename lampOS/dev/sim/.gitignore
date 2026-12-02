@@ -1,0 +1,7 @@
+.venv/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+uv.lock
+build/
+dist/
