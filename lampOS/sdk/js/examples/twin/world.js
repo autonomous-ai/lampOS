@@ -82,6 +82,17 @@ export const CAMERA_WIDE = { from: [-1.1, 1.05, -1.15], at: [0.9, 0.25, 0.15], f
 // flip, and a flip across x made it a half turn), so that source is flipped across y here, and not across x.
 export const mirrorFeed = (texture, on) => { texture.repeat.y = on ? -1 : 1; texture.offset.y = on ? 1 : 0; return texture; };
 
+// The picture fills the whole wall (cover-fit): its aspect is kept, it is scaled until it covers the wall and the overflow is cropped evenly at the edges, so no
+// dark band is left. `mirrored` is the upside-down source (see mirrorFeed). A picture with no size yet leaves the texture as it is.
+export const coverFit = (texture, imageAspect, wallAspect, mirrored = false) => {
+  if (!(imageAspect > 0) || !(wallAspect > 0)) return texture;
+  const rx = imageAspect > wallAspect ? wallAspect / imageAspect : 1;
+  const ry = imageAspect > wallAspect ? 1 : imageAspect / wallAspect;
+  texture.repeat.x = rx; texture.offset.x = (1 - rx) / 2;
+  texture.repeat.y = mirrored ? -ry : ry; texture.offset.y = mirrored ? 1 - (1 - ry) / 2 : (1 - ry) / 2;
+  return texture;
+};
+
 // The room's look is lamp-school's stage (lampOS/lamp-school/src/lamp/stage.ts, PR #9256, the teammate's example the person asked us to follow): a night room,
 // a blue wall that is never a black hole, a wood desk with grain, cool moonlight and the lamp's own ring as the warm light. The colours, materials and the
 // grain are theirs; the room's size and what stands in it come from the MuJoCo body's frames.
@@ -106,7 +117,9 @@ const grain = (THREE) => {
   return texture;
 };
 
-export const createWorld = ({ THREE, scene, renderer = null, screen = false }) => {
+// The screen is the whole front wall, side wall to side wall and floor to ceiling.
+const WALL_W = 2 * 3.0 - 0.04; const WALL_H = 2.35 - -0.75 - 0.04;
+export const createWorld = ({ THREE, scene, renderer = null, screen = false, standIn = false }) => {
   const group = new THREE.Group(); group.name = 'room'; scene.add(group);
   const std = (color, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const slab = (w, h, d, x, y, z, material, shadow = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
@@ -127,12 +140,13 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
   // The front wall is the screen only when it was asked to be (`screen`): then dark, showing a picture from frames this page gets and keeps in no file.
   const feed = new THREE.Texture(); feed.colorSpace = THREE.SRGBColorSpace; feed.minFilter = THREE.LinearFilter; feed.generateMipmaps = false;
   // Off, the front wall is plain wall like the others; on, it is dark with the picture on it.
-  const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
-  display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
+  const display = new THREE.Mesh(new THREE.PlaneGeometry(WALL_W, WALL_H), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
+  display.position.set(FRONT - 0.03, (CEILING + FLOOR) / 2, 0); display.rotation.y = -Math.PI / 2; group.add(display);
   const dark = std(0x0a0a0b, 1);
   const front = slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, wall);
   const setScreen = (on) => { display.visible = on; front.material = on ? dark : wall; };
   setScreen(screen);
+  let mirroredFeed = false;
   const made = new Map(); let person = null; let last = null;
   const drop = (mesh) => { mesh.parent?.remove(mesh); mesh.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
   const shape = (o) => {
@@ -201,7 +215,10 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
     figure.rotation.y = d.turn;
   };
   return {
-    apply(frame) {
+    // The stand-in person is off unless asked for (`standIn`): the frame's person is left out, whatever the body sends.
+    standIn,
+    apply(given) {
+      const frame = standIn ? given : { ...given, person: null };
       const change = diffRoom(last, frame);
       for (const id of change.remove) { drop(made.get(id)); made.delete(id); }
       for (const o of change.add) { if (made.has(o.id)) drop(made.get(o.id)); const mesh = shape(o); made.set(o.id, mesh); group.add(mesh); place(mesh, o); }
@@ -230,9 +247,9 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
       };
     },
     // One picture of the laptop's camera on the screen wall. Drawn, never kept.
-    show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; setScreen(true); },
+    show(bitmap) { feed.image = bitmap; coverFit(feed, bitmap.width / bitmap.height, WALL_W / WALL_H, mirroredFeed); feed.needsUpdate = true; setScreen(true); },
     // `on`: the next pictures come from a source that arrives upside down (the body's screen file).
-    mirrored(on) { mirrorFeed(feed, on); },
+    mirrored(on) { mirroredFeed = on; if (feed.image) coverFit(feed, feed.image.width / feed.image.height, WALL_W / WALL_H, on); else mirrorFeed(feed, on); },
     // Plain wall again.
     hideScreen() { setScreen(false); feed.image = null; },
     clear() { this.apply({ person: null, objects: [] }); },

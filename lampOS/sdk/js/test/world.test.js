@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../examples/twin/vendor/three/three.module.min.js';
-import { connectWorld, diffRoom, parseFrame, facing, mirrorFeed, startWallCamera, turnToward, walkPose, toScene } from '../examples/twin/world.js';
+import { connectWorld, coverFit, createWorld, diffRoom, parseFrame, facing, mirrorFeed, startWallCamera, turnToward, walkPose, toScene } from '../examples/twin/world.js';
 
 const frame = (extra = {}) => JSON.stringify({ v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [{ id: 'cup', kind: 'cylinder', size: [0.08, 0.1, 0.08], x: 0.2, y: 0, z: 0.3, yaw: 0, color: '#c0a080' }], ...extra });
 
@@ -107,4 +107,30 @@ test('the stand-in walks while it moves and stands still when it stops, and face
   assert.equal(facing({ dx: 0, dz: 0 }, 0.7, 90), 0.7, 'standing keeps the way it faced');
   assert.ok(Math.abs(facing({ dx: 0, dz: 0 }, null, 180) - Math.PI) < 1e-9, 'never moved: the stream yaw');
   assert.ok(Math.abs(turnToward(3, -3, 1) - (-3 + 2 * Math.PI)) < 1e-9, 'a turn takes the short way round');
+});
+
+test('the wall picture covers the whole wall: aspect kept, the overflow cropped evenly, no band', () => {
+  const wall = 6 / 3; // a 2:1 wall
+  const wide = coverFit(new THREE.Texture(), 16 / 4, wall); // 4:1 picture: the sides are cropped
+  assert.deepEqual([wide.repeat.x, wide.repeat.y, wide.offset.x, wide.offset.y], [0.5, 1, 0.25, 0]);
+  const tall = coverFit(new THREE.Texture(), 1, wall); // square picture: the top and bottom are cropped
+  assert.deepEqual([tall.repeat.x, tall.repeat.y, tall.offset.x, tall.offset.y], [1, 0.5, 0, 0.25]);
+  const same = coverFit(new THREE.Texture(), 2, wall);
+  assert.deepEqual([same.repeat.x, same.repeat.y, same.offset.x, same.offset.y], [1, 1, 0, 0]);
+  for (const t of [wide, tall, same]) assert.ok(t.repeat.x <= 1 && Math.abs(t.repeat.y) <= 1 && t.offset.x >= 0 && t.offset.x + t.repeat.x <= 1 + 1e-9, 'every wall pixel is inside the picture');
+  const flipped = coverFit(new THREE.Texture(), 1, wall, true); // the upside-down source: still centred
+  assert.deepEqual([flipped.repeat.y, flipped.offset.y], [-0.5, 0.75]);
+  assert.ok(Math.min(flipped.offset.y, flipped.offset.y + flipped.repeat.y) >= 0 && Math.max(flipped.offset.y, flipped.offset.y + flipped.repeat.y) <= 1);
+  assert.equal(coverFit(new THREE.Texture(), 0, wall).repeat.x, 1, 'a picture with no size changes nothing');
+});
+
+test('the stand-in person is not drawn unless asked for', () => {
+  const frame = { v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [] };
+  const without = createWorld({ THREE, scene: new THREE.Scene() });
+  without.apply(frame);
+  assert.equal(without.standIn, false);
+  assert.equal(without.group.children.length, createWorld({ THREE, scene: new THREE.Scene() }).group.children.length, 'nothing was added');
+  const withIt = createWorld({ THREE, scene: new THREE.Scene(), standIn: true });
+  const before = withIt.group.children.length; withIt.apply(frame);
+  assert.equal(withIt.group.children.length, before + 1, 'the person is drawn when asked for');
 });

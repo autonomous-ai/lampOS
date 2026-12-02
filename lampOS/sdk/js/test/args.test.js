@@ -17,3 +17,9 @@ test('the older flags still take no value, and an option takes the next word', (
   for (const k of ['fake', 'lan', 'camera', 'microphone', 'real']) assert.equal(o[k], true);
   assert.equal(o.port, '9');
 });
+
+test('--stand-in is a flag too', () => {
+  const given = parse(['--stand-in', '--port', '8790']);
+  assert.equal(given['stand-in'], true);
+  assert.equal(given.port, '8790');
+});

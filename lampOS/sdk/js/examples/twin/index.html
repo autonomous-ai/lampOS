@@ -349,9 +349,10 @@ document.getElementById('copy').addEventListener('click', async () => {
       // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
       if (table.world) {
         const { createWorld, connectWorld, CAMERA, CAMERA_WIDE } = await import(withToken('/world.js'));
-        const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera) });
+        const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera), standIn: Boolean(table.standIn) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
+        window.twinView = { camera, controls }; // so a screenshot can look at the wall
         room.frame(camera, controls);
         // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
         let moved = false; let wide = false; let gliding = null; let last = performance.now();
@@ -359,7 +360,7 @@ document.getElementById('copy').addEventListener('click', async () => {
         setInterval(() => { const now = performance.now(); if (gliding && gliding((now - last) / 1000)) gliding = null; last = now; }, 33);
         connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
           room.apply(frame);
-          const here = Boolean(frame.person);
+          const here = room.standIn && Boolean(frame.person);
           if (!moved && here !== wide) { wide = here; gliding = room.glide(camera, controls, wide ? CAMERA_WIDE : CAMERA); }
         });
         // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
