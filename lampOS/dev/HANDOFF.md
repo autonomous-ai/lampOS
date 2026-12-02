@@ -16,13 +16,20 @@ coordinator's later changes: the name `lamp`, the module-level API, Mirror in th
     makes the default connection the module's functions use; a second `connect()` returns another
     `Lamp` and leaves the default alone.
   - `tests/`: `fake_bridge.py`, the server side written from the spec, which records anything a
-    client does against it; 77 tests over every call, the examples and the module.
+    client does against it; 87 tests over every call, the examples, the module and the tutorials.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the one-page guide.
+- `tutorials/`: nine step-by-step tutorials in the shape of ROS 2's beginner ones (goal,
+  background, prerequisites, numbered tasks with the exact code and output, summary, next steps),
+  with Mirror in turtlesim's and rqt's place. `tests/test_tutorials.py` runs every page's Python
+  session against a fake bridge that acts like a lamp, and checks each output on the pages that
+  speak, move or publish. The read-only pages (1, 2 and 7) ran on a real lamp too, by hand:
+  `python tests/tutorial_runner.py <host:port>` prints their transcript from a lamp, and keeps no
+  camera frame.
 
 ## Test status
 
-- 77 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on Python 3.10 with
+- 87 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on Python 3.10 with
   websockets 15.0.1, the range's floor; repeat runs clean with `-W error`.
 - Against Foxglove's own reference server (`foxglove-websocket` 0.1.4): connect, topics, services,
   listen, latest, publish and call all worked.
@@ -37,8 +44,7 @@ coordinator's later changes: the name `lamp`, the module-level API, Mirror in th
 
 ## Left, in order
 
-1. The lamp tutorials (`tutorials/`, in progress on this branch), each step checked against the
-   fake bridge, the read-only ones also on a lamp.
+1. Tutorial 10, recording and playback, once `record()` and `replay()` exist.
 2. The calls that speak or move, on a lamp with someone there: `voice/say`, `body/mood`, `move`,
    `think_fast`, `think_slow` end to end once Builder #4's `think/slow` lands (#9419).
 3. When #9419 lands: follow `think/slow/events` too, matching on both `task_id` and `store`.

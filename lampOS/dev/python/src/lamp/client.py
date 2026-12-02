@@ -190,7 +190,8 @@ class Lamp:
     def listen(self, topic: str, *, timeout: float | None = None, queue_size: int = 100) -> Listener:
         """The messages on ``topic``, oldest first, as a blocking iterator of payload dicts.
 
-        The bridge sends the topic's kept value first, when it has one. ``timeout`` raises Timeout
+        A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
+        gives only what comes after. ``timeout`` raises Timeout
         when no message comes for that long (None waits for ever). At most ``queue_size`` messages
         wait unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
@@ -208,16 +209,20 @@ class Lamp:
         return Subscription(self, topic, self._attach((topic,), queue_size), fn)
 
     def latest(self, topic: str, *, timeout: float = 1.0) -> Any:
-        """The topic's kept value, or None when it has none within ``timeout`` seconds.
+        """The topic's kept value, or None.
 
-        A topic listened to here answers with its newest message at once. Otherwise the bridge is
-        asked: it sends the kept value first on subscribing. A topic that keeps no value answers with
-        its next message, if one comes in time.
+        Only a topic of the bridge's kind ``latest`` keeps one: listened to here, its newest message
+        comes at once; else the bridge is asked, and sends it first on subscribing. An ``event``
+        topic keeps nothing: None at once. A topic whose kind the bridge doesn't say is asked the
+        same way, and answers with what comes first within ``timeout`` seconds, or None.
         """
         with self._cond:
             self._check_open()
+            kind = self._kind(topic)
             listened = self._topics.get(topic)
-            item = listened.last if listened is not None else None
+            item = listened.last if listened is not None and kind == "latest" else None
+        if kind == "event":
+            return None
         if item is not None:
             return _decode(item)
         inbox = self._attach((topic,), 1)
@@ -484,9 +489,11 @@ class Lamp:
                 listened = self._topics.setdefault(topic, _Topic())
                 listened.inboxes.append(inbox)
                 self._sync(topic)
-                if listened.last is not None:
+                if listened.last is not None and self._kind(topic) == "latest":
                     # Already listened to here: the bridge sent its kept value once, to the first
-                    # listener, so this one gets the newest the connection has had, first.
+                    # listener, so this one gets it now: the newest message of a topic that keeps
+                    # its newest. An event topic's past messages are never replayed, nor those
+                    # of a topic whose kind the bridge doesn't say.
                     inbox.offer(listened.last)
             if self._why is not None:  # its subscribe overflowed the control queue
                 raise self._gone()
@@ -664,6 +671,13 @@ class Lamp:
             for topic in touched:
                 self._sync(topic)
             self._cond.notify_all()
+
+    def _kind(self, topic: str) -> str:
+        """The bus kind the bridge says a topic's channel is (``lamp_kind``): ``latest`` (it keeps
+        its newest value), ``event``, or ``unknown`` when not said. Holding self._cond."""
+        channel = self._channels.get(self._channel_of.get(topic, -1))
+        kind = channel.get("lamp_kind") if channel is not None else None
+        return kind if kind in ("latest", "event") else "unknown"
 
     def _forget_channel(self, channel_id: int) -> str:
         """Drop a channel; another of its topic, if any, takes its place. Holding self._cond."""

@@ -26,11 +26,11 @@ ANSWER = "Sunny tomorrow, 24 C."
 def lamp_bridge(**options: Any) -> FakeBridge:
     """A fake bridge with some of a lamp's topics (two keeping a value) and services."""
     bridge = FakeBridge(**options)
-    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE)
-    bridge.add_topic("body/joint_states", "lamp_msgs/JointState")
-    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612})
-    bridge.add_topic("voice/heard")
-    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []})
+    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE, kind="latest")
+    bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
+    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
+    bridge.add_topic("voice/heard", "lamp_msgs/Speech", kind="event")
+    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
     if "services" in bridge.capabilities:
         bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
         bridge.add_service("body/mood", lambda request: {"sent": True})
@@ -66,7 +66,7 @@ class FakeAgent:
         self.reads_from = reads_from  # the store lamp-tasks' reads come from: another after a reset
         self.task: str | None = None
         if not step_topic_later:
-            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep")
+            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep", kind="event")
         bridge.add_service("think/slow", self._start)
         bridge.add_service("tasks/call", self._tasks_call)
 
@@ -92,7 +92,7 @@ class FakeAgent:
     def _work(self) -> None:
         bridge = self.bridge
         if self.step_topic_later:  # lamp-tasks makes tasks/step at the lamp's first step
-            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep")
+            bridge.add_topic("tasks/step", "lamp_msgs/TaskStep", kind="event")
             bridge.wait_for(lambda: "tasks/step" in bridge.subscribed())
         bridge.emit("tasks/step", self._step(0, "prompt", result=self.task or ""))
         bridge.emit("tasks/step", dict(self._step(1, "call", "web_search"), task=6))  # another task's
