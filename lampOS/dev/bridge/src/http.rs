@@ -1,6 +1,7 @@
-//! The port's plain HTTP: a GET is answered with one of the viewer's files,
-//! put into the binary at build time (`build.rs`, from `viewer/dist/`); `/`
-//! is its `index.html`. Without a viewer built in, `/` is a one-line page
+//! The port's plain HTTP: a GET is answered with one of Mirror's files (the
+//! kit's viewer), put into the binary at build time (`build.rs`, from
+//! `dev/mirror/dist/`); `/` is its `index.html`. Without Mirror built in, `/`
+//! is a one-line page
 //! saying so. A request that asks for a WebSocket is the protocol's
 //! (`crate::client`), told apart before anything is read.
 use std::io;
@@ -16,8 +17,8 @@ mod viewer {
 /// The longest request head taken.
 const MOST_HEAD: usize = 16 * 1024;
 
-/// What `/` is without a viewer built in.
-const PLACEHOLDER: &[u8] = b"<!doctype html><meta charset=\"utf-8\"><title>lamp-bridge</title><p>lamp-bridge: no viewer is built into this binary; the lamp's topics and services are at ws://this-address:8765 (foxglove.websocket.v1).</p>\n";
+/// What `/` is without Mirror built in.
+const PLACEHOLDER: &[u8] = b"<!doctype html><meta charset=\"utf-8\"><title>lamp-bridge</title><p>lamp-bridge: Mirror is not built into this binary; the lamp's topics and services are at ws://this-address:8765 (foxglove.websocket.v1).</p>\n";
 
 const HTML: &str = "text/html; charset=utf-8";
 const TEXT: &str = "text/plain; charset=utf-8";
@@ -118,7 +119,7 @@ pub fn respond(method: &str, target: &str) -> Vec<u8> {
     }
 }
 
-/// The viewer's file at `path`, by its name under `viewer/dist`: a folder's
+/// Mirror's file at `path`, by its name under `dev/mirror/dist`: a folder's
 /// is its `index.html`.
 fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
     let name = path.strip_prefix('/')?;

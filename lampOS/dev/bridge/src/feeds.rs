@@ -672,22 +672,29 @@ mod tests {
         let root = Root::new("back");
         let bus = root.bus();
         let feeds = Feeds::with_most(1);
+        // A thread that looked in the very moment its feed was let go ends,
+        // and its place comes free once it has: never two at once.
+        let free = |feeds: &Feeds| {
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while feeds.running() > 0 {
+                assert!(Instant::now() < deadline, "the place never came free");
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
         let mut taken_back = 0;
         for _ in 0..10 {
-            let feed = feeds.topic(&bus, "back/state").unwrap();
+            let feed = match feeds.topic(&bus, "back/state") {
+                Ok(feed) => feed,
+                Err(_) => {
+                    free(&feeds);
+                    feeds.topic(&bus, "back/state").unwrap()
+                }
+            };
             let was = Arc::as_ptr(&feed.told);
             drop(feed);
             match feeds.topic(&bus, "back/state") {
                 Ok(again) => taken_back += usize::from(Arc::as_ptr(&again.told) == was),
-                // Its thread looked in that very moment, and ends: its place
-                // comes free once it has.
-                Err(_) => {
-                    let deadline = Instant::now() + Duration::from_secs(1);
-                    while feeds.running() > 0 {
-                        assert!(Instant::now() < deadline);
-                        thread::sleep(Duration::from_millis(5));
-                    }
-                }
+                Err(_) => free(&feeds),
             }
             assert!(feeds.running() <= 1, "{} threads", feeds.running());
         }
