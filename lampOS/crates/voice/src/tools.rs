@@ -2631,9 +2631,12 @@ fn run_call_with_scope(
                         // thing, so it stays the room's (Thirteen's P2 on
                         // #5022).
                         let named = |key: &str| call.args.get(key).is_some_and(|v| !v.is_null());
+                        // Or the owner's, kept for them away from the eyes
+                        // (`LAMP_OWNER_AWAY_KEEP`, #9374): handled as a
+                        // one-face keep, its forget refused alike.
                         let reached = late
                             .is_none()
-                            .then(|| lease.reached_by_one_face(&model.name))
+                            .then(|| lease.keeps_for(&model.name))
                             .flatten();
                         // Except the keep their previous line just made: a
                         // bare "forget that" on the very next line, nothing
@@ -2844,7 +2847,8 @@ fn run_call_with_scope(
                                 if kept.0["remembered"] == true
                                     && kept.0.get("note").is_none()
                                     && kept.0.get("replaced").is_none()
-                                    && lease.kept_by_one_face().as_deref() == Some(person.as_str())
+                                    && lease.keeps_for(crate::remember::REMEMBER).as_deref()
+                                        == Some(person.as_str())
                                 {
                                     one_face_kept(lease.key(), person, kept.0["id"].as_u64());
                                 }
