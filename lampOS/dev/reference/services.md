@@ -33,6 +33,10 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`apps/remove`](#topic-apps-remove) | Stop a program and remove it, files and all; its log channel goes too. | the bridge |
 | [`apps/list`](#topic-apps-list) | The programs on the lamp and how each is. | the bridge |
 | [`apps/logs`](#topic-apps-logs) | A program's last 200 lines, kept by the bridge; `apps/<name>/log` gives them as they come. | the bridge |
+| [`skills/check`](#topic-skills-check) | Check a skill folder, installing nothing. | the bridge |
+| [`skills/push`](#topic-skills-push) | Put a skill folder on the lamp, as a skill pushed from the developer kit. | the bridge |
+| [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, as the skills manage helper lists them. | the bridge |
+| [`skills/remove`](#topic-skills-remove) | Take a skill the developer kit pushed off the lamp. | the bridge |
 
 <a id="topic-voice-say"></a>
 
@@ -410,4 +414,72 @@ Response: `{"lines": [{"stream", "line", "ts"}…]}`, oldest first: `stream` is 
 ```python
 lamp.call("apps/logs", {"name": "hello"})
 # -> {"lines": [{"stream": "bridge", "line": "started, pid 4242", "ts": 1796227200.5}, {"stream": "stdout", "line": "hello", "ts": 1796227200.9}]}
+```
+
+<a id="topic-skills-check"></a>
+
+## `skills/check`
+
+Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it: every check a push from the developer kit meets, a name of the lamp's own skills refused. One check or push at a time.
+
+| Request field | Type | Meaning |
+|---|---|---|
+| `name` | string | The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`. |
+| `files` | object | Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all. |
+
+Response: `{"ok":true,"said":LINE}`: ready to push, what it may use and how it starts; or `{"ok":false,"error":LINE}`: why not.
+
+```python
+lamp.call("skills/check", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill.toml": "…"}})
+# -> {"ok": True, "said": "pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk."}
+```
+
+<a id="topic-skills-push"></a>
+
+## `skills/push`
+
+Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/lampOS/skills-dev`), only while developer mode is on; a running lamp-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when developer mode goes off.
+
+| Request field | Type | Meaning |
+|---|---|---|
+| `name` | string | The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`. |
+| `files` | object | Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all. |
+
+Response: `{"ok":true,"skill":{name, version, sha256, on, held, asks, shown}}`: `asks` the grants it asks, `shown` their words as the app shows them, `held` why it waits, or `null`; or `{"ok":false,"error":…}`: why not.
+
+```python
+lamp.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill.toml": "…"}})
+# -> {"ok": True, "skill": {"name": "pep-talk", "version": "1.0.0", "sha256": "…", "on": True, "held": None, "asks": ["body", "light", "speak"], "shown": ["moves the lamp's body", "changes the light", "speaks and plays sounds"]}}
+```
+
+<a id="topic-skills-list"></a>
+
+## `skills/list`
+
+The skills the developer kit pushed to this lamp, as the skills manage helper lists them.
+
+Request: `{}` (nothing).
+
+Response: `{"ok":true,"skills":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `loads` why it doesn't load, or `null`; `pushed_at` in UTC; or `{"ok":false,"error":…}`.
+
+```python
+lamp.call("skills/list", {})
+# -> {"ok": True, "skills": [{"name": "pep-talk", "version": "1.0.0", "tool": "pep_talk", "sha256": "…", "on": True, "loads": None, "pushed_at": "2026-12-03T09:41:07Z", "pushed_at_unix_ms": 1796290867000}]}
+```
+
+<a id="topic-skills-remove"></a>
+
+## `skills/remove`
+
+Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused.
+
+| Request field | Type | Meaning |
+|---|---|---|
+| `name` | string | The skill's name. |
+
+Response: `{"ok":true,"said":"removed NAME: a running lamp-skills lets it go within 2 s"}`, or `{"ok":false,"error":…}`.
+
+```python
+lamp.call("skills/remove", {"name": "pep-talk"})
+# -> {"ok": True, "said": "removed pep-talk: a running lamp-skills lets it go within 2 s"}
 ```

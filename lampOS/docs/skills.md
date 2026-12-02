@@ -2992,6 +2992,79 @@ it (0755 root), since the helper's unit may write it only if it is there.
   not on this lamp". Tests
 (`crates/skills/tests/it/pushed.rs`): `a_pushed_skill_*`.
 
+**Skills pushed from the developer kit** ([developer-kit-product.md](developer-kit-product.md);
+the kit's guide, [../dev/skills.md](../dev/skills.md)). The kit's bridge
+(`lamp-bridge`) puts a skill folder from a laptop on its own lamp, with no
+pairing and no Store: it writes the folder into its own state folder, runs
+`lamp-skills check` and `lamp-skills pack` as itself, stages the package as
+`/var/lib/lampos-bridge/skills/<SHA-256>.tar` (`package::KIT_DIR`) and asks
+the manage helper for it (`dev/bridge/src/skills.rs`). The skill lands in
+the developer folder beside the computers' pushes, and the running program
+loads it as it loads theirs, within 2 s:
+- **Only while developer mode is on.** The helper takes `lamp-bridge` as an
+  asker by its unit (`package::Asker::Bridge`, `package::BRIDGE`) and reads
+  the owner's developer setting at each request
+  (`/etc/systemd/system/lamp-control.service.d/developer.conf`,
+  `lamp_update::developer::CONTROL`, the one file the developer-mode
+  lifecycle writes). Off, the bridge is answered `the developer kit changes
+  the lamp's skills only while developer mode is on` (`package::KIT_OFF`),
+  with nothing done.
+- **Three requests, the bridge's alone** (`package::KIT_REQUESTS`): any
+  other asker gets `package::NOT_THE_KITS`, and so does the bridge asking
+  anything else.
+  - `{"install_kit": SHA256}`: the package staged under that name within
+    the last 60 s (`PUSH_WITHIN_MS`, by the file's time, never more than
+    5 s ahead), unsigned (a signed one comes from the Store or a paired
+    computer), at most 1 MiB, its bytes read once and hashed again. Loaded
+    as the running program will load it (below), and held to a new skill's
+    bounds (`Skill::made_refuses`), it goes into `skills-dev/NAME` with its
+    `.pushed.json`, `{"computer": "developer kit", "client": "kit",
+    "sha256", "at_unix_ms"}`, in the same move, answered as
+    `install_pushed` is: `{"done": {"name", "version", "sha256", "on",
+    "held", "asks", "shown"}}` (`package::install_kit_at`).
+  - `{"list_kit": {}}`: each kit skill's `name`, `version`, `tool`,
+    `sha256`, `on`, `loads` (why it doesn't load, or null), `pushed_at`
+    (UTC) and `pushed_at_unix_ms`.
+  - `{"remove_kit": NAME}`: a kit skill removed, and the yes to its camera
+    taken back unless the skills folder holds the name by then; a
+    computer's push of the name is refused (`not removed: the computer
+    NAME pushed NAME, not the developer kit`; `package::remove_kit_at`).
+- **Known by its record.** A kit skill is one whose `.pushed.json`, which
+  only root's helper writes, names the client `kit` (`package::kit_pushed`,
+  `package::KIT_CLIENT`). A computer's client is always `c_…`, so no
+  request of lamp-control's names a kit skill, and the kit names no
+  computer's.
+- **Every load check holds but the grant limit** (`lamp_skills::kit_refuses`,
+  in place of `pushed_refuses` for a kit skill): installable only, never
+  `core` or `addon`; no `stands_in_for_group`; a name, a tool, or a
+  `[budget]` or `apart` group of the skills folder's refuses it, as for any
+  pushed skill. The protocol's grant limit is lifted: whatever its
+  `[permissions]` ask (`actions`, `messages`, any topic) is allowed,
+  developer mode on being the owner's yes, and the app shows it as for any
+  skill.
+- **The camera too.** A kit skill that sees the picture is never held off
+  for a yes: its install keeps the owner's camera yes by its name, in
+  `--state-dir`'s `camera` and the developer folder's `.yes.json`, as the
+  app's yes is kept, and every call reads it.
+- **Never in another's place.** A name in the skills folder is refused with
+  what holds it ("dance is a core skill, which comes with the lamp: a
+  pushed skill never takes its place, so give yours another name"; a Store
+  skill, one made on this lamp, one put on another way), and so is a paired
+  computer's push of the name ("… the kit never takes its place; remove it
+  there first, or give yours another name"). The kit's own push of a name
+  is replaced by its next.
+- **A version.** `lamp-skills check` refuses a `skill.toml` with none
+  ([skill-format.md](skill-format.md), "Checking a skill"), and the bridge
+  checks before it packs.
+- **It stays.** Developer mode off stops the bridge and refuses the kit's
+  requests, but kit skills stay installed and keep running. They are
+  removed by `remove_kit` while it is on (the kit's `lm skill rm`), or by
+  the app's `{"remove": NAME}`, which takes a kit skill out of the
+  developer folder, when the skills folder doesn't hold the name, and its
+  camera yes with it, developer mode on or off.
+- A kit skill's task is said back as from "the developer kit"
+  (`task_asks`). Tests: `crates/skills/tests/it/kit.rs`.
+
 **The manage helper** (#1722, the first builder's 18:33). The one way a
 part that is not root changes the skills folder. `lamp-cloud`'s
 `skills.remove` and `skills.install`, for the app's skills page
@@ -3053,7 +3126,10 @@ for it.
   the system's place for it, are answered, and `lamp-control` for skills
   pushed from a computer alone (`package::Asker`: it asks nothing else,
   and nothing else asks those, "only lamp-control asks for pushed skills,
-  and it asks for nothing else"). Any other part in the group `lampos`
+  and it asks for nothing else"). `lamp-bridge`, the developer kit's, is a
+  fourth asker, for the kit's three requests alone (`install_kit`,
+  `list_kit`, `remove_kit`) and only while developer mode is on ("Skills
+  pushed from the developer kit", above). Any other part in the group `lampos`
   gets `only the app's link, the voice and lamp-control may change the
   lamp's skills`, as the keys helper does (#2167; `package::from_an_asker`,
   `only_lamp_cloud_and_the_voice_may_ask_the_manage_helper`). The tests that

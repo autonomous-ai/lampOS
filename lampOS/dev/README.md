@@ -56,7 +56,7 @@ ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.17
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
+ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 24 services
 ok    lampos-kit 0.1.17 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
@@ -95,6 +95,10 @@ lamp/socket
 memory/call
 schedule/call
 skills/call
+skills/check
+skills/list
+skills/push
+skills/remove
 skills/tools
 tasks/call
 think/fast
@@ -110,7 +114,7 @@ average rate: 12.00 a second (window: 25)
 average rate: 12.17 a second (window: 38)
 ```
 
-`lm ls` lists the lamp's 118 topics and 20 services. `lm echo` prints a topic's messages as they
+`lm ls` lists the lamp's 118 topics and 24 services. `lm echo` prints a topic's messages as they
 come (Ctrl-C ends it): nobody has been at this desk for 4,410 seconds. `lm hz` says how often a
 topic speaks: the joints, twelve times a second.
 
@@ -212,6 +216,8 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 
 - [Tutorials](tutorials/): step by step, from your first topic to your first reflex.
 - [Cookbook](examples/): whole programs to run and change.
+- [Add a skill](skills.md): a folder the voice can call in a conversation, which runs on the lamp
+  with your laptop closed.
 - [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
 - [The `lm` reference](cli.md) and [the library's reference](reference/).
 - [Hackathon runbook](HACKATHON.md): organiser and team checklists.
@@ -229,6 +235,7 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
 | A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
 | Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |
+| A skill the voice can call | `lamp.check_skill("pep-talk")`, `lamp.push_skill("pep-talk")` | `lm skill check pep-talk`, `lm skill push pep-talk` |
 | To see it all | | `lm mirror` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,

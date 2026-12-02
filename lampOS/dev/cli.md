@@ -191,6 +191,23 @@ $ lm rm heartbeat
 removed heartbeat
 ```
 
+## `skill` · Add a skill the voice can call
+
+Checks, pushes, lists and removes a skill folder: `SKILL.md`, `skill.toml` and what they name, at most 512 files and 1 MiB. `check` runs the lamp's `lamp-skills check` on it and installs nothing; `push` puts it on, in developer mode, and it stays when developer mode goes off; `ls` and `rm` see only the skills the kit pushed. Not ready or refused, `check` and `push` say why on stderr (`lm: ...`) and exit 1. With none pushed, `ls` says `no skills pushed from the kit on this lamp: lm skill push puts one there`. The [skills chapter](skills.md) walks two examples. **Not a capture:** the check's line is `lamp-skills check` run on the kit's `pep-talk`; the rest shows the bridge's answers as `lm` prints them.
+
+```console
+$ lm skill check pep-talk
+pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
+$ lm skill push pep-talk
+pushed pep-talk 1.0.0 (on)
+  it moves the lamp's body; changes the light; speaks and plays sounds
+$ lm skill ls
+name      version  on   function  pushed
+pep-talk  1.0.0    yes  pep_talk  3 min ago
+$ lm skill rm pep-talk
+removed pep-talk
+```
+
 ## Output and exit status
 
 Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error,

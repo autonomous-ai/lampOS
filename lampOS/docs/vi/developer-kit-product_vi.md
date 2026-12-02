@@ -43,6 +43,16 @@ Systemd cho phép ghi thư mục này dưới ProtectSystem=strict. Reset xóa t
 /var/lib/lampos-bridge sau khi dừng target. Triển khai và giám sát ứng dụng là
 phần mã cầu nối riêng, chưa được kiểm chứng chỉ bằng unit này.
 
+Skill từ bộ công cụ: khi chế độ nhà phát triển bật, helper quản lý skill
+(skills manage helper) cũng nhận ba yêu cầu của cầu nối (install_kit, list_kit,
+remove_kit). Helper đọc cùng tệp lựa chọn của chủ sở hữu ở mỗi yêu cầu và từ
+chối khi chế độ này tắt. Cầu nối đặt mỗi gói vào /var/lib/lampos-bridge/skills.
+Bật chế độ nhà phát triển là sự đồng ý của chủ sở hữu cho những gì skill từ bộ
+công cụ yêu cầu, kể cả quyền camera, được lưu như ứng dụng lưu. Skill từ bộ
+công cụ vẫn được cài và tiếp tục chạy khi tắt chế độ nhà phát triển; ứng dụng
+gỡ được chúng, như lm skill rm khi chế độ đang bật. Quy tắc chi tiết ở
+docs/skills.md, mục "Skills pushed from the developer kit".
+
 Bản phát hành có Bridge yêu cầu updater cấp 14: updater cũ phải tự nâng cấp
 trước khi đổi các thành phần vì danh sách sản phẩm biên dịch của nó chưa có
 Bridge. Cài đặt và cập nhật tạo liên kết, chuyển đổi nội dung On cũ, nên đèn
