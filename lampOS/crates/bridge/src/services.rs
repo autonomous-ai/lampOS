@@ -43,6 +43,9 @@ const NOT_WITH_EXACT: [&str; 7] = [
 const SAY_PLAYS_WITHIN: Duration = Duration::from_secs(300);
 /// How long a socket may take to accept a connection.
 const CONNECT_WITHIN: Duration = Duration::from_secs(2);
+/// How long a datagram may wait for room in the body's queue: a body that
+/// stopped reading fails the call, never holds it.
+const DATAGRAM_WITHIN: Duration = Duration::from_secs(1);
 /// How long a one-line call may take to answer: an eyes' remember takes up
 /// to about 6 s, a tool's call about 1.5 s.
 const LINE_WITHIN: Duration = Duration::from_secs(30);
@@ -263,14 +266,24 @@ async fn send_line(path: &Path, line: &[u8]) -> Result<Reader, String> {
         .write_all(&sent)
         .await
         .map_err(|fault| format!("writing to {}: {fault}", path.display()))?;
-    Ok(BufReader::new(stream.take(MOST_REPLY_BYTES)))
+    // One byte past the most, so a reply over it is told from one that ends
+    // at it.
+    Ok(BufReader::new(stream.take(MOST_REPLY_BYTES + 1)))
 }
 
 /// The next reply line without its line end, or `None` once the other side
-/// has closed.
+/// has closed. A reply over [`MOST_REPLY_BYTES`] in all is an error, never
+/// a line cut short taken for a whole one.
 async fn next_line(reader: &mut Reader) -> io::Result<Option<String>> {
     let mut line = Vec::new();
-    if reader.read_until(b'\n', &mut line).await? == 0 {
+    let read = reader.read_until(b'\n', &mut line).await?;
+    if reader.get_ref().limit() == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("the reply is over {MOST_REPLY_BYTES} bytes"),
+        ));
+    }
+    if read == 0 {
         return Ok(None);
     }
     while line
@@ -346,11 +359,15 @@ async fn say(path: &Path, request: Map<String, Value>) -> Result<Value, String> 
 async fn datagram(path: &Path, request: &Value) -> Result<Value, String> {
     let bytes = request.to_string().into_bytes();
     let socket = UnixDatagram::unbound().map_err(|fault| format!("a datagram socket: {fault}"))?;
-    socket
-        .send_to(&bytes, path)
-        .await
-        .map_err(|fault| unreached(path, &fault))?;
-    Ok(json!({"sent": true}))
+    match tokio::time::timeout(DATAGRAM_WITHIN, socket.send_to(&bytes, path)).await {
+        Ok(Ok(_)) => Ok(json!({"sent": true})),
+        Ok(Err(fault)) => Err(unreached(path, &fault)),
+        Err(_) => Err(format!(
+            "{} took no datagram within {} ms: its queue is full",
+            path.display(),
+            DATAGRAM_WITHIN.as_millis()
+        )),
+    }
 }
 
 /// `actions/call`, `skills/call`: `{"op":"call","name":…,"args":…}`, the
@@ -394,7 +411,7 @@ async fn tools(folder: &Path) -> Result<Value, String> {
 /// (1,000 at most) or `timeout_ms` passed (5 s unless given, 10 min at
 /// most). Each line as JSON, or as a string when it is not JSON. A wait
 /// that runs out with no line fails the call; one that runs out after some
-/// says `"timed_out": true` with them.
+/// says `"timed_out": true` with them. A reply over 1 MiB in all fails it.
 async fn any_socket(request: &Map<String, Value>) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
         return Err("path is the socket's absolute path".into());
@@ -433,12 +450,9 @@ async fn any_socket(request: &Map<String, Value>) -> Result<Value, String> {
                 lines.push(serde_json::from_str(&text).unwrap_or(Value::String(text)));
             }
             Ok(Ok(None)) => break,
-            Ok(Err(fault)) => {
-                if lines.is_empty() {
-                    return Err(format!("reading the reply: {fault}"));
-                }
-                break;
-            }
+            // A reply over the most, or a read that broke: what came is not
+            // the whole of it.
+            Ok(Err(fault)) => return Err(format!("reading the reply: {fault}")),
             Err(_) => {
                 if lines.is_empty() {
                     return Err(format!("no reply line within {} ms", within.as_millis()));
