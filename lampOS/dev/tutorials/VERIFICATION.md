@@ -1,0 +1,77 @@
+# Tutorial verification · 2 December 2026
+
+This is a verification record, not a release qualification. The pages started
+from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutorial
+branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
+`think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+
+## What ran
+
+On Mac 2, macOS, Python 3.12, installed package (not editable/source import):
+
+- The exact current-branch ZIP install line on page 1 ran in a fresh venv,
+  followed by `python -m pip check`: **No broken requirements found**. This is
+  a fresh environment on an existing Mac, not a clean OS or Linux-machine claim.
+- `python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1
+  lampOS/dev/tutorials/tests --junitxml=<new.xml>`: **27 passed in 4.20 s**.
+  The nine exact Markdown programs run against the library's existing fake
+  bridge/agent. Tests compare displayed output, requests, topic names and
+  cleanup. Controls cover muted speech without a nod/retry, missing camera
+  without mutation, a fast-model error without speech, kept occupied presence
+  without a nod, existing report refusal and ten read-only guard bypass attempts.
+- Reflex timing: **0.477 ms**, fake-bridge qualifying publication → real Python
+  client → fake mood handler. This is slightly wider than the page's Python
+  receipt → outgoing request boundary and meets its 100 ms target in this host
+  sample. It is not sensor detection, body actuation, first-use hardware or
+  slow-dependency latency evidence.
+- All tutorial shell blocks passed `bash -n`; Python blocks were compiled and
+  executed, not just parsed. The runner is restricted to pages 1, 2 and 7 and
+  denies service/model/motion/publication methods on both public API surfaces.
+
+## Real-lamp reads
+
+The #9436 holder authorization permits read-only checks through the already-held
+Mac 2 tunnel. The following exact command ran using the freshly installed current
+client, with calls and writes disabled by the runner:
+
+```sh
+python -I lampOS/dev/tutorials/verify_readonly.py 127.0.0.1:18765 --report new-readonly-report.json
+```
+
+[Metadata-only receipt](evidence/read-only-20261202.json) includes each page hash
+and its printed output. Results:
+
+| Page | Result | Host duration |
+|---|---|---|
+| 1, connection/inventory | 118 topics, 14 services; connection closed | 28.520 ms |
+| 2, topics/listen/latest | Three samples, five joint positions each; latest available | 148.767 ms |
+| 7, camera/mic metadata | JPEG 5,795 bytes; mic2 16 kHz mono S16LE, 640 PCM bytes | 178.278 ms |
+
+These are elapsed durations for each complete Python block, not acoustic or motor
+latencies. Byte counts vary. Frames/PCM were decoded in memory and discarded;
+none were printed, saved, played or uploaded. No lamp speech, movement, topic
+write, model/agent call, installation, SSH, restart or privacy change was made
+for these tutorial checks. The holder's bridge/tunnel were left as found.
+
+## Remaining browser and end-to-end checks
+
+The computer-use browser host and native pipe were unavailable; browser inventory
+was empty. Therefore opening/rendering/interacting with Mirror is **not verified
+by this record**. HTTP/source inspection cannot substitute for that result.
+A reader/holder with a browser should follow this read-only checklist:
+
+1. Open the holder's Mirror URL. Confirm the **connected** label and the Lamp,
+   Camera, Topics, Publish and Call a service panels named in page 1.
+2. Filter `body/joint_states`; expand the row and verify values update. Do not
+   physically reposition the lamp or submit Publish/Call requests.
+3. Check the camera pane while keeping Sound **Listen** off. No image/audio
+   recording or screenshot containing room data is needed for the receipt.
+4. Record the actual browser/version, bridge/Mirror identities, time, outcome and
+   any correction needed to follow the page. Reset only the local filter.
+
+All speaking/moving/publishing/model pages were fake-only in this task. A real
+agent, body acceptance/appearance, acoustic outcome, live model latency, clean
+Linux setup and a novice's under-ten-minute completion remain unverified. Page 9
+stays explicit about real-stack qualification. The integration agents' planned
+full-guide runs on #9418 must supply these cells; the deadline does not turn
+missing evidence into a pass.
