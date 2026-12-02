@@ -1,3 +1,43 @@
+## 2026-12-02 — folded wait, wheel install, guides and TEAM-5 first cut
+
+- First's d69 holder run found folded standing takes5–7seconds. Recipe#9429
+  is now4ef86e1d19, using shared lamp.move(wait=True,timeout=20), one fixed
+  kit-curious name and no second waiter. Cards explain folding and no retry.
+  Retained stale-over/current-drop failed library2450; reported c7351944851.
+  First fixed it in f57/lampos-kit0.1.17. Full suite138tests+59subtests passes
+  in16.90s, including6second start and65serial runs/one name. Holder rerun asked.
+- #9441 cb7bb7c35a and the cookbook install lampos-kit from the lamp's /pip/
+  wheel shelf, with the integration-ZIP no-lamp fallback. Four runbook shell
+  blocks pass; bounded read unchanged. No physical pip-install claim.
+- #9446 89856c5f38 refreshes all17CLI examples and concepts forf57: waited
+  moves/nods, label lookup, apps columns, kept logs/-f and name reuse.13fresh
+  fake captures plus4historical holder excerpts match;57focused tests pass.
+  Two files153/199lines. Both documentation helpers are closed. Fresh reads
+  requested on all3heads; old reads/CI are historical.
+- Assigned#9459 while Builder#2 is away. New draft#9460 at6b3a6f9e04 on
+  third/9435-sim-team5 is stacked on unchanged#9444/9c0. Applied Builder#2's
+  supplied125822 handoff, then added15contract tests and repaired unknown
+  gestures silently becoming nods and premature posture baseline. New topics,
+  session clock, expiring/prioritised light claims, music/claps and explicit
+  unsupported apps/slow services. FT-10 admission/windows unchanged.
+- Simulator33tests pass on installedf57 in10.99s; Ruff/diff pass. All8starters
+  at4ef and6showcases at3649ae31 run unchanged on local MuJoCo with explicit
+  short controls: see-you--now, focus/start.05 and sitting--minutes.05.
+  Slow programs take unsupported paths. Focus reaches break-time; custom
+  move/dance/stretch began→over. Record/replay841messages over60s each;
+  separate face run118samples/yaw span.138rad. Continuous programs end via
+  intentional Ctrl-C. Initial observer expectation errors are retained, fixed
+  in the runner only, and the complete14-program final run passes.
+- Light host targets<100ms feedback/<200ms expiry recovery: first/four-repeat
+  observations.368–.497ms publish→draw; .944–11.438ms deadline→restore.
+  No renderer/physical latency claim. Pattern/pixel/fade fallback stays steady;
+  no full long dwell, natural departure or real voice-policy/agent equivalence.
+- Evidence/source manifests at /private/tmp/third-sim9459-20261202 and
+  /private/tmp/third9446-f57-20261202. Both9460readers requested; base9444
+  still awaits Reviewer-three's current9c0 read. No device access, no edits
+  or pushes to Builder#2's branch, no merge/promotion. Root unrelated files
+  remain untouched; all4task worktrees clean after commits.
+
 ## 2026-12-02 — TEAM-10 repeated gesture names
 
 - #9429 `d69e3779b1` reuses kit-curious instead of allocating random
