@@ -78,10 +78,17 @@ go within a second. Run as user `lampos` (bus group), as the design says.
   17th call under way for one client, an unknown service).
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
-  `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
-  no `dev/mirror/dist/`, `/` is a one-line placeholder page. A WebSocket upgrade
-  gets the protocol, `Sec-WebSocket-Protocol: foxglove.websocket.v1` said back
-  when offered (browsers require it). Build Mirror before the bridge: its files
+  `index.html`; types by extension; `Cache-Control: no-cache`, no CORS header);
+  with no `dev/mirror/dist/`, `/` is a one-line placeholder page. A WebSocket
+  upgrade gets the protocol, `Sec-WebSocket-Protocol: foxglove.websocket.v1`
+  said back when offered (browsers require it). The bridge takes browser
+  connections only from its own pages and local tools (`src/origin.rs`): an
+  upgrade with no `Origin` (`lm`, the Python library, Foxglove's desktop app)
+  is always taken; one with an `Origin` only when it is the bridge's own page
+  (the address the connection reached, or the machine's host name or `.local`
+  name, at the bridge's port: Mirror by address or by name) or on loopback
+  (`localhost`, `127.0.0.0/8`, `::1`, any port: the simulator, a tunnel). Any
+  other is answered 403 before the upgrade. Build Mirror before the bridge: its files
   are taken at build time; `build.rs` watches `dev/` until Mirror's folder is
   there, so its arrival rebuilds the list. Checked by building with a stand-in
   `dev/mirror/dist/` of two files (both embedded and served with their types)
@@ -93,7 +100,7 @@ go within a second. Run as user `lampos` (bus group), as the design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 19 unit + 2 cli + 11 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 23 unit + 2 cli + 12 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
