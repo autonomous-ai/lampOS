@@ -108,6 +108,9 @@ thread_local! {
     /// The line of the next [`lines_known`] on this thread, once, before
     /// which privacy goes on (the camera not allowed, `memory_camera`).
     static PRIVACY_AT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// From this line on, the eyes publish no fresh looks, in the next
+    /// [`lines_known`] on this thread, once. This is not an empty view.
+    static EYES_UNAVAILABLE_FROM: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Added to each line's request in the next [`lines_known`] on this
     /// thread, once, for a test reading what is kept by request across the
     /// crate (`remember::kept_out`).
@@ -747,6 +750,7 @@ async fn lines_known(
     }
     let named_lines = NAMED_LINES.with(std::cell::Cell::take);
     let privacy_at = PRIVACY_AT.with(|at| at.replace(0));
+    let eyes_unavailable_from = EYES_UNAVAILABLE_FROM.with(|at| at.replace(0));
     if named {
         cache.replace(
             cache.begin_refresh(),
@@ -798,7 +802,18 @@ async fn lines_known(
         } else {
             mouths
         };
-        let feeder = feed_faces(eyes.clone(), in_view, mouths, boot, done.clone());
+        let feeder = if eyes_unavailable_from != 0 && line >= eyes_unavailable_from {
+            eyes.look(Instant::now(), None);
+            None
+        } else {
+            Some(feed_faces(
+                eyes.clone(),
+                in_view,
+                mouths,
+                boot,
+                done.clone(),
+            ))
+        };
         engine.submit(start(request));
         engine.submit(audio(request, 1));
         tokio::time::sleep(Duration::from_millis(40)).await;
@@ -836,7 +851,9 @@ async fn lines_known(
             }
         }
         done.store(true, Ordering::Release);
-        feeder.join().unwrap();
+        if let Some(feeder) = feeder {
+            feeder.join().unwrap();
+        }
         // The line's answer kept in the thread as the worker keeps it.
         if let Some(kept) = &kept_thread {
             let told = told_leases
@@ -6413,16 +6430,12 @@ fn a_one_face_forget_not_asked_says_why_in_the_journal() {
     );
 }
 
-/// C63(b), lamp-06c1, 18 Nov (request 111): A names herself on `f1`, then
-/// says the next line with a hand over her face. The eyes let her name go
-/// (their known file gone), her face still the one `f1` alone in view. With
-/// `LAMP_CONVERSATION_CARRIES_OWN_TRACK` that line is carried in her
-/// conversation going on: the same unbroken track as the face last named as
-/// her, alone in view. Another face alone, or a second face beside hers,
-/// is still the room's; with the switch off, as before, the room's. A line
-/// admitted as the room's, the face cache naming nobody, carries the same.
+/// #9112 supersedes C63(b)'s covered-face carry: after the eyes remove A's
+/// name, f1 may be the next sitter even without a detector gap. An own-track
+/// switch cannot restore A's conversation, with sticky off or on, or from
+/// either a still-cached A admission or a refreshed room admission.
 #[tokio::test]
-async fn her_own_covered_face_carries_with_the_own_track_switch() {
+async fn a_removed_name_never_carries_even_with_the_own_track_switch() {
     let a = crate::remember::person_id("A");
     fn let_go(request: u64, known: &std::path::Path) {
         if request == 2 {
@@ -6431,7 +6444,7 @@ async fn her_own_covered_face_carries_with_the_own_track_switch() {
         }
     }
     for (what, on, covered, carried, named) in [
-        ("own-track-on", true, vec![("f1", false)], true, true),
+        ("own-track-on", true, vec![("f1", false)], false, true),
         // With `LAMP_FACE_STICKY` too, the eyes' let-go on her box is
         // someone else's: never carried as hers (Friday's P2 on #7933).
         ("own-track-sticky", true, vec![("f1", false)], false, true),
@@ -6451,7 +6464,7 @@ async fn her_own_covered_face_carries_with_the_own_track_switch() {
             true,
         ),
         ("own-track-off", false, vec![("f1", false)], false, true),
-        ("own-track-room", true, vec![("f1", false)], true, false),
+        ("own-track-room", true, vec![("f1", false)], false, false),
         (
             "own-track-room-off",
             false,
@@ -6509,6 +6522,208 @@ async fn her_own_covered_face_carries_with_the_own_track_switch() {
             Message::system("for None")
         };
         assert_eq!(got.asked[1], told, "{what}: the covered line");
+    }
+}
+
+/// #9112: a completed recognition below the full enrolled bar removes
+/// both files even when the detector keeps f1. These synthetic fixtures
+/// begin at that eyes/voice boundary; no face prints are used here.
+fn identity_removed_after_first(line: u64, known: &std::path::Path) {
+    if line == 2 {
+        std::fs::remove_file(known).unwrap();
+        std::fs::remove_file(known_face_of(known)).unwrap();
+    }
+}
+
+const IDENTITY_MEMORY_LINE: &str = "What did I say about my doctor? We booked the Pine Hill Hotel.";
+
+fn identity_switches(switches: u8) {
+    OWN_TRACK.with(|on| on.set(switches & 1 == 0));
+    STICKY.with(|on| on.set(switches & 2 != 0));
+    SESSION.with(|on| on.set(switches & 4 == 0));
+    CARRIED_MEMORY.with(|on| on.set(switches & 8 == 0));
+}
+
+/// A's seen opening starts a real test-local conversation. The next line
+/// asks for a memory read and write, so the context, note, hits and both
+/// tool scopes are observed through the engine, not just a track helper.
+/// `refresh` also runs the face-cache refresh before the next admission;
+/// without it A's cached observation is still live (the 200 ms window).
+async fn identity_memory_lines(
+    what: &str,
+    next_view: Vec<(&'static str, bool)>,
+    refresh: bool,
+    known_at: fn(u64, &std::path::Path),
+) -> Outcome {
+    ONE_FACE_READS.with(|on| on.set(true));
+    NAMED_LINES.with(|lines| lines.set(refresh.then_some(a_matched)));
+    let mut chats = session_answers(1);
+    chats.push(vec![
+        Ok(ChatEvent::ToolCalls(vec![
+            call("read", crate::remember::RECALL, json!({"query": "doctor"})),
+            call(
+                "keep",
+                crate::remember::REMEMBER,
+                json!({"text": "They booked the Pine Hill Hotel."}),
+            ),
+        ])),
+        Ok(ChatEvent::Done),
+    ]);
+    chats.extend(session_answers(1));
+    lines_known(
+        what,
+        vec![
+            said("I like green tea.", vec![("f1", true)]),
+            said(IDENTITY_MEMORY_LINE, next_view),
+        ],
+        chats,
+        (BOOT, true, true),
+        None,
+        None,
+        true,
+        false,
+        None,
+        Voice::Judged,
+        (false, &[]),
+        known_at,
+        (true, None, None),
+    )
+    .await
+}
+
+/// An unchanged detector id cannot restore an identity the eyes revoked,
+/// including through SESSION or the carried-memory upgrade, with sticky
+/// off as well as on and before as well as after the next cache refresh.
+#[tokio::test]
+async fn a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory() {
+    for switches in 0..16 {
+        for refresh in [false, true] {
+            identity_switches(switches);
+            let what = format!("removed-same-track-{switches}-{refresh}");
+            let got = identity_memory_lines(
+                &what,
+                vec![("f1", false)],
+                refresh,
+                identity_removed_after_first,
+            )
+            .await;
+            assert_eq!(
+                got.calls,
+                [None, None],
+                "{what}: recall and keep are the room's"
+            );
+            assert_eq!(
+                got.asked[1..],
+                [Message::system("for None"), Message::system("for None")],
+                "{what}: no conversation from the previous sitter"
+            );
+            assert_eq!(whose_lines(&got, &[IDENTITY_MEMORY_LINE]), [None], "{what}");
+            assert!(
+                got.hits
+                    .last()
+                    .is_some_and(|hits| hits.as_ref().is_some_and(|(person, _)| person.is_none())),
+                "{what}: the memory hits are the room's: {:?}",
+                got.hits
+            );
+        }
+    }
+}
+
+/// A fresh full match may name A again or B on the very same detector id.
+/// The refreshed cache admits the newly named person; a not-yet-refreshed
+/// A cache must not give B's line A's conversation or memory.
+#[tokio::test]
+async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() {
+    fn match_a(line: u64, known: &std::path::Path) {
+        if line == 2 {
+            std::fs::write(known, "A").unwrap();
+            std::fs::write(known_face_of(known), "f1\n").unwrap();
+        }
+    }
+    fn match_b(line: u64, known: &std::path::Path) {
+        if line == 2 {
+            std::fs::write(known, "B").unwrap();
+            std::fs::write(known_face_of(known), "f1\n").unwrap();
+        }
+    }
+    for switches in 0..16 {
+        for refresh in [false, true] {
+            for b in [false, true] {
+                identity_switches(switches);
+                let what = format!("fresh-same-track-{switches}-{refresh}-{b}");
+                let got = identity_memory_lines(
+                    &what,
+                    vec![("f1", true)],
+                    refresh,
+                    if b { match_b } else { match_a },
+                )
+                .await;
+                let person = if b {
+                    refresh.then(|| crate::remember::person_id("B"))
+                } else {
+                    Some(crate::remember::person_id("A"))
+                };
+                assert_eq!(got.calls, [person.clone(), person.clone()], "{what}");
+                assert_eq!(
+                    whose_lines(&got, &[IDENTITY_MEMORY_LINE]),
+                    std::slice::from_ref(&person),
+                    "{what}"
+                );
+                let context = Message::system(format!("for {:?}", person.as_deref()));
+                assert_eq!(got.asked[1..], [context.clone(), context], "{what}");
+            }
+        }
+    }
+}
+
+/// Unknown faces and unavailable eyes never inherit A. With the separate
+/// no-face hold off (this fixture's default cache), a fresh empty view
+/// retains the existing recent off-camera conversation carry, but cannot
+/// upgrade it to A's memory even with all carry switches enabled.
+#[tokio::test]
+async fn a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory() {
+    let a = crate::remember::person_id("A");
+    for switches in 0..16 {
+        for refresh in [false, true] {
+            for (state, next_view) in [
+                ("absent", vec![]),
+                ("unknown", vec![("f2", false)]),
+                ("unavailable", vec![]),
+            ] {
+                identity_switches(switches);
+                if state == "unavailable" {
+                    EYES_UNAVAILABLE_FROM.with(|at| at.set(2));
+                }
+                let what = format!("removed-{state}-{switches}-{refresh}");
+                let got =
+                    identity_memory_lines(&what, next_view, refresh, identity_removed_after_first)
+                        .await;
+                let expected_context = if state == "absent" {
+                    assert!(got.calls.is_empty(), "{what}: held, neither tool runs");
+                    Message::system(format!("for {:?}", Some(a.as_str())))
+                } else {
+                    assert_eq!(got.calls, [None, None], "{what}: room tools");
+                    Message::system("for None")
+                };
+                assert_eq!(got.asked[1], expected_context, "{what}");
+                assert!(
+                    got.noted
+                        .iter()
+                        .filter(|(_, words)| words == IDENTITY_MEMORY_LINE)
+                        .all(|(person, _)| person.is_none()),
+                    "{what}: never A's note: {:?}",
+                    got.noted
+                );
+                assert!(
+                    got.hits
+                        .iter()
+                        .skip(1)
+                        .all(|hits| hits.as_ref().is_none_or(|(person, _)| person.is_none())),
+                    "{what}: never A's hits: {:?}",
+                    got.hits
+                );
+            }
+        }
     }
 }
 
