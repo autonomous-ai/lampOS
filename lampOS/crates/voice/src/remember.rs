@@ -8754,6 +8754,24 @@ const FORGET_SETTLE: Duration = Duration::from_millis(300);
 /// on the next turn (`second_provider::worker`'s `Sessions`).
 pub(crate) const FRESH_RETRY: Duration = Duration::from_secs(30);
 const ANSWER_BYTES: usize = 8_192;
+/// The most a rich session open's answer is read to (#9389, Fifth's P1 on
+/// #9397): [`rich_open_answer_bytes`] of the largest cap.
+const RICH_OPEN_ANSWER_MOST: usize = rich_open_answer_bytes(RICH_NOTE_MOST as usize);
+
+/// How far a rich session open's answer is read for a note of `most` bytes:
+/// the note is a JSON string inside the answer, so a quote in its text,
+/// already escaped once in the note, takes four bytes there (`"` is `\"`,
+/// then `\\\"`); four times the note, and 4 KB for the rest of the answer
+/// (its ids, its session, a role), never below [`ANSWER_BYTES`]. 135,168
+/// bytes at the 32,768-byte cap.
+const fn rich_open_answer_bytes(most: usize) -> usize {
+    let bytes = most * 4 + 4_096;
+    if bytes < ANSWER_BYTES {
+        ANSWER_BYTES
+    } else {
+        bytes
+    }
+}
 
 /// A separate, explicitly selected client for Memory's Days protocol. The
 /// live worker uses one instance. Public construction also lets the real
@@ -11377,7 +11395,14 @@ impl DaysClient {
             open["role"] = json!(true);
         }
         let role_revision = role.and_then(|_| role::revision());
-        let answer = bounded_exchange(&self.socket, &for_person(open, person), left);
+        // A rich open's answer is read as far as its note may come to
+        // (Fifth's P1 on #9397); off, to the 8 KB as before.
+        let read = if rich > 0 {
+            rich_open_answer_bytes(most as usize).min(RICH_OPEN_ANSWER_MOST)
+        } else {
+            ANSWER_BYTES
+        };
+        let answer = bounded_exchange_up_to(&self.socket, &for_person(open, person), left, read);
         let scope = if person.is_some() {
             PERSON_SCOPE
         } else {
@@ -23732,6 +23757,16 @@ mod tests {
         assert!(note.text.contains("Their name is Minh"));
         drop(client);
         std::fs::remove_file(socket).unwrap();
+    }
+
+    /// Fifth's P1 on #9397: a rich open is read to four times its note and
+    /// 4 KB, at least 8 KB, at most 135,168 bytes.
+    #[test]
+    fn a_rich_opens_answer_is_read_to_four_times_its_note() {
+        assert_eq!(rich_open_answer_bytes(NOTE_BYTES as usize), 8_896);
+        assert_eq!(rich_open_answer_bytes(1_000), ANSWER_BYTES);
+        assert_eq!(rich_open_answer_bytes(RICH_NOTE_BYTES as usize), 69_632);
+        assert_eq!(RICH_OPEN_ANSWER_MOST, 135_168);
     }
 
     /// #9389: a memory older than the switch refuses `rich`
