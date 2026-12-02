@@ -302,15 +302,51 @@ fn mute_state(name: &std::ffi::OsStr) -> bool {
     name == "mute.json" || name.starts_with(".mute.json.")
 }
 
+/// Whether `mute.json.restart-guard` in `voice` is the guard's own and names the record beside it, as the voice takes it
+/// (`restore_guard_marker`, `hand_controls.rs`): a file of two lines, the record's `clock_id` then its `through_us`, over a record
+/// that is muted with no reason. The marker alone is not enough: a person's mute is saved with its `through_us` moved on, and if
+/// removing the marker failed at that save (`persist_muted` says so) the marker is stale, beside a mute that is the person's.
+fn guard_marker_names_the_record(voice: &Path) -> bool {
+    let marker = voice.join("mute.json.restart-guard");
+    if !marker.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+        return false;
+    }
+    let (Ok(text), Ok(record)) = (
+        fs::read_to_string(&marker),
+        fs::read(voice.join("mute.json")),
+    ) else {
+        return false;
+    };
+    let mut lines = text.lines();
+    let (Some(clock_id), Some(through_us), None) = (lines.next(), lines.next(), lines.next())
+    else {
+        return false;
+    };
+    let Ok(record) = serde_json::from_slice::<serde_json::Value>(&record) else {
+        return false;
+    };
+    !clock_id.is_empty()
+        && record["muted"] == true
+        && record.get("reason").is_none_or(serde_json::Value::is_null)
+        && record["clock_id"] == clock_id
+        && record["through_us"].as_u64() == through_us.parse().ok()
+}
+
 /// `DIR/voice` made new for an attempt: the old attempt's files go (its session, thread and language), the folder is private
 /// (0700), and the lamp's software mute stays. A retry or a restart must never bring the voice back unmuted: only the person's
 /// own request lifts a mute (`docs/control.md`), and removing the record with the folder was a forgotten mute.
 fn fresh_voice_folder(voice: &Path) -> io::Result<()> {
     match fs::symlink_metadata(voice) {
         Ok(found) if found.is_dir() => {
+            // The voice's own restart guard (`LAMP_RESTORED_MUTE=on`, see `launch`): every run saves the record MUTED with
+            // `mute.json.restart-guard` beside it and lifts both only on a verified clean stop, so a crash leaves them. That mute is
+            // the guard's, not the person's, and a virtual lamp has no hand to lift it: kept, the restarted voice found a muted
+            // record, started only its serve and privacy workers and left the lamp private for good (the person's Mac, 2 Dec).
+            // A mute the person chose has no marker (the voice removes it when one is chosen) and is kept.
+            let guards_mute = guard_marker_names_the_record(voice);
             for entry in fs::read_dir(voice)? {
                 let entry = entry?;
-                if mute_state(&entry.file_name()) {
+                if mute_state(&entry.file_name()) && !guards_mute {
                     continue;
                 }
                 let path = entry.path();
@@ -404,6 +440,9 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // The restart guard leaves a marker beside the mute record, so a mute it restored can be told from one the person chose
+        // (`fresh_voice_folder` clears the first and keeps the second).
+        ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
     ];
     set.extend(extra);
     Launch {
@@ -1509,6 +1548,7 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                ("LAMP_RESTORED_MUTE".to_owned(), "on".to_owned()),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
@@ -2709,6 +2749,92 @@ mod tests {
         relay_launch(&dir, &home, &set).unwrap();
         assert_still_muted(&dir);
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_mute_the_restart_guard_left_is_not_the_persons_and_does_not_outlive_the_voice_that_crashed()
+     {
+        // A crash leaves the voice's own guard: the record muted, with `mute.json.restart-guard` beside it (LAMP_RESTORED_MUTE=on).
+        // That mute was not chosen, and nothing in a virtual lamp lifts it (no hand): a restart that kept it came up deaf and
+        // private for good (the person's Mac, 2 Dec: the voice never started its capture, second and speaker workers).
+        let dir = folder("retry-guard");
+        let run = runtime("retry-guard-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+        mute_the_lamp(&dir);
+        let voice = dir.join("voice");
+        // The marker names the record it was written with (its `clock_id`, then its `through_us`), as the voice reads it.
+        let guard_record =
+            "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100}";
+        fs::write(voice.join("mute.json"), guard_record).unwrap();
+        fs::write(voice.join("mute.json.restart-guard"), "boot-1\n100\n").unwrap();
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+        for name in [
+            "mute.json",
+            "mute.json.restart-guard",
+            ".mute.json.pending",
+            ".mute.json.replacement",
+        ] {
+            assert!(
+                !voice.join(name).exists(),
+                "{name} outlived the crashed voice"
+            );
+        }
+        // A mute the person chose has no guard marker: it stays (the three routes' tests above).
+        mute_the_lamp(&dir);
+        prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 3, &home).unwrap();
+        assert_still_muted(&dir);
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_marker_that_does_not_name_the_record_beside_it_leaves_the_persons_mute() {
+        // `persist_muted` saves a person's mute with `through_us` moved on and returns the error when it could not remove the marker:
+        // the stale marker then sits beside a mute that is the person's, which the voice does not take for its guard's (it checks
+        // the identity) and this must not clear either. Nor a mute with a reason, nor a marker that is not two lines.
+        let key = a_key(FAKE_KEY);
+        let bin = Path::new("/bin-dir");
+        let bus = Path::new("/lamp/bus");
+        for (case, record, marker) in [
+            (
+                "a person's mute, through_us moved on",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":200}",
+                "boot-1\n100\n",
+            ),
+            (
+                "another boot's clock",
+                "{\"version\":1,\"clock_id\":\"boot-2\",\"muted\":true,\"through_us\":100}",
+                "boot-1\n100\n",
+            ),
+            (
+                "a mute with a reason",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100,\"reason\":\"sleep\"}",
+                "boot-1\n100\n",
+            ),
+            (
+                "a marker that is not the guard's two lines",
+                "{\"version\":1,\"clock_id\":\"boot-1\",\"muted\":true,\"through_us\":100}",
+                "guard",
+            ),
+        ] {
+            let dir = folder("retry-stale-marker");
+            let run = runtime("retry-stale-marker-run");
+            let home = key_home(&dir, Some(run.as_os_str()));
+            prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 1, &home).unwrap();
+            let voice = dir.join("voice");
+            fs::write(voice.join("mute.json"), record).unwrap();
+            fs::write(voice.join("mute.json.restart-guard"), marker).unwrap();
+            prep(&dir, bin, bus, &key, DEFAULT_MODEL, "default", 2, &home).unwrap();
+            assert_eq!(
+                fs::read_to_string(voice.join("mute.json")).ok().as_deref(),
+                Some(record),
+                "{case}: the mute was cleared"
+            );
+            let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+        }
     }
 
     /// Whether `pid` is a process that still runs: `kill(pid, 0)`, portable (no `/proc`, so it runs on a Mac too). A zombie still
