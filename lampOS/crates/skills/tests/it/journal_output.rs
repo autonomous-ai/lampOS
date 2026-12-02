@@ -276,7 +276,7 @@ fn a_normal_cli_usage_error_reaches_stderr_before_skills_exits() {
     assert!(
         said.ends_with(
             "lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
-             [--kit-dir DIR] [--developer FILE]\n"
+             [--kit-dir DIR] [--kit-flag FILE]\n"
         ),
         "{said:?}"
     );

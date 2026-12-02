@@ -2054,8 +2054,8 @@ pub struct Pushes<'a> {
     /// ([`store_keys`], with the build's beside the skills folder first).
     pub key_file: &'a Path,
     /// The developer kit's staged packages ([`KIT_DIR`]): given only while
-    /// developer mode is on and to the bridge (or any peer in the tests);
-    /// without it the kit's requests are refused with [`KIT_OFF`].
+    /// the kit is on ([`kit_folder`]) and to the bridge (or any peer in the
+    /// tests); without it the kit's requests are refused with [`KIT_OFF`].
     pub kit: Option<&'a Path>,
 }
 
@@ -2071,8 +2071,8 @@ pub enum Asker {
     /// `lamp-control`, a paired computer's door: the pushed requests only.
     Control,
     /// `lamp-bridge`, the developer kit (`docs/developer-kit-product.md`):
-    /// the kit's requests only ([`KIT_REQUESTS`]), and only while developer
-    /// mode is on.
+    /// the kit's requests only ([`KIT_REQUESTS`]), and only while the kit is
+    /// on ([`super::kit_flag`]).
     Bridge,
     /// Any peer, with [`ANY_ASKER`] on, as in the tests.
     Any,
@@ -2098,9 +2098,26 @@ pub const KIT_CLIENT: &str = "kit";
 /// The developer kit's requests, each one key: `{"install_kit": SHA256}`,
 /// `{"list_kit": {}}` and `{"remove_kit": NAME}`.
 pub const KIT_REQUESTS: [&str; 3] = ["install_kit", "list_kit", "remove_kit"];
-/// The answer to the kit's requests while developer mode is off.
+/// The answer to the kit's requests while the kit is off.
 pub const KIT_OFF: &str =
-    "the developer kit changes the lamp's skills only while developer mode is on";
+    "the developer kit is off on this lamp: it changes the lamp's skills only while the kit is on";
+
+/// The kit's staged packages to give `asker` ([`Pushes::kit`]): `kit_dir`
+/// to the bridge (or any peer in the tests) while the kit is on (`kit_on`,
+/// its own flag as [`super::kit_flag::on`] reads it, never the app's
+/// Connect SDK), none to any other asker; the bridge with the kit off is
+/// refused, `Err(`[`KIT_OFF`]`)`, before its line is read.
+pub fn kit_folder(
+    asker: Asker,
+    kit_on: bool,
+    kit_dir: &Path,
+) -> Result<Option<&Path>, &'static str> {
+    match asker {
+        Asker::Bridge | Asker::Any if kit_on => Ok(Some(kit_dir)),
+        Asker::Bridge => Err(KIT_OFF),
+        _ => Ok(None),
+    }
+}
 /// The answer to the bridge's asking anything else, and anyone else's
 /// asking the kit's requests.
 pub const NOT_THE_KITS: &str = "only the developer kit asks for its own skills (install_kit, list_kit, remove_kit), and it asks for nothing else";
@@ -2511,7 +2528,7 @@ pub fn kit_said(skill: &Skill) -> String {
 
 /// The owner's yes to the kit skill `name` seeing the picture, for the
 /// bytes `sha256` now there, kept in the developer folder's
-/// [`PICTURE_YES`] beside the computers' (developer mode on is the yes):
+/// [`PICTURE_YES`] beside the computers' (the kit turned on is the yes):
 /// so the app's page says it may. With the folder's lock held by the
 /// caller.
 fn keep_kit_yes(dev: &Path, name: &str, sha256: &str) -> Result<(), String> {
@@ -2537,7 +2554,7 @@ fn keep_kit_yes(dev: &Path, name: &str, sha256: &str) -> Result<(), String> {
 /// "Skills pushed from the developer kit"), shaped as [`install_pushed_at`]:
 /// only a package staged within [`PUSH_WITHIN_MS`], unsigned, its bytes
 /// read once and hashed, loaded with every check but the protocol's grant
-/// limit (developer mode on is the owner's yes to what it asks, the camera
+/// limit (the kit turned on is the owner's yes to what it asks, the camera
 /// included: its yes is kept), never in the place of a skill in `skills`
 /// or of a computer's push, and replacing only the kit's own.
 pub fn install_kit_at(
@@ -2638,14 +2655,14 @@ pub fn install_kit_at(
         waits.push(why);
     }
     drop(held);
-    // Developer mode on is the owner's yes to the picture: kept as the
+    // The kit turned on is the owner's yes to the picture: kept as the
     // app's yes is, read at each call (`Engine::picture_refused`).
     if sees && let Err(why) = camera(skills, state, &name, true, wait) {
         waits.push(why);
     }
     let held = (!waits.is_empty()).then(|| {
         format!(
-            "its picture waits: the developer mode's yes could not be kept: {}",
+            "its picture waits: the kit's yes could not be kept: {}",
             waits.join("; ")
         )
     });
@@ -2698,8 +2715,8 @@ pub fn remove_kit_at(
 }
 
 /// The developer kit's request `asked`, answered for whoever asked: only
-/// the bridge (or any peer in a test), and only with `kit`, given in
-/// developer mode alone.
+/// the bridge (or any peer in a test), and only with `kit`, given only
+/// while the kit is on ([`kit_folder`]).
 fn kit_answer(
     skills: &Path,
     state: &Path,
@@ -2721,7 +2738,7 @@ fn kit_answer(
 }
 
 /// The developer kit's requests ([`KIT_REQUESTS`]), asked by the bridge
-/// while developer mode is on, `kit` its staged packages.
+/// while the kit is on, `kit` its staged packages.
 fn kit_request(
     skills: &Path,
     state: &Path,
@@ -3674,7 +3691,7 @@ pub fn asker_of(cgroup: &str) -> Option<Asker> {
     if from_one_of(cgroup, &[CONTROL]) {
         Some(Asker::Control)
     } else if from_one_of(cgroup, &[BRIDGE]) {
-        // Asked only while developer mode is on: the caller checks it.
+        // Asked only while the kit is on: the caller checks it (`kit_folder`).
         Some(Asker::Bridge)
     } else if from_one_of(cgroup, &[VOICE_LINK]) {
         Some(Asker::Voice)

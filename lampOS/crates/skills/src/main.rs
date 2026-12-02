@@ -56,7 +56,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      lamp-skills list [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
                      lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
-                     [--kit-dir DIR] [--developer FILE]";
+                     [--kit-dir DIR] [--kit-flag FILE]";
 /// The daily journal's file, as the product unit passes it; `--daily-state`
 /// wins when both are given.
 const DAILY_ENVIRONMENT: &str = "LAMP_SKILLS_DAILY_FILE";
@@ -454,10 +454,11 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     // them, and with none they are the constants.
     let (mut push_dir, mut dev_dir): (Option<PathBuf>, Option<PathBuf>) = (None, None);
     // `asked`: where the developer kit's bridge stages its packages, and the
-    // owner's developer setting (`lamp_update::developer::CONTROL`), each a
-    // constant unless a test names its own; no unit passes them.
+    // kit's own switch (`lamp_skills::kit_flag`, never the app's Connect
+    // SDK), each the product's unless a test or a desktop lamp names its
+    // own; no unit passes them.
     let mut kit_dir = PathBuf::from(package::KIT_DIR);
-    let mut developer = PathBuf::from(lamp_update::developer::CONTROL);
+    let mut kit_flag: Option<PathBuf> = None;
     // `pack --author`: the signature carries the author's public key, for a
     // package they share (`package::author_signature_for`).
     let mut author = false;
@@ -469,7 +470,14 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             "--out" if command == "pack" => &mut out,
             "--state-dir" if matches!(command, "asked" | "remove" | "install") => &mut state,
             "--kit-dir" if command == "asked" => &mut kit_dir,
-            "--developer" if command == "asked" => &mut developer,
+            "--kit-flag" if command == "asked" => {
+                let Some(value) = given.next() else {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                };
+                kit_flag = Some(value.into());
+                continue;
+            }
             "--push-dir" if command == "asked" => {
                 let Some(value) = given.next() else {
                     eprintln!("{USAGE}");
@@ -553,20 +561,24 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 );
                 return ExitCode::FAILURE;
             };
-            // The developer kit's bridge is an asker only while developer
-            // mode is on: the owner's one setting, read now, as its
-            // lifecycle reads it (`lamp_update::developer`).
-            let developer_on = lamp_update::developer::Paths::new(&developer)
-                .enabled()
-                .unwrap_or(false);
-            if asker == package::Asker::Bridge && !developer_on {
-                eprintln!("lamp-skills: asked: refused the developer kit: developer mode is off");
-                println!("{}", serde_json::json!({ "refused": package::KIT_OFF }));
-                return ExitCode::FAILURE;
-            }
-            let kit = (matches!(asker, package::Asker::Bridge | package::Asker::Any)
-                && developer_on)
-                .then_some(kit_dir.as_path());
+            // The developer kit's bridge is an asker only while the kit is
+            // on: its own flag, read now (root's, on a lamp; a named one is
+            // read for this helper's own user). The app's Connect SDK is
+            // never read here.
+            let kit_on = match &kit_flag {
+                None => lamp_skills::kit_flag::on(),
+                Some(flag) => {
+                    lamp_skills::kit_flag::on_at(flag, rustix::process::geteuid().as_raw())
+                }
+            };
+            let kit = match package::kit_folder(asker, kit_on, &kit_dir) {
+                Ok(kit) => kit,
+                Err(why) => {
+                    eprintln!("lamp-skills: asked: refused the developer kit: the kit is off");
+                    println!("{}", serde_json::json!({ "refused": why }));
+                    return ExitCode::FAILURE;
+                }
+            };
             let key_file = key_file.unwrap_or_else(|| package::STORE_KEY.into());
             let store_key_file = key_file.clone();
             let store_on = package::store_ready(

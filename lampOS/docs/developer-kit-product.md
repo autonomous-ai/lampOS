@@ -50,13 +50,16 @@ Systemd makes that directory writable under ProtectSystem=strict. Reset wipes
 the whole /var/lib/lampos-bridge store after stopping the target. App deployment
 and supervision are a separate bridge implementation, not proven by this unit.
 
-Skills from the kit: while developer mode is on, the skills manage helper also
-takes the bridge's three kit requests (install_kit, list_kit, remove_kit). It
-reads the same owner file at each request and refuses them while it is off.
-The bridge stages each package in /var/lib/lampos-bridge/skills. Developer mode
-on is the owner's yes to what a kit skill asks, its camera yes included, kept
-as the app keeps it. Kit skills stay installed and keep running when developer
-mode goes off; the app removes them, as lm skill rm does while it is on.
+Skills from the kit: while the kit is on, the skills manage helper also takes
+the bridge's three kit requests (install_kit, list_kit, remove_kit). It reads
+the kit's own flag, /etc/lampOS/kit/on (root's, set by lamp-setup kit on), at
+each request and refuses them while it is off; lamp-control's developer.conf,
+the app's Connect SDK, is never read for it, so turning Connect SDK on or off
+changes nothing for the kit. The bridge stages each package in
+/var/lib/lampos-bridge/skills. The kit turned on is the owner's yes to what a
+kit skill asks, its camera yes included, kept as the app keeps it. Kit skills
+stay installed and keep running when the kit goes off; the app removes them,
+as lm skill rm does while it is on.
 docs/skills.md, "Skills pushed from the developer kit", has the rules.
 
 Updater level 14 is required for bridge-bearing product releases: an older

@@ -1,7 +1,7 @@
 //! Skills pushed from the developer kit (lamp-bridge, `docs/skills.md`,
 //! "Skills pushed from the developer kit"): the manage helper's kit
 //! requests, taken only from the bridge (or any peer in a test) and only in
-//! developer mode; the loader's kit rule, every check but the grant limit;
+//! while the kit is on; the loader's kit rule, every check but the grant limit;
 //! and `lamp-skills check`'s rules, held by the kit's two examples.
 use lamp_skills::{
     PUSHED_FROM, Pushed, load_each_with,
@@ -75,8 +75,8 @@ fn staged(lamp: &Lamp, name: &str, toml: &str) -> String {
 }
 
 /// One line asked of the manage helper by `asker`, with the kit's folder
-/// given only `in_developer_mode`.
-fn ask(lamp: &Lamp, line: &str, asker: Asker, in_developer_mode: bool) -> serde_json::Value {
+/// given only while `kit_on`.
+fn ask(lamp: &Lamp, line: &str, asker: Asker, kit_on: bool) -> serde_json::Value {
     let mut answer = Vec::new();
     package::asked(
         &lamp.skills,
@@ -89,7 +89,7 @@ fn ask(lamp: &Lamp, line: &str, asker: Asker, in_developer_mode: bool) -> serde_
             push: &lamp.push,
             asker,
             key_file: &lamp.dir.path().join("store-key.pub"),
-            kit: in_developer_mode.then_some(lamp.kit.as_path()),
+            kit: kit_on.then_some(lamp.kit.as_path()),
         }),
         format!("{line}\n").as_bytes(),
         &mut answer,
@@ -200,7 +200,7 @@ fn a_kit_push_goes_on_with_what_it_asks_and_is_listed_and_removed() {
 }
 
 #[test]
-fn the_kit_asks_only_in_developer_mode_and_only_its_own() {
+fn the_kit_asks_only_while_the_kit_is_on_and_only_its_own() {
     let lamp = lamp();
     let sha = staged(&lamp, "desk-texts", TEXTS);
     let line = format!("{{\"install_kit\": \"{sha}\"}}");
@@ -209,7 +209,7 @@ fn the_kit_asks_only_in_developer_mode_and_only_its_own() {
     for other in [Asker::App, Asker::Voice, Asker::Control] {
         assert_eq!(ask(&lamp, &line, other, true)["refused"], NOT_THE_KITS);
     }
-    // The bridge asks for nothing else, in developer mode or not.
+    // The bridge asks for nothing else, the kit on or not.
     for asked in [
         r#"{"off": "dance"}"#,
         r#"{"remove": "dance"}"#,
@@ -221,6 +221,24 @@ fn the_kit_asks_only_in_developer_mode_and_only_its_own() {
         );
     }
     assert!(install(&lamp, &sha)["done"].is_object());
+}
+
+#[test]
+fn the_bridge_is_given_the_kits_folder_only_while_the_kit_is_on() {
+    let kit = Path::new("/var/lib/lampos-bridge/skills");
+    assert_eq!(package::kit_folder(Asker::Bridge, true, kit), Ok(Some(kit)));
+    assert_eq!(package::kit_folder(Asker::Bridge, false, kit), Err(KIT_OFF));
+    assert_eq!(package::kit_folder(Asker::Any, true, kit), Ok(Some(kit)));
+    assert_eq!(package::kit_folder(Asker::Any, false, kit), Ok(None));
+    for other in [Asker::App, Asker::Voice, Asker::Control] {
+        for on in [true, false] {
+            assert_eq!(
+                package::kit_folder(other, on, kit),
+                Ok(None),
+                "{other:?} {on}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -279,7 +297,7 @@ fn a_kit_push_never_takes_a_lamp_skills_or_a_computers_name_and_replaces_its_own
 }
 
 #[test]
-fn developer_mode_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_back() {
+fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_back() {
     let lamp = lamp();
     let sha = staged(&lamp, "desk-look", LOOK);
     let done = install(&lamp, &sha);

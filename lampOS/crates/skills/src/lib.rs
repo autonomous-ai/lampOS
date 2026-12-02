@@ -41,6 +41,7 @@ pub mod did;
 pub mod glow;
 pub mod holds;
 pub mod journal;
+pub mod kit_flag;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
@@ -7013,7 +7014,7 @@ pub fn pushed_refuses(skill: &Skill) -> Option<String> {
 
 /// Why a skill the developer kit pushed may not run (its
 /// [`PUSHED_FROM`] names [`package::KIT_CLIENT`]), or none: the load
-/// checks of [`pushed_refuses`] but its grant limit. Developer mode is the
+/// checks of [`pushed_refuses`] but its grant limit. The kit turned on is the
 /// owner's yes to whatever its `[permissions]` ask, the camera included,
 /// and the app shows them as for any skill (`docs/skills.md`, "Skills
 /// pushed from the developer kit"). It is still installable, and never
@@ -7250,8 +7251,8 @@ pub fn load_each_with(
                 Err("a skill of that name is already on the lamp: a pushed skill never takes its place".to_owned())
             } else {
                 load(&folder).and_then(|mut skill| {
-                    // The developer kit's own push: developer mode was the
-                    // owner's yes to what it asks (`package::install_kit_at`).
+                    // The developer kit's own push: the kit turned on was
+                    // the owner's yes to what it asks (`package::install_kit_at`).
                     let kit = package::kit_pushed(&folder);
                     let refused = if kit {
                         kit_refuses(&skill)
@@ -7282,7 +7283,7 @@ pub fn load_each_with(
                     skill.pushed_by = Some(pushed_by(&folder));
                     // Held off for the owner's yes: a push never grants the
                     // picture (#3859's split, #3869). A kit push's yes was
-                    // developer mode on, kept by its install.
+                    // the kit turned on, kept by its install.
                     if skill.permissions.sees_picture()
                         && !kit
                         && !pushed.picture_yes.contains(&skill.name)

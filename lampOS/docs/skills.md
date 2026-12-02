@@ -3001,14 +3001,20 @@ pairing and no Store: it writes the folder into its own state folder, runs
 the manage helper for it (`dev/bridge/src/skills.rs`). The skill lands in
 the developer folder beside the computers' pushes, and the running program
 loads it as it loads theirs, within 2 s:
-- **Only while developer mode is on.** The helper takes `lamp-bridge` as an
+- **Only while the kit is on.** The helper takes `lamp-bridge` as an
   asker by its unit (`package::Asker::Bridge`, `package::BRIDGE`) and reads
-  the owner's developer setting at each request
-  (`/etc/systemd/system/lamp-control.service.d/developer.conf`,
-  `lamp_update::developer::CONTROL`, the one file the developer-mode
-  lifecycle writes). Off, the bridge is answered `the developer kit changes
-  the lamp's skills only while developer mode is on` (`package::KIT_OFF`),
-  with nothing done.
+  the kit's own switch at each request: `/etc/lampOS/kit/on`, set and
+  cleared by root's `lamp-setup kit on|off` (#9438), on only as a plain
+  file, never a link, owned by root, writable by root alone, holding `on`
+  (`lamp_skills::kit_flag::on`, a stand-in for #9438's
+  `lamp_update::developer::on()` until it lands). Off, the bridge is
+  answered `the developer kit is off on this lamp: it changes the lamp's
+  skills only while the kit is on` (`package::KIT_OFF`), before its line
+  is read, with nothing done. The app's Connect SDK
+  (`/etc/systemd/system/lamp-control.service.d/developer.conf`, the older
+  SDK's door) is never read for it: turning Connect SDK on or off changes
+  nothing for the kit (test
+  `turning_connect_sdk_on_or_off_changes_nothing_for_the_kit`).
 - **Three requests, the bridge's alone** (`package::KIT_REQUESTS`): any
   other asker gets `package::NOT_THE_KITS`, and so does the bridge asking
   anything else.
@@ -3040,7 +3046,7 @@ loads it as it loads theirs, within 2 s:
   `[budget]` or `apart` group of the skills folder's refuses it, as for any
   pushed skill. The protocol's grant limit is lifted: whatever its
   `[permissions]` ask (`actions`, `messages`, any topic) is allowed,
-  developer mode on being the owner's yes, and the app shows it as for any
+  the kit turned on being the owner's yes, and the app shows it as for any
   skill.
 - **The camera too.** A kit skill that sees the picture is never held off
   for a yes: its install keeps the owner's camera yes by its name, in
@@ -3056,12 +3062,12 @@ loads it as it loads theirs, within 2 s:
 - **A version.** `lamp-skills check` refuses a `skill.toml` with none
   ([skill-format.md](skill-format.md), "Checking a skill"), and the bridge
   checks before it packs.
-- **It stays.** Developer mode off stops the bridge and refuses the kit's
-  requests, but kit skills stay installed and keep running. They are
+- **It stays.** The kit off refuses the kit's requests (and, with #9438,
+  stops the bridge), but kit skills stay installed and keep running. They are
   removed by `remove_kit` while it is on (the kit's `lm skill rm`), or by
   the app's `{"remove": NAME}`, which takes a kit skill out of the
   developer folder, when the skills folder doesn't hold the name, and its
-  camera yes with it, developer mode on or off.
+  camera yes with it, the kit on or off.
 - A kit skill's task is said back as from "the developer kit"
   (`task_asks`). Tests: `crates/skills/tests/it/kit.rs`.
 
@@ -3128,7 +3134,7 @@ for it.
   and nothing else asks those, "only lamp-control asks for pushed skills,
   and it asks for nothing else"). `lamp-bridge`, the developer kit's, is a
   fourth asker, for the kit's three requests alone (`install_kit`,
-  `list_kit`, `remove_kit`) and only while developer mode is on ("Skills
+  `list_kit`, `remove_kit`) and only while the kit is on ("Skills
   pushed from the developer kit", above). Any other part in the group `lampos`
   gets `only the app's link, the voice and lamp-control may change the
   lamp's skills`, as the keys helper does (#2167; `package::from_an_asker`,
