@@ -444,6 +444,9 @@ struct Close {
 struct Task {
     id: u64,
     target_alias: String,
+    /// Immutable presentation choice from prepare; absent in legacy stores.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_news: bool,
     launch: Launch,
     prepared_digest: String,
     prepare_request_id: String,
@@ -2338,6 +2341,7 @@ impl<P: Persistence> Engine<P> {
                 target,
                 session,
                 engine: named,
+                no_news,
                 ..
             } => {
                 // Targets written for a newer build: nothing is handed over
@@ -2448,6 +2452,7 @@ impl<P: Persistence> Engine<P> {
                 next.tasks.push(Task {
                     id,
                     target_alias: target.clone(),
+                    no_news: *no_news,
                     launch,
                     prepared_digest,
                     prepare_request_id: guard.request_id.clone(),
@@ -3847,6 +3852,9 @@ fn identity(mut body: Value, store_id: &str, revision: u64) -> Value {
 fn task_metadata(task: &Task) -> Value {
     let mut metadata = json!({"id":task.id,"target_alias":task.target_alias,"prepare_request_id":task.prepare_request_id,"dispatch":task.dispatch,
         "created":task.created,"updated":task.updated,"observations":task.observations.len(),"read":task.read,"close":task.close,"completion":"unverified"});
+    if task.no_news {
+        metadata["no_news"] = true.into();
+    }
     // Waiting for the lamp's one session (#7246): its place, 1 the next,
     // so the voice can say the earlier task is being finished.
     if task.dispatch.state == DispatchState::Queued
@@ -3908,6 +3916,7 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             guard,
             text,
             target,
+            no_news,
             ..
         } => {
             let task = state
@@ -3915,7 +3924,10 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
-            if task.launch.prompt != *text || task.target_alias != *target {
+            if task.launch.prompt != *text
+                || task.target_alias != *target
+                || task.no_news != *no_news
+            {
                 return Err(storage());
             }
             Ok(
@@ -4099,6 +4111,7 @@ mod tests {
             text: text.into(),
             target: "desk".into(),
             session: None,
+            no_news: false,
             engine: None,
         }
     }
@@ -4204,6 +4217,90 @@ mod tests {
     }
     fn stored(memory: &Memory) -> State {
         serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn no_news_is_immutable_survives_restart_and_keeps_the_answer_readable() {
+        for choice in [None, Some(false), Some(true)] {
+            let (mut engine, memory) = opened();
+            let mut wire = serde_json::to_value(preparation(&engine, "Plan my evening.")).unwrap();
+            assert!(
+                wire.get("no_news").is_none(),
+                "legacy request stays unchanged"
+            );
+            if let Some(value) = choice {
+                wire["no_news"] = value.into();
+            }
+            let request = Request::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+            let reply = engine.handle(&request, &clock(1), true).unwrap();
+            assert_eq!(engine.handle(&request, &clock(2), true).unwrap(), reply);
+            let id = reply["id"].as_u64().unwrap();
+            let mut changed = request.clone();
+            if let Request::Prepare { no_news, .. } = &mut changed {
+                *no_news = !*no_news;
+            }
+            assert_eq!(
+                engine.handle(&changed, &clock(2), true).unwrap_err().code,
+                "request_conflict"
+            );
+            engine
+                .handle(&confirmation(&engine, id), &clock(3), true)
+                .unwrap();
+            let launch = engine.begin_launch(&clock(4)).unwrap().unwrap();
+            assert_eq!(launch.launch.prompt, "Plan my evening.");
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Created {
+                        agent_id: AGENT.into(),
+                    },
+                    &clock(5),
+                )
+                .unwrap();
+            let observation = observe(&mut engine, id, "Dinner, then a walk.", 6);
+            let wanted = choice == Some(true);
+            assert_eq!(stored(&memory).tasks[0].no_news, wanted);
+            let raw: Value =
+                serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap();
+            assert_eq!(
+                raw["tasks"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let mut recovered =
+                Engine::open(memory, targets(), STORE, RESTART, &clock(10)).unwrap();
+            let task = recovered
+                .handle(&Request::GetTask { id }, &clock(11), false)
+                .unwrap();
+            assert_eq!(
+                task["task"].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let list = recovered
+                .handle(
+                    &Request::List {
+                        after_id: 0,
+                        limit: 8,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(
+                list["items"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let answer = recovered
+                .handle(
+                    &Request::GetObservation {
+                        id,
+                        observation_id: observation,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(answer["data"]["answer"], "Dinner, then a walk.");
+        }
     }
 
     #[test]
@@ -4906,6 +5003,7 @@ mod tests {
             text: "List five fruits that are good when you're sick.".into(),
             target: crate::runtime::LAMP_TARGET.into(),
             session: None,
+            no_news: false,
             engine: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
@@ -6829,6 +6927,7 @@ mod tests {
             text: "Sort the photos from yesterday.".into(),
             target: target.into(),
             session: None,
+            no_news: false,
             engine: named.map(str::to_owned),
         }
     }

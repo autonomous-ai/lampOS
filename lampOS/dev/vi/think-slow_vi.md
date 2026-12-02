@@ -21,7 +21,19 @@ Cầu nối dùng `status` trên `/run/lampos-tasks/request.sock`, rồi `prepar
 `confirm` có kiểm tra phiên/kho/phiên bản trên `voice.sock`, luôn đích `lamp`.
 Tasks chọn Hermes/OpenClaw đã cài. Cả hai chạy bằng người dùng `lampos`.
 `--run` đổi gốc socket cho kiểm thử. Không thêm socket slow, không đọc khóa,
-không đổi API Tasks hoặc dữ liệu bus `tasks/step` và `tasks/status`.
+không thêm thao tác Tasks hoặc đổi dữ liệu bus `tasks/step` và `tasks/status`.
+
+Cầu nối gửi `no_news:true` khi prepare việc mới (TEAM-2, #9419). Tasks lưu
+lựa chọn trình bày bất biến này và trả lại trong metadata của list/get_task.
+Voice bỏ qua lời báo tự phát khi vào phiên, kiểm tra khởi chạy, thất bại,
+hoàn tất và tiến độ: chương trình quyết định có nói kết quả hay không và lúc
+nào nói. Yêu cầu thông thường không có cờ (mặc định false) vẫn báo tin như cũ.
+Câu trả lời đã lưu, sự kiện cầu nối, đọc theo yêu cầu, thực thi và dọn dẹp
+không đổi; cờ không hủy việc hay chứng nhận chương trình đã nói thành công.
+Cờ còn sau khi Tasks khởi động lại hoặc chương trình ngắt kết nối; không tự
+chuyển sang lời báo sản phẩm. Việc cũ thiếu cờ không được phân loại lại.
+Cần phát hành Bridge, Tasks và Voice cùng nhau. Tasks cũ từ chối trường mới;
+không tự gửi lại không có cờ vì sẽ gây lời nói lặp.
 
 Đọc `get_task`, quan sát mới nhất bằng `get_observation`, rồi `get_task` lần
 nữa. Kho, việc, mã quan sát và digest phải khớp; quan sát mới nhất và trạng
@@ -52,7 +64,9 @@ nối dọn bộ theo dõi và đăng ký bus, không hủy việc bền vững.
 khôi phục bộ theo dõi hay phát lại sự kiện. Chế độ phát triển quản lý listener;
 đèn khách hàng bình thường không bật kit.
 
-Mục tiêu nhận việc khi đã khởi động: dưới 250 ms từ yêu cầu WebSocket đến
+Cờ không thêm I/O, chờ, polling hay worker; Voice dùng metadata đã đọc và
+bỏ qua các lần đọc kết quả không cần thiết. Mục tiêu nhận việc khi đã khởi động:
+dưới 250 ms từ yêu cầu WebSocket đến
 phản hồi xác nhận bền vững; thời gian agent tách riêng. Kiểm thử máy chủ dùng
 socket Tasks giả cục bộ, đo lần đầu/lặp lại và đường WebSocket, kiểm tra đổi
 kho, xung đột, mất xác nhận, câu trả lời cũ, giới hạn, ngắt kết nối, quá tải,

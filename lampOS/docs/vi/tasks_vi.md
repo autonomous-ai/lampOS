@@ -6502,3 +6502,14 @@ Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
+
+Bridge gửi `no_news:true` khi prepare việc slow mới. Tasks lưu cờ bất biến;
+`list` và `get_task.task` chỉ có trường này khi true. Thiếu/false giữ nguyên
+lời báo thông thường và cách đọc kho cũ. Cờ tồn tại qua lần khởi động lại và
+được so sánh khi thử lại cùng request-id. Nó không đổi lời giao việc, prepared
+digest, lựa chọn agent, quyền, quan sát, đọc theo yêu cầu hay dọn dẹp. Voice
+bỏ qua mọi lời báo tự phát của việc này, kể cả tiến độ, để chương trình tự
+trình bày câu trả lời một lần. Xem [hợp đồng slow](../../dev/vi/think-slow_vi.md).
+Không chuyển đổi việc cũ thiếu cờ; phải cập nhật Bridge, Tasks và Voice cùng nhau.

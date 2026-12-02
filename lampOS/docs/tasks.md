@@ -852,7 +852,7 @@ inspection evidence, not a playback grant.
 | `get_observation` | `id`, `observation_id` | One stored observation plus its speech record |
 | `get_progress` | `id` | With `serve --progress` only: the agent's progress line as last read, and what was read with it (["Progress on the bus"](#progress-on-the-bus-serve---progress-732)) |
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
-| `prepare` | `guard`, `text`, `target` alias | Immutable proposal; no CLI call |
+| `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` it may reopen a closed session named as it is (`LAMP_TASKS_RESUME_CLOSED`), never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
@@ -11437,3 +11437,15 @@ qualification. Source inspection and scripted tests do not establish installed
 completion, a new permission sandbox, exactly-once human hearing, real flash
 power-loss safety or lamp latency. Those gaps remain explicit; nothing here
 changes the running lamp until First opts into and qualifies the integration.
+
+## Kit tasks and product news (#9419, TEAM-2)
+
+Developer Bridge prepares new slow jobs with `no_news:true`. The flag is an
+immutable persisted task field, exposed only when true in `list` items and
+`get_task.task`. Missing/false preserves ordinary product news and legacy store
+behavior. It survives restart and participates in request-id replay equality;
+it does not alter the launch prompt, its prepared digest, agent selection,
+authority, observations, on-demand reads or cleanup. Voice skips all unsolicited
+task-news paths for these tasks, including progress, so the program can present
+the answer once. See [the slow bridge contract](../dev/think-slow.md). Existing
+unmarked jobs are not migrated; Bridge, Tasks and Voice must be updated together.
