@@ -413,6 +413,10 @@ impl FaceCache {
     /// Revoke cached observations without waiting for I/O or a held mutex.
     /// This makes old data unusable; it does not promise immediate erasure.
     pub fn invalidate(&self) {
+        // Nobody from before a privacy change is held at the desk (#9372).
+        if crate::at_desk::on() {
+            crate::at_desk::forget();
+        }
         let _ = self
             .generation
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
@@ -607,6 +611,12 @@ impl FaceCache {
             })
         };
         let named = next.is_some();
+        // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
+        // look: the known face named now, if any, and the faces in view.
+        crate::at_desk::saw(
+            next.as_ref().and_then(|face| face.scope.person.as_deref()),
+            faces_in_view,
+        );
         // The newest fresh sighting, for why a later line is the room's.
         if let Some(face) = next.as_ref()
             && let Ok(mut seen) = self.last_seen_until.lock()

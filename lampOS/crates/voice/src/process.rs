@@ -1882,6 +1882,10 @@ fn worker_command(
             role,
             var(crate::memory_scope::GAP_ENVIRONMENT).as_deref(),
         ))
+        .envs(desk_owner_hold_worker_environment(
+            role,
+            var(crate::at_desk::ENVIRONMENT).as_deref(),
+        ))
         .envs(face_no_face_hold_worker_environment(
             role,
             var(crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT).as_deref(),
@@ -3119,6 +3123,16 @@ fn face_gap_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::memory_scope::GAP_ENVIRONMENT, "on"))
+}
+
+// Who is at the desk (#9372), to the one route whose face cache feeds it
+// (`at_desk::saw`, from `FaceCache::replace_marked`): the exact `on`.
+fn desk_owner_hold_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::at_desk::ENVIRONMENT, "on"))
 }
 
 // The sticky plan's no-face hold (T1), to the one route whose memory scope
@@ -5273,6 +5287,7 @@ mod tests {
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
                     crate::memory_scope::GAP_ENVIRONMENT,
+                    crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
                     crate::second_provider::worker::CARRIED_JOURNAL_ENVIRONMENT,
@@ -5620,6 +5635,7 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_ASKS=on",
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
+                    "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_DID_KEEP=on",
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
