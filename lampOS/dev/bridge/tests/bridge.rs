@@ -2382,12 +2382,15 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
     let sockets = Sockets::under(&lamp.run);
     let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let seen = finished.clone();
+    let progress_number = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let progress_seen = progress_number.clone();
     std::fs::create_dir_all(&sockets.tasks).unwrap();
     let public = tokio::net::UnixListener::bind(sockets.tasks.join("request.sock")).unwrap();
     let public_worker = tokio::spawn(async move {
         loop {
             let (stream, _) = public.accept().await.unwrap();
             let seen = seen.clone();
+            let progress_seen = progress_seen.clone();
             tokio::spawn(async move {
                 use tokio::io::AsyncBufReadExt;
                 let mut reader = tokio::io::BufReader::new(stream);
@@ -2402,6 +2405,12 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
                         "observations":if seen.load(Ordering::Acquire) {
                             json!([{"id":1,"digest":"answer-digest","state":"idle"}])
                         } else {json!([])}}),
+                    "get_progress" => {
+                        assert_eq!(request["id"], 42);
+                        let n = progress_seen.load(Ordering::Acquire);
+                        json!({"id":42,"progress":{"state":"working","run":100,"changes":n,
+                            "read_unix_ms":1000+n,"about":format!("Agent progress line {n}")}})
+                    }
                     "get_observation" => {
                         assert_eq!(request["id"], 42);
                         assert_eq!(request["observation_id"], 1);
@@ -2462,6 +2471,30 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
     drop(caller);
     assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
     assert!(trusted.recv_timeout(WAIT).unwrap().contains("confirm"));
+    // The caller may disconnect; a different developer observer still sees
+    // the actual progress words, first and repeated, across both wire hops.
+    for n in 0..3 {
+        let began_step = Instant::now();
+        progress_number.store(n, Ordering::Release);
+        loop {
+            let event = observer.data(81).await;
+            if event["store"] != STORE || event["task_id"] != "42" || event.get("step").is_none() {
+                continue;
+            }
+            assert_eq!(
+                event["step"]["n"], n,
+                "duplicate or reordered step: {event}"
+            );
+            assert_eq!(event["step"]["about"], format!("Agent progress line {n}"));
+            assert_eq!(event["step"]["untrusted"], true);
+            assert_eq!(event["state"], "working");
+            break;
+        }
+        eprintln!(
+            "slow progress first/repeated n={n} observed_ms={:.2}",
+            began_step.elapsed().as_secs_f64() * 1000.0
+        );
+    }
     finished.store(true, Ordering::Release);
     let began_final = Instant::now();
     let event = loop {
