@@ -63,6 +63,7 @@ pub mod apple_speech;
 pub mod bus_speaker;
 pub mod camera;
 pub mod controls;
+pub mod eyes;
 pub mod key_store;
 pub mod keys;
 pub mod listen;
