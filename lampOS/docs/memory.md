@@ -970,7 +970,11 @@ rule and the Policy, the scope, the words' one memory write and the
 lease's marks), and says `face-hold: ran: no_ask (<call>)`, or
 `face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
 (<call>)` when one of those guards stops it; the model does not hear its
-result in that turn; asking nothing is no `?` or `？` in it: a held call
+result in that turn; a held `forget_everything` or `forget_my_face` is
+never run anyway, only their yes runs it: its answer asking nothing drops
+it, as before Q1, and says `face-hold: dropped: needs_yes (<call>)` (Fifth's
+HOLD, P2, on #9329; `second_provider::runs_anyway`), so only a forget of
+one thing or a correction runs anyway; asking nothing is no `?` or `？` in it: a held call
 whose answer asks them anything else ("Which one do you mean?") is dropped,
 never run on the model's guess before they reply, and says `face-hold:
 dropped: asked_other (<call>)` (the Reviewer-lead's P2 on #8654, 1 Dec); a

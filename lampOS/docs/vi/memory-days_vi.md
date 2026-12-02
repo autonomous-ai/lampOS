@@ -1683,7 +1683,11 @@ luật và Policy, phạm vi, lần ghi bộ nhớ duy nhất của câu nói v�
 trên lease) và ghi `face-hold: ran: no_ask (<call>)`, hoặc
 `face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
 (<call>)` khi một bước kiểm tra ấy chặn nó; mô hình không nghe kết quả
-trong lượt đó; «không hỏi gì» là không có `?` hay `？`: một lệnh đang giữ mà
+trong lượt đó; một `forget_everything` hay `forget_my_face` đang giữ thì
+không bao giờ vẫn chạy, chỉ lời «có» của họ chạy nó: câu trả lời không hỏi gì
+thì bỏ nó, như trước Q1, và ghi `face-hold: dropped: needs_yes (<call>)`
+(HOLD P2 của Fifth trên #9329; `second_provider::runs_anyway`), nên chỉ lệnh
+quên một điều hay lệnh sửa mới vẫn chạy; «không hỏi gì» là không có `?` hay `？`: một lệnh đang giữ mà
 câu trả lời hỏi họ điều khác («Which one do you mean?») thì bị bỏ, không bao
 giờ chạy theo phỏng đoán của mô hình trước khi họ đáp, và ghi `face-hold:
 dropped: asked_other (<call>)` (P2 của Reviewer-lead trên #8654, 1/12); một lệnh đang giữ mà câu trả lời không nói xong ghi

@@ -7907,6 +7907,9 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   guards as the held yes's run; the model does not hear its result in that
   turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
   no_ask_gone (<call>)` when one of those guards stops it,
+  `face-hold: dropped: needs_yes (<call>)` for a held `forget_everything`
+  or `forget_my_face` whose answer asks nothing (never run anyway, only
+  their yes runs it: Fifth's HOLD, P2, on #9329, `runs_anyway`),
   `face-hold: dropped: asked_other (<call>)` when its answer asks them
   anything else, a `?` or `？` in it ("Which one do you mean?": never run
   on the model's guess before they reply, the Reviewer-lead's P2 on #8654),
