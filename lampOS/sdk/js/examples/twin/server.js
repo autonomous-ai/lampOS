@@ -426,6 +426,14 @@ if (lanChoice?.error && options['lan-address'] !== undefined) {
 }
 const lanIp = lanChoice?.address;
 const lanHost = lanIp ? `${lanIp}:${port}` : undefined;
+// --publish-on IP (a container's own address, with --no-key): the page is also served there, because Docker's `-p 127.0.0.1:N:N` reaches the container on that
+// address, not on its loopback. The Host and Origin checks stay the loopback ones (`localhost:N`, `127.0.0.1:N`: what the host's browser sends), so
+// the page is still this computer's only, and the key is still dropped only for it.
+const publishOn = options['publish-on'];
+if (publishOn !== undefined && (!keyless || lan)) {
+  console.error('--publish-on goes with --no-key (a container), not with --lan');
+  process.exit(2);
+}
 let cameraAskedAt = 0;
 // A page that works for seconds between two requests (it parses a 22 MB lamp model, slowly on a loaded computer) reuses its
 // connection; Node closes an idle one after 5 s (6 s on Node 24), and a request that races that close is aborted in the browser
@@ -603,6 +611,15 @@ server.keepAliveTimeout = IDLE_MS;
 server.headersTimeout = IDLE_MS + 5000;
 server.listen(port, '127.0.0.1', () => {
   console.log(`the twin: http://localhost:${port}/${keyless ? '' : `?t=${token}`}`);
+  if (publishOn) {
+    const published = createServer();
+    published.keepAliveTimeout = IDLE_MS;
+    published.headersTimeout = IDLE_MS + 5000;
+    published.on('clientError', dropBadClient);
+    published.on('request', (...handed) => server.emit('request', ...handed));
+    published.on('upgrade', (...handed) => server.emit('upgrade', ...handed));
+    published.listen(port, publishOn);
+  }
   if (lan && !lanIp) console.log('no network address found: the twin is served on this computer only (127.0.0.1)');
   if (!lanIp) return;
   const network = createServer();

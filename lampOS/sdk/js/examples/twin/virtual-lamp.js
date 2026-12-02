@@ -198,7 +198,7 @@ export async function start(options, log = console.log) {
       ...(screenFile ? ['--screen-camera', 'on', '--screen-file', screenFile] : []),
       ...(options.flags.includes('--stand-in') ? ['--stand-in'] : []),
       // The page is for this computer only and needs no key, unless --lan (or --lan-address) puts it on the network: then it keeps its key.
-      ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key']),
+      ...(lanOn ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : [])] : ['--no-key', ...(options['publish-on'] ? ['--publish-on', options['publish-on']] : [])]),
       ...(tryApp ? ['--stim-dir', dir, '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });

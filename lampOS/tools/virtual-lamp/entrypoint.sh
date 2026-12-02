@@ -31,7 +31,7 @@ body=()
 prev=""
 for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoco-python /opt/mujoco-venv/bin/python); prev="$arg"; done
 node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
-  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --lan-address "$IP" ${body[@]+"${body[@]}"} "$@" \
+  --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
 stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; exit 0; }
@@ -48,7 +48,7 @@ done
 [ -n "$dir" ] || { echo "lamp-container: the lamp did not come up" >&2; kill -TERM "$TRY"; exit 1; }
 
 # The page pairs itself first (one pairing code at a time, one try a second): wait until it has, then make ours.
-for _ in $(seq 1 600); do grep -q "Open this on any device" "$PRIV/try.log" 2>/dev/null && break; kill -0 "$TRY" 2>/dev/null || { wait "$TRY"; exit $?; }; sleep 0.2; done
+for _ in $(seq 1 600); do grep -q "Open this on " "$PRIV/try.log" 2>/dev/null && break; kill -0 "$TRY" 2>/dev/null || { wait "$TRY"; exit $?; }; sleep 0.2; done
 sleep 2
 if [ -d "$PAIRING" ] && [ -w "$PAIRING" ]; then
   # A fresh certificate each start: the keyring is made again, the old one would not match.
