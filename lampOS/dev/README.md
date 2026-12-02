@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.22
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.23
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.22 here, as on your lamp
+ok    lampos-kit 0.1.23 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -173,7 +173,9 @@ step 2: reply
 Sunny tomorrow, 24 C.
 ```
 
-**Think fast** is the chat model the voice uses: about a second, with no key on your laptop.
+**Think fast** is the chat model the voice uses: about a second, with no key on your laptop. It
+answers as the lamp; add your own instructions with `--system` (`system=`), and `--no-persona`
+(`persona=False`) makes it a plain model call, for JSON or labels.
 **Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, its task's state
 as it changes (and every 10 s how long it has been at it), each step as it goes, then its answer.
 
@@ -230,7 +232,7 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 | Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
 | Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
-| Think fast | `lamp.think_fast(prompt)` | `lm fast "..."` |
+| Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
 | A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
 | Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |

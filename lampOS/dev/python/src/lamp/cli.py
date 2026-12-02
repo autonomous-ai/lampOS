@@ -9,7 +9,7 @@ same command by a longer name).
     lm hz body/joint_states                       how often a topic says something
     lm pub my/hello '{"n": 1}'                    put a message on the lamp's bus
     lm call voice/say '{"text": "Hi"}'            call a service, and print its answer
-    lm fast "A warm one-line hello"               think fast: the voice's chat model
+    lm fast "A warm one-line hello"               think fast: the voice's chat model, as the lamp
     lm slow "Check tomorrow's weather"            think slow: the lamp's agent, step by step
     lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
                                                   a move in degrees from standing: a look right, then left
@@ -163,9 +163,10 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
-    fast = command("fast", _fast, "think fast: a line from the voice's chat model, in about a second")
+    fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the lamp, in about a second")
     fast.add_argument("prompt")
-    fast.add_argument("--system", default=None, help="the part it plays")
+    fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
+    fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the lamp (for JSON, labels)")
     fast.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
     slow = command("slow", _slow, "think slow: a task for the lamp's agent, each step, then its answer")
     slow.add_argument("task")
@@ -605,7 +606,7 @@ def _await_body(
 def _fast(args: argparse.Namespace) -> int:
     client._check_sentence(args.prompt, "a prompt", "A warm one-line hello")  # before connecting
     with _connect(args) as lamp:
-        text = lamp.think_fast(args.prompt, args.system, timeout=args.timeout)
+        text = lamp.think_fast(args.prompt, args.system, persona=not args.no_persona, timeout=args.timeout)
     _print_json({"text": text}) if args.json else print(text)
     return OK
 

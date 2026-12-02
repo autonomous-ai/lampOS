@@ -18,7 +18,7 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.22", "ea26a2173c9754f0")
+BUILD = ("0.1.23", "d13adb44f2b79a57")
 
 
 def build_files() -> list[Path]:
