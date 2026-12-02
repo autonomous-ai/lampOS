@@ -234,8 +234,9 @@ class FakeApps:
     bridge-made event channel apps/<name>/log, a line a message: {"stream": "stdout", "stderr" or
     "bridge", "line", "ts"}, and the bridge says its own lines there (started, exited)."""
 
-    def __init__(self, bridge: FakeBridge, *, keeps_lines: bool = True) -> None:
+    def __init__(self, bridge: FakeBridge, *, keeps_lines: bool = True, starts: str = "runs") -> None:
         self.bridge = bridge
+        self.starts = starts  # "runs"; "exits", as one ending with code 3 at once; "fails", as a spawn that failed
         self.apps: dict[str, dict[str, Any]] = {}
         self.files: dict[str, dict[str, bytes]] = {}
         self.kept: dict[str, list[dict[str, Any]]] = {}
@@ -270,9 +271,23 @@ class FakeApps:
         return dict(self.apps[name])
 
     def _run(self, app: dict[str, Any]) -> None:
-        if app["state"] != "running":
-            app.update(state="running", pid=4242, started=time.time())
-            self.say(app["name"], "started, pid 4242", "bridge")
+        """Start it, as the bridge's supervisor does, and answer once it has a process, or has
+        ended, or failed to start (apps.rs, settled): what the native bridge answers then."""
+        if app["state"] == "running":
+            return
+        if self.starts == "fails":
+            error = "No such file or directory (os error 2)"
+            self.say(app["name"], f"could not start: {error}", "bridge")
+            self.say(app["name"], "restarting in 1 s", "bridge")
+            app.update(state="restarting", pid=None, started=None, last_exit={"error": error, "at": time.time()})
+            return
+        app.update(state="running", pid=4242, started=time.time())
+        self.say(app["name"], "started, pid 4242", "bridge")
+        if self.starts == "exits":
+            self.say(app["name"], "ending with code 3", "stderr")
+            self.say(app["name"], "exited with code 3", "bridge")
+            self.say(app["name"], "restarting in 1 s", "bridge")
+            app.update(state="restarting", pid=None, restarts=app["restarts"] + 1, last_exit={"code": 3, "signal": None, "at": time.time()})
 
     def _start(self, request: dict[str, Any]) -> dict[str, Any]:
         app = self._app(request)
