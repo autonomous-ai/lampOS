@@ -413,11 +413,9 @@ impl VoicePlan {
         launch
             .set
             .retain(|(name, _)| name != "LAMP_SAY_SOCKET" && name != "LAMP_SAY");
-        launch.set.push(("LAMP_SAY".to_owned(), "on".to_owned()));
-        launch.set.push((
-            "LAMP_SAY_SOCKET".to_owned(),
-            self.dir.join("say.sock").display().to_string(),
-        ));
+        launch
+            .set
+            .extend(lamp_sim::real_voice::say_environment(&self.dir));
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {
@@ -722,14 +720,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
             // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
             // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
-            let marked_open = camera_always || (camera_on_mark && marked);
+            let (head_open, host_open) = lamp_sim::eyes::camera_open(
+                camera_always,
+                camera_on_mark,
+                marked,
+                lamp_sim::eyes::permitted(std::time::SystemTime::now()),
+            );
             match &world {
-                Some(world) => world.camera(
-                    marked_open
-                        || (camera_on_mark
-                            && lamp_sim::eyes::permitted(std::time::SystemTime::now())),
-                ),
-                None => camera.step(marked_open),
+                Some(world) => world.camera(head_open),
+                None => camera.step(host_open),
             }
             if tick.is_multiple_of(5) {
                 let _ = people.say();
