@@ -618,7 +618,7 @@ def test_call_prints_a_whole_answer_each_item_a_line(capsys, bridge, at):
 
 
 def test_a_stream_reconnects_when_the_bridge_restarts(capsys, bridge, at, monkeypatch):
-    # The ROS developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
+    # A developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
     # Mirror came back. lm echo (and hz, logs -f) connect again, and listen on.
     monkeypatch.setattr(cli, "_BACKOFF", (0.05, 0.1))
 

@@ -1,4 +1,4 @@
-"""The module is the lamp, rospy-style: lamp.connect() makes the default connection, which
+"""The module is the lamp: lamp.connect() makes the default connection, which
 lamp.listen(), lamp.call() and the module's other functions use."""
 
 from __future__ import annotations

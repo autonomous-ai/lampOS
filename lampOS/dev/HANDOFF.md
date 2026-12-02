@@ -17,7 +17,7 @@ reference are Builder #3's.
   - `src/lamp/client.py`: `Lamp`: `topics`, `services`, `listen`, `subscribe`, `latest`,
     `publish`, `call`, `think_fast`, `think_slow`, `move`, `deploy`, `apps`, `logs`,
     `start_app`, `stop_app`, `remove_app`, `close` and `with`. `src/lamp/wire.py`: the framing.
-  - `src/lamp/__init__.py`: the module is the lamp, rospy-style: `lamp.connect()` (with no host,
+  - `src/lamp/__init__.py`: the module is the lamp: `lamp.connect()` (with no host,
     `$LAMP`) makes the default connection the module's functions use.
   - `src/lamp/cli.py`: `lm find`, `doctor`, `mirror`, `fake`, `ls`, `echo`, `hz`, `pub`, `call`,
     `fast`, `slow`, `move`, `deploy`, `apps`, `logs`, `start`, `stop`, `rm`; `--lamp` or `LAMP`,
@@ -136,13 +136,13 @@ reference are Builder #3's.
   to use, in the library, `lm find`, `doctor` and `mirror` alike (the second reader's P2 on
   #9468). Mirror's address writes an IPv6 zone `%25`, as RFC 6874 has it. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
-- **Topics:** a topic not advertised yet is waited for (ROS's habit: listen first, then start
+- **Topics:** a topic not advertised yet is waited for (listen first, then start
   the publisher): without a timeout until it comes, a name near one there said once as a
   warning (the RC1 developer's run: an app listening for a teammate's topic crash-looped); with
   one, up to it, never past `seconds`, then UnknownTopic. A name no topic can have (a space, a
   capital) is a ValueError at once. Only a `"lamp_kind": "latest"` channel has a kept value,
   which every listener gets first; an event's past messages are never replayed. `publish`
-  keeps the bus's name rule (`crates/bus/src/name.rs`, ROS's) before sending; `latest=True`
+  keeps the bus's name rule (`crates/bus/src/name.rs`) before sending; `latest=True`
   (`lm pub --latest`) advertises a topic it makes as `lamp_kind` latest (#9491), so programs
   share a state, the default an event; a topic programs made goes about 10 s after none
   publishes it. `lm pub` says "sent", since nothing confirms a message; a refusal the bridge
