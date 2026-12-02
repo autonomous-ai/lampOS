@@ -91,16 +91,18 @@ export function createCorner({ view, table, ask, doc = globalThis.document, win 
   if (cam) {
     const look = async () => {
       const got = await ask().catch(() => ({ reason: 'no answer' }));
+      // 'camera off' while this ask was away: the picture stays off.
+      if (!timer) return;
       if (got?.blob) { const old = img.src; img.src = URL.createObjectURL(got.blob); if (old.startsWith('blob:')) URL.revokeObjectURL(old); img.hidden = false; note.hidden = true; }
       else { img.hidden = true; note.hidden = false; note.textContent = got?.reason ?? 'no picture'; }
     };
     cam.addEventListener('click', () => {
       if (timer) { clearInterval(timer); timer = null; img.hidden = true; note.hidden = true; cam.textContent = 'camera'; return; }
       cam.textContent = 'camera off';
-      look();
       timer = setInterval(look, 1000);
+      look();
     });
   }
   win.twinCorner = { add };
-  return { root, add, stop() { clearInterval(fade); if (timer) clearInterval(timer); root.remove(); style.remove(); } };
+  return { root, add, stop() { clearInterval(fade); if (timer) clearInterval(timer); timer = null; root.remove(); style.remove(); } };
 }
