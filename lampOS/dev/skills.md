@@ -312,8 +312,9 @@ pushed pep-talk 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
 ```
 
-`check` sends the folder to the lamp, which runs every check a push meets (`lamp-skills check`)
-and installs nothing. Not ready, `lm` says the lamp's why and exits 1; for a folder named `dance`:
+`check` sends the folder to the lamp, which runs every check a push meets (`lamp-skills check`,
+with the lamp's own settings, as its skills run) and installs nothing. Not ready, `lm` says the
+lamp's why and exits 1; for a folder named `dance`:
 `dance is a core skill, which comes with the lamp: a pushed skill never takes its place, so give
 yours another name`. `push` checks it again, and the lamp's skills manage helper puts it on; the
 running `lamp-skills` loads it within 2 s. Push the folder again after a change: it replaces your
@@ -340,6 +341,10 @@ $ lm skill rm pep-talk
 removed pep-talk
 ```
 
+`ls` says what the lamp runs: a skill it does not load now is `on: no`, with a line under the table
+saying why (`pep-talk: not loaded: its tool "pep_talk" is the installable skill ...'s`, when a skill
+put on later took its function).
+
 With none pushed, `lm skill ls` says `no skills pushed from the kit on this lamp: lm skill push
 puts one there`. From Python: `lamp.check_skill(path)`, `lamp.push_skill(path)`,
 `lamp.list_skills()` and `lamp.remove_skill(name)`. Underneath are the services `skills/check`,
@@ -358,6 +363,9 @@ kit". The kit turned on is the owner's yes to it, so:
 - **It never takes another's place:** not a core skill, a Store skill, one made on the lamp, nor a
   paired computer's push of that name. The push is refused, saying why. Your own earlier push of
   the name is replaced.
+- **A function is one skill's.** Its function (`tool`) and its `[stop]` function are names no
+  skill on the lamp has, pushed ones included, so a push never turns another skill off: `its tool
+  "X" is the installable skill NAME's`. `check` says it too.
 - **It stays.** When the kit goes off, your skills stay installed and keep running. Remove one
   with `lm skill rm` while the kit is on, or in the app.
 - **Only the kit's own switch counts.** The lamp's skills manage helper takes the bridge's asks
@@ -378,7 +386,9 @@ kit". The kit turned on is the owner's yes to it, so:
 ## 9. Limits
 
 - 1 MiB in all, at most 512 files: plain files and folders, no links; paths of letters, digits,
-  `-`, `_` and `.`, at most 4 parts.
+  `-`, `_` and `.`, at most 4 parts. The lamp holds the packed skill to 1 MiB too, and a file
+  packed takes a header and is padded, so many small files reach it first: `check` says `packed,
+  it is N bytes, over the 1048576 a push from the kit may be: make its folder smaller`.
 - A `version` in `skill.toml`, as `MAJOR.MINOR.PATCH`.
 - One name, three times: the folder's, the skill's and `SKILL.md`'s `name`, 1 to 64 of `a-z`,
   `0-9` and `-`.

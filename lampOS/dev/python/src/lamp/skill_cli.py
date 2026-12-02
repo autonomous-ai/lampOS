@@ -127,6 +127,12 @@ def _ls(args: argparse.Namespace) -> int:
     widths = [max([len(column), *(len(row[at]) for row in rows)]) for at, column in enumerate(columns)]
     for row in [list(columns), *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    # One the lamp does not load now (another skill took its function first, say): why, in
+    # the lamp's words, under the table.
+    for each in found:
+        loads = each.get("loads") if isinstance(each, dict) else None
+        if isinstance(loads, str) and loads:
+            print(f"{cli._cell(each.get('name'))}: not loaded: {loads}")
     return cli.OK
 
 

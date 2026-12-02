@@ -443,6 +443,19 @@ def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, mo
     assert (code, json.loads(out), err) == (1, {"error": kit.refusing, "exit": 1}, f"lm: {kit.refusing}\n")
 
 
+def test_lm_skill_ls_says_why_one_the_lamp_does_not_load(capsys, kit, at, tmp_path, monkeypatch):
+    lm(capsys, "skill", "push", str(a_skill(tmp_path / "pep-talk")), "--lamp", at)
+    taken = "its tool \"pep_talk\" is the installable skill alpha-mac's: a function the model calls is one skill's"
+    kit.skills["pep-talk"].update(on=False, loads=taken)
+    monkeypatch.setattr(cli, "_now", lambda: PUSHED_MS / 1000 + 180)
+    code, out, _ = lm(capsys, "skill", "ls", "--lamp", at)
+    assert (code, out.splitlines()) == (0, [
+        "name      version  on  function  pushed",
+        "pep-talk  1.0.0    no  pep_talk  3 min ago",
+        f"pep-talk: not loaded: {taken}",
+    ])
+
+
 def test_lm_skill_rm_takes_a_skill_off_the_lamp(capsys, kit, at, tmp_path):
     folder = str(a_skill(tmp_path / "pep-talk"))
     lm(capsys, "skill", "push", folder, "--lamp", at)
