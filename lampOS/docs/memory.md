@@ -4459,15 +4459,17 @@ night away).
   any hour, once a day has ended, the first look where the 20 minutes'
   quiet, the slide and the budget hold runs the pass; the budget (16
   calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
-  and weekly chapters follow the same gate. At the night thread's start
-  the voice asks Days `nightly_pending {days_back:3}` once (the known
-  persons' days with exchanges that no nightly apply has reached, ids and
-  days only, never words; `memory-days.md`) and merges it into the list,
-  so a restart or an update before the pass loses no day. An older
-  lamp-memory answers `unknown_op`: the list is this run's, as off. With
-  `LAMP_DESK_OWNER_HOLD` (#9372, not merged) it should also wait while
-  someone is at the desk; a marked hook in `nightly.rs`, not wired. Off,
-  byte for byte as before.
+  and weekly chapters follow the same gate. From the night thread's
+  first look the voice asks Days `nightly_pending {days_back:3}` (the
+  known persons' days with exchanges that no nightly apply has reached,
+  ids and days only, never words; `memory-days.md`) and merges it into the
+  list, so a restart or an update before the pass loses no day. With no
+  answer (Days not listening yet, at boot) it asks again at each later
+  look, until `ok:true`; an older lamp-memory answers `unknown_op`, and
+  the list is this run's, as off. The nobody-at-the-desk gate
+  (`LAMP_DESK_OWNER_HOLD`) waits on #9372: until it merges, a pass may run
+  while someone sits quietly at the desk (a marked hook in `nightly.rs`),
+  and the row before switch-on checks it. Off, byte for byte as before.
 - **What is sent:** `nightly_prepare {person, day, after_id}`; the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in

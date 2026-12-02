@@ -49,11 +49,12 @@
 //! With [`ANY_QUIET_ENVIRONMENT`] on too (#9396, a proposal), the hours
 //! are dropped: at any hour, once a day has ended, at the first look where
 //! the quiet, the slide and the budget hold, the budget counted per local
-//! day with the same caps; weekly chapters follow the same gate. At the
-//! thread's start the voice also asks Days who talked on days not yet
+//! day with the same caps; weekly chapters follow the same gate. From the
+//! thread's first look the voice also asks Days who talked on days not yet
 //! passed (`nightly_pending`, ids and days only) and merges it, so a
-//! restart loses no day; an older memory's `unknown_op` leaves the list as
-//! this run hears it. Off, the hours hold and Days is not asked.
+//! restart loses no day; with no answer it asks again at each later look,
+//! and an older memory's `unknown_op` leaves the list as this run hears
+//! it. Off, the hours hold and Days is not asked.
 //!
 //! Off, none of it runs and [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
 //! journalled: the journal has counts per kind and reason, never text or a
@@ -576,6 +577,8 @@ pub struct Night<M, L, K> {
     failed_once: Option<String>,
     /// [`ANY_QUIET_ENVIRONMENT`]: off by default.
     pub any_quiet: bool,
+    /// Days answered `nightly_pending` (or has no such op): not asked again.
+    rebuilt: bool,
     /// The lamp's stirs at the last look.
     seen_stirs: u64,
     runtime: tokio::runtime::Runtime,
@@ -607,6 +610,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             retry_once: false,
             failed_once: None,
             any_quiet: false,
+            rebuilt: false,
             seen_stirs: 0,
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
@@ -668,22 +672,29 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         }
     }
 
-    /// With [`ANY_QUIET_ENVIRONMENT`], once at the thread's start: Days'
-    /// known persons' days not yet passed (`nightly_pending`) join the
-    /// list, so a restart loses no day. Only days within [`DAYS_BACK`]; an
-    /// older memory's `unknown_op`, or no answer, adds nothing. Off, Days
-    /// is not asked.
+    /// With [`ANY_QUIET_ENVIRONMENT`], at each look until Days answers:
+    /// Days' known persons' days not yet passed (`nightly_pending`) join
+    /// the list, so a restart loses no day. Only days within [`DAYS_BACK`].
+    /// No answer (Days not listening yet, at boot) leaves it owed for the
+    /// next look; `ok:true` or an older memory's `unknown_op` ends it, the
+    /// latter adding nothing. Off, Days is not asked.
     pub fn rebuild(&mut self) {
-        if !self.any_quiet {
+        if !self.any_quiet || self.rebuilt {
             return;
         }
-        let answer = self
+        let Some(answer) = self
             .memory
-            .pending(&json!({"op":"nightly_pending","days_back":DAYS_BACK}));
-        let Some(listed) = answer
-            .as_ref()
-            .filter(|answer| answer["ok"] == true)
-            .and_then(|answer| answer["pending"].as_array())
+            .pending(&json!({"op":"nightly_pending","days_back":DAYS_BACK}))
+        else {
+            return;
+        };
+        if answer["ok"] != true && answer["error"] != "unknown_op" {
+            return;
+        }
+        self.rebuilt = true;
+        let Some(listed) = answer["pending"]
+            .as_array()
+            .filter(|_| answer["ok"] == true)
         else {
             return (self.log)(
                 "nightly: the memory gave no pending days; who talked is this run's",
@@ -719,6 +730,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
 
     /// One look: at most one batch prepared, asked and applied.
     pub fn step(&mut self) -> Step {
+        self.rebuild();
         let now = (self.clock)();
         let today = self.local.day(now);
         self.take_heard(now, today);
@@ -937,7 +949,6 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     /// Looks for ever: at once again after a batch applied, else every
     /// [`LOOK_EVERY`].
     pub fn run(mut self) {
-        self.rebuild();
         loop {
             let step = self.step();
             if !matches!(
