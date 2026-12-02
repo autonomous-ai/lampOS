@@ -37,7 +37,7 @@ on or removed.
 - **Counted as:** `on`, `now`, `until`, `off` or `setting`, for the counts
   (see "The count").
 - Paths, sockets and test hooks (`LAMP_*_SOCKET`, `LAMP_*_DIR`, `LAMP_*_FILE`,
-  `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
+  `LAMP_*_TEST_*`, `LAMP_BRIDGE_APPS`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
   (speeds, poses, reaches) are left out: they configure, they don't turn a
   behaviour on.
 
@@ -941,6 +941,8 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_BEAT_ENGINES` | On in the product: the lamp tells its maker which agent and Harness versions it runs. |
 | `LAMP_HARNESS_HOLD_UPDATES` | A home lamp keeps the Harness it was given, a test lamp takes Harness's updates; both check it is up. |
 | `LAMP_TASKS_RESUME_CLOSED` | If the session you name for work was closed, the lamp reopens it and hands the work over. |
+| `LAMP_BRIDGE` | Developer mode lets programs on your local network see the lamp and ask it to act. |
+| `LAMP_EYES_CAMERA_IMAGE` | Developer mode lets your programs see the camera while its privacy controls allow it. |
 | `LAMP_TASKS_STEPS` | The dev monitor page shows each step the lamp's own agent takes on a task, as it takes it. |
 | `LAMP_TASKS_ONE_SESSION` | On in the product: an OpenClaw lamp's tasks and skills share one agent session to save memory. |
 | `LAMP_TASKS_KEPT_SESSION` | On in the product: the lamp keeps its one agent session, signed out too. |
@@ -1523,3 +1525,12 @@ base updater service using its managed `update/current` link. Other
 installations and older non-product manifests keep the off default. The
 settings allowlist, signed helper request and three-way local-edit policy
 are unchanged; see [updates](updates.md#product-service-units-and-settings-over-the-air).
+
+## Developer kit product flags (#9418)
+
+| Flag | Product behavior |
+| --- | --- |
+| LAMP_BRIDGE | Exact on only through the existing developer setting; the product unit opens port 8765. Unset/off never launches the product bridge. |
+| LAMP_EYES_CAMERA_IMAGE | On only in the shared developer drop-in; otherwise off. Camera permits and physical privacy still win. Camera implementation is a separate cut. |
+
+See [developer kit product lifecycle](developer-kit-product.md) for enable, disable, reset, upgrade and failure recovery.

@@ -1552,7 +1552,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 32, "{gated:?}");
+    assert_eq!(gated.len(), 33, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -10578,4 +10578,20 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
             "{owner} is not a product unit"
         );
     }
+}
+
+#[test]
+fn developer_kit_install_wires_one_choice_and_reinstall_repairs_missing_links() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let paths = lamp_update::developer::Paths::under(&lamp.root);
+    assert!(!paths.control.exists());
+    for unit in lamp_update::developer::READERS {
+        assert!(fs::read_link(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_ok());
+    }
+    let broken = paths.units.join("lamp-tasks.service.d/developer-kit.conf");
+    fs::remove_file(&broken).unwrap();
+    lamp.install().unwrap();
+    assert!(fs::read_link(broken).is_ok());
+    assert!(!paths.control.exists());
 }

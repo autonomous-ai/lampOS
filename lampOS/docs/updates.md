@@ -4249,3 +4249,5 @@ would move that link as a part's switch, outside the self-switch and its way
 back. A test pins that. Not shown on a real systemd or a 7071 lamp: the tests
 run the unit's program in-process, and a writer's failed `back` is a fake
 systemd's failed state.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.
