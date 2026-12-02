@@ -382,4 +382,51 @@ mod tests {
         assert_eq!(owner_away(), None, "no desk held");
         set_owner_away_for_test(false);
     }
+
+    /// S5 (#9374): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// one they match, is never a naming at the desk: its face in view is a
+    /// face the eyes named nobody for. A guest's face swapped in where the
+    /// owner's was, the owner's name held on it, never keeps the owner at
+    /// the desk past their last fresh naming.
+    #[test]
+    fn a_held_name_with_a_face_in_view_is_an_unnamed_face() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        for at in [10, 200, 290] {
+            desk.saw_marked(secs(base, at), Some(OWNER), true, Some(1));
+        }
+        assert!(!desk.owner_away(secs(base, 295), OWNER), "held since");
+        // The fresh naming's 5 min are over: someone unknown, never the owner.
+        assert_eq!(at(&desk, base, 301), AtDesk::Unknown);
+        // A held name with no face in view names nobody and sees nobody.
+        let mut gone = Desk::new();
+        gone.saw_marked(base, Some(OWNER), true, Some(0));
+        assert_eq!(at(&gone, base, 1), AtDesk::Nobody);
+    }
+
+    /// S5 (#9374): owner away ends at the first look with a face in view
+    /// that is not freshly the owner's, from that same look: a face named
+    /// nobody, or the owner's name only held on it. The owner named alone
+    /// again makes a faceless line theirs again.
+    #[test]
+    fn owner_away_ends_when_an_unnamed_face_is_in_view() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(desk.owner_away(secs(base, 20), OWNER), "away");
+        desk.saw_marked(secs(base, 30), Some(OWNER), true, Some(1));
+        assert!(
+            !desk.owner_away(secs(base, 30), OWNER),
+            "the owner's name held"
+        );
+        desk.saw(secs(base, 40), Some(OWNER), Some(1));
+        assert!(desk.owner_away(secs(base, 50), OWNER), "the owner again");
+        desk.saw(secs(base, 60), None, Some(1));
+        assert!(
+            !desk.owner_away(secs(base, 60), OWNER),
+            "a face named nobody"
+        );
+    }
 }

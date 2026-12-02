@@ -3914,6 +3914,28 @@ mod tests {
         until
     }
 
+    /// S5 (#9374): the face cache feeds the desk (`LAMP_DESK_OWNER_HOLD`) a
+    /// sticky name (the eyes' held mark) as no name: the owner's name held on
+    /// the one face in view never names the owner, or anyone, at the desk.
+    #[test]
+    fn a_sticky_name_never_names_anyone_at_the_desk() {
+        crate::at_desk::set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(Some("Desk Sticky W".into())));
+        crate::at_desk::forget();
+        let cache = FaceCache::default();
+        seen_held(&cache, "Desk Sticky W", Some(1));
+        let at = crate::at_desk::now();
+        crate::known_faces::owner_for_test(None);
+        crate::at_desk::set_on_for_test(false);
+        assert!(
+            !matches!(
+                at,
+                crate::at_desk::AtDesk::Owner(_) | crate::at_desk::AtDesk::Known(_)
+            ),
+            "{at:?}"
+        );
+    }
+
     /// The sticky plan's T1 under `LAMP_FACE_NO_FACE_HOLD` ((a)-(e), the
     /// owner's call on #7933, 20 Nov 01:55, overruling #7814's held-only
     /// condition): the person is matched and answered, then the eyes have
