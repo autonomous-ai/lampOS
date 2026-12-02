@@ -44,7 +44,7 @@ def test_renewal_keeps_order_and_person_command_suppresses_old_skill():
     ring.request(request("skill:two", light=GREEN), 1_000_000)
     ring.request(request("skill:one", until=3_000_000), 1_000_000)
     assert ring.drawn(1_000_000) == GREEN
-    ring.command({"level": 1})
+    ring.command({**BASE, "level": 1})
     ring.request(request("skill:one", until=4_000_000), 1_000_000)
     assert ring.drawn(1_000_000) == {**BASE, "level": 1}
     ring.request(request("skill:new"), 1_000_000)

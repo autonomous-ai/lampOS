@@ -3,8 +3,10 @@
 From the kit checkout, start the five-joint MuJoCo lamp with Python 3.10 or newer:
 
 ```sh
-uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim
+uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim --mirror-dir /path/to/kit/lampOS/dev/mirror/dist
 ```
+
+Replace `/path/to/kit` with the integration checkout that contains built Mirror assets. The standalone simulator branch does not contain that build.
 
 On Intel macOS, use CPython 3.10–3.13. The project selects the MuJoCo 3.2.7 Intel wheel.
 
@@ -12,13 +14,13 @@ Open <http://localhost:8765> for Mirror. In a second terminal run your usual pro
 
 Type a line in the simulator terminal to publish it on `voice/heard`. The desk occupant enters four seconds into each 36-second cycle and leaves at 25 seconds. A scripted clap and changing room level drive the sound starters. Try the kit’s `new_gesture.py localhost` to watch a movement through to completion, or publish `{"on":true,"colour":"green","level":4}` on `light/command` to change the ring. Press Ctrl-C to stop.
 
-The head JPEG is a live MuJoCo render. A separate process renders the latest joint, person and ring state. If the graphics backend fails, restart the simulator after fixing the backend to resume the camera. Joints and services continue during a camera failure. Joint positions and commanded positions on the bus are radians from encoder middle, increasing with counts on all five axes. A `body/mood` move uses the body’s five encoder **offsets from standing**, in pitch, roll, yaw, shoulder, elbow order. Custom moves follow the native name, frame, reach and speed limits with the product unit’s 250-count yaw reach. Listen on `body/gesture` for admission or refusal after the service acknowledges delivery. A second equal- or lower-priority move is refused while the first continues; a higher-priority move can interrupt it. An omitted priority is `conversation`. The desk XML uses the kinematics, actuators, camera mount and room from `tools/mujoco`, with primitive link geometry. Inertias, motor gains and the camera mount are estimates. The room, tracked face and sound events are synthetic.
+The head JPEG is a live MuJoCo render. A separate process renders the latest joint, person and ring state. If the graphics backend fails, restart the simulator after fixing the backend to resume the camera. Joints and services continue during a camera failure. Joint positions and commanded positions on the bus are radians from encoder middle, increasing with counts on all five axes. A `body/mood` move uses the body’s five encoder **offsets from standing**, in pitch, roll, yaw, shoulder, elbow order. Custom moves follow the native name, frame and speed limits. Admission uses the product’s confirmed `APP_REACH` plus guarded-map policy: native `Reach::ANY` ceilings of 1,300 counts for pitch/roll/yaw and 1,000 for shoulder/elbow. Playback is separate: yaw clips at 250 counts from standing and every axis keeps the fixture bounds. A 300-count yaw frame is therefore accepted but travels at most 250 counts. This policy models the confirmed product switches; the physical 300-count comparison is still pending. Listen on `body/gesture` for admission or refusal after the service acknowledges delivery. A second equal- or lower-priority move is refused while the first continues; a higher-priority move can interrupt it. An omitted priority is `conversation`. The desk XML uses the kinematics, actuators, camera mount and room from `tools/mujoco`, with primitive link geometry. Inertias, motor gains and the camera mount are estimates. The room, tracked face and sound events are synthetic.
 
-The simulator publishes the standing V2 fixture’s five joint windows in encoder counts on `body/limits`. Its pitch starts at the observed command of 1696, below the reported 1864–2029 window. A further upward pitch request holds that command. A request back toward the window can move it. The same rule applies to each joint after move admission, including gaze commands. MuJoCo supplies feedback, quantized to the lamp’s encoder resolution. The fixture represents one lamp and posture. [FT-10 profile and trace](https://github.com/autonomous-ai/lampOS/pull/9444#issuecomment-7350814491)
+The simulator publishes the standing V2 fixture’s five joint windows in encoder counts on `body/limits`. Its pitch starts at the observed command of 1696, below the reported 1864–2029 window. An upward (fewer-count) pitch request holds that command. Gaze can move the underlying pose toward the window. A gesture is an offset over that persistent pose, bounded using the pose as its reference; when the gesture ends it returns there. For example, the simulated nod goes from 1696 toward 1776 and back, so repeated nods do not ratchet the head upward. This is a conservative fixture model, not a reconstruction of the native reach map. The old recorded limits are preserved without adding an unverified `app_reach` flag. MuJoCo supplies feedback, quantized to the lamp’s encoder resolution. The fixture represents one lamp and posture. [FT-10 profile and trace](https://github.com/autonomous-ai/lampOS/pull/9444#issuecomment-7350814491)
 
-`voice/say` prints its text and uses the installed system speech program when available. Use `--silent` for print-only speech. `think/fast` returns a fixed local greeting by default. Setting `LAMP_SIM_OPENAI_KEY` explicitly enables model requests to OpenAI from this process. Set `LAMP_SIM_MODEL` to select the model (default `gpt-4o-mini`). The key stays in the simulator environment. Other services, including `think/slow`, are listed and reply with the Foxglove service failure `not in the sim`.
+`voice/say` prints its text and uses the installed system speech program when available. Use `--silent` for print-only speech. `think/fast` returns explicit canned greetings, farewells and stretch suggestions according to the prompt, or a short prompt echo. These are deterministic fixtures, not a simulated model. Speech accepts at most 900 UTF-8 bytes and no control characters, as the native text request does. Setting `LAMP_SIM_OPENAI_KEY` explicitly enables model requests to OpenAI from this process. Set `LAMP_SIM_MODEL` to select the model (default `gpt-4o-mini`). The key stays in the simulator environment. Other services, including `think/slow`, are listed and reply with the Foxglove service failure `not in the sim`.
 
-The server listens on loopback. Use `--port` for another port and pass the same port to your client. Linux rendering needs an OpenGL driver, or Mesa EGL on a headless host. Set `MUJOCO_GL` before starting to select another supported backend.
+The server listens on loopback. TCP-only discovery probes close quietly; other WebSocket handshake errors remain visible. Use `--port` for another port and pass the same port to your client. Linux rendering needs an OpenGL driver, or Mesa EGL on a headless host. Set `MUJOCO_GL` before starting to select another supported backend.
 
 From the repo root, run the simulator tests with:
 
@@ -62,10 +64,24 @@ The six `apps/*` services are advertised but return `serviceCallFailure` with
 The slow-thinking starter and plan-evening therefore demonstrate their explicit
 unsupported-service path, not a completed plan. Run programs on your laptop
 against `LAMP=localhost`. Unknown or unsupported named gestures emit `dropped`
-instead of silently playing a nod. Custom move admission and the FT-10 joint
-windows remain unchanged. Simulated speech does not reproduce native quiet,
+instead of silently playing a nod. Custom move admission follows the wider product policy described above; the
+recorded FT-10 joint windows remain the playback fixture. Simulated speech does not reproduce native quiet,
 expiry or audio-drain policy, and optional provider calls are outside these
 local checks.
 
 Contracts were checked against `dev/reference` and the message definitions in
 `first/kit-integration` at `3649ae31a974bd9252efee827475304403cbdfda`.
+
+## Input and sensor contracts
+
+A lasting light command must include `on`, `colour` and `level`; partial
+commands are rejected and leave the setting unchanged. A non-null gaze face
+must include numeric `x`, `y`, `size` and `turned`, with no extra fields.
+The native lamp has no built-in `wave`; the simulator refuses it too.
+
+`air/state` repeats every five seconds. `mic1/audio` and `mic2/audio` are
+synthetic silence only: JSON containing an `audio` header and `pcm_b64`, as
+on the kit bridge. Each block is 20 ms of 16 kHz mono S16LE (640 bytes), with
+an increasing sequence; host scheduling can skip blocks. Tutorial 07 can
+inspect both JPEG and audio counts without reading a physical microphone.
+These blocks do not reproduce speech recognition or acoustic behavior.

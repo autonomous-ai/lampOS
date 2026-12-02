@@ -60,7 +60,7 @@ class Ring:
         self.person_order = 0
 
     def command(self, value):
-        self.person = checked_light({**self.person, **value})
+        self.person = checked_light(value)
         self.order += 1
         self.person_order = self.order
 

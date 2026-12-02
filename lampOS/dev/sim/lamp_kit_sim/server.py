@@ -2,9 +2,11 @@
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import http.client
 import json
+import logging
 import math
 import mimetypes
 import os
@@ -17,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 
 from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
+from websockets.exceptions import InvalidMessage
 from websockets.http11 import Response
 
 from .camera import stream as stream_camera
@@ -35,7 +38,26 @@ AIR = {
     "co2_ppm": 540,
     "feel": "fresh",
 }
-GREETING = "Hello! It's good to see you at the desk."
+
+def local_reply(prompt):
+    """An explicit deterministic stand-in, never a model-quality claim."""
+    words = prompt.casefold()
+    if any(word in words for word in ("goodbye", "leaving", "see you", "farewell")):
+        return "See you later. Take care!"
+    if any(word in words for word in ("stretch", "break", "rest")):
+        return "Time for a short stretch."
+    if any(word in words for word in ("hello", "greet", "welcome", "return")):
+        return "Hello! It's good to see you at the desk."
+    return "Simulated reply: " + " ".join(prompt.split())[:120]
+
+
+class IgnoreEmptyProbe(logging.Filter):
+    def filter(self, record):
+        error = record.exc_info[1] if record.exc_info else None
+        cause = error.__cause__ if isinstance(error, InvalidMessage) else None
+        # lm find/doctor connect and close without an HTTP request. Keep all other errors.
+        return not (isinstance(cause, EOFError)
+                    and str(cause) == "connection closed while reading HTTP request line")
 
 
 def model_reply(prompt, system, key):
@@ -134,8 +156,9 @@ class Simulator:
             return {"sent": True}
         if service == "voice/say":
             text = request.get("text")
-            if not isinstance(text, str) or not text.strip() or len(text.encode()) > 4096:
-                raise ValueError("expected nonempty speech up to 4096 bytes")
+            if (not isinstance(text, str) or not text.strip() or len(text.encode()) > 900
+                    or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text)):
+                raise ValueError("expected 1 to 900 speech bytes, with no control characters")
             async with self.speech_lock:
                 self.speaking = True
                 self.update_voice()
@@ -169,7 +192,7 @@ class Simulator:
             self.thinking += 1
             self.update_voice()
             try:
-                text = await asyncio.to_thread(model_reply, prompt, system, key) if key else GREETING
+                text = await asyncio.to_thread(model_reply, prompt, system, key) if key else local_reply(prompt)
                 return {"text": text}
             finally:
                 self.thinking -= 1
@@ -182,6 +205,9 @@ class Simulator:
         next_body = next_room = next_sound = previous
         camera = asyncio.create_task(stream_camera(self.desk, self.bridge))
         next_limits = previous + 10
+        next_air = previous + 5
+        next_mic = previous
+        mic_sequence = 0
         next_expression = next_classes = previous
         was_present = False
         clap = -1
@@ -208,6 +234,20 @@ class Simulator:
                 if now >= next_classes:
                     self.bridge.publish("ears/classes", sound_classes(t, now_us, self.speaking))
                     next_classes = now + 0.5
+                if now >= next_air:
+                    self.bridge.publish("air/state", AIR)
+                    next_air = now + 5
+                if now >= next_mic:
+                    skipped = int((now - next_mic) / 0.02)
+                    mic_sequence += skipped
+                    audio = {"audio": {"sample_rate": 16000, "channels": 1,
+                                       "sample_format": "S16LE", "sequence": mic_sequence},
+                             "pcm_b64": base64.b64encode(bytes(640)).decode("ascii")}
+                    for topic in ("mic1/audio", "mic2/audio"):
+                        if self.bridge.listening(topic):
+                            self.bridge.publish(topic, audio)
+                    mic_sequence += 1
+                    next_mic += (skipped + 1) * 0.02
                 if now >= next_limits:
                     self.bridge.publish("body/limits", BODY_LIMITS)
                     next_limits = now + 10
@@ -306,6 +346,9 @@ async def run(args):
 
     origin_hosts = ("localhost", "127.0.0.1", "[::1]")
     origins = [None, *(f"http://{host}:{args.port}" for host in origin_hosts)]
+    logger = logging.getLogger("lamp_kit_sim.websocket")
+    if not any(isinstance(f, IgnoreEmptyProbe) for f in logger.filters):
+        logger.addFilter(IgnoreEmptyProbe())
     async with serve(
         sim.bridge.connection,
         "localhost",
@@ -314,6 +357,7 @@ async def run(args):
         origins=origins,
         process_request=mirror_files(args.mirror_dir),
         max_size=1024 * 1024,
+        logger=logger,
     ):
         print(f"Mirror: http://localhost:{args.port}  |  Type a line to publish voice/heard.", flush=True)
         threading.Thread(target=read_stdin, args=(asyncio.get_running_loop(),), daemon=True).start()

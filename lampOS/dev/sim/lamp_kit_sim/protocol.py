@@ -52,6 +52,8 @@ TOPICS = {
     "air/state": ("lamp_msgs/AirState", "latest"),
     "voice/heard": ("lamp_msgs/Speech", "event"),
     "voice/said": ("lamp_msgs/Speech", "event"),
+    "mic1/audio": ("lamp_msgs/Audio", "event"),
+    "mic2/audio": ("lamp_msgs/Audio", "event"),
     "camera/jpeg": ("foxglove.CompressedImage", "event"),
     "humans/faces/tracked": ("lamp_msgs/Faces", "latest"),
     "ears/level": ("lamp_msgs/RoomSound", "latest"),
@@ -202,7 +204,7 @@ class Bridge:
             topic = peer.publishers[cid]
             value = json.loads(data[5:])
             # The native bridge hides same-name bus publications behind its own sources.
-            if topic in ("camera/jpeg", "think/slow/events"):
+            if topic in ("camera/jpeg", "think/slow/events", "mic1/audio", "mic2/audio"):
                 return
             self.receive(topic, value)
             self.publish(topic, value)
