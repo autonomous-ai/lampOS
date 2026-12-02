@@ -18,6 +18,10 @@ pub const SUBPROTOCOL: &str = "foxglove.websocket.v1";
 pub const JSON: &str = "json";
 /// What every schema is written in.
 pub const JSON_SCHEMA: &str = "jsonschema";
+/// Any JSON object: the schema of a channel or service whose shape the
+/// bridge does not know. Foxglove requires a JSON schema's root to say
+/// `"type": "object"`.
+pub const ANY_OBJECT: &str = r#"{"type":"object"}"#;
 /// The server's capabilities: a client may publish, and call services.
 pub const CAPABILITIES: [&str; 2] = ["clientPublish", "services"];
 
@@ -80,7 +84,7 @@ pub fn unadvertise(ids: &[u32]) -> Value {
     json!({"op": "unadvertise", "channelIds": ids})
 }
 
-/// The services, each with a permissive JSON schema both ways. Both the
+/// The services, each with any JSON object both ways. Both the
 /// current `request`/`response` objects and the older `requestSchema` /
 /// `responseSchema` strings are given, so a client of either age reads it.
 pub fn advertise_services(services: &[OfferedService<'_>]) -> Value {
@@ -89,7 +93,7 @@ pub fn advertise_services(services: &[OfferedService<'_>]) -> Value {
             "encoding": JSON,
             "schemaName": format!("{name}/{part}"),
             "schemaEncoding": JSON_SCHEMA,
-            "schema": "{}",
+            "schema": ANY_OBJECT,
         })
     };
     let services: Vec<Value> = services
@@ -101,8 +105,8 @@ pub fn advertise_services(services: &[OfferedService<'_>]) -> Value {
                 "type": service.name,
                 "request": schema(service.name, "Request"),
                 "response": schema(service.name, "Response"),
-                "requestSchema": "{}",
-                "responseSchema": "{}",
+                "requestSchema": ANY_OBJECT,
+                "responseSchema": ANY_OBJECT,
             })
         })
         .collect();
@@ -325,6 +329,24 @@ mod tests {
             })
         );
         assert!(binary(&[9]).is_err());
+    }
+
+    #[test]
+    fn every_service_schema_is_an_object_at_its_root_as_foxglove_requires() {
+        let told = advertise_services(&[OfferedService {
+            id: 1,
+            name: "voice/say",
+        }]);
+        let service = &told["services"][0];
+        for schema in [
+            &service["request"]["schema"],
+            &service["response"]["schema"],
+            &service["requestSchema"],
+            &service["responseSchema"],
+        ] {
+            let read: Value = serde_json::from_str(schema.as_str().unwrap()).unwrap();
+            assert_eq!(read["type"], "object");
+        }
     }
 
     #[test]
