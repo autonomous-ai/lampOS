@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 name = "lampos-kit"
 # 0.1.<n>: each change to the library takes the next n, here and in src/lamp/_version.py (the
 # lamp's bridge reads it here; tests/test_version.py checks the two agree, and that it moves).
-version = "0.1.21"
+version = "0.1.22"
 description = "Develop for your lamp from your laptop, like ROS: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
 requires-python = ">=3.10"
 license = "Apache-2.0"
