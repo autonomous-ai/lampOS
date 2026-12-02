@@ -1,7 +1,7 @@
 # How a lamp program fits together
 
 A lamp has a body, senses and brains. Your program joins them through topics
-and services. Start with the [first program](https://github.com/autonomous-ai/lampOS/blob/452c7aba0c/lampOS/dev/README.md), then use this page
+and services. Start with the [first program](https://github.com/autonomous-ai/lampOS/blob/836d95399/lampOS/dev/README.md), then use this page
 when deciding what to listen to, what to ask for and what an answer proves.
 
 ## Body, senses and brains
@@ -135,8 +135,7 @@ launcher. Deployment copies program files, not your laptop's virtual environment
 
 The app supervisor is designed to restart an exited program, so a one-shot
 script can run repeatedly. Use `lm stop hello` to stop it while keeping its
-files; `lm rm hello` stops and removes it. Watch new output with `lm logs hello
--f`; logs are events, not a stored history. These commands require the kit's
+files; `lm rm hello` stops and removes it. Watch new output with `lm logs hello -f`; logs are events, not a stored history. These commands require the kit's
 app services. See the [CLI reference](cli.md) for captured examples: the client
 has been exercised against fake services; lamp-side deployment and supervision
 still await the integrated-kit run.
