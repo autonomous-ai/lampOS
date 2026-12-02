@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import errno
 import json
+import re
 import socket
 import subprocess
 import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent, FakeBody
+from conftest import ANSWER, JOINTS, PRESENCE, STANDING, FakeAgent, FakeBody
 from fake_bridge import FakeBridge
 
 import lamp
@@ -111,6 +112,20 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
     finally:
         same.close()
     assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
+
+
+def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
+    # FT-2: the stand left at 30% (and night-sleep) dropped every nod and move.
+    FakeBody(bridge)
+    bridge.add_topic("body/stand_asked", "lamp_msgs/StandAsked", kept={"share": 30}, kind="latest")
+    bridge.kept["body/joint_states"] = dict(STANDING, position=[0.0, 0.01, 0.0, 0.0, -0.2])  # shoulder by its fold
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 0 and out.splitlines()[-4:] == [
+        "note  your lamp was asked to stand at 30% of its height: its moves play low, and it may drop some",
+        "      fix: ask it to stand up tall again, by voice",
+        "note  your lamp is folded: it stands up for its first gesture or move, which takes a moment",
+        "all good: lm ls lists what the lamp has",
+    ]
 
 
 def test_doctor_says_the_lamp_is_asleep_without_failing(capsys, bridge, at):
@@ -299,7 +314,23 @@ def test_fast_and_slow_think(capsys, bridge, at):
     assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
-    assert (code, out) == (0, f"step 1: call web_search\nstep 2: reply\n{ANSWER}\n")
+    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")
+
+
+def test_slow_says_how_long_its_task_has_been_at_it(capsys, bridge, at, monkeypatch):
+    # RD-8: a 168 s job said nothing until its answer. Each state as it comes, then every 10 s
+    # (here 0.2 s) how long it has been at it.
+    monkeypatch.setattr(lamp.client, "_PROGRESS_EVERY", 0.2)
+    FakeAgent(bridge, delay=0.7)
+    code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
+    lines = out.splitlines()
+    assert code == 0 and lines[:5] == ["queued", "starting", "working", "step 1: call web_search", "step 2: reply"]
+    ticks = lines[5:-1]
+    assert 2 <= len(ticks) <= 4 and all(re.fullmatch(r"working, \d+ s", tick) for tick in ticks), lines
+    assert lines[-1] == ANSWER
+    code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--json", "--lamp", at)
+    states = [json.loads(line)["state"] for line in out.splitlines() if '"state"' in line]
+    assert states[:3] == ["queued", "starting", "working"]
 
 
 def test_slow_says_a_failed_task_with_exit_1(capsys, bridge, at):
