@@ -20333,6 +20333,18 @@ async fn answer(
     let looking = matches!(asked, Asker::Written { looking: true, .. });
     let searching = matches!(asked, Asker::Written { search: true, .. });
     let quoted = matches!(asked, Asker::Written { quoted: true, .. });
+    // An installed item's first-run turn (#7814) that reaches the chat (a
+    // lamp in another language): its note carries the app author's line,
+    // so it declares no function, as a quoted line's (Seventh's P3 on
+    // #8842): nothing in that line can steer a call.
+    let first_run_note = matches!(
+        asked,
+        Asker::Written {
+            looking: false,
+            search: false,
+            quoted: false
+        }
+    ) && crate::install_told::is_note(&said);
     let made_said = made_skill_said(&asked, &said);
     let heard_at = Instant::now();
     // The request's own words, for a forget it calls (#3113): never the
@@ -20719,6 +20731,14 @@ async fn answer(
     {
         *asked = Some(Instant::now());
     }
+    // An installed item's first-run line (#7814): on an English lamp its
+    // words as written, no chat asked, from the speech cache's clip
+    // rendered as the install came when it is kept (the ruling on #8842:
+    // first sound within 2 s of the finish).
+    let first_run = written
+        .then(|| crate::install_told::said_with_no_chat(&said, shared.language))
+        .flatten()
+        .map(str::to_owned);
     let own = written
         .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
         .flatten()
@@ -20864,6 +20884,23 @@ async fn answer(
     let writing = async move {
         if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
             return Err(Stop::Gone);
+        }
+        if let Some(words) = first_run {
+            let clip = crate::install_told::kept_clip(&words);
+            eprintln!(
+                "lamp-voice second: request {request} is an installed item's first-run line; its words are said, no chat asked, {} (LAMP_INSTALL_FIRST_RUN)",
+                if clip.is_some() {
+                    "from the speech cache"
+                } else {
+                    "not in the speech cache: rendered as they come"
+                }
+            );
+            shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+            match clip {
+                Some(clip) => queue.push_clip(&words, clip).await?,
+                None => queue.push(words).await?,
+            }
+            return Ok(());
         }
         if let Some(words) = own {
             let whose = if quoted {
@@ -21775,7 +21812,7 @@ async fn answer(
                 && !tries.as_ref().is_some_and(|tries| tries.went()))
             .then(net::Watch::default);
             let mut first_reach = watch.as_ref().map(net::Watch::reach);
-            let told = if quoted || words_round {
+            let told = if quoted || first_run_note || words_round {
                 ChatTold::Only(&[])
             } else {
                 told_for(scope.as_ref())
@@ -21838,8 +21875,9 @@ async fn answer(
             let mut stream = match prepared.take() {
                 // The skill the heard words named: its call alone, at once.
                 _ if by_words.is_some() => named_round(by_words.take()),
-                // A quoted line's every round declares no function at all.
-                _ if quoted => match watch.clone() {
+                // A quoted line's every round declares no function at all,
+                // nor a first-run turn's.
+                _ if quoted || first_run_note => match watch.clone() {
                     Some(watch) => shared.services.chat_watched(messages.clone(), told, watch),
                     None => shared.services.chat_only(messages.clone(), &[]),
                 },

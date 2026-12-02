@@ -311,6 +311,11 @@ struct SkillFile {
     /// The same for a `say = { from = "schedule" }`, a due reminder
     /// (`[reminder.words]`, #940).
     reminder: Option<lamp_voice::skill_words::Section<lamp_voice::skill_words::ReminderWords>>,
+    /// `[first_run] say = "..."`: the line the lamp says when the owner
+    /// installs it from the Store (#7814, the first builder's c7209938102),
+    /// checked here as the Store checks it ([`lamp_msgs::installed::say_ok`]);
+    /// `lamp-cloud` reads it from the installed file ([`first_run_of`]).
+    first_run: Option<lamp_msgs::installed::FirstRun>,
     /// The core onboarding runner's order and words, checked by the same
     /// validator Voice uses when it takes its service-start snapshot.
     onboarding: Option<lamp_voice::onboarding::skill::Definition>,
@@ -4563,6 +4568,43 @@ pub fn present_on() -> bool {
 
 /// One skill folder, or why it cannot be loaded: with its `[present]`
 /// values when [`PRESENT_ENVIRONMENT`] is on ([`load_with`]).
+/// The first-run line of the skill in `dir` (`[first_run] say`), checked
+/// as its load checks it ([`lamp_msgs::installed::say_ok`]): none when its
+/// `skill.toml` has none, can't be read, or holds one that isn't right.
+/// Read by `lamp-cloud` once a Store install finishes (#7814).
+pub fn first_run_of(dir: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Only {
+        first_run: Option<lamp_msgs::installed::FirstRun>,
+    }
+    let text = std::fs::read_to_string(dir.join("skill.toml")).ok()?;
+    let only: Only = toml::from_str(&text).ok()?;
+    only.first_run
+        .filter(|first_run| first_run.check().is_ok())
+        .and_then(|first_run| first_run.say)
+}
+
+/// Whether the skill in `dir` runs on its own (the owner on #9027): its
+/// `[first_run] ask` when it has one (`false`, on its own), else whether it
+/// has a `[trigger]`, which starts it itself. So its install says it is on
+/// and asks nothing. False when its `skill.toml` can't be read.
+pub fn runs_on_its_own(dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(dir.join("skill.toml")) else {
+        return false;
+    };
+    let Ok(file) = toml::from_str::<toml::Table>(&text) else {
+        return false;
+    };
+    match file
+        .get("first_run")
+        .and_then(|first_run| first_run.get("ask"))
+        .and_then(toml::Value::as_bool)
+    {
+        Some(ask) => !ask,
+        None => file.contains_key("trigger"),
+    }
+}
+
 pub fn load(dir: &Path) -> Result<Skill, String> {
     load_with(dir, present_on())
 }
@@ -6303,6 +6345,11 @@ fn manifest(
             .iter()
             .any(|(_, step)| matches!(step, Step::Call(Call::SayFrom(from, _)) if *from == source))
     };
+    if let Some(first_run) = &file.first_run {
+        first_run
+            .check()
+            .map_err(|why| format!("[first_run] {why}"))?;
+    }
     if let Some(news) = file.news {
         if !says_from(Source::Tasks) {
             return Err(
@@ -14345,6 +14392,93 @@ mod tests {
         let why = package::install(&other, None, &folder).unwrap_err();
         assert!(why.contains(service_read::QUERY_NOT_AN_ORDER), "{why}");
         assert!(!other.join(name).exists());
+    }
+
+    /// #7814: `[first_run] say` is optional, checked at load as the Store
+    /// checks it, and read back for `lamp-cloud` by [`first_run_of`].
+    #[test]
+    fn a_first_run_line_is_checked_at_load_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = "version = \"1.0.0\"\ntool = \"tip\"\n[permissions]\nlight = true\nspeak = true\n[[do]]\nlight = { colour = \"warm\" }\n[[do]]\nsay = \"Here is a tip.\"\n";
+        let plain = write_skill(dir.path(), "gym-tips", base);
+        assert!(load(&plain).is_ok(), "{:?}", load(&plain).err());
+        assert_eq!(first_run_of(&plain), None);
+        let asking = write_skill(
+            dir.path(),
+            "gym-tips-2",
+            &format!("{base}[first_run]\nsay = \"Gym tips are ready. Want one now?\"\n"),
+        );
+        assert!(load(&asking).is_ok(), "{:?}", load(&asking).err());
+        assert_eq!(
+            first_run_of(&asking).as_deref(),
+            Some("Gym tips are ready. Want one now?")
+        );
+        for (name, first_run, why) in [
+            (
+                "two-asks",
+                "say = \"Ready? Want one?\"",
+                "at most one question",
+            ),
+            (
+                "long-say",
+                &format!("say = \"{}\"", "a".repeat(141)),
+                "1 to 140 characters",
+            ),
+            ("marked", "say = \"Say *go*.\"", "no markup"),
+            (
+                "other-key",
+                "say = \"Ready.\"\nthen = \"go\"",
+                "unknown field",
+            ),
+        ] {
+            let folder = write_skill(
+                dir.path(),
+                name,
+                &format!("{base}[first_run]\n{first_run}\n"),
+            );
+            let refused = load(&folder).err().unwrap_or_default();
+            assert!(refused.contains(why), "{name}: {refused:?}");
+            assert_eq!(first_run_of(&folder), None, "{name}");
+        }
+    }
+
+    /// The owner on #9027: `[first_run] ask = false` alone loads, and a
+    /// skill runs on its own when it has a trigger, unless its `ask` says
+    /// it is asked ([`runs_on_its_own`]).
+    #[test]
+    fn a_skill_runs_on_its_own_with_a_trigger_or_its_ask() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = "version = \"1.0.0\"\ntool = \"tip\"\n[permissions]\nlight = true\nspeak = true\n[[do]]\nlight = { colour = \"warm\" }\n[[do]]\nsay = \"Here is a tip.\"\n";
+        let plain = write_skill(dir.path(), "gym-tips", base);
+        assert!(!runs_on_its_own(&plain));
+        let on = write_skill(
+            dir.path(),
+            "gym-tips-on",
+            &format!("{base}[first_run]\nask = false\n"),
+        );
+        assert!(load(&on).is_ok(), "{:?}", load(&on).err());
+        assert!(runs_on_its_own(&on));
+        assert_eq!(first_run_of(&on), None, "no line of its own");
+        let bad = write_skill(
+            dir.path(),
+            "gym-tips-bad",
+            &format!("{base}[first_run]\nask = \"no\"\n"),
+        );
+        assert!(load(&bad).is_err());
+        let folder = dir.path().join("watcher");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n",
+        )
+        .unwrap();
+        assert!(runs_on_its_own(&folder));
+        std::fs::write(
+            folder.join("skill.toml"),
+            "version = \"1.0.0\"\n[[trigger]]\ntopic = \"humans/sitting\"\n[first_run]\nask = true\n",
+        )
+        .unwrap();
+        assert!(!runs_on_its_own(&folder));
     }
 
     /// A skill folder `name` in `dir` with `toml` as its skill.toml.

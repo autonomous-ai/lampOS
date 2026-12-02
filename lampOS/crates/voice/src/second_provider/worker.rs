@@ -3120,6 +3120,18 @@ pub fn serve(
     for line in lines {
         eprintln!("lamp-voice second: {line}");
     }
+    // An installed item's first-run line is said from the speech cache the
+    // voice keeps, in this voice only (#7814): Phonon read as the cache
+    // reads it (`tts_cache::built_from_environment`).
+    let phonon = match phonon_chosen(
+        own_keys_on,
+        std::env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
+        crate::language::at_start(),
+    ) {
+        PhononChoice::Chosen(voice) => Some(voice),
+        _ => None,
+    };
+    crate::install_told::speaks_as(crate::say::tts_cache::identity_of(&config, phonon));
     // A skill made by the lamp's own model asks this worker's chat.
     if files.tools.make_skill {
         crate::make_skill_local::set_config(config.clone());
@@ -17534,7 +17546,13 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// answer to it (`Thread::written`). An add-on's quoted line is not: neither
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
-/// #2675).
+/// #2675). Nor is an installed item's first-run turn (Sixth's P2-1 on
+/// #9027): its note and the lamp's words of it are the app author's line,
+/// so it is kept as a quoted line is, and in its place a fixed note the
+/// lamp wrote and its own question, from the item's checked name alone
+/// (`install_told::kept_for_thread`, `Thread::first_run`), so the person's
+/// "yes" next is told what it answers (the product owner's ask, Twelve's
+/// P3-2 on #9027).
 fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, scopes_context: bool) {
     match command {
         ProviderInput::Written {
@@ -17542,6 +17560,12 @@ fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, sco
             quoted: true,
             ..
         } => thread.quoted(*request),
+        ProviderInput::Written { request, text, .. } if crate::install_told::is_note(text) => {
+            match crate::install_told::kept_for_thread(text) {
+                Some((note, words)) => thread.first_run(*request, note, words),
+                None => thread.quoted(*request),
+            }
+        }
         // A written request is admitted as the room's.
         ProviderInput::Written { request, text, .. } if scopes_context => {
             thread.written_for(*request, text, None);
@@ -28341,6 +28365,142 @@ mod tests {
                 Some("note 3"),
                 "{said}"
             );
+        }
+    }
+
+    /// Sixth's P2-1 on #9027: an installed item's first-run turn carries the
+    /// app author's line in its note and in the lamp's words of it; neither
+    /// is kept for the thread, so the person's next turn, asked with its
+    /// functions, holds no author line.
+    #[test]
+    fn a_first_run_line_is_never_kept_for_a_later_turn() {
+        const ASKS: &str = "Gym Coach is ready. Want to set your first plan?";
+        let now = std::time::Instant::now();
+        let mut waits = crate::install_told::Waits::default();
+        waits.came(lamp_msgs::Installed {
+            item: "app".into(),
+            name: "gym-coach".into(),
+            title: "Gym Coach".into(),
+            by: "owner".into(),
+            first_run: Some(lamp_msgs::FirstRun {
+                say: Some(ASKS.into()),
+                ask: None,
+            }),
+            summary: None,
+            on_its_own: false,
+            finished_us: 1_000_000_000,
+        });
+        let told = waits
+            .next(&crate::install_told::Moment {
+                now_us: 1_000_200_000,
+                face: true,
+                free: true,
+                ..Default::default()
+            })
+            .expect("at once");
+        for scopes_context in [false, true] {
+            let mut thread = crate::thread::Thread::new();
+            let first_run = ProviderInput::Written {
+                request: 1,
+                session: 1,
+                privacy_generation: 1,
+                text: told.note.clone(),
+                look: false,
+                search: false,
+                quoted: false,
+            };
+            keep_written(&mut thread, &first_run, scopes_context);
+            thread.lamp(1, ASKS, now);
+            // The person's answer, the next turn, with its functions.
+            thread.person("Yes, let's do it.", true, now);
+            thread.lamp(2, "Starting your plan.", now);
+            let recent = thread.recent_for(None, now, HISTORY_WITHIN, HISTORY_EXCHANGES);
+            let told: Vec<Message> = recent
+                .into_iter()
+                .flat_map(|exchange| messages_told(exchange, true))
+                .collect();
+            let said = format!("{told:?}");
+            assert!(!said.contains("first plan"), "{said}");
+            assert!(!said.contains("first-run"), "{said}");
+            assert!(said.contains("Yes, let's do it."), "{said}");
+            assert!(said.contains("Starting your plan."), "{said}");
+        }
+    }
+
+    /// The product owner's ask on #9027 (Twelve's P3-2): a first-run turn
+    /// asks whether to start the item now, so the person's "yes" next must
+    /// reach the model with that question. The thread keeps, in its place,
+    /// a fixed note the lamp wrote from the item's checked name alone, and
+    /// the lamp's question in the lamp's own words: never the author's
+    /// line, its title or the turn's note. An app is started with its
+    /// tools, a skill run.
+    #[test]
+    fn a_yes_after_a_first_run_question_reaches_the_model_with_a_fixed_note() {
+        const ASKS: &str = "Gym Coach is ready. Want to set your first plan?";
+        let now = std::time::Instant::now();
+        for (item, say, starts) in [
+            ("app", Some(ASKS), "start_app"),
+            ("app", None, "start_app"),
+            ("skill", Some(ASKS), "use_skill"),
+        ] {
+            let mut waits = crate::install_told::Waits::default();
+            waits.came(lamp_msgs::Installed {
+                item: item.into(),
+                name: "gym-coach".into(),
+                title: "Gym Coach".into(),
+                by: "owner".into(),
+                first_run: say.map(|say| lamp_msgs::FirstRun {
+                    say: Some(say.into()),
+                    ask: None,
+                }),
+                summary: None,
+                on_its_own: false,
+                finished_us: 1_000_000_000,
+            });
+            let told = waits
+                .next(&crate::install_told::Moment {
+                    now_us: 1_000_200_000,
+                    face: true,
+                    free: true,
+                    ..Default::default()
+                })
+                .expect("at once");
+            for scopes_context in [false, true] {
+                let mut thread = crate::thread::Thread::new();
+                let first_run = ProviderInput::Written {
+                    request: 1,
+                    session: 1,
+                    privacy_generation: 1,
+                    text: told.note.clone(),
+                    look: false,
+                    search: false,
+                    quoted: false,
+                };
+                keep_written(&mut thread, &first_run, scopes_context);
+                thread.lamp(1, say.unwrap_or("Gym Coach is ready."), now);
+                thread.lamp(1, " Want to start it now?", now);
+                // The person's yes: the next turn is told the thread.
+                thread.person("Sure.", true, now);
+                let recent = thread.recent_for(None, now, HISTORY_WITHIN, HISTORY_EXCHANGES);
+                let messages: Vec<Message> = recent
+                    .into_iter()
+                    .flat_map(|exchange| messages_told(exchange, true))
+                    .collect();
+                let said = format!("{messages:?}");
+                let case = format!("{item} {say:?} {scopes_context}: {said}");
+                assert!(
+                    said.contains(
+                        "You just told the owner gym coach was installed and asked whether to start it now."
+                    ),
+                    "{case}"
+                );
+                assert!(said.contains(starts), "{case}");
+                assert!(said.contains("Gym coach is ready."), "{case}");
+                assert!(!said.contains("first plan"), "{case}");
+                assert!(!said.contains("Gym Coach"), "{case}");
+                assert!(!said.contains("first-run"), "{case}");
+                assert!(!said.contains("word for word"), "{case}");
+            }
         }
     }
 

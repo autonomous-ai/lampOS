@@ -818,6 +818,143 @@ landed`, the reason the first gate shut: `reminder_waiting`,
 `lamp_replying`, `turn_open`, `not_ready`); news told (`task news told:
 task N, X ms after it landed`); and a short line told.
 
+### An installed item's first-run line (#7814, `LAMP_INSTALL_FIRST_RUN`, off unless set)
+
+The product owner's ask, ruled by the first builder on #7814 (comment
+7209938102): when the owner installs an app or a skill from the Store, Lamp
+says the item's first line right away, the way task news is told
+(`lamp_voice::install_told`). `lamp-cloud` puts one `store/installed` on
+the bus for each finished install, never for an update
+([apps.md](apps.md), "The first-run line"); the voice takes it from `cloud`
+alone, checked, and keeps it across a sleep or a mute.
+
+- **The line** is the item's own `first_run.say` (at most 140 characters,
+  one question), or with none "*Name* is ready. *What it does* Want to
+  start it now?" ("try" for a skill, `lamp_msgs::installed::ready_line`;
+  the product owner's asks on #9027: right after an install Lamp starts the
+  item's onboarding, or asks whether to start it now, and says what it
+  does). *What it does* is the item's summary (`Installed::summary`,
+  `lamp_msgs::installed::summary_of`): the first sentence of a skill's
+  `SKILL.md` `description`, or of an app's English `help` (an app manifest
+  has no other summary, and the Store's page is not sent with an install),
+  at most 90 characters through `say_ok`'s checks and with no "?"; one
+  that fails, or a line it would take past 140 characters, is left out:
+  "Focus Timer is ready. Times focus blocks with short breaks. Want to
+  start it now?", or "Gym Coach is ready. Want to start it now?" with no
+  summary. An item that **runs on its own** asks nothing: "*Name* is on.
+  *What it does*" ("Posture Check is on. Tells you when you have been
+  sitting a while."), and its turn leaves no note for a yes. The kind is
+  the manifest's: `first_run.ask` (`false`, on its own; `true`, started)
+  when it is given, else an app is started and a skill runs on its own
+  when it has a `[trigger]` (`lamp_skills::runs_on_its_own`), the field by
+  which it starts itself. It is said as the lamp's
+  own written turn (basis `first_run_told`), word for word, in the
+  conversation's language. The person's answer within the 20 s window is a
+  follow-up like any other and gets the app's tools (`LAMP_FOLLOW_UPS`),
+  but the thread never keeps the first-run turn's own words (Sixth's P2-1
+  on #9027): neither its note nor the lamp's words of it, which are the
+  author's line, reach a later turn asked with functions. In their place
+  it keeps a fixed note the lamp wrote from the item's checked `name`
+  alone (`install_told::kept_for_thread`, `Thread::first_run`), told as a
+  note given in writing: "You just told the owner gym coach was installed
+  and asked whether to start it now. A yes, sure or ok starts it: the app
+  gym-coach, with its own start function or start_app." (for a skill: "the
+  skill gym-coach, run with its own function or use_skill") "A no or not
+  now ends it; let it be.", and as the lamp's words "Gym coach is ready.
+  Want to start it now?" ("try" for a skill), never the author's line or
+  the manifest's title (Twelve's P3-2 on #9027). So the person's "yes",
+  "sure" or "ok" next reaches the model with the question, and it starts
+  the app with its tools or runs the skill; a "no" or "not now" ends it.
+  On the second route an English lamp says
+  its words with no chat asked (`install_told::said_with_no_chat`); in
+  another language the model says it in theirs, and that turn's chat
+  declares no function, as a quoted line's, so the author's line can steer
+  no call (Seventh's P3 on #8842). The first route's Live session declares
+  its functions once, so a turn there can't go without them: on the first
+  route the author's line is never put to the model, nor its summary, and
+  Lamp says only "*Name* is ready. Want to start it now?" ("*Name* is on."
+  for one on its own; `Waits::on_the_first_route`),
+  with the item's `name` as the lamp checked it (lowercase letters, digits
+  and hyphens, the hyphens said as spaces: "Gym coach is ready. Want to
+  start it now?"), never the manifest's title, in the line and in the note
+  (Sixth's P3 on #9027).
+- **From the speech cache** (the first builder's ruling on #8842, comment
+  7212623876: the 2 s target is the first sound, from the install's
+  finish): the moment `store/installed` comes, before the pause or the
+  turn, both its wordings (the line, and "By the way, ...") are rendered
+  into the speech cache (`say::tts_cache`, which keeps the lamp's fixed
+  lines; bounded by its 64 files, oldest first, as every line there;
+  `install_told::arrived`). An English lamp on the second route only:
+  another language's line is the model's, and a first-route lamp renders
+  nothing, as nothing would play it. An at-once line waits for that render at most 1.2 s after
+  the finish (`RENDER_HOLD_US`); the second route then plays the kept file
+  (`install_told::kept_clip`, the voice it speaks in only), or renders the
+  words as they come when it is not kept.
+- **At once**, when anyone was heard in the last minute
+  (`install_told::HEARD_WITHIN_US`) or a face is in view as the news comes:
+  said at the first free moment, within 2 s of the finish in a room not
+  talking. A sensor only helps it speak: the face is one way to be near,
+  never needed. News first looked at more than 10 s after the finish (the
+  lamp was asleep or private) is past its "at once".
+- **Otherwise**, and once nobody is near (no face, nobody heard for a
+  minute), it waits for Lamp's next answer to a person and comes 1 s after
+  the answer's words end with nobody starting: "By the way, Gym Coach is
+  ready. Want to start it now?" (`install_told::by_the_way`), as #8812
+  tells task news. Only right after the answer, never hours later (Seventh's P2 on #8842): at
+  most 5 s after the answer's words end (`AFTER_ANSWER_LATEST_US`, 1 s
+  plus `AFTER_ANSWER_SLACK_US` 4 s). If the moment is held longer (the
+  quiet hours, a busy room, the lamp paused, signed out or in the care
+  hold), that answer is past and the line waits for the next one. A face
+  seen later never tells it: no camera-guessed arrival. The journal says
+  once when a line is queued so, with the item and why (`install_told::
+  queued_line`): `lamp-voice: app gym-coach's first-run line waits for
+  Lamp's next answer: nobody near (LAMP_INSTALL_FIRST_RUN, #9027)`, or
+  `not free` (its news looked at past its "at once" with someone near), or
+  `quiet hours held it, then nobody near` (likewise `busy room`, `not
+  free`, `talk held`: what held it at once before nobody was near).
+- **Never into people's talk:** away from an answer, only after 5 s with
+  no words heard (`TALK_PAUSE_US`) and 3 s after the lamp's own words. A
+  turn that heard no words leaves the pause alone (the same ruling): the
+  pause counts the speech last heard as a transcript with a word came
+  (`Moment::last_words_us`). Speech still under way holds it, worded or
+  not (the Reviewer-lead's must-fix, c7213149798, within the ruling,
+  c7213454550): detector speech in the last 1 s (`UNDER_WAY_US`), and
+  speech not yet resolved by a transcript or its turn's end
+  (`Moment::last_resolved_us`) for the old 5 s.
+- **Never to the wrong room** (c7210755978): never in the quiet hours or in
+  a busy room (`room_told`), at once or after an answer. A face that is not
+  the owner's does not hold it: face ids are not measured on the body (the
+  first builder, c7214429444). With no face, someone heard is near enough (the
+  ruling's "a face is one way to be near, never a need"). Never
+  while the keeper pauses the lamp, signed out, in the care hold, while a
+  reminder waits or anything is owed, under way or being said; the
+  conversation doesn't run with the privacy switch closed or asleep, so
+  nothing is said then.
+- **Once per install:** taken off the queue as its turn is handed to
+  speech; the same install heard twice is taken once; at most 4 wait, the
+  oldest let go first; one not said within 12 h is let go untold.
+- **Removed before it is told, never told** (Sixth's P2-2 on #9027):
+  `lamp-cloud` puts one `store/removed` (`lamp_msgs::Removed`: `item`,
+  `name`, `removed_us`) on the bus when the owner removes a Store app
+  (`apps.remove`, as soon as the helper took it, `removing` too) or an
+  installed or made-here skill (`skills.remove`). The voice takes it only
+  from `cloud`, checked, and drops that item's waiting line
+  (`Waits::removed`); a line already handed to speech is not called back.
+- **In memory only:** the waiting lines live in the voice's process
+  (`install_told::WAITS`). A voice restart drops a line still waiting, so
+  it is never said twice, but it may never be said.
+- **The journal** says `lamp-voice: the owner installed app gym-coach: its
+  first-run line handed to speech N ms after its install finished, at once`
+  (or `right after Lamp's answer`), then `its words kept in the speech
+  cache` or `its words not kept yet`, never the line, and the trace records
+  `first_run_told` with `after_finish_ms` and `kept`. At its first sound
+  (the speaker's first write, as every turn's) one line says both: `its
+  first-run line handed to speech N ms and its first sound M ms after its
+  install finished, at once, from the speech cache` (or `rendered as it
+  came`): the ROW measures the 2 s from M.
+  `lamp-cloud`'s line is `the owner installed app gym-coach: told on
+  store/installed (first-run line: its own)`.
+
 ## Wire interface
 
 Each Unix connection carries one UTF-8 JSON object followed by a newline and

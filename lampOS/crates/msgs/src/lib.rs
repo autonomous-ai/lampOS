@@ -101,6 +101,8 @@ mod arrival;
 pub use arrival::*;
 mod attachments;
 pub use attachments::*;
+pub mod installed;
+pub use installed::{FirstRun, Installed, Removed, installed_topics};
 mod skill_ask;
 pub use skill_ask::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
@@ -2883,6 +2885,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(doing_topics())
         .chain(devices_topics())
         .chain(attachments_topics())
+        .chain(installed_topics())
         .chain(speaker_state_topics())
         .chain(world_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))

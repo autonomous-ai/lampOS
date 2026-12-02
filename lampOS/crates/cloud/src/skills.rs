@@ -751,12 +751,20 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
         ));
     }
-    changed(
+    let page = changed(
         places,
         "skills.remove",
         &json!({ "remove": name }),
         ASK_TIMEOUT,
-    )
+    )?;
+    // Told to the voice: a first-run line still waiting for it is never
+    // said (`store/removed`, #9027).
+    if let Some(event) =
+        crate::installed::of_removed(lamp_msgs::installed::SKILL, name, lamp_ipc::monotonic_us())
+    {
+        crate::installed::tell_removed(&event);
+    }
+    Ok(page)
 }
 
 /// `skills.off {"name"}` and `skills.on {"name"}` (#2815): a skill turned
@@ -945,6 +953,11 @@ pub fn install(places: &Places, data: &Value) -> Result<Value, String> {
         return Err(why.to_owned());
     }
     let (said, page) = changed_said(places, "skills.install", &asked.request(), INSTALL_TIMEOUT)?;
+    // A new skill, not one replaced (an update), is told to the voice
+    // (`store/installed`, #7814): it may have a first-run line to say.
+    if let Some(event) = installed_event(&said, &page, &places.folder, lamp_ipc::monotonic_us()) {
+        crate::installed::tell(&event);
+    }
     // The skill put on, by the entry's name or the helper's "installed
     // NAME" / "replaced NAME": told to the app when it needs a connector.
     if places.link.is_some()
@@ -958,6 +971,42 @@ pub fn install(places: &Places, data: &Value) -> Result<Value, String> {
         note_installed(&page, &name);
     }
     Ok(page)
+}
+
+/// The install the helper's `said` tells, as `store/installed` has it: only
+/// "installed NAME", a skill new to the lamp; "replaced NAME" is an update,
+/// and says nothing. Its title is the page's row's, its first-run line the
+/// installed `skill.toml`'s ([`lamp_skills::first_run_of`]).
+pub fn installed_event(
+    said: &str,
+    page: &Value,
+    folder: &Path,
+    finished_us: u64,
+) -> Option<lamp_msgs::Installed> {
+    let mut words = said.split_whitespace();
+    if words.next() != Some("installed") {
+        return None;
+    }
+    let name = words.next()?;
+    let title = page["skills"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["name"] == name)
+        .and_then(|row| row["title"].as_str())
+        .unwrap_or(name);
+    let dir = folder.join(name);
+    let description = std::fs::read_to_string(dir.join("SKILL.md"))
+        .ok()
+        .and_then(|card| front_field(&card, "description"));
+    crate::installed::of_skill(
+        name,
+        title,
+        lamp_skills::first_run_of(&dir),
+        description.as_deref(),
+        lamp_skills::runs_on_its_own(&dir),
+        finished_us,
+    )
 }
 
 /// Why the manage helper did not remove or install a skill.
@@ -1464,6 +1513,82 @@ pub mod tests {
             .map(|row| row["group"].as_str().unwrap())
             .collect();
         assert_eq!(groups, ["made_here", "pushed", "pushed"]);
+    }
+
+    #[test]
+    fn a_new_skill_from_the_store_is_told_and_a_replaced_one_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("gym-tips");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            "version = \"1.0.0\"\n[first_run]\nsay = \"Gym tips are ready. Want one now?\"\n",
+        )
+        .unwrap();
+        let page = json!({"skills": [{"name": "gym-tips", "title": "Gym tips"}]});
+        let event = installed_event("installed gym-tips", &page, dir.path(), 5).unwrap();
+        assert_eq!(
+            (event.item.as_str(), event.title.as_str(), event.by.as_str()),
+            ("skill", "Gym tips", "owner")
+        );
+        assert_eq!(event.line(), "Gym tips are ready. Want one now?");
+        assert!(installed_event("replaced gym-tips", &page, dir.path(), 5).is_none());
+        let plain = installed_event("installed other", &json!({}), dir.path(), 5).unwrap();
+        assert_eq!(plain.line(), "other is ready. Want to try it now?");
+    }
+
+    /// The owner on #9027: a skill's install carries the first sentence of
+    /// its `SKILL.md` description as what it does; one with a trigger runs
+    /// on its own, says it is on and asks nothing, unless `[first_run] ask`
+    /// says otherwise.
+    #[test]
+    fn a_skills_install_says_what_it_does_and_whether_it_runs_on_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, toml: &str, description: &str| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("skill.toml"), toml).unwrap();
+            std::fs::write(
+                folder.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {description}\n---\n# {name}\n"),
+            )
+            .unwrap();
+        };
+        let page = json!({"skills": [
+            {"name": "posture-check", "title": "Posture Check"},
+            {"name": "focus-tips", "title": "Focus tips"},
+            {"name": "asked-posture", "title": "Posture Check"},
+        ]});
+        write(
+            "posture-check",
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n",
+            "Tells you when you have been sitting a while. Uses the camera.",
+        );
+        let posture = installed_event("installed posture-check", &page, dir.path(), 5).unwrap();
+        assert!(posture.on_its_own);
+        assert_eq!(
+            posture.line(),
+            "Posture Check is on. Tells you when you have been sitting a while."
+        );
+        write(
+            "focus-tips",
+            "version = \"1.0.0\"\n",
+            "Gives a short tip for staying focused",
+        );
+        let tips = installed_event("installed focus-tips", &page, dir.path(), 5).unwrap();
+        assert!(!tips.on_its_own);
+        assert_eq!(
+            tips.line(),
+            "Focus tips is ready. Gives a short tip for staying focused. Want to try it now?"
+        );
+        write(
+            "asked-posture",
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n[first_run]\nask = true\n",
+            "Tells you when you have been sitting a while.",
+        );
+        let asked = installed_event("installed asked-posture", &page, dir.path(), 5).unwrap();
+        assert!(!asked.on_its_own, "its ask says so");
+        assert!(asked.first_run.is_none(), "no line of its own");
     }
 
     #[test]
@@ -2130,6 +2255,31 @@ pub mod tests {
         let reply = remove(&places, &json!({"name": "tutor"})).unwrap();
         assert_eq!(names(&reply), ["dance", "plant-water"]);
         assert_eq!(folder_holds(&places), ["dance", "plant-water"]);
+    }
+
+    /// Sixth's P2-2 on #9027: a skill removed is told on `store/removed`,
+    /// so its first-run line, if it still waits, is never said.
+    #[test]
+    fn a_removed_skill_is_told_to_the_voice() {
+        let _one = crate::installed::tests::ONE_BUS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let places = three("rm-told");
+        let root = tempfile::tempdir().unwrap();
+        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let mut voice = bus
+            .subscribe_typed(lamp_msgs::Removed::TOPIC, "voice", lamp_msgs::Removed::TYPE)
+            .unwrap();
+        crate::installed::switch(Some(bus));
+        let removed = remove(&places, &json!({"name": "tutor"}));
+        let heard = voice.recv(std::time::Duration::from_secs(2)).unwrap();
+        crate::installed::switch(None);
+        assert!(removed.is_ok(), "{removed:?}");
+        let event: lamp_msgs::Removed = heard.expect("told").parse().unwrap();
+        assert_eq!(
+            (event.item.as_str(), event.name.as_str()),
+            ("skill", "tutor")
+        );
     }
 
     /// One that does not load is still the person's to take off.

@@ -221,6 +221,9 @@ pub struct Thread {
     count_only: Option<u64>,
     /// An add-on's quoted line, the newest ([`Self::quoted`]).
     quoted: Option<u64>,
+    /// An installed item's first-run turn, with the fixed note and the
+    /// lamp's words kept in place of its own ([`Self::first_run`]).
+    first_run: Option<(u64, String, String)>,
     /// Each request's own line, as its route held it when the request was
     /// made or its first call came ([`Self::line_of`], #3113): the newest
     /// [`LINES`]. A later line never takes its place.
@@ -435,6 +438,7 @@ impl Thread {
             held: None,
             count_only: None,
             quoted: None,
+            first_run: None,
             lines: VecDeque::new(),
             calling: VecDeque::new(),
             kept_for: VecDeque::new(),
@@ -804,6 +808,62 @@ impl Thread {
         self.quoted = Some(request);
     }
 
+    /// Request `request` is an installed item's first-run turn (#9027): as
+    /// a quoted line, nothing it or the lamp says of it is kept, since both
+    /// are the app author's line (Sixth's P2-1). In their place, once the
+    /// lamp says its first piece, one exchange is kept with the fixed
+    /// `note` the lamp wrote and its own `words`
+    /// (`install_told::kept_for_thread`), so the person's "yes" next is
+    /// told the question it answers (the product owner's ask, Twelve's
+    /// P3-2). Nothing heard goes into it.
+    pub fn first_run(&mut self, request: u64, note: String, words: String) {
+        self.quoted = Some(request);
+        self.first_run = Some((request, note, words));
+    }
+
+    /// [`Self::first_run`]'s exchange, kept as its first piece is said.
+    fn keep_first_run(&mut self, request: u64, now: Instant, scope: Option<&str>) {
+        let Some((_, note, words)) = self
+            .first_run
+            .take_if(|(waiting, _, _)| *waiting == request)
+        else {
+            return;
+        };
+        let whose = scope.map(str::to_owned);
+        let theirs = self.exchanges.iter().filter(|e| e.whose == whose);
+        if theirs.count() == EXCHANGES {
+            if let Some(oldest) = self.exchanges.iter().position(|e| e.whose == whose) {
+                self.exchanges.remove(oldest);
+            }
+        } else if self.exchanges.len() == EXCHANGES * PEOPLE {
+            self.exchanges.pop_front();
+        }
+        let mut lamp = String::new();
+        add(&mut lamp, &words, LAMP_BYTES);
+        let mut tail = String::new();
+        keep_end(&mut tail, &words, TAIL_BYTES);
+        self.exchanges.push_back(Exchange {
+            request,
+            at: now,
+            person: String::new(),
+            lamp,
+            tail,
+            journalled: false,
+            summarized: false,
+            folded: None,
+            held: false,
+            unheard: false,
+            cut: false,
+            let_go: false,
+            whose,
+            written: Some(note),
+            calls: Vec::new(),
+            kept_for: None,
+            named: None,
+        });
+        self.changed = true;
+    }
+
     /// A piece of what the provider heard a person say.
     pub fn person(&mut self, text: &str, finished: bool, now: Instant) {
         if self.count_only.is_some() {
@@ -1015,6 +1075,8 @@ impl Thread {
     pub fn lamp_for(&mut self, request: u64, text: &str, now: Instant, scope: Option<&str>) {
         let words = text;
         let text = &crate::sign_in::scrub(text);
+        // A first-run turn keeps its fixed exchange as it begins to be said.
+        self.keep_first_run(request, now, scope);
         // The name of a function said where it should have been called is
         // not something the lamp said: neither that piece nor what follows
         // it in the same answer is kept, told again or taken for a
@@ -1456,6 +1518,7 @@ impl Thread {
         self.let_go.clear();
         self.look = None;
         self.note = None;
+        self.first_run = None;
         self.heard.clear();
         self.heard_at = None;
         self.heard_done = false;

@@ -34,7 +34,9 @@ pub const DIR: &str = "/var/lib/lampOS/voice/tts-cache";
 /// own fixed lines come here: [`WARM`] and the fixed lines in the owner's
 /// language (#4473 (c), 45 since #5999's skill lines), with room for a change
 /// of voice or language and the lines asked since (72 since #9036 warms the
-/// replug's line too).
+/// replug's line too). An installed item's first-run line adds two files of
+/// the Store's text per install (`crate::install_told::arrived`, #7814), kept
+/// after it is said; they are never among the protected lines, so they go first.
 pub const MOST_FILES: usize = 72;
 /// The longest line kept: 20 s at the speaker's rate.
 pub const MOST_FRAMES: u32 = SOUND_RATE * 20;
@@ -488,14 +490,11 @@ impl TtsCache {
 
     /// The file name's stem: hex SHA-256 of `voice|model|language|text`.
     pub fn key(&self, text: &str) -> String {
-        Sha256::digest(format!("{}|{text}", self.identity))
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        key_of(&self.identity, text)
     }
 
     fn path(&self, text: &str) -> PathBuf {
-        self.dir.join(format!("{}.wav", self.key(text)))
+        path_in(&self.dir, &self.identity, text)
     }
 
     /// `text`'s samples: from the cache, or rendered once and kept, in the
@@ -573,6 +572,13 @@ impl TtsCache {
     }
 
     /// [`Self::samples`] in this cache's own voice only.
+    ///
+    /// `rendering` is held across the render, network included (up to
+    /// [`render_within`]), so one line is rendered once: another uncached
+    /// caller waits behind it, e.g. a cached `say` behind an install's
+    /// first-run render on its listener thread (`crate::install_told`).
+    /// Never the coordinator's loop, which only reads kept lines
+    /// ([`Self::kept`]).
     fn samples_here(&self, text: &str) -> Result<Vec<i16>, String> {
         let path = self.path(text);
         if let Some(samples) = read(&path) {
@@ -903,6 +909,68 @@ fn spec() -> hound::WavSpec {
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     }
+}
+
+/// The file name's stem of `text` under `identity` ([`TtsCache::key`]).
+fn key_of(identity: &str, text: &str) -> String {
+    Sha256::digest(format!("{identity}|{text}"))
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn path_in(dir: &Path, identity: &str, text: &str) -> PathBuf {
+    dir.join(format!("{}.wav", key_of(identity, text)))
+}
+
+/// `text`'s samples if a cache in `dir` keeps them under `identity`
+/// (`voice|model|language`, [`TtsCache::identity`]), never rendered: for the
+/// second route's worker, which keeps no cache of its own and says an
+/// installed item's first-run line from here (`crate::install_told`).
+pub fn kept_under(dir: &Path, identity: &str, text: &str) -> Option<Vec<i16>> {
+    read(&path_in(dir, identity, text))
+}
+
+/// The identity `config` speaks as (`voice|model|language`), as the cache
+/// [`built_from_environment`] is keyed ([`voiced`], in its order): Phonon on
+/// the lamp when `phonon` is chosen (#8754), else the person's own Gemini
+/// voice (#8762), else their own ElevenLabs voice ([`own_voice`], #8367)
+/// when the lamp's is kept apart from it, else the lamp's. The second
+/// route's worker reads a line kept by the voice with it ([`kept_under`]).
+pub fn identity_of(
+    config: &crate::second_config::SecondConfig,
+    phonon: Option<lamp_msgs::phonon::Voice>,
+) -> String {
+    use crate::second_provider::net::{default_model, voice_name};
+    let lamps = lamps_config(config);
+    let language = lamps.stt_language.clone().unwrap_or_default();
+    if let Some(voice) = phonon {
+        return format!(
+            "{}|{}|{language}",
+            own_phonon_voice(voice.name),
+            lamp_msgs::phonon::MODEL_FOLDER
+        );
+    }
+    if let Some(gemini) = &config.hosted.own_gemini_voice {
+        return format!(
+            "{}|{}|{language}",
+            own_gemini_voice(&gemini.voice, crate::second_config::GEMINI_BASE_URL),
+            crate::second_config::GEMINI_SPEECH_MODEL
+        );
+    }
+    let voice = if config.hosted.lamps_voice.is_some() {
+        own_voice(
+            voice_name(config.tts_provider, config.tts_voice.as_deref()),
+            Some(&config.tts_base_url),
+        )
+    } else {
+        voice_name(lamps.tts_provider, lamps.tts_voice.as_deref()).to_owned()
+    };
+    let model = lamps
+        .tts_model
+        .clone()
+        .unwrap_or_else(|| default_model(lamps.tts_provider).to_owned());
+    format!("{voice}|{model}|{language}")
 }
 
 /// A kept line, or none: missing or not one of ours is a miss.
@@ -2469,6 +2537,39 @@ mod tests {
         );
         assert_eq!(*asked.lock().unwrap(), ["lamp:Rachel"]);
         assert_eq!(*persons.lock().unwrap(), ["persons:abc123"]);
+    }
+
+    /// Seventh's P3 on #8842: the identity the second route's worker speaks
+    /// as (`identity_of`, `install_told::speaks_as`) is the one the cache
+    /// [`built_from_environment`] makes (`voiced`) keys its lines with, for
+    /// the lamp's own voice, the person's own ElevenLabs voice, their own
+    /// Gemini voice and Phonon on the lamp: a drift would send every
+    /// first-run line to "rendered as it comes" (before, the Gemini and
+    /// Phonon ones did).
+    #[test]
+    fn the_voice_the_worker_speaks_as_is_the_one_the_cache_keys_with() {
+        let dir = scratch("identity_of");
+        let mut elevenlabs = route("identity-elevenlabs");
+        elevenlabs.hosted.lamps_voice = Some(crate::second_config::LampsVoice {
+            base_url: std::mem::replace(&mut elevenlabs.tts_base_url, ELEVENLABS.to_owned()),
+            key: std::mem::replace(
+                &mut elevenlabs.tts_key,
+                crate::second_config::Key::for_test("sk-planted"),
+            ),
+            voice: elevenlabs.tts_voice.replace("abc123".into()),
+        });
+        let freya = lamp_msgs::phonon::voice("Freya");
+        assert!(freya.is_some());
+        for (whose, config, phonon) in [
+            ("the lamp's own", route("identity-lamps"), None),
+            ("the person's ElevenLabs", elevenlabs, None),
+            ("the person's Gemini", with_gemini("identity-gemini"), None),
+            ("Phonon on the lamp", route("identity-phonon"), freya),
+        ] {
+            let (renderers, _) = phonon_stand_ins(true);
+            let cache = voiced(config.clone(), phonon, &dir, renderers, &|cache| cache);
+            assert_eq!(identity_of(&config, phonon), cache.identity(), "{whose}");
+        }
     }
 
     /// A loopback stand-in for Google that answers one request with
