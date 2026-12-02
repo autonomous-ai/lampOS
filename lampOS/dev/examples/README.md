@@ -169,6 +169,20 @@ topic appears, use `lm echo demo/replay/light/state` to watch a replay. Discover
 can take the bridge's two-second rescan; start watching and replay the file again
 if you missed its beginning. Keep private recordings local.
 
+## 9 · Two skills the voice can call
+
+**What it does:** two skill folders, not programs: `skills/pep-talk`, a think
+fast skill the voice's own model answers in the lamp's voice within the turn,
+and `skills/evening-plan`, a think slow skill that hands its job to the lamp's
+agent, which the lamp tells when it's ready.
+
+**Run it:** `lm skill check skills/pep-talk`, then `lm skill push skills/pep-talk`,
+then say "Hey Lamp, give me a pep talk". Developer mode must be on.
+
+**How it works:** a pushed skill runs on the lamp on its own, after your
+laptop leaves; its function is offered to the voice's model in a conversation.
+[Add a skill](../skills.md) walks through both, line by line.
+
 ## The actual fields and units
 
 - `room/presence`: `someone`, `nobody_s`, optional `by`. It has a three-second

@@ -20,7 +20,8 @@ body = { gesture = "nod" }
 [[do]]
 light = { colour = "warm", level = 4, for = "30s" }
 
-# A note, not the words: the model says it in its own voice. Exact words
-# would be say = { text = "..." }.
+# A note, not the words: the voice's model answers from it in its own
+# words. (Fixed words, say = { text = "..." }, are for a skill its triggers
+# start; a skill with a function always answers through the model.)
 [[do]]
 say = "Give the person a short pep talk in your own words: two or three warm sentences about what they just told you, specific and sure of them. Then stop, with no question at the end."
