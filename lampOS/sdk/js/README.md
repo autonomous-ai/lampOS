@@ -843,6 +843,7 @@ and send it again. Without `retryMs`, it is a held part, as above.
 | `lamp find` | none: lamps on this network by mDNS. Finds none today: no lamp announces itself (any build) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (any build). Without it, found by mDNS by the pin's first 16 hex. `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
+| `lamp unpair [LAMP_ID]` | a paired lamp's id, or the only one: forgets this computer's pairing with it; the lamp still lists this computer until its owner removes it in the app |
 | `lamp speaker FILE.wav [LAMP_ID]` | plays a PCM16 mono WAV (16000 or 24000 Hz) through the paired lamp's speaker in real time (`speaker` grant); `lamp speaker - [LAMP_ID] --rate N` reads raw PCM16 mono samples on stdin at `--rate` (16000, or 24000) |
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder, put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |
