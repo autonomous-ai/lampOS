@@ -1,3 +1,40 @@
+## 2026-12-02 — kit cookbook, event contract and runbook
+
+- #9429 now `a98630ef03`, with the owner's #9420 cookbook request:
+  eight matching what/run/how/change cards, desk interactions first, `lm`
+  commands and ten project ideas. Python snippets still use the shared client;
+  no starter transport, product startup or device deployment was added.
+- All original example P2s were repaired: presence is rechecked after the nod,
+  every replay destination is validated before output, and custom moves have
+  per-invocation names. Reviewer c7349002886 and Reviewer-three c7349176704
+  lifted those findings; each retained a current-client fixture HOLD.
+- The obsolete slow fixtures are now eleven event-contract cases: subscribe
+  before think/slow, match task/store, receive events before the call reply,
+  ignore other task/store completions, fail quiet for terminal errors and
+  unmatched-completion timeout. Header/docs match think/slow/events and no
+  private tasks/call fallback. Reread request c7349236389 is on the new head.
+- Installed clients f7dca162b6 and CLI cut 9078d7453e each pass **134 tests
+  and 59 subtests** on Python 3.13.14, using the existing fake bridge.
+  Seven real CLI subprocess checks pass on synthetic loopback; all cookbook
+  command forms parse. AST, three-line headers, shell and Markdown checks pass.
+  This qualifies local examples against those clients, not physical outputs.
+- Earlier 524328ef ARM64 46902512060 and Clippy 46902512000 both passed;
+  the ARM watcher needed a same-run resume after a network timeout. Current
+  a98630ef ARM64 46907114827 and Clippy 46907114871 are pending at this entry.
+- #9437 runbook PR #9441 is `47478f7bb5`, changing only dev/HACKATHON.md:
+  organiser and team cards (368/389 words), own-router and spare plan,
+  per-lamp checklist, venv/ZIP/permissions, a bounded connection check,
+  ten-minute custom gesture track and all six requested troubleshooting rows.
+  Three shell blocks pass bash -n; embedded Python AST, Markdown parser and
+  whitespace checks pass. Reviewer-three and Tests have two READ ASKs at
+  c7349170882; CI is pending. Final kit version/developer-mode instructions
+  are explicit placeholders; clean-laptop timing and physical walk remain unrun.
+- Progress is on #9420 c7349237247, #9418 c7349238125 and #9437 c7349171855.
+  Tests has the new example integration head. Evidence and SHA256 manifest:
+  `/private/tmp/third-kit9418-20261202`. All eight holder lines remain pending;
+  Third has no lamp and has not accessed or changed one. Vision remains handed
+  over; setup's human rounds remain lead-arranged. No merge or promote.
+
 ## 2026-12-02 — eight hackathon starters submitted for reads
 
 - #9418 split Third's new kit work into #9420; core-loop work is paused.
