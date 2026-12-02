@@ -444,22 +444,52 @@ fn observe_room(
     }
 }
 
-/// [`OwnLineWait::over_bed`]: `LAMP_CUT_IN_OVER_BED` is `on`, the room was
-/// busy as the reply in hand began (`own_line_busy`), the reply is sounding
-/// (it reached the speaker, or has something to yield, [`reply_sounding`]),
-/// and `candidate`'s onset was heard with none of it over the lamp.
+/// [`OwnLineWait::over_bed`]: the reply is sounding (it reached the
+/// speaker, or has something to yield, [`reply_sounding`]), and either
+/// `duck` holds talk over it (`LAMP_CUT_IN_DUCK_MS`, #9247: any line, in any
+/// room), or `LAMP_CUT_IN_OVER_BED` is `on`, the room was busy as the reply
+/// in hand began (`own_line_busy`), and `candidate`'s onset was heard with
+/// none of it over the lamp.
 fn over_bed_holds(
     on: bool,
+    duck: bool,
     own_line_busy: Option<(u64, bool)>,
     reply: &Option<Reply>,
     mask: &PlaybackMask,
     candidate: &crate::admission::Candidate,
     at_us: u64,
 ) -> bool {
-    on && reply.as_ref().is_some_and(|current| {
-        own_line_busy == Some((current.owner.turn(), true))
-            && (current.reached_speaker() || reply_sounding(mask, reply, at_us))
-    }) && mask.plain_onset(candidate)
+    reply.as_ref().is_some_and(|current| {
+        (current.reached_speaker() || reply_sounding(mask, reply, at_us))
+            && (duck
+                || on
+                    && own_line_busy == Some((current.owner.turn(), true))
+                    && mask.plain_onset(candidate))
+    })
+}
+
+/// Whether the duck's hold is in force (`LAMP_CUT_IN_DUCK_MS` set, #9247),
+/// and the voice's journal line at start about it: only with the lamp's
+/// name heard by `lamp-name` (`LAMP_SECOND_LOOK`), or no line over an answer
+/// could ever cut it. A stop word cuts too with its own listener
+/// (`LAMP_STOP_HEARD`); without it, only the name does.
+fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'static str>) {
+    let (holds, line) = match (duck, name, stop) {
+        (false, ..) => return (false, None),
+        (true, false, _) => (
+            false,
+            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs the name heard (LAMP_SECOND_LOOK=on)",
+        ),
+        (true, true, true) => (
+            true,
+            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name or a stop word in it, else it is let go and the answer plays on",
+        ),
+        (true, true, false) => (
+            true,
+            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name in it, else it is let go and the answer plays on; a stop word needs LAMP_STOP_HEARD=on",
+        ),
+    };
+    (holds, Some(line))
 }
 
 /// What the own line's wait knows besides the candidate and the reply.
@@ -495,6 +525,9 @@ struct OwnLineWait {
     /// candidate's onset was heard with none of it over the lamp
     /// ([`crate::turn_taking::PlaybackMask::plain_onset`], #4868).
     over_bed: bool,
+    /// `over_bed` is the duck's hold (`LAMP_CUT_IN_DUCK_MS`, #9247): a line
+    /// let go is `over_answer`, not `over_bed`.
+    over_answer: bool,
 }
 
 /// Whether `current` is a line the lamp started on its own that hasn't
@@ -545,6 +578,7 @@ fn while_own_line_waits(
         busy,
         stop_began_us,
         over_bed,
+        over_answer,
     } = wait;
     let in_it = |began: Option<u64>| {
         began.is_some_and(|began| {
@@ -578,7 +612,11 @@ fn while_own_line_waits(
         return if in_it(name_began_us) || in_it(stop_began_us) {
             WhileOwnLineWaits::AsBefore
         } else {
-            for_name("over_bed")
+            for_name(if over_answer {
+                "over_answer"
+            } else {
+                "over_bed"
+            })
         };
     }
     let Some(current) = reply.filter(|current| (on || busy) && own_line(current, lamp_began))
@@ -8239,6 +8277,15 @@ fn conversation_with_gate_inner(
             "lamp-voice: duck before a yield: a voice over the answer lowers it for {ms} ms before the lamp stops for it; the onset fade is on with it"
         );
     }
+    // With the duck, a line begun over the lamp's sounding answer cuts it
+    // only with the lamp's name or a stop word in it (#9247, V2 2 Dec): on
+    // lamp-52e6 on 2 Dec the room's talk over every answer was taken as a
+    // line and cut it ~2 s in. Only where the name can be heard over it.
+    let (duck_holds, duck_holds_line) =
+        duck_holds_switch(duck_ms.is_some(), name_in.is_some(), stop_in.is_some());
+    if let Some(line) = duck_holds_line {
+        eprintln!("{line}");
+    }
     // A resume counts as fruitless only when its yield's evidence window
     // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
     // Off unless set.
@@ -11207,15 +11254,18 @@ fn conversation_with_gate_inner(
             // audio left the speaker playing zeros, and the say ended
             // `dropped` with playback gaps though its talk was let go
             // (lamp-52e6, 22 Oct).
+            // Nor does an answer under the duck's hold (#9247): its talk's
+            // line waits for the name or a stop word, the answer playing on.
             playback_mask.room_talk(
-                own_line_over_talk
-                    && reply.as_ref().is_some_and(|current| {
-                        busy_room_line(
-                            current,
-                            own_line_busy == Some((current.owner.turn(), true)),
-                            lamp_began,
-                        )
-                    }),
+                duck_holds
+                    || own_line_over_talk
+                        && reply.as_ref().is_some_and(|current| {
+                            busy_room_line(
+                                current,
+                                own_line_busy == Some((current.owner.turn(), true)),
+                                lamp_began,
+                            )
+                        }),
             );
             // Over a room busy as this reply began, sound alone commits no
             // cut-in (#4868).
@@ -11770,12 +11820,14 @@ fn conversation_with_gate_inner(
                         stop_began_us,
                         over_bed: over_bed_holds(
                             cut_in_over_bed,
+                            duck_holds,
                             own_line_busy,
                             reply,
                             &playback_mask,
                             &candidate,
                             at_us,
                         ),
+                        over_answer: duck_holds,
                     };
                     let own = while_own_line_waits(own_wait, reply.as_ref(), &candidate, at_us);
                     // Decided as the line's person's: no rule after it takes
@@ -11874,13 +11926,17 @@ fn conversation_with_gate_inner(
                                     LetGoSound::let_go(own, current.owner.turn(), last_speech_us)
                                         .or(own_let_go);
                             }
-                            if why == "busy_room" || why == "over_bed" {
+                            if why == "busy_room" || why == "over_bed" || why == "over_answer" {
                                 // Talk goes on as many candidates, each its
                                 // own record: the journal says it once a line.
                                 let turn = reply.as_ref().map(|current| current.owner.turn());
                                 if busy_room_told != turn {
                                     busy_room_told = turn;
-                                    if why == "over_bed" {
+                                    if why == "over_answer" {
+                                        eprintln!(
+                                            "lamp-voice: talk over an answer, with no name or stop word in it, is let go; the answer goes on"
+                                        );
+                                    } else if why == "over_bed" {
                                         eprintln!(
                                             "lamp-voice: a sound over an answer in a room busy as it began, with no name or stop word in it, is let go; the answer goes on"
                                         );
@@ -11903,6 +11959,8 @@ fn conversation_with_gate_inner(
                                     "a sound let go while a line the lamp started on its own waited, going on past its first audio: the room's"
                                 } else if why == "busy_room" {
                                     "talk over a line the lamp started on its own, sounding, in a room busy as it began, with no name, stop word or face turned to the lamp: the room's"
+                                } else if why == "over_answer" {
+                                    "a line begun over an answer, sounding, with the duck's hold (LAMP_CUT_IN_DUCK_MS), with no name or stop word: the room's"
                                 } else if why == "over_bed" {
                                     "a sound over an answer, sounding, in a room busy as it began (LAMP_CUT_IN_OVER_BED), none of its onset over the lamp, with no name or stop word: the room's"
                                 } else {

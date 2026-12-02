@@ -514,6 +514,26 @@ cut-in heard by sound alone stops the answer N ms later. Why: on
 lamp-52e6 on 1 Dec, room talk over an answer paused it about 750 ms (20 of
 86 yields), because any voice over the lamp for 70 ms made it stop.
 
+**The duck's hold: with the duck, a line begun over the lamp's sounding
+answer cuts it only with the lamp's name or a stop word in it.** In the
+four rows on lamp-52e6 on 2 Dec, every plain answer in every arm was cut
+about 2 s in, the duck's too: the duck held the yield, so the room's talk
+was passed as a line, taken under `LAMP_SIMPLE_CALL` ("within 20 s of the
+lamp's last words"), and the answer ended `user_interrupted` after 1 to 9
+of its ~55 words. Now, with the duck on and the name heard by `lamp-name`
+(`LAMP_SECOND_LOOK=on`; otherwise the hold is inert and the voice says so
+at start), the answer makes no yield to talk over it (`room_talk`, so no
+gap either), and the talk's line is held as `LAMP_CUT_IN_OVER_BED` holds
+one (`ForName`): taken as before once the lamp's name, or a stop word from
+its own listener (`LAMP_STOP_HEARD=on`), is heard in it, about 0.5 s after
+it began; otherwise let go 600 ms after its trigger
+(`OWN_LINE_NAME_LAG_US`, why `over_answer`, journal "talk over an answer,
+with no name or stop word in it, is let go; the answer goes on"), and the
+answer plays to its end. A nameless follow-up is let go the same, and so
+is a bare "No, stop." without the stop listener: a stop names the lamp or
+is a doubled "Stop, stop" (the lead's rule of 25 Nov). A tap or the
+button stops it as before.
+
 **With `LAMP_CUT_IN_ADDRESSED=on` (#9247, off unless set), only talk
 spoken to the lamp ends its answer.** Once a yield has silenced the lamp,
 its talk in the clear commits a cut-in only when one of these says it is
@@ -1577,6 +1597,8 @@ functions:
 | `a_duck_lets_a_short_voice_pass_and_yields_to_a_long_one_later` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: 200 ms over the lamp makes no yield; a voice that goes on yields 30 blocks after the bar; a stop word yields at once |
 | `a_duck_runs_through_a_words_short_gaps_and_lets_a_long_gap_go` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: a "Stop. Stop." with 60 ms gaps yields 30 blocks past the bar; a 150 ms gap after the bar ends the duck and nothing yields |
 | `a_ducks_yield_ends_as_the_yield_at_its_bar_would` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300` with late yields committing: 37 plain blocks then stillness resume, as 7 do without the duck |
+| `under_the_duck_talk_over_a_sounding_answer_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | The duck's hold: talk heard over a sounding answer makes no yield and no gap; its line is held for the name, then let go (`over_answer`); the lamp's name or "Stop, stop" from the stop listener takes it at ~0.48 s; a forced yield still yields; the duck off, as before |
+| `the_ducks_hold_needs_the_name_heard_and_says_whether_a_stop_cuts` (`coordinator/tests/duplex.rs`) | The hold is inert without the name heard (`LAMP_SECOND_LOOK`), and its start line says whether a stop cuts (`LAMP_STOP_HEARD`) |
 | `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
 | `an_addressed_yield_does_not_carry_its_name_to_the_next` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: a yield committed on the name, then a second yield with no name resumes |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
