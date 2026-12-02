@@ -79,7 +79,7 @@ _THINK_SLOW_EVENTS = "think/slow/events"
 _PROGRESS_STATES = ("queued", "starting", "working")
 _PROGRESS_EVERY = 10.0
 
-# A bus topic's name (crates/bus/src/name.rs, ROS's rule): tokens of [a-z][a-z0-9_]{0,31} joined
+# A bus topic's name (crates/bus/src/name.rs): tokens of [a-z][a-z0-9_]{0,31} joined
 # by /, 96 bytes at most, none of them the names a topic's own folder uses.
 _TOKEN = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _FOLDER_NAMES = frozenset({"subs", "latest", "pubs", "declaration"})
@@ -310,10 +310,10 @@ class Lamp:
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
         gives only what comes after. ``seconds`` ends the listening that long after it began,
         messages or not; ``timeout`` raises Timeout when no message comes for that long (None
-        waits for ever). A topic the bridge hasn't advertised yet is waited for, as ROS's echo
-        waits for a node to start: without ``timeout``, until it comes (a teammate's program
-        starting later), saying once, as a warning, a name near it there is (a typo's likely
-        fix); with one, up to it, never past ``seconds``, then UnknownTopic. A name no topic can
+        waits for ever). A topic the bridge hasn't advertised yet is waited for: without
+        ``timeout``, until it comes (a teammate's program starting later), saying once, as a
+        warning, a name near it there is (a typo's likely fix); with one, up to it, never past
+        ``seconds``, then UnknownTopic. A name no topic can
         have (a space, a capital) is a ValueError at once. At most ``queue_size`` messages wait
         unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next
@@ -347,7 +347,7 @@ class Lamp:
 
     def _attach_coming(self, topic: str, size: int) -> _Inbox:
         """An inbox for ``topic``, advertised or not yet: one not there yet is subscribed to once
-        it is (as ROS's echo waits for a node to start; the RC1 developer's run, 3 Dec: a program
+        it is (its program may start later; the RC1 developer's run, 3 Dec: a program
         listening for a teammate's topic failed after 2.5 s and was restarted again and again). A
         name near it that is there is said once, as a warning: a typo waits for ever otherwise."""
         with self._cond:
@@ -392,7 +392,7 @@ class Lamp:
         """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs publish.
 
         The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
-        keeps the bus's rule (ROS's: lower-case tokens joined by /), checked here first: ValueError
+        keeps the bus's rule (lower-case tokens joined by /), checked here first: ValueError
         otherwise. A topic a program makes is an event, kept nowhere; ``latest=True`` makes it keep
         its newest message, as a program's state, given at once to one that listens later (the
         bridge's ``lamp_kind``, #9491; a topic the bus declares the other way is refused). One
@@ -776,7 +776,7 @@ class Lamp:
     ) -> str | None:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
-        Like a ROS action client. It listens to the bridge's ``think/slow/events`` before handing
+        It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
         ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
         ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
@@ -899,7 +899,7 @@ class Lamp:
         (``program_move_name()``): its app's name on the lamp (LAMP_APP), else its folder's when
         its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
-        Like a ROS action client, it waits for the body's word on body/gesture and returns it once
+        It waits for the body's word on body/gesture and returns it once
         the move is over ({"name": ..., "state": "over"}); ServiceError when the body dropped it,
         saying why (the lamp asleep, busy, held by a hand), or when its word can't be told from an
         earlier send's ("not sure whether ... played"), and Timeout when the body said nothing of

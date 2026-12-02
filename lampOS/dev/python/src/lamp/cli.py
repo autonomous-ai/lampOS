@@ -1,4 +1,4 @@
-"""lm: your lamp from a terminal, ROS-style and short, on the `lamp` library (`lampctl` is the
+"""lm: your lamp from a terminal, in short commands on the `lamp` library (`lampctl` is the
 same command by a longer name).
 
     lm find lamp-1a2b                             your lamp, by the name on its label
@@ -128,7 +128,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "lm"
     parser = Parser(
         prog=name if name in ("lm", "lampctl") else "lm",
-        description="Your lamp from a terminal, ROS-style: topics, services, think, move, Mirror.",
+        description="Your lamp from a terminal: topics, services, think, move, Mirror.",
         epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
@@ -162,7 +162,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     echo.add_argument(
         "--timeout", type=_seconds, default=None,
         help="wait this long for the topic to appear and for each message, then end as a failure "
-        f"(default: for ever, a topic not there yet too, as ros2 topic echo waits; with --once, {_ONCE_WITHIN:g} s)",
+        f"(default: for ever, a topic not there yet too, until it comes; with --once, {_ONCE_WITHIN:g} s)",
     )
     hz = command("hz", _hz, "how many messages a second a topic says; Ctrl-C ends it")
     hz.add_argument("topic")
@@ -330,7 +330,7 @@ def _cached_lamps() -> list[str]:
 
 
 def _doctor(args: argparse.Namespace) -> int:
-    """As ros2 doctor: each check on the way to the lamp, and a one-line fix for each that fails;
+    """Each check on the way to the lamp, and a one-line fix for each that fails;
     then notes on the lamp itself (asleep), which fail nothing."""
     from importlib.metadata import PackageNotFoundError, version
 
@@ -721,7 +721,7 @@ def _hz(args: argparse.Namespace) -> int:
     started = time.monotonic()
 
     def hz(lamp: client.Lamp) -> int:
-        # The topic may come later (ROS's habit: hz first, then start the node): --timeout, never
+        # The topic may come later (lm hz first, then the program that says it): --timeout, never
         # past --seconds.
         left = None if args.seconds is None else max(0.01, started + args.seconds - time.monotonic())
         within = min((each for each in (args.timeout, left) if each is not None), default=None)

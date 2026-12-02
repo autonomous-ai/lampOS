@@ -1,4 +1,4 @@
-"""lamp: develop for your lamp from your laptop, like ROS.
+"""lamp: develop for your lamp from your laptop.
 
     import lamp
 
