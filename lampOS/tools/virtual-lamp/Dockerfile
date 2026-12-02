@@ -85,11 +85,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge -p lamp-actions \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge -p lamp-actions -p lamp-schedule \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-bridge lamp-actions; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-bridge lamp-actions lamp-schedule; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
 
 FROM debian:bookworm-slim
