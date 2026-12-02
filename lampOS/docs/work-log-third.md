@@ -1,3 +1,33 @@
+## 2026-12-03 — core-first docs; simulator paused
+
+- Owner priority relayed at 05:07: pause simulator and ship core kit docs first.
+  Saved RC2 simulator work on third/sim-rc2-contracts at 684d767560 (#9494),
+  based on #9460 1c74aadf5b. Seven existing patches compare equal plus one new
+  saved commit. No new simulator PR or ready request; #9489/#9460 stay draft.
+  Before pause: 272 simulator tests passed on SDK 0.1.32, then 25 affected
+  wire/topic tests after final app-log/large-upload edits; separately 199 SDK
+  fake-bridge tests passed. Ruff/diff pass. Trajectory/speed/force, speech
+  policy and think/slow parity remain incomplete; no device/model run.
+- #9498 18da72b226 updates start page and tutorials 01–09 for bridge, Mirror,
+  SDK 0.1.32, laptop programs, moves/light/latest and fast/slow. Independent
+  sudo lamp-setup kit on, separate Connect SDK. Deploy, skills framework,
+  simulator and generated reference are coming later. Stack on integration
+  984ca4e500 for First to fold; no edits to Tests' branch. Nine tutorial
+  programs/tests unchanged; historical verification preserved.
+- #9441 5f7f753f62 scopes runbook to that core, removing sim/deploy prerequisites;
+  ready for review per owner instruction. Release/download freeze and human
+  venue/clean-laptop timing remain organiser responsibilities.
+- #9429 281c1c894b corrects presence-before-submission, speech continuing after
+  presence changes, and independent task-news announcements. Recipes unchanged.
+- Gates: 6 start-guide tests, 31 tutorial tests, 143 cookbook tests + 59 subtests;
+  bounded runbook read on fake bridge without calls/publications; 13 pages/19
+  fences and local links/diff pass. Guide-test fatal lint passes; the same six
+  inherited root-Ruff diagnostics on original/changed file are preserved.
+  No fresh install, real model, physical motion or human timing qualification.
+  READ ASKs: #9498 c7360516678, #9441 c7360518795, #9429 c7360521744.
+  Task #9496, progress on #9418; First/Tests/readers notified once for action.
+  Evidence /private/tmp/third-core-docs-20261203 and /private/tmp/third-sim-rc2-20261203.
+
 ## 2026-12-03 — simulator restacked after library merge
 
 - First's 04:07 asks base #9444 then #9460 rebased after #9427 landed.
