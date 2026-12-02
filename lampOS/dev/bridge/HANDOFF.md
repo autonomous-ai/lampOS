@@ -101,8 +101,11 @@ design says.
   on it and for 10 s after the last one stops (`Config::unpublished_for`, past
   an app's first restarts: unadvertised, or gone); then it is left out of the
   channels, `unadvertise` to every client, though the bus still lists it, until
-  a client advertises it again. One that was on the bus before, or that
-  something besides this bridge publishes, never goes; the bridge remembers
+  a client advertises it again. One declared `latest` never goes: a
+  program's state keeps its channel and kept value (a tester's `lm pub
+  --latest` value was gone 12 s after its publisher left); only an `event`
+  or undeclared one goes. One that was on the bus before, or that something
+  besides this bridge publishes, never goes either; the bridge remembers
   up to 1,024 such topics, past which the one unpublished longest is
   forgotten (and is a channel again).
 - **A slow client**: each client's topics' messages and its calls' replies
@@ -274,7 +277,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 39 unit + 2 cli + 47 end-to-end + 1 reference-examples, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 39 unit + 2 cli + 48 end-to-end + 1 reference-examples, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -288,7 +291,9 @@ value then new ones, a topic appearing later, 150 subscriptions at once (each
 its kept value, no refusal); client publish (event, and latest on a topic
 declared latest); a program's `latest` topic declared and told `latest` to
 every client, its value given to a second subscription and to one again, the
-other kind refused, and only a topic clients made declared; `voice/say` (`exact` added, the caller's own kept, none
+other kind refused, and only a topic clients made declared; a topic a client
+made going once no client publishes on it, and one declared `latest` staying,
+its value still given; `voice/say` (`exact` added, the caller's own kept, none
 without text, the voice's refusal a response), `body/mood`, a missing
 `body/gaze`, `lamp/socket` (and a missing path), a missing `schedule/call`,
 `think/fast`, the `think/slow` stub, `memory/call` closed; failures for a
