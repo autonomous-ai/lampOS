@@ -235,7 +235,9 @@ pub fn follow<'p>(
             continue;
         }
         match replace_link(&config.on(path), &target(path, sha)) {
-            Ok(()) => say(&format!("{path} pointed at its pin {pin} again (it named {now})")),
+            Ok(()) => say(&format!(
+                "{path} pointed at its pin {pin} again (it named {now})"
+            )),
             Err(error) => say(&format!("{path} left at {now}: {error}")),
         }
     }
