@@ -61,11 +61,11 @@ speech or nod failure. The ordinary full-run behavior is unchanged.
 | `voice/say` | `Hello`, expiry 5 s; `outcome: spoken` |
 | `body/mood` | `gesture: nod`; `sent: true` (transport only) |
 | `body/gaze` | `face: null`; `sent: true` (transport only) |
-| `actions/call` | `volume_level`, empty args; `ok: true` |
+| `actions/call` | `volume_level`, empty args; `ok: true` and a `level` object with unsigned byte integers `volume`, `raw`, `max_volume` |
 | `actions/tools`, `skills/tools` | empty request; tools array |
 | `skills/call` | `lamp_help`, topic `about`; `ok: true` (RPC result) |
 | `schedule/call` | `op: status`; store id and numeric item count |
-| `memory/call` | `op: status`; `ok: true` |
+| `memory/call` | `op: status`; `ok: true` and a people array, never printed |
 | `eyes/who` | `list: true`; people array, never printed |
 | `tasks/call` | `op: status`; store id and summary |
 | `think/fast` | fixed one-line prompt; nonempty text |
@@ -108,12 +108,21 @@ LAMP_BRIDGE_BIN=/absolute/path/to/lamp-bridge \
 
 The second suite uses the installed `lamp` package, the real Rust executable,
 short private temporary Unix-socket paths, loopback TCP and fake local service
-producers. Missing executables fail, never skip. It proves HTTP transport,
+producers. The fixture overrides the runner's `lamp/socket` path with its own
+fake Tasks socket and rejects any other socket target before forwarding; the
+bridge's `--run` alone does not remap an absolute `lamp/socket` path. Both Tasks
+status routes must reach that fake producer. The manual runner retains its
+real-lamp default. Missing executables fail, never skip. It proves HTTP transport,
 advertisement, nonce readback, voice/fast forwarding and refusal of missing
 producers. It deliberately lacks a real agent and cannot qualify successful
 slow-agent execution, camera/mic hardware, movement or Mirror's rendered UI.
 Negative controls separately cover missing services, malformed/error replies,
 wrong nonce, inventory problems, live-topic silence, privacy and CLI exit codes.
+Memory controls reject missing/non-array `people`; volume controls reject
+missing/non-object `level` and missing, boolean, non-integer or out-of-byte-range
+Level fields, even when `ok` is true. Good fixtures use the native Level shape
+from `crates/actions/src/sound.rs` and the status reply from
+`crates/memory/src/protocol.rs`.
 
 ## First-time walkthrough record still required
 
