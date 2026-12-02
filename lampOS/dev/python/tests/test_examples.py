@@ -90,3 +90,13 @@ def _raises(do):
     except Exception as e:
         return e
     return None
+
+
+def test_think_slow_shows_the_agents_progress_words_safely(reached, capsys, monkeypatch):
+    agent = FakeAgent(reached)
+    monkeypatch.setattr(agent, "_step", lambda n, kind, tool="", **more: {
+        "task": 42, "n": n, "run": 100, "kind": "progress", "tool": "", "about": f"\x1b[31mReading\nsource {n}",
+    })
+    load("think_slow").main("127.0.0.1")
+    out = capsys.readouterr().out
+    assert "step 1: [31mReading source 1" in out and "step 2: [31mReading source 2" in out and "\x1b" not in out
