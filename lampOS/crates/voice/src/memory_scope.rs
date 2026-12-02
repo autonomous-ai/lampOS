@@ -803,6 +803,12 @@ struct RequestContext {
     /// [`Self::one_face`] and [`Self::one_face_reads`], so no forget, yes or
     /// correction runs on it. Any narrow after it wins.
     carried_reads: OnceLock<ScopeSnapshot>,
+    /// The owner (a memory id) a room's line with no face named is kept for,
+    /// named at the desk within 5 min and no other face seen since
+    /// (`LAMP_OWNER_AWAY_KEEP`, #9374, [`ScopeLease::keep_for_owner_away`]):
+    /// its keep and journal only. Set under `one_face`'s lock; any narrow
+    /// after it ends it.
+    owner_away: OnceLock<Arc<str>>,
 }
 
 /// A keep's late look (#2807): the face cache and its generation when the
@@ -1001,6 +1007,7 @@ impl RequestScope {
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
                 carried_reads: OnceLock::new(),
+                owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
                 own_keep_undone: AtomicU64::new(0),
@@ -1059,6 +1066,7 @@ impl RequestScope {
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
                 carried_reads: OnceLock::new(),
+                owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
                 own_keep_undone: AtomicU64::new(0),
@@ -1141,7 +1149,7 @@ impl ScopeLease {
         if self.context.named_by_one_face.swap(false, Ordering::AcqRel) {
             self.context.named.store(false, Ordering::Release);
         }
-        if one_face.take().is_some() {
+        if one_face.take().is_some() || self.context.owner_away.get().is_some() {
             mark_one_face_line(self.context.key.request, None);
         }
         // Nor were its words theirs, seen said or read ([`said_line`]).
@@ -1642,6 +1650,63 @@ impl ScopeLease {
         matches!(name, crate::remember::REMEMBER | crate::remember::FORGET)
             .then(|| self.kept_by_one_face())
             .flatten()
+    }
+
+    /// A room's line with no face named, kept for the `owner` (a memory id)
+    /// away from the eyes (`LAMP_OWNER_AWAY_KEEP`, #9374): the owner named at
+    /// the desk within 5 min and no other face, known or not, seen since
+    /// (`at_desk::owner_away`). Its `remember`, a correction among them, goes
+    /// to their scope ([`Self::keeps_for`]) and its exchange is journalled in
+    /// their record ([`one_face_record`]); every read stays the room's, and
+    /// it is no one-face line: no yes, rename or reminder read is theirs by
+    /// it ([`Self::kept_by_one_face`] stays `None`). A forget naming what or
+    /// which reaches their scope only to be refused there, as on a one-face
+    /// line: nothing saw the mouth say it. Any later narrow makes it the
+    /// room's. `false`, and nothing changed, for a revoked, narrowed or
+    /// carried line, one admitted as someone's or held, or one a face
+    /// already keeps for (named late, or by the one-face rule).
+    pub fn keep_for_owner_away(&self, owner: &str) -> bool {
+        let one_face = self
+            .context
+            .one_face
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !self.is_current()
+            || self.context.narrowed.load(Ordering::Acquire)
+            || self.context.carried.get().is_some()
+            || self.context.scope.person().is_some()
+            || one_face.is_some()
+        {
+            return false;
+        }
+        if &**self.context.owner_away.get_or_init(|| Arc::from(owner)) != owner {
+            return false;
+        }
+        mark_one_face_record(self.context.key.request, owner);
+        true
+    }
+
+    /// The owner this line is kept for away ([`Self::keep_for_owner_away`]),
+    /// while current and no narrow came after.
+    pub fn kept_for_owner_away(&self) -> Option<&str> {
+        (self.is_current() && !self.context.narrowed.load(Ordering::Acquire))
+            .then(|| self.context.owner_away.get())
+            .flatten()
+            .map(|owner| &**owner)
+    }
+
+    /// Whose scope this line's memory call `name` reaches besides its own:
+    /// the one-face rule's ([`Self::reached_by_one_face`]), else the owner's
+    /// away keep ([`Self::keep_for_owner_away`]), for a `remember` or a
+    /// single-item `forget` only. The one place the keep is decided for a
+    /// line with no face seen saying it (`tools`' memory dispatch and its
+    /// re-check, `remember::run_one_face_keep`).
+    pub fn keeps_for(&self, name: &str) -> Option<String> {
+        self.reached_by_one_face(name).or_else(|| {
+            matches!(name, crate::remember::REMEMBER | crate::remember::FORGET)
+                .then(|| self.kept_for_owner_away().map(str::to_owned))
+                .flatten()
+        })
     }
 
     /// Whether this line's keep is someone's by the one-face rule
