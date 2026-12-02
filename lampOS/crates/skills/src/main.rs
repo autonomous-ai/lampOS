@@ -50,11 +50,13 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) [--tasks-socket PATH] (or LAMP_SKILLS_TASKS_SOCKET)\n       \
                      [--zone system|NAME | --utc-offset-minutes N] [--trust-clock]\n       \
                      lamp-skills test SKILL_DIR...\n       \
+                     lamp-skills check [--dir DIR] SKILL_DIR...\n       \
                      lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar\n       \
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
                      lamp-skills list [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
-                     lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR]";
+                     lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+                     [--kit-dir DIR] [--developer FILE]";
 /// The daily journal's file, as the product unit passes it; `--daily-state`
 /// wins when both are given.
 const DAILY_ENVIRONMENT: &str = "LAMP_SKILLS_DAILY_FILE";
@@ -214,6 +216,7 @@ fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
+        Some("check") => return check(&given[1..]),
         Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
             return manage(command, &given[1..]);
         }
@@ -381,6 +384,54 @@ fn test(dirs: &[String]) -> ExitCode {
     }
 }
 
+/// `check [--dir DIR] SKILL_DIR...`: each skill folder held to every check
+/// a push from the developer kit meets on this lamp (`package::kit_check`:
+/// its files, every load rule, a package's rules, never a name of the
+/// lamp's own skills in `--dir`, the product's folder by default), with
+/// nothing installed and no package written. Each answer is a line in
+/// plain words on the standard output: ready to push, what it may use and
+/// how it starts; or why not. Exit 1 when one is not ready, 2 for usage.
+fn check(given: &[String]) -> ExitCode {
+    let mut dir = PathBuf::from(SKILLS_DIR);
+    let mut folders = Vec::new();
+    let mut given = given.iter();
+    while let Some(word) = given.next() {
+        match word.as_str() {
+            "--dir" => match given.next() {
+                Some(value) => dir = value.into(),
+                None => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            },
+            flag if flag.starts_with("--") => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+            folder => folders.push(PathBuf::from(folder)),
+        }
+    }
+    if folders.is_empty() {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    let mut ready = true;
+    for folder in &folders {
+        match package::kit_check(&dir, folder) {
+            Ok(skill) => println!("{}", package::kit_said(&skill)),
+            Err(why) => {
+                println!("{}: not ready: {why}", folder.display());
+                ready = false;
+            }
+        }
+    }
+    if ready {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 /// `install`, `remove`, `list` and `pack`: an installable skill put on or
 /// taken off this lamp's skills folder (`--dir`, the product's by default),
 /// which the running program loads or lets go within 2 s, with nothing
@@ -402,6 +453,11 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     // `/var/lib` folder, so it names its own; the product unit never passes
     // them, and with none they are the constants.
     let (mut push_dir, mut dev_dir): (Option<PathBuf>, Option<PathBuf>) = (None, None);
+    // `asked`: where the developer kit's bridge stages its packages, and the
+    // owner's developer setting (`lamp_update::developer::CONTROL`), each a
+    // constant unless a test names its own; no unit passes them.
+    let mut kit_dir = PathBuf::from(package::KIT_DIR);
+    let mut developer = PathBuf::from(lamp_update::developer::CONTROL);
     // `pack --author`: the signature carries the author's public key, for a
     // package they share (`package::author_signature_for`).
     let mut author = false;
@@ -412,6 +468,8 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             "--dir" if command != "pack" => &mut dir,
             "--out" if command == "pack" => &mut out,
             "--state-dir" if matches!(command, "asked" | "remove" | "install") => &mut state,
+            "--kit-dir" if command == "asked" => &mut kit_dir,
+            "--developer" if command == "asked" => &mut developer,
             "--push-dir" if command == "asked" => {
                 let Some(value) = given.next() else {
                     eprintln!("{USAGE}");
@@ -487,7 +545,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             };
             let Some(asker) = asker else {
                 eprintln!(
-                    "lamp-skills: asked: refused a peer that is not lamp-cloud, the voice or lamp-control"
+                    "lamp-skills: asked: refused a peer that is not lamp-cloud, the voice, lamp-control or the developer kit"
                 );
                 println!(
                     "{}",
@@ -495,6 +553,20 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 );
                 return ExitCode::FAILURE;
             };
+            // The developer kit's bridge is an asker only while developer
+            // mode is on: the owner's one setting, read now, as its
+            // lifecycle reads it (`lamp_update::developer`).
+            let developer_on = lamp_update::developer::Paths::new(&developer)
+                .enabled()
+                .unwrap_or(false);
+            if asker == package::Asker::Bridge && !developer_on {
+                eprintln!("lamp-skills: asked: refused the developer kit: developer mode is off");
+                println!("{}", serde_json::json!({ "refused": package::KIT_OFF }));
+                return ExitCode::FAILURE;
+            }
+            let kit = (matches!(asker, package::Asker::Bridge | package::Asker::Any)
+                && developer_on)
+                .then_some(kit_dir.as_path());
             let key_file = key_file.unwrap_or_else(|| package::STORE_KEY.into());
             let store_key_file = key_file.clone();
             let store_on = package::store_ready(
@@ -534,6 +606,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                     push: &pushes_push,
                     asker,
                     key_file: &store_key_file,
+                    kit,
                 }),
                 std::io::stdin(),
                 std::io::stdout(),

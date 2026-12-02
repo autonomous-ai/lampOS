@@ -275,7 +275,8 @@ fn a_normal_cli_usage_error_reaches_stderr_before_skills_exits() {
     assert!(said.contains("lamp-skills test SKILL_DIR...\n"), "{said:?}");
     assert!(
         said.ends_with(
-            "lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR]\n"
+            "lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+             [--kit-dir DIR] [--developer FILE]\n"
         ),
         "{said:?}"
     );
