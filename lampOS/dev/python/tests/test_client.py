@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import struct
 import threading
@@ -838,3 +839,42 @@ def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
     with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
         lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
     assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_the_time(monkeypatch):
+    # The second reader's P2 on #9468 at 0f3be47d99, in the library too: an A lookup failing only
+    # after the time (a Mac's takes about 5 s) was said "no answer ... is the lamp on?".
+    def unanswered(host, *args, **kwargs):
+        time.sleep(0.15)
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unanswered)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-zzzz.local", timeout=0.1)
+    assert str(raised.value) == (
+        "could not connect to the lamp's bridge at ws://lamp-zzzz.local:8765: "
+        "[Errno 8] nodename nor servname provided, or not known"
+    )
+
+
+def test_an_address_found_once_the_time_is_spent_is_never_said_silent(monkeypatch):
+    tried: list = []
+
+    def late(host, port, *args, **kwargs):
+        time.sleep(0.15)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+
+    def dial(address, *args, **kwargs):
+        tried.append(address)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(socket, "getaddrinfo", late)
+    monkeypatch.setattr(socket, "create_connection", dial)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-1a2b.local", timeout=0.1)
+    assert re.fullmatch(
+        r"looking up lamp-1a2b\.local took 0\.\d s, all the time given, so 10\.9\.9\.1 wasn't tried: "
+        r"connect by its address, 10\.9\.9\.1, which needs no lookup",
+        str(raised.value),
+    ), raised.value
+    assert tried == []
