@@ -6,10 +6,12 @@
 //! `dev/python/vendor/websockets/`, which `src/apps.rs` unpacks and
 //! `src/pip.rs` makes wheels of, with `dev/python/pyproject.toml`. Without
 //! them the lists are empty: the bridge serves a one-line page, refuses a
-//! deploy, and has no wheels.
+//! deploy, and has no wheels. It also writes the commit the bridge is built
+//! from, which `src/version.rs` tells.
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 fn main() {
@@ -81,6 +83,56 @@ fn main() {
         None => "pub static PYPROJECT: Option<&[u8]> = None;\n".to_owned(),
     });
     write_if_changed(&out.join("python_files.rs"), &code);
+
+    let commit = commit(&crate_dir);
+    write_if_changed(
+        &out.join("version.rs"),
+        &format!(
+            "// Made by build.rs: the commit this bridge is built from.\npub const COMMIT: &str = {commit:?};\n"
+        ),
+    );
+}
+
+/// The commit the bridge is built from: `LAMP_BRIDGE_COMMIT` when the build
+/// gives it, else git's `HEAD` (10 hex digits) when this is a git checkout,
+/// else `unknown`. With git's, this runs again after a checkout or a commit.
+fn commit(crate_dir: &Path) -> String {
+    println!("cargo:rerun-if-env-changed=LAMP_BRIDGE_COMMIT");
+    if let Ok(given) = env::var("LAMP_BRIDGE_COMMIT")
+        && !given.trim().is_empty()
+    {
+        return given.trim().to_owned();
+    }
+    let git = |args: &[&str]| -> Option<String> {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(crate_dir)
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.success() && !text.is_empty()).then_some(text)
+    };
+    let Some(commit) = git(&["rev-parse", "--short=10", "HEAD"]) else {
+        return "unknown".to_owned();
+    };
+    // `HEAD` and its log change with a checkout and with every commit; the
+    // branch's own file and the packed refs with a commit or a fetch.
+    let mut watched = vec![
+        "HEAD".to_owned(),
+        "logs/HEAD".to_owned(),
+        "packed-refs".to_owned(),
+    ];
+    watched.extend(git(&["symbolic-ref", "-q", "HEAD"]));
+    for name in watched {
+        if let Some(path) = git(&["rev-parse", "--git-path", &name]) {
+            let path = crate_dir.join(path);
+            if path.exists() {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
+        }
+    }
+    commit
 }
 
 /// Written only when it changed, so what did not change rebuilds nothing.
