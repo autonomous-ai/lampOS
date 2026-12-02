@@ -169,9 +169,13 @@ const log = (text) => {
 // Calibration: kept in this browser only, and starting from the model's.
 // A saved calibration belongs to the model it was made against: when the model's signs or zeros change (the head's pitch sign
 // did, 18 Nov) a calibration kept from before is dropped, not applied on top (it would turn a corrected joint the old way again).
-const modelSig = JSON.stringify(model.joints.map((j) => [j.name, j.sign, j.zero_deg, j.axis]));
+// The calibration the page starts with (set by hand in Calibrate on a virtual lamp, 3 Dec): the zeros that make the drawn lamp stand where the body does,
+// and the signs. A zero or sign set in Calibrate wins. The model file (docs/lamp.model.json) is not changed: the simulator's pose math and the MuJoCo build read it too.
+const DEFAULT_CAL = { yaw: { zero_deg: 0, sign: -1 }, shoulder: { zero_deg: 46, sign: 1 }, elbow: { zero_deg: 56.6, sign: -1 }, roll: { zero_deg: 0, sign: 1 }, pitch: { zero_deg: -43, sign: -1 } };
+const startOf = (j) => DEFAULT_CAL[j.name] ?? { zero_deg: j.zero_deg, sign: j.sign };
+const modelSig = JSON.stringify([model.joints.map((j) => [j.name, j.sign, j.zero_deg, j.axis]), DEFAULT_CAL]); // a new default drops the calibrations kept before it
 const saved = (() => { try { const kept = JSON.parse(localStorage.getItem('twin-cal') || '{}'); return kept.sig === modelSig ? kept.cal ?? {} : {}; } catch { return {}; } })();
-const cal = Object.fromEntries(model.joints.map((j) => [j.name, { zero_deg: saved[j.name]?.zero_deg ?? j.zero_deg, sign: saved[j.name]?.sign ?? j.sign }]));
+const cal = Object.fromEntries(model.joints.map((j) => [j.name, { zero_deg: saved[j.name]?.zero_deg ?? startOf(j).zero_deg, sign: saved[j.name]?.sign ?? startOf(j).sign }]));
 const keep = () => { try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal })); } catch { /* private window */ } };
 
 const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
