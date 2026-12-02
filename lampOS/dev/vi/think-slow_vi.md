@@ -70,8 +70,9 @@ nối dọn bộ theo dõi và đăng ký bus, không hủy việc bền vững.
 khôi phục bộ theo dõi hay phát lại sự kiện. Chế độ phát triển quản lý listener;
 đèn khách hàng bình thường không bật kit.
 
-Cờ không thêm I/O, chờ, polling hay worker; Voice dùng metadata đã đọc và
-bỏ qua các lần đọc kết quả không cần thiết. Mục tiêu nhận việc khi đã khởi động:
+Với Tasks đã cập nhật, cờ không thêm I/O, chờ, polling hay worker; Voice dùng
+metadata đã đọc và bỏ qua các lần đọc kết quả không cần thiết. Đường tương
+thích parser cũ thêm một lần trao đổi prepare, với hạn chót 2 s hiện có. Mục tiêu nhận việc khi đã khởi động:
 dưới 250 ms từ yêu cầu WebSocket đến
 phản hồi xác nhận bền vững; thời gian agent tách riêng. Kiểm thử máy chủ dùng
 socket Tasks giả cục bộ, đo lần đầu/lặp lại và đường WebSocket, kiểm tra đổi
