@@ -1356,53 +1356,146 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
 }
 
 #[test]
-fn connect_sdk_toggles_have_zero_kit_effect_with_the_kit_on_or_off() {
-    for kit_on in [false, true] {
-        let root = Root::new();
-        let config = root.config();
-        let paths = lamp_update::developer::Paths::under(&root.0);
-        fs::create_dir_all(&paths.units).unwrap();
-        fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
-        fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
-        if kit_on {
-            fs::write(&paths.flag, lamp_update::developer::ON).unwrap();
+fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
+    let root = Root::new();
+    let config = root.config();
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    fs::create_dir_all(&paths.units).unwrap();
+    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    let (folder, records) = records_folder("kit");
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let mut ears = idle();
+    let held = records.lock().unwrap();
+    let refused = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert_eq!(refused, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(!config.control_dropin.exists());
+    assert!(units.calls.is_empty());
+    drop(held);
+    let reply = change::close_before_answer(
+        "{\"control\":true}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("done").is_some(), "{reply}");
+    assert!(units.calls.iter().all(|(_, locked)| *locked));
+    assert_eq!(
+        units
+            .calls
+            .iter()
+            .filter(|(c, _)| c == "restart lamp-tasks.service")
+            .count(),
+        1
+    );
+    units.stop_fails = true;
+    let reply = change::close_before_answer(
+        "{\"control\":false}",
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap()
+    .0;
+    assert!(reply.get("refused").is_some(), "{reply}");
+    assert!(paths.pending.exists());
+    let _ = fs::remove_dir_all(folder);
+}
+
+#[test]
+fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organisers() {
+    use std::collections::BTreeMap;
+    struct Running<'a> {
+        records: &'a lamp_update::records::Records,
+        states: BTreeMap<String, bool>,
+        calls: Vec<String>,
+    }
+    impl change::Systemd for Running<'_> {
+        fn active(&mut self, unit: &str) -> Result<bool, String> {
+            assert!(self.records.lock().is_err());
+            Ok(self.states[unit])
         }
-        fs::write(&paths.pending, "kit recovery must be left alone").unwrap();
-        let before_flag = fs::read(&paths.flag).ok();
-        let before_debt = fs::read(&paths.pending).unwrap();
-        let (folder, records) = records_folder("kit-independent");
-        let mut units = Units {
-            records: &records,
-            calls: Vec::new(),
-            stop_fails: false,
-        };
-        let mut ears = idle();
-        for connect_on in [true, false, true, false] {
-            units.calls.clear();
-            let line = json!({"control": connect_on}).to_string();
-            if let Some((reply, _)) =
-                change::close_before_answer(&line, &config, true, &records, &mut ears, &mut units)
-            {
-                assert!(reply.get("done").is_some(), "{reply}");
-            } else {
-                let (reply, done) = answer(&line, &config, true);
-                assert!(reply.get("done").is_some(), "{reply}");
-                if done.is_some_and(|done| done.restart_control) {
-                    change::restart_control_when_unlocked(&mut ears, &records, &mut units);
+        fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+            assert!(self.records.lock().is_err());
+            self.calls.push(args.join(" "));
+            match args {
+                ["stop", unit] => {
+                    self.states.insert((*unit).into(), false);
                 }
+                ["restart", unit] => {
+                    self.states.insert((*unit).into(), true);
+                }
+                ["try-restart", _] | ["daemon-reload"] => {}
+                _ => panic!("unexpected {args:?}"),
             }
-            assert_eq!(config.control_dropin.exists(), connect_on);
-            assert_eq!(fs::read(&paths.flag).ok(), before_flag);
-            assert_eq!(fs::read(&paths.pending).unwrap(), before_debt);
+            Ok(())
+        }
+    }
+    let root = Root::new();
+    let config = root.config();
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    fs::create_dir_all(&paths.units).unwrap();
+    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    // The former independent flag cannot keep the kit on after the app says Off.
+    let obsolete = root.0.join("etc/lampOS/kit/on");
+    fs::create_dir_all(obsolete.parent().unwrap()).unwrap();
+    fs::write(&obsolete, "on\n").unwrap();
+    let (folder, records) = records_folder("connect-kit-live");
+    let mut units = Running {
+        records: &records,
+        states: BTreeMap::from([
+            ("lamp-bridge.service".into(), false),
+            ("lamp-eyes.service".into(), true),
+            ("lamp-tasks.service".into(), true),
+            ("lamp-control.service".into(), true),
+        ]),
+        calls: Vec::new(),
+    };
+    let mut ears = idle();
+    let began = std::time::Instant::now();
+    for on in [true, false, true, false] {
+        units.calls.clear();
+        let line = json!({"control": on}).to_string();
+        let reply =
+            change::close_before_answer(&line, &config, true, &records, &mut ears, &mut units)
+                .unwrap()
+                .0;
+        assert!(reply.get("done").is_some(), "{reply}");
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert_eq!(paths.enabled().unwrap(), on);
+        assert_eq!(units.states[lamp_update::developer::BRIDGE], on);
+        assert_eq!(units.calls.first().unwrap(), "stop lamp-bridge.service");
+        assert!(units.calls.contains(&"restart lamp-tasks.service".into()));
+        assert!(units.calls.contains(&"restart lamp-control.service".into()));
+        if on {
+            assert_eq!(units.calls.last().unwrap(), "restart lamp-bridge.service");
             assert_eq!(
-                units.calls,
-                vec![
-                    ("daemon-reload".to_owned(), true),
-                    ("restart lamp-control.service".to_owned(), true),
-                ],
-                "kit={kit_on}, Connect SDK={connect_on}"
+                fs::read_to_string(&config.control_dropin).unwrap(),
+                change::CONTROL_DROPIN_TEXT
             );
         }
-        fs::remove_dir_all(folder).unwrap();
     }
+    eprintln!(
+        "four Connect SDK toggles, synthetic systemd, request-to-done: {} us",
+        began.elapsed().as_micros()
+    );
+    fs::remove_dir_all(folder).unwrap();
 }
