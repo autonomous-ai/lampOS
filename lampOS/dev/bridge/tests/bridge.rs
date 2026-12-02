@@ -37,7 +37,21 @@ struct Lamp {
 
 impl Lamp {
     async fn start(before: impl FnOnce(&Bus, &Path)) -> Self {
-        Self::start_configured(before, |_| {}).await
+        Self::start_with(before, None).await
+    }
+
+    /// With `library` as the lamp library deployed apps get (the one built
+    /// in unless given).
+    async fn start_with(
+        before: impl FnOnce(&Bus, &Path),
+        library: Option<Vec<(String, Vec<u8>)>>,
+    ) -> Self {
+        Self::start_configured(before, |config| {
+            if let Some(library) = library {
+                config.apps.library = library;
+            }
+        })
+        .await
     }
 
     /// With its configuration as `configure` leaves it.
@@ -60,6 +74,7 @@ impl Lamp {
         let mut config = Config::new(bus.clone(), Sockets::under(&run));
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
+        config.apps.root = root.join("apps");
         config.unpublished_for = Duration::from_millis(300);
         configure(&mut config);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1515,4 +1530,393 @@ async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
             _ => assert!(Instant::now() < until, "no event came"),
         }
     }
+}
+
+/// A lamp library of the standard library alone, for the tests: `connect()`
+/// reads `LAMP`, `publish()` advertises a channel and sends on it, as the
+/// real library does (`dev/python`).
+const FAKE_LAMP: &str = r#"
+import base64, json, os, socket, struct
+
+class Lamp:
+    def __init__(self, address):
+        host, port = address.rsplit(":", 1)
+        self.sock = socket.create_connection((host, int(port)))
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(("GET / HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n"
+                           "Sec-WebSocket-Protocol: foxglove.websocket.v1\r\n\r\n" % (address, key)).encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += self.sock.recv(4096)
+        self.channels = {}
+
+    def _send(self, opcode, payload):
+        mask = os.urandom(4)
+        n = len(payload)
+        head = bytes([0x80 | opcode])
+        if n < 126:
+            head += bytes([0x80 | n])
+        else:
+            head += bytes([0x80 | 126]) + struct.pack(">H", n)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def publish(self, topic, value):
+        if topic not in self.channels:
+            self.channels[topic] = len(self.channels) + 1
+            self._send(1, json.dumps({"op": "advertise", "channels": [
+                {"id": self.channels[topic], "topic": topic, "encoding": "json", "schemaName": "json"}]}).encode())
+        self._send(2, struct.pack("<BI", 1, self.channels[topic]) + json.dumps(value).encode())
+
+def connect(address=None):
+    return Lamp(address or os.environ["LAMP"])
+"#;
+
+fn fake_library() -> Vec<(String, Vec<u8>)> {
+    vec![("lamp/__init__.py".into(), FAKE_LAMP.as_bytes().to_vec())]
+}
+
+/// `apps/deploy`'s request for `files`, each as base64.
+fn deploy_request(name: &str, entry: &str, files: &[(&str, &str)]) -> Value {
+    let files: serde_json::Map<String, Value> = files
+        .iter()
+        .map(|(path, text)| {
+            (
+                (*path).to_owned(),
+                json!(base64::engine::general_purpose::STANDARD.encode(text)),
+            )
+        })
+        .collect();
+    json!({"name": name, "entry": entry, "files": files})
+}
+
+/// The app's state, as `apps/list` says it.
+async fn app_state(client: &mut Client, name: &str) -> Option<Value> {
+    let list = client.call("apps/list", json!({})).await.unwrap();
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|app| app["name"] == name)
+        .cloned()
+}
+
+#[tokio::test]
+async fn a_deployed_program_runs_publishes_and_logs() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut heard = lamp.bus.subscribe("kit/hello", "fixture").unwrap();
+    let mut client = Client::connect(&lamp).await;
+    let main = r#"
+import time
+import lamp
+from helper import greeting
+me = lamp.connect()
+n = 0
+while True:
+    me.publish("kit/hello", {"n": n})
+    print(greeting(n), flush=True)
+    n += 1
+    time.sleep(0.1)
+"#;
+    let helper = "def greeting(n):\n    return 'hello %d' % n\n";
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request(
+                "hello",
+                "main.py",
+                &[("main.py", main), ("helper.py", helper)],
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["name"], "hello");
+    assert_eq!(deployed["state"], "running", "{deployed}");
+    assert!(deployed["pid"].as_u64().unwrap() > 0);
+    // What it publishes reaches the bus, as the bridge.
+    let message = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap())
+        .await
+        .unwrap()
+        .expect("the app published");
+    assert_eq!(message.header.source, "bridge");
+    assert!(message.json().unwrap()["n"].is_u64());
+    // Its lines on its own channel.
+    client.subscribe(1, "apps/hello/log").await;
+    let line = client.data(1).await;
+    assert_eq!(line["stream"], "stdout");
+    assert!(
+        line["line"].as_str().unwrap().starts_with("hello "),
+        "{line}"
+    );
+    assert!(line["ts"].as_f64().unwrap() > 1.7e9);
+    // Its files where they go, in a folder of its own.
+    let folder = lamp.root.join("apps/hello");
+    assert!(folder.join("main.py").is_file() && folder.join("helper.py").is_file());
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(lamp.root.join("apps"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700, "the apps folder is made 0700");
+    // Its last lines kept, oldest first, the bridge's start note among them.
+    let kept = client
+        .call("apps/logs", json!({"name": "hello"}))
+        .await
+        .unwrap();
+    let lines = kept["lines"].as_array().unwrap();
+    assert!(
+        lines.iter().any(|line| line["stream"] == "bridge"
+            && line["line"].as_str().unwrap().starts_with("started")),
+        "{kept}"
+    );
+    assert!(lines.iter().any(|line| line["line"] == "hello 0"), "{kept}");
+    // Stopped: it stays deployed, and no longer runs.
+    let stopped = client
+        .call("apps/stop", json!({"name": "hello"}))
+        .await
+        .unwrap();
+    assert_eq!(stopped["state"], "stopped");
+    assert_eq!(stopped["pid"], Value::Null);
+    assert!(folder.is_dir());
+    let started = client
+        .call("apps/start", json!({"name": "hello"}))
+        .await
+        .unwrap();
+    assert_eq!(started["state"], "running");
+    client
+        .call("apps/remove", json!({"name": "hello"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_program_that_exits_is_started_again_later_each_time() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let crash = "import sys\nprint('going', flush=True)\nsys.exit(3)\n";
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("crash", "main.py", &[("main.py", crash)]),
+        )
+        .await
+        .unwrap();
+    client.subscribe(1, "apps/crash/log").await;
+    // Each start's line, and when it came.
+    let mut starts = Vec::new();
+    let until = Instant::now() + Duration::from_secs(12);
+    while starts.len() < 3 && Instant::now() < until {
+        if let Ok(Event::Data {
+            subscription: 1,
+            payload,
+        }) = tokio::time::timeout(Duration::from_millis(200), client.next()).await
+            && payload["stream"] == "bridge"
+            && payload["line"].as_str().unwrap().starts_with("started")
+        {
+            starts.push(Instant::now());
+        }
+    }
+    assert!(starts.len() >= 3, "{} starts", starts.len());
+    let first = starts[1] - starts[0];
+    let second = starts[2] - starts[1];
+    assert!(first >= Duration::from_millis(1_800), "{first:?}");
+    assert!(
+        second >= Duration::from_millis(3_600),
+        "the wait doubles: {first:?} then {second:?}"
+    );
+    let state = app_state(&mut client, "crash").await.unwrap();
+    assert!(state["restarts"].as_u64().unwrap() >= 2, "{state}");
+    let kept = client
+        .call("apps/logs", json!({"name": "crash"}))
+        .await
+        .unwrap();
+    assert!(
+        kept["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|line| line["line"] == "restarting in 2 s"),
+        "{kept}"
+    );
+    assert_eq!(state["last_exit"]["code"], 3, "{state}");
+}
+
+#[tokio::test]
+async fn a_removed_program_is_stopped_and_gone() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let forever = "import time\nwhile True:\n    time.sleep(1)\n";
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("forever", "main.py", &[("main.py", forever)]),
+        )
+        .await
+        .unwrap();
+    let pid = deployed["pid"].as_i64().unwrap() as i32;
+    assert!(client.channel("apps/forever/log").await["lamp_kind"] == "event");
+    let removed = client
+        .call("apps/remove", json!({"name": "forever"}))
+        .await
+        .unwrap();
+    assert_eq!(removed, json!({"name": "forever", "removed": true}));
+    assert!(
+        !lamp.root.join("apps/forever").exists(),
+        "its folder is gone"
+    );
+    assert_eq!(app_state(&mut client, "forever").await, None);
+    let alive = rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap());
+    assert!(alive.is_err(), "its process is gone");
+    // Its log channel is taken back (told while the calls above waited, or
+    // after).
+    let until = Instant::now() + WAIT;
+    while client
+        .channels
+        .iter()
+        .any(|channel| channel["topic"] == "apps/forever/log")
+    {
+        assert!(Instant::now() < until, "its log channel is still there");
+        let _ = tokio::time::timeout(Duration::from_millis(100), client.next()).await;
+    }
+    assert_eq!(
+        client.call("apps/remove", json!({"name": "forever"})).await,
+        Err("no app forever is deployed".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn deploy_holds_to_its_limits() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let main = "print('hi')\n";
+    for (request, why) in [
+        (
+            deploy_request("Bad_Name", "main.py", &[("main.py", main)]),
+            "name is 1 to 32 of a-z, 0-9 and -",
+        ),
+        (
+            deploy_request(&"x".repeat(33), "main.py", &[("main.py", main)]),
+            "name is 1 to 32 of a-z, 0-9 and -",
+        ),
+        (
+            deploy_request(
+                "up",
+                "main.py",
+                &[("main.py", main), ("../escape.py", main)],
+            ),
+            "\"../escape.py\" is not a relative path of plain parts",
+        ),
+        (
+            deploy_request("abs", "main.py", &[("main.py", main), ("/etc/x", main)]),
+            "\"/etc/x\" is not a relative path of plain parts",
+        ),
+        (
+            deploy_request("noentry", "app.py", &[("main.py", main)]),
+            "the entry app.py is not among the files",
+        ),
+        (
+            json!({"name": "notb64", "entry": "main.py", "files": {"main.py": "%%%"}}),
+            "main.py: not base64",
+        ),
+        (
+            json!({"name": "nofiles", "entry": "main.py"}),
+            "files is an object of relative path to base64",
+        ),
+    ] {
+        assert_eq!(
+            client.call("apps/deploy", request).await,
+            Err(why.to_owned())
+        );
+    }
+    // Over 5 MiB in all, though each file is under it (and the message
+    // under 8 MiB).
+    let half = "a".repeat(2_700_000);
+    assert_eq!(
+        client
+            .call(
+                "apps/deploy",
+                deploy_request("big", "main.py", &[("main.py", &half), ("more.py", &half)])
+            )
+            .await,
+        Err("the files are over 5242880 bytes".to_owned())
+    );
+    // Nothing was made of any of them.
+    assert_eq!(client.call("apps/list", json!({})).await, Ok(json!([])));
+    assert_eq!(
+        client.call("apps/start", json!({"name": "ghost"})).await,
+        Err("no app ghost is deployed".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_deploy_of_5_mib_the_most_goes_in_one_message() {
+    const MOST_BYTES: usize = 5 * 1024 * 1024;
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let main = "print('hi')\n";
+    // The most a deploy holds, about 6.7 MiB as base64: one service call.
+    let data = "a".repeat(MOST_BYTES - main.len());
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("big", "main.py", &[("main.py", main), ("data.txt", &data)]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["name"], "big", "{deployed}");
+    let folder = lamp.root.join("apps/big");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("main.py")).unwrap(),
+        main
+    );
+    assert_eq!(
+        std::fs::metadata(folder.join("data.txt")).unwrap().len(),
+        data.len() as u64
+    );
+}
+
+#[tokio::test]
+async fn without_the_lamp_library_a_deploy_is_refused() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(Vec::new())).await;
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(
+        client
+            .call(
+                "apps/deploy",
+                deploy_request("hello", "main.py", &[("main.py", "print(1)\n")])
+            )
+            .await,
+        Err("the lamp library isn't built into this bridge".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_deployed_program_with_the_real_lamp_library_publishes() {
+    // The library built into this bridge from dev/python (first/kit-python),
+    // when it is there.
+    let library = lamp_bridge::AppsConfig::default().library;
+    if library.is_empty() {
+        eprintln!("not run: no lamp library is built into this bridge (dev/python is absent)");
+        return;
+    }
+    let lamp = Lamp::start_with(|_, _| {}, None).await;
+    let mut heard = lamp.bus.subscribe("kit/real", "fixture").unwrap();
+    let mut client = Client::connect(&lamp).await;
+    let main = "import time\nimport lamp\nlamp.connect()\nn = 0\nwhile True:\n    lamp.publish('kit/real', {'n': n})\n    n += 1\n    time.sleep(0.1)\n";
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("real", "main.py", &[("main.py", main)]),
+        )
+        .await
+        .unwrap();
+    let message = tokio::task::spawn_blocking(move || heard.recv(Duration::from_secs(20)).unwrap())
+        .await
+        .unwrap()
+        .expect("the program published through the real library");
+    assert_eq!(message.header.source, "bridge");
+    assert!(message.json().unwrap()["n"].is_u64());
+    client
+        .call("apps/remove", json!({"name": "real"}))
+        .await
+        .unwrap();
 }

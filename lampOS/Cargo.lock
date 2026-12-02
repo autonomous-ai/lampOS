@@ -2327,6 +2327,7 @@ dependencies = [
  "futures-util",
  "lamp-bus",
  "lamp-msgs",
+ "rustix",
  "serde",
  "serde_json",
  "tokio",
