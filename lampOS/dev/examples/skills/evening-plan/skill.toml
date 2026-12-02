@@ -1,0 +1,27 @@
+# Evening plan: a think slow skill (lampOS/dev/skills.md).
+#
+# The voice's model calls its function, evening_plan, when someone asks to
+# plan their evening. The light and the line come at once; the task goes to
+# the lamp's agent (Hermes or OpenClaw), which runs scripts/main.py, follows
+# SKILL.md's Uses, Result and Answer, and its last answer is what the lamp
+# tells when it is ready.
+version = "1.0.0"
+tool = "evening_plan"
+needs = ["voice", "light"]
+# What the script may reach on the lamp: nothing. The lamp reads this back
+# and asks the owner's yes before the first run.
+grants = []
+
+[permissions]
+speak = true
+light = true
+
+[[do]]
+light = { colour = "warm", level = 2, for = "20s", pattern = { kind = "breathe", period = "6s" } }
+
+[[do]]
+say = "Say in a few words that you'll think it over and tell them when the plan is ready. Nothing more: the plan comes later."
+
+# One plain sentence of at most 120 characters, read back for the yes.
+[[do]]
+task = { task = "Plan my evening in three short steps", run = "scripts/main.py" }

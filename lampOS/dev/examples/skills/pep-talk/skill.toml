@@ -1,0 +1,26 @@
+# Pep talk: a think fast skill (lampOS/dev/skills.md).
+#
+# The voice's model calls its function, pep_talk, when someone asks for a pep
+# talk; SKILL.md's description tells it when. Its steps all start together:
+# a nod, a warm light for 30 s, and a note the model speaks from, in the lamp's
+# own character, in the same turn.
+version = "1.0.0"
+tool = "pep_talk"
+needs = ["voice", "body", "light"]
+
+# What it may use, and nothing more: the app shows these before it runs.
+[permissions]
+speak = true
+body = true
+light = true
+
+[[do]]
+body = { gesture = "nod" }
+
+[[do]]
+light = { colour = "warm", level = 4, for = "30s" }
+
+# A note, not the words: the model says it in its own voice. Exact words
+# would be say = { text = "..." }.
+[[do]]
+say = "Give the person a short pep talk in your own words: two or three warm sentences about what they just told you, specific and sure of them. Then stop, with no question at the end."
