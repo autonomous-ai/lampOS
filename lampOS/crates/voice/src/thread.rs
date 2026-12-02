@@ -5304,6 +5304,62 @@ mod tests {
         );
     }
 
+    /// Inside A's own conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD` on,
+    /// as the product ships), a line the lamp began for B, or for no one, is
+    /// still told to A as its words only: a room line by the conversation
+    /// rule, never its note (the Reviewer-lead's HOLD on #9392 at
+    /// 6139e1191c).
+    #[test]
+    fn inside_their_own_conversation_a_line_the_lamp_began_is_its_words_only() {
+        let a = crate::remember::person_id("A");
+        let b = crate::remember::person_id("B");
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let answer = "Hermes answered: B's inbox holds two letters from the clinic.";
+        let mut thread = Thread::new();
+        thread.lamp_for(1, "Floral or woody?", at(0), Some(&a));
+        // A reminder B set: kept for B.
+        thread.written_for(2, "Call the clinic about the test results.", None);
+        thread.kept_for(2, &b);
+        thread.lamp_for(2, "Time for your call.", at(20), None);
+        // Task news, tied to no one.
+        thread.written_for(3, &format!("Tell them their task is done. {answer}"), None);
+        thread.lamp_for(3, "Your inbox summary is ready.", at(40), None);
+        let told = RoomTold {
+            lines: true,
+            lamps: true,
+        };
+        let theirs =
+            thread.recent_told_after_note(&a, at(60), REMEMBERED_FOR, EXCHANGES, None, told);
+        assert_eq!(
+            theirs
+                .iter()
+                .map(|said| said.lamp.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "Floral or woody?",
+                "Time for your call.",
+                "Your inbox summary is ready."
+            ],
+            "A's turn: their conversation, the lamp's lines in it"
+        );
+        assert_eq!(
+            theirs[1..]
+                .iter()
+                .map(|said| said.written.clone())
+                .collect::<Vec<_>>(),
+            [None, None],
+            "A's turn: the lamp's lines in A's conversation are their words only"
+        );
+        let bs = thread.recent_told_after_note(&b, at(60), REMEMBERED_FOR, EXCHANGES, None, told);
+        assert!(
+            bs.iter()
+                .any(|said| said.written.as_deref()
+                    == Some("Call the clinic about the test results.")),
+            "B's turn: B's reminder in full"
+        );
+    }
+
     #[test]
     fn going_on_with_needs_their_own_newest_exchange_within_the_conversation() {
         let now = Instant::now();
