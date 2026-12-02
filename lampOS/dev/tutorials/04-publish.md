@@ -1,57 +1,67 @@
-<!-- checked: fake -->
-# 4. Publish your own topic
+# Publish your own topic
 
-**Goal:** Put your own messages on the lamp's bus and read them back, as its own programs do.
+## Goal
 
-**Time:** 10 minutes
+Send a small message and read back a fresh value on your own topic.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-Publishing is how a program tells the others: the eyes publish `room/presence`, the body
-`body/joint_states`. Your messages go on the lamp's bus the same way, under any name, and
-everything that listens can read them: your Python, another laptop, Mirror.
+Publishers send JSON; listeners receive it. Your topic is separate from the lamp’s sensor and actuator topics. The bridge advertises a new topic after discovering it.
 
-Names of your own, such as `my/...`, are safe to try. The lamp's own topics are not: a message on
-one of them changes what the lamp does.
+## Before you start
 
-## Prerequisites
-
-[3. Services: say and nod](03-services.md).
+Finish [Services](03-services.md). Permission to add one small topic to this developer lamp. It stays on the bus; this tutorial has no delete operation.
 
 ## Tasks
 
-### 1 Publish
+### 1. Prepare
 
-```pycon
->>> import lamp, time
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> lamp.publish("my/hello", {"text": "hi", "n": 0})
->>> time.sleep(2)
->>> {"topic": "my/hello", "type": "json"} in lamp.topics()
-True
+Leave sensor and actuator topic names alone. The program creates a unique name under `tutorial/hello/` so it will not command the lamp.
+
+### 2. Run the program
+
+Save this as `04-publish.py` in your working folder, then run `.venv/bin/python 04-publish.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import secrets
+import time
+import lamp
+
+topic = "tutorial/hello/run_" + secrets.token_hex(4)
+with lamp.connect(timeout=5):
+    lamp.publish(topic, {"stage": "ready"})
+    with lamp.listen(topic, timeout=5, queue_size=8) as messages:
+        wanted = {"stage": "hello", "nonce": secrets.token_hex(8)}
+        lamp.publish(topic, wanted)
+        deadline = time.monotonic() + 5
+        for message in messages:
+            if time.monotonic() > deadline:
+                raise RuntimeError("No matching message before the deadline")
+            if message == wanted:
+                print("Read back my fresh message")
+                break
+        else:
+            raise RuntimeError("Stream ended before the fresh message arrived")
+    print("Topic:", topic)
 ```
 
-The bridge finds a new topic on the bus within two seconds and lists it with the others. Mirror
-shows it in its topic list, with its value.
+### 3. Check the result
 
-### 2 Listen to it
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> hello = lamp.listen("my/hello", timeout=5)
->>> lamp.publish("my/hello", {"text": "hi again", "n": 1})
->>> next(hello)
-{'text': 'hi again', 'n': 1}
->>> hello.close()
+```text
+Read back my fresh message
+Topic: tutorial/hello/run_<random>
 ```
 
-Your message went to the lamp and came back, as it reaches every program listening there: a
-second laptop's Python hears it the same way, and Mirror shows it as it comes.
+The random suffix is different every run. Filter that exact topic in Mirror to see your JSON. The first `ready` value cannot satisfy the readback. The current client waits briefly for a newly published topic to be advertised; a discovery timeout is a failure, not a reason to publish onto a sensor topic.
 
 ## Summary
 
-`lamp.publish(topic, message)` puts a dict on the lamp's bus, where every listener reads it.
+You created a personal topic and observed the message you just published.
 
 ## Next steps
 
-[5. Your first reflex: presence → nod](05-reflex.md).
+Continue with [reflex](05-reflex.md).

@@ -1,88 +1,61 @@
-<!-- checked: read-only -->
-# 2. Topics: see and listen
+# See and listen to topics
 
-**Goal:** List the lamp's topics, read a topic's kept value, and listen to a topic as it changes.
+## Goal
 
-**Time:** 10 minutes
+Read three joint-state messages and ask for the latest one.
+
+**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
 
 ## Background
 
-A topic is a name, such as `room/presence`, that one of the lamp's programs publishes on and any
-other may listen to. Each message is a dict. Each topic has a type, which says what its messages
-hold: `room/presence` is `lamp_msgs/RoomPresence`, `{"someone": bool, "nobody_s": int}`.
+A topic is a named stream. Joint positions arrive without asking the body to move. A new listener may receive a kept value first; it is not proof of new physical motion.
 
-Some topics keep their newest value, such as the air or the room's presence: you get it the moment
-you listen. Others are events, such as a gesture the body played: you get the ones that come after.
+## Before you start
 
-## Prerequisites
-
-[1. Connect, and open Mirror](01-connect.md).
+Finish [Connect](01-connect.md). Keep Mirror open. This page only reads.
 
 ## Tasks
 
-### 1 List topics with their types
+### 1. Prepare
 
-```pycon
->>> import lamp
->>> lamp.connect("lamp-xxxx.local")
-<lamp.Lamp ws://lamp-xxxx.local:8765 open>
->>> for t in lamp.topics():
-...     if t["topic"].startswith("room/"):
-...         print(t["topic"], t["type"])
-...
-room/activity lamp_msgs/RoomActivity
-room/presence lamp_msgs/RoomPresence
-room/state lamp_msgs/RoomState
-room/stood_up lamp_msgs/StoodUp
+In Mirror, filter `body/joint_states`. Its row should show a JSON object; keep the pane visible while the Python listener runs.
+
+### 2. Run the program
+
+Save this as `02-topics.py` in your working folder, then run `.venv/bin/python 02-topics.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+
+```python
+import lamp
+
+with lamp.connect(timeout=5):
+    topics = lamp.topics()
+    print("Joint topic:", any(t["topic"] == "body/joint_states" for t in topics))
+    with lamp.listen("body/joint_states", timeout=3, queue_size=8) as messages:
+        for number in range(1, 4):
+            message = next(messages)
+            print("Sample", number, "joints:", len(message["position"]))
+    newest = lamp.latest("body/joint_states", timeout=2)
+    print("Latest available:", newest is not None)
 ```
 
-Mirror's topic list shows the same, with each one's live value.
+### 3. Check the result
 
-### 2 Read a kept value
+Expected output (device-dependent fields are shown in angle brackets):
 
-```pycon
->>> lamp.latest("air/state")
-{'pm1_0': 81.6, 'pm2_5': 84.9, 'pm4_0': 84.9, 'pm10': 84.9, 'humidity': 28.01, 'temperature': 33.145, 'co2_ppm': 1365, 'feel': 'stuffy'}
->>> lamp.latest("room/presence")
-{'someone': False, 'nobody_s': 4090}
+```text
+Joint topic: True
+Sample 1 joints: 5
+Sample 2 joints: 5
+Sample 3 joints: 5
+Latest available: True
 ```
 
-Nobody has been at this desk for 4,090 seconds. `latest` gives `None` for a topic that keeps no
-value and says nothing within a second.
-
-### 3 Listen
-
-```pycon
->>> from itertools import islice
->>> for presence in islice(lamp.listen("room/presence"), 3):
-...     print(presence)
-...
-{'someone': False, 'nobody_s': 4090}
-{'someone': False, 'nobody_s': 4091}
-{'someone': False, 'nobody_s': 4092}
-```
-
-The kept value comes first, then one message a second. `lamp.listen` goes on until you stop it
-(`Ctrl+C`, or `break`); `islice` stops it after three.
-
-### 4 A fast topic
-
-```pycon
->>> joints = next(lamp.listen("body/joint_states"))
->>> joints["name"]
-['base_yaw', 'shoulder', 'elbow', 'head_roll', 'head_pitch']
->>> [round(radians, 2) for radians in joints["position"]]
-[-0.02, 0.0, -0.0, -0.01, -0.2]
-```
-
-Where each joint is, in radians, about twelve times a second. In Mirror, the 3D lamp is drawn
-from this topic.
+In Mirror, type `body/joint_states` into **Filter topics** and expand its row. Positions are radians, paired with the message’s `name` array; do not assume the order used by `lamp.move`. If the topic is absent or silent, `UnknownTopic`/`Timeout` is a useful diagnosis: confirm the bridge/body are running. `latest()` can return `None`; it does not create a measurement.
 
 ## Summary
 
-`lamp.topics()` lists the topics, `lamp.latest()` reads a kept value, and `lamp.listen()` gives
-each message as it comes.
+A topic listener receives messages; `latest()` gives a cached/kept or next available value. Neither is a command.
 
 ## Next steps
 
-[3. Services: say and nod](03-services.md).
+Continue with [services](03-services.md).
