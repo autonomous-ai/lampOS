@@ -159,7 +159,22 @@ while True:
     time.sleep(1)
 ```
 
-Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. The older bridge used for these captures restarts exits; check the installed bridge's lifecycle policy before deploying a one-shot program. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
+Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
+
+With the restart policy in bridge `bc96d910ed` (#9447), a program that ends
+with exit 0 is **finished**: it is not started again until `lm start` or a
+redeploy, including when the lamp restarts. A one-shot program (ask, speak,
+exit) therefore runs once. One that fails (a nonzero exit code or a crash)
+starts again after 1 second, then 2, 4, and so on up to 30 seconds. A run of
+at least 30 seconds resets that backoff to 1 second. Older bridges may restart
+successful exits too; this policy requires the updated bridge.
+
+For a program that should restart even after exit 0, the upcoming library
+batch adds `lm deploy --always`. **Kit 0.1.28 does not yet accept this flag.**
+The bridge's `always` restart policy is already in #9447; use the CLI option
+only after upgrading to a library that lists it in `lm deploy --help`.
+The launcher sets `LAMP_APP` to the deployed program's name; in Python,
+`lamp.deployed()` returns it.
 
 For the focus-buddy showcase in the integration checkout, run `lm deploy lampOS/dev/showcase/focus-buddy` from the repository root (or `lm deploy dev/showcase/focus-buddy` from inside `lampOS/`).
 
@@ -171,7 +186,7 @@ started heartbeat; lm logs heartbeat -f shows what it says
 
 ## `apps` · List deployed programs
 
-Shows name, state (including running age), pid, restarts and last exit. These are fixture values, not observed processes. **Fake capture.**
+Shows name, state (including running age), pid, restarts and last exit. With the updated bridge, state is `starting`, `running`, `restarting`, `stopping`, `finished` or `stopped`. These are fixture values, not observed processes. **Fake capture.**
 
 ```console
 $ lm apps
@@ -189,6 +204,18 @@ $ lm logs heartbeat
 Heartbeat
 ```
 
+For a one-shot app that finishes successfully on bridge `bc96d910ed`, the
+bridge adds these two log lines. This is expected text checked against the
+bridge source, not another live capture:
+
+```text
+[bridge] exited with code 0
+[bridge] finished (exit 0): not started again until apps/start
+```
+
+These lines describe the app ending; an unbounded `lm logs NAME -f` continues
+following until Ctrl-C. Use `--seconds N` to bound the client wait.
+
 ## `stop` · Stop an app
 
 Stops the named app and keeps its files. **Fake capture.**
@@ -200,7 +227,7 @@ stopped heartbeat
 
 ## `start` · Start a saved app
 
-Requests another start of the deployed app. A reported failed start exits nonzero; check its current state with `lm apps`. **Fake capture.**
+Starts a stopped or finished app again. A reported failed start exits nonzero; check its current state with `lm apps`. **Fake capture.**
 
 ```console
 $ lm start heartbeat
