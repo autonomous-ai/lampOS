@@ -72,6 +72,7 @@ export class Link {
 
   private socket: WebSocket | null = null;
   private wanted = new Map<string, Set<Listener>>();      // topic -> who reads it (kept across connections)
+  private overheard = new Map<string, Set<Listener>>();   // topic -> who hears it while others read it
   /** This connection's subscriptions. One is the bridge's only once a message came on it (`heard`): Foxglove's
       protocol acknowledges nothing, and a refusal may come at any time, so none is taken for bound by time alone. */
   private subscriptions = new Map<number, { topic: string; channel: number; heard: boolean }>();
@@ -113,6 +114,18 @@ export class Link {
       this.byTopic.delete(topic);
       this.subscriptions.delete(id);
       this.send({ op: 'unsubscribe', subscriptionIds: [id] });
+    };
+  }
+
+  /** Hears `topic` while another part of the page reads it, and asks the bridge for nothing: a closed row of a topic
+      the lamp's drawing reads shows what comes, and costs no bytes more. The answer stops it. */
+  overhear(topic: string, listener: Listener): () => void {
+    let hearers = this.overheard.get(topic);
+    if (!hearers) this.overheard.set(topic, (hearers = new Set()));
+    hearers.add(listener);
+    return () => {
+      const now = this.overheard.get(topic);
+      if (now?.delete(listener) && now.size === 0) this.overheard.delete(topic);
     };
   }
 
@@ -462,7 +475,7 @@ export class Link {
       this.onMessage(at.topic, sentNs);
       const payload = new Uint8Array(data, 13);
       const message = parse(payload);
-      for (const listener of [...(this.wanted.get(at.topic) ?? [])]) {
+      for (const listener of [...(this.wanted.get(at.topic) ?? []), ...(this.overheard.get(at.topic) ?? [])]) {
         try {
           listener(message, payload.byteLength, sentNs);
         } catch (error) {

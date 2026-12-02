@@ -169,15 +169,42 @@ const FRESH_S = 2;
 let frames = 0;
 let arrived = 0;
 let captured: unknown = null;
-link.subscribe('camera/jpeg', (message) => {
+/** The newest picture not yet drawn: at most 5 are drawn a second, each the newest that came. */
+let newestPicture = '';
+const takePicture = (message: unknown) => {
   const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
-  camera.src = `data:image/${format};base64,${image.data}`;
+  newestPicture = `data:image/${format};base64,${image.data}`;
   frames += 1;
   arrived = performance.now();
   captured = image.timestamp;
-});
+};
+window.setInterval(() => {
+  if (!newestPicture) return;
+  camera.src = newestPicture;
+  newestPicture = '';
+}, 200);
+// The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
+// bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
+const cameraToggle = $<HTMLButtonElement>('#camera-toggle');
+const cameraFrame = $('#camera-frame');
+let stopCamera: (() => void) | null = null;
+const remembered = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
+const setCamera = (open: boolean) => {
+  try { window.localStorage.setItem('mirror.camera', open ? 'open' : 'closed'); } catch { /* (not kept: open next time) */ }
+  cameraToggle.setAttribute('aria-pressed', String(open));
+  cameraToggle.textContent = open ? 'Close' : 'Open';
+  cameraFrame.hidden = !open;
+  if (open && !stopCamera) stopCamera = link.subscribe('camera/jpeg', takePicture);
+  else if (!open && stopCamera) {
+    stopCamera();
+    stopCamera = null;
+    newestPicture = '';
+  }
+  showCamera();
+};
+cameraToggle.addEventListener('click', () => setCamera(!stopCamera));
 camera.addEventListener('load', () => {
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
@@ -194,9 +221,11 @@ const showCamera = () => {
   camera.dataset.stale = String(Boolean(arrived) && stale);
   const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
   const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
-  cameraNote.textContent = !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
+  cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
+    : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
 window.setInterval(showCamera, 250);
+setCamera(remembered('mirror.camera') !== 'closed');
 
 // ------------------------------------------------------------------ sound and captions
 
@@ -293,9 +322,12 @@ type Row = {
   topic: string; channel: Channel; heavy: boolean; open: boolean; gone: boolean;
   latest: unknown; bytes: number; count: number; times: number[]; last: number; changed: boolean;
   element: HTMLElement; rate: HTMLElement; preview: HTMLElement; body: HTMLPreElement; head: HTMLButtonElement; type: HTMLElement;
+  /** Stops reading the topic for this open row; null while the row is closed (it then only overhears). */
   stop: (() => void) | null; refused: boolean;
 };
 const rows = new Map<string, Row>();
+/** How often a shown topic's value is drawn: at most 5 times a second. */
+const DRAW_EVERY_MS = 200;
 const WINDOW_MS = 3000;
 
 /** A topic's rate over the last few seconds, in words: "12.5 Hz", or how long ago it last said anything. */
@@ -344,29 +376,35 @@ function rowFor(channel: Channel): Row {
     topic: channel.topic, channel, heavy: isSound(channel), open: false, gone: false, latest: undefined, bytes: 0, count: 0, times: [], last: 0,
     changed: false, element, rate, preview, body, head, type, stop: null, refused: false,
   };
-  if (row.heavy) preview.textContent = 'sound blocks · open to watch';
+  preview.textContent = CLOSED(row);
+  // (what comes on the topic, whoever reads it: the row asks for it only while it is open)
+  link.overhear(row.topic, (message, bytes) => {
+    row.latest = message;
+    row.bytes = bytes;
+    row.count += 1;
+    row.last = performance.now();
+    row.times.push(row.last);
+    if (row.times.length > 400) row.times.splice(0, row.times.length - 400);
+    row.changed = true;
+  });
   head.addEventListener('click', () => {
     row.open = !row.open;
     head.setAttribute('aria-expanded', String(row.open));
     body.hidden = !row.open;
     row.changed = true;
-    if (row.heavy) watch(row, row.open);
+    watch(row, row.open);
     draw(row);
   });
   return row;
 }
 
+/** A closed row's line, for a topic nothing on the page reads: the topics list needs only the bridge's channels. */
+const CLOSED = (row: Row) => (row.heavy ? 'sound blocks · open to read' : 'open to read');
+
+/** Reads a row's topic while it is open: a reader that only asks the bridge for it (the row overhears what comes). */
 function watch(row: Row, on: boolean) {
   if (on && !row.stop) {
-    row.stop = link.subscribe(row.topic, (message, bytes) => {
-      row.latest = message;
-      row.bytes = bytes;
-      row.count += 1;
-      row.last = performance.now();
-      row.times.push(row.last);
-      if (row.times.length > 400) row.times.splice(0, row.times.length - 400);
-      row.changed = true;
-    });
+    row.stop = link.subscribe(row.topic, () => undefined);
   } else if (!on && row.stop) {
     row.stop();
     row.stop = null;
@@ -374,8 +412,9 @@ function watch(row: Row, on: boolean) {
 }
 
 function draw(row: Row) {
+  const read = link.reading(row.topic);
   // (a subscription the bridge refused is said, with when it is asked for again, until it is taken)
-  const refusal = row.stop ? link.refusalOf(row.topic) : null;
+  const refusal = read ? link.refusalOf(row.topic) : null;
   row.element.classList.toggle('refused', refusal !== null);
   if (refusal) {
     row.refused = true;
@@ -386,9 +425,19 @@ function draw(row: Row) {
   if (row.refused) {
     row.refused = false;
     row.changed = true;
-    if (row.count === 0) row.preview.textContent = row.heavy ? 'sound blocks · open to watch' : '';
+    if (row.count === 0) row.preview.textContent = read ? '' : CLOSED(row);
   }
-  row.rate.textContent = row.count ? rateOf(row.topic) : row.stop ? 'nothing yet' : '–';
+  // (a topic nobody on the page reads: no rate and no value, which would be an old one; it is read when opened)
+  row.element.classList.toggle('unread', !read);
+  if (!read) {
+    row.rate.textContent = '–';
+    row.preview.textContent = CLOSED(row);
+    row.count = 0;
+    row.times = [];
+    row.latest = undefined;
+    return;
+  }
+  row.rate.textContent = row.count ? rateOf(row.topic) : 'nothing yet';
   if (!row.changed) return;
   row.changed = false;
   if (row.count === 0) return;
@@ -418,7 +467,6 @@ function syncTopics() {
     if (!row) {
       row = rowFor(channel);
       rows.set(topic, row);
-      if (!row.heavy) watch(row, true);
     }
     row.channel = channel;
     row.type.textContent = channel.schemaName;
@@ -437,7 +485,8 @@ function syncTopics() {
 }
 link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
-window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, 400);
+// (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
+window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
 
