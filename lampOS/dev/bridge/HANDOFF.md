@@ -170,14 +170,15 @@ design says.
 - **The library from the lamp itself** (`src/pip.rs`): a laptop installs the
   lamp library from the lamp, offline and in under a second (0.6 s here), with
 
-      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lamp
+      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 
   `GET /pip/` is a page of the two wheels for `--find-links` (with that line,
   the lamp named as the request's `Host` gave it); `/pip/simple/`,
-  `/pip/simple/lamp/` and `/pip/simple/websockets/` are a PEP 503 simple index
+  `/pip/simple/lampos-kit/` and `/pip/simple/websockets/` are a PEP 503 simple index
   of the same (`--index-url http://…:8765/pip/simple/`). The wheels are made in
   memory at the first ask from the library built in for deploy, and kept:
-  `lamp-0.1.0-py3-none-any.whl` of `dev/python/src/lamp/` with `METADATA`
+  `lampos_kit-<version>-py3-none-any.whl` (the distribution `lampos-kit`,
+  imported as `lamp`) of `dev/python/src/lamp/` with `METADATA`
   (name, version, summary, licence, `Requires-Python`, `Requires-Dist:
   websockets>=15,<17` and the source URL, all read from
   `dev/python/pyproject.toml`, built in beside it), `WHEEL`, `entry_points.txt`
@@ -192,11 +193,11 @@ design says.
   `--trusted-host`, since pip ignores a plain-HTTP page from any host but
   loopback (`The repository located at lamp-test.local is not a trusted or
   secure host and is being ignored`, then `No matching distribution found`);
-  and `--no-index`, since PyPI has an unrelated project named `lamp`, 0.2.1
-  (`pip index versions lamp` lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip
-  would take over this 0.1.0 whenever PyPI is in reach. A later plain `pip
-  install -U lamp` would do the same: the distribution's name is the guide's
-  call.
+  and `--no-index`, so PyPI is never asked and the install is offline. PyPI
+  has an unrelated project named `lamp`, 0.2.1 (`pip index versions lamp`
+  lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip took over the kit's
+  0.1.0 whenever PyPI was in reach: the distribution is named `lampos-kit`
+  for that (first/kit-python).
 - **Versions** (`src/version.rs`, for `lm doctor` and the developer agents,
   RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
   (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
@@ -453,7 +454,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `apps/logs` is the library's ask, not in DESIGN.md.
 - The install line adds `--no-index` and `--trusted-host` to the coordinator's
   `pip install --find-links http://lamp-xxxx.local:8765/pip/ --upgrade lamp`
-  (FT-4): without the first, PyPI's unrelated `lamp` 0.2.1 wins; without the
+  (FT-4), now `--upgrade lampos-kit`: without the first, PyPI is asked (its
+  unrelated `lamp` 0.2.1 won while the kit had that name); without the
   second, pip ignores the lamp's page (both shown above with real pip).
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
