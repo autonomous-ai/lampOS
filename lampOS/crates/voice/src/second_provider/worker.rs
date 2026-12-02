@@ -17559,24 +17559,38 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// answer to it (`Thread::written`). An add-on's quoted line is not: neither
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
-/// #2675).
+/// #2675). With `lamp_lines` ([`LAMP_LINES_TOLD`], #9364, the lead's rule of
+/// 2 Dec: everything the lamp says aloud is in the history the next turn
+/// sees), a quoted line (an agent's answer) and a reminder are kept as the
+/// lamp's own lines too, their words their note.
 fn keep_written(
     thread: &mut crate::thread::Thread,
     command: &ProviderInput,
     scopes_context: bool,
-    _lamp_lines: bool,
+    lamp_lines: bool,
 ) {
+    // A written request is admitted as the room's.
+    let note = |thread: &mut crate::thread::Thread, request: u64, text: &str| {
+        if scopes_context {
+            thread.written_for(request, text, None);
+        } else {
+            thread.written(request, text);
+        }
+    };
     match command {
+        ProviderInput::Written {
+            request,
+            text,
+            quoted: true,
+            ..
+        } if lamp_lines => note(thread, *request, text),
         ProviderInput::Written {
             request,
             quoted: true,
             ..
         } => thread.quoted(*request),
-        // A written request is admitted as the room's.
-        ProviderInput::Written { request, text, .. } if scopes_context => {
-            thread.written_for(*request, text, None);
-        }
-        ProviderInput::Written { request, text, .. } => thread.written(*request, text),
+        ProviderInput::Written { request, text, .. } => note(thread, *request, text),
+        ProviderInput::Reminder { request, text, .. } if lamp_lines => note(thread, *request, text),
         _ => {}
     }
 }
