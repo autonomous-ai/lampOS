@@ -13,7 +13,7 @@ import pytest
 from conftest import JOINTS, PRESENCE, lamp_bridge
 from fake_bridge import NO_ANSWER, FakeBridge
 
-import lampos
+import lampkit
 
 
 def until(ready, timeout: float = 3.0) -> None:
@@ -51,7 +51,7 @@ def test_listen_yields_the_kept_value_first_then_each_message_in_order(bridge, l
 def test_listen_raises_timeout_when_nothing_comes(lamp):
     with lamp.listen("voice/heard", timeout=0.2) as heard:
         started = time.monotonic()
-        with pytest.raises(lampos.Timeout):
+        with pytest.raises(lampkit.Timeout):
             next(heard)
         assert time.monotonic() - started < 1.5
 
@@ -129,7 +129,7 @@ def test_publish_on_a_lamp_topic_names_its_type(bridge, lamp):
 def test_a_message_published_here_reaches_a_listener_on_another_connection(bridge, lamp):
     lamp.publish("my/topic", {"x": 0})  # the bridge makes the topic, as its rescan would
     bridge.wait_for(lambda: bridge.published)
-    with lampos.connect("127.0.0.1", bridge.port) as other, other.listen("my/topic", timeout=3) as messages:
+    with lampkit.connect("127.0.0.1", bridge.port) as other, other.listen("my/topic", timeout=3) as messages:
         bridge.wait_for(lambda: "my/topic" in bridge.subscribed())
         lamp.publish("my/topic", {"x": 1})
         assert next(messages) == {"x": 1}
@@ -137,7 +137,7 @@ def test_a_message_published_here_reaches_a_listener_on_another_connection(bridg
 
 
 def test_close_sends_what_was_published_first(bridge):
-    with lampos.connect("127.0.0.1", bridge.port) as lamp:
+    with lampkit.connect("127.0.0.1", bridge.port) as lamp:
         for n in range(50):
             lamp.publish("my/topic", {"n": n})
     bridge.wait_for(lambda: len(bridge.published) == 50)
@@ -175,7 +175,7 @@ def test_a_failed_call_raises_service_error(bridge, lamp):
 
     bridge.add_service("lamp/socket", broken)
     until(lambda: "lamp/socket" in lamp.services())
-    with pytest.raises(lampos.ServiceError, match="lamp/socket failed: no such socket"):
+    with pytest.raises(lampkit.ServiceError, match="lamp/socket failed: no such socket"):
         lamp.call("lamp/socket", {"path": "/run/nothing.sock", "line": {}})
 
 
@@ -183,7 +183,7 @@ def test_a_call_with_no_answer_times_out_and_the_connection_goes_on(bridge, lamp
     bridge.add_service("slow", lambda request: NO_ANSWER)
     until(lambda: "slow" in lamp.services())
     started = time.monotonic()
-    with pytest.raises(lampos.Timeout, match="slow did not answer"):
+    with pytest.raises(lampkit.Timeout, match="slow did not answer"):
         lamp.call("slow", timeout=0.3)
     assert time.monotonic() - started < 2
     assert lamp.call("voice/say", {"text": "still here"}) == {"outcome": "spoken"}
@@ -198,21 +198,21 @@ def test_a_service_that_goes_away_mid_call_fails_the_call(bridge, lamp):
     bridge.wait_for(lambda: ("slow", {}) in bridge.calls)
     bridge.remove_service("slow")
     thread.join(3)
-    assert isinstance(failed[0], lampos.ServiceError)
+    assert isinstance(failed[0], lampkit.ServiceError)
     assert "slow" not in lamp.services()
 
 
 def test_unknown_topics_and_services_raise_with_a_suggestion(lamp):
-    with pytest.raises(lampos.UnknownTopic, match="did you mean 'room/presence'"):
+    with pytest.raises(lampkit.UnknownTopic, match="did you mean 'room/presence'"):
         lamp.listen("room/presense")
-    with pytest.raises(lampos.UnknownTopic):
+    with pytest.raises(lampkit.UnknownTopic):
         lamp.latest("no/such")
-    with pytest.raises(lampos.UnknownTopic):
+    with pytest.raises(lampkit.UnknownTopic):
         lamp.subscribe("no/such", print)
-    with pytest.raises(lampos.UnknownService, match="did you mean 'voice/say'"):
+    with pytest.raises(lampkit.UnknownService, match="did you mean 'voice/say'"):
         lamp.call("voice/sya", {"text": "Hi"})
-    assert issubclass(lampos.UnknownTopic, LookupError)
-    assert issubclass(lampos.UnknownService, lampos.LampError)
+    assert issubclass(lampkit.UnknownTopic, LookupError)
+    assert issubclass(lampkit.UnknownService, lampkit.LampError)
 
 
 def test_publish_and_call_take_only_json(lamp):
@@ -270,15 +270,15 @@ def test_a_lost_connection_ends_listen_after_what_came_and_fails_calls(bridge, l
         bridge.emit("voice/heard", {"text": "last words"})
         bridge.drop_clients()
         assert next(heard) == {"text": "last words"}
-        with pytest.raises(lampos.NotConnected):
+        with pytest.raises(lampkit.NotConnected):
             next(heard)
-    with pytest.raises(lampos.NotConnected, match="closed the connection"):
+    with pytest.raises(lampkit.NotConnected, match="closed the connection"):
         lamp.call("voice/say", {"text": "Hi"})
     assert lamp.closed
 
 
 def test_close_ends_a_listener_in_another_thread(bridge):
-    lamp = lampos.connect("127.0.0.1", bridge.port)
+    lamp = lampkit.connect("127.0.0.1", bridge.port)
     got = []
 
     def read():
@@ -293,12 +293,12 @@ def test_close_ends_a_listener_in_another_thread(bridge):
     thread.join(3)
     assert got == ["ended"]
     assert lamp.closed
-    with pytest.raises(lampos.NotConnected):
+    with pytest.raises(lampkit.NotConnected):
         lamp.topics()
 
 
 def test_statuses_are_logged_and_other_messages_ignored(bridge, lamp, caplog):
-    with caplog.at_level(logging.INFO, logger="lampos"):
+    with caplog.at_level(logging.INFO, logger="lampkit"):
         bridge.send_all({"op": "status", "level": 1, "message": "the camera is closed", "id": "camera"})
         bridge.send_all({"op": "removeStatus", "statusIds": ["camera"]})
         bridge.send_all({"op": "status", "level": 2, "message": "the body stopped"})
@@ -317,8 +317,8 @@ def test_connecting_to_nothing_raises_not_connected_at_once():
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     started = time.monotonic()
-    with pytest.raises(lampos.NotConnected) as raised:
-        lampos.connect("127.0.0.1", port, timeout=2)
+    with pytest.raises(lampkit.NotConnected) as raised:
+        lampkit.connect("127.0.0.1", port, timeout=2)
     assert isinstance(raised.value, ConnectionError)
     assert time.monotonic() - started < 2
 
@@ -326,8 +326,8 @@ def test_connecting_to_nothing_raises_not_connected_at_once():
 def test_a_server_without_the_foxglove_subprotocol_is_refused():
     bridge = FakeBridge(subprotocol=None)
     try:
-        with pytest.raises(lampos.NotConnected, match="foxglove.websocket.v1"):
-            lampos.connect("127.0.0.1", bridge.port, timeout=2)
+        with pytest.raises(lampkit.NotConnected, match="foxglove.websocket.v1"):
+            lampkit.connect("127.0.0.1", bridge.port, timeout=2)
     finally:
         bridge.close()
 
@@ -336,8 +336,8 @@ def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
     bridge = FakeBridge(hello=False)
     try:
         started = time.monotonic()
-        with pytest.raises(lampos.NotConnected, match="serverInfo"):
-            lampos.connect("127.0.0.1", bridge.port, timeout=0.5)
+        with pytest.raises(lampkit.NotConnected, match="serverInfo"):
+            lampkit.connect("127.0.0.1", bridge.port, timeout=0.5)
         assert time.monotonic() - started < 3
     finally:
         bridge.close()
@@ -346,8 +346,8 @@ def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
 def test_a_bridge_without_client_publish_refuses_publish_clearly():
     bridge = lamp_bridge(capabilities=("services",))
     try:
-        with lampos.connect("127.0.0.1", bridge.port) as lamp:
-            with pytest.raises(lampos.LampError, match="clientPublish"):
+        with lampkit.connect("127.0.0.1", bridge.port) as lamp:
+            with pytest.raises(lampkit.LampError, match="clientPublish"):
                 lamp.publish("my/topic", {"x": 1})
             assert lamp.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
     finally:
@@ -356,7 +356,7 @@ def test_a_bridge_without_client_publish_refuses_publish_clearly():
 
 
 def test_the_version_is_the_packages():
-    assert importlib.metadata.version("lampos") == lampos.__version__
+    assert importlib.metadata.version("lampkit") == lampkit.__version__
 
 
 def _raises(do):

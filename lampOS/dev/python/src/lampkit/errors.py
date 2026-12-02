@@ -2,7 +2,7 @@
 
 
 class LampError(Exception):
-    """Every error lampos raises."""
+    """Every error lampkit raises."""
 
 
 class NotConnected(LampError, ConnectionError):
