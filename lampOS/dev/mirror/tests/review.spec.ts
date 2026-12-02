@@ -139,6 +139,7 @@ test('4. A publish is "sent", and the bridge refusing it is shown beside it', as
   await page.click('#publish button[type="submit"]');
   await expect(note).toContainText('sent on mirror/ok at');
   await expect(note).toHaveAttribute('data-bad', 'false');
+  await page.locator('.topic[data-topic="mirror/ok"] .topic-head').click({ timeout: 5000 });
   await expect(page.locator('.topic[data-topic="mirror/ok"] .preview')).toContainText('{"x":1}', { timeout: 5000 });
   await page.waitForTimeout(500);
   await expect(note).toHaveAttribute('data-bad', 'false');
@@ -377,8 +378,9 @@ test('11. A refused subscribe is not taken for a refused publish, is said in its
     { stdio: 'ignore' });
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
-    // air/state: refused twice, said in its row, then read
+    // air/state, opened: refused twice, said in its row, then read
     const air = page.locator('.topic[data-topic="air/state"]');
+    await air.locator('.topic-head').click();
     await expect(air.locator('.preview')).toContainText('refused by the bridge: air/state: the feed could not be opened');
     await expect(air.locator('.preview')).toContainText('temperature_c', { timeout: 15_000 });
 
@@ -387,6 +389,7 @@ test('11. A refused subscribe is not taken for a refused publish, is said in its
     await page.fill('#publish-body', '{"x": 1}');
     await page.click('#publish button[type="submit"]');
     await expect(page.locator('#publish-note')).toContainText('sent on mirror/x');
+    await page.locator('.topic[data-topic="mirror/x"] .topic-head').click({ timeout: 5000 });
     await expect(page.locator('.topic[data-topic="mirror/x"] .preview')).toContainText('refused by the bridge: mirror/x: the feed could not be opened', { timeout: 5000 });
     await page.waitForTimeout(500);
     await expect(page.locator('#publish-note')).toContainText('sent on mirror/x');
@@ -475,6 +478,7 @@ test('14. A refusal for room that comes 6 s late still has the subscription let 
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await connected(page, `/?lamp=127.0.0.1:${port}`);
+    await page.locator('.topic[data-topic="air/state"] .topic-head').click();
     const air = page.locator('.topic[data-topic="air/state"] .preview');
     await expect(air).toContainText('refused by the bridge: 256 subscriptions are held already, the most', { timeout: 12_000 });
     await expect(air).toContainText('temperature_c', { timeout: 10_000 });
