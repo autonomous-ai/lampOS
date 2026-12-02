@@ -66,7 +66,7 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
     code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: the bridge is off: an organiser turns the kit on, on the lamp, with sudo lamp-setup kit on (the app's Connect SDK doesn't)" in out
+    assert "fix: the kit is off on this lamp: in the app, open the lamp → </> → Connect SDK, turn it on" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -484,8 +484,8 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
     assert lm(capsys, "mirror", "--no-open", "--lamp", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
         f"lm: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
-        "browser may still open the page\n      fix: the bridge is off: an organiser turns the kit on, on the lamp, with sudo "
-        "lamp-setup kit on (the app's Connect SDK doesn't)\n"
+        "browser may still open the page\n      fix: the kit is off on this lamp: in the app, open the lamp → </> → Connect "
+        "SDK, turn it on\n"
     ))
     monkeypatch.delenv("LAMP", raising=False)
     code, _, err = lm(capsys, "ls")
