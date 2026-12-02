@@ -354,7 +354,7 @@ mod tests {
             .chain(UNCHANGED.iter().copied())
         {
             assert!(
-                matches!(keep_text(said, false, now(), Some(&zone)), Cow::Borrowed(kept) if kept == *said),
+                matches!(keep_text(said, false, now(), Some(&zone)), Cow::Borrowed(kept) if kept == said),
                 "{said}"
             );
         }
