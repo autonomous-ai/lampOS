@@ -39,8 +39,7 @@ def bridge(monkeypatch):
     server.add_topic("mic2/audio", kept={"audio": {"sample_rate": 16000, "channels": 1, "sample_format": "S16LE"}, "pcm_b64": base64.b64encode(bytes(640)).decode()})
     server.remove_service("think/fast")
     server.add_service("think/fast", lambda request: {"text": "Hello"})
-    monkeypatch.setattr(fixtures, "ANSWER", "Take a short stretch break.")
-    fixtures.FakeAgent(server, names_store=True)
+    fixtures.FakeAgent(server, answer="Take a short stretch break.")
     monkeypatch.setenv("LAMP", f"127.0.0.1:{server.port}")
     lamp.close()
     lamp._default = None
