@@ -310,6 +310,7 @@ def _doctor(args: argparse.Namespace) -> int:
             topics, services = lamp.topics(), lamp.services()
             theirs = _lamps_library(lamp, address, port)
             asleep = lamp._asleep()
+            stance = lamp._stance()
     except LampError as error:
         check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
         return done(UNREACHABLE)
@@ -325,6 +326,8 @@ def _doctor(args: argparse.Namespace) -> int:
             check(True, f"{DISTRIBUTION} {__version__} here, as on your lamp")
     if asleep:
         check(True, f"{asleep}: it drops gestures and moves until it wakes", 'say "Hey Lamp" to wake it', note=True)
+    for said, fix in stance:
+        check(True, said, fix, note=True)
     return done(code)
 
 
@@ -557,8 +560,17 @@ def _slow(args: argparse.Namespace) -> int:
         else:
             print(f"step {each.get('n')}: {each.get('kind')} {each.get('tool') or ''}".rstrip(), flush=True)
 
+    said: list[str] = []
+
+    def state(each: str, seconds: float) -> None:  # as it changes, and every 10 s it stays
+        if args.json:
+            _print_json({"state": each, "seconds": round(seconds, 1)})
+        else:
+            print(f"{each}, {seconds:.0f} s" if said and said[-1] == each else each, flush=True)
+        said.append(each)
+
     with _connect(args) as lamp:
-        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout)
+        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state)
     if args.json:
         _print_json({"answer": answer})
     else:

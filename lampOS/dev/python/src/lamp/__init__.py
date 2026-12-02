@@ -143,9 +143,12 @@ def think_fast(prompt: str, system: str | None = None, *, timeout: float | None 
 
 
 def think_slow(
-    task: str, on_step: Callable[[dict[str, Any]], Any] | None = None, timeout: float | None = 600.0
+    task: str,
+    on_step: Callable[[dict[str, Any]], Any] | None = None,
+    timeout: float | None = 600.0,
+    on_state: Callable[[str, float], Any] | None = None,
 ) -> str | None:
-    return _the_lamp().think_slow(task, on_step, timeout)
+    return _the_lamp().think_slow(task, on_step, timeout, on_state)
 
 
 def move(
