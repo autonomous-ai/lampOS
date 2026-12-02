@@ -367,3 +367,71 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
         assert boundary.is_set() and not worker.is_alive()
         assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
     assert "'state': 'over'" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["clean", "refused", "overflow"])
+def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys, mode):
+    """Overflow after the top-of-loop check cannot turn a refusal into success."""
+    from lamp.client import _NumberedInbox, _SendMarks
+
+    boundary, entered, release = threading.Event(), threading.Event(), threading.Event()
+    inboxes, takes = [], []
+    written, take = _SendMarks.written, _NumberedInbox.take_numbered
+
+    def marked(self):
+        written(self)
+        inboxes.append(self._inbox)
+        boundary.set()
+
+    def paused(self, timeout):
+        takes.append(True)
+        if len(takes) == 2:
+            entered.set()
+            assert release.wait(3)
+        return take(self, timeout)
+
+    monkeypatch.setattr(_SendMarks, "written", marked)
+    monkeypatch.setattr(_NumberedInbox, "take_numbered", paused)
+    demo = load("new_gesture")
+
+    def emit(state, name=None):
+        bridge.emit("body/gesture", {"name": name or demo.NAME, "state": state, "why": "busy, conversation"})
+
+    def mood(request):
+        assert boundary.wait(3)
+        emit("began")
+        return {"sent": True}
+    bridge.add_service("body/mood", mood)
+
+    def produce():
+        if not entered.wait(3):
+            return
+        inbox = inboxes[0]
+        if mode == "clean":
+            emit("over")
+        else:
+            emit("dropped")
+            emit("began")
+            emit("over")
+            if mode == "overflow":
+                for _ in range(inbox._size - 1):
+                    emit("progress", name="another")
+                bridge.wait_for(lambda: inbox.dropped == 2 and len(inbox._items) == inbox._size)
+        release.set()
+
+    worker = threading.Thread(target=produce)
+    worker.start()
+    try:
+        if mode == "clean":
+            demo.main()
+            assert "'state': 'over'" in capsys.readouterr().out
+        else:
+            with pytest.raises(lamp.ServiceError, match="lost" if mode == "overflow" else "busy"):
+                demo.main()
+            assert "'state': 'over'" not in capsys.readouterr().out
+    finally:
+        release.set()
+        worker.join(4)
+        assert entered.is_set() and not worker.is_alive()
+        assert len(bridge.calls) == 1 and not bridge.published and not bridge.violations
+        assert inboxes[0].dropped == (2 if mode == "overflow" else 0)
