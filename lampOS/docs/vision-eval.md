@@ -194,8 +194,13 @@ the next day, and strangers who are not pictures.
   after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG` turns
   `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
   unit with the switch on uses the product's); "The mismatch switch"
-  below. Give each replay its own `--out` when others replay the same
-  recording.
+  below. `--bars same=L,rematch=L,hold=L,sticky=S` sets other bars than
+  the product's (the match, T7's rematch, the hold's and the mismatch's
+  bar, the sticky hold's seconds), and `--cache FILE` keeps each look's
+  faces and the near face's print at a check (owner-only), read when it is
+  there, so a setting replays in under a second: "The bars and the hold
+  time" below. Give each replay its own `--out` when others replay the
+  same recording.
 - **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path
@@ -369,6 +374,57 @@ counted run, about 12 s; alone it catches the live third fake 0.7 s after Enter.
 (T4 with the switch), other light, a person without glasses, the switch on
 a lamp (only the replay ran it; with it off the replay equals the lamp to
 the look on all three recordings).
+
+## The bars and the hold time, tuned 3 December 2026
+
+**Tuning data only:** one real person (PA, in glasses), the solo session
+and the dry run's two parts, and generated strangers: 43 people files, the
+eyes' 20-person limit each, 22 with PA and 19 strangers (`a-`), 21 with 20
+strangers and PA removed (`b-`). `LAMP_FACE_MISMATCH_LETS_GO` on with the
+product's limits throughout. Replayed with `lamp-eyes-replay --bars`, each
+setting on every file from each recording's `--cache` (the faces and
+prints once per recording, 0.3 s a replay after that; the cached replay
+equals the frames' to the look). Counted: (i) PA's own file, the rubric
+(the solo session on the refined labels above); (ii) the b-files, the
+seconds PA sits (outside the 5 s grace) named as anyone, summed over files
+and as a union of seconds; (iii) the a-files, the seconds any stranger is
+named, wherever.
+
+| Setting (match, T7 rematch, hold/mismatch bar, sticky) | PA's own rows | b: PA named a stranger, s summed (union, events) | a: a stranger named, s summed (union) |
+|---|---|---|---|
+| Today: 0.363, 0.30, 0.30, 30 s | as today | 698 (249, 45) | 1,755 (147) |
+| 0.363, 0.363, 0.36, any | unchanged | 585 (164, 45) | 1,504 (147) |
+| 0.40, any, 0.30, 30 s | unchanged | 295 (44, 25) | 1,068 (144) |
+| 0.40, any, 0.36, 30 s | unchanged | 268 (44, 25) | 1,000 (144) |
+| **0.45, 0.30 or 0.40, 0.36, 30 or 15 s (recommended)** | **unchanged** | **46 (30, 5)** | **307 (90)** |
+| 0.45, 0.30, 0.30, 30 s | unchanged | 54 (30, 5) | 315 (98) |
+| 0.50, 0.30, 0.36, 30 s | unchanged | 9 (7, 2) | 71 (39) |
+
+In the 54-setting grid (rematch 0.30, 0.33, 0.363; hold 0.30, 0.33, 0.36;
+match 0.363, 0.40; sticky 30, 15, 10 s) no setting made any of PA's rows
+worse: wrong name 0, held facing 96.2 %, turned 100 %, work 100 %, flicker
+0.60, swaps 0.6 s, the dry run unchanged. The match bar is the lever: the
+T7 rematch bar mattered only with the match at 0.363 (698 to 684 s with
+the hold's bar at 0.30, 599 to 585 at 0.36), and the sticky time not at
+all (3 s more of a-files' names at 10 s). Every stranger second was in the solo
+session; the dry run's parts had none. With strangers in the people file
+the a-files' names came mostly while the generated face sat in the seat
+(955 of 1,755 s today, 200 of 307 at 0.45), then on the empty seat, then on
+PA.
+
+What a higher bar costs PA, read from the checks (not visible in the
+rubric, where the sticky hold keeps a matched name and no arrival could be
+timed): PA's own prints at or over the bar, 0.363 / 0.40 / 0.45 / 0.50,
+were 90 / 89 / 88 / 87 % in the solo session, 92 / 92 / 91 / 91 % and 90 /
+87 / 87 / 83 % in the dry run's parts.
+
+**Recommended:** a match at 0.45, the hold's and the mismatch's bar at
+0.36, T7's rematch and the sticky hold as they are. It cut PA named as a
+stranger from 698 s to 46 s summed (249 to 30 s as a union; 45 events to 5)
+and a stranger named from 1,755 to 307 s, for 1 to 3 points of PA's prints
+under the bar. It is not built into the product: only the replay sets
+bars. The next step is a switch for it and an exam recording with real
+people, other light and someone without glasses.
 
 ## What was not shown
 
