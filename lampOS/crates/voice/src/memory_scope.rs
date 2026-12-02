@@ -3688,6 +3688,80 @@ mod tests {
         );
     }
 
+    /// S5 (#9374): a look names freshly only from the known file with no
+    /// held mark. The eyes' held mark (`LAMP_FACE_STICKY` on) or their
+    /// unsure hold's name moved aside (#5738, whatever the sticky switch)
+    /// is a name held, never a naming at the desk.
+    #[test]
+    fn a_look_names_freshly_only_an_unheld_known_file() {
+        let (directory, known) = known_in("naming");
+        let (held_mark, aside) = (
+            crate::known_faces::known_held_of(&known),
+            crate::speaking_faces::known_unsure_of(&known),
+        );
+        std::fs::write(&known, "Alpha\n").unwrap();
+        assert_eq!(Naming::read(&known, true), (Naming::Fresh, known.clone()));
+        std::fs::write(&held_mark, "").unwrap();
+        assert_eq!(
+            Naming::read(&known, true),
+            (Naming::HeldSticky, known.clone())
+        );
+        assert_eq!(
+            Naming::read(&known, false),
+            (Naming::Fresh, known.clone()),
+            "the sticky switch off"
+        );
+        std::fs::remove_file(&held_mark).unwrap();
+        std::fs::rename(&known, &aside).unwrap();
+        for sticky in [true, false] {
+            assert_eq!(
+                Naming::read(&known, sticky),
+                (Naming::HeldUnsure, aside.clone()),
+                "sticky {sticky}"
+            );
+        }
+        assert!(!Naming::Fresh.held());
+        assert!(Naming::HeldSticky.held() && Naming::HeldUnsure.held());
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// S5 (#9374), V2's ask: the eyes' unsure hold (#5738) moves the name
+    /// aside and the face cache still reads it, but it is held, not matched:
+    /// the owner's name held unsure on the one face in view never names the
+    /// owner, or anyone, at the desk. The scope is as before: theirs, not
+    /// sticky.
+    #[test]
+    fn an_unsure_held_name_never_names_anyone_at_the_desk() {
+        crate::at_desk::set_on_for_test(true);
+        crate::known_faces::owner_for_test(Some(Some("Desk Unsure W".into())));
+        crate::at_desk::forget();
+        let (directory, known) = known_in("unsure-desk");
+        let aside = crate::speaking_faces::known_unsure_of(&known);
+        std::fs::write(&aside, "Desk Unsure W\n").unwrap();
+        let (naming, from) = Naming::read(&known, true);
+        let cache = FaceCache::default();
+        assert!(cache.replace_marked(
+            cache.begin_refresh(),
+            crate::known_faces::FaceObservation::read(&from),
+            Some(1),
+            naming
+        ));
+        let at = crate::at_desk::now();
+        let scope = cache.snapshot(Instant::now());
+        crate::known_faces::owner_for_test(None);
+        crate::at_desk::set_on_for_test(false);
+        std::fs::remove_dir_all(&directory).unwrap();
+        assert_eq!((naming, from), (Naming::HeldUnsure, aside));
+        assert!(
+            !matches!(
+                at,
+                crate::at_desk::AtDesk::Owner(_) | crate::at_desk::AtDesk::Known(_)
+            ),
+            "{at:?}"
+        );
+        assert!(scope.person().is_some() && !scope.sticky(), "{scope:?}");
+    }
+
     /// The sticky plan's T1 under `LAMP_FACE_NO_FACE_HOLD` ((a)-(e), the
     /// owner's call on #7933, 20 Nov 01:55, overruling #7814's held-only
     /// condition): the person is matched and answered, then the eyes have
