@@ -144,8 +144,28 @@ pub struct KeyHome {
 /// The key's folder for the lamp in `dir`: `$XDG_RUNTIME_DIR/lamp-sim-voice-<name>-<hash>` when that
 /// variable names an absolute folder that is the user's own and mode 0700; else `dir/voice/keep`.
 pub fn key_home(dir: &Path, runtime: Option<&OsStr>) -> KeyHome {
+    match runtime_folder(dir, runtime, "lamp-sim-voice", 32) {
+        Some(path) => KeyHome {
+            path,
+            in_memory: true,
+        },
+        None => KeyHome {
+            path: dir.join("voice").join("keep"),
+            in_memory: false,
+        },
+    }
+}
+
+/// `$XDG_RUNTIME_DIR/<prefix>-<name>-<hash>` for the lamp in `dir`, when that variable names an absolute folder that is the
+/// user's own and mode 0700 (memory-backed storage on a lamp's computer); else none.
+fn runtime_folder(
+    dir: &Path,
+    runtime: Option<&OsStr>,
+    prefix: &str,
+    name_chars: usize,
+) -> Option<PathBuf> {
     use std::hash::{Hash, Hasher};
-    let usable = runtime
+    let runtime = runtime
         .map(Path::new)
         .filter(|path| path.is_absolute())
         .filter(|path| {
@@ -154,37 +174,40 @@ pub fn key_home(dir: &Path, runtime: Option<&OsStr>) -> KeyHome {
                     && info.uid() == rustix::process::geteuid().as_raw()
                     && info.mode() & 0o077 == 0
             })
-        });
-    match usable {
-        Some(runtime) => {
-            let name: String = dir
-                .file_name()
-                .map_or_else(|| "lamp".to_owned(), |n| n.to_string_lossy().into_owned())
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || c == '-' {
-                        c
-                    } else {
-                        '_'
-                    }
-                })
-                .take(32)
-                .collect();
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            dir.hash(&mut hasher);
-            KeyHome {
-                path: runtime.join(format!(
-                    "lamp-sim-voice-{name}-{:08x}",
-                    hasher.finish() as u32
-                )),
-                in_memory: true,
+        })?;
+    let name: String = dir
+        .file_name()
+        .map_or_else(|| "lamp".to_owned(), |n| n.to_string_lossy().into_owned())
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
             }
-        }
-        None => KeyHome {
-            path: dir.join("voice").join("keep"),
-            in_memory: false,
-        },
-    }
+        })
+        .take(name_chars)
+        .collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    dir.hash(&mut hasher);
+    let name = if name.is_empty() {
+        String::new()
+    } else {
+        format!("{name}-")
+    };
+    Some(runtime.join(format!("{prefix}-{name}{:08x}", hasher.finish() as u32)))
+}
+
+/// Where the lamp's bus lives for the run: `$XDG_RUNTIME_DIR/lamp-sim-bus-<name>-<hash>` (memory) when there is one, else `DIR/bus`.
+/// A lamp's bus is on tmpfs (`/run/lampos-bus`); on a disk the bus's own filesystem work inside every publish (the presence file
+/// rewritten once a second: truncate and rename, and a scan of the subscribers) stalls for 70-120 ms when the disk is busy, which
+/// stalled lamp-controls' loop past the privacy reading's 50 ms and the real voice with it.
+pub fn bus_root(dir: &Path, runtime: Option<&OsStr>) -> PathBuf {
+    // No lamp name in it, and a runtime folder whose own path is long is not used: a Unix socket's address holds 103 bytes and the
+    // longest socket under the bus (`<topic>/subs/<subscriber>.<pid>.<n>.sock`) needs about 65 of them.
+    runtime_folder(dir, runtime, "lamp-sim-bus", 0)
+        .filter(|path| path.as_os_str().len() <= 44)
+        .unwrap_or_else(|| dir.join("bus"))
 }
 
 /// The line said when the key's copy is on the disk.
@@ -1521,6 +1544,53 @@ mod tests {
         KeyGuard::new(&held).disarm();
         assert!(held.exists(), "disarmed: the caller's guard takes over");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The bus is in memory when the user has a private runtime folder (as a lamp's is), on the disk beside the lamp otherwise, when
+    /// the folder is not private, or when its path is so long that a socket under the bus would not fit a Unix address (103 bytes);
+    /// it is the same folder for the same lamp, carries no lamp name, and is not the key's.
+    #[test]
+    fn the_bus_is_in_memory_when_there_is_a_short_private_runtime_folder() {
+        let dir = folder("bus-root");
+        let run = PathBuf::from(format!("/tmp/lsb-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&run);
+        fs::create_dir_all(&run).unwrap();
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o700)).unwrap();
+        let here = bus_root(&dir, Some(run.as_os_str()));
+        assert!(here.starts_with(&run), "{}", here.display());
+        assert!(
+            here.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("lamp-sim-bus-"),
+            "{}",
+            here.display()
+        );
+        assert!(
+            !here.to_string_lossy().contains("bus-root"),
+            "no lamp name in it"
+        );
+        assert!(
+            here.as_os_str().len() + "/speaker1/play/subs/sim_page_speaker.4194304.99.sock".len()
+                < 103
+        );
+        assert_eq!(here, bus_root(&dir, Some(run.as_os_str())));
+        assert_ne!(here, key_home(&dir, Some(run.as_os_str())).path);
+        assert_eq!(bus_root(&dir, None), dir.join("bus"));
+        assert_eq!(
+            bus_root(&dir, Some(OsStr::new("relative"))),
+            dir.join("bus")
+        );
+        // A runtime folder with a long path is not used.
+        let long = runtime("bus-root-a-long-runtime-folder-name-that-does-not-fit");
+        assert_eq!(bus_root(&dir, Some(long.as_os_str())), dir.join("bus"));
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(bus_root(&dir, Some(run.as_os_str())), dir.join("bus"));
+        let _ = (
+            fs::remove_dir_all(&dir),
+            fs::remove_dir_all(&run),
+            fs::remove_dir_all(&long),
+        );
     }
 
     #[test]
