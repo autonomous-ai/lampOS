@@ -93,7 +93,7 @@ pub struct Config {
     pub apps: AppsConfig,
     /// How long a topic a client brought onto the bus stays a channel once
     /// no client publishes on it: 10 s, past a deployed app's first
-    /// restarts.
+    /// restarts. One declared `latest` stays.
     pub unpublished_for: Duration,
 }
 
@@ -272,7 +272,9 @@ pub(crate) async fn rescan_once(shared: &Arc<Shared>) {
     let _one = shared.rescanning.lock().await;
     let bus = shared.config.bus.clone();
     // The topics clients made that nobody publishes now: left out, unless
-    // something besides this bridge publishes one.
+    // one is declared `latest`, a program's state, whose channel and kept
+    // value stay (a tester's `lm pub --latest` value was gone 12 s after
+    // its publisher left), or something besides this bridge publishes one.
     let unpublished = shared
         .client_topics()
         .unpublished(Instant::now(), shared.config.unpublished_for);
@@ -281,7 +283,9 @@ pub(crate) async fn rescan_once(shared: &Arc<Shared>) {
             found
                 .into_iter()
                 .filter(|found| {
-                    !unpublished.contains(&found.topic) || published_elsewhere(&bus, &found.topic)
+                    found.kind == channels::LATEST
+                        || !unpublished.contains(&found.topic)
+                        || published_elsewhere(&bus, &found.topic)
                 })
                 .collect::<Vec<_>>()
         })
