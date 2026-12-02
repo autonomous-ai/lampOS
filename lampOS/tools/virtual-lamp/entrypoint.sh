@@ -111,14 +111,16 @@ if [ "${#agent[@]}" -gt 0 ]; then
     # `lamp pair` and are never printed or written, and the paired home is private (0700, in the lamp's own private folder, gone with the container's run).
     MCPHOME="$PRIV/oc-mcp"; mkdir -p -m 700 "$MCPHOME"
     # lamp-control takes a minute to be ready to mint a code after the lamp's socket is there: asked again (up to a minute) as the launcher's own pairing is.
-    pairline=""
-    for _ in $(seq 1 120); do
-      pairline="$(node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name openclaw --grants speak,speech,light,body,look 2>/dev/null)" && [ -n "$pairline" ] && break
-      pairline=""; sleep 0.5
-    done
-    if [ -n "$pairline" ]; then
+    # The page pairs itself once the lamp is up, and lamp-control keeps ONE pending code: a code asked for in that moment is undone, so the whole step (a code, then `lamp pair` with it) is tried
+    # again, up to 30 times, until one takes.
+    pairok=no
+    for _ in $(seq 1 30); do
+      pairline="$(node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name openclaw --grants speak,speech,light,body,look 2>/dev/null)" && [ -n "$pairline" ] || { pairline=""; sleep 1; continue; }
       read -r -a pairwords <<< "$pairline"; pairwords[0]=/opt/lampmcp-venv/bin/lamp
-      if LAMPOS_HOME="$MCPHOME" "${pairwords[@]}" >/dev/null 2>&1; then
+      if LAMPOS_HOME="$MCPHOME" "${pairwords[@]}" >/dev/null 2>&1; then pairok=yes; break; fi
+      sleep 2
+    done
+    if [ "$pairok" = yes ]; then
         node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));
           c.mcp=c.mcp||{};c.mcp.servers=c.mcp.servers||{};c.mcp.servers.lamp={command:"/opt/lampmcp-venv/bin/lamp-mcp",args:["--home",process.argv[2]]};
           c.tools=c.tools||{};c.tools.toolSearch={enabled:false};fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n",{mode:0o600});' "$OC/state/openclaw.json" "$MCPHOME" \
@@ -136,8 +138,7 @@ You are the lamp's brain; the lamp's body is reached through the MCP tools of th
 - Do small, natural things, only what the task asks: never move, light up or speak on your own.
 EOF
         fi
-      else echo "lamp-container: the lamp-mcp pairing did not take: OpenClaw has no lamp tools" >&2; fi
-    else echo "lamp-container: no pairing for lamp-mcp: OpenClaw has no lamp tools" >&2; fi
+    else echo "lamp-container: the lamp-mcp pairing did not take: OpenClaw has no lamp tools" >&2; fi
     unset pairline pairwords
     # The forwarder keeps its local token in /var/lib/lampos-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as LAMP_HERMES_TOKEN.
     for _ in $(seq 1 100); do [ -s /var/lib/lampos-cloud/hermes-token ] && break; sleep 0.2; done
