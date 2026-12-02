@@ -111,8 +111,32 @@ pub const QUIET_MAX: Duration = Duration::from_secs(120);
 pub const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 /// The most connections at once, from anyone.
 pub const CONNECTIONS_MAX: usize = 32;
-/// The most connections at once from one address.
-pub const PER_PEER_MAX: usize = 4;
+/// The most connections at once from one address. 16 (was 4, 3 Dec 2026,
+/// the owner's decision): each OpenClaw run starts a `lamp-mcp` that stays
+/// connected, and host apps reach the door as 127.0.0.1 through the
+/// container's door relay, so a few runs held every place and a new SDK
+/// connection failed its TLS with nothing logged.
+pub const PER_PEER_MAX: usize = 16;
+/// How often a refused address is said in the log: once a minute.
+pub const REFUSED_LOG_EVERY: Duration = Duration::from_secs(60);
+/// Whether `peer`'s refusal is logged now: the first one, and then once
+/// every [`REFUSED_LOG_EVERY`], so a client that retries in a loop says one
+/// line a minute, not thousands; the table keeps only the last minute's
+/// addresses.
+pub fn refusal_due(
+    logged: &mut HashMap<std::net::IpAddr, Instant>,
+    peer: std::net::IpAddr,
+    now: Instant,
+) -> bool {
+    logged.retain(|_, at| now.saturating_duration_since(*at) < REFUSED_LOG_EVERY);
+    match logged.get(&peer) {
+        Some(_) => false,
+        None => {
+            logged.insert(peer, now);
+            true
+        }
+    }
+}
 /// How long the door waits after an accept that failed (out of fds, say)
 /// before it accepts again, never spinning.
 pub const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
@@ -247,6 +271,8 @@ pub struct Shared {
     yes: Mutex<Option<Arc<dyn crate::runs::SkillYes>>>,
     /// Open connections by address, handshakes included.
     peers: Mutex<HashMap<std::net::IpAddr, usize>>,
+    /// When each address's refusal was last logged ([`refusal_due`]).
+    refused_logged: Mutex<HashMap<std::net::IpAddr, Instant>>,
     /// The manage helper's socket, root's, which installs, lists and
     /// removes pushed skills (`crate::push`).
     manage: Mutex<Option<PathBuf>>,
@@ -585,6 +611,7 @@ impl Shared {
             limits: Mutex::new(Limits::default()),
             yes: Mutex::new(None),
             peers: Mutex::new(HashMap::new()),
+            refused_logged: Mutex::new(HashMap::new()),
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
@@ -965,6 +992,18 @@ impl Shared {
         let total: usize = peers.values().sum();
         let mine = peers.get(&peer).copied().unwrap_or(0);
         if total >= limits.total || mine >= limits.per_peer {
+            drop(peers);
+            let mut logged = self.refused_logged.lock().expect("refused_logged");
+            if refusal_due(&mut logged, peer, Instant::now()) {
+                if mine >= limits.per_peer {
+                    eprintln!(
+                        "lamp-control: connections from {peer} at the limit ({})",
+                        limits.per_peer
+                    );
+                } else {
+                    eprintln!("lamp-control: connections at the limit ({})", limits.total);
+                }
+            }
             return None;
         }
         *peers.entry(peer).or_default() += 1;
@@ -1001,6 +1040,7 @@ impl Shared {
                 limits: Mutex::new(Limits::default()),
                 yes: Mutex::new(None),
                 peers: Mutex::new(HashMap::new()),
+                refused_logged: Mutex::new(HashMap::new()),
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
@@ -5165,6 +5205,69 @@ mod tests {
                 Err(_) => assert!(!receives, "{grants:?}: none received"),
             }
         }
+    }
+
+    /// The owner's decision of 3 Dec 2026: one address holds 16 connections
+    /// (each OpenClaw run keeps a `lamp-mcp` connected, and host apps come in
+    /// as 127.0.0.1 through the container's door relay), the 17th is refused
+    /// and a place given back is taken again; another address is not
+    /// counted against it, and the total stays 32.
+    #[test]
+    fn one_address_holds_sixteen_connections_and_the_seventeenth_is_refused() {
+        assert_eq!(PER_PEER_MAX, 16);
+        assert_eq!(CONNECTIONS_MAX, 32);
+        let door = Door::new(
+            "lamp-test",
+            "Lamp",
+            [0; 32],
+            crate::pairing::Clients::default(),
+            None,
+        );
+        let shared = Shared::new(door, Box::new(crate::session::Unrouted), String::new());
+        let local: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+        let other: std::net::IpAddr = "192.168.1.9".parse().unwrap();
+        let mut held: Vec<_> = (0..PER_PEER_MAX)
+            .map(|n| {
+                shared
+                    .admit(local)
+                    .unwrap_or_else(|| panic!("place {n} refused"))
+            })
+            .collect();
+        assert!(shared.admit(local).is_none(), "the 17th of one address");
+        // Another address has its own 16, up to the total of 32.
+        let others: Vec<_> = (0..PER_PEER_MAX)
+            .map(|_| shared.admit(other).expect("another address's place"))
+            .collect();
+        assert!(shared.admit(other).is_none());
+        let third: std::net::IpAddr = "192.168.1.10".parse().unwrap();
+        assert!(shared.admit(third).is_none(), "past the total of 32");
+        // A place given back is taken again.
+        held.pop();
+        assert!(shared.admit(local).is_some());
+        drop(others);
+    }
+
+    /// A refused address is logged at once and then once a minute, each
+    /// address by itself, and the table forgets it after the minute.
+    #[test]
+    fn a_refused_address_is_logged_once_a_minute() {
+        let mut logged = HashMap::new();
+        let a: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+        let b: std::net::IpAddr = "192.168.1.9".parse().unwrap();
+        let t0 = Instant::now();
+        assert!(refusal_due(&mut logged, a, t0));
+        assert!(!refusal_due(&mut logged, a, t0 + Duration::from_secs(1)));
+        assert!(!refusal_due(&mut logged, a, t0 + Duration::from_secs(59)));
+        // Another address has its own line.
+        assert!(refusal_due(&mut logged, b, t0 + Duration::from_secs(5)));
+        // A minute on, the first is said again; b's own minute is not over.
+        assert!(refusal_due(&mut logged, a, t0 + REFUSED_LOG_EVERY));
+        assert!(!refusal_due(&mut logged, b, t0 + REFUSED_LOG_EVERY));
+        // Past b's minute it is said again, and the table holds no stale one.
+        assert!(refusal_due(&mut logged, b, t0 + Duration::from_secs(66)));
+        assert_eq!(logged.len(), 2);
+        assert!(refusal_due(&mut logged, a, t0 + Duration::from_secs(200)));
+        assert_eq!(logged.len(), 1, "b's entry was a minute old");
     }
 
     /// The Reviewer-lead's P2 on #4564: `body.state` writes no journal line,
