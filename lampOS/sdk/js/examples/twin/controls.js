@@ -451,12 +451,22 @@ export const STIMULI = [
 // granted `speak` alone, as before `volume` was its own grant, still sets the volume.
 export const HELD_BY = { volume: ['speak'] };
 
+// On the virtual lamp, what turns on a grant the page's own pairing lacks: the camera, the microphone and the speaker come only from how the
+// lamp was started (virtual-lamp.js `grantsFor`), never from a button on the page; "camera wall" is the browser's camera on the room's wall,
+// not the lamp's (blue's report, item 22). Said after the reason, which still starts "the lamp did not grant" (preflight's REFUSED).
+export const START_FOR = {
+  camera: 'start the virtual lamp with --camera ("camera wall" is the browser\'s camera, not these)',
+  microphone: 'start the virtual lamp with --microphone',
+  speaker: 'it was started with --no-speaker (the container always is)',
+};
+
 export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
   const has = (g) => grants.includes(g) || (HELD_BY[g] ?? []).some((h) => grants.includes(h));
   const why = (entry) => {
     if (!grants) return undefined;
     const missing = (entry.needs ?? []).filter((g) => !has(g));
-    if (missing.length) return `the lamp did not grant ${missing.join(', ')}`;
+    const how = mode === 'lamp-sim' ? missing.map((g) => START_FOR[g]).filter(Boolean) : [];
+    if (missing.length) return `the lamp did not grant ${missing.join(', ')}${how.length ? `: ${how.join('; ')}` : ''}`;
     const off = (entry.needs ?? []).filter((g) => flags && g in flags && !flags[g]);
     return off.length ? `start the run with ${off.map((g) => `--${g}`).join(' and ')}` : undefined;
   };
