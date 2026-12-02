@@ -1,3 +1,23 @@
+## 2026-12-03 — kit switch, RC1 snapshot and JSON Lines
+
+- #9441 41c7899e0c replaces the stale developer-mode placeholder with root's
+  lamp-setup kit on/check and the independent /etc/lampOS/kit/on flag, separate
+  from Connect SDK. Semantics checked in integration 0a2cf39586 setup source;
+  no device command executed. Tonight's lamp box attributes First's 03:59
+  RC1 report: isolated Python 3.11/no third-party image/network packages,
+  thumbnail helper, six gestures, reach, rates 12.5/1.67/10 per second,
+  ears/body unavailable and drawn light versus base setting. One integration
+  examples folder, packaged as examples/ in the handout. Freeze/rehearsal remain.
+- #9446 e61a959d9d says --json is JSON Lines. Actual cec/0.1.28 CLI with
+  FakeBody emits two parsed documents for completed nod, one with --no-wait.
+  Initial checker used nonexistent phase instead of state; corrected checker
+  passes. Existing 18 examples unchanged; syntax/capture/parse/diff checks pass.
+  Evidence: /private/tmp/third-kit-rc1-notes-20261203. No runtime product edits.
+- Mac 3 REPORT-SUMMARY.md is unavailable here; hardware figures remain
+  attributed, not independently measured. First owns #9449's generated
+  ears/body and camera-about-5 entries and received their exact locations.
+  Fresh reads c7358705033/c7358705688 requested; #9429 stays 5cefc2a47a.
+
 ## 2026-12-03 — release-candidate guide corrections
 
 - First's 03:55 laptop-tester findings fixed: #9429 5cefc2a47a cookbook,
