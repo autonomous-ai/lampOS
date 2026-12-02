@@ -33,6 +33,7 @@
   .joint .servo-reach.said { color: var(--accent); }
   .moving { color: var(--accent); }
   /* STOP: always in view, on every layout, over everything; one press (or Esc) ends what the page sends. */
+  body.plain #stopbar { display: none; }
   #stopbar { position: fixed; top: 8px; right: 8px; z-index: 1000; display: flex; gap: 8px; align-items: center; }
   #stopbtn { background: #d9302c; color: #fff; border: 3px solid #fff; border-radius: 10px; font: 700 22px/1 system-ui, sans-serif; letter-spacing: .06em; padding: 14px 26px; cursor: pointer; box-shadow: 0 2px 12px rgba(0,0,0,.6); }
   #stopbtn:focus-visible { outline: 3px solid #ffd54f; }
@@ -161,9 +162,11 @@ const loadingProgress = (event) => {
   document.getElementById('loadingtext').textContent = `waking the lamp… ${Math.round(share * 100)}%`;
 };
 const status = document.getElementById('status');
-const log = (text) => {
+const log = (text, again = false) => {
   const el = document.getElementById('log');
-  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${el.textContent}`.slice(0, 2000);
+  // `again`: the same line with a new count ("x 5"): replaces the newest line, so a repeated refusal is one line that counts.
+  const rest = again ? el.textContent.split('\n').slice(1).join('\n') : el.textContent;
+  el.textContent = `${new Date().toLocaleTimeString()} ${text}\n${rest}`.slice(0, 2000);
 };
 
 // Calibration: kept in this browser only, and starting from the model's.
@@ -172,9 +175,14 @@ const log = (text) => {
 const modelSig = JSON.stringify(model.joints.map((j) => [j.name, j.sign, j.zero_deg, j.axis]));
 const saved = (() => { try { const kept = JSON.parse(localStorage.getItem('twin-cal') || '{}'); return kept.sig === modelSig ? kept.cal ?? {} : {}; } catch { return {}; } })();
 const cal = Object.fromEntries(model.joints.map((j) => [j.name, { zero_deg: saved[j.name]?.zero_deg ?? j.zero_deg, sign: saved[j.name]?.sign ?? j.sign }]));
-const keep = () => { try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal })); } catch { /* private window */ } };
+// A zero is kept only when the person set it: the others follow the lamp's own stand (drawnZero in reach.js), so a kept one never pins them.
+const handZero = new Set(model.joints.filter((j) => saved[j.name]?.zero_deg !== undefined).map((j) => j.name));
+const keep = () => {
+  const kept = Object.fromEntries(Object.entries(cal).map(([name, c]) => [name, handZero.has(name) ? c : { sign: c.sign }]));
+  try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal: kept })); } catch { /* private window */ }
+};
 
-const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
+const { setVoice, lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
   ...(await import(withToken('/pick.js'))),
   view,
   model,
@@ -195,6 +203,16 @@ const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls
   loading.classList.add('done');
   setTimeout(() => loading.remove(), 600);
 }
+// The page's audio says what it is doing on window.twinEvents (audio.js: listening, muted, denied, speaking, off); the scene shows it (a mark
+// on the shade, rings from the speaker). Made here if not there yet, so audio.js, started later, shares it.
+window.twinEvents ??= new EventTarget();
+const { createVoiceLook } = await import(withToken('/voice-look.js'));
+const voiceLook = createVoiceLook();
+const showVoice = () => setVoice(voiceLook.look());
+for (const name of ['listening', 'muted', 'denied', 'off']) window.twinEvents.addEventListener(name, () => { voiceLook.setCapture(name); showVoice(); });
+window.twinEvents.addEventListener('speaking', () => { voiceLook.setPlaying(true); showVoice(); });
+// ('idle' is the speech ending: the microphone's mark stays as audio.js says it.)
+window.twinEvents.addEventListener('idle', () => { voiceLook.setPlaying(false); const state = window.twinAudio?.state?.() ?? 'off'; if (state !== 'speaking') voiceLook.setCapture(state); showVoice(); });
 status.textContent = `the lamp: ${model.hardware}, ${model.chain.join(' → ')}; origins ${model.measured.origins}`;
 // Each joint turns its bone about its axis by sign × (deg − zero), after rest.
 const shown = Object.fromEntries(model.joints.map((j) => [j.name, 0]));
@@ -204,11 +222,16 @@ const ghostShown = { ...shown };
 let bodyReach = null;
 const limits = {};
 const asked = { ...shown };
+const { createTrack } = await import(withToken('/playback.js'));
+const track = Object.fromEntries(model.joints.map((joint) => [joint.name, createTrack()])); // each joint's reports, as they arrived
+let lightSet = false; // an app has set the lamp's light (the MuJoCo room draws it warm until then)
 function pose() {
   for (const joint of model.joints) {
     const bone = bones[joint.name];
     if (!bone) continue;
-    shown[joint.name] += (wanted[joint.name] - shown[joint.name]) * 0.35; // ease between 12.5 Hz frames
+    // The body's reports (12.5 a second) are drawn as a line through them, a little in the past (playback.js); a joint moved by a slider or a stand-in pose eases as before.
+    const played = track[joint.name].at(performance.now());
+    if (played !== null) shown[joint.name] = played; else shown[joint.name] += (wanted[joint.name] - shown[joint.name]) * 0.35;
     const { zero_deg, sign } = cal[joint.name];
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...joint.axis), THREE.MathUtils.degToRad(sign * (shown[joint.name] - zero_deg)));
     bone.quaternion.copy(rest[joint.name]).multiply(turn);
@@ -221,7 +244,9 @@ function pose() {
   }
   if (ghost) ghost.scene.visible = Boolean(bodyReach) && model.joints.some((joint) => bodyReach.pastReach(limits[joint.name], asked[joint.name]));
 }
-renderer.setAnimationLoop(() => { pose(); controls.update(); renderer.render(scene, camera); });
+const frame = () => { pose(); controls.update(); renderer.render(scene, camera); };
+renderer.setAnimationLoop(frame);
+window.twinFrame = frame; // for a recording that sets its own clock: one frame, drawn now
 
 // What the real body will do (reach.js, from `get body`'s min_deg and max_deg, sent by the server): the solid lamp takes the pose the body will
 // take (the slider held inside its reach), a faint ghost shows what was asked, and a joint past its reach is marked in amber. The page only
@@ -281,7 +306,7 @@ for (const name of model.chain) {
   slider.addEventListener('input', () => {
     const deg = held();
     asked[name] = deg;
-    wanted[name] = body(name, deg);
+    wanted[name] = body(name, deg); track[name].reset();
     showServoReach(name);
     const now = performance.now();
     if (now - sentAt < 40) return; // 25 a second at most
@@ -299,7 +324,7 @@ for (const name of model.chain) {
   const label = document.createElement('label');
   label.innerHTML = `<span>${name}</span><input type="number" step="0.5" value="${cal[name].zero_deg}" aria-label="${name} zero"><button>${cal[name].sign > 0 ? '+1' : '−1'}</button>`;
   const [zero, flip] = [label.querySelector('input'), label.querySelector('button')];
-  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; keep(); });
+  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; handZero.add(name); keep(); });
   flip.addEventListener('click', () => { cal[name].sign *= -1; flip.textContent = cal[name].sign > 0 ? '+1' : '−1'; keep(); });
   calPanel.append(label);
 }
@@ -329,6 +354,74 @@ document.getElementById('copy').addEventListener('click', async () => {
     ask();
     timer = setInterval(ask, 1000);
   });
+}
+
+// The lamp's corner on the lamp-only view (corner.js, the try-it page only: its table says what the lamp may show): a slim log of what the lamp
+// heard, said and was touched by (and what an agent asked: `twin-agent` events, `window.twinCorner.add`), and, started with the camera, a tile with
+// the lamp's own newest picture, asked only while the person has it open.
+{
+  let n = 0;
+  const ask = async () => {
+    window.twinSend?.({ type: 'camera_on' });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+    return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
+  };
+  fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then(async (table) => {
+      if (!table) return;
+      (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
+      // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
+      if (table.world) {
+        const { createWorld, connectWorld, CAMERA, CAMERA_WIDE } = await import(withToken('/world.js'));
+        const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera), standIn: Boolean(table.standIn) });
+        // The camera takes the room in once, like the film, and not after the viewer has moved it.
+        window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
+        window.twinView = { camera, controls }; // so a screenshot can look at the wall
+        room.frame(camera, controls);
+        // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
+        let moved = false; let wide = false; let gliding = null; let last = performance.now();
+        controls.addEventListener('start', () => { moved = true; gliding = null; });
+        setInterval(() => { const now = performance.now(); if (gliding && gliding((now - last) / 1000)) gliding = null; last = now; }, 33);
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          room.apply(frame);
+          const here = room.standIn && Boolean(frame.person);
+          if (!moved && here !== wide) { wide = here; gliding = room.glide(camera, controls, wide ? CAMERA_WIDE : CAMERA); }
+        });
+        // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
+        if (!table.screenCamera && navigator.mediaDevices?.getUserMedia) {
+          const { startWallCamera } = await import(withToken('/world.js'));
+          const button = document.createElement('button');
+          button.id = 'wallbtn'; button.textContent = 'camera wall';
+          button.style.cssText = 'position:fixed;left:12px;bottom:44px;z-index:5;font:12px system-ui;padding:4px 10px;border-radius:12px;border:1px solid #888;background:#222c;color:#eee;cursor:pointer';
+          document.body.append(button);
+          let wall = null; let sender = null;
+          button.addEventListener('click', async () => {
+            if (wall) { wall.stop(); wall = null; if (sender?.readyState === 1) sender.send('off'); sender?.close(); sender = null; button.textContent = 'camera wall'; return; }
+            try {
+              sender = new WebSocket(`ws://${location.host}${withToken('/screen.ws')}`);
+              wall = await startWallCamera({ mediaDevices: navigator.mediaDevices, room, send: (blob) => { if (sender?.readyState === 1 && sender.bufferedAmount < 600000) sender.send(blob); } });
+              button.textContent = 'camera wall: on (stop)';
+            } catch { wall = null; sender?.close(); sender = null; button.textContent = 'camera wall (no camera)'; }
+          });
+        }
+        // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
+        if (table.screenCamera && table.camera) {
+          room.mirrored(true); // the body's screen file arrives upside down
+          let n = 0;
+          const next = async () => {
+            try {
+              window.twinSend?.({ type: 'camera_on' });
+              const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+              if (response.ok) room.show(await createImageBitmap(await response.blob()));
+            } catch { /* the wall stays as it was */ }
+            setTimeout(next, 250);
+          };
+          next();
+        }
+      }
+    })
+    .catch(() => {});
 }
 
 // Touching the lamp's head in the picture (the try-it app, where the server has stimuli): a click or tap on it is a
@@ -410,6 +503,7 @@ document.getElementById('copy').addEventListener('click', async () => {
 
 // The live link.
 let ws;
+window.twinFeed = (data) => ws?.onmessage?.({ data: JSON.stringify(data), replayed: true }); // for a recording: a state as the server sends it
 // STOP: once pressed, no drag leaves this page until Resume (the server holds the same line and says what it did).
 let stopped = false;
 let holdTimer = null;
@@ -422,7 +516,7 @@ const pressStop = () => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop_all' })); else stopSaid('STOP pressed but this page is not connected to the twin: close the page process (Ctrl-C) to stop it.', false);
 };
 document.getElementById('stopbtn').addEventListener('click', pressStop);
-document.addEventListener('keydown', (event) => { if (event.key === 'Escape') pressStop(); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !document.body.classList.contains('plain')) pressStop(); });
 document.getElementById('givebtn').addEventListener('click', () => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'give_back' })); stopSaid('Letting go…', false, false); });
 document.getElementById('resumebtn').addEventListener('click', () => { stopped = false; document.getElementById('stopsaid').classList.remove('on'); if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resume' })); });
 window.twinSend = send;
@@ -450,6 +544,7 @@ window.addEventListener('twin-message', async (event) => {
     if (mode === 'denied') return denied || 'The lamp cannot hear you';
     if (mode === 'muted') return 'Muted: the lamp cannot hear you (press to unmute)';
     if (mode === 'listening') return audio.speaking() ? 'The lamp is speaking (press to mute)' : 'The lamp is listening (press to mute)';
+    if (audio.reconnecting()) return "The page's link to the lamp dropped: the microphone starts again when it is back";
     return audio.speaking() ? 'The lamp is speaking' : 'Microphone off: press to let the lamp hear you';
   };
   for (const name of ['listening', 'muted', 'speaking', 'off', 'idle']) audio.events.addEventListener(name, () => show(label()));
@@ -577,6 +672,7 @@ function connect() {
   ws.onmessage = (message) => {
     // Binary: the lamp's voice for the page's speaker (audio.js).
     if (typeof message.data !== 'string') return window.dispatchEvent(new CustomEvent('twin-binary', { detail: message.data }));
+    if (window.twinMute && !message.replayed) return; // a recording that feeds its own states
     const data = JSON.parse(message.data);
     if (data.type === 'holding') {
       // The server holds the body lease this long after the last drag, then gives it back and the arm eases to the stand: said, so it is no surprise.
@@ -601,13 +697,22 @@ function connect() {
         clearTimeout(row.heldTimer);
         row.heldTimer = setTimeout(() => { row.reach.classList.remove('held'); showReach(held[1]); }, 6000);
       }
-      return log(data.text);
+      return log(data.text, data.again === true);
     }
+    // A pairing code for a program of the person's own: to the corner only, never to the log or the console.
+    if (data.type === 'pairing') return window.dispatchEvent(new CustomEvent('twin-pairing', { detail: data }));
     if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'page_audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];
       Object.assign(limits, data.joints);
+      // The CAD's upright pose is this lamp's own stand (unless the person set a zero by hand): the page draws what `get body` says.
+      for (const joint of model.joints) {
+        if (handZero.has(joint.name) || !bodyReach) continue;
+        cal[joint.name].zero_deg = bodyReach.drawnZero(limits[joint.name], joint.zero_deg, undefined);
+        const input = document.querySelector(`#cal input[aria-label="${joint.name} zero"]`);
+        if (input) input.value = Math.round(cal[joint.name].zero_deg * 10) / 10;
+      }
       for (const name of Object.keys(rows)) { showServoReach(name); showReach(name); }
       return;
     }
@@ -648,7 +753,7 @@ function connect() {
       // `deg` is null until the body has said its limits (its homes): the
       // twin keeps the joint where it was and says so.
       const known = typeof joint.deg === 'number';
-      if (known && !row.dragging()) { wanted[name] = joint.deg; asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
+      if (known && !row.dragging()) { wanted[name] = joint.deg; if (!data.again) track[name].push(performance.now(), joint.deg); asked[name] = joint.deg; row.slider.value = joint.deg; if (!row.saying) showReach(name); }
       row.now.textContent = known ? `${joint.deg.toFixed(1)}°` : 'no home yet';
       row.now.classList.toggle('moving', joint.moving);
       const temp = joint.temp_c === undefined ? '' : ` · ${joint.temp_c} °C`;
@@ -668,14 +773,25 @@ function connect() {
         const deg = joints[name]?.deg;
         return typeof stand === 'number' && Math.abs(stand) > 5 && typeof deg === 'number' && Math.abs(deg) < Math.abs(stand) / 3;
       };
-      document.getElementById('resting').hidden = !(nearFold('shoulder') && nearFold('elbow'));
+      const folded = nearFold('shoulder') && nearFold('elbow');
+      // In the MuJoCo room a folded body (or one that sends no limits) is drawn standing, at its own stand when it says one (else 50 and 45 degrees, the lamps' usual),
+      // until it stands: the lamp is drawn as it would greet you, and not as a heap.
+      const nearHome = (name) => typeof joints[name]?.deg === 'number' && Math.abs(joints[name].deg) < 8;
+      if (window.twinRoom && (folded || (!limits.shoulder?.pose && nearHome('shoulder') && nearHome('elbow')))) {
+        for (const [name, fallback] of [['shoulder', 50], ['elbow', 45]]) { const stand = limits[name]?.pose?.stand; track[name].reset(); wanted[name] = typeof stand === 'number' ? stand : fallback; asked[name] = wanted[name]; }
+      }
+      document.getElementById('resting').hidden = window.twinRoom ? true : !folded;
     }
-    const light = lamp.light ?? {};
+    // A room with a MuJoCo body: until an app has turned the light on, the lamp is drawn ON in its warm white (as lamp-school's stage has it), so the desk is lit;
+    // once an app has set a light, what it says (colour, pixels, off) is obeyed.
+    const reported = lamp.light ?? {};
+    if (reported.on === true || (Array.isArray(reported.shows?.pixels) && reported.shows.pixels.some((hex) => String(hex).toLowerCase() !== '#000000'))) lightSet = true;
+    const light = (window.twinRoom && !lightSet) ? { on: true, colour: 'warm', level: 4 } : reported;
     const on = light.on === true && TINTS[light.colour];
     const share = on ? Math.min(5, Math.max(1, light.level ?? 3)) / 5 : 0;
     const tint = new THREE.Color(...(on ? TINTS[light.colour] : [0.13, 0.13, 0.13]));
     disc.material.color.copy(on ? tint.clone().multiplyScalar(0.4 + 0.6 * share) : tint);
-    const pixels = Array.isArray(lamp.light?.shows?.pixels) && lamp.light.shows.pixels.length === RING.pixels && lamp.light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? lamp.light.shows.pixels : null;
+    const pixels = Array.isArray(light.shows?.pixels) && light.shows.pixels.length === RING.pixels && light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? light.shows.pixels : null;
     // The ring's pixels are capped (120 of 255) as the real ring's are, and a flat dot has no bloom, so
     // the dots are drawn brighter than the lamp says (display only, like the glow).
     pixelDots.forEach((dot, i) => { dot.material.color.set(pixels ? pixels[i] : disc.material.color); dot.material.color.multiplyScalar(DOT_GAIN); });
