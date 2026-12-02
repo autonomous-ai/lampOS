@@ -5,7 +5,27 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
-## What ran
+## Current camera event-contract correction
+
+Reviewer HOLD [7349991517](https://github.com/autonomous-ai/lampOS/pull/9445#issuecomment-7349991517)
+identified that native bridge `665d03eba7` advertises `camera/jpeg` as an event,
+so current clients correctly return no `latest` snapshot. The original fake
+camera omitted its kind and concealed this mismatch. The fixture now advertises
+camera and microphone as events and continuously emits synthetic messages.
+The unchanged page and new silent-camera control failed first (two failures,
+one missing-camera control passed). Page 7 now takes one new frame with a
+three-second, queue-size-one listener. Silence raises Timeout and closes without
+service calls or publications.
+
+Against freshly installed Python `16a9db483ce3feff3c1ecfb80d54e4b8fe84bfc5`, the
+complete tutorial suite passes **28 tests in 5.86 s**, including the exact page
+and the three-second silent-camera path. Command: the pytest command below with
+`LAMP_PYTHON_SOURCE=<16a9 source>/lampOS/dev/python`; XML receipt on Mac 2:
+`/tmp/9445-camera-tests.xml`. This is host fixture evidence, not a fresh physical
+lamp or browser run. The older page-7 live receipt below has a different program
+hash and does not qualify this updated page or current native event semantics.
+
+## Earlier verification before the camera correction
 
 On Mac 2, macOS, Python 3.12, installed package (not editable/source import):
 
