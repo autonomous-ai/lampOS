@@ -367,7 +367,7 @@ class Rust:
         mask, literals = scan(text)
         # Machine words only: lower-case tokens, names with a `/` (types,
         # topics) and short upper-case codes (`S16LE`). A capitalised word
-        # (a voice's name, `Daniel`) could be a person's, and is not kept.
+        # (a voice's name, such as a stock voice's) could be a person's, and is not kept.
         self.literals.update(
             v for v in literals
             if re.fullmatch(r"[a-z0-9_.:+-]{1,64}", v)
