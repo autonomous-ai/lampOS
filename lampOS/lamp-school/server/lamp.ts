@@ -56,16 +56,19 @@ export function playOnLamp(file: LampMove): Promise<Played> {
   return new Promise<Played>((answer) => {
     const run = async (): Promise<void> => {
       for (let again = 0; again < 2; again += 1) {
+        let taken = false;      // this try: the lamp has taken the move (a move taken is never sent again)
         try {
           const lamp = await connected();
           // (the lease lasts the move's own length, the stand-up before it and the ease back after it)
           const forMs = Math.max(4_000, file.frames.length * file.step_ms + 12_000);
-          await lamp.withLease(['body'], () => lamp.act('move', { step_ms: file.step_ms, frames: file.frames }, true, () => answer({ ok: true })), { forMs, why: 'Lamp School plays a move' });
+          await lamp.withLease(['body'], () => lamp.act('move', { step_ms: file.step_ms, frames: file.frames }, true, () => { taken = true; answer({ ok: true }); }), { forMs, why: 'Lamp School plays a move' });
           answer({ ok: true });
           return;
         } catch (error) {
           const text = error instanceof Error ? error.message : String(error);
-          // (a dropped connection is made again once; the lamp's own refusals - busy, private, no grant - are said as they are)
+          // (only a move the lamp has NOT taken is sent again: one that was taken may have played, and is not played a second time unasked;
+          // the page already has its "ok", and the link is made again at the next move)
+          if (taken) { await letGo(); answer({ ok: true }); return; }
           if (again === 0 && /closed|not open|ECONN|socket|dropped|Unreachable/i.test(text)) { await letGo(); continue; }
           answer({ ok: false, why: text });
           return;
