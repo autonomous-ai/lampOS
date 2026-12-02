@@ -5927,6 +5927,134 @@ do là cổng đầu tiên đóng: `reminder_waiting`, `agent_wording`,
 `turn_open`, `not_ready`); tin được kể (`task news told: task N, X ms after
 it landed`); và một câu ngắn được kể.
 
+### Nhịp "vẫn đang làm" (`LAMP_PROGRESS_NEWS=still`)
+
+Với `LAMP_PROGRESS_NEWS=still` (bật trong unit sản phẩm) hoặc `on,still`, khi
+một việc chạy lâu, đèn nói một câu ngắn rằng nó vẫn đang làm: kể việc agent
+đang làm khi có một dòng tiến độ phù hợp, nếu không thì một câu cố định. Không
+hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` thì không
+đăng ký `policy/decisions`). Giá trị được đọc chính xác: một từ khác `on` và
+`still` (`on,off`) thì không bật gì.
+
+- **Khi nào.** Mỗi việc đang `working` được tính từ lúc giao: lúc giọng nói
+  thấy nó đang làm lần đầu. Không dùng `working_s` của nó, vì số đó tính từ
+  lúc hỏi, trước câu đồng ý (lamp-ee17 ngày 27/11: nhịp 0 đến khoảng 20 s sau
+  lúc giao, không phải 30 s). Nhịp 0 đến hạn sau `FIRST`; rồi các khoảng cách
+  dài dần, `EVERY`, rồi mỗi lần dài thêm một phần ba `EVERY` (`beat_after`:
+  60 s, rồi khoảng 90, 120 và 150 s, các nhịp ở 60 và 150 s theo mặc định,
+  và 270 và 420 s với `MOST` cao hơn), để đèn không gõ đều như đồng hồ. Mỗi nhịp sau nhịp đầu đến muộn
+  thêm 0, 1 hoặc 2 phần ba mươi `EVERY` theo số của việc (0, 3 hoặc 6 s theo
+  mặc định), nên nhịp của hai việc ít khi trùng nhau. Nhiều nhất `MOST` nhịp
+  mỗi việc: `LAMP_PROGRESS_STILL_FIRST_S` (60, 1 đến 3600; 30 cho đến
+  #9308, khi chủ sản phẩm chọn "yên hơn"),
+  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 đến 3600, và ít nhất 20:
+  `EVERY_LEAST_S`, giá trị dưới đó thành 20 kèm một dòng nhật ký, để khoảng
+  cách luôn dài hơn cửa sổ yên lặng 15 s và không bao giờ bằng 10 s một nhịp
+  chờ sau khi nói chuyện; review #8977), `LAMP_PROGRESS_STILL_MOST`
+  (2, 1 đến 20; 4 cho đến #9308); giá trị ngoài khoảng hay không phải số nguyên thì dùng mặc
+  định, có một dòng nhật ký. Nhịp không được nói trong 15 s sau thời điểm của
+  nó (`BEAT_LATE`, hoặc `EVERY` nếu ngắn hơn; 10 s cho đến 28/11, khi trên
+  lamp-ee17 cả ba nhịp của một việc dài bị bỏ) thì bị bỏ, không bao giờ nói
+  muộn hay nói hai lần: trên lamp-ee17 (27/11) một nhịp bị giữ 12 s đã được
+  nói 4 s trước kết quả của việc, và bị cắt. Một chỗ đã qua khi được xem thì
+  bị bỏ qua.
+- **Một bộ đếm mỗi việc.** Lúc giao, nhịp kế tiếp và số lần đổi của một việc
+  được giữ chừng nào `tasks/status` còn liệt kê nó (cùng store và run), cả
+  khi nó hỏi người dùng hay trông như không làm trong một tick: khi làm lại,
+  nó không được tính là giao lại, và tổng số nhịp vẫn nhiều nhất `MOST`; các
+  chỗ đã qua trong lúc đó bị bỏ qua. Khi không còn trên `tasks/status`, hay
+  sang run mới, nó bị quên.
+- **Nói gì.** Nếu số lần đổi của việc tăng từ nhịp trước (từ lúc thấy lần
+  đầu, với nhịp 0), `get_progress` cho một dòng của agent vẫn đang làm, của
+  đúng store và run của status, và `get_task` cho việc của store đó (review
+  #8977: một câu trả lời của store hay run khác, một id việc dùng lại sau khi
+  lamp-tasks khởi động lại, không cho lời nào), và dòng đó đọc như việc nó
+  đang làm (`reads_as_progress`, chỉ một dạng hẹp từ review #8977: một danh
+  sách động từ đóng, `DOING`: search, look, check, read, compare, pull,
+  write, gather, find, fetch, open, draft, summarise, summarize, review,
+  collect, run, start, put, make. Dòng bắt đầu bằng dạng `-ing` của một
+  động từ đó, viết hoa ("Searching …", "Reading …"), bằng "I'm" hay "I am"
+  và dạng `-ing` đó ("I'm comparing …"), hoặc bằng "I'll", "I will" hay
+  "Let me" và một động từ đó; nên "Let me know …", "I'm happy …", "I hope
+  …", "I've found …" và "I recommend …" thì không, mọi từ `-ing` khác cũng
+  không ("According to …", "Having compared them all, …", "I'm going to
+  recommend …", "I'm leaning towards …", #9308: đuôi một câu trả lời), và
+  "go" cũng không ("I'll go with …"). Dòng chỉ là một mệnh đề: không có
+  `,`, `;`, `?`, `!` hay `.` trừ dấu cuối, vì kết luận của câu trả lời đứng
+  sau dấu phẩy ("Comparing them all, the MacBook Air wins …"), và một từ
+  `-ing` đứng đầu thì không bao giờ đi với "is", "are", "was" hay "were",
+  vì khi đó nó là chủ ngữ ("Reading reviews is the best way to decide.")),
+  không có
+  chữ số và không có tiền
+  ("$", "€", "£", "¥", "dollar(s)", "euro(s)", "pound(s)", "yen", "dong",
+  "usd": "Let me know if you'd like me to book the Dell XPS 13 for 999
+  dollars." là câu cuối của một câu trả lời), không xin lỗi hay báo thất bại
+  ("sorry", "couldn't", "could not", "can't", "cannot", "unable",
+  "failed"), và không có backtick, `**`, `#`,
+  liên kết, xuống dòng, `:`, `=`, `/`, `\`, `{` hay "exec"), nhịp là ghi chú
+  tiến độ (`note_progress`, lời `progress` của Task news, không có dấu hiệu,
+  thời gian từ lúc giao) thêm một yêu cầu: một câu ngắn nói agent đang làm
+  gì, không đọc URL, tham số thô hay đường dẫn tệp, không bao giờ nói đã
+  xong. Văn câu trả lời ("Here are the three laptops I found …") và dòng của
+  một công cụ ("running exec: command=…") không bao giờ được nói: OpenClaw
+  không cho dòng nào khi đang làm, rồi đuôi câu trả lời. Nếu không, lời là
+  một trong `still_0` đến `still_3` của Task news (sẵn trong mã và trong
+  `skills/task-news/skill.toml`), nói đúng nguyên văn ("Say only these
+  words, once"): câu đầu, rồi câu thứ hai và thứ ba lần lượt, câu cuối chỉ
+  ở cuối (với `MOST` mặc định là 2: câu đầu và câu cuối). Nơi chọn là
+  `beat_words`.
+- **Không bao giờ nói đè lên ai.** Theo các cổng của tin tiến độ (có người ở
+  đó: một khuôn mặt, hay tiếng nói nghe trong 15 s; phòng không bận, không
+  có câu trả lời hay lượt nào đang mở), không bao giờ ở một quãng nghỉ, kể
+  cả với `LAMP_TASK_NEWS_AT_PAUSE=on`, mà khi cuộc nói chuyện đã xong: 10 s
+  không nghe ai và không có lượt nào (`talk_over`, `TALK_OVER_US`), nên nó
+  đến khi người nói vẫn được tính là có ở đó. Cho đến 28/11 nó chờ đủ 15 s
+  yên lặng (`QUIET_US`), và khi không thấy khuôn mặt nào thì không bao giờ
+  gặp người ở đó: trên lamp-ee17 cả ba nhịp của một việc dài bị bỏ. Không có
+  ai ở đó thì nhịp vẫn bị giữ (quyết định của chủ sản phẩm, cổng hiện diện
+  của #8783) và bị bỏ khi quá `BEAT_LATE`: sau một câu trả lời dài của chính
+  đèn (hơn 5 s), 10 s sau đó lời của người đã cũ hơn 15 s. Như mọi tin tiến độ, không qua kỹ năng, không có
+  câu "Excuse me", không bao giờ kể lại.
+- **Ghi chú và nhịp không bao giờ liền nhau.** Khi một nhịp của một việc đã
+  được nói, ghi chú của Policy về cùng việc đang chờ bị bỏ trong 15 s
+  (`QUIET_US`), và khi một ghi chú của Policy về việc đó đã được nói, một
+  nhịp của nó bị bỏ (nhật ký ghi `dropped: ..., just told`): với `on,still`
+  hai dòng không bao giờ nói liền nhau. Ghi chú thứ hai của Policy, như
+  trước, nhịp kế tiếp của việc (cách nhau theo `beat_after`) và dòng của
+  việc khác không bị bỏ vì nó.
+- **Hai việc cùng làm.** Khi một nhịp đã được nói, nhịp của việc khác đang
+  chờ cũng bị bỏ trong 15 s (`dropped: ..., just told`), không nói lại cùng
+  lời 10 s sau. Mỗi cửa sổ một câu "vẫn đang làm" là đủ cho một chiếc đèn
+  trông như vật sống, không báo cáo từng việc; các nhịp sau của việc kia
+  vẫn đến khi chúng cách xa nhau.
+- **Nhiều nhất 4 nhịp mỗi đèn trong 5 phút.** Một nhịp mỗi cửa sổ yên lặng
+  là một tốc độ, không phải một giới hạn số: năm việc cùng làm có thể cho
+  tới hai mươi nhịp trong sáu phút rưỡi. Nên nhiều nhất `LAMP_BEATS_MOST`
+  (4) nhịp được nói trong bất kỳ `LAMP_BEATS_WITHIN` (300 s) nào, tính mọi
+  việc; nhịp đang chờ vượt quá thì bị bỏ (`dropped: ..., lamp cap`). Ghi chú
+  của Policy không được tính, và không bị bỏ vì nó (review #8977).
+- **Không theo một status cũ.** Một nhịp chỉ đến hạn khi `tasks/status` mới
+  nhất được đăng (`at_unix_ms` của bus) trong vòng 150 s (`STATUS_STALE`):
+  lamp-tasks im lặng trong khi một việc trông như đang làm thì việc đó có
+  thể đã xong, nên nhịp đến hạn bị bỏ (`dropped: ..., status stale`), chỗ
+  của nó đã dùng, không bao giờ nói muộn (review #8977). lamp-tasks đăng sau
+  mỗi lần đọc: mỗi 30 s trong mười phút đầu của một việc trên một máy, mỗi
+  hai phút sau đó (`WATCH_LATER_MS`); 150 s dài hơn khoảng chậm nhất đó, có
+  chỗ cho chính lần đọc, được kiểm tra trong một unit test, nên một status đúng
+  hạn không bao giờ bị coi là cũ.
+- **Dừng** khi việc không còn `working` trên `tasks/status` (xong, dừng,
+  đang hỏi, mất) hoặc tin của chính nó đang chờ: nhịp đã xếp hàng khi đó bị
+  rút lại. Dòng tiến độ đổi không rút lại một nhịp.
+- **Khoá** `<store>:<task>:progress-<run>-<change>-b<n>`, được giữ là đã kể.
+- **Nhật ký**, không bao giờ lời nói: `lamp-voice: task news still beat
+  offered: task N bK at S s, fixed` (hoặc `, about C chars`), `... held: task
+  N bK, REASON`, `... told: task N bK`, `... dropped: task N bK, slot
+  passed`, `, task settled`, `, just told`, `, lamp cap` (đã nói 4 nhịp
+  trong 5 phút qua) hoặc `, status stale` (`tasks/status` mới nhất cũ hơn
+  150 s).
+
+Test và chi tiết: [tasks.md](../tasks.md#still-working-beats).
+
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
 Với `serve --close-told` (bật trong unit của sản phẩm), lamp-tasks đóng
