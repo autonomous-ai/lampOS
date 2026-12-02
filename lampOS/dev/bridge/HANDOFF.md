@@ -143,16 +143,13 @@ four pass with the bridge in `dev/`.
 
 ## What is left, in order
 
-1. **think/slow**: the team's Builder #4 writes `src/slow.rs` (a stub now: the
-   call fails, `not yet`). Its hooks: `slow::service(req) -> Result<Value,
-   String>` is called for every call (`Ok` is the response, `Err(why)` fails the
-   call as `serviceCallFailure`), and `slow::publish_event(&Value)` sends on
-   `think/slow/events`. For reference, the voice hands a job over
-   (`crates/voice/src/agent_tasks.rs`): `status`, `prepare` with target `lamp`
-   on `request.sock`, `status` again, `confirm` on `voice.sock` with the
-   prepared id, digest and `summary.session_id`; `uncertain`, `busy` and
-   `timeout` are asked again with the same line. `voice.sock` checks no peer,
-   only its 0600 mode (user `lampos`).
+1. **think/slow** is implemented by Builder #4. `slow::service(&Shared, req)`
+   returns admission after trusted Tasks prepare/confirm and keeps a bounded
+   independent watcher. `Err(why)` is a `serviceCallFailure`; a missing confirm
+   response retains the exact store/task watcher and never resends blindly.
+   Final words require the newest matching observation, checked again after
+   reading. The separate events contract and remaining physical qualification
+   are in [think slow](../think-slow.md). No tool-step words in this cut.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
    "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
    `no such socket` until lamp-tasks serves that socket (Builder #4).
@@ -180,8 +177,11 @@ four pass with the bridge in `dev/`.
   bytes to lamp-cloud's forwarder on `127.0.0.1:7741`, which refuses any request
   without the bearer token kept in a credential file (`docs/cloud.md`, "The
   local token"); the bridge reads no key or token file.
-- `think/slow` is a stub and `think/slow/events` a bridge-made channel, both by
-  the coordinator's instruction (Builder #4 owns them).
+- `think/slow` now uses Tasks’ trusted prepare/confirm and exact observation
+  reads. Admission returns `{task_id, store}`; `think/slow/events` carries states
+  and the bounded, unverified final answer. Subscribe before calling and match
+  both identifiers; no replay. The original Tasks bus stays unchanged. Tool-step
+  words are deferred. See [the contract](../think-slow.md) (Builder #4 owns it).
 - `voice/say` sends the caller's fields over `{"skill":"bridge"}` (a caller may
   name another skill), adds `"expires_in_ms": 30000` when none is given (the
   voice refuses a say without it; 30 s is lamp-control's), and adds `"exact":

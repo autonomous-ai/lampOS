@@ -369,13 +369,13 @@ impl Client {
             self.send(&fail(&why)).await;
             return;
         };
-        let sockets = self.shared.config.sockets.clone();
+        let shared = self.shared.clone();
         let out = self.out.clone();
         self.tasks.spawn(async move {
             let _permit = permit;
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
-            let told = match services::call(service, &sockets, request).await {
+            let told = match services::call(service, &shared, request).await {
                 Ok(answer) => Message::binary(wire::service_call_response(
                     service_id,
                     call_id,
