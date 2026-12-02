@@ -43,10 +43,12 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   says so in its row ("refused by the bridge: <why> · asked again in N s") and is asked for again after 1 s, 2 s,
   4 s and so on, at most 30 s apart, until it is taken, while someone reads it and the bridge advertises it: a row
   closed, or a topic taken back, cancels its retry (a topic advertised again is asked for afresh), and no retry
-  timer is ever set at no delay. "N subscriptions are held already, the most" names no subscription, and more than
-  one subscribe may be out: every subscription sent in the last 5 s and not yet heard from is then let go (with an
-  unsubscribe, which the bridge takes quietly for one it does not hold) and asked for again; one a message came on is
-  the bridge's (`src/link.ts` `answer`, `refusalOf`, `retryLater`).
+  timer is ever set at no delay. A subscription is the bridge's only once a message came on it: none is taken for
+  bound by time, since a refusal can come late. "N subscriptions are held already, the most" names no subscription:
+  whenever it comes, every subscription not yet heard from is let go (with an unsubscribe, which the bridge takes
+  quietly for one it does not hold) and asked for again; one heard from is left. A topic's own refusal ("T: …") that
+  comes late is likewise taken for its subscription if that is not yet heard from (`src/link.ts` `answer`,
+  `refusalOf`, `retryLater`).
 - **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a
   refusal replaces it with "refused by the bridge: <why>". A status is matched only to what it names, in
   lamp-bridge's own words (dev/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
@@ -104,7 +106,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   (lamp-school degrees), `--light red,5` the light, and `--camera-age 3600` makes every capture an hour old. As
   lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
-  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It says `light/drawn` as
+  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic; `--late-capacity
+  air/state` holds back the first subscribe to it and refuses it for room `--late-by` seconds later (6 by default). It says `light/drawn` as
   `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it).
   `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
   to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
@@ -112,11 +115,13 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
   127.0.0.1, never from another origin. It serves `dist/`, so build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
-  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 32 tests;
+  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 38 tests;
   the Reviewer's #9470 probes among them: a refused row closed, or its topic taken back, sets no timer over 1.6 s
-  and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again).
+  and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again; and,
+  from the HOLD at f1d26101b4, a refusal for room 5,001 ms, 6 s or 60 s after the subscribe, for one batch or two, and
+  a topic's own refusal 6 s late, still have it asked for again, while a topic heard from is left).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Fifteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Sixteen tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
@@ -134,7 +139,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   chosen again after; a lamp.glb answered 404 keeps "could not be loaded" in the note while the joints are read; a
   refused subscribe to air/state is said in its row and taken on its third asking, and a refused subscribe to a
   topic the page has just published on leaves the publish "sent"; and the fake refuses another origin with 403; and
-  a refused mic2/audio row closed before its retry sets no timer over the next 1.6 s (259 at no delay before the fix).
+  a refused mic2/audio row closed before its retry sets no timer over the next 1.6 s (259 at no delay before the fix);
+  and air/state refused for room 6 s after its subscribe says so in its row and is then read (it stayed empty before).
   `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
