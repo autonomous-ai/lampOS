@@ -858,8 +858,33 @@ fn the_ducks_hold_needs_the_name_and_the_stop_listener() {
         let (holds, line) = duck_holds_switch(true, name, stop);
         assert!(!holds, "name {name}, stop {stop}");
         let line = line.unwrap();
-        assert!(line.contains("LAMP_SECOND_LOOK=on") && line.contains("LAMP_STOP_HEARD=on"));
+        assert!(line.contains("LAMP_BUS=on") && line.contains("LAMP_STOP_HEARD=on"));
     }
+}
+
+/// Under `LAMP_SIMPLE_CALL`, the product's setup, `LAMP_SECOND_LOOK` is
+/// always off (`second_look::on` goes through `unless_simple`), so the hold
+/// reads the name itself: on Finn on 2 Dec it read none, and was never in
+/// force (#9247's row, arm S refused by its own guard).
+#[test]
+fn the_ducks_hold_reads_the_name_itself_when_the_second_look_is_off() {
+    assert_eq!(
+        crate::second_provider::unless_simple_with(Some("on".into()), true),
+        None,
+        "LAMP_SECOND_LOOK=on reads as off under SIMPLE_CALL"
+    );
+    assert!(
+        hold_needs_own_names(true, false),
+        "so the hold reads the name itself"
+    );
+    assert!(
+        !hold_needs_own_names(true, true),
+        "one reader when the second look has one"
+    );
+    assert!(
+        !hold_needs_own_names(false, false),
+        "the duck off: no reader"
+    );
 }
 
 /// #5076 (`LAMP_ONSET_FADE=on`): a run heard over the lamp lowers the reply

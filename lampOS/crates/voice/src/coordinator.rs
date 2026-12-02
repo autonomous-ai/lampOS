@@ -470,8 +470,9 @@ fn over_bed_holds(
 
 /// Whether the duck's hold is in force (`LAMP_CUT_IN_DUCK_MS` set, #9247),
 /// and the voice's journal line at start about it: only with the lamp's
-/// name heard by `lamp-name` (`LAMP_SECOND_LOOK`) and a stop word heard by
-/// its own listener (`LAMP_STOP_HEARD`). Without the name no line over an
+/// name heard by `lamp-name` (its own reader, [`hold_needs_own_names`], or
+/// the second look's) and a stop word heard by its own listener
+/// (`LAMP_STOP_HEARD`). Without the name no line over an
 /// answer could cut it; without the stop listener a doubled "Stop, stop"
 /// with no name would be let go before its words came back, where today it
 /// stops the answer (`LAMP_SPOKEN_STOP_ENDS`; Sixth's P1 on #9266).
@@ -484,10 +485,20 @@ fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'stat
         ),
         (true, ..) => (
             false,
-            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs the name heard (LAMP_SECOND_LOOK=on) and a stop heard by its own listener (LAMP_STOP_HEARD=on)",
+            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs lamp-name's hearings on the bus (LAMP_BUS=on) and a stop heard by its own listener (LAMP_STOP_HEARD=on)",
         ),
     };
     (holds, Some(line))
+}
+
+/// The bus subscriber name of the duck's hold's own hearing of the name.
+const HOLD_NAMES_SOURCE: &str = "voice-hold";
+
+/// Whether the duck's hold reads `name/heard` itself (#9247): the duck set
+/// and no other reader of it, as under `LAMP_SIMPLE_CALL`, where
+/// `LAMP_SECOND_LOOK` is always off. One reader feeds `name_began_us`.
+fn hold_needs_own_names(duck: bool, second_look_names: bool) -> bool {
+    duck && !second_look_names
 }
 
 /// What the own line's wait knows besides the candidate and the reply.
@@ -8279,8 +8290,23 @@ fn conversation_with_gate_inner(
     // only with the lamp's name or a stop word in it (#9247, V2 2 Dec): on
     // lamp-52e6 on 2 Dec the room's talk over every answer was taken as a
     // line and cut it ~2 s in. Only where the name can be heard over it.
-    let (duck_holds, duck_holds_line) =
-        duck_holds_switch(duck_ms.is_some(), name_in.is_some(), stop_in.is_some());
+    // Its own hearing of the name when the second look has none (#9247):
+    // `LAMP_SECOND_LOOK` is off under `LAMP_SIMPLE_CALL`, the product's
+    // setup (`second_look::on` goes through `unless_simple`), so on Finn on
+    // 2 Dec the hold was never in force and its row's arm S refused.
+    let mut hold_names = hold_needs_own_names(duck_ms.is_some(), name_in.is_some())
+        .then(|| {
+            crate::bus_out::NameIn::from_environment_as(
+                lamp_msgs::NameHeard::TOPIC,
+                HOLD_NAMES_SOURCE,
+            )
+        })
+        .flatten();
+    let (duck_holds, duck_holds_line) = duck_holds_switch(
+        duck_ms.is_some(),
+        name_in.is_some() || hold_names.is_some(),
+        stop_in.is_some(),
+    );
     if let Some(line) = duck_holds_line {
         eprintln!("{line}");
     }
@@ -14300,6 +14326,13 @@ fn conversation_with_gate_inner(
             second_look.name_heard(began, score);
             name_began_us = name_began_us.max(Some(began));
             hear_addressed(&mut playback_mask, reply, clock, addressed_cut_ins, "heard");
+        }
+        // The duck's hold's own hearing of the name: only where the second
+        // look's is off, and only for the hold (#9247).
+        if let Some(names) = hold_names.as_mut()
+            && let Some((began, _)) = names.newest_scored(clock)
+        {
+            name_began_us = name_began_us.max(Some(began));
         }
         if let (Some(rule), Some(names)) = (asker_first.as_mut(), asker_named.as_mut())
             && let Some((began, _)) = names.newest_scored(clock)
