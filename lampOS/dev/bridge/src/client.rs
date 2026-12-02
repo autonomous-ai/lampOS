@@ -14,7 +14,7 @@ use crate::{
     wire::{self, Binary, ClientChannel, ClientOp},
 };
 use futures_util::{Sink, SinkExt, StreamExt};
-use lamp_bus::{Kind, Publisher};
+use lamp_bus::{Declaration, Kind, Publisher};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -302,9 +302,10 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
-    /// Of them, those whose topic was no channel when advertised: the first
-    /// message on one has the bus read at once, so every client is told of
-    /// it then, not at the next read.
+    /// Of them, those whose topic was no channel when advertised, or that
+    /// declared their topic: the first message on one has the bus read at
+    /// once, so every client is told of it, and its kind, then, not at the
+    /// next read.
     unlisted: BTreeSet<u32>,
     calls: Arc<Semaphore>,
     warned: Option<Instant>,
@@ -501,8 +502,9 @@ impl Client {
     /// A channel the client will publish on: a bus publisher named
     /// `bridge`, of kind `latest` where the topic is declared so or the
     /// client asks for it (`lamp_kind`), so programs can share a state a new
-    /// listener is given at once; else `event`. Counted as one of the
-    /// topic's publishers ([`crate::channels::ClientTopics`]).
+    /// listener is given at once; else `event`. A topic clients made that
+    /// nobody declared is declared with the kind asked for. Counted as one
+    /// of the topic's publishers ([`crate::channels::ClientTopics`]).
     async fn advertise(&mut self, channel: ClientChannel) {
         if channel.encoding != wire::JSON {
             let why = format!(
@@ -533,6 +535,7 @@ impl Client {
         }
         let bus = self.shared.config.bus.clone();
         let declared = bus.declaration(&channel.topic).ok().flatten();
+        let undeclared = declared.is_none();
         let kind = match (
             channel.lamp_kind.as_deref(),
             declared.map(|declared| declared.kind),
@@ -569,17 +572,35 @@ impl Client {
         })
         .await;
         let new = matches!(listed, Ok(Ok(false)));
+        // A topic clients made, asked for as `latest` or `event` while
+        // nobody declared it, is declared so: every client is then told its
+        // kind (`lamp_kind`), and a library gives a second listener on one
+        // connection, or `latest()`, the newest value only from a topic told
+        // as `latest` (rc2: `unknown`, so None and nothing). A topic that was
+        // the lamp's is never declared here: its own programs say what it is,
+        // and one declared here would refuse them.
+        let declare = channel.lamp_kind.is_some()
+            && undeclared
+            && (new || self.shared.client_topics().is_made(&channel.topic));
         // Each message reads the topic's subscribers again before it goes
         // (lamp-bus otherwise reads them at most every 200 ms): a reader the
         // bridge bound for any client's subscribe before this message hears
         // it. Rc2's tutorial 04 lost one `listen` in twenty to that 200 ms.
         let bus = self.shared.config.bus.clone().rescan_every(Duration::ZERO);
-        match bus.publisher(&channel.topic, kind, feeds::NAME) {
+        let made = if declare {
+            let declaration = Declaration::new(crate::channels::CLIENT_TYPE, 1, kind);
+            bus.publisher_declared(&channel.topic, &declaration, feeds::NAME)
+        } else {
+            bus.publisher(&channel.topic, kind, feeds::NAME)
+        };
+        match made {
             Ok(mut publisher) => {
                 publisher.stamp_monotonic_clock();
                 self.publishing.insert(channel.id, publisher);
                 self.shared.client_topics().advertised(&channel.topic, new);
-                if !self.shared.channels().has(&channel.topic) {
+                // Listed again at its first message: a topic no channel had,
+                // or one whose kind this declaration changes.
+                if declare || !self.shared.channels().has(&channel.topic) {
                     self.unlisted.insert(channel.id);
                 }
             }

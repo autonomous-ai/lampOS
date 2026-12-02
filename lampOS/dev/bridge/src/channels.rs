@@ -25,6 +25,9 @@ pub const LATEST: &str = "latest";
 pub const EVENT: &str = "event";
 /// No declaration: a client cannot know whether the topic keeps a value.
 pub const UNKNOWN: &str = "unknown";
+/// The type a topic clients made is declared as, when a client asks for its
+/// kind: a program's JSON.
+pub const CLIENT_TYPE: &str = "kit/Json";
 
 /// Any JSON object: a bus topic's schema, since the bus compares type names
 /// only (Foxglove requires `"type": "object"` at a JSON schema's root; a
@@ -231,6 +234,12 @@ impl ClientTopics {
             }
             self.made.insert(topic.to_owned(), None);
         }
+    }
+
+    /// Whether clients made `topic` (the bus had no such topic before one
+    /// advertised it), while it is remembered.
+    pub fn is_made(&self, topic: &str) -> bool {
+        self.made.contains_key(topic)
     }
 
     /// A client's channel on `topic` stopped publishing: unadvertised, or
