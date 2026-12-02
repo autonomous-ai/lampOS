@@ -818,3 +818,32 @@ def test_doctor_reads_the_library_version_the_bridge_says(capsys):
     finally:
         same.close()
     assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
+
+
+def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(capsys, monkeypatch):
+    # The Reviewer's P2 on #9468 at 9b1a604d37: IPv4 first, but a stale A record (nothing there)
+    # and a live IPv6 address: find, doctor and mirror stopped at the A record and exited 3. They
+    # try every address when the IPv4 ones fail, as connecting does. A real bridge on ::1.
+    try:
+        bridge6 = FakeBridge(host="::1")
+    except OSError:
+        pytest.skip("no IPv6 loopback here")
+    resolve = cli.socket.getaddrinfo
+
+    def stale_a_live_aaaa(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            a = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))  # nothing listens there
+            aaaa = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0))
+            return [a] if family == socket.AF_INET else [a, aaaa]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", stale_a_live_aaaa)
+    at = f"lamp-1a2b.local:{bridge6.port}"
+    try:
+        code, out, _ = lm(capsys, "find", at, "--json")
+        assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "::1", "port": bridge6.port}])
+        code, out, _ = lm(capsys, "doctor", "--lamp", at)
+        assert code == 0 and f"ok    [::1]:{bridge6.port} takes connections" in out, out
+        assert lm(capsys, "mirror", "--no-open", "--lamp", at) == (0, f"http://[::1]:{bridge6.port}/\n", "")
+    finally:
+        bridge6.close()
