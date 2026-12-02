@@ -23466,6 +23466,44 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
+    /// A memory for the big rich note test: [`dylan`]'s answers, and a
+    /// known person's rich open gets a note of about 12 KB whose summary is
+    /// full of quotes, so its answer, escaped twice, is well past 8 KB.
+    fn big_rich_memory(request: &Value) -> Value {
+        let mut answer = dylan(request);
+        if request["person"].is_string() && request["rich"] == true {
+            let summary = format!(
+                "Minh's month: {}",
+                "She said \"tomatoes\" again. ".repeat(400)
+            );
+            answer["snapshot"]["note"] = json!(
+                json!({"scope":PERSON_SCOPE,"untrusted":true,"summary":summary,
+                    "facts":[{"id":9,"kind":"preference","text":"Their name is Minh"}]})
+                .to_string()
+            );
+        }
+        answer
+    }
+
+    /// Fifth's P1 on #9397: a rich note past the voice's 8 KB answer bound
+    /// arrives whole, its summary and its fact told.
+    #[test]
+    fn with_the_rich_switch_a_note_past_eight_kilobytes_arrives_whole() {
+        const PERSON: &str = "p-0123456789abcdef";
+        let (socket, served) = memory("note-rich-big", 2, big_rich_memory);
+        let client = resumes_test_client(socket.clone(), false);
+        client.note_rich.store(RICH_NOTE_BYTES, Ordering::Release);
+        let note = client.session_note_within(1, Some(PERSON), false, FIRST_READ, true);
+        let requests = served.join().unwrap();
+        let answer = big_rich_memory(&requests[1]).to_string();
+        assert!(answer.len() > ANSWER_BYTES, "{}", answer.len());
+        assert!(note.complete, "{:?}", note.cause);
+        assert!(note.text.contains("Minh's month: She said"));
+        assert!(note.text.contains("Their name is Minh"));
+        drop(client);
+        std::fs::remove_file(socket).unwrap();
+    }
+
     /// #9389: a memory older than the switch refuses `rich`
     /// (`bad_request`), as it refuses `profile`: the session has no note
     /// and says why, and nothing else breaks.
