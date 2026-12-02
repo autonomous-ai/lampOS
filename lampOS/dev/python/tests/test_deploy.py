@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -181,6 +182,83 @@ def test_logs_following_never_loses_nor_repeats_a_line_said_as_it_asks(apps, bri
         assert [next(lines)["line"], next(lines)["line"]] == ["started, pid 4242", "said as it was asked"]
         with pytest.raises(lamp.Timeout):
             next(lines)
+
+
+def test_following_gives_a_kept_line_once_though_its_own_copy_comes_late(apps, bridge, conn, tmp_path):
+    # The Reviewer's P2 on #9427 at 349cfd1: the bridge keeps a line, then sends it; a line in the
+    # kept history whose own copy came after the history's answer was given twice.
+    (tmp_path / "nudge.py").write_text("pass\n")
+    conn.deploy(tmp_path / "nudge.py")
+    keeps = apps._logs
+
+    def kept_then_sent(request):
+        said = {"line": "said as it was asked", "stream": "stdout", "ts": time.time()}
+        apps.kept["nudge"].append(said)  # kept now, sent a moment after the answer
+        threading.Timer(0.2, lambda: bridge.emit("apps/nudge/log", said)).start()
+        return keeps(request)
+
+    taken_over(conn, "apps/logs", bridge.add_service("apps/logs", kept_then_sent))
+    with conn.logs("nudge", follow=True, timeout=1) as lines:
+        assert [next(lines)["line"], next(lines)["line"]] == ["started, pid 4242", "said as it was asked"]
+        time.sleep(0.4)  # its own copy has come, and gone
+        apps.say("nudge", "and then this")
+        assert next(lines)["line"] == "and then this"
+        with pytest.raises(lamp.Timeout):
+            next(lines)
+
+
+def test_following_a_program_whose_channel_comes_late_loses_no_line(apps, bridge, conn, tmp_path):
+    # The Reviewer's P2: with the program's channel not there yet, its history was asked for
+    # before listening, and a line said in between was lost. Now: listening first, then asking.
+    (tmp_path / "nudge.py").write_text("pass\n")
+    conn.deploy(tmp_path / "nudge.py")
+    bridge.remove_topic("apps/nudge/log")
+    until(lambda: "apps/nudge/log" not in conn._channel_of)
+    keeps, asked = apps._logs, []
+
+    def channel_comes(request):
+        asked.append(request)
+        if len(asked) == 1:  # the channel comes a moment after the first answer, and a line before it
+
+            def later() -> None:
+                time.sleep(0.1)
+                apps.say("nudge", "said in the gap")  # kept, and sent to nobody: nobody listens yet
+                bridge.add_topic("apps/nudge/log", "json", kind="event")
+
+            threading.Thread(target=later, daemon=True).start()
+        return keeps(request)
+
+    taken_over(conn, "apps/logs", bridge.add_service("apps/logs", channel_comes))
+    with conn.logs("nudge", follow=True, timeout=1) as lines:
+        assert [next(lines)["line"], next(lines)["line"]] == ["started, pid 4242", "said in the gap"]
+    with pytest.raises(lamp.ServiceError, match="no app other is deployed"):
+        conn.logs("other", follow=True)  # no such program: said at once, not after a wait
+
+
+def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp_path):
+    # The Reviewer's P2 on #9427 at 349cfd1: a spawn that failed (state restarting, pid null,
+    # last_exit {error}) printed "started main", exit 0. The bridge's answer is said as it is.
+    apps = FakeApps(bridge, starts="fails")
+    at = f"127.0.0.1:{bridge.port}"
+    folder = program(tmp_path / "main", **{"main.py": "pass\n"})
+    code, out, err = lm(capsys, "deploy", str(folder), "--lamp", at)
+    assert (code, out) == (1, "deployed main: 1 file, 5 bytes, runs main.py\n")
+    assert err == (
+        "lm: the lamp couldn't start main: No such file or directory (os error 2); "
+        "the bridge will start it again; see lm logs main\n"
+    )
+    code, out, err = lm(capsys, "start", "main", "--lamp", at)
+    assert (code, out) == (1, "") and err.startswith("lm: the lamp couldn't start main: No such file")
+    code, out, _ = lm(capsys, "logs", "main", "--lamp", at)  # each try to start it, as the bridge said it
+    assert code == 0 and out.splitlines()[:2] == ["[bridge] could not start: No such file or directory (os error 2)", "[bridge] restarting in 1 s"]
+    apps.starts = "exits"  # one that starts, and ends with code 3 at once
+    code, out, err = lm(capsys, "deploy", str(folder), "--json", "--lamp", at)
+    lines = [json.loads(line) for line in out.splitlines()]
+    assert code == 1 and lines[0]["started"]["state"] == "restarting" and lines[1]["exit"] == 1
+    assert re.fullmatch(r"lm: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see lm logs main\n", err)
+    apps.starts = "runs"
+    apps.apps["main"]["state"] = "stopped"
+    assert lm(capsys, "start", "main", "--lamp", at) == (0, "started main\n", "")
 
 
 def test_a_bridge_before_apps_logs_still_follows(bridge, conn, tmp_path):

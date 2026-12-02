@@ -600,9 +600,31 @@ def _deploy(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(done)
     else:
-        print(f"deployed {name}: {len(files)} file{'s' if len(files) != 1 else ''}, {_size(size)}, runs {entry}")
+        print(f"deployed {name}: {len(files)} file{'s' if len(files) != 1 else ''}, {_size(size)}, runs {entry}", flush=True)
+    # Its files are there; whether it runs is the bridge's answer to start it, said as it is.
+    trouble = _not_running(done.get("started"), name)
+    if trouble is not None:
+        return _fail(FAILED, trouble, args.json)
+    if not args.json:
         print(f"started {name}; lm logs {name} -f shows what it says")
     return OK
+
+
+def _not_running(status: Any, name: str) -> str | None:
+    """Why a program the bridge was asked to start isn't running, by the status it answered with
+    ({state, pid, last_exit}); None when it runs, or when the answer says nothing of it."""
+    if not isinstance(status, dict) or "state" not in status:
+        return None
+    state, pid, last = status.get("state"), status.get("pid"), status.get("last_exit")
+    if state == "running" and pid is not None:
+        return None
+    see = f"see lm logs {name}"
+    then = {"restarting": "the bridge will start it again", "stopped": "it is stopped"}.get(_cell(state), f"it is {_cell(state)}")
+    if isinstance(last, dict) and last.get("error"):
+        return f"the lamp couldn't start {name}: {last['error']}; {then}; {see}"
+    if isinstance(last, dict):
+        return f"{name} exited as it started ({_last_exit(last, _now())}); {then}; {see}"
+    return f"{name} isn't running: it is {_cell(state) or 'in no state said'}, with no process yet; {see}"
 
 
 def _apps(args: argparse.Namespace) -> int:
@@ -716,7 +738,13 @@ def _rm(args: argparse.Namespace) -> int:
 def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
     with _connect(args) as lamp:
         answer = getattr(lamp, method)(args.name)
-    _print_json(answer) if args.json else print(f"{done} {args.name}")
+    if args.json:
+        _print_json(answer)
+    trouble = _not_running(answer, args.name) if method == "start_app" else None
+    if trouble is not None:  # asked to run it is not running: said as the bridge answered
+        return _fail(FAILED, trouble, args.json)
+    if not args.json:
+        print(f"{done} {args.name}")
     return OK
 
 
