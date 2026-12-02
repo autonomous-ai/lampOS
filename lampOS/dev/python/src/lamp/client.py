@@ -698,7 +698,10 @@ class Lamp:
         the folder's own, as a-z, 0-9 and -. Each file is read once, and the 5 MiB counts the bytes
         read. ``timeout`` is how long each of the bridge's two answers may take, counted from when
         the files have gone out: their upload is given the time it needs on a slow network.
-        Returns what was sent and the bridge's two answers.
+        Returns what was sent and the bridge's two answers, each the program's status: it runs
+        when ``["started"]["state"]`` is "running" with a ``pid``; "restarting" with a
+        ``last_exit`` says how it ended as it started (an ``error`` when it couldn't start), and
+        ``logs(name)`` what it said.
         """
         files, entry, size = app_files(path, entry)
         name = app_name(path) if name is None else name
@@ -729,26 +732,31 @@ class Lamp:
         of that name is deployed.
         """
         topic = f"apps/{name}/log"
-        inbox: _Inbox | None = None
+
+        def items(lines: list[Any]) -> list[Item]:
+            return [(topic, "json", json.dumps(line, separators=(",", ":")).encode()) for line in lines]
+
+        if not follow:
+            kept = items(self._kept_lines(name, follow))
+            inbox = _Inbox((topic,), max(1, len(kept)))
+            inbox.finish(kept)
+            return Listener(self, inbox, timeout)
+        # Following: listening first, and only then asking for what it said, so no line falls
+        # between the two; a line in both comes once (put_first). A channel not there yet (a
+        # program deployed a moment ago) is waited for before asking; one of no program fails at
+        # once, by the bridge's own answer.
         with self._cond:
             self._check_open()
             there = topic in self._channel_of
-        if follow and there:  # listening before asking for what it said: no line falls between
-            inbox = self._attach((topic,), _LOG_LINES)
+        if not there:
+            self._kept_lines(name, follow)
+        inbox = self._attach((topic,), _LOG_LINES)
         try:
-            kept = self._kept_lines(name, follow)
-            if follow and inbox is None:  # a program deployed a moment ago: its channel comes now
-                inbox = self._attach((topic,), _LOG_LINES)
+            kept = items(self._kept_lines(name, follow))
         except BaseException:
-            if inbox is not None:
-                self._detach(inbox)
+            self._detach(inbox)
             raise
-        items = [(topic, "json", json.dumps(line, separators=(",", ":")).encode()) for line in kept]
-        if inbox is None:
-            inbox = _Inbox((topic,), max(1, len(items)))
-            inbox.finish(items)
-        else:
-            inbox.put_first(items)
+        inbox.put_first(kept)
         return Listener(self, inbox, timeout)
 
     def _kept_lines(self, name: str, follow: bool) -> list[Any]:
@@ -1311,10 +1319,14 @@ class _Inbox:
         self._cond = threading.Condition(threading.Lock())
         self._ended = False
         self._why: LampError | None = None
+        self._overlap: set[str | None] = set()  # kept lines whose own copy may still come (put_first)
+        self._newest_kept: float | None = None
 
     def offer(self, item: Item) -> None:
         with self._cond:
             if self.closed or self._ended:
+                return
+            if self._overlap and self._overlapped(item):
                 return
             if len(self._items) >= self._size:
                 self._items.popleft()
@@ -1364,15 +1376,31 @@ class _Inbox:
             self._cond.notify_all()
 
     def put_first(self, items: list[Item]) -> None:
-        """Put ``items`` before every message waiting, and leave out each one waiting that is
-        among them: a line both kept and sent live as it was asked for comes once."""
+        """Put ``items``, what was kept, before every message waiting, and give each message that
+        is among them once: one waiting is left out now, and one still on its way (the bridge
+        keeps a line, then sends it) is left out as it comes. A message newer than the newest kept
+        one (by its "ts") ends that overlap, so it holds 200 at most, no longer than the lines in
+        flight."""
+        given = {_canonical(payload): _stamp(payload) for _, _, payload in items}
         with self._cond:
             if self.closed or self._ended:
                 return
-            given = {_canonical(payload) for _, _, payload in items}
-            later = [item for item in self._items if _canonical(item[2]) not in given]
-            self._items = collections.deque([*items, *later])
+            here = [(item, _canonical(item[2])) for item in self._items]
+            self._items = collections.deque([*items, *(item for item, said in here if said not in given)])
+            self._overlap = set(given) - {said for _, said in here}
+            self._newest_kept = max((stamp for stamp in given.values() if stamp is not None), default=None)
             self._cond.notify_all()
+
+    def _overlapped(self, item: Item) -> bool:
+        """Whether ``item`` is a kept line's own copy, come late. Holding self._cond."""
+        said = _canonical(item[2])
+        if said in self._overlap:
+            self._overlap.discard(said)
+            return True
+        stamp = _stamp(item[2])
+        if stamp is None or self._newest_kept is None or stamp > self._newest_kept:
+            self._overlap.clear()  # past what was kept: no copy of it is still to come
+        return False
 
     def close(self) -> None:
         with self._cond:
@@ -1735,6 +1763,15 @@ def _canonical(payload: bytes) -> str | None:
         return json.dumps(json.loads(payload), sort_keys=True)
     except ValueError:
         return None
+
+
+def _stamp(payload: bytes) -> float | None:
+    """A program's line's "ts", seconds since 1970 by the lamp's clock; None for one without."""
+    try:
+        stamp = json.loads(payload).get("ts")
+    except (ValueError, AttributeError):
+        return None
+    return float(stamp) if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) else None
 
 
 def _round_half_up(x: float) -> int:

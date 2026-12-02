@@ -27,7 +27,8 @@ reference are Builder #3's.
     82544de0…828dee), with its BSD licence; no C speedups. The bridge embeds it beside
     `src/lamp/`, so a program deployed on the lamp (Python 3.11, no websockets) imports `lamp`.
   - `tests/`: `fake_bridge.py`, the server side from the spec, with the bridge's apps/* services
-    in `conftest.py`; 122 tests, including a deployed program run as the bridge would run it.
+    in `conftest.py`, and a body that answers on `body/gesture`; a deployed program run as the
+    bridge would run it.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the start page: install from the lamp itself (its bridge serves the wheels at
   `/pip/`), or from GitHub with no lamp yet; `lm find` by the label's name, a nod and the body's
@@ -36,7 +37,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 159 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 162 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -92,8 +93,12 @@ reference are Builder #3's.
   `apps/start`; `timeout` is each answer's, from when the files have gone out. The name is the
   file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`.
   `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
-  `follow=True` each new one after, never one twice; `lm logs` the same with `-f`, marking
-  `[stderr]` and `[bridge]` lines.
+  `follow=True` each new one after: it listens first (waiting for a channel just made) and only
+  then asks for the kept lines, and a kept line's own live copy, come before or after, is given
+  once (an overlap of the kept lines, ended by the first line newer than them). `lm logs` the
+  same with `-f`, marking `[stderr]` and `[bridge]` lines. `lm deploy` and `lm start` say the
+  state the bridge answered: a program not running (a spawn that failed, one that exited at
+  once) fails them (exit 1), with its last exit and `see lm logs NAME`.
 
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
