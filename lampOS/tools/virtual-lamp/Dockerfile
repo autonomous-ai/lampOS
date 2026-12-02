@@ -78,6 +78,11 @@ COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/
 COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
 RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
 COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
+# lamp-mcp and the Python SDK (lamp pair), in a venv of their own: OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into
+# openclaw.json) so its say, light and look calls reach THIS lamp through a pairing minted at each start (docs/openclaw-quickstart.md).
+COPY lampOS/sdk/python /tmp/lampos-sdk/python
+COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
+RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
 COPY --from=mujoco-model /model/ /opt/lampos/lampOS/tools/mujoco/lamp/build/
 # OpenClaw under the product's paths (lamp-tasks and the gateway name them): Node 24.22.2 where OpenClaw's PATH has it, the package tree, and the folders the lamp's agent
 # writes (state, the forwarder's token, lamp-tasks' store) open to whichever user the container runs as: there is no `lampos` user here, one user runs it all.
