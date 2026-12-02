@@ -1,7 +1,8 @@
 // The lamp's corner (examples/twin/corner.js): the words of what the lamp heard, said and was touched by, and how a few lines fade.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAIR_LINE, createCorner, visible, wordsOf } from '../examples/twin/corner.js';
+import { PAIR_LINE, createCorner, grantsNote, pairHint, visible, wordsOf } from '../examples/twin/corner.js';
+import { PAIR_GRANTS } from '../examples/twin/virtual-lamp.js';
 
 test('the lamp\'s messages are worded plainly, and the chatty ones are left out', () => {
   assert.deepEqual(wordsOf({ type: 'event', event: 'lamp.said', frame: { text: 'Good morning' } }), { kind: 'said', text: 'said: Good morning' });
@@ -33,6 +34,15 @@ test('a few lines show newest first, the old ones fade and go', () => {
 
 test('the pairing line is the app templates\' own', () => {
   assert.match(PAIR_LINE, /^lamp pair \d+ --pin \S+ --host \S+$/);
+});
+
+test('a virtual lamp\'s pairing hint names its own door on this computer, any other lamp the templates\' line', () => {
+  const virtual = pairHint({ doorPort: 7741, addComputer: true });
+  assert.equal(virtual.line, 'lamp pair CODE --pin PIN --host 127.0.0.1 --port 7741');
+  assert.match(virtual.lead, /add a computer/);
+  for (const table of [{}, { doorPort: null }, { doorPort: 0 }, { doorPort: 70000 }, { doorPort: 'x' }, null]) {
+    assert.equal(pairHint(table).line, PAIR_LINE, JSON.stringify(table));
+  }
 });
 
 // A small stand-in for the page's elements: what createCorner touches, nothing more.
@@ -76,5 +86,27 @@ test('with the camera on, a picture is drawn', async () => {
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(img.hidden, false);
   bar.children[0].handlers.click();
+  corner.stop();
+});
+
+test('a code from "add a computer" says what it gives and how to ask for the camera, microphone or speaker', () => {
+  const note = grantsNote(PAIR_GRANTS);
+  assert.match(note, /^It gives body, light, speak, speech, look, hear, sound, air, device, notes, skills\./);
+  assert.match(note, /No camera, microphone or speaker/);
+  assert.match(note, /pair --grants body,light,camera/);
+  assert.match(grantsNote(undefined), /^It gives the default grants\./);
+  // On the page: shown with the code, gone with it.
+  const doc = fakeDoc();
+  const handlers = {};
+  const win = { addEventListener: (type, fn) => { handlers[type] = fn; } };
+  const corner = createCorner({ view: doc.createElement(), table: { addComputer: true, doorPort: 7741 }, ask: async () => ({}), doc, win, now: () => 0 });
+  const codeBox = corner.root.children.find((child) => child.children.length === 3);
+  const [, , grants] = codeBox.children;
+  assert.equal(grants.hidden, true, 'nothing before a code');
+  handlers['twin-pairing']({ detail: { line: 'lamp pair 1 --pin p --host 127.0.0.1 --port 7741 --name my-computer', valid_ms: 300000, grants: PAIR_GRANTS } });
+  assert.equal(grants.hidden, false);
+  assert.equal(grants.textContent, note);
+  handlers['twin-pairing']({ detail: { error: 'one a moment: wait two seconds' } });
+  assert.equal(grants.hidden, true, 'no code, no grants note');
   corner.stop();
 });

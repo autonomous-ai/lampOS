@@ -36,7 +36,7 @@ import { checked, cleanScratch, cleanScratchNotes, cleanScratchSkill, describe, 
 import { endHandler, watchParent } from './twin-end.js';
 import { chooseLan, hostOk, newToken, originOk, parseUrl, tokenOk } from './guard.js';
 import { loadReachMap, rangesDeg, restrict, restrictAll } from './reach-guard.js';
-import { PAIR_VALID_MS, mintPairing, pairingLine } from './virtual-lamp.js';
+import { PAIR_GRANTS, PAIR_VALID_MS, mintPairing, pairingLine } from './virtual-lamp.js';
 import { createBridge } from './page-audio-bridge.js';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -316,7 +316,7 @@ async function addComputer(page) {
   lastMint = Date.now();
   try {
     const given = await mintPairing(lampSimBin, stimDir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
-    send({ line: pairingLine({ ...given, port: options['door-port'] }), valid_ms: PAIR_VALID_MS });
+    send({ line: pairingLine({ ...given, port: options['door-port'] }), valid_ms: PAIR_VALID_MS, grants: PAIR_GRANTS });
   } catch { send({ error: 'the lamp did not make a code just now' }); }
 }
 let stimulating = Promise.resolve();
@@ -404,6 +404,8 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
     addComputer: Boolean(stimDir && !real && options['door-port']),
+    // The door a program of yours pairs with (the corner's pairing hint): this virtual lamp's own, on this computer's loopback.
+    doorPort: stimDir && !real && options['door-port'] ? Number(options['door-port']) : null,
     // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
     // window stays open for the LAN page) or the body's screen file (--screen-sock, from memory) only when the twin was started with --screen-camera.
     standIn: Boolean(options['stand-in']),
