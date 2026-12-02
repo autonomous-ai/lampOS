@@ -797,6 +797,98 @@ async fn a_client_publishes_on_at_most_128_channels() {
     assert_eq!(said, "128 channels are advertised already, the most");
 }
 
+/// A WebSocket handshake from a page of `origin` (none: a native client):
+/// the status the bridge answers it with, 101 when it upgrades.
+async fn handshake(lamp: &Lamp, origin: Option<&str>) -> u16 {
+    let mut request = format!("ws://{}/", lamp.address)
+        .into_client_request()
+        .unwrap();
+    request.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        "foxglove.websocket.v1".parse().unwrap(),
+    );
+    if let Some(origin) = origin {
+        request
+            .headers_mut()
+            .insert("Origin", origin.parse().unwrap());
+    }
+    let stream = TcpStream::connect(lamp.address).await.unwrap();
+    match tokio_tungstenite::client_async(request, stream).await {
+        Ok((_, response)) => response.status().as_u16(),
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status().as_u16(),
+        Err(error) => panic!("{error}"),
+    }
+}
+
+#[tokio::test]
+async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tools() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let port = lamp.address.port();
+    assert_eq!(handshake(&lamp, None).await, 101, "a native client");
+    let mut own = vec![
+        format!("http://127.0.0.1:{port}"),
+        format!("http://localhost:{port}"),
+        "http://localhost:5173".to_owned(),
+        format!("http://[::1]:{port}"),
+    ];
+    // Mirror served by the lamp, by the machine's own names.
+    own.extend(
+        lamp_bridge::origin::own_names()
+            .iter()
+            .map(|name| format!("http://{name}:{port}")),
+    );
+    for origin in &own {
+        assert_eq!(handshake(&lamp, Some(origin)).await, 101, "{origin}");
+    }
+    for origin in [
+        "https://evil.example".to_owned(),
+        format!("http://evil.example:{port}"),
+        format!("http://192.0.2.1:{port}"),
+        "null".to_owned(),
+    ] {
+        assert_eq!(handshake(&lamp, Some(&origin)).await, 403, "{origin}");
+    }
+    // Refused before the upgrade, saying why; and no CORS header on a page.
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(
+            b"GET / HTTP/1.1\r\nHost: lamp\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+              Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
+              Origin: https://evil.example\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+    assert!(
+        answer.contains("only from its own pages and local tools"),
+        "{answer}"
+    );
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream
+        .write_all(b"GET / HTTP/1.1\r\nHost: lamp\r\nOrigin: https://evil.example\r\n\r\n")
+        .await
+        .unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(
+        !answer
+            .to_ascii_lowercase()
+            .contains("access-control-allow-origin"),
+        "{answer}"
+    );
+}
+
 #[tokio::test]
 async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     let lamp = Lamp::start(|_, _| {}).await;

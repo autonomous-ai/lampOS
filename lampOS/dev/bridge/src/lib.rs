@@ -21,11 +21,13 @@
 //! - **Services** are the lamp's sockets ([`services`]).
 //! - **HTTP**: a plain GET is Mirror's page ([`http`], built in from
 //!   `dev/mirror/dist/`); a WebSocket upgrade is the protocol, its
-//!   subprotocol said back as browsers require.
+//!   subprotocol said back as browsers require. Browser connections are
+//!   taken only from the bridge's own pages and local tools ([`origin`]).
 mod channels;
 mod client;
 mod feeds;
 mod http;
+pub mod origin;
 pub mod services;
 pub mod slow;
 mod wire;
@@ -49,7 +51,10 @@ use tokio::{
 };
 use tokio_tungstenite::tungstenite::{
     handshake::server::{ErrorResponse, Request, Response},
-    http::{HeaderValue, header::SEC_WEBSOCKET_PROTOCOL},
+    http::{
+        HeaderValue, StatusCode,
+        header::{ORIGIN, SEC_WEBSOCKET_PROTOCOL},
+    },
     protocol::WebSocketConfig,
 };
 
@@ -214,9 +219,31 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
     let config = WebSocketConfig::default()
         .max_message_size(Some(MOST_MESSAGE))
         .max_frame_size(Some(MOST_MESSAGE));
+    // Browser connections only from the bridge's own pages and local tools
+    // (`origin`): any other `Origin` is answered 403, never upgraded.
+    let Ok(local) = stream.local_addr() else {
+        return;
+    };
+    let names = origin::own_names();
+    // tungstenite's handshake callback, its error type theirs (`subprotocol`).
+    #[allow(clippy::result_large_err)]
+    let check = move |request: &Request, response: Response| {
+        let from = request
+            .headers()
+            .get(ORIGIN)
+            .map(|value| value.to_str().unwrap_or_default());
+        if !origin::allowed(from, local, &names) {
+            eprintln!(
+                "lamp-bridge: {peer}: a browser page of {} refused",
+                from.unwrap_or_default()
+            );
+            return Err(forbidden());
+        }
+        subprotocol(request, response)
+    };
     let opened = tokio::time::timeout(
         HANDSHAKE_WITHIN,
-        tokio_tungstenite::accept_hdr_async_with_config(stream, subprotocol, Some(config)),
+        tokio_tungstenite::accept_hdr_async_with_config(stream, check, Some(config)),
     )
     .await;
     if let Ok(Ok(socket)) = opened {
@@ -224,6 +251,15 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         client::run(socket, shared.clone()).await;
         eprintln!("lamp-bridge: {peer} left");
     }
+}
+
+/// The answer to a browser page that isn't the bridge's own or a local tool's.
+fn forbidden() -> ErrorResponse {
+    let mut response = ErrorResponse::new(Some(
+        "this bridge takes browser connections only from its own pages and local tools\n".into(),
+    ));
+    *response.status_mut() = StatusCode::FORBIDDEN;
+    response
 }
 
 /// Say the subprotocol back when the client asked for it: a browser closes
