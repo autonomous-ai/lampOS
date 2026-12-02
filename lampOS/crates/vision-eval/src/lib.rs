@@ -8,6 +8,7 @@
 //! bands of same-person and different-person likeness.
 
 pub mod bands;
+pub mod input;
 pub mod labels;
 pub mod looks;
 pub mod score;

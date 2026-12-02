@@ -13,6 +13,7 @@ use std::{
 
 use lamp_vision_eval::{
     bands::{self, Bands},
+    input::{Input, STOP},
     labels::Labels,
     looks::Look,
     read_jsonl,
@@ -20,7 +21,7 @@ use lamp_vision_eval::{
     script::{self, Do, Event, Person},
 };
 
-const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--who-socket PATH] [--out DIR]
+const USAGE: &str = "lamp-vision-eval session --people ID:enrolled|stranger[:glasses],... [--day N] [--remember] [--from STEP] [--who-socket PATH] [--out DIR]
 lamp-vision-eval score SESSION_DIR...
 lamp-vision-eval bands SESSION_DIR...
 
@@ -29,8 +30,11 @@ session runs the identity script (docs/vision-eval.md) beside an eyes recording 
 someone sits down or leaves, and stamps every step and change of the seat in timeline.jsonl
 in --out (by default the newest folder under /var/lib/lampos-eyes/record, 0600, made new).
 With --remember (day 1), each enrolled person is first remembered by the eyes through
---who-socket ({\"remember\":ID}). IDs are never names: 1 to 16 letters, digits, _ or -.
---day says which day this is (1 by default; 2 for the next day's light).
+--who-socket ({\"remember\":ID}). IDs are never names: 1 to 16 letters, as PA or SB (the
+eyes remember only letters). --day says which day this is (1 by default; 2 for the next
+day's light). Typing stop and Enter at any moment ends the session there; --from STEP, in a
+new recording with the same options, goes on from that step of the first person's script
+(asking them to sit down first when they would be seated).
 
 score reads each session folder's timeline.jsonl and looks.jsonl and prints the identity
 rubric for them together; bands prints the same-person and impostor likeness bands and the
@@ -78,6 +82,28 @@ impl Timeline {
         (unix_ms(), lamp_ipc::monotonic_us())
     }
 
+    /// A step began for `person`.
+    fn step(&mut self, person: &Person, step: &str, tags: &[&str]) -> Result<(), String> {
+        let (at_unix_ms, at_us) = Self::now();
+        self.write(&Event::Step {
+            at_unix_ms,
+            at_us,
+            person: person.id.clone(),
+            step: step.to_owned(),
+            tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        })
+    }
+
+    /// The seat is now `who`'s, or empty.
+    fn seat(&mut self, who: Option<&Person>) -> Result<(), String> {
+        let (at_unix_ms, at_us) = Self::now();
+        self.write(&Event::Seat {
+            at_unix_ms,
+            at_us,
+            who: who.map(|person| person.id.clone()),
+        })
+    }
+
     fn write(&mut self, event: &Event) -> Result<(), String> {
         let line = serde_json::to_string(event).map_err(|error| error.to_string())?;
         writeln!(self.file, "{line}")
@@ -111,7 +137,7 @@ fn newest(root: &Path) -> Result<PathBuf, String> {
 fn session(args: &[String]) -> Result<(), String> {
     let (mut people, mut day, mut remember) = (Vec::new(), 1, false);
     let mut who_socket = PathBuf::from("/run/lampos-eyes/who.sock");
-    let mut out = None;
+    let (mut out, mut from) = (None, None);
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let mut value = || {
@@ -133,11 +159,22 @@ fn session(args: &[String]) -> Result<(), String> {
             "--remember" => remember = true,
             "--who-socket" => who_socket = PathBuf::from(value()?),
             "--out" => out = Some(PathBuf::from(value()?)),
+            "--from" => {
+                from = Some(
+                    value()?
+                        .parse::<usize>()
+                        .map_err(|_| "--from is a step's number".to_owned())?,
+                );
+            }
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
     }
     if people.is_empty() {
         return Err(format!("--people is required\n\n{USAGE}"));
+    }
+    if let Some(from) = from {
+        // Checked before anything is stamped.
+        script::resume(&script::steps_for(&people[0], remember), from)?;
     }
     let folder = match out {
         Some(folder) => folder,
@@ -152,11 +189,27 @@ fn session(args: &[String]) -> Result<(), String> {
         day,
         people: people.clone(),
     })?;
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
-    for person in &people {
+    let input = Input::start(BufReader::new(io::stdin()));
+    for (place, person) in people.iter().enumerate() {
         let steps = script::steps_for(person, remember);
-        for (index, step) in steps.iter().enumerate() {
+        let (first, seated) = match from.take() {
+            Some(from) => script::resume(&steps, from)?,
+            None => (0, false),
+        };
+        if seated {
+            // Resumed where the person sits: stamp them sitting down again.
+            println!(
+                "\n[{}] before step {}: Sit down in the seat.",
+                person.id,
+                first + 1
+            );
+            timeline.step(person, "arrive", &[])?;
+            if !enter(&input)? {
+                return stopped(&mut timeline, &people[place..], first + 1, remember, day);
+            }
+            timeline.seat(Some(person))?;
+        }
+        for (index, step) in steps.iter().enumerate().skip(first) {
             println!(
                 "\n[{}] step {} of {}: {}",
                 person.id,
@@ -164,54 +217,20 @@ fn session(args: &[String]) -> Result<(), String> {
                 steps.len(),
                 step.say
             );
-            let (at_unix_ms, at_us) = Timeline::now();
-            timeline.write(&Event::Step {
-                at_unix_ms,
-                at_us,
-                person: person.id.clone(),
-                step: step.name.to_owned(),
-                tags: step.tags.iter().map(|tag| (*tag).to_owned()).collect(),
-            })?;
-            match step.action {
-                Do::Timed(seconds) => count_down(seconds),
+            timeline.step(person, step.name, step.tags)?;
+            let went_on = match step.action {
+                Do::Timed(seconds) => count_down(seconds, &input),
                 Do::Arrive | Do::Leave => {
-                    print!("  Press Enter the moment it is done. ");
-                    io::stdout().flush().map_err(|error| error.to_string())?;
-                    lines
-                        .next()
-                        .transpose()
-                        .map_err(|error| error.to_string())?;
-                    let (at_unix_ms, at_us) = Timeline::now();
-                    let who = (step.action == Do::Arrive).then(|| person.id.clone());
-                    timeline.write(&Event::Seat {
-                        at_unix_ms,
-                        at_us,
-                        who,
-                    })?;
+                    let went_on = enter(&input)?;
+                    if went_on {
+                        timeline.seat((step.action == Do::Arrive).then_some(person))?;
+                    }
+                    went_on
                 }
-                Do::Remember => loop {
-                    let answer = ask_to_remember(&who_socket, &person.id);
-                    let (at_unix_ms, at_us) = Timeline::now();
-                    timeline.write(&Event::Remembered {
-                        at_unix_ms,
-                        at_us,
-                        who: person.id.clone(),
-                        answer: answer.clone(),
-                    })?;
-                    println!("  The eyes answered: {answer}");
-                    if !answer.contains("error") {
-                        break;
-                    }
-                    print!("  Not remembered. Enter to try again, or type skip: ");
-                    io::stdout().flush().map_err(|error| error.to_string())?;
-                    let line = lines
-                        .next()
-                        .transpose()
-                        .map_err(|error| error.to_string())?;
-                    if line.is_some_and(|line| line.trim() == "skip") {
-                        break;
-                    }
-                },
+                Do::Remember => remember_person(&mut timeline, &input, &who_socket, person)?,
+            };
+            if !went_on {
+                return stopped(&mut timeline, &people[place..], index + 1, remember, day);
             }
         }
     }
@@ -221,13 +240,85 @@ fn session(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn count_down(seconds: u32) {
+/// Wait for Enter once a person has sat down or left; false when `stop` was
+/// typed (or input ended) instead. Lines typed before the prompt are
+/// thrown away.
+fn enter(input: &Input) -> Result<bool, String> {
+    if input.stopped() {
+        return Ok(false);
+    }
+    print!("  Press Enter the moment it is done (or type {STOP}). ");
+    io::stdout().flush().map_err(|error| error.to_string())?;
+    Ok(input.line().is_some_and(|line| line != STOP))
+}
+
+/// Ask the eyes to remember `person` until they do, the person skips it, or
+/// stops; false when stopped.
+fn remember_person(
+    timeline: &mut Timeline,
+    input: &Input,
+    who_socket: &Path,
+    person: &Person,
+) -> Result<bool, String> {
+    loop {
+        let answer = ask_to_remember(who_socket, &person.id);
+        let (at_unix_ms, at_us) = Timeline::now();
+        timeline.write(&Event::Remembered {
+            at_unix_ms,
+            at_us,
+            who: person.id.clone(),
+            answer: answer.clone(),
+        })?;
+        println!("  The eyes answered: {answer}");
+        if !answer.contains("error") {
+            return Ok(true);
+        }
+        let _ = input.stopped();
+        print!("  Not remembered. Enter to try again, or type skip or {STOP}: ");
+        io::stdout().flush().map_err(|error| error.to_string())?;
+        match input.line().as_deref() {
+            Some("skip") => return Ok(true),
+            Some(STOP) | None => return Ok(false),
+            Some(_) => {}
+        }
+    }
+}
+
+/// End a session that was stopped at `step`: its labels end now, and the
+/// person is told how to go on from that step.
+fn stopped(
+    timeline: &mut Timeline,
+    rest: &[Person],
+    step: usize,
+    remember: bool,
+    day: u32,
+) -> Result<(), String> {
+    let (at_unix_ms, at_us) = Timeline::now();
+    timeline.write(&Event::End { at_unix_ms, at_us })?;
+    let people = rest.iter().map(Person::text).collect::<Vec<_>>().join(",");
+    println!(
+        "\n\nStopped at step {step}: the labels end here. Stop the eyes' recording now. To go on \
+         later, start a new recording and run the session with\n  --people {people} --day {day}{} \
+         --from {step}",
+        if remember { " --remember" } else { "" }
+    );
+    Ok(())
+}
+
+/// Count `seconds` down; false when `stop` was typed meanwhile.
+fn count_down(seconds: u32, input: &Input) -> bool {
     for left in (1..=seconds).rev() {
         print!("\r  {left:>3} s left ");
         let _ = io::stdout().flush();
-        thread::sleep(Duration::from_secs(1));
+        for _ in 0..10 {
+            if input.stopped() {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
     }
     println!("\r  done        ");
+    true
 }
 
 /// Ask the eyes to remember `id`; their one-line answer, or what failed.
