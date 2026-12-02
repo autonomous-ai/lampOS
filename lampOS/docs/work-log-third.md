@@ -1,3 +1,27 @@
+## 2026-12-03 — v1 release notes, wheel install and Connect SDK setup
+
+- Owner's 05:29–05:30 decisions supersede the previous setup/scope: install
+  lampos-kit 0.1.33 from its GitHub release wheel; Connect SDK in the app is
+  primary, sudo lamp-setup kit on organiser fallback; deploy ships in v1.
+- #9441 fd9963a9c5 adds RELEASE.md with capabilities, deployment/restart policy
+  and known limits; HACKATHON and QUICKCARD use the single wheel command and
+  latest setup. #9429 7a9045bc22 aligns cookbook prose; recipe code unchanged.
+  Pushed both own branches and requested fresh exact-head reads.
+- SDK 0.1.33 source 70516c73f4: ten exact quick-card rows pass; cookbook 143
+  tests plus 59 subtests pass (16.97s); six carried guide tests pass (10.88s).
+  Bounded runbook read passes without calls/publications. Eleven release CLI
+  forms, four pages/nine fences, local links, install consistency and diff checks
+  pass. Native apps.rs bc96d910ed confirms documented restart semantics.
+- Both #9498 portions independently verified: Tutorials on #9445 abe9c8f054
+  (earlier receipt); start README/test_guide on first/kit-python-5 70516c73f4,
+  with deliberate wheel/version/exact-speech/LAMP adaptations. Closing staging
+  PR as carried. The start-page owner still needs the subsequent app-switch
+  and deploy-scope wording; this is separate from the completed carry.
+- #9438's new switch mapping remains implementation work, not qualified here.
+  No device/model/browser/released-wheel install or human timing claim. Evidence
+  /private/tmp/third-release-wheel-docs-20261203 and
+  /private/tmp/third-quickcard-20261203/sdk033.json. Simulator remains paused.
+
 ## 2026-12-03 — team quick card and split documentation carry
 
 - First's 05:20 instruction splits #9498 across its owning stacks. Independently
