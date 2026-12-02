@@ -1,0 +1,242 @@
+"""A fake lamp for the team's programs: the kit's FakeBridge (lampOS/dev/python/tests/fake_bridge.py on
+first/kit-python) with the topics and services a real lamp-bridge serves, in the shapes seen on
+a V2 lamp on 2 Dec 2026, and a body that holds a sent move to the rules body.md gives (reach, speed,
+1.5 to 10 s, first and last frame standing), saying began / over / dropped on body/gesture.
+
+A test drives the room (presence, activity, sound, music, air) and reads what the program did:
+``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
+
+from __future__ import annotations
+
+import math
+import random
+import threading
+import time
+from typing import Any
+
+from fake_bridge import FakeBridge
+
+STORE = "0123456789abcdef0123456789abcdef"
+# A sent move's reach in counts (pitch, roll, yaw, shoulder, elbow) and top speeds in counts a second.
+REACH = (200, 200, 250, 350, 350)
+SPEEDS = (900, 1300, 1000, 800, 800)
+WAY = (-1, 1, 1, 1, 1)
+CLIPS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "acknowledge": 2.0, "curious": 3.0, "happy": 4.0}
+
+
+class FakeLamp(FakeBridge):
+    def __init__(self, *, time_scale: float = 1.0, think_fast_text: str = "Good work today. Rest well.",
+                 slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
+                 slow_delay: float = 2.0) -> None:
+        super().__init__()
+        self.time_scale = time_scale  # gestures and says take their time divided by this
+        self.think_fast_text = think_fast_text
+        self.slow_answer = slow_answer
+        self.slow_delay = slow_delay
+        self.clock_id = "f00dfeed-0000-4000-8000-000000000001"
+        self.boot = time.monotonic() - 1000.0
+        self.someone, self.by, self.nobody_since = False, "face", time.monotonic() - 600
+        self.activity = "away"
+        self.sitting_since = None
+        self.voice = "resting"
+        self.light = {"on": True, "colour": "orange", "level": 2}
+        self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
+        self.co2 = 650
+        self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
+        self._playing: str | None = None
+        self.says: list[str] = []
+        self._lock2 = threading.Lock()
+        latest = {
+            "room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
+            "light/state": "lamp_msgs/Light", "light/command": "lamp_msgs/Light",
+            "expression/state": "lamp_msgs/ExpressionState", "voice/state": "lamp_msgs/VoiceState",
+            "air/state": "lamp_msgs/AirState", "ears/level": "lamp_msgs/RoomSound",
+            "ears/classes": "lamp_msgs/SoundClasses", "voice/mute": "lamp_msgs/VoiceMute",
+        }
+        for topic, schema in latest.items():
+            self.add_topic(topic, schema, kind="latest")
+        events = {
+            "ears/sudden": "lamp_msgs/SuddenSound", "room/stood_up": "lamp_msgs/StoodUp",
+            "body/gesture": "lamp_msgs/BodyGesture", "light/request": "lamp_msgs/LightRequest",
+            "voice/said": "lamp_msgs/Speech", "think/slow/events": "json", "tasks/step": "json",
+        }
+        for topic, schema in events.items():
+            self.add_topic(topic, schema, kind="event")
+        self._keep_all()
+        self.add_service("body/mood", self._mood)
+        self.add_service("body/gaze", lambda request: {"sent": True})
+        self.add_service("voice/say", self._say)
+        self.add_service("think/fast", self._think_fast)
+        self.add_service("think/slow", self._think_slow)
+        self._stop = threading.Event()
+        threading.Thread(target=self._tick, daemon=True).start()
+
+    # The room, as a test sets it.
+
+    def arrive(self, by: str = "face") -> None:
+        self.someone, self.by = True, by
+        self.activity, self.sitting_since = "at_desk", time.monotonic()
+
+    def leave(self, side: str | None = "left") -> None:
+        sat = time.monotonic() - (self.sitting_since or time.monotonic())
+        self.someone, self.nobody_since, self.activity, self.sitting_since = False, time.monotonic(), "away", None
+        self.emit("room/stood_up", {"sitting_s": int(sat), **({"side": side} if side else {})})
+
+    def stood_up(self, sitting_s: int, side: str = "right") -> None:
+        self.emit("room/stood_up", {"sitting_s": sitting_s, "side": side})
+
+    def clap(self, peak_db: float = -20.0) -> None:
+        self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
+
+    def set_voice(self, state: str) -> None:
+        self.voice = state
+        self.emit("voice/state", {"state": state}, keep=True)
+
+    # What the lamp says of itself.
+
+    def _keep_all(self) -> None:
+        now = time.monotonic()
+        nobody = 0 if self.someone else int(now - self.nobody_since)
+        presence = {"someone": self.someone, "nobody_s": nobody, **({"by": self.by} if self.someone else {})}
+        sitting = int(now - self.sitting_since) if self.sitting_since else 0
+        activity = {"state": self.activity, "for_s": sitting, "sitting_s": sitting, "baseline": sitting > 120}
+        self.kept.update({
+            "room/presence": presence, "room/activity": activity, "light/state": dict(self.light),
+            "light/command": dict(self.light), "voice/state": {"state": self.voice}, "voice/mute": {"muted": False},
+            "expression/state": {"stamp": {"clock_id": self.clock_id, "at_us": int((now - self.boot) * 1e6),
+                                           "sequence": 1}, "enabled": True, "asleep": False, "behaviours": ["breathing"]},
+            "air/state": {"co2_ppm": int(self.co2), "feel": "fresh" if self.co2 < 800 else "fine" if self.co2 < 1200 else "stuffy",
+                          "temperature": 30.0, "humidity": 40.0, "pm2_5": 5.0},
+        })
+
+    def _tick(self) -> None:
+        n = 0
+        start = time.monotonic()
+        while not self._stop.wait(0.1):
+            n += 1
+            now = time.monotonic()
+            self._keep_all()
+            t = now - start
+            if self.music:  # a beat: a rise of loud_db at each beat, falling off over it
+                phase = (t % self.beat_s) / self.beat_s
+                level = self.floor_db + self.loud_db * math.exp(-4 * phase) + random.uniform(-1, 1)
+            else:
+                level = self.floor_db + random.uniform(-1, 1)
+            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": False}, keep=True)
+            if n % 2 == 0:
+                self.emit("expression/state", self.kept["expression/state"])
+            if n % 5 == 0:
+                music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
+                self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
+            if n % 10 == 0:
+                for topic in ("room/presence", "room/activity", "light/state", "air/state"):
+                    self.emit(topic, self.kept[topic])
+
+    def emit(self, topic: str, payload: Any, *, keep: bool = False) -> None:
+        super().emit(topic, payload, keep=keep)
+        if topic == "light/command" and isinstance(payload, dict):  # a client asked for the lasting light
+            self.light = {k: payload[k] for k in ("on", "colour", "level")}
+            self.kept["light/state"] = dict(self.light)
+            super().emit("light/state", dict(self.light))
+
+    # The body: a gesture or a move, held to body.md's rules.
+
+    def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
+        if "gesture" in request:
+            name, seconds, why = request["gesture"], CLIPS.get(request["gesture"], 3.0), None
+            if name not in CLIPS:
+                why = "not a mood or a gesture this body has"
+        else:
+            move = request["move"]
+            name, frames, step = move["name"], move["frames"], move["step_ms"]
+            seconds = (len(frames) - 1) * step / 1000
+            why = check_move(name, frames, step)
+        if why is None and self._playing is not None:
+            why = "dropped: another gesture plays"
+        threading.Thread(target=self._play, args=(name, seconds, why), daemon=True).start()
+        return {"sent": True}
+
+    def _play(self, name: str, seconds: float, why: str | None) -> None:
+        time.sleep(0.05)
+        if why is not None:
+            self._gesture(name, "dropped", why)
+            return
+        self._playing = name
+        self._gesture(name, "began")
+        time.sleep(seconds / self.time_scale)
+        self._playing = None
+        self._gesture(name, "over")
+
+    def _gesture(self, name: str, state: str, why: str | None = None) -> None:
+        self.gestures.append((time.monotonic(), name, state, why or ""))
+        self.emit("body/gesture", {"name": name, "state": state, **({"why": why} if why else {})})
+
+    # The voice and the two brains.
+
+    def _say(self, request: dict[str, Any]) -> dict[str, Any]:
+        text = request.get("text") or ""
+        if not text or len(text.encode()) > 900:
+            return {"outcome": "refused", "why": "no text, or over 900 bytes"}
+        self.says.append(text)
+        self.set_voice("speaking")
+        self.emit("voice/said", {"text": text, "final": True})
+        time.sleep(min(3.0, 0.06 * len(text.split())) / self.time_scale)
+        self.set_voice("resting")
+        return {"outcome": "spoken"}
+
+    def _think_fast(self, request: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(request.get("prompt"), str):
+            raise RuntimeError("think/fast takes {prompt, system?}")
+        time.sleep(0.3)
+        return {"text": self.think_fast_text}
+
+    def _think_slow(self, request: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(request, dict) or set(request) != {"task"}:
+            raise RuntimeError("expected {task: string}")
+        if "think/slow/events" not in self.subscribed():
+            self.violations.append("think/slow called before subscribing to think/slow/events")
+        threading.Thread(target=self._agent, daemon=True).start()
+        return {"task_id": "42", "store": STORE}
+
+    def _agent(self) -> None:
+        def event(state: str, **more: Any) -> None:
+            self.emit("think/slow/events", {"task_id": "42", "store": STORE, "state": state, "completion": "unverified", **more})
+
+        def step(n: int, kind: str, tool: str = "") -> dict[str, Any]:
+            return {"task": 42, "engine": "openclaw", "n": n, "at_unix_ms": int(time.time() * 1000), "kind": kind,
+                    "tool": tool, "args": "", "result": "", "store_id": STORE, "ok": True}
+
+        time.sleep(0.05)
+        event("queued")
+        event("starting")
+        for n, (kind, tool) in enumerate((("call", "web_search"), ("call", "calendar"), ("reply", "")), 1):
+            time.sleep(self.slow_delay / 3)
+            event("working", step=step(n, kind, tool))
+        event("finished", answer=self.slow_answer, untrusted=True)
+
+    def close(self) -> None:
+        self._stop.set()
+        super().close()
+
+
+def check_move(name: str, frames: list[list[int]], step_ms: int) -> str | None:
+    """Why the body would refuse a sent move (body.md, "Moves from files"), or None."""
+    prefix = "dropped: a move this body cannot play: "
+    if not (1 <= len(name) <= 32) or name in CLIPS:
+        return prefix + f"name {name!r}"
+    if not 40 <= step_ms <= 1000:
+        return prefix + f"step_ms {step_ms}"
+    seconds = (len(frames) - 1) * step_ms / 1000
+    if not 1.5 <= seconds <= 10:
+        return prefix + f"{seconds:.2f} s, not 1.5 to 10"
+    if any(frames[0]) or any(frames[-1]):
+        return prefix + "it does not begin and end standing"
+    for frame in frames:
+        for joint, value in enumerate(frame):
+            if abs(value) > REACH[joint]:
+                return prefix + f"joint {joint} {value} counts, past {REACH[joint]}"
+    for a, b in zip(frames, frames[1:]):
+        for joint in range(5):
+            if abs(b[joint] - a[joint]) - 1 > SPEEDS[joint] * step_ms / 1000:
+                return prefix + f"joint {joint} faster than {SPEEDS[joint]} counts a second"
+    return None
