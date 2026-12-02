@@ -447,6 +447,17 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "Je n'ai pas bien vu.",
         ],
     ),
+    // Its answer to a decline said over it that dropped a make (#7912).
+    (
+        crate::make_skill_local::WONT_MAKE_LINE,
+        [
+            "Được rồi, mình sẽ không tạo nó nữa.",
+            "わかった、作るのはやめるね。",
+            "好的，我不做了。",
+            "알겠어요. 만들지 않을게요.",
+            "D'accord, je ne le ferai pas.",
+        ],
+    ),
     // Its answer to a stop said over it (`LAMP_SPOKEN_STOP_ENDS`, on).
     (
         crate::spoken_stop::LINE,
