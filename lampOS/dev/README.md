@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.21
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.22
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.21 here, as on your lamp
+ok    lampos-kit 0.1.22 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -75,7 +75,8 @@ http://lamp-1a2b.local:8765/
 
 That opens Mirror in your browser: the lamp in 3D moving as the real one moves, its camera live,
 what its microphone hears, and every topic's live value, with a box to publish and one to call a
-service. Tilt the lamp's head by hand, and the drawing follows. The same, from your terminal:
+service. Watch the joint values and topic updates; don't move the lamp by hand to test the drawing.
+The same, from your terminal:
 
 <!-- checked: read-only -->
 ```console
@@ -229,7 +230,7 @@ A simulated lamp that `lm` and `lamp` reach the same way is coming:
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
 all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
-can't run, and 3 when it can't reach the lamp.
+can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
 
 ## 8. Troubleshooting
 

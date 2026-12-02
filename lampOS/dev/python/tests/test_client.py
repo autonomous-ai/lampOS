@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from conftest import JOINTS, PRESENCE, lamp_bridge
+from conftest import JOINTS, PRESENCE, FakeAgent, lamp_bridge
 from fake_bridge import NO_ANSWER, FakeBridge
 
 import lamp
@@ -564,3 +564,85 @@ def test_say_says_it_word_for_word_and_again_only_when_it_wasnt_made_in_time(bri
     lamp.connect("127.0.0.1", bridge.port)
     answers[:] = [{"outcome": "spoken"}]
     assert lamp.say("Hello") == {"outcome": "spoken"}
+
+
+def test_a_call_given_up_before_it_went_out_is_never_sent(bridge, conn, monkeypatch):
+    # The second reader's P2 at b95db25c63: the writer held by an earlier frame, a call timed out
+    # while still queued, and ran on the lamp when the writer went on (speech, a move, an app's
+    # stop, after its caller had given up). It is taken out of the queue, and says so.
+    held, release = threading.Event(), threading.Event()
+    send = conn._ws.send
+
+    def holding(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x01":  # an earlier publish holds the writer
+            held.set()
+            release.wait(3)
+        return send(message, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", holding)
+    conn.publish("my/note", {"n": 1})
+    assert held.wait(3)
+    with pytest.raises(lamp.Timeout, match="^voice/say did not answer within 0.1 s: it was never sent, so nothing was done$"):
+        conn.call("voice/say", {"text": "already given up"}, timeout=0.1)
+    release.set()
+    bridge.wait_for(lambda: bridge.published == [("my/note", {"n": 1})])
+    assert conn.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
+    assert bridge.calls == [("voice/say", {"text": "Hi"})]  # the one given up never came
+
+
+def test_think_slow_never_waits_on_when_its_events_were_lost(bridge, conn):
+    # The second reader's P2: a slow on_step, the finished event, then 1,000 other tasks' events:
+    # the inbox lost its end, and think_slow waited for ever. It says it lost track, at once.
+    FakeAgent(bridge)
+    until(lambda: "think/slow" in conn.services())
+    flooded = threading.Event()
+
+    def slow_step(step: dict) -> None:
+        if not flooded.is_set():
+            for n in range(1100):  # its end, then others' events, as it sits in on_step
+                bridge.emit("think/slow/events", {"task_id": str(1000 + n), "store": "f" * 32, "state": "working"})
+            flooded.set()
+            time.sleep(0.5)
+
+    result: list[object] = []
+
+    def think() -> None:
+        try:
+            result.append(conn.think_slow("Check tomorrow's weather", on_step=slow_step, timeout=None))
+        except lamp.LampError as error:
+            result.append(error)
+
+    thinking = threading.Thread(target=think, daemon=True)
+    thinking.start()
+    thinking.join(10)
+    assert result, "think_slow still waits"
+    assert isinstance(result[0], lamp.ServiceError) and str(result[0]).startswith("lost track of task 42: ")
+
+
+def test_close_interrupted_still_ends_the_connection_and_again_does_nothing_more(bridge, monkeypatch):
+    # The second reader's P2: Ctrl-C as close() waited for what was published left a connection
+    # no later close() could end: its socket and reader on, .closed false.
+    conn = lamp.connect("127.0.0.1", bridge.port)
+    held, release = threading.Event(), threading.Event()
+    send = conn._ws.send
+
+    def holding(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x01":
+            held.set()
+            release.wait(5)
+        return send(message, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", holding)
+    conn.publish("my/note", {"n": 1})
+    assert held.wait(3)
+
+    def interrupted(timeout: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(conn._outbox, "flush", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        conn.close()
+    release.set()
+    conn.close()  # again: nothing left to do, and no error
+    assert conn.closed and not conn._reader.is_alive()
+    bridge.wait_for(lambda: not bridge.clients)
