@@ -1,0 +1,49 @@
+{
+  "schema": "lamp-kit-slow/1",
+  "started_at": "2026-12-03T00:11:10.340354+07:00",
+  "version_before": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "runs": [
+    {
+      "api": "exact tutorial09 module API",
+      "page_sha256": "ccc4b7729ed3a863fafa2ca66e66285ce65d2bd5a8ac297cd97ab9a093503762",
+      "elapsed_ms": 2860.096,
+      "step_kinds": [],
+      "answer_nonempty": true,
+      "answer_characters": 117,
+      "complete_progress_observed": false
+    },
+    {
+      "api": "Lamp.think_slow",
+      "elapsed_ms": 2093.476,
+      "steps": [],
+      "states": [
+        {
+          "state": "queued",
+          "elapsed_s": 0.0
+        },
+        {
+          "state": "working",
+          "elapsed_s": 0.057
+        }
+      ],
+      "answer_nonempty": true,
+      "answer_characters": 95,
+      "complete_progress_observed": false
+    }
+  ],
+  "lock_held": true,
+  "privacy": "Only step kinds, state names, durations and answer character counts retained; no answer text",
+  "passed": false,
+  "version_after": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "finished_at": "2026-12-03T00:11:15.334311+07:00"
+}

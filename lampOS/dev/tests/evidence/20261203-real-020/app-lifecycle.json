@@ -1,0 +1,163 @@
+{
+  "schema": "lamp-kit-class-app/1",
+  "started_at": "2026-12-03T00:10:11.252507+07:00",
+  "version": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "app_name": "tests-coverage-020",
+  "checks": [
+    {
+      "name": "Lamp.deploy folder",
+      "elapsed_ms": 22.866,
+      "result": {
+        "name": "tests-coverage-020",
+        "entry": "main.py",
+        "files": 2,
+        "bytes": 388,
+        "deployed": {
+          "last_exit": null,
+          "name": "tests-coverage-020",
+          "pid": 2690384,
+          "restarts": 0,
+          "started": 1796231411.3704293,
+          "state": "running"
+        },
+        "started": {
+          "last_exit": null,
+          "name": "tests-coverage-020",
+          "pid": 2690384,
+          "restarts": 0,
+          "started": 1796231411.3704293,
+          "state": "running"
+        }
+      }
+    },
+    {
+      "name": "Lamp.logs follow startup/imports",
+      "elapsed_ms": 366.914,
+      "result": {
+        "kind": "startup",
+        "helper": "local-helper-ok",
+        "topics": 128,
+        "lamp_import": true,
+        "websockets_import": true
+      }
+    },
+    {
+      "name": "Lamp.apps running",
+      "elapsed_ms": 3.086,
+      "result": [
+        {
+          "last_exit": null,
+          "name": "tests-coverage-020",
+          "pid": 2690384,
+          "restarts": 0,
+          "started": 1796231411.3704293,
+          "state": "running"
+        }
+      ]
+    },
+    {
+      "name": "Lamp.logs kept history",
+      "elapsed_ms": 3.142,
+      "result": [
+        {
+          "line": "deployed",
+          "stream": "bridge",
+          "ts": 1796231411.3690853
+        },
+        {
+          "line": "started, pid 2690384",
+          "stream": "bridge",
+          "ts": 1796231411.3704329
+        },
+        {
+          "line": "{\"kind\": \"startup\", \"helper\": \"local-helper-ok\", \"topics\": 128, \"lamp_import\": true, \"websockets_import\": true}",
+          "stream": "stdout",
+          "ts": 1796231411.7478666
+        },
+        {
+          "line": "{\"kind\": \"heartbeat\", \"n\": 0}",
+          "stream": "stdout",
+          "ts": 1796231411.747917
+        }
+      ]
+    },
+    {
+      "name": "lm logs startup backlog",
+      "elapsed_ms": 0.008,
+      "result": {
+        "exit": 0,
+        "startup_seen": true,
+        "lines": 5
+      }
+    },
+    {
+      "name": "Lamp.stop_app",
+      "elapsed_ms": 45.183,
+      "result": {
+        "last_exit": {
+          "at": 1796231412.7626293,
+          "code": null,
+          "signal": 15
+        },
+        "name": "tests-coverage-020",
+        "pid": null,
+        "restarts": 0,
+        "started": 1796231411.3704293,
+        "state": "stopped"
+      }
+    },
+    {
+      "name": "Lamp.start_app",
+      "elapsed_ms": 13.403,
+      "result": {
+        "last_exit": {
+          "at": 1796231412.7626293,
+          "code": null,
+          "signal": 15
+        },
+        "name": "tests-coverage-020",
+        "pid": 2690393,
+        "restarts": 0,
+        "started": 1796231412.7903643,
+        "state": "running"
+      }
+    },
+    {
+      "name": "Lamp.logs after restart",
+      "elapsed_ms": 3.326,
+      "result": {
+        "kind": "startup",
+        "helper": "local-helper-ok",
+        "topics": 128,
+        "lamp_import": true,
+        "websockets_import": true
+      }
+    },
+    {
+      "name": "Lamp.remove_app cleanup",
+      "elapsed_ms": 49.014,
+      "result": {
+        "name": "tests-coverage-020",
+        "removed": true
+      }
+    }
+  ],
+  "mutations": "own temporary read-only heartbeat app only; lock held",
+  "no_actuation": true,
+  "cleanup": {
+    "own_app_absent": true,
+    "other_app_names_preserved": true
+  },
+  "passed": true,
+  "finished_at": "2026-12-03T00:10:12.796786+07:00",
+  "interpretation": [
+    "lm logs startup backlog elapsed_ms times the recorded assertion only, not the CLI subprocess; do not use it as CLI latency",
+    "Logs read after restart includes kept history; fresh stdout from the restarted PID was not distinguished. start_app itself returned a new running PID",
+    "Only own temporary app was created/removed; preexisting app names unchanged"
+  ]
+}
