@@ -817,8 +817,14 @@ task news, is a written turn kept as the room's, so a known person who asked
 "what did you just say?" right after a nudge was told nothing (the product
 owner, 2 Dec): the nudge came before their own first line. With this
 switch their turn is also given those lines, whenever said within the
-chat's window (12 exchanges, 600 s), each with its note and marked
-`(said in the room)` (`thread::RoomTold::lamps`). A reminder said and an
+chat's window (12 exchanges, 600 s), each as the words said aloud only,
+never its note, marked `(said in the room)` (`thread::RoomTold::lamps`): a
+note says more than was said and may be another person's, task news the
+agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
+reminder's note is told in full to its creator's turn alone, when
+`LAMP_SERVICE_RECORDS_REMINDERS` followed who set it
+(`reminder_rows::creator`); every other line is tied to no one and told as
+its words only. A reminder said and an
 agent's answer said as an add-on's quoted line are kept as the lamp's own
 lines too, their words their note; off, a quoted line is kept for no turn,
 as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are

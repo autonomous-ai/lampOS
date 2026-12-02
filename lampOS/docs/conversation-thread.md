@@ -232,15 +232,24 @@ known person's turn is also given the lines the lamp began itself: the
 answer to a written note (a skill's say such as a wellbeing nudge, a
 reminder, task news), which the scoped context keeps as the room's
 (`keep_written`). Each is told within the chat's 12 exchanges and 600 s,
-whenever it was said, not only inside the conversation's 45 s chain, with
-its note and marked as said in the room, so "what did you just say?" after
-a nudge said before the person spoke is answered (the product owner, 2 Dec).
+whenever it was said, not only inside the conversation's 45 s chain, as
+the words said aloud only and marked as said in the room, so "what did you
+just say?" after a nudge said before the person spoke is answered (the
+product owner, 2 Dec). Its note is never told this way: it says more than
+was said and may be another person's (task news holds the agent's answer, a
+reminder its text; the fifth reader's HOLD on #9392). A reminder's note is
+told in full to its creator's turn alone, when the reminder rows
+(`LAMP_SERVICE_RECORDS_REMINDERS`) followed who set it
+(`reminder_rows::creator`, kept as `Thread::kept_for`); the rest are tied
+to no one, so every turn gets their words only. The room's lines of the
+person's own conversation are told as before, notes with them.
 A reminder said and an agent's answer said as an add-on's quoted line are
 kept as the lamp's own lines too, their words their note (`keep_written`);
 off, a quoted line is kept for no turn, as before (#2675).
 Another person's own lines are never told; the thread text stays the
 scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
-`thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`).
+`thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`,
+`thread::tests::a_line_the_lamp_began_is_told_to_another_person_as_its_words_only`).
 
 ## A line soon after the lamp's words (`LAMP_FOLLOWS_ON`)
 

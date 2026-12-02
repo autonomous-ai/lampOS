@@ -1461,8 +1461,14 @@ việc hay tin công việc, là một lượt viết được giữ như của 
 người quen hỏi «what did you just say?» ngay sau lời nhắc thì không được biết
 gì (product owner, 2/12): lời nhắc nói trước câu đầu tiên của họ. Bật công
 tắc này, lượt của họ được đưa cả các câu đó, nói lúc nào cũng được miễn trong
-cửa sổ 12 lượt và 600 giây của cuộc chat, mỗi câu kèm ghi chú và đánh dấu
-`(said in the room)` (`thread::RoomTold::lamps`). Một lời nhắc việc đã nói và
+cửa sổ 12 lượt và 600 giây của cuộc chat, mỗi câu chỉ là lời đã nói to,
+không bao giờ kèm ghi chú, đánh dấu `(said in the room)`
+(`thread::RoomTold::lamps`): ghi chú chứa nhiều hơn lời đã nói và có thể là
+của người khác, tin công việc chứa câu trả lời của agent, lời nhắc việc chứa
+nội dung của nó (HOLD của người đọc thứ năm trên #9392). Ghi chú của một lời
+nhắc việc chỉ được đưa đầy đủ cho lượt của người đã đặt nó, khi
+`LAMP_SERVICE_RECORDS_REMINDERS` biết ai đặt (`reminder_rows::creator`); mọi
+câu khác không gắn với ai và chỉ được đưa phần lời đã nói. Một lời nhắc việc đã nói và
 câu trả lời của agent nói qua kênh trích dẫn của add-on cũng được giữ như câu
 lamp tự nói, chính lời của chúng là ghi chú; tắt công tắc thì câu trích dẫn
 không được giữ cho lượt nào, như trước (#2675). Các câu đó đã được nói to
