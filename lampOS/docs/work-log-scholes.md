@@ -3,6 +3,29 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-02, the identity dry run on lamp-6baf (scholes-P1, #9325)
+
+- Its person sat for the dry run as `PA`, in two recordings: steps 1 to 7,
+  then 8 to 15 with `--from 8` after a meeting. The eyes' recording mode ran
+  for the first time: 4,183 looks, none dropped. Both recordings were copied
+  off, checked file by file, and deleted on the lamp; the product's eyes run
+  again.
+- Found and fixed on `scholes/identity-eval` (`5688b99cf0`, `901a20470b`):
+  ids are letters only (the eyes refused `P1`); `stop` and `--from`; an
+  Enter typed during a countdown is thrown away; arrivals already named or
+  enrolling are not timed; a generated face takes the seat alone at real
+  size (a phone's was found in 2 of 111 looks); bands end with the session
+  (they had read 290 checks, 98 of them after a cut session's end).
+- Scored as a check of the tools, not the lamp: 0 wrong names, held 100 %
+  facing and turned, 8 % of 192 same-person checks under 0.363 while the
+  hold kept the name. Details in `docs/vision-eval.md`, "Dry run".
+- The lamp restarted without a clean shutdown about 11:03, during the first
+  copy (440 MB, `tar` over SSH, which timed out). Its logs are kept in memory
+  (`orangepi-ramlog`) and were lost, so the cause is not known; copies are
+  staged and made with `rsync` now.
+- Next: the replay; the recording days wait on its person (people, consent,
+  an operator, the generated faces).
+
 ## 2026-12-02, identity eval tools (scholes-P1, draft #9325)
 
 - Branch `scholes/identity-eval`, draft pull request #9325 (Part of #9113):
