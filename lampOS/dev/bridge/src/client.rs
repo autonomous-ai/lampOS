@@ -390,7 +390,7 @@ impl Client {
             let answered = if service.is_app() {
                 crate::apps::Apps::call(&shared, service.name(), request).await
             } else {
-                services::call(service, &shared.config.sockets, request).await
+                services::call(service, &shared, request).await
             };
             let told = match answered {
                 Ok(answer) => Message::binary(wire::service_call_response(
