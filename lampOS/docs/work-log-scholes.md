@@ -20,7 +20,7 @@ first. Times are GMT+7.
 
 | Id | Proposal | Answer |
 |---|---|---|
-| scholes-P5 | **The voice's missing-pair guard**, alone and first, if the voice's owner agrees (from #9134). | asked on #9348 |
+| scholes-P5 | **The voice's missing-pair guard**, alone and first (from #9134). | Its person, 2 Dec: scholes makes it itself. The voice's owner is told on #9348 when it starts, and the voice's reads still apply. Not started: its person asked to answer first. |
 | scholes-P6 | **Ghosts:** a "0 ghosts an evening" row in the eval (recorded evenings, prints and screens), with the prior from #8980/#9009: 283 of 960 print and display images accepted as a person. | |
 | scholes-P7 | **The wrong-name policy** (#9134's) on `identity::check`, behind a switch, judged by replay on seat swaps and returns (#9112). | |
 | scholes-P8 | **Attention set:** #9172's topic measured, the facing method (#8970's numbers) and the speaking-face model (#8930's) chosen on consented recordings with sound on the frames' clock and a who-speaks labeller (#8962's). | |
