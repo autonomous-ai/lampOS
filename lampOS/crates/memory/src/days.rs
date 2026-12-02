@@ -358,6 +358,8 @@ impl Days {
         this.import()?;
         this.epoch = history_epoch(&mut this.db)?;
         this.clean_legacy()?;
+        // A summary on a row an older build forgot goes before any is told.
+        crate::summaries::stale(&this.db)?;
         this.maintain(now)?;
         Ok(this)
     }
