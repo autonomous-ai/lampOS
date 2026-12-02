@@ -24,6 +24,14 @@ IP="$(hostname -i | awk '{print $1}')"
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
 SIM=/opt/lampos/lampOS/sdk/js/examples/twin
+# The lamp's memory (what it keeps from one day to the next), when a folder is mounted at /memory (tools/virtual-lamp-docker.sh mounts ~/.lampos-virtual/memory, 0700):
+# the product's own lamp-memory service runs here unmodified, with the product unit's flags (deploy/product/lamp-memory.service), its records in /memory; the voice
+# is told where its socket is (lamp-sim reads these two and sets the product's LAMP_MEMORY_* switches for the voice, real_voice.rs `memory_environment`).
+MEM=/memory
+if [ -d "$MEM" ] && [ -w "$MEM" ]; then
+  mkdir -p -m 700 "$PRIV/mem"
+  export LAMP_SIM_MEMORY_SOCKET="$PRIV/mem/memory.sock" LAMP_SIM_MEMORY_DIR="$MEM"
+fi
 # `--body mujoco` (virtual-lamp-docker.sh --body mujoco): the MuJoCo body, with the python the image keeps for it.
 body=()
 prev=""
@@ -37,7 +45,8 @@ node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin -
   --no-open --door-host 0.0.0.0 --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${body[@]+"${body[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
-stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; exit 0; }
+MEMPID=""
+stop() { kill -TERM "$TRY" 2>/dev/null || true; wait "$TRY" 2>/dev/null || true; [ -z "$MEMPID" ] || kill -TERM "$MEMPID" 2>/dev/null || true; exit 0; }
 trap stop TERM INT
 
 # The lamp's folder is the try-it app's own (~/.lampsim-try-PID); wait for its door socket.
@@ -54,4 +63,11 @@ done
 # `docker exec`, and printed once by the launcher when the lamp is up) mints one from this lamp and shows it to whoever asked: never in this
 # container's output (`docker logs`) and never in a file. `docker exec` has the image's HOME, not ours, so it finds this lamp through this link.
 ln -sfn "$PRIV" "$base/current"
+# lamp-memory as the product unit starts it, once the lamp's bus folder exists (the voice asks its socket per call): --dir the mounted folder, the tiered store
+# in `shadow` as the unit has it. Not given here: --forget-socket/--forget-group lampos (the app's narrow forget socket, a group this container has not).
+if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
+  for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
+  LAMP_MEMORY_TIERS=shadow /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
+  MEMPID=$!
+fi
 wait "$TRY"

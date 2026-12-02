@@ -391,6 +391,21 @@ impl VoicePlan {
                 .ok_or_else(|| std::io::Error::other("no Gemini key"))?;
             lamp_sim::real_voice::prepare(&setup, key)
         }?;
+        // lamp-memory beside the lamp (the container's entrypoint starts the product's service and says where its socket is): the voice is told as the
+        // product unit tells it, and its conversation thread is kept in the same folder, so a restart finds both.
+        if let Some(socket) = std::env::var_os("LAMP_SIM_MEMORY_SOCKET").filter(|s| !s.is_empty()) {
+            launch
+                .set
+                .extend(lamp_sim::real_voice::memory_environment(Path::new(&socket)));
+            if let Some(folder) = std::env::var_os("LAMP_SIM_MEMORY_DIR").filter(|s| !s.is_empty())
+            {
+                let thread = Path::new(&folder).join("thread.json");
+                launch.set.retain(|(name, _)| name != "LAMP_THREAD_FILE");
+                launch
+                    .set
+                    .push(("LAMP_THREAD_FILE".to_owned(), thread.display().to_string()));
+            }
+        }
         // As the product's service sets it: the voice sends the eyes' latest picture (fresh within a second) with a request that is a look.
         // Only with the camera grant; without it no picture exists and none is sent. No LAMP_LOOK_FULL: that waits for lamp-eyes' larger still.
         if let Some(file) = &self.look_file {
