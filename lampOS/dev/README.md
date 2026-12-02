@@ -17,6 +17,14 @@ PyPI's `lamp` is someone else's, so for now install from GitHub only.
 On the lamp, the bridge is on in developer mode (coming in the kit's unit; until then the first
 builder starts it).
 
+## No lamp? Run the sim
+
+From the kit checkout, run `uv run --project lampOS/dev/sim lamp-kit-sim`, open
+`http://localhost:8765` in your browser, and point your Python program at
+`lamp.connect("localhost")`. Mirror shows the MuJoCo lamp and its head camera.
+Type a line in the simulator terminal to publish it on `voice/heard`.
+[Simulator services, model and examples](sim/README.md)
+
 ## Open Mirror
 
 Open Mirror: `http://lamp-xxxx.local:8765` in any browser, with nothing to install. It shows the
