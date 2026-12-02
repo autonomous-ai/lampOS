@@ -12,13 +12,13 @@ A slow task is like an action: admission, progress, then completion. `think_slow
 
 ## Before you start
 
-Finish [Think fast](08-think-fast.md). `on_step` receives the agent’s progress lines when it reports them, and a quick answer may have none; the optional `on_state` callback reports lifecycle states such as queued and working, while the returned answer marks completion. An actual task may use tools and leave a task record.
+Read [Think fast](08-think-fast.md) to understand the difference between a short model answer and an agent task; a successful fast-model call is not required here. The lamp must have its slow-task agent available. `on_step` receives the agent’s progress lines when it reports them, and a quick answer may have none; the optional `on_state` callback reports lifecycle states such as queued and working, while the returned answer marks completion. An actual task may use tools and leave a task record.
 
 ## Tasks
 
 ### 1. Prepare
 
-Run the automated verification command from the [tutorial map](README.md) first. On the lamp, check for a final answer; do not require a progress line from a task that finishes without reporting one.
+Check that `think/slow` is listed in Mirror and that the organizer has made its agent available. The local fake-bridge check in the [tutorial map](README.md) is optional; it does not establish real-agent readiness. On the lamp, check for a final answer; do not require a progress line from a task that finishes without reporting one.
 
 ### 2. Run the program
 
@@ -61,4 +61,4 @@ You distinguished progress from final completion and kept long work separate fro
 
 ## Next steps
 
-Return to the [tutorial map](README.md). Recording/replay is an optional later exercise: use the bounded recorder in [the starter examples](../examples/README.md), on a separately authorized recording window. Never replay room sensor data onto live sensor or actuator topics.
+Return to the [tutorial map](README.md). You can combine these first-release calls in a standalone laptop program. Deployment onto the lamp, the skills framework, simulator and generated reference are **COMING LATER**; they are not required to use think fast or think slow.

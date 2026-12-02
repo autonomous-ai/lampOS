@@ -10,9 +10,13 @@ Get a short text answer without speaking it.
 
 Think fast asks the lamp’s configured chat model. It is one request/answer, not a tool-running agent. Network and model latency vary; a topic loop should not wait on it for every sample.
 
+The first-release helper uses the lamp’s character by default and adds your `system` instructions. For a plain model request such as a label or JSON response, pass `persona=False`. Neither mode speaks the returned text automatically.
+
 ## Before you start
 
 Finish [Services](03-services.md). The lamp must have its fast model configured and available. An advertised service can still be unavailable. Automated verification uses a fake model.
+
+The tested RC2 reported `no-fast-socket`; it did not pass this live-model lesson. Ask the organizer to confirm readiness on the lamp you are using. Installing 0.1.32 on your laptop alone does not create the lamp-side endpoint.
 
 ## Tasks
 

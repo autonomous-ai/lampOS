@@ -4,7 +4,11 @@ Like ROS, without the setup: no sourcing, no workspace, nothing to build. Python
 and one install.
 
 In five minutes your lamp nods at your first command; in ten, it runs your first program. Each
-section has a goal, the steps with their exact commands and the output you'll see, and what's next.
+section has a goal, the steps with their exact commands and sample output, and what's next.
+
+**First release:** the bridge, Mirror, lampos-kit **0.1.32**, topics, services, moves,
+light and fast/slow thinking. Programs run on your laptop. Deploy, the skills framework,
+the simulator and generated reference are **coming later**; they are not needed here.
 
 ## 1. Set up
 
@@ -12,7 +16,10 @@ section has a goal, the steps with their exact commands and the output you'll se
 from your lamp itself.
 
 Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
-laptop and your lamp share a network, and developer mode is on: turn it on in the app.
+laptop and your lamp share a network. The authorised organiser enables the kit on the lamp
+with `sudo lamp-setup kit on`, then checks the flag with `sudo lamp-setup kit check`.
+This manages `/etc/lampOS/kit/on`; it is separate from the app's **Connect SDK** switch.
+Installing the laptop library does not enable the bridge. Confirm the bridge with Mirror below.
 
 You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's own is 3.9; get
 3.12 with `brew install python@3.12` or `uv python install 3.12`.
@@ -31,12 +38,10 @@ pip install --no-index --find-links http://lamp-1a2b.local:8765/pip/ --trusted-h
 ```
 
 That's all: your lamp serves its own library, so what you install is what it runs, and the same
-line upgrades it. Its name to pip is `lampos-kit`; in Python it is `import lamp`. No lamp yet?
-From GitHub, upgrading the same way:
-
-```sh
-pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
-```
+line upgrades it. Its name to pip is `lampos-kit`; in Python it is `import lamp`.
+`lm --version` should report `lm 0.1.32 (lampos-kit)` for this release. Ask the organiser
+if your lamp's shelf serves another version. Without a lamp, read the tutorials and prepare
+Python; the simulator is coming later.
 
 **Next:** find your lamp.
 
@@ -54,7 +59,8 @@ sent: true
 played nod
 ```
 
-Your lamp just nodded: `sent` is the body taking it, `played` its word that it did. (On Windows,
+`sent` reports delivery to the body; `played` reports the body's matching completion.
+Observe the actual lamp separately; delivery alone does not prove a nod. (On Windows,
 `set` for `export`; any `lm` command also takes `--lamp lamp-1a2b.local`.) At night your lamp
 sleeps and drops what it's asked, and `lm` says so: `the body dropped nod: the lamp is asleep`.
 Say "Hey Lamp" to wake it, then try again. Not found, or no nod? `lm doctor` checks each step,
@@ -92,27 +98,6 @@ terminal:
 
 <!-- checked: read-only -->
 ```console
-$ lm ls --services
-actions/call
-actions/tools
-apps/deploy
-apps/list
-apps/logs
-apps/remove
-apps/start
-apps/stop
-body/gaze
-body/mood
-eyes/who
-lamp/socket
-memory/call
-schedule/call
-skills/call
-skills/tools
-tasks/call
-think/fast
-think/slow
-voice/say
 $ lm echo room/presence --once
 someone: false
 nobody_s: 4410
@@ -123,7 +108,8 @@ average rate: 12.00 a second (window: 25)
 average rate: 12.17 a second (window: 38)
 ```
 
-`lm ls` lists the lamp's 118 topics and 20 services. `lm echo` prints a topic's messages as they
+`lm ls` lists this lamp's topics; `lm ls --services` lists its services. Counts vary
+with the build and the programs running; the doctor output above is one recorded example. `lm echo` prints a topic's messages as they
 come (Ctrl-C ends it): nobody has been at this desk for 4,410 seconds. `lm hz` says how often a
 topic speaks: the joints, twelve times a second.
 
@@ -191,55 +177,62 @@ answers as the lamp; add your own instructions with `--system` (`system=`), and 
 **Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, its task's state
 as it changes (and every 10 s how long it has been at it), each step as it goes, then its answer.
 
-A **move** of your own: a look to the right, then to the left, with the head up a little.
+A **move** of your own: a small turn right, then left. Keep pitch and roll still.
 
 <!-- checked: fake -->
 ```console
-$ lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
+$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0],[0,0,-15,0,0],[0,0,0,0,0]]'
 played move
 ```
 
 Each frame is degrees from standing: head pitch (up), head roll, base yaw (to the lamp's right),
 shoulder and elbow, 600 ms apart (`--step-ms`), from standing back to standing in 1.5 to 10
-seconds. The body keeps each joint within its reach on your lamp: the base turns freely, the head
-nods only a little (a few degrees up, barely any down). Where the lamp says how far a move may
+seconds. The body keeps each joint within its reach. On the tested hackathon lamp the base
+turns about ±22° from home (250 counts), head pitch about 13° up to 1° down from standing,
+and roll is fixed. These observations are not universal limits; read this lamp's `body/limits`. Where the lamp says how far a move may
 take a joint, a frame past that is refused before anything is sent, naming the joint and the
 degrees; one past a joint's window is said, and the joint goes only as far as it reaches.
 `played` is the body's word once the move is over; `lamp.move` waits for it too (`wait=False`
 only sends), and says the body's reason when it drops one. The body's own gestures are
-`lamp.gesture("nod")`: nod, headshake, greeting, laugh, shy or stretching (`lamp.GESTURES`).
-`body/gaze` does nothing on a folded lamp: stand it first, with a small move, or
-`lamp.move(..., wait=True)`.
+`lamp.gesture("nod")`, which also waits for completion. `lamp.GESTURES` lists familiar names;
+`body/limits.gestures`, when supplied, lists the names this body accepts.
+`body/gaze` does nothing on a folded lamp. Have the organiser stand it first;
+a small `lamp.move` request can begin by unfolding the arm. A folded lamp's first request may be dropped with
+“a hand holds it”, even without someone touching it. Stop and ask the organiser to check;
+do not automatically resend or disable the guard.
 
 A move's name is like a file name: reuse it; changing the frames under the same name replaces the
 move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
-its moves `move` (`--name` for another), and `lamp.move` names a program's after its app on the
-lamp (`LAMP_APP`), else its folder for a `main.py`, else its file, the same each run. A program
+its moves `move` (`--name` for another), and `lamp.move` uses a stable name from your
+program's file or folder. Give `name="my-move"` to choose it explicitly. A program
 that should give way to talk asks as a skill: `--priority skill --source skill:my-show`, or
 `lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 **Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
-**Next:** no lamp at hand?
+**Next:** light and your own topics.
 
-## 6. No lamp? Run the sim
+## 6. Light and your own topics
 
-From a checkout of the kit (`first/kit-integration`; `<kit>` is where it is), start the MuJoCo desk lamp:
+With a connection open, `with lamp.light("warm", 3):` holds a temporary light until the
+block ends; `lamp.light("blue", 2, seconds=3)` releases it after three seconds.
+Colours are named and brightness is 1–5. Other requests may outrank yours.
+`light/drawn` reports the visible ring; `light/state` is the person's lasting setting.
+`glow.shown` can be `True`, `False` or `None` when the ring has not confirmed a result.
 
-```sh
-uv run --python 3.12 --project lampOS/dev/sim lamp-kit-sim --mirror-dir <kit>/lampOS/dev/mirror/dist
-```
-
-Open Mirror at http://localhost:8765 to see the lamp and its head camera. `export LAMP=localhost`
-points `lm` and your programs at it: try `lm call body/mood '{"gesture":"nod"}'`, or
-`lamp.connect("localhost")` in Python. Type a line in the simulator terminal to publish it on
-`voice/heard`. [Simulator services, model and examples](sim/README.md)
+`lamp.publish("demo/score", {"points": 1}, latest=True)` keeps the newest value for someone
+who listens later. Without `latest=True`, your own topic carries events without keeping one.
+A declared topic's kind cannot be overridden. A client-created topic leaves the channel list
+about ten seconds after its last publisher leaves; a later publisher makes it appear again.
+See [tutorial 4](tutorials/04-publish.md) for a complete program and readback.
 
 ## 7. Go further
 
 - [Tutorials](tutorials/): step by step, from your first topic to your first reflex.
 - [Cookbook](examples/): whole programs to run and change.
 - [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
-- [The `lm` reference](cli.md) and [the library's reference](reference/).
+- [The `lm` command guide](cli.md): core commands apply here; deploy commands are coming later.
+- **Coming later:** the generated library/topic reference, deploy, the skills framework and the simulator.
+  Links to those components elsewhere in the checkout do not make them part of this release.
 - [Hackathon runbook](HACKATHON.md): organiser and team checklists.
 
 | You want | In Python | With `lm` |
@@ -253,21 +246,18 @@ points `lm` and your programs at it: try `lm call body/mood '{"gesture":"nod"}'`
 | Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
 | The ring's light, given back after | `with lamp.light("warm", 3) as glow:` (ten colours, levels 1 to 5; each its own, the newest shown); `glow.shown` says whether the ring showed it. `light/drawn` shows what the ring shows; `light/state` is the person's base setting | |
 | A camera frame as a small grey picture | `lamp.thumbnail(frame)`: 30 rows of 40, pure Python | |
-| Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None (and on a lamp whose bridge is before #9447) | |
 | Which library you have | `lamp.__version__` | `lm --version` |
 | Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
 | A move, and whether it played | `lamp.move(frames)` (`wait=False` only sends) | `lm move '[[...]]'` |
 | One of the body's own gestures | `lamp.gesture("nod")` | `lm call body/mood '{"gesture": "nod"}'` |
-| Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")`; `always=True` to start it again after an exit 0 | `lm deploy hello.py`, `--always`, `lm logs hello -f` |
 | To see it all | | `lm mirror` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
 all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
 can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
 With `--json` every command writes JSON Lines, one document a line, a failure as
-`{"error", "exit"}` too. A program on the lamp that exits 0 is done (`finished` in `lm apps`), and
-is started again only after a failure, or after any exit when deployed `--always`. A topic your
+`{"error", "exit"}` too. A topic your
 programs made goes away about 10 s after none publishes it any more, and comes back with the next.
 
 ## 8. Troubleshooting

@@ -350,3 +350,45 @@ Linux setup and a novice's under-ten-minute completion remain unverified. Page 9
 stays explicit about real-stack qualification. The integration agents' planned
 full-guide runs on #9418 must supply these cells; the deadline does not turn
 missing evidence into a pass.
+
+## 3 December first-release documentation scope (#9496)
+
+This documentation-only check used the shared `third/core-release-docs` worktree
+at `984ca4e5002fe88d0eeeba56aa1b6e42304b0242`, with `lampos-kit` **0.1.32**
+imported from that checkout's `lampOS/dev/python/src`. The nine executable
+Python blocks are byte-for-byte unchanged from that baseline. Pages 3 and 5
+still check raw `sent` replies; page 6 still waits for its named `over` result.
+No test fixture or assertion was changed.
+
+The pages now describe the first-release bridge, Mirror and Python helpers,
+the organizer's independent kit switch, and its separation from app Connect SDK.
+Deployment, the skills framework, simulator and generated reference are marked
+COMING LATER. The no-lamp simulator setup route is removed. The added gesture,
+temporary-light and `latest=True` explanations were checked against the local
+0.1.32 source; they are not additional executed tutorial examples or device
+results.
+
+From the repository root, with loopback sockets allowed:
+
+```sh
+PYTHONPATH="$PWD/lampOS/dev/python/src" \
+  LAMP_PYTHON_SOURCE="$PWD/lampOS/dev/python" \
+  /private/tmp/third-sim9459-venv/bin/python -m pytest -q -p no:cacheprovider \
+  lampOS/dev/tutorials/tests
+```
+
+Result after the reader-page edits: **31 passed in 6.05s**. All nine Python
+fences compile, every shell fence in the tutorial directory passes `bash -n`,
+and `git diff --check -- lampOS/dev/tutorials` passes. This uses an existing
+venv and source import, not a fresh install or lamp-served package check. The
+suite executes a local fake bridge/body/agent; it does not call a real model.
+
+The supplied Tests handoff identifies the prior tutorial source as #9445
+`091c079603` and retains these device-result boundaries: the exact page-6
+`wait=True` program passed on RC2; page 4 had an intermittent bridge race awaiting
+RC3; page 8 reported `no-fast-socket` on the tested RC2; page 5 has no verified
+natural-arrival run. The separate read-only Mirror report remains scoped to its
+own assets, observations and missing heard/said caption events. None of those
+reports is a new human or physical qualification from this edit. No device,
+browser, install, deployment or real-model run was performed for this validation;
+all earlier records above remain historical evidence with their original limits.
