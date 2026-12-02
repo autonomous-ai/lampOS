@@ -1,0 +1,140 @@
+name: lampOS developer kit
+
+on:
+  pull_request:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/**'
+      - 'lampOS/Cargo.toml'
+      - 'lampOS/Cargo.lock'
+      - 'lampOS/.cargo/**'
+      - 'lampOS/crates/bus/**'
+      - 'lampOS/crates/msgs/**'
+      - 'lampOS/crates/ipc/**'
+      - '.github/workflows/lampos-dev.yml'
+  push:
+    branches: [lamp-voice]
+    paths:
+      - 'lampOS/dev/**'
+      - 'lampOS/Cargo.toml'
+      - 'lampOS/Cargo.lock'
+      - 'lampOS/.cargo/**'
+      - 'lampOS/crates/bus/**'
+      - 'lampOS/crates/msgs/**'
+      - 'lampOS/crates/ipc/**'
+      - '.github/workflows/lampos-dev.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-dev-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+
+jobs:
+  kit:
+    name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: '3.10', bridge: false}
+          - {os: ubuntu-24.04, python: '3.12', bridge: true}
+          - {os: macos-14, python: '3.12', bridge: true}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONNOUSERSITE: '1'
+      PYTHONPATH: ''
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      PIP_NO_CACHE_DIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Export committed lampOS alone, outside the parent checkout
+        run: |
+          mkdir "$RUNNER_TEMP/kit-source"
+          git archive HEAD:lampOS | tar -x -C "$RUNNER_TEMP/kit-source"
+          echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/kit-target" >> "$GITHUB_ENV"
+          python -m venv "$RUNNER_TEMP/kit-venv"
+          echo "$RUNNER_TEMP/kit-venv/bin" >> "$GITHUB_PATH"
+      - name: Build a wheel through the source distribution
+        run: |
+          cd "$KIT_ROOT"
+          python -m pip install build pytest
+          python -m build dev/python --outdir "$RUNNER_TEMP/kit-dist"
+          python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+          python -m pip check
+      - name: Check installed module, type marker and absence of a console script
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > kit-import-check.py <<'PY'
+          import importlib.metadata as md
+          from pathlib import Path
+          import lamp
+          assert all(callable(getattr(lamp, name)) for name in ('connect', 'topics', 'services', 'listen', 'subscribe', 'latest', 'publish', 'call', 'think_fast', 'think_slow', 'close'))
+          assert Path(lamp.__file__).with_name('py.typed').is_file()
+          owners = md.packages_distributions()['lamp']
+          assert len(owners) == 1 and owners[0] != 'lampos'
+          new = md.distribution(owners[0])
+          assert new.read_text('top_level.txt').split() == ['lamp']
+          assert not [e for e in new.entry_points if e.group == 'console_scripts']
+          files = {Path(new.locate_file(f)).resolve() for f in new.files}
+          assert Path(lamp.__file__).resolve() in files
+          assert 'site-packages' in lamp.__file__
+          assert not any(str(f).startswith(('lampos/', 'lampkit/')) for f in new.files)
+          print('installed lamp module; no SDK namespace or CLI installed')
+          PY
+          python -I kit-import-check.py
+      - name: Library tests and runnable guide examples, using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/python/tests"
+      - name: Fresh source installation using the guide package path
+        run: |
+          python -m venv "$RUNNER_TEMP/guide-venv"
+          "$RUNNER_TEMP/guide-venv/bin/python" -m pip install "$KIT_ROOT/dev/python"
+          "$RUNNER_TEMP/guide-venv/bin/python" -m pip check
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/guide-venv/bin/python" -I kit-import-check.py
+      - name: Conformance verdict negative controls
+        run: |
+          cd "$RUNNER_TEMP"
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_conformance.py"
+      - name: Rust toolchain for host bridge checks
+        if: matrix.bridge
+        run: rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt
+      - name: Standalone bridge formatting, lint, unit tests and executable
+        if: matrix.bridge
+        run: |
+          cd "$KIT_ROOT"
+          cargo +1.96.0 fmt -p lamp-bridge --check
+          cargo +1.96.0 clippy --locked -q -p lamp-bridge --all-targets -- -D warnings
+          cargo +1.96.0 test --locked -q -p lamp-bridge
+          cargo +1.96.0 build --locked -q -p lamp-bridge --bin lamp-bridge
+      - name: Bridge/client transport against local fake producers
+        if: matrix.bridge
+        env:
+          LAMP_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/lamp-bridge
+        run: |
+          cd "$RUNNER_TEMP"
+          # Required suite: a missing directory/no tests is a failure, never a skip.
+          # Contract: loopback only, private short temporary socket paths, no lamp.
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/dev/tests/test_bridge_client.py" --junitxml="$RUNNER_TEMP/kit-conformance.xml"
+          python -I - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root = ET.parse(os.path.join(os.environ['RUNNER_TEMP'], 'kit-conformance.xml')).getroot()
+          cases = list(root.iter('testcase'))
+          assert cases, 'no conformance cases ran'
+          assert not any(c.find('skipped') is not None for c in cases), 'conformance must run without skips'
+          PY
