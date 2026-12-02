@@ -57,12 +57,26 @@ Reaching the bridge proves a connection, not that every sensor, model or
 actuator is ready. Mirror's drawing is an observation aid, not proof that a
 requested physical movement completed.
 
+## Python helpers
+
+Kit 0.1.28 adds these helpers alongside topics and service calls:
+
+| Call | What it does |
+| --- | --- |
+| `lamp.light(colour, level, seconds)` | Requests a temporary ring light at level 1–5, with `skill` priority by default. Returns a `Glow`; `.release()` or leaving its `with` block gives the light back. Omit `seconds` to hold it until released. Requires the lamp's clock from `expression/state`. |
+| `lamp.thumbnail(jpeg)` | Converts JPEG bytes or a frame's base64 text into 30 rows of 40 greyscale values (0–255), using block averages in pure Python. Optional `w` and `h` choose the output size; progressive JPEGs are unsupported. |
+| `lamp.deployed()` | Returns the app name from the bridge-provided `LAMP_APP`, or `None` when it is unset, as on a laptop. |
+
+Use `lm --version` to check your local kit version.
+
 ## Topics tell; services answer requests
 
 A **topic** carries messages for listeners: `room/presence` describes presence,
 and `body/joint_states` describes the joints. A **service** takes a request and
 returns an answer. Discover what this lamp advertises with `lamp.topics()` and
-`lamp.services()`; the available set can differ between lamps.
+`lamp.services()`; the available set can differ between lamps and runs. Topic
+counts vary as programs add names such as `demo/*` and `tutorial/*`; a count in
+a captured session is not a required total.
 
 For example, `lamp.listen("room/presence")` yields payloads as they arrive.
 `lamp.call("voice/say", {"text": "Hello"})` requests speech and returns its
@@ -81,6 +95,17 @@ that wait. Python's raw `lamp.call` still returns the service reply alone.
 “Played” reports the body's completion event, not an independent measurement.
 A move name is like a file name: reuse it. New frames under that name replace
 the move; the body keeps at most 64 names until it restarts.
+
+On the tested hackathon lamp, the base turns about ±22° from home (250 encoder
+counts each way), head pitch is about 13° up to 1° down from standing, and roll
+is fixed. The body refuses yaw beyond 250 counts; `body/limits` does not yet
+show this admission cap. Other lamps may have different limits.
+
+A folded lamp may take 5–7 seconds to stand, but its first move is often dropped
+on the tested lamp by the body's “a hand holds it” give-way rule, even without
+anybody touching it. That full reason may be missing from the client diagnostic.
+Ask the organiser to check the body before rerunning; do not automatically
+retry or disable the guard. A longer wait does not override a refusal.
 
 ## Kept values are not event history
 
@@ -151,8 +176,9 @@ root with `lm deploy lampOS/dev/showcase/focus-buddy` (or use
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 
-The app supervisor is designed to restart an exited program, so a one-shot
-script can run repeatedly. Use `lm stop heartbeat` to stop it while keeping its
+The older bridge used for the reference captures restarts an exited program,
+so a one-shot script can run repeatedly on that version. Check the installed
+bridge's lifecycle policy. Use `lm stop heartbeat` to stop it while keeping its
 files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
 last 200 lines kept by `apps/logs`; add `-f` to follow new log events afterward.
 This service-held log history is separate from event-topic retention. Older
