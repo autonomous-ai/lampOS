@@ -264,6 +264,9 @@ enum Extra {
         #[serde(default)]
         feelings: bool,
     },
+    /// Nightly pass B (#9396): the known persons' days within `days_back`
+    /// not yet applied, ids and days only (`Days::nightly_pending`).
+    NightlyPending { days_back: u32 },
     /// Weekly chapters (B2): a known person's items of a week over, from
     /// its Monday `week` (`Days::weekly_prepare`).
     WeeklyPrepare {
@@ -1221,6 +1224,14 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             patterns,
             feelings,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings)?,
+        Extra::NightlyPending { days_back } => {
+            let pending: Vec<Value> = store
+                .nightly_pending(days_back)?
+                .into_iter()
+                .map(|(person, day)| json!({"person":person,"day":day}))
+                .collect();
+            json!({"ok":true,"pending":pending})
+        }
         Extra::WeeklyPrepare { person, week } => {
             match store.weekly_prepare(&one(person)?, &week)? {
                 Some(input) => json!({"ok":true,"input":input}),
@@ -1539,6 +1550,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "talk_notes",
             "nightly_prepare",
             "nightly_apply",
+            "nightly_pending",
             "weekly_prepare",
             "weekly_apply",
             "chapters",
