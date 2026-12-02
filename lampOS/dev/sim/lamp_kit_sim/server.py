@@ -20,7 +20,7 @@ from websockets.http11 import Response
 
 from .camera import stream as stream_camera
 from .protocol import SUBPROTOCOL, Bridge
-from .world import Desk
+from .world import BODY_LIMITS, Desk
 
 AIR = {
     "pm1_0": 2.0,
@@ -72,6 +72,7 @@ class Simulator:
         )
         if not self.speech_program and not silent and sys.platform != "darwin":
             self.speech_program = shutil.which("espeak")
+        self.bridge.publish("body/limits", BODY_LIMITS)
         self.bridge.publish("air/state", AIR)
         self.bridge.publish("light/state", self.desk.light)
         self.bridge.publish("room/presence", {"someone": False, "nobody_s": 0})
@@ -132,6 +133,7 @@ class Simulator:
         previous = loop.time()
         next_body = next_room = next_sound = previous
         camera = asyncio.create_task(stream_camera(self.desk, self.bridge))
+        next_limits = previous + 10
         clap = -1
         try:
             while True:
@@ -142,6 +144,9 @@ class Simulator:
                     self.bridge.publish("body/gesture", event)
                 self.desk.events.clear()
                 t = self.desk.data.time
+                if now >= next_limits:
+                    self.bridge.publish("body/limits", BODY_LIMITS)
+                    next_limits = now + 10
                 if now >= next_body:
                     self.bridge.publish("body/joint_states", self.desk.joints())
                     self.bridge.publish("humans/faces/tracked", self.desk.faces())
