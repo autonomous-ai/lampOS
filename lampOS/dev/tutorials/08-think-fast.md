@@ -12,7 +12,7 @@ Think fast asks the lamp’s configured chat model. It is one request/answer, no
 
 ## Before you start
 
-Finish [Services](03-services.md). The lamp must have the #9419 fast-model socket/provider configured. An advertised service can still be unavailable. Automated verification uses a fake model.
+Finish [Services](03-services.md). The lamp must have its fast model configured and available. An advertised service can still be unavailable. Automated verification uses a fake model.
 
 ## Tasks
 

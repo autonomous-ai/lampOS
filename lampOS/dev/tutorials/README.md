@@ -22,46 +22,49 @@ Python block becomes one file; the displayed output tells you what to check.
 Values marked `<...>` vary. An error is a stopped step, not a cue to rerun a
 speech, move or remote task automatically.
 
-The developer bridge must already be running. Its automatic developer-mode
-startup and the simulated lamp are integration prerequisites (#9419/#9435), not
-steps that a Python install silently performs. Page 9 remains fake-only until
-the slow service and client event contract are qualified. Page 8 requires the
-lamp’s model socket/provider. Missing prerequisites are called out on their
-pages rather than hidden behind a successful import.
+The developer bridge must already be running. Installing Python does not start
+it. You can also start with the [simulated lamp](../README.md#6-no-lamp-run-the-sim).
+Page 8 needs a configured fast model. Page 9's complete progress-and-answer flow
+is still an automated-test exercise until verified on your lamp.
 
 Pages 1, 2 and 7 only read. The other pages can speak, move, create a topic, call
-a model or create a remote task; use them on a holder-cleared developer lamp.
-The tests for these effects run against the kit’s existing fake bridge. Mirror
-lets you inspect replies and messages; a drawing or `sent: true` is not proof
-of physical motion. Keep the lamp’s camera/microphone privacy controls as found.
+a model or create a remote task; use a lamp you can operate with clear space
+around it. A drawing or `sent: true` is not proof of physical motion. Keep the
+camera/microphone privacy settings as found.
 
-Recording and replay come later. The [starter examples](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples)
-provide a bounded recorder once #9429 is integrated. Recording needs its own
-permission and storage plan; replay goes onto demonstration topics, not live
-sensor or actuator topics.
+Recording and replay come later. The [starter examples](../examples/README.md)
+provide a bounded recorder. Agree what may be recorded and where it will be
+stored first; replay goes onto demonstration topics, not live sensor topics.
 
 ## Verify the pages
 
-The tests extract and execute the exact Python block from each page. They reuse
-`dev/python/tests/fake_bridge.py` and its fake agent, rather than introducing a
-second wire implementation. From a checkout containing the kit, after installing
-the library:
+This optional check runs the exact Python examples against a local test bridge,
+without speaking, moving a lamp or calling a real model. It needs a repository
+checkout containing `lampOS/dev/tutorials` and `lampOS/dev/python`.
+
+**Stay in the `lamp-tutorials` working folder from lesson 1**, next to your
+`.venv` and lesson files. Do not change into the checkout. Replace the example
+path below with the absolute path of that checkout; the quotes allow spaces:
 
 ```sh
+export LAMP_SOURCE="/absolute/path/to/lampOS-checkout"
 .venv/bin/python -m pip install pytest
-.venv/bin/python -m pytest -q lampOS/dev/tutorials/tests
+LAMP_PYTHON_SOURCE="$LAMP_SOURCE/lampOS/dev/python" .venv/bin/python -m pytest -q "$LAMP_SOURCE/lampOS/dev/tutorials/tests"
 ```
 
-For a lamp holder’s read-only check:
+The final line reports passed tests. An error locating `.venv/bin/python` means
+you are outside the lesson folder; an error locating the tests means
+`LAMP_SOURCE` does not point at the checkout's root.
+
+To check the three read-only lessons against your connected lamp, stay in the
+same folder and use the `LAMP` address you set in lesson 1:
 
 ```sh
-.venv/bin/python lampOS/dev/tutorials/verify_readonly.py 127.0.0.1:18765 --report new-readonly-report.json
+.venv/bin/python "$LAMP_SOURCE/lampOS/dev/tutorials/verify_readonly.py" "$LAMP" --report new-readonly-report.json
 ```
 
-Use the holder’s address if different. This runner accepts only pages 1, 2 and
-7, rejects service calls, publication, moves and model requests through both the
-module and connection APIs, closes connections, and refuses an existing report.
-Its report has page hashes, durations, and the pages’ metadata output. It neither
-saves images/audio nor clicks Mirror controls. See [verification](VERIFICATION.md)
-for actual results and unverified boundaries, and [what we learned from ROS](ROS-NOTES.md)
-for the teaching decisions.
+This runner accepts only pages 1, 2 and 7, rejects service calls, publication,
+moves and model requests, closes connections, and refuses an existing report.
+It saves page hashes, durations and metadata; it does not save images/audio or
+click Mirror controls. See [verification](VERIFICATION.md) for measured results
+and remaining gaps, and [the ROS teaching notes](ROS-NOTES.md) for the design.

@@ -66,7 +66,7 @@ Channels: <device channels>
 PCM bytes: <positive count>
 ```
 
-Counts and rates depend on the lamp. If no camera frame arrives within three seconds, the program raises `lamp.Timeout` and closes the connection; check availability/privacy with the holder without changing controls. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
+Counts and rates depend on the lamp. If no camera frame arrives within three seconds, the program raises `lamp.Timeout` and closes the connection; check whether the camera is available and enabled without changing its privacy setting. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
 
 ## Summary
 
