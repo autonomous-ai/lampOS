@@ -12,7 +12,7 @@ Describe a small base-yaw movement in degrees from standing.
 
 ## Before you start
 
-Finish [Reflex](05-reflex.md). A standing, awake lamp with room to turn. If it is folded, finish setting it up before running this example; a move can otherwise unfold the whole arm first.
+Finish [Reflex](05-reflex.md). A standing, awake lamp with room to turn. A folded lamp stands up first, which can unfold the whole arm before the small turn. Its first move may be dropped. Finish setup and check that it is awake and standing before running this example; do not automatically resend a dropped move.
 
 ## Tasks
 
