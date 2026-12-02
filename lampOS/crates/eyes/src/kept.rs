@@ -186,9 +186,11 @@ impl Kept {
         file.write_all(frame)
     }
 
-    /// Whatever may be beside the file removed; a removal that fails is
-    /// tried again at the next [`Kept::forget`].
-    fn unstage(&mut self) {
+    /// Whatever may be beside the file removed, the frame in place left: a
+    /// frame written in part or never put in place is never kept. A removal
+    /// that fails is tried again at the next call, or [`Kept::forget`].
+    /// Costs nothing when nothing is beside the file.
+    pub fn unstage(&mut self) {
         if self.staged && removed(&self.writing) {
             self.staged = false;
         }
