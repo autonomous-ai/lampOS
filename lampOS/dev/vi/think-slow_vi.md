@@ -32,8 +32,13 @@ Câu trả lời đã lưu, sự kiện cầu nối, đọc theo yêu cầu, th�
 không đổi; cờ không hủy việc hay chứng nhận chương trình đã nói thành công.
 Cờ còn sau khi Tasks khởi động lại hoặc chương trình ngắt kết nối; không tự
 chuyển sang lời báo sản phẩm. Việc cũ thiếu cờ không được phân loại lại.
-Cần phát hành Bridge, Tasks và Voice cùng nhau. Tasks cũ từ chối trường mới;
-không tự gửi lại không có cờ vì sẽ gây lời nói lặp.
+Bridge mới vẫn có thể chạy với sản phẩm cũ. Chỉ phản hồi parser chính xác
+`bad_request` với lời `Send one bounded JSON object with recognized fields.`
+cho phép gửi lại một lần, bỏ `no_news` nhưng giữ guard/request ID. Parser từ
+chối trước khi chuyển việc cho task owner. Bridge ghi log rằng lời báo sản phẩm
+có thể lặp. Không thử lại lần gửi kiểu cũ, kể cả conflict hoặc mất phản hồi;
+lỗi khác hay kết quả chưa chắc chắn không cho phép bỏ cờ. Vẫn cần Tasks và
+Voice mới để chặn lời báo lặp.
 
 Đọc `get_task`, quan sát mới nhất bằng `get_observation`, rồi `get_task` lần
 nữa. Kho, việc, mã quan sát và digest phải khớp; quan sát mới nhất và trạng
@@ -41,7 +46,8 @@ thái chuyển giao không được đổi. Agent làm tiếp sẽ chặn câu t
 Failed/stopped/needs-input không trở thành câu trả lời finished. Thiếu bằng
 chứng thì không đoán từ lời bước trên bus.
 
-Chỉ thử lại lỗi xung đột phiên bản rõ ràng, tối đa ba lần mỗi giai đoạn. Mất
+Ngoài một lần gửi tương thích parser cũ nói trên, chỉ thử lại lỗi xung đột
+phiên bản rõ ràng, tối đa ba lần mỗi giai đoạn. Mất
 phản hồi prepare thì báo lỗi, không gửi lại. Mất/phản hồi confirm sai định
 dạng thì lỗi ghi đúng kho/việc và vẫn theo dõi vì việc có thể đã bắt đầu.
 Không tự gửi lại khi lỗi mạng hoặc `unknown`.
