@@ -1,3 +1,37 @@
+## 2026-12-03 — simulator parity and current kit pairing
+
+- Lead findings c7353481377 addressed on #9460/ac93cceb70. Equal/lower
+  priority moves refuse the newcomer; the original completes. Higher priority
+  can preempt. Complete light/Sight inputs, no native wave, 900-byte speech,
+  recurring air, synthetic mic silence, prompt-dependent canned replies,
+  explicit Mirror assets and quiet empty TCP probes are covered.
+- Admission follows the lead's confirmed product switches with Reach::ANY;
+  playback retains the recorded FT-10 fixture and 250-count yaw clamp.
+  The 300-count physical comparison remains lead-owned. Gestures overlay a
+  persistent pose, fixing repeated-nod pitch drift and lost face visibility.
+  This fixture is not an exact native reach-map reconstruction.
+- Simulator 54 tests pass on installed0.1.21 in19.33s and0.1.22 in19.44s;
+  Ruff/diff pass. Fourteen unchanged cookbook/showcase programs reran on
+  0.1.21 with existing short controls/unsupported slow paths. Record/replay
+  60s each,841messages. Tutorial07 reads JPEG plus640-byte synthetic PCM.
+  Busy refusal first/repeat12.841/12.917/12.648ms,100ms local target.
+  Evidence /private/tmp/third-sim9460-parity-20261203; READ ASK c7353694266.
+- #9446/19a2124eed fixes relative README links, showcase deployment path,
+  discovery wording and slow progress/state/elapsed updates. Some reported
+  drift was an older integration copy; waits/app age/log history were already
+  fixed. Fresh0.1.21 slow capture takes10.229s;16other attributed captures
+  remain.82focused tests and exact syntax/capture checks pass. READ ASK
+  c7353622036. Both independent helpers have answered and are closed.
+- Reviewers found another bf2 loss gap after the loop check/before dequeue.
+  #9429/46fac3d92e retains that schedule plus clean/refusal controls and
+  requires0.1.22. Onbf2:1failure(false over),2controls pass. On11ae5d9ee0:
+  full143tests+59subtests pass17.00s. Scripts unchanged; no duplicate waiter.
+  READ ASK c7353695255. Lead owns the planned shelf/physical rerun.
+- All three exact heads had no CI checks reported at inspection. Fresh reads
+  and hardware qualification remain pending; no self-cleared HOLDs. No
+  device/model calls or edits to another builder's branch. Shared root's
+  unrelated untracked paths remain untouched.
+
 ## 2026-12-03 — shared send-boundary pairing verified
 
 - #9429 is now 09e80f0e8b, requiring lampos-kit 0.1.21 and paired with
