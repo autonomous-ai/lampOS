@@ -7,7 +7,7 @@ bridge-made `think/slow/events` contract. All tutorial changes remain under `dev
 
 ## 3 December exact programs on RC2
 
-[The metadata-only report](https://github.com/autonomous-ai/lampOS/blob/5b7acab950aea0acea9c5cd39baf6e5d438a1f5d/lampOS/dev/tests/evidence/20261203-tutorial-rc032/report.md)
+[The metadata-only report](https://github.com/autonomous-ai/lampOS/blob/d4c2928d44d40c88ab9bac34141693fefae8dcb7/lampOS/dev/tests/evidence/20261203-tutorial-rc032/report.md)
 and its linked-directory receipt/probe/manifest record all nine unchanged Python
 blocks at `d376bd6c603eead79f155bec6f736379390edcb3`. The holder reassigned RC2
 after changing the bridge; the initial RC1 identity guard stopped before lock
@@ -26,12 +26,18 @@ body event times use observer receive timestamps, not synchronized device clocks
 | 01 | PASS,63.897ms:145 topics/20 services/closed; fresh shelf installation also passes |
 | 02 | PASS,148.675ms:three five-joint samples/latest available |
 | 03 | PASS for service replies,1503.619ms:spoken and nod sent; later nod began/over3077.707ms apart |
-| 04 | FAIL,5118.653ms:Timeout, no fresh-readback success output; no retry or established root cause |
+| 04 | FAIL,5118.653ms:Timeout, no fresh-readback success output; later lead reproduction identifies an intermittent bridge race |
 | 05 | Normal bounded exit,60734.159ms:No transition in the window; real-person exercise remains unverified |
 | 06 | PASS,2063.035ms:named completion printed only after began/over;2024.523ms between those events |
 | 07 | PASS,198.162ms:JPEG4484bytes and mic2 16kHz mono/640PCMbytes; bytes discarded |
 | 08 | FAIL,32.693ms:ServiceError/no such socket; no answer or fallback |
 | 09 | PASS,3296.157ms:one actual Step plus nonempty Final; text discarded |
+
+The lead independently reproduced lesson4's failure once in19 RC2 runs and
+identified a bridge ordering/advertisement race (message marwxwrb,04:43). That
+is attributed evidence; Tests did not inspect those raw logs or estimate the
+failure rate from its own single attempt. The bridge owner is preparing RC3;
+no tutorial workaround or RC3 pass is claimed.
 
 Lesson6's current wait=True program now has its own device-run evidence.
 Its69 joint samples over execution plus a3second tail span2.637degrees yaw and
