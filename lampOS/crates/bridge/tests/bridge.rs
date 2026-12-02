@@ -206,7 +206,9 @@ impl Client {
         }
     }
 
-    async fn call(&mut self, name: &str, request: Value) -> Value {
+    /// A service call: `Ok` its response, `Err` the message of a
+    /// `serviceCallFailure`.
+    async fn call(&mut self, name: &str, request: Value) -> Result<Value, String> {
         let service = self
             .services
             .iter()
@@ -224,10 +226,15 @@ impl Client {
         data.extend_from_slice(request.to_string().as_bytes());
         self.socket.send(Message::binary(data)).await.unwrap();
         loop {
-            if let Event::Response { call: of, payload } = self.next().await
-                && of == call
-            {
-                return payload;
+            match self.next().await {
+                Event::Response { call: of, payload } if of == call => return Ok(payload),
+                Event::Json(json)
+                    if json["op"] == "serviceCallFailure" && json["callId"] == call =>
+                {
+                    assert_eq!(json["serviceId"], service);
+                    return Err(json["message"].as_str().unwrap().to_owned());
+                }
+                _ => {}
             }
         }
     }
@@ -381,8 +388,12 @@ fn fake_stream(path: &Path, answer: fn(&str) -> String) -> std::sync::mpsc::Rece
 async fn the_services_reach_the_lamps_sockets() {
     let lamp = Lamp::start(|_, _| {}).await;
     let sockets = Sockets::under(&lamp.run);
-    let said = fake_stream(&sockets.say, |_| {
-        "{\"event\":\"begun\",\"at_us\":42}\n{\"outcome\":\"spoken\"}\n".into()
+    let said = fake_stream(&sockets.say, |line| {
+        if line.contains("refuse me") {
+            "{\"outcome\":\"refused\",\"why\":\"priority is 0 to 9\"}\n".into()
+        } else {
+            "{\"event\":\"begun\",\"at_us\":42}\n{\"outcome\":\"spoken\"}\n".into()
+        }
     });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
@@ -393,22 +404,45 @@ async fn the_services_reach_the_lamps_sockets() {
     });
     let mut client = Client::connect(&lamp).await;
 
-    // voice/say: the bridge's skill and the voice's required expiry added,
-    // the begun line passed over, the outcome returned.
+    // voice/say: the bridge's skill, the voice's required expiry and the
+    // words as written added, the begun line passed over, the outcome
+    // returned.
     assert_eq!(
         client.call("voice/say", json!({"text": "Hello"})).await,
-        json!({"outcome": "spoken"})
+        Ok(json!({"outcome": "spoken"}))
     );
     let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
     assert_eq!(
         line,
-        json!({"skill": "bridge", "text": "Hello", "expires_in_ms": 30000})
+        json!({"skill": "bridge", "text": "Hello", "expires_in_ms": 30000, "exact": true})
     );
+    // The caller's own `exact` stands, and a say with no text gets none.
+    client
+        .call("voice/say", json!({"text": "Your way", "exact": false}))
+        .await
+        .unwrap();
+    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(line["exact"], json!(false));
+    client
+        .call("voice/say", json!({"cue": "hum"}))
+        .await
+        .unwrap();
+    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(
+        line,
+        json!({"skill": "bridge", "cue": "hum", "expires_in_ms": 30000})
+    );
+    // The voice's own refusal is its answer: a response, not a failure.
+    assert_eq!(
+        client.call("voice/say", json!({"text": "refuse me"})).await,
+        Ok(json!({"outcome": "refused", "why": "priority is 0 to 9"}))
+    );
+    said.recv_timeout(WAIT).unwrap();
 
     // body/mood: one datagram, as given.
     assert_eq!(
         client.call("body/mood", json!({"gesture": "nod"})).await,
-        json!({"sent": true})
+        Ok(json!({"sent": true}))
     );
     let mut datagram = [0; 256];
     let read = mood.recv(&mut datagram).unwrap();
@@ -416,10 +450,10 @@ async fn the_services_reach_the_lamps_sockets() {
         serde_json::from_slice::<Value>(&datagram[..read]).unwrap(),
         json!({"gesture": "nod"})
     );
-    // No body running: no socket.
+    // No body running: no socket, and the call fails saying so.
     assert_eq!(
         client.call("body/gaze", json!({"face": null})).await,
-        json!({"error": "no such socket"})
+        Err("no such socket".to_owned())
     );
 
     // lamp/socket: any stream socket, every reply line.
@@ -430,7 +464,7 @@ async fn the_services_reach_the_lamps_sockets() {
                 json!({"path": echo, "line": {"op": "status"}})
             )
             .await,
-        json!({"lines": [{"op": "status"}, "plain words"]})
+        Ok(json!({"lines": [{"op": "status"}, "plain words"]}))
     );
     assert_eq!(echoed.recv_timeout(WAIT).unwrap(), r#"{"op":"status"}"#);
     assert_eq!(
@@ -440,11 +474,11 @@ async fn the_services_reach_the_lamps_sockets() {
                 json!({"path": lamp.run.join("none.sock"), "line": {}})
             )
             .await,
-        json!({"error": "no such socket"})
+        Err("no such socket".to_owned())
     );
     assert_eq!(
         client.call("schedule/call", json!({"op": "status"})).await,
-        json!({"error": "no such socket"})
+        Err("no such socket".to_owned())
     );
 
     // think/fast: one line to the think socket, its answer back.
@@ -455,19 +489,58 @@ async fn the_services_reach_the_lamps_sockets() {
                 json!({"prompt": "A warm hello", "system": "Be brief."})
             )
             .await,
-        json!({"text": "Hello there."})
+        Ok(json!({"text": "Hello there."}))
     );
     let line: Value = serde_json::from_str(&thought.recv_timeout(WAIT).unwrap()).unwrap();
     assert_eq!(
         line,
         json!({"prompt": "A warm hello", "system": "Be brief."})
     );
-    // think/slow: the stub, until it is written.
+    // think/slow: the stub fails the call, until it is written.
     assert_eq!(
         client
             .call("think/slow", json!({"task": "Check the weather"}))
             .await,
-        json!({"error": "not yet"})
+        Err("not yet".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn the_bridge_fails_a_call_it_cannot_carry() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    // A socket that takes the line and never answers.
+    let silent = lamp.run.join("x/silent.sock");
+    std::fs::create_dir_all(silent.parent().unwrap()).unwrap();
+    let listener = UnixListener::bind(&silent).unwrap();
+    thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().flatten() {
+            held.push(stream);
+        }
+    });
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": silent, "line": {}, "timeout_ms": 200})
+            )
+            .await,
+        Err("no reply line within 200 ms".to_owned())
+    );
+    assert_eq!(
+        client.call("lamp/socket", json!({"line": {}})).await,
+        Err("path is the socket's absolute path".to_owned())
+    );
+    assert_eq!(
+        client
+            .call("voice/say", json!(["not", "an", "object"]))
+            .await,
+        Err("the request is not a JSON object".to_owned())
+    );
+    assert_eq!(
+        client.call("actions/tools", json!({})).await,
+        Err("no such file".to_owned())
     );
 }
 

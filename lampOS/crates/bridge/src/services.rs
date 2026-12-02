@@ -1,8 +1,10 @@
 //! The services a client may call: each the lamp's own socket, asked as its
 //! own program asks it. Every path is the one the lamp's units name, under
-//! a runtime folder (`/run` on a lamp). A socket that is not there answers
-//! `{"error":"no such socket"}`; every other fault is `{"error": why}` too,
-//! never a failed call, so a client reads one shape.
+//! a runtime folder (`/run` on a lamp). What the program answers is the
+//! response, an `error` of its own included. When the bridge itself cannot
+//! get an answer (a socket that is not there, `no such socket`; no reply in
+//! time; a request it cannot send) the call fails: the client is told a
+//! `serviceCallFailure` with why, so every client raises it plainly.
 //!
 //! `think/fast` is a thin call too: one JSON line, `{"prompt", "system"?}`,
 //! to lamp-tasks' think socket (`/run/lampos-tasks/think.sock` unless the
@@ -31,6 +33,12 @@ const SAY_SKILL: &str = "bridge";
 const SAY_EXPIRES_MS: u64 = 30_000;
 /// The voice's own longest (`say::LONGEST_EXPIRY_MS`).
 const SAY_LONGEST_EXPIRY_MS: u64 = 3_600_000;
+/// The fields with which the voice refuses `exact` (`say::parse_from`):
+/// with any of them, or with no `text`, a say gets no `exact` it was not
+/// given.
+const NOT_WITH_EXACT: [&str; 7] = [
+    "exact", "cache", "made", "turn", "listen", "stream", "task_yes",
+];
 /// How long past its expiry a say may take to be played out.
 const SAY_PLAYS_WITHIN: Duration = Duration::from_secs(300);
 /// How long a socket may take to accept a connection.
@@ -166,9 +174,16 @@ impl Service {
     }
 }
 
-/// Call `service` with `request`, a JSON object; the answer is the
-/// response's JSON, an `{"error": …}` when it could not be had.
-pub async fn call(service: Service, sockets: &Sockets, request: Map<String, Value>) -> Value {
+/// Call `service` with `request`, a JSON object. `Ok` is the program's own
+/// reply, a response even when it carries an `error` of its own (a say the
+/// voice refused, a tool that could not run). `Err` is the bridge failing
+/// the call (no socket, no reply in time, a request it cannot send), which
+/// the client is told as a `serviceCallFailure`.
+pub async fn call(
+    service: Service,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
         Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
@@ -203,41 +218,41 @@ pub async fn call(service: Service, sockets: &Sockets, request: Map<String, Valu
         }
         // `{"task"}` -> `{"task_id"}` at once; its progress is `tasks/step`
         // and `tasks/status` on the bus.
-        Service::ThinkSlow => crate::slow::service(Value::Object(request))
-            .await
-            .unwrap_or_else(error),
+        Service::ThinkSlow => crate::slow::service(Value::Object(request)).await,
         Service::LampSocket => any_socket(&request).await,
     }
 }
 
-fn error(why: impl Into<String>) -> Value {
-    json!({"error": why.into()})
+/// Why a socket could not be reached.
+fn unreached(path: &Path, fault: &io::Error) -> String {
+    match fault.kind() {
+        io::ErrorKind::NotFound => NO_SUCH_SOCKET.to_owned(),
+        io::ErrorKind::PermissionDenied => format!("permission denied: {}", path.display()),
+        io::ErrorKind::ConnectionRefused => format!("nobody answers on {}", path.display()),
+        _ => format!("{}: {fault}", path.display()),
+    }
 }
 
-/// What a socket that could not be reached answers.
-fn unreached(path: &Path, fault: &io::Error) -> Value {
-    match fault.kind() {
-        io::ErrorKind::NotFound => error(NO_SUCH_SOCKET),
-        io::ErrorKind::PermissionDenied => error(format!("permission denied: {}", path.display())),
-        io::ErrorKind::ConnectionRefused => error(format!("nobody answers on {}", path.display())),
-        _ => error(format!("{}: {fault}", path.display())),
-    }
+/// A reply that is not JSON, as the failure says it: its start only.
+fn not_json(reply: &str) -> String {
+    let start: String = reply.chars().take(200).collect();
+    format!("the reply is not JSON: {start}")
 }
 
 type Reader = BufReader<tokio::io::Take<UnixStream>>;
 
 /// A new connection to `path` with `line` sent on it, a line end added if
 /// it has none, read from then on.
-async fn send_line(path: &Path, line: &[u8]) -> Result<Reader, Value> {
+async fn send_line(path: &Path, line: &[u8]) -> Result<Reader, String> {
     let mut stream = match tokio::time::timeout(CONNECT_WITHIN, UnixStream::connect(path)).await {
         Ok(Ok(stream)) => stream,
         Ok(Err(fault)) => return Err(unreached(path, &fault)),
         Err(_) => {
-            return Err(error(format!(
+            return Err(format!(
                 "{} took no connection within {} s",
                 path.display(),
                 CONNECT_WITHIN.as_secs()
-            )));
+            ));
         }
     };
     let mut sent = line.to_vec();
@@ -247,7 +262,7 @@ async fn send_line(path: &Path, line: &[u8]) -> Result<Reader, Value> {
     stream
         .write_all(&sent)
         .await
-        .map_err(|fault| error(format!("writing to {}: {fault}", path.display())))?;
+        .map_err(|fault| format!("writing to {}: {fault}", path.display()))?;
     Ok(BufReader::new(stream.take(MOST_REPLY_BYTES)))
 }
 
@@ -268,32 +283,38 @@ async fn next_line(reader: &mut Reader) -> io::Result<Option<String>> {
 }
 
 /// One JSON line to `path`, and its one reply line, as JSON.
-async fn one_line(path: &Path, request: &Value, within: Duration) -> Value {
+async fn one_line(path: &Path, request: &Value, within: Duration) -> Result<Value, String> {
     let line = request.to_string().into_bytes();
     let asked = async {
         let mut reader = send_line(path, &line).await?;
         match next_line(&mut reader).await {
-            Ok(Some(reply)) => Ok(serde_json::from_str(&reply)
-                .unwrap_or_else(|_| json!({"error": "the reply is not JSON", "reply": reply}))),
-            Ok(None) => Err(error("the socket closed with no reply")),
-            Err(fault) => Err(error(format!("reading the reply: {fault}"))),
+            Ok(Some(reply)) => serde_json::from_str(&reply).map_err(|_| not_json(&reply)),
+            Ok(None) => Err("the socket closed with no reply".to_owned()),
+            Err(fault) => Err(format!("reading the reply: {fault}")),
         }
     };
-    match tokio::time::timeout(within, asked).await {
-        Ok(Ok(answer) | Err(answer)) => answer,
-        Err(_) => error(format!("no reply within {} ms", within.as_millis())),
-    }
+    tokio::time::timeout(within, asked)
+        .await
+        .unwrap_or_else(|_| Err(format!("no reply within {} ms", within.as_millis())))
 }
 
 /// `voice/say`: the caller's fields over `{"skill":"bridge"}`, with the
-/// voice's required `expires_in_ms` when none is given; the voice's
-/// `begun` line is passed over and its outcome line returned.
-async fn say(path: &Path, request: Map<String, Value>) -> Value {
+/// voice's required `expires_in_ms` when none is given, and `text` said
+/// exactly as written (`"exact": true`, lamp-control's default for a
+/// computer) unless the caller says `exact` itself: an exact line is
+/// rendered straight to speech, no model, and waits only while the lamp
+/// speaks, someone talks with it, an answer or a reminder is owed. The
+/// voice's `begun` line is passed over and its outcome line returned, a
+/// refusal included.
+async fn say(path: &Path, request: Map<String, Value>) -> Result<Value, String> {
     let mut line = Map::new();
     line.insert("skill".into(), json!(SAY_SKILL));
     line.extend(request);
     line.entry("expires_in_ms")
         .or_insert_with(|| json!(SAY_EXPIRES_MS));
+    if line.contains_key("text") && !NOT_WITH_EXACT.iter().any(|field| line.contains_key(*field)) {
+        line.insert("exact".into(), json!(true));
+    }
     let expires = line
         .get("expires_in_ms")
         .and_then(Value::as_u64)
@@ -306,42 +327,35 @@ async fn say(path: &Path, request: Map<String, Value>) -> Value {
         loop {
             match next_line(&mut reader).await {
                 Ok(Some(text)) => {
-                    let Ok(answer) = serde_json::from_str::<Value>(&text) else {
-                        return Err(
-                            json!({"error": "the voice's answer is not JSON", "reply": text}),
-                        );
-                    };
+                    let answer: Value = serde_json::from_str(&text).map_err(|_| not_json(&text))?;
                     if answer.get("outcome").is_some() {
                         return Ok(answer);
                     }
                 }
-                Ok(None) => return Err(error("the voice closed the connection with no outcome")),
-                Err(fault) => return Err(error(format!("reading the voice's answer: {fault}"))),
+                Ok(None) => return Err("the voice closed the connection with no outcome".into()),
+                Err(fault) => return Err(format!("reading the voice's answer: {fault}")),
             }
         }
     };
-    match tokio::time::timeout(within, asked).await {
-        Ok(Ok(answer) | Err(answer)) => answer,
-        Err(_) => error(format!("no outcome within {} s", within.as_secs())),
-    }
+    tokio::time::timeout(within, asked)
+        .await
+        .unwrap_or_else(|_| Err(format!("no outcome within {} s", within.as_secs())))
 }
 
 /// `body/mood`, `body/gaze`: the request as one datagram.
-async fn datagram(path: &Path, request: &Value) -> Value {
+async fn datagram(path: &Path, request: &Value) -> Result<Value, String> {
     let bytes = request.to_string().into_bytes();
-    let socket = match UnixDatagram::unbound() {
-        Ok(socket) => socket,
-        Err(fault) => return error(format!("a datagram socket: {fault}")),
-    };
-    match socket.send_to(&bytes, path).await {
-        Ok(_) => json!({"sent": true}),
-        Err(fault) => unreached(path, &fault),
-    }
+    let socket = UnixDatagram::unbound().map_err(|fault| format!("a datagram socket: {fault}"))?;
+    socket
+        .send_to(&bytes, path)
+        .await
+        .map_err(|fault| unreached(path, &fault))?;
+    Ok(json!({"sent": true}))
 }
 
 /// `actions/call`, `skills/call`: `{"op":"call","name":…,"args":…}`, the
 /// caller's fields as given, `op` and `args` filled in when left out.
-async fn tool_call(folder: &Path, request: Map<String, Value>) -> Value {
+async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, String> {
     let mut line = Map::new();
     line.insert("op".into(), json!("call"));
     line.extend(request);
@@ -350,7 +364,7 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Value {
 }
 
 /// `actions/tools`, `skills/tools`: the folder's `tools.json`.
-async fn tools(folder: &Path) -> Value {
+async fn tools(folder: &Path) -> Result<Value, String> {
     let path = folder.join("tools.json");
     let read = tokio::task::spawn_blocking(move || -> io::Result<Vec<u8>> {
         let file = std::fs::File::open(&path)?;
@@ -367,30 +381,32 @@ async fn tools(folder: &Path) -> Value {
     .await;
     match read {
         Ok(Ok(bytes)) => {
-            serde_json::from_slice(&bytes).unwrap_or_else(|_| error("tools.json is not JSON"))
+            serde_json::from_slice(&bytes).map_err(|_| "tools.json is not JSON".to_owned())
         }
-        Ok(Err(fault)) if fault.kind() == io::ErrorKind::NotFound => error("no such file"),
-        Ok(Err(fault)) => error(format!("tools.json: {fault}")),
-        Err(_) => error("tools.json could not be read"),
+        Ok(Err(fault)) if fault.kind() == io::ErrorKind::NotFound => Err("no such file".to_owned()),
+        Ok(Err(fault)) => Err(format!("tools.json: {fault}")),
+        Err(_) => Err("tools.json could not be read".to_owned()),
     }
 }
 
 /// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to any
 /// stream socket, and every reply line until it closes, `lines` lines came
 /// (1,000 at most) or `timeout_ms` passed (5 s unless given, 10 min at
-/// most). Each line as JSON, or as a string when it is not JSON.
-async fn any_socket(request: &Map<String, Value>) -> Value {
+/// most). Each line as JSON, or as a string when it is not JSON. A wait
+/// that runs out with no line fails the call; one that runs out after some
+/// says `"timed_out": true` with them.
+async fn any_socket(request: &Map<String, Value>) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
-        return error("path is the socket's absolute path");
+        return Err("path is the socket's absolute path".into());
     };
     let path = Path::new(path);
     if !path.is_absolute() {
-        return error("path is the socket's absolute path");
+        return Err("path is the socket's absolute path".into());
     }
     let line = match request.get("line") {
         Some(Value::String(text)) => text.clone().into_bytes(),
         Some(value) => value.to_string().into_bytes(),
-        None => return error("line is what to send: JSON, or a string sent as it is"),
+        None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
     let within = Duration::from_millis(
         request
@@ -406,9 +422,8 @@ async fn any_socket(request: &Map<String, Value>) -> Value {
         .clamp(1, MOST_LINES);
     let until = Instant::now() + within;
     let mut reader = match tokio::time::timeout_at(until, send_line(path, &line)).await {
-        Ok(Ok(reader)) => reader,
-        Ok(Err(answer)) => return answer,
-        Err(_) => return error(format!("no connection within {} ms", within.as_millis())),
+        Ok(reader) => reader?,
+        Err(_) => return Err(format!("no connection within {} ms", within.as_millis())),
     };
     let mut lines = Vec::new();
     let mut timed_out = false;
@@ -420,11 +435,14 @@ async fn any_socket(request: &Map<String, Value>) -> Value {
             Ok(Ok(None)) => break,
             Ok(Err(fault)) => {
                 if lines.is_empty() {
-                    return error(format!("reading the reply: {fault}"));
+                    return Err(format!("reading the reply: {fault}"));
                 }
                 break;
             }
             Err(_) => {
+                if lines.is_empty() {
+                    return Err(format!("no reply line within {} ms", within.as_millis()));
+                }
                 timed_out = true;
                 break;
             }
@@ -434,7 +452,7 @@ async fn any_socket(request: &Map<String, Value>) -> Value {
     if timed_out {
         answer["timed_out"] = json!(true);
     }
-    answer
+    Ok(answer)
 }
 
 #[cfg(test)]
