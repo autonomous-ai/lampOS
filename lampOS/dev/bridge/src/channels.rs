@@ -179,6 +179,11 @@ impl Table {
         self.by_id.len() != before
     }
 
+    /// Whether a channel has `topic`.
+    pub fn has(&self, topic: &str) -> bool {
+        self.by_id.values().any(|channel| channel.topic == topic)
+    }
+
     pub fn all(&self) -> Vec<Arc<Channel>> {
         self.by_id.values().cloned().collect()
     }
