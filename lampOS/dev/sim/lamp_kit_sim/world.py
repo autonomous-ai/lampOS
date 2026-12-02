@@ -147,7 +147,9 @@ class Desk:
         light.diffuse[:] = np.array(COLOURS[new["colour"]]) * (new["level"] / 5 if new["on"] else 0)
 
     def mood(self, request):
-        priority = request.get("priority", "conversation") if "move" in request else "conversation"
+        priority = request.get("priority")
+        if priority is None:  # Native Asker uses conversation for an absent/null priority.
+            priority = "conversation"
         if priority not in PRIORITIES:
             raise ValueError("invalid move priority")
         if "move" in request:
