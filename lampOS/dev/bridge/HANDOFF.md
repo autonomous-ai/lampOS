@@ -70,13 +70,17 @@ design says.
   `bridge`, kind `latest` if the topic is declared latest, else `event`; each
   `clientMessageData` must be JSON and is published with the monotonic clock
   stamped. Any topic.
-- **Services** (ids 1 to 20, in this order): `voice/say`, `body/mood`,
+- **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
   `tasks/call` (lamp-tasks'
   `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
-  `apps/logs` (below), each with
+  `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
+  `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
+  packed by the lamp's own `lamp-skills` in the bridge's stage, then asked of
+  root's skills manage helper, which takes the bridge only in developer mode;
+  `lampOS/dev/skills.md`), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the

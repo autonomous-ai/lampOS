@@ -18,7 +18,8 @@
 //!   as `{"audio": <its header>, "pcm_b64": …}`.
 //! - **Publishing**: a client's channel is published on the bus as source
 //!   `bridge`, kind `latest` where the topic is declared so, else `event`.
-//! - **Services** are the lamp's sockets ([`services`]).
+//! - **Services** are the lamp's sockets ([`services`]); a skill folder put on
+//!   the lamp goes through the skills' manage helper ([`skills`]).
 //! - **HTTP**: a plain GET is Mirror's page ([`http`], built in from
 //!   `dev/mirror/dist/`), or under `/pip/` the lamp library as wheels for a
 //!   laptop's pip ([`pip`]); a WebSocket upgrade is the protocol, its
@@ -33,6 +34,7 @@ mod feeds;
 mod http;
 mod pip;
 pub mod services;
+pub mod skills;
 pub mod slow;
 pub mod version;
 mod wire;
@@ -86,6 +88,9 @@ pub struct Config {
     pub camera_fresh: Duration,
     /// Where deployed apps live and how they run.
     pub apps: AppsConfig,
+    /// The lamp's `lamp-skills` and the stage for skills pushed from the
+    /// kit ([`skills`]).
+    pub skills: skills::SkillsConfig,
 }
 
 impl Config {
@@ -97,6 +102,7 @@ impl Config {
             camera_every: Duration::from_millis(200),
             camera_fresh: Duration::from_secs(2),
             apps: AppsConfig::default(),
+            skills: skills::SkillsConfig::default(),
         }
     }
 }
