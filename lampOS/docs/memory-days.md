@@ -205,7 +205,8 @@ product sets it), three things change, all on the read path:
   `max_bytes`, at most 32,768 bytes (`RICH_NOTE_MOST`); without `max_bytes`,
   16,384 (`RICH_NOTE_BYTES`). The voice sends its `LAMP_MEMORY_NOTE_BYTES`
   (a whole number of bytes, clamped to 1,200 through 32,768; unset or not a
-  number, 16,384) for the person's open and 1,200 for the room's. The room's
+  number, 16,384) for the person's open on the second route, and 1,200 for
+  the room's and for the person's on the Live route. The room's
   note, a rules scope's and any other scope's stay at 1,200 bytes
   (`days::note_cap`). The note holds at most 32 facts (`RICH_FACTS`): the
   voice keeps at most 64 sources in a session's context, the room's note's
@@ -238,17 +239,23 @@ for byte. An older memory refuses the field (`bad_request`,
 has no note, so the voice and the memory go together. Before switch-on, the
 issue's row measures first-words time on a lamp at 4, 16 and 32 KB (the note
 sits after the history, not in the cached prefix), and the default follows
-the numbers. Known limit, not changed here: both routes hold the note within
-the model's 16,384-byte instruction (`lamp_gemini::MAX_INSTRUCTION_BYTES`).
-On the second route the thread and history get what the note leaves of it,
-so a 16 KB note leaves them none; on the Live route a note that takes the
-instruction past it is dropped whole and the session opens without one. So a
-cap near 16 KB needs that bound raised first, or a smaller
-`LAMP_MEMORY_NOTE_BYTES`. Tests: `days::a_rich_note_*`, `a_rich_summary_*`,
+the numbers. Gemini's instruction holds at most 16,384 bytes
+(`lamp_gemini::MAX_INSTRUCTION_BYTES`), and the second route sized what it
+tells by it too: a 16 KB note would leave the thread and history no room, and
+on the Live route a note past it is dropped whole. So with the switch on the
+second route (DeepSeek) sizes its system message and what it tells after it
+(the note, the running summary, the thread and the history) by its own
+65,536 bytes (`second_provider::worker::SECOND_TOLD_BYTES`, through
+`told_budget()`, 16,384 with the switch off, so off is as before), and the
+Live route's person's open keeps asking today's 1,200 bytes
+(`remember::on_the_live_route`), ranked and with a summary of at most 600;
+`LAMP_MEMORY_NOTE_BYTES` reaches the second route's worker alone. Tests: `days::a_rich_note_*`, `a_rich_summary_*`,
 `without_rich_a_persons_note_is_unchanged`,
 `chapters::tests::a_rich_note_tells_the_latest_chapter_until_a_forget_takes_it`;
-the voice's `remember::tests::with_the_rich_switch_*` and
-`a_rich_notes_cap_is_clamped_and_defaults_to_sixteen_kilobytes`.
+the voice's `remember::tests::with_the_rich_switch_*`,
+`a_rich_notes_cap_is_clamped_and_defaults_to_sixteen_kilobytes` and
+`the_live_route_keeps_todays_note_size_with_a_rich_note`, and
+`second_provider::worker::tests::with_a_rich_note_a_16_kb_note_still_leaves_the_thread_room`.
 
 With `role:true` on `session_open` (the voice's `LAMP_MEMORY_ROLE`, off by
 default, on in the product since the memory owner's call of 9 Nov; their
