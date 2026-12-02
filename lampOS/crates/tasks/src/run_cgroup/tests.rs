@@ -57,6 +57,40 @@ fn without_a_delegated_cgroup_a_run_is_refused_on_linux() {
     assert!(missing.for_run_on("task-1", false).unwrap().is_none());
 }
 
+/// The container-only switch (a virtual lamp's read-only `/sys/fs/cgroup`):
+/// `off` exactly gives no own cgroup, a run goes on with the fence's caps
+/// on Linux too; anything else (unset, `on`, `OFF`, empty) leaves it
+/// required, so the product's refusal stands.
+#[test]
+fn the_container_switch_lets_a_run_go_on_without_its_cgroup_and_only_when_off() {
+    assert!(cgroup_off(Some("off")));
+    for not_off in [
+        None,
+        Some(""),
+        Some("on"),
+        Some("OFF"),
+        Some("0"),
+        Some("false"),
+    ] {
+        assert!(!cgroup_off(not_off), "{not_off:?}");
+    }
+    assert!(
+        RunCgroups::Off
+            .for_run_on("task-1", true)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        RunCgroups::Off
+            .for_run_on("task-1", false)
+            .unwrap()
+            .is_none()
+    );
+    // The refusal of a lamp without its cgroup is unchanged.
+    let missing = RunCgroups::Missing("no Delegate=".into());
+    assert_eq!(missing.for_run_on("task-1", true).unwrap_err(), NO_CGROUP);
+}
+
 /// A limit that can't be written refuses the run (on every system: a
 /// delegated cgroup that takes no limit is no bound), and its cgroup is
 /// not kept.
