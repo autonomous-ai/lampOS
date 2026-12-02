@@ -34,8 +34,10 @@ impl Bands {
     }
 }
 
-/// Read one session's bands: every check with a print, outside the grace
-/// after a change of the seat, while nobody was being remembered.
+/// Read one session's bands: every check with a print between the session's
+/// begin and end (a recording goes on after a session stopped early),
+/// outside the grace after a change of the seat, while nobody was being
+/// remembered.
 pub fn bands(labels: &Labels, looks: &[Look]) -> Bands {
     let mut bands = Bands::default();
     for look in looks {
@@ -46,7 +48,8 @@ pub fn bands(labels: &Labels, looks: &[Look]) -> Bands {
         else {
             continue;
         };
-        if look.taking || labels.in_grace(look.at_unix_ms) {
+        let within = (labels.start_ms..labels.end_ms).contains(&look.at_unix_ms);
+        if !within || look.taking || labels.in_grace(look.at_unix_ms) {
             continue;
         }
         let Some(seated) = labels.seat_at(look.at_unix_ms) else {
@@ -128,6 +131,7 @@ mod tests {
             checked(6_000, &[("P1", 0.55), ("P2", 0.12)]),
             checked(8_000, &[("P1", 0.48), ("P2", 0.2)]),
             checked(26_000, &[("P1", 0.31), ("P2", 0.05)]), // the stranger
+            checked(41_000, &[("P1", 0.9), ("P2", 0.9)]),   // after the end: left out
         ];
         let bands = bands(&labels, &looks);
         assert_eq!(bands.same, vec![0.55, 0.48]);
