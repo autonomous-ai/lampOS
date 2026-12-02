@@ -4517,7 +4517,12 @@ runs its script itself: no agent, no Harness, no prompt
   its total; `serve` says at start which it is
   (`[lamp-tasks] each run gets its own cgroup under …` or
   `[lamp-tasks] runs have no own cgroup: …`). Off Linux (a developer's Mac,
-  its tests) a run goes on with the per-process caps alone.
+  its tests) a run goes on with the per-process caps alone, and so on Linux
+  with `LAMP_TASKS_RUN_CGROUP=off` exactly, which only the virtual lamp's
+  container sets (its `/sys/fs/cgroup` is read-only, so it cannot make one):
+  the fence's caps, its time limit and its output cap hold and there is no
+  total, said at start (`[lamp-tasks] runs have no own cgroup:
+  LAMP_TASKS_RUN_CGROUP=off …`); the product never sets it.
 - **Its answer**: when the script ends, the token is ended with an admin
   `end`, whose answer now carries `said` ([control.md](control.md), "The run
   socket"): how many of the run's `say`s the voice said whole
