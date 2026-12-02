@@ -1,0 +1,353 @@
+{
+  "schema": "lamp-mirror-readonly/1",
+  "started_utc": "2026-12-02T21:54:13.296Z",
+  "steps": [
+    {
+      "name": "page loads and model ready",
+      "status": "PASS",
+      "load_ms": 606,
+      "model_ready": true,
+      "title": "Mirror · 127.0.0.1:18765",
+      "phase": "open",
+      "panels": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "canvas": {
+        "width": 705,
+        "height": 538
+      },
+      "counts": "145 topics · 20 services",
+      "listen_on": "false"
+    },
+    {
+      "name": "initial subscriptions",
+      "status": "PASS",
+      "reading": [
+        "body/joint_states",
+        "body/limits",
+        "camera/jpeg",
+        "light/drawn",
+        "light/state",
+        "voice/heard",
+        "voice/said",
+        "voice/state"
+      ]
+    },
+    {
+      "name": "camera open traffic",
+      "status": "MEASURED",
+      "seconds": 30.004986452999997,
+      "received_bytes": 465877,
+      "frames": 517,
+      "kib_per_s": 15.162746649632691,
+      "by_topic": {
+        "body/joint_states": {
+          "bytes": 142825,
+          "messages": 375
+        },
+        "body/limits": {
+          "bytes": 1206,
+          "messages": 3
+        },
+        "light/state": {
+          "bytes": 1560,
+          "messages": 30
+        },
+        "light/drawn": {
+          "bytes": 1508,
+          "messages": 29
+        },
+        "voice/state": {
+          "bytes": 960,
+          "messages": 30
+        },
+        "camera/jpeg": {
+          "bytes": 317818,
+          "messages": 50
+        }
+      },
+      "reading": [
+        "body/joint_states",
+        "body/limits",
+        "camera/jpeg",
+        "light/drawn",
+        "light/state",
+        "voice/heard",
+        "voice/said",
+        "voice/state"
+      ],
+      "camera_frames_before": 6,
+      "camera_frames_after": 56
+    },
+    {
+      "name": "camera closed unsubscribes",
+      "status": "PASS",
+      "reading": [
+        "body/joint_states",
+        "body/limits",
+        "light/drawn",
+        "light/state",
+        "voice/heard",
+        "voice/said",
+        "voice/state"
+      ],
+      "frame_visible": false
+    },
+    {
+      "name": "camera closed traffic",
+      "status": "MEASURED",
+      "seconds": 30.004692969000004,
+      "received_bytes": 152455,
+      "frames": 467,
+      "kib_per_s": 4.961951655073441,
+      "by_topic": {
+        "body/joint_states": {
+          "bytes": 147221,
+          "messages": 375
+        },
+        "body/limits": {
+          "bytes": 1206,
+          "messages": 3
+        },
+        "light/state": {
+          "bytes": 1560,
+          "messages": 30
+        },
+        "light/drawn": {
+          "bytes": 1508,
+          "messages": 29
+        },
+        "voice/state": {
+          "bytes": 960,
+          "messages": 30
+        },
+        "camera/jpeg": {
+          "bytes": 0,
+          "messages": 0
+        }
+      },
+      "reading": [
+        "body/joint_states",
+        "body/limits",
+        "light/drawn",
+        "light/state",
+        "voice/heard",
+        "voice/said",
+        "voice/state"
+      ],
+      "camera_frames_before": 56,
+      "camera_frames_after": 56
+    },
+    {
+      "name": "row open subscribes and close unsubscribes",
+      "status": "PASS",
+      "initially_open_to_read": true,
+      "open_subscribed": true,
+      "json_valid": true,
+      "rate": "9.7 Hz",
+      "closed_preview": "open to read",
+      "unsubscribed": true
+    },
+    {
+      "name": "joint topic row opens",
+      "status": "PASS",
+      "json_keys": [
+        "name",
+        "position",
+        "velocity",
+        "effort",
+        "commanded"
+      ],
+      "rate": "12 Hz"
+    },
+    {
+      "name": "closing shared row retains lamp subscription",
+      "status": "PASS"
+    },
+    {
+      "name": "3D targets match joint messages",
+      "status": "PASS",
+      "messages": 813,
+      "max_error_degrees": 0
+    },
+    {
+      "name": "ring matches light drawn",
+      "status": "PASS",
+      "messages": 63,
+      "ring_matches": 63,
+      "chip_matches": 63
+    },
+    {
+      "name": "live caption rendering",
+      "status": "NOT_OBSERVED",
+      "heard": 0,
+      "said": 0,
+      "heard_matches": 0,
+      "said_matches": 0,
+      "dom_count": 0,
+      "voice_states": 65,
+      "voice_state_matches": 65
+    },
+    {
+      "name": "read-only boundary",
+      "status": "PASS",
+      "unsafe_frames": 0,
+      "denied": 0,
+      "listen_on": "false"
+    },
+    {
+      "name": "bridge identity stable",
+      "status": "PASS"
+    }
+  ],
+  "assets": [
+    {
+      "path": "index.html",
+      "status": 200,
+      "bytes": 4144,
+      "sha256": "e7d7b96dbdaac2d12a9313a4199e3bf6bfd29e8b8a317bb9977c2286cf0fbe4e",
+      "matches_rc2": true
+    },
+    {
+      "path": "assets/mirror.js",
+      "status": 200,
+      "bytes": 748834,
+      "sha256": "8a975bd3c9bb89966fea6546537b6331593308937218217392eb051028651288",
+      "matches_rc2": true
+    },
+    {
+      "path": "assets/mirror.css",
+      "status": 200,
+      "bytes": 8229,
+      "sha256": "606987d86323532dab4bf983dd7ea0a438f6404bb6f3108e0e88bb17d72812be",
+      "matches_rc2": true
+    },
+    {
+      "path": "lamp.glb",
+      "status": 200,
+      "bytes": 626784,
+      "sha256": "99653c66fb6e5c5a0d7b3af6dd2d1b32e6d4089f91ee22fe71e54756f38f8095",
+      "matches_rc2": true
+    }
+  ],
+  "errors": [],
+  "limits": [],
+  "bridge_before": {
+    "bridge_commit": "984ca4e500",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.32"
+  },
+  "browser": "158.0.8127.107",
+  "playwright": "1.65.1",
+  "audit": {
+    "joint_messages": 813,
+    "pose_matches": 813,
+    "max_target_error": 0,
+    "draw_samples": 650,
+    "max_draw_error": 2.141529065201823,
+    "drawn_min": [
+      -7.119140624999999,
+      -0.17578125,
+      1.8457031250000002,
+      -51.85546874999999,
+      -46.75781249999999
+    ],
+    "drawn_max": [
+      12.216796875,
+      -0.17578124999999997,
+      2.1093749999999827,
+      -1.1425781249999998,
+      -2.6367187499999996
+    ],
+    "target_min": [
+      -7.119140625,
+      -0.17578125,
+      1.845703125,
+      -51.85546875,
+      -46.7578125
+    ],
+    "target_max": [
+      12.216796875,
+      -0.17578125,
+      2.109375,
+      -1.142578125,
+      -2.63671875
+    ],
+    "light_messages": 63,
+    "light_matches": 63,
+    "ring_matches": 63,
+    "captions": {
+      "heard": 0,
+      "said": 0,
+      "heard_matches": 0,
+      "said_matches": 0
+    },
+    "voice_states": 65,
+    "voice_state_matches": 65,
+    "denied": 0,
+    "caption_dom_count": 0,
+    "camera_closed": true,
+    "listen_on": "false",
+    "lamp_note": "live · 12 Hz"
+  },
+  "controls": [
+    {
+      "op": "subscribe",
+      "topic": "body/joint_states"
+    },
+    {
+      "op": "subscribe",
+      "topic": "body/limits"
+    },
+    {
+      "op": "subscribe",
+      "topic": "light/state"
+    },
+    {
+      "op": "subscribe",
+      "topic": "light/drawn"
+    },
+    {
+      "op": "subscribe",
+      "topic": "camera/jpeg"
+    },
+    {
+      "op": "subscribe",
+      "topic": "voice/heard"
+    },
+    {
+      "op": "subscribe",
+      "topic": "voice/said"
+    },
+    {
+      "op": "subscribe",
+      "topic": "voice/state"
+    },
+    {
+      "op": "unsubscribe",
+      "topic": "camera/jpeg"
+    },
+    {
+      "op": "subscribe",
+      "topic": "ears/level"
+    },
+    {
+      "op": "unsubscribe",
+      "topic": "ears/level"
+    }
+  ],
+  "bridge_after": {
+    "bridge_commit": "984ca4e500",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.32"
+  },
+  "finished_utc": "2026-12-02T21:55:32.458Z",
+  "browser_closed": true
+}
