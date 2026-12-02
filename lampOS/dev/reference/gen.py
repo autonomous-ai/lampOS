@@ -655,8 +655,21 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
          + "\n".join(failed))
 
 
+# What the lamp did stays on the lamp (#7757): only the crates
+# `crates/msgs/tests/lamp_did_stays_home.rs` names may name its topic or type,
+# so the bridge's test leaves their examples out. gen.py still reads each one
+# back as its type before it writes the pages (`check_examples`).
+STAYS_HOME = ("lamp/did", "LampDid", "did_history", "DidHistory")
+
+
 def reference_test(checks: list[tuple[str, str, object]]) -> str:
-    """The test that reads every example back as its type in CI."""
+    """The test that reads every example back as its type in CI, but those
+    that would name what stays on the lamp ([`STAYS_HOME`])."""
+    checks = [
+        (where, path, value)
+        for where, path, value in checks
+        if not any(name in f"{where} {path} {json.dumps(value)}" for name in STAYS_HOME)
+    ]
     return "\n".join(
         [
             "//! Every example the developer reference shows (`dev/reference/`), read",
