@@ -1,8 +1,9 @@
-// A camera picture's age by the lamp's clock, and a publish refusal named by the bridge (`npm test`).
+// A camera picture's age by the lamp's clock, the light the lamp shows, and a publish refusal named by the bridge
+// (`npm test`).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LampClock, ago, captureAge } from '../../src/fresh.ts';
+import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from '../../src/fresh.ts';
 import { refers } from '../../src/link.ts';
 
 const WALL = 1_796_000_000_000; // this computer's time, ms since 1970
@@ -70,4 +71,41 @@ test("a bridge's refusal is matched to the topic or the channel it names", () =>
   assert.equal(refers('a message on my/topic is not JSON', 'my/topic', 1), true);
   assert.equal(refers('a message on my/topic/deeper is not JSON', 'my/topic', 1), false);
   assert.equal(refers('lamp-bridge does not serve fetchAsset', 'my/topic', 1), false);
+});
+
+const person = { on: true, colour: 'warm', level: 3 };
+const glow = { on: true, colour: 'purple', level: 4 };
+
+test('the ring shows what it drew while that is fresh: a glow over the person\'s light', () => {
+  const shown = new ShownLight();
+  assert.equal(shown.now(0), null, 'nothing heard yet');
+  shown.fromState(person, 0);
+  assert.deepEqual(shown.now(10), { light: person, source: 'light/state', stale: false });
+  shown.fromDrawn(glow, ns(WALL), 100);
+  assert.deepEqual(shown.now(200, WALL + 100), { light: glow, source: 'light/drawn', stale: false });
+});
+
+test('a drawn light not said again within its life gives way to the person\'s light', () => {
+  const shown = new ShownLight();
+  shown.fromState(person, 0);
+  shown.fromDrawn(glow, ns(WALL), 0);
+  assert.equal(shown.now(LIGHT_LASTS_MS, WALL + LIGHT_LASTS_MS)?.source, 'light/drawn');
+  shown.fromState(person, LIGHT_LASTS_MS);
+  assert.deepEqual(shown.now(LIGHT_LASTS_MS + 1, WALL + LIGHT_LASTS_MS + 1), { light: person, source: 'light/state', stale: false });
+});
+
+test('a drawn light the bridge kept from long ago is not shown as now, by the lamp\'s clock', () => {
+  const shown = new ShownLight();
+  shown.fromState(person, 0);
+  shown.fromDrawn(glow, ns(WALL - 10_000), 0);   // (arrived just now, said ten seconds ago)
+  assert.equal(shown.now(10, WALL)?.source, 'light/state');
+  assert.equal(shown.now(10, null)?.source, 'light/drawn', "before the lamp's clock is known, only its arrival counts");
+  shown.fromDrawn(glow, 0n, 0);                   // (a frame with no time: only its arrival counts)
+  assert.equal(shown.now(10, WALL)?.source, 'light/drawn');
+});
+
+test('the person\'s light not said lately is marked stale, and still shown', () => {
+  const shown = new ShownLight();
+  shown.fromState(person, 0);
+  assert.deepEqual(shown.now(LIGHT_LASTS_MS + 500), { light: person, source: 'light/state', stale: true });
 });
