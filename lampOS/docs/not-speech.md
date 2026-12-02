@@ -122,7 +122,11 @@ name begun while the lamp's own answer sounds, or within 1.5 s after it
 (`ECHO_TAIL_US`), opens nothing (#9343): the lamp saying its own name is
 not a call. A line with no name, a call at a normal level, and the floor's
 level are as before. The journal says once a hold: `a heard name held the
-faint floor open`. Tests: `a_heard_name_holds_the_floor_open_and_nothing_else_does`,
+faint floor open`. With `LAMP_SIMPLE_CALL` (on in the product) it needs
+`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`: the line the hold opens begins after
+the name, so the one rule alone holds it as not called. On lamp-b028 on 2
+Dec, with the hold alone, 7 of 14 soft named calls were answered against
+11 of 22 without it. The start line says which it is. Tests: `a_heard_name_holds_the_floor_open_and_nothing_else_does`,
 `a_name_heard_in_the_lamps_own_voice_or_its_tail_holds_nothing_open`.
 
 A stricter run was then tried, each of the six blocks 3 dB clear of the
