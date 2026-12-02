@@ -10579,3 +10579,19 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
         );
     }
 }
+
+#[test]
+fn developer_think_is_not_a_product_unit_default() {
+    for (unit, text) in install::PRODUCT {
+        for line in section(text, "Service") {
+            if line.starts_with("Environment=") && line.contains("LAMP_TASKS_THINK=") {
+                assert_eq!(
+                    line, "Environment=LAMP_TASKS_THINK=off",
+                    "{unit}: developer think belongs to the developer lifecycle, not a product default"
+                );
+            }
+        }
+    }
+    let docs = include_str!("../../../docs/switches.md");
+    assert!(docs.contains("| LAMP_TASKS_THINK |"));
+}
