@@ -154,15 +154,36 @@ or with a window behind the person.
 - **The lamp's answer**, as scored, is the name held after the last look in
   each second, none while the last check left it unsure (the voice takes
   no name then). A look line during enrolment says no name.
-- **Replay** (being built): runs recorded frames through changed detection,
-  recognition and identity code on a Mac. Part 1 is done: the identity
-  decision is one function the look loop calls,
+- **Replay** (`lamp-eyes-replay`, in the eyes crate, built):
+  `lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit
+  FILE] [--out DIR]` runs a recording through the eyes' own code on a
+  laptop: each look's frame decoded and its faces found, their passing ids
+  and the sitter's judge kept as the bus keeps them (recomputed from the
+  boxes, so the recording needs nothing more), the hold updated as the look
+  loop updates it, and where the lamp made a check, the near face's print
+  read and the decision made by the function the loop calls,
   `lamp_eyes::identity::check` ([eyes.md](eyes.md), "The identity
-  decision"). Next, the replay itself, which also needs the recording to
-  carry what the hold reads from the faces' tracker on each look: the near
-  face's passing id, the id it follows, the ids in view and whether the
-  sitter is standing up. It is trusted only once its decisions agree with
-  the lamp's recorded ones on at least 99 % of seconds of the same session.
+  decision"). Clocks come from each look's `at_us`; checks are made where
+  the recording has them, so the agreement measures the decision, not the
+  loop's cadence. The switches (`LAMP_FACE_STICKY` and the rest) come from
+  `--unit`'s `Environment=` lines, the product's unit by default in use.
+  Enrolment is not replayed: `--people` is the session's file after it,
+  and nobody is known until the look after the last one taking prints.
+  It writes `DIR/replay/` (owner-only): `looks.jsonl` in the recording's
+  format, and copies of `timeline.jsonl` and the people file, so `score
+  DIR/replay` scores the replay as it scores the lamp.
+- **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
+  what the lamp decided, over the session's looks: the faces (boxes within
+  0.01 of the picture), the near face, the likeness (within 0.01), the path
+  and the name held, each look counted where it first differs; and per
+  second, the answer `score` reads. The replay is trusted to measure a
+  change at 99 % of seconds or more. On the dry run (scholes, 2 December):
+  part 1 237 of 237 seconds and part 2 210 of 210 agree, boxes and likeness
+  to the last digit (the Mac's ARM build computes as the lamp's does), every
+  path the same; the one look that differs, part 1's 791, is a frame the
+  first copy cut short (88 % zeros), not the replay. The paths exercised:
+  found, held, carried, away, rematched, let go, unprinted (sure) and
+  taking; never a takeover, an unsure hold, a stranger or a second person.
 
 ## Running a session on a lamp
 
@@ -193,9 +214,10 @@ recordings (raw readings:
 [verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)): steps 1 to 7 (cut at step 8 when the person was called away),
 then steps 8 to 15 with `--from 8`. 4,183 looks, none dropped; two frames
 the camera sent were unreadable, on the lamp as well. The recordings were
-copied off and deleted on the lamp: part 2 checked file by file, part 1 by
-count only: its frame 791 was cut short by the first, failed copy (88 %
-zeros) and could not be copied again, as the lamp's was already deleted.
+copied off and deleted on the lamp; part 2 was compared file by file, and
+part 1 by count only: its frame 791 was cut short by the first, failed copy
+(88 % zeros, its size and time kept, so the copy after it passed it over),
+which the replay found (see "Tools", `agree`).
 What it found, and what changed:
 
 - **The privacy slide was closed** (since the evening before): the eyes

@@ -4287,6 +4287,13 @@ faces from photos and the recording's path. What the loop does to the hold
 on every look and before a check (`Held::looked`, `Held::saw_near_at`,
 `Held::follow`, `Held::follow_near`) is unchanged, in place.
 
+`lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
+steps on a laptop, in the loop's order: decode, detect, the passing ids
+(`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
+hold's per-look updates, and at each recorded check the print and
+`identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
+is run and how far it agrees with the lamp.
+
 ## Running it
 
 ```text

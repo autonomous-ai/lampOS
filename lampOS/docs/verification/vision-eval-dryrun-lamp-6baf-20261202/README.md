@@ -23,8 +23,8 @@ minutes says nothing about the rubric's bars.
   to 15 (lean, passer, leave, away, back, look, a face on a phone, go).
 - The recordings were copied to the vision lead's machine with `rsync`
   from a staged copy, compared file by file by SHA-256 (part 2; part 1 by
-  count only, as the lamp's copy was deleted before a checksum difference
-  was read: frame 791, below), and deleted on the lamp.
+  count only, its one checksum difference not read before the lamp's copy
+  was deleted: frame 791, below), and deleted on the lamp.
 
 ## The builds
 
@@ -58,7 +58,8 @@ minutes says nothing about the rubric's bars.
   folders, none dropped; frames 1280 by 960, about 130 KB each; two pictures
   the camera sent were unreadable, on the lamp too. Part 1's frame 791 has
   no JPEG end marker because the first, failed copy cut it short (88 % of
-  it zeros); the eyes had read it on the lamp. It is the one frame lost.
+  it zeros, its size and time kept); the lamp read it whole and found a
+  face. Found by the replay on 2 December (`lamp-eyes-replay`, `agree`).
 - Steps 1 to 15 ran, with `stop`/`--from` added between the parts.
 - The lamp held `PA` in every look from enrolment to the end, including
   while a second or third face was in the picture (44 looks in "monitor",
