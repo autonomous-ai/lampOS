@@ -390,6 +390,33 @@ pub fn ranges_from(spec: Option<&str>) -> Result<[(u16, u16); 5], String> {
     Ok(ranges)
 }
 
+/// What the virtual lamp's servos store when `LAMP_SIM_SERVO_RANGES` is unset: a real lamp's spans, lamp-75c9's
+/// ([`RANGES_75C9`], read from its servos), each moved by how far this body's home is from 75c9's ([`L75C9`]), so the base's
+/// yaw, the head's roll and its pitch may go exactly as far each side of home as on that lamp, never farther. The shoulder and
+/// the elbow stay at [`FULL`], as on 75c9 (their reach is the arm's window and the reach map).
+pub fn real_ranges(counts: &Counts) -> [(u16, u16); 5] {
+    let shift = |(low, high): (u16, u16), from: u16, to: u16| -> (u16, u16) {
+        let by = i32::from(to) - i32::from(from);
+        let moved = |value: u16| (i32::from(value) + by).clamp(0, 4095) as u16;
+        (moved(low), moved(high))
+    };
+    let mut ranges = RANGES_75C9;
+    // `home` is pitch, roll, yaw; the servos are yaw, shoulder, elbow, roll, pitch.
+    ranges[0] = shift(RANGES_75C9[0], L75C9.home[2], counts.home[2]);
+    ranges[3] = shift(RANGES_75C9[3], L75C9.home[1], counts.home[1]);
+    ranges[4] = shift(RANGES_75C9[4], L75C9.home[0], counts.home[0]);
+    ranges
+}
+
+/// The stored ranges for `LAMP_SIM_SERVO_RANGES` on a body with these counts: unset or empty, a real lamp's
+/// ([`real_ranges`]); otherwise [`ranges_from`] (`full` for none stored, `75c9`, or a list).
+pub fn stored_ranges_from(spec: Option<&str>, counts: &Counts) -> Result<[(u16, u16); 5], String> {
+    match spec.map(str::trim) {
+        None | Some("") => Ok(real_ranges(counts)),
+        Some(spec) => ranges_from(Some(spec)),
+    }
+}
+
 /// The counts of one lamp's body: where its servos are found folded, and what `lamp-body` is
 /// told of its home, folded arm and stand (`--home`, `--folded-arm`, `--stand`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1073,6 +1100,28 @@ mod tests {
         ] {
             assert!(ranges_from(Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    /// The virtual lamp's servos store a real lamp's spans unless told otherwise: 75c9's on 75c9's counts, the same widths
+    /// around fc4b's home on fc4b's; `full` still stores none.
+    #[test]
+    fn stored_ranges_default_to_a_real_lamps_spans_around_this_bodys_home() {
+        assert_eq!(stored_ranges_from(None, &L75C9).unwrap(), RANGES_75C9);
+        assert_eq!(stored_ranges_from(Some(""), &L75C9).unwrap(), RANGES_75C9);
+        let fc4b = stored_ranges_from(None, &FC4B).unwrap();
+        assert_eq!(fc4b[0], (820 + 28, 3268 + 28));
+        assert_eq!(fc4b[3], (897 + 28, 3153 + 28));
+        assert_eq!(fc4b[4], (1457 + 26, 3029 + 26));
+        assert_eq!((fc4b[1], fc4b[2]), (FULL, FULL));
+        for (joint, home) in [(0, FC4B.home[2]), (3, FC4B.home[1]), (4, FC4B.home[0])] {
+            let (low, high) = fc4b[joint];
+            assert!(low < home && home < high, "joint {joint}");
+        }
+        assert_eq!(stored_ranges_from(Some("full"), &FC4B).unwrap(), [FULL; 5]);
+        assert_eq!(
+            stored_ranges_from(Some("75c9"), &FC4B).unwrap(),
+            RANGES_75C9
+        );
     }
 
     #[test]
