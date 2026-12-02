@@ -523,3 +523,28 @@ async fn a_plain_get_on_the_same_port_is_the_viewers_page() {
     let answer = String::from_utf8_lossy(&answer);
     assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
 }
+
+#[tokio::test]
+async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    assert_eq!(
+        client.channel("think/slow/events").await["schemaName"],
+        "json"
+    );
+    client.subscribe(3, "think/slow/events").await;
+    // Sent until it comes: the subscription is taken a moment after it is asked.
+    let until = Instant::now() + WAIT;
+    loop {
+        lamp_bridge::slow::publish_event(&json!({"task_id": 7, "step": "started"}));
+        if let Ok(Event::Data {
+            subscription: 3,
+            payload,
+        }) = tokio::time::timeout(Duration::from_millis(100), client.next()).await
+        {
+            assert_eq!(payload, json!({"task_id": 7, "step": "started"}));
+            break;
+        }
+        assert!(Instant::now() < until, "no event");
+    }
+}

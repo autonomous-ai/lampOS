@@ -140,14 +140,11 @@ pub async fn serve(
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((stream, peer)) => {
-                    if shared.connections.fetch_add(1, Ordering::AcqRel) >= MOST_CONNECTIONS {
-                        shared.connections.fetch_sub(1, Ordering::AcqRel);
+                    let Some(slot) = Slot::take(&shared) else {
                         continue;
-                    }
-                    let shared = shared.clone();
+                    };
                     tokio::spawn(async move {
-                        connection(stream, peer, &shared).await;
-                        shared.connections.fetch_sub(1, Ordering::AcqRel);
+                        connection(stream, peer, &slot.0).await;
                     });
                 }
                 // Out of descriptors, say: a moment, then on.
@@ -159,6 +156,26 @@ pub async fn serve(
     rescanning.abort();
     shared.feeds.stop_all(Duration::from_secs(1)).await;
     Ok(())
+}
+
+/// One of the [`MOST_CONNECTIONS`], held while its connection lasts,
+/// however it ends.
+struct Slot(Arc<Shared>);
+
+impl Slot {
+    fn take(shared: &Arc<Shared>) -> Option<Self> {
+        if shared.connections.fetch_add(1, Ordering::AcqRel) >= MOST_CONNECTIONS {
+            shared.connections.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
+        Some(Self(shared.clone()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.connections.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// Read the bus's topics again every `rescan`.
