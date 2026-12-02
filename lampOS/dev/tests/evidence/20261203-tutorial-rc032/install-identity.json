@@ -1,0 +1,39 @@
+{
+  "source": "984ca4e5002fe88d0eeeba56aa1b6e42304b0242",
+  "files": [
+    {
+      "file": "__init__.py",
+      "sha256": "e2782bceb1cbf060e3b0d6e5c12c5a577f5f1ede47f209d9751aaa10958fa090"
+    },
+    {
+      "file": "__main__.py",
+      "sha256": "c9c7facd85d14213568219c266dccf3acd7091f5618cbdcbc2924007c1b18fde"
+    },
+    {
+      "file": "_version.py",
+      "sha256": "00d74dfa8fb1a76c27e7caacde1e073d46f6b9b6db8f555b72cc1c0485a0c752"
+    },
+    {
+      "file": "cli.py",
+      "sha256": "816fdf4507e046af0e9f90d2cf5e74da7561ea3c7c55d78831020c5c70154062"
+    },
+    {
+      "file": "client.py",
+      "sha256": "f4aee8a4e8be077f094ab9e8735514556c39c6736e218e863b77b4ae837c03b6"
+    },
+    {
+      "file": "errors.py",
+      "sha256": "50b1a066020a5e38d7fdd14fbb6c975a44f41f2a34bdbafc52486fe2e8ede574"
+    },
+    {
+      "file": "jpeg.py",
+      "sha256": "9010a563c96ec8e22f3a0a895b4fc2ec4da5ea8ba18f16e24f05c3385ddc67f1"
+    },
+    {
+      "file": "wire.py",
+      "sha256": "e452c5fb615688fda7051cc6301ea4c76bfb0e76f210d05ea84992b9a31a40bd"
+    }
+  ],
+  "noneditable_fresh_lamp_shelf": true,
+  "pip_check": "pass"
+}
