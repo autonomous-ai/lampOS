@@ -3,11 +3,12 @@
 // to list and call tools. Every request carries the token the backend made for one chat (chats.ts), so a call can
 // only ever act for that chat. The tools themselves are below: try_move, keep_move, look_at.
 
-import { JOINTS, LIMITS, MAX_COG_MM } from '../src/lamp/body.ts';
+import { JOINTS, LIMITS, MAX_COG_MM, TODAY } from '../src/lamp/body.ts';
 import { EFFECTS, RESTING } from '../src/lamp/led.ts';
-import { BOUNDS, CLIPS, EASES, LONGEST, SOUNDS, clipSeconds, made, reads, recorded, type Draft } from '../src/lamp/motion.ts';
+import { BOUNDS, CLIPS, EASES, LONGEST, SOUNDS, clipSeconds, fitted, lampMove, made, reads, recorded, type Draft } from '../src/lamp/motion.ts';
 import { FITS, MARKS, lampsOwn, shortName, wordOf, type Mark } from '../src/lamp/moves.ts';
 import { send, tried, type Chat } from './chats.ts';
+import { keepFile } from './lamp.ts';
 import { clipLines } from './prompt.ts';
 
 export const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -167,6 +168,8 @@ function keepMove(chat: Chat, given: Record<string, unknown>): Result {
   const mark: Mark = MARKS.includes(given.mark as Mark) ? (given.mark as Mark) : 'spark';
   const named = label[0].toUpperCase() + label.slice(1);
   send(chat, { type: 'kept', n, name: wordOf(named), label: named, title, mark });
+  // (where moves are kept as files - LAMP_SCHOOL_EXPORTS - the lamp's own move file, fitted to what a lamp takes today, as the page's download is)
+  keepFile(lampMove(fitted(one.motion, TODAY).motion, wordOf(named)));
   return says(`Kept try ${n} as "${named}". It is among their moves now.`);
 }
 

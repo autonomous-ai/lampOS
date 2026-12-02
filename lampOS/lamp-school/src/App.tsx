@@ -46,7 +46,12 @@ export default function App() {
   useEffect(() => { void api.health().then(setHealth); }, [chatKey]);
 
   const moves = useMemo(() => new Map<string, Move>([...lampsOwn(), ...own].map((one) => [one.id, one])), [own]);
-  const play = useCallback((motion: Motion, id: string) => { void stage.current?.play(motion, id); }, []);
+  // A move played here is played on the lamp beside the page too, where the backend has one (health.lamp: LAMP_SCHOOL_LAMP): the page is its controller.
+  const beside = health?.lamp === true;
+  const play = useCallback((motion: Motion, id: string) => {
+    void stage.current?.play(motion, id);
+    if (beside) void api.play(lampMove(fitted(motion, TODAY).motion, id.startsWith('try:') ? 'try' : id)).then((why) => { if (why) console.info('[lamp]', why); });
+  }, [beside]);
   const onTry = useCallback((n: number, motion: Motion) => play(motion, `try:${n}`), [play]);
   const onKept = useCallback((kept: Kept): number => {
     const label = shortName(kept.label || kept.name || 'Move');

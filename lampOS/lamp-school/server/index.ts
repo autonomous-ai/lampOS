@@ -22,6 +22,7 @@ import { OVER, chosen, deepseek, free, offered, takeFree, usual } from './ais.ts
 import { chatOf, chatOfToken, noted, open } from './chats.ts';
 import { json, sent } from './http.ts';
 import { relay } from './llm.ts';
+import { lampOn, playOnLamp, letGo } from './lamp.ts';
 import { LARGEST, answer } from './mcp.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -190,7 +191,7 @@ export function serve(options: { port?: number; agent?: (port: number) => Agent;
       if (path === '/api/health' && method === 'GET') {
         const all = await ais(), mine = usual();
         const one = all.find((ai) => ai.id === mine.id);
-        json(response, 200, { ok: true, ready: Boolean(one?.ready), ...(one?.why ? { why: one.why } : {}), model: mine.model, effort: EFFORT, ais: all, ai: mine.id } satisfies Health);
+        json(response, 200, { ok: true, ready: Boolean(one?.ready), ...(one?.why ? { why: one.why } : {}), model: mine.model, effort: EFFORT, ais: all, ai: mine.id, ...(lampOn() ? { lamp: true } : {}) } satisfies Health);
         return;
       }
       if (path === '/api/chats' && method === 'POST') {
@@ -198,6 +199,17 @@ export function serve(options: { port?: number; agent?: (port: number) => Agent;
         const chat = open();
         if (!chat) { json(response, 429, { error: 'Too many chats are open on this computer. Close one and try again.' }); return; }
         json(response, 200, { id: chat.id });
+        return;
+      }
+      if (path === '/api/play' && method === 'POST') {
+        // A move the page plays also plays on the lamp beside it (lamp.ts), where there is one.
+        if (!lampOn()) { json(response, 404, { error: 'No lamp is set for this page.' }); return; }
+        const body = await sent(request, BODY_MOST);
+        let file: unknown = null;
+        try { file = JSON.parse(body ? body.toString('utf8') : 'null'); } catch { /* (said below) */ }
+        if (!file || typeof file !== 'object') { json(response, 400, { error: 'A move is {"name", "step_ms", "frames"}.' }); return; }
+        const done = await playOnLamp(file as Parameters<typeof playOnLamp>[0]);
+        json(response, done.ok ? 200 : 409, done.ok ? { ok: true } : { error: done.why });
         return;
       }
       const told = /^\/api\/chats\/([A-Za-z0-9_-]{6,40})\/say$/.exec(path);
@@ -213,7 +225,7 @@ export function serve(options: { port?: number; agent?: (port: number) => Agent;
     server.listen(options.port ?? Number(process.env.LAMP_SCHOOL_PORT || 8810), '127.0.0.1', () => {
       const port = (server.address() as AddressInfo).port;
       agent = (options.agent ?? claude)(port);
-      done({ server, port, close: () => new Promise<void>((closed) => { server.closeAllConnections(); server.close(() => closed()); }) });
+      done({ server, port, close: () => new Promise<void>((closed) => { server.closeAllConnections(); server.close(() => { void letGo().then(() => closed()); }); }) });
     });
   });
 }
