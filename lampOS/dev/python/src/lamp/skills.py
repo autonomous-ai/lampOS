@@ -8,9 +8,9 @@
 A skill is a folder named as the skill, with its skill.toml (what it does, and what it may use)
 and SKILL.md (when the voice's model calls it) at its top, beside what they use. Pushed, it runs
 on the lamp on its own, as the lamp's own skills do: the voice's model may call its function in a
-conversation. It stays when developer mode goes off, and it never replaces a core skill, one from
-the Store or one made on the lamp. The lamp's bridge takes these calls only while developer mode
-is on.
+conversation. It stays when the kit goes off, and it never replaces a core skill, one from the
+Store or one made on the lamp. The lamp takes these calls only while the kit is on (lamp-setup
+kit on, the kit's own switch; the app's Connect SDK changes nothing for it).
 """
 
 from __future__ import annotations
@@ -78,8 +78,8 @@ def check_skill(
 
     The folder is read once (skill_files), and checked by the lamp's own skills against the
     skills it has. ``timeout`` is how long the lamp's answer may take, from when the files have
-    gone out. ``lamp`` is a connection, or None for the default one. It needs developer mode on
-    the lamp.
+    gone out. ``lamp`` is a connection, or None for the default one. It needs the kit on the
+    lamp.
     """
     name, files, _ = skill_files(path)
     return _send(_connection(lamp), "skills/check", {"name": name, "files": files}, timeout, upload=True)
@@ -94,9 +94,9 @@ def push_skill(
     such as "moves the lamp's body".
 
     It then runs on the lamp on its own, as the lamp's own skills do: the voice's model may call
-    its function in a conversation. It stays when developer mode goes off, and it never replaces
+    its function in a conversation. It stays when the kit goes off, and it never replaces
     a core skill, one from the Store or one made on the lamp. ServiceError says why the lamp
-    refused it. ``timeout`` and ``lamp`` as for check_skill(); it needs developer mode on the lamp.
+    refused it. ``timeout`` and ``lamp`` as for check_skill(); it needs the kit on the lamp.
     """
     name, files, _ = skill_files(path)
     answer = _send(_connection(lamp), "skills/push", {"name": name, "files": files}, timeout, upload=True)
@@ -106,7 +106,7 @@ def push_skill(
 def list_skills(*, timeout: float | None = 30.0, lamp: client.Lamp | None = None) -> list[dict[str, Any]]:
     """The skills pushed from the kit on the lamp, each {"name", "version", "tool" (its function),
     "sha256", "on", "loads", "pushed_at", "pushed_at_unix_ms"}; never the lamp's own. ServiceError
-    when the lamp says no. It needs developer mode on the lamp."""
+    when the lamp says no. It needs the kit on the lamp."""
     answer = _send(_connection(lamp), "skills/list", {}, timeout)
     return _part(answer, "skills/list", "skills", list)
 

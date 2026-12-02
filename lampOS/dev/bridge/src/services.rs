@@ -278,7 +278,7 @@ pub(crate) async fn call(
         // correlated on the separate think/slow/events channel.
         Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
         Service::LampSocket => any_socket(&request).await,
-        // A skill folder put on the lamp, in developer mode.
+        // A skill folder put on the lamp, while the kit is on.
         Service::SkillsCheck => crate::skills::check(&shared.config.skills, &request).await,
         Service::SkillsPush => {
             crate::skills::push(&shared.config.skills, &sockets.skills_manage, &request).await

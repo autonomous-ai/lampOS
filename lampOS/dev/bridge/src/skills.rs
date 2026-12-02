@@ -10,7 +10,8 @@
 //! plain words) and, for a push, `lamp-skills pack`, both as itself; stages
 //! the package as one file, `<sha256>.tar`; and asks root's skills manage
 //! helper on its socket `{"install_kit": SHA256}`. The helper takes the
-//! bridge only while developer mode is on, reads that one file, and puts the
+//! bridge only while the kit is on (its own flag, `/etc/lampOS/kit/on`,
+//! never the app's Connect SDK), reads that one file, and puts the
 //! skill into the developer folder (`lamp_skills::package::install_kit_at`).
 //! `skills/list` and `skills/remove` are the helper's `list_kit` and
 //! `remove_kit`. One check or push at a time; what a cut one left in the

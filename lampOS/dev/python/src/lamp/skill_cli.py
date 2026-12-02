@@ -5,7 +5,7 @@
     lm skill ls                  the skills pushed from the kit on this lamp
     lm skill rm pep-talk         take one off the lamp
 
-They need developer mode on the lamp. A pushed skill stays when developer mode goes off. Plain
+They need the kit on the lamp. A pushed skill stays when the kit goes off. Plain
 lines by default; --json gives the bridge's answer as it is (lm skill ls: the list).
 
 lm's own helpers are imported in each function, never at the top: lm imports this module.
@@ -40,7 +40,7 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     check = verb("check", _check, "check a skill folder on the lamp as a push would; nothing goes on the lamp")
     check.add_argument("folder", help=folder)
     check.add_argument("--timeout", type=_seconds, default=60.0, help=within)
-    push = verb("push", _push, "put a skill folder on the lamp, where it runs on its own, and stays when developer mode goes off")
+    push = verb("push", _push, "put a skill folder on the lamp, where it runs on its own, and stays when the kit goes off")
     push.add_argument("folder", help=folder)
     push.add_argument("--timeout", type=_seconds, default=60.0, help=within)
     verb("ls", _ls, "the skills pushed from the kit on this lamp, and whether each is on")

@@ -1692,7 +1692,7 @@ SERVICES = {
     },
     "skills/push": {
         "socket": None,
-        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/lampOS/skills-dev`), only while developer mode is on; a running lamp-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when developer mode goes off.",
+        "does": "Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/lampOS/skills-dev`), only while the kit is on (its own flag, never the app's Connect SDK); a running lamp-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all."),

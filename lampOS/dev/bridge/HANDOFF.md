@@ -79,7 +79,8 @@ design says.
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
   `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
   packed by the lamp's own `lamp-skills` in the bridge's stage, then asked of
-  root's skills manage helper, which takes the bridge only in developer mode;
+  root's skills manage helper, which takes the bridge only while the kit is on
+  (its own flag, `/etc/lampOS/kit/on`; never the app's Connect SDK);
   `lampOS/dev/skills.md`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
   `LAMP_BRIDGE_SKILLS_STAGE` and `LAMP_BRIDGE_LAMP_SKILLS` move its program,
   stage and the lamp's skills folder for a lamp on a desktop), each with

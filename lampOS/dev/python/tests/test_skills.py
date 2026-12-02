@@ -40,7 +40,7 @@ class FakeSkills:
     skill.toml with a field "tol"); push that refusal too, or a core skill's name refused, or
     {"ok": true, "skill": {name, version, sha256, on, held, asks, shown}}; skills/list
     {"ok": true, "skills"}; skills/remove {"name"} {"ok": true, "said"}. With ``refusing`` each
-    answers {"ok": false, "error": refusing}, as with developer mode off; with ``failing`` each
+    answers {"ok": false, "error": refusing}, as with the kit off; with ``failing`` each
     call fails on the bridge's side (a serviceCallFailure), as with no helper to ask."""
 
     CORE = ("dance",)
@@ -332,11 +332,11 @@ def test_list_skills_and_remove_skill(kit, bridge, conn, tmp_path):
 
 
 def test_with_developer_mode_off_the_lamp_says_no_to_each(kit, conn, tmp_path):
-    kit.refusing = "developer mode is off: turn it on in the app"
+    kit.refusing = "the developer kit is off on this lamp: it changes the lamp's skills only while the kit is on"
     folder = a_skill(tmp_path / "pep-talk")
     assert lamp.check_skill(folder) == {"ok": False, "error": kit.refusing}
     for call in (lambda: lamp.push_skill(folder), lamp.list_skills, lambda: lamp.remove_skill("pep-talk")):
-        with pytest.raises(lamp.ServiceError, match="^developer mode is off: turn it on in the app$"):
+        with pytest.raises(lamp.ServiceError, match="^the developer kit is off on this lamp: it changes the lamp's skills only while the kit is on$"):
             call()
 
 
@@ -438,7 +438,7 @@ def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, mo
     ])
     code, out, _ = lm(capsys, "skill", "ls", "--json", "--lamp", at)
     assert (code, json.loads(out)) == (0, list(kit.skills.values()))
-    kit.refusing = "developer mode is off: turn it on in the app"
+    kit.refusing = "the developer kit is off on this lamp: it changes the lamp's skills only while the kit is on"
     code, out, err = lm(capsys, "skill", "ls", "--json", "--lamp", at)
     assert (code, json.loads(out), err) == (1, {"error": kit.refusing, "exit": 1}, f"lm: {kit.refusing}\n")
 

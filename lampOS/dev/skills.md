@@ -4,21 +4,21 @@ A skill is a folder the lamp runs itself: when it starts, and what it does. Push
 laptop, and the voice can call it in a conversation. It runs on the lamp, under the lamp's own
 rules, with your laptop closed.
 
-You need what the [start guide](README.md) sets up: `lm`, your lamp in `LAMP`, and developer mode
-on. The two examples on this page are in [examples/skills](examples/skills/): copy one, rename it,
+You need what the [start guide](README.md) sets up: `lm`, your lamp in `LAMP`, and the kit on
+(`lamp-setup kit on`, root's own switch on the lamp; the app's Connect SDK changes nothing for it). The two examples on this page are in [examples/skills](examples/skills/): copy one, rename it,
 change it.
 
 ## 1. A skill or a program?
 
 A program you deploy (`lm deploy`) is your own Python on the lamp: it listens to topics and calls
-services while the bridge runs, and stops when developer mode goes off. The voice can't call it.
+services while the bridge runs, and stops when the kit goes off. The voice can't call it.
 A skill is a folder of rules, with no process of yours:
 
 | | A program: `lm deploy` | A skill: `lm skill push` |
 |---|---|---|
 | You write | Python | `SKILL.md` and `skill.toml`; a script only for a task |
 | The voice can call it in a conversation | no | yes: its function |
-| Runs with your laptop closed | yes, while developer mode is on | yes, and after developer mode goes off |
+| Runs with your laptop closed | yes, while the kit is on | yes, and after the kit goes off |
 | Kept in line by | your code | the lamp: cooldowns, quiet hours, the Policy for a run its trigger starts, `[stop]`, the app's on and off |
 | What the model can pass it | nothing | a word of a fixed list (`[choice]`) and a yes or no (`[flag]`): never free text |
 
@@ -345,10 +345,10 @@ puts one there`. From Python: `lamp.check_skill(path)`, `lamp.push_skill(path)`,
 `lamp.list_skills()` and `lamp.remove_skill(name)`. Underneath are the services `skills/check`,
 `skills/push`, `skills/list` and `skills/remove` ([the services](reference/services.md)).
 
-## 7. What developer mode allows, and refuses
+## 7. What the kit allows, and refuses
 
 A skill from the kit lands in `/var/lib/lampOS/skills-dev/NAME`, said as pushed by the "developer
-kit". Developer mode on is the owner's yes to it, so:
+kit". The kit turned on is the owner's yes to it, so:
 
 - **What its `[permissions]` ask is allowed**, and the app shows it as for any skill: any topic,
   the actions part's functions, and the camera, whose yes the lamp keeps for it.
@@ -358,8 +358,11 @@ kit". Developer mode on is the owner's yes to it, so:
 - **It never takes another's place:** not a core skill, a Store skill, one made on the lamp, nor a
   paired computer's push of that name. The push is refused, saying why. Your own earlier push of
   the name is replaced.
-- **It stays.** When developer mode goes off, your skills stay installed and keep running. Remove
-  one with `lm skill rm` while developer mode is on, or in the app.
+- **It stays.** When the kit goes off, your skills stay installed and keep running. Remove one
+  with `lm skill rm` while the kit is on, or in the app.
+- **Only the kit's own switch counts.** The lamp's skills manage helper takes the bridge's asks
+  only while the kit's flag, `/etc/lampOS/kit/on`, is on. The app's Connect SDK (the older SDK's
+  door) is never read for it: turning it on or off changes nothing for the kit.
 
 ## 8. Other ways to add a skill
 

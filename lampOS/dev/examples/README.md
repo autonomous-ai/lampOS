@@ -187,7 +187,7 @@ and `skills/evening-plan`, a think slow skill that hands its job to the lamp's
 agent, which the lamp tells when it's ready.
 
 **Run it:** `lm skill check skills/pep-talk`, then `lm skill push skills/pep-talk`,
-then say "Hey Lamp, give me a pep talk". Developer mode must be on.
+then say "Hey Lamp, give me a pep talk". The kit must be on.
 
 **How it works:** a pushed skill runs on the lamp on its own, after your
 laptop leaves; its function is offered to the voice's model in a conversation.
