@@ -1,4 +1,4 @@
-# lampOS dev: handoff (2 Dec 2026, updated 21:58 GMT+7)
+# lampOS dev: handoff (2 Dec 2026, updated 23:10 GMT+7)
 
 The Python library `lamp`, its command `lm`, deploy's laptop side, and the start page, handed to
 the team builder `eighth`, who owns the pull request (#9427) and upkeep from here. Branch
@@ -59,11 +59,12 @@ reference are Builder #3's.
 - **Threads and queues:** one reader and one writer per connection, one thread per `subscribe()`
   callback (so a callback may call the lamp); each listener keeps at most 100 messages. At most
   256 data frames and 4,096 control frames wait; a call's deadline covers its sending and its
-  answer, and a frame whose deadline is spent is never queued.
+  answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
+  connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
 - **Calls:** a bridge fault (`serviceCallFailure`) raises `ServiceError`; a program's own answer
   comes back as it came, a say's being its outcome.
-- **Topics:** a topic not advertised yet is waited for up to 2.5 s, never past the caller's own
-  timeout. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
+- **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
+  listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
   first; an event's past messages are never replayed. `publish` keeps the bus's name rule
   (`crates/bus/src/name.rs`, ROS's) before sending, and `lm pub` says "sent", since nothing
   confirms a message; a refusal the bridge states in a status fails it (exit 1).
@@ -72,11 +73,14 @@ reference are Builder #3's.
   unknown with an error, and holds one deadline throughout.
 - **move:** degrees from standing in a move's joint order, converted to the body's counts and
   signs exactly as lamp-school's `toCounts` does; the body judges reach and speed.
-- **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's files (not
-  hidden ones, `__pycache__`, `.pyc` or links), 5 MiB at most, as `{name, entry, files: {path:
-  base64}}` to `apps/deploy`, then `apps/start`. The name is the file's or folder's, as a-z, 0-9
-  and -; the entry the file itself, or `main.py`. `lm logs` prints each message's `line` (with
-  `stderr: ` before a line on stderr), from now on: the log channel is an event stream.
+- **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
+  (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
+  in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
+  `apps/start`; `timeout` is each answer's, from when the files have gone out. The name is the
+  file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`.
+  `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
+  `follow=True` each new one after, never one twice; `lm logs` the same with `-f`, marking
+  `[stderr]` and `[bridge]` lines.
 
 ## For the bridge's author
 
@@ -86,8 +90,7 @@ reference are Builder #3's.
    still isolated (`test_a_deployed_program_needs_no_host_and_reaches_its_lamp`):
    `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, LAMP_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
    with the program's folder as cwd and `LAMP=127.0.0.1:8765`.
-2. **A log line's shape:** `lm logs` reads `{"stream": "stdout" or "stderr", "line": "..."}` (a
-   plain string works too). With no history on an event channel, `lm logs` without `-f` shows
-   only what comes in its next 3 seconds; a short kept tail would let it show the last lines.
+2. **A log line's shape:** `lm logs` reads `{"stream", "line", "ts"}` (a plain string works too),
+   and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).
 3. **Steps without words:** `on_step` sees what the agent did, never its arguments or results:
    the bus keeps them off (#9231).

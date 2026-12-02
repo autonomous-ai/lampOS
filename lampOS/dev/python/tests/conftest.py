@@ -133,64 +133,87 @@ class FakeAgent:
 
 
 class FakeApps:
-    """The bridge's apps/* services (DESIGN, "Deploy"): apps/deploy {name, entry, files: {path:
-    base64}} keeps a program (a-z, 0-9 and - for its name, paths inside its folder, 5 MiB at most),
-    apps/start, apps/stop and apps/remove act on it, and apps/list says each one's
-    {name, state, pid, started, restarts, last_exit}. A program's output comes on the bridge-made
-    event channel apps/<name>/log, a line a message: {"stream": "stdout" or "stderr", "line"}."""
+    """The bridge's apps/* services as lamp-bridge gives them (DESIGN, "Deploy"; dev/bridge/src/
+    apps.rs on first/kit-deploy at a23573c398): apps/deploy {name, entry, files: {path: base64}}
+    keeps a program (a-z, 0-9 and - for its name, paths inside its folder, 5 MiB at most) and
+    starts it; apps/start, apps/stop and apps/list answer with each one's {name, state, pid,
+    started, restarts, last_exit} (started and each exit's "at" in seconds since 1970), apps/remove
+    with {name, removed}, apps/logs with its last 200 lines. A program's output comes on the
+    bridge-made event channel apps/<name>/log, a line a message: {"stream": "stdout", "stderr" or
+    "bridge", "line", "ts"}, and the bridge says its own lines there (started, exited)."""
 
-    def __init__(self, bridge: FakeBridge) -> None:
+    def __init__(self, bridge: FakeBridge, *, keeps_lines: bool = True) -> None:
         self.bridge = bridge
         self.apps: dict[str, dict[str, Any]] = {}
         self.files: dict[str, dict[str, bytes]] = {}
-        for verb in ("deploy", "start", "stop", "remove", "list"):
+        self.kept: dict[str, list[dict[str, Any]]] = {}
+        for verb in ("deploy", "start", "stop", "remove", "list", *(("logs",) if keeps_lines else ())):
             bridge.add_service(f"apps/{verb}", getattr(self, f"_{verb}"))
 
     def _app(self, request: dict[str, Any]) -> dict[str, Any]:
         name = request.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]{1,32}", name):
+            raise RuntimeError("name is 1 to 32 of a-z, 0-9 and -")
         if name not in self.apps:
-            raise RuntimeError(f"no app named {name!r}")
+            raise RuntimeError(f"no app {name} is deployed")
         return self.apps[name]
 
     def _deploy(self, request: dict[str, Any]) -> dict[str, Any]:
         name, entry, files = request["name"], request["entry"], request["files"]
         if not re.fullmatch(r"[a-z0-9-]{1,32}", name):
-            raise RuntimeError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
+            raise RuntimeError("name is 1 to 32 of a-z, 0-9 and -")
         if any(path.startswith("/") or ".." in path.split("/") for path in files):
             raise RuntimeError("a path leaves the app's folder")
         decoded = {path: base64.b64decode(data) for path, data in files.items()}
         if sum(len(data) for data in decoded.values()) > 5 * 1024 * 1024:
-            raise RuntimeError("an app is 5 MiB at most")
+            raise RuntimeError(f"the files are over {5 * 1024 * 1024} bytes")
         if entry not in decoded:
-            raise RuntimeError(f"no {entry} among its files")
+            raise RuntimeError(f"the entry {entry} is not among the files")
         if name not in self.apps:  # the bridge makes the program's log channel
             self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
         self.files[name] = decoded
+        self.kept[name] = []  # a program deployed again begins its lines again
         self.apps[name] = {"name": name, "state": "stopped", "pid": None, "started": None, "restarts": 0, "last_exit": None}
-        return {"deployed": name, "files": len(decoded)}
+        self._run(self.apps[name])
+        return dict(self.apps[name])
+
+    def _run(self, app: dict[str, Any]) -> None:
+        if app["state"] != "running":
+            app.update(state="running", pid=4242, started=time.time())
+            self.say(app["name"], "started, pid 4242", "bridge")
 
     def _start(self, request: dict[str, Any]) -> dict[str, Any]:
         app = self._app(request)
-        app.update(state="running", pid=4242, started="2026-12-02T22:00:00Z")
-        return {"started": app["name"]}
+        self._run(app)
+        return dict(app)
 
     def say(self, name: str, line: str, stream: str = "stdout") -> None:
-        """A line from the running program, on its log channel."""
-        self.bridge.emit(f"apps/{name}/log", {"stream": stream, "line": line})
+        """A line from the running program (or the bridge's own about it), kept and sent on its
+        log channel."""
+        said = {"line": line, "stream": stream, "ts": time.time()}
+        self.kept.setdefault(name, []).append(said)
+        del self.kept[name][:-200]
+        self.bridge.emit(f"apps/{name}/log", said)
 
     def _stop(self, request: dict[str, Any]) -> dict[str, Any]:
         app = self._app(request)
-        app.update(state="stopped", pid=None, last_exit=-15)
-        return {"stopped": app["name"]}
+        if app["state"] == "running":
+            self.say(app["name"], "ended by signal 15", "bridge")
+            app.update(state="stopped", pid=None, last_exit={"code": None, "signal": 15, "at": time.time()})
+        return dict(app)
 
     def _remove(self, request: dict[str, Any]) -> dict[str, Any]:
         app = self._app(request)
-        del self.apps[app["name"]], self.files[app["name"]]
+        del self.apps[app["name"]], self.files[app["name"]], self.kept[app["name"]]
         self.bridge.remove_topic(f"apps/{app['name']}/log")
-        return {"removed": app["name"]}
+        return {"name": app["name"], "removed": True}
 
     def _list(self, request: dict[str, Any]) -> list[dict[str, Any]]:
         return [dict(app) for app in self.apps.values()]
+
+    def _logs(self, request: dict[str, Any]) -> dict[str, Any]:
+        app = self._app(request)
+        return {"lines": list(self.kept[app["name"]])}
 
 
 @pytest.fixture(autouse=True)

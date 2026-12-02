@@ -70,7 +70,7 @@ def test_control_frames_are_bounded_too():
     assert taken.count(True) == 2 and len(outbox._frames) == 2
     # An unsubscribe takes back its subscribe while both wait: neither is sent.
     assert outbox.put_control("unsubscribe", 0, '{"op":"unsubscribe"}')
-    assert [key for _, key, _ in outbox._frames] == [1]
+    assert [key for _, key, _, _ in outbox._frames] == [1]
     # Data frames have their own bound, and wait for room only until their deadline.
     assert outbox.put_data(b"one", None) and outbox.put_data(b"two", None)
     assert outbox.put_data(b"three", time.monotonic() + 0.05) is None
