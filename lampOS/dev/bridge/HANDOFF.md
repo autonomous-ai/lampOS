@@ -166,6 +166,14 @@ design says.
     SIGKILL 2 s later. When the bridge starts, every deployed app starts again
     except one stopped by `apps/stop` (kept in its `.lamp-app.json`), and its
     log channel is advertised.
+  - No duplicates after a bridge killed outright (SIGKILL), which leaves its
+    apps running: each running app has a pidfile, `<apps>/.run/<name>.pid`
+    (`{pid, start}`: the process's start time, Linux's `/proc/<pid>/stat`
+    field 22, elsewhere `ps -o lstart=`). Before an app starts, the process its
+    pidfile names is ended, its whole group (SIGTERM, SIGKILL 2 s later), only
+    if that pid still has the same start time: a later process given the pid is
+    left alone. The bridge says `ended pid N, left running by an earlier
+    bridge` on the app's log. The pidfile goes when the app ends.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, no CORS header);
@@ -190,7 +198,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 30 unit + 2 cli + 30 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 30 unit + 2 cli + 32 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -248,7 +256,11 @@ then 4 s (`restarting in 2 s` in its kept lines, `last_exit.code` 3); one
 removed while it runs (its process gone, its folder gone, its log channel
 unadvertised); the limits (a bad name, `..` and absolute paths, an entry not
 among the files, bad base64, no files, 6 MiB in two files, nothing made of
-any); and a bridge without the library refusing a deploy. They use a lamp
+any); a bridge without the library refusing a deploy; a bridge binary killed
+outright (SIGKILL) whose app outlives it, and a second bridge that ends that
+leftover before starting the app again, one app running after, ended with
+the second bridge's clean stop; and a pidfile naming a live process of
+another start time left alone (5 runs of 5 each). They use a lamp
 library of the standard library alone (in the test). One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
@@ -283,9 +295,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
    For deploy it gives the bridge `StateDirectory=lampos-bridge` and
    `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438), and adds that store
    to the reset.
-6. **Deploy, after a crash of the bridge:** an app's process outlives a bridge
-   that is killed outright (SIGKILL), and the bridge started again starts the
-   app a second time. A clean stop ends every app first.
+6. **Under the product unit,** systemd's control-group kill also ends a killed
+   bridge's apps; the bridge's own pidfiles (above) do it without systemd.
    `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
    (never packaged) until that unit adds it; then it moves to `core`.
 
