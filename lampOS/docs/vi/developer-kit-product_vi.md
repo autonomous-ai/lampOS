@@ -21,7 +21,10 @@ khởi động lại Control, cuối cùng khởi động Bridge nếu bật. T�
 chọn local agent như Connect SDK trước đây. Control tiếp tục phục vụ socket
 nội bộ của sản phẩm khi cửa mạng đóng. Bật lại không đổi gì nếu Bridge đang
 chạy; Bridge đã dừng được khởi động lại. Tắt luôn dừng Bridge còn sót. Khi
-chưa cài kit, ứng dụng giữ đường chạy chỉ đổi Control như cũ. Lệnh tổ chức
+chưa cài kit, ứng dụng giữ đường chạy chỉ đổi Control như cũ. Cả bật và tắt
+đều lấy khóa updater trước khi kiểm tra kit đã cài, giữ khóa qua ghi và
+khởi động lại Control cũ. Kit được cài trong lúc chờ sẽ dùng thao tác kit;
+updater giữ khóa quá 8 giây thì từ chối, không thay đổi. Lệnh tổ chức
 vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường dẫn thay thế.
 
 `lamp-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `lampos` trong

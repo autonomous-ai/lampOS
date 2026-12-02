@@ -349,22 +349,23 @@ fn off_holds_the_update_lock_and_restarts_before_the_reply() {
         at: Box::new(|_| Vec::new()),
     };
     let off = r#"{"control": false}"#;
-    // None there: not this path.
+    // None there: still selected under the lock, but no service work.
     let mut units = Units {
         records: &records,
         calls: Vec::new(),
         stop_fails: false,
     };
-    assert!(
-        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
-    );
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(reply, json!({"done": {"on": false}}));
+    assert!(!done.unwrap().restart_control);
     assert!(units.calls.is_empty());
     answer(r#"{"control": true}"#, &config, true);
     // Without --enable, not this path either.
     assert!(
         change::close_before_answer(off, &config, false, &records, &mut ears, &mut units).is_none()
     );
-    // On isn't this path.
+    // An unchanged On is handled here too, without restarting.
     assert!(
         change::close_before_answer(
             r#"{"control": true}"#,
@@ -374,7 +375,7 @@ fn off_holds_the_update_lock_and_restarts_before_the_reply() {
             &mut ears,
             &mut units
         )
-        .is_none()
+        .is_some()
     );
     let (reply, done) =
         change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
@@ -475,7 +476,7 @@ fn the_agent_off_is_closed_before_the_reply_and_developer_off_takes_it_too() {
         calls: Vec::new(),
         stop_fails: false,
     };
-    // None there: not this path. On is not this path.
+    // None there: still selected under the lock, but no service work. On is not this path.
     assert!(
         change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).is_none()
     );
@@ -1498,4 +1499,140 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
         began.elapsed().as_micros()
     );
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn connect_sdk_on_without_a_bridge_unit_refuses_while_installation_holds_the_lock() {
+    let root = Root::new();
+    let config = root.config();
+    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    assert!(!paths.installed());
+    let _installer = records.lock().unwrap();
+    let mut ears = idle();
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) = change::close_before_answer(
+        r#"{"control":true}"#,
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap();
+    assert_eq!(reply, json!({"refused": change::CLOSE_INSTALLING}));
+    assert!(done.is_none());
+    assert_eq!(ears.now, 8 * S);
+    assert!(!config.control_dropin.exists());
+    assert!(!paths.pending.exists());
+    assert!(units.calls.is_empty());
+}
+
+#[test]
+fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
+    use std::{cell::RefCell, rc::Rc};
+    for on in [true, false] {
+        let root = Root::new();
+        let config = root.config();
+        if !on {
+            assert!(answer(r#"{"control":true}"#, &config, true).1.is_some());
+        }
+        let records = lamp_update::records::Records::new(root.0.join("update"));
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert!(!paths.installed());
+        let installer = Rc::new(RefCell::new(Some(records.lock().unwrap())));
+        let letting = installer.clone();
+        let units_path = paths.units.clone();
+        let choice = config.control_dropin.clone();
+        let mut ears = Script {
+            now: 0,
+            at: Box::new(move |now| {
+                if now >= 3 * S && letting.borrow().is_some() {
+                    // The request must not change the choice during installation.
+                    assert_eq!(choice.exists(), !on);
+                    fs::create_dir_all(&units_path).unwrap();
+                    fs::write(units_path.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+                    letting.borrow_mut().take();
+                }
+                Vec::new()
+            }),
+        };
+        // All services, including a just-started Bridge on Off, report active.
+        let mut units = Units {
+            records: &records,
+            calls: Vec::new(),
+            stop_fails: false,
+        };
+        let (reply, _) = change::close_before_answer(
+            &json!({"control": on}).to_string(),
+            &config,
+            true,
+            &records,
+            &mut ears,
+            &mut units,
+        )
+        .unwrap();
+        assert_eq!(ears.now, 3 * S);
+        assert!(installer.borrow().is_none());
+        assert_eq!(reply, json!({"done": {"on": on, "closed": !on}}));
+        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        assert_eq!(paths.enabled().unwrap(), on);
+        assert_eq!(units.calls.first().unwrap().0, "stop lamp-bridge.service");
+        assert!(units.calls.iter().all(|(_, locked)| *locked));
+        assert!(
+            units
+                .calls
+                .iter()
+                .any(|(call, _)| call == "restart lamp-tasks.service")
+        );
+        assert_eq!(
+            units
+                .calls
+                .iter()
+                .any(|(call, _)| call == "restart lamp-bridge.service"),
+            on
+        );
+        assert!(!paths.pending.exists());
+        assert!(records.lock().is_ok());
+    }
+}
+
+#[test]
+fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
+    let root = Root::new();
+    let config = root.config();
+    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let mut ears = idle();
+    let (reply, done) = change::close_before_answer(
+        r#"{"control":true}"#,
+        &config,
+        true,
+        &records,
+        &mut ears,
+        &mut units,
+    )
+    .unwrap();
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    assert!(!done.unwrap().restart_control);
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".into(), true),
+            ("restart lamp-control.service".into(), true)
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(&config.control_dropin).unwrap(),
+        change::CONTROL_DROPIN_TEXT
+    );
+    assert!(records.lock().is_ok());
 }

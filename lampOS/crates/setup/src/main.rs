@@ -49,7 +49,7 @@ usage: lamp-setup COMMAND [OPTIONS]
       Without --enable it only says whether one is unfinished.
   kit on|off
       Organisers (root): set or clear the same Connect SDK switch under
-      the updater lock. Connect SDK in the app is unaffected.
+      the updater lock. The app and this command change the same choice.
   kit check
       Read-only, for the bridge unit: succeeds only for a valid root-owned
       Connect SDK developer.conf (0644). Missing or invalid means off.
@@ -805,9 +805,9 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         }
         return Ok(true);
     }
-    // Developer access or the dev monitor turned off with its drop-in there: the door is closed
-    // (lamp-update's lock, the drop-in removed, reload, stop) before the
-    // reply is written. Every other change is answered first, and a new
+    // Developer access changes select kit/legacy behavior under the updater
+    // lock and finish service operations before replying. The dev monitor
+    // turned off also closes before its reply. Every other change is answered first, and a new
     // language, voice or character waits for lamp-update's lock (at most
     // 8 s) and holds it through the voice's restart.
     let (reply, done, _lock) = match change::close_before_answer(
