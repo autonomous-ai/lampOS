@@ -1886,7 +1886,11 @@ sau:
     `approve_id`, `answer` và `request` (`make_skill_local::making_force`):
     các từ chỉ quyết định là phải gọi; câu trả lời, không hay thay đổi, vẫn
     do model phán. Nói đè lên câu trả lời của đèn (`LAMP_SPOKEN_STOP_ENDS`),
-    nơi model không được hỏi, cùng reader đó bỏ lần tạo, chỉ khi lệnh dừng
+    nơi model không được hỏi, cùng reader đó bỏ lần tạo, chỉ khi câu chỉ là
+    lời rút lại, không thêm gì (`only_takes_back`: "Scratch that. Never
+    mind."; còn "Never mind, make it blue." là một thay đổi nên không đi
+    đường lệnh dừng mà tới model, vòng của nó bị buộc như trên:
+    `more_than_a_take_back`), và chỉ khi lệnh dừng
     cắt hoặc theo ngay câu trả lời của chính lần tạo đó (request đã nhờ
     tạo; đè lên câu trả lời khác thì "never mind" là nói về câu đó), theo đường của câu
     "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
