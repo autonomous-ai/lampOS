@@ -8,7 +8,7 @@
 //! through changed code, without anyone sitting at the lamp again.
 //!
 //! A test flag: no unit lampOS deploys passes it. It writes only under
-//! [`DIR`], in the folder a reset wipes, owner-only (0700 folders, 0600
+//! [`DIR`], which a reset wipes (`reset-plan-product.json` names it), owner-only (0700 folders, 0600
 //! files), each start in a new folder named for its start in Unix
 //! milliseconds. A writer thread does the disk work behind a bounded queue,
 //! so a slow disk drops a frame (counted) rather than holding a look. It
@@ -34,7 +34,7 @@ use serde::Serialize;
 use crate::faces::Face;
 
 /// The one place recordings are written: inside the eyes' state folder,
-/// which a reset wipes.
+/// which a reset wipes: the product's reset plan names this folder (#9325).
 pub const DIR: &str = "/var/lib/lampos-eyes/record";
 /// A recording stops by itself after this long.
 pub const MOST_SECONDS: u64 = 90 * 60;
