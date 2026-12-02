@@ -259,9 +259,9 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
     return Math.hypot(x - circle.x, y - circle.y) <= Math.max(circle.r, 14) ? buttonAt.clone() : null;
   };
 
-  // The tap spot: a soft green oval on the shade's outer surface near the rim, the one visible place to touch the head (the head's hit circle
-  // stays, so a touch anywhere on the shade still counts, but this is what shows where the pad is). In the head bone's own frame, a few
-  // millimetres off the surface so it is not buried; a sprite, so it always faces the viewer, hidden by the shade when it is on the far side.
+  // The tap spot: where a touch on the shade counts as a tap or a pet (the head's hit circle stays, so a touch anywhere on the shade still counts).
+  // It is not drawn: nothing glows or pulses on the shade. Only while the pointer is over it or a finger is on it, a faint soft oval shows. In the head
+  // bone's own frame, a few millimetres off the surface; a sprite, so it faces the viewer, hidden by the shade when it is on the far side.
   const SPOT = { angle: 240, y: 0.06, radius: 0.082 };
   const spotLocal = new THREE.Vector3(RING.centre[0] + Math.cos((SPOT.angle * Math.PI) / 180) * SPOT.radius, SPOT.y, RING.centre[1] + Math.sin((SPOT.angle * Math.PI) / 180) * SPOT.radius);
   const spotTexture = (() => {
@@ -281,16 +281,16 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
     g.restore();
     return new THREE.CanvasTexture(c);
   })();
-  const spotMaterial = new THREE.SpriteMaterial({ map: spotTexture, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+  const spotMaterial = new THREE.SpriteMaterial({ map: spotTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
   const spotMark = new THREE.Sprite(spotMaterial);
   spotMark.scale.set(0.075, 0.038, 1);
   spotMark.position.copy(spotLocal);
   spotMark.renderOrder = 8;
   if (head) head.add(spotMark);
-  // Brighter while the pointer is over it or a finger is on it.
+  // Faintly there while the pointer is over it or a finger is on it; otherwise not drawn.
   let spotLit = false;
   const lightSpot = (on) => { spotLit = !!on; };
-  spotMark.onBeforeRender = () => { spotMaterial.opacity += ((spotLit ? 1 : 0.9) - spotMaterial.opacity) * 0.3; };
+  spotMark.onBeforeRender = () => { spotMaterial.opacity += ((spotLit ? 0.3 : 0) - spotMaterial.opacity) * 0.3; };
   const spotWorld = () => { head.updateWorldMatrix(true, false); return head.localToWorld(spotLocal.clone()); };
   // Is a screen point on the spot (a finger-sized circle round it)? Returns the spot's place in the world, or null.
   const pickSpot = (x, y, w, h) => {
