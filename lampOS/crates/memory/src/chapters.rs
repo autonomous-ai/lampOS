@@ -149,6 +149,121 @@ fn has_chapter(db: &rusqlite::Connection, person: &Person, monday: &str) -> Resu
     )?)
 }
 
+/// One proposed summary (`{"text","cites"}`, a chapter's or a nightly
+/// summary's, #9395) checked alone against the `given` item ids of its job,
+/// items of the kinds `from`: its shape (text of at most `most_bytes`, 1 to
+/// `most_cites` distinct cites), cites of the job's items only, every given
+/// item still there, [`grounded`] in what it cites, and no private matter
+/// unless every cited item rests on a kept thing. `Err("none")` when nothing
+/// is proposed.
+pub(crate) fn check(
+    tx: &rusqlite::Connection,
+    person: &Person,
+    given: &[u64],
+    proposed: Option<&Value>,
+    most_bytes: usize,
+    most_cites: usize,
+    from: &str,
+) -> Result<Checked> {
+    let Some(proposed) = proposed.filter(|c| !c.is_null()) else {
+        return Ok(Err("none"));
+    };
+    let text = match proposed.get("text").and_then(Value::as_str) {
+        Some(text)
+            if !text.trim().is_empty()
+                && text.len() <= most_bytes
+                && !text.chars().any(char::is_control) =>
+        {
+            text.to_owned()
+        }
+        _ => return Ok(Err("shape")),
+    };
+    let cites: Option<Vec<u64>> =
+        proposed
+            .get("cites")
+            .and_then(Value::as_array)
+            .and_then(|list| {
+                list.iter()
+                    .map(|id| id.as_u64().filter(|id| *id > 0))
+                    .collect()
+            });
+    let Some(cites) = cites.filter(|cites| {
+        !cites.is_empty()
+            && cites.len() <= most_cites
+            && cites.iter().collect::<BTreeSet<_>>().len() == cites.len()
+    }) else {
+        return Ok(Err("shape"));
+    };
+    if cites.iter().any(|id| !given.contains(id)) {
+        return Ok(Err("unknown_source"));
+    }
+    let mut sources = vec![];
+    let mut words = String::new();
+    let mut explicit = true;
+    for id in &cites {
+        let found: Option<(i64, u64, String, String, bool)> = tx
+            .query_row(
+                &format!("SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"),
+                params![person.as_str(), id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let Some((rid, at, text, detail, kept)) = found else {
+            return Ok(Err("forgotten"));
+        };
+        words.push_str(&text);
+        words.push(' ');
+        if let Ok(detail) = serde_json::from_str::<Value>(&detail)
+            && let Some(topic) = detail["topic"].as_str()
+        {
+            words.push_str(topic);
+            words.push(' ');
+        }
+        explicit &= kept;
+        sources.push((rid, at));
+    }
+    // The model read every item the job gave, so the summary may tell one
+    // it does not cite: each given item is a source, and one gone since the
+    // prepare drops the summary.
+    let mut edges = vec![];
+    for id in given {
+        let found: Option<i64> = tx
+            .query_row(
+                &format!("SELECT e.rid FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"),
+                params![person.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(rid) = found else {
+            return Ok(Err("forgotten"));
+        };
+        edges.push(rid);
+    }
+    if !grounded(&text, &words) {
+        return Ok(Err("grounded"));
+    }
+    if !explicit && private(&text) {
+        return Ok(Err("private_kind"));
+    }
+    Ok(Ok((text, sources, edges)))
+}
+
+/// Whether the person's live nightly items or observations are at their
+/// caps: a chapter, an item itself, is then not kept.
+fn full(tx: &rusqlite::Connection, person: &Person) -> Result<bool> {
+    let items: u64 = tx.query_row(
+        "SELECT count(*) FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.active=1",
+        [person.as_str()],
+        |r| r.get(0),
+    )?;
+    let observations: u64 = tx.query_row(
+        "SELECT count(*) FROM entries WHERE person=? AND kind='observation' AND coalesce(category,'')!='talk'",
+        [person.as_str()],
+        |r| r.get(0),
+    )?;
+    Ok(items >= MAX_ITEMS || observations >= crate::days::MAX_OBSERVATIONS)
+}
+
 impl Days {
     /// `weekly_prepare`: `person`'s current nightly items of the week
     /// starting `week` (a Monday, the week over), at most [`WEEK_ITEMS`]
@@ -234,102 +349,18 @@ impl Days {
         }
         let given: Vec<u64> =
             serde_json::from_str(&ids).map_err(|_| bad("stored weekly job is invalid"))?;
-        let checked = (|| -> Result<Checked> {
-            let Some(chapter) = proposal.get("chapter").filter(|c| !c.is_null()) else {
-                return Ok(Err("none"));
-            };
-            let text = match chapter.get("text").and_then(Value::as_str) {
-                Some(text)
-                    if !text.trim().is_empty()
-                        && text.len() <= CHAPTER_BYTES
-                        && !text.chars().any(char::is_control) =>
-                {
-                    text.to_owned()
-                }
-                _ => return Ok(Err("shape")),
-            };
-            let cites: Option<Vec<u64>> =
-                chapter
-                    .get("cites")
-                    .and_then(Value::as_array)
-                    .and_then(|list| {
-                        list.iter()
-                            .map(|id| id.as_u64().filter(|id| *id > 0))
-                            .collect()
-                    });
-            let Some(cites) = cites.filter(|cites| {
-                !cites.is_empty()
-                    && cites.len() <= CHAPTER_CITES
-                    && cites.iter().collect::<BTreeSet<_>>().len() == cites.len()
-            }) else {
-                return Ok(Err("shape"));
-            };
-            if cites.iter().any(|id| !given.contains(id)) {
-                return Ok(Err("unknown_source"));
-            }
-            let mut sources = vec![];
-            let mut words = String::new();
-            let mut explicit = true;
-            for id in &cites {
-                let found: Option<(i64, u64, String, String, bool)> = tx
-                    .query_row(
-                        &format!("SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {FROM}"),
-                        params![person.as_str(), id],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-                    )
-                    .optional()?;
-                let Some((rid, at, text, detail, kept)) = found else {
-                    return Ok(Err("forgotten"));
-                };
-                words.push_str(&text);
-                words.push(' ');
-                if let Ok(detail) = serde_json::from_str::<Value>(&detail)
-                    && let Some(topic) = detail["topic"].as_str()
-                {
-                    words.push_str(topic);
-                    words.push(' ');
-                }
-                explicit &= kept;
-                sources.push((rid, at));
-            }
-            // The model read every item the job gave, so the chapter may
-            // tell one it does not cite: each given item is a source, and
-            // one gone since the prepare drops the chapter.
-            let mut edges = vec![];
-            for id in &given {
-                let found: Option<i64> = tx
-                    .query_row(
-                        &format!("SELECT e.rid FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {FROM}"),
-                        params![person.as_str(), id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(rid) = found else {
-                    return Ok(Err("forgotten"));
-                };
-                edges.push(rid);
-            }
-            if !grounded(&text, &words) {
-                return Ok(Err("grounded"));
-            }
-            if !explicit && private(&text) {
-                return Ok(Err("private_kind"));
-            }
-            let items: u64 = tx.query_row(
-                "SELECT count(*) FROM nightly_items n JOIN entries e ON e.rid=n.rid WHERE n.person=?1 AND e.active=1",
-                [person.as_str()],
-                |r| r.get(0),
-            )?;
-            let observations: u64 = tx.query_row(
-                "SELECT count(*) FROM entries WHERE person=? AND kind='observation' AND coalesce(category,'')!='talk'",
-                [person.as_str()],
-                |r| r.get(0),
-            )?;
-            if items >= MAX_ITEMS || observations >= crate::days::MAX_OBSERVATIONS {
-                return Ok(Err("full"));
-            }
-            Ok(Ok((text, sources, edges)))
-        })()?;
+        let checked = match check(
+            &tx,
+            person,
+            &given,
+            proposal.get("chapter"),
+            CHAPTER_BYTES,
+            CHAPTER_CITES,
+            FROM,
+        )? {
+            Ok(_) if full(&tx, person)? => Err("full"),
+            checked => checked,
+        };
         let monday = Day::parse(&week).ok_or_else(|| bad("stored weekly job is invalid"))?;
         let sunday = monday
             .after(6)
