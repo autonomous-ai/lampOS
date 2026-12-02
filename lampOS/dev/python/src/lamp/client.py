@@ -15,6 +15,8 @@ import ipaddress
 import itertools
 import json
 import logging
+import math
+import numbers
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -47,6 +49,16 @@ _FLUSH = 2.0
 _REPLY_GRACE = 1.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 _STEPS, _STATUS = "tasks/step", "tasks/status"
+
+# A move's joints, in the order of its frames (crates/body/src/moves.rs).
+MOVE_JOINTS = ("head_pitch", "head_roll", "base_yaw", "shoulder", "elbow")
+# Which way each joint's degrees go against its encoder counts, the body's own signs (docs/control.md,
+# "One convention for every joint's degrees"; lamp-school's body.ts WAY): the head's pitch is positive
+# up, which is fewer counts; the roll, the base's yaw (to the lamp's right), the shoulder and the
+# elbow are positive with more.
+_MOVE_WAY = (-1, 1, 1, 1, 1)
+# Degrees a count: a servo counts 4,096 to a turn.
+_DEGREES_A_COUNT = 360 / 4096
 
 # A message as it waits for its reader: (topic, encoding, payload).
 Item = tuple[str, str, bytes]
@@ -380,6 +392,25 @@ class Lamp:
                 f"the lamp's agent {state} on task {task_id}" + (f": {answer}" if answer else "")
             )
         return answer
+
+    def move(
+        self, frames: Iterable[Iterable[float]], step_ms: int = 600, name: str = "move", *, timeout: float | None = 30.0
+    ) -> Any:
+        """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
+        lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
+        to the lamp's right), ``step_ms`` apart.
+
+        Sent to body/mood in the body's encoder counts; its answer is {"sent": true}. The body plays
+        a move only as it plays its own gestures: one that begins and ends standing ([0, 0, 0, 0, 0]),
+        lasts 1.5 to 10 s, keeps to each joint's reach and speed, and has a name not one of its own
+        gestures (1 to 32 of a-z, 0-9, - and _). One it can't play it refuses on body/gesture.
+        """
+        if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral) or step_ms <= 0:
+            raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
+        if not isinstance(name, str):
+            raise TypeError(f"a move's name is a string, not {type(name).__name__}")
+        request = {"move": {"name": name, "step_ms": int(step_ms), "frames": move_counts(frames)}}
+        return self.call("body/mood", request, timeout=timeout)
 
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail."""
@@ -1042,6 +1073,47 @@ class _Call:
         if self._error is not None:
             raise _fresh(self._error)
         return self._answer
+
+
+def move_counts(frames: Iterable[Iterable[float]]) -> list[list[int]]:
+    """A move's frames of degrees from standing as the body takes them: whole encoder counts from
+    standing, with the body's own signs, rounded as lamp-school's toCounts rounds (JavaScript's
+    Math.round: a half goes up), so the same pose is the same counts on Mirror and here."""
+    if isinstance(frames, (str, bytes, Mapping)):
+        raise TypeError("a move's frames are a list of frames, each five joints' degrees")
+    try:
+        rows = [frame for frame in frames]
+    except TypeError:
+        raise TypeError("a move's frames are a list of frames, each five joints' degrees") from None
+    if not rows:
+        raise ValueError("a move has frames: it begins and ends standing, [0, 0, 0, 0, 0]")
+    counts = []
+    for index, frame in enumerate(rows):
+        if isinstance(frame, (str, bytes, Mapping)):
+            raise TypeError(f"frame {index} is not five numbers")
+        try:
+            values = list(frame)
+        except TypeError:
+            raise TypeError(f"frame {index} is not five numbers") from None
+        if len(values) != len(MOVE_JOINTS):
+            raise ValueError(
+                f"frame {index} has {len(values)} values, not 5: degrees of {', '.join(MOVE_JOINTS)}"
+            )
+        row = []
+        for joint, (value, way) in enumerate(zip(values, _MOVE_WAY)):
+            if isinstance(value, bool) or not isinstance(value, numbers.Real):
+                raise TypeError(f"frame {index}'s {MOVE_JOINTS[joint]} is not a number: {value!r}")
+            if not math.isfinite(value):
+                raise ValueError(f"frame {index}'s {MOVE_JOINTS[joint]} is {value}, not a number of degrees")
+            row.append(_round_half_up(float(value) * way / _DEGREES_A_COUNT))
+        counts.append(row)
+    return counts
+
+
+def _round_half_up(x: float) -> int:
+    """JavaScript's Math.round: the nearest whole number, a half going up. Exact: x - floor(x) is."""
+    whole = math.floor(x)
+    return whole + 1 if x - whole >= 0.5 else whole
 
 
 def _url(host: str, port: int) -> str:
