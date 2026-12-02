@@ -13697,6 +13697,34 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_scripts_here(None);
     }
 
+    /// #8079 on lamp-9adf, 2 Dec (row-8706, 0/4): "tell me when Bitcoin
+    /// drops under ninety thousand", heard whole, was answered "I can't
+    /// watch a price", `make_skill` offered and never called, since nothing
+    /// told the model a watch on what only the web knows is a skill. With
+    /// the repeat told on, the request says so too; off, as before.
+    #[test]
+    fn a_watch_on_what_only_the_web_knows_is_told_a_skill_on_the_request() {
+        let request = |tool: lamp_gemini::Tool| {
+            tool.parameters.unwrap()["properties"]["request"]["description"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        crate::skill_recurring::set_on_here(Some(false));
+        assert!(!request(tool()).contains("Bitcoin"));
+        crate::skill_recurring::set_on_here(Some(true));
+        let asked = request(tool());
+        assert!(
+            asked.contains("tell me when Bitcoin drops under 90k"),
+            "{asked}"
+        );
+        assert!(
+            asked.contains("never say the lamp can't watch it"),
+            "{asked}"
+        );
+        crate::skill_recurring::set_on_here(None);
+    }
+
     /// #8002's ARM64 row: with every switch the product's `lamp-voice`
     /// unit sets on that shapes `make_skill` (writes, tasks, code, the
     /// turn-off, the make at once, the core offer's undo and the repeat
