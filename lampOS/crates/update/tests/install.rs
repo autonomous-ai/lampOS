@@ -10600,3 +10600,17 @@ fn the_product_offers_an_apps_tools_in_its_three_units() {
         );
     }
 }
+
+#[test]
+fn developer_think_is_not_a_product_unit_default() {
+    for (unit, text) in install::PRODUCT {
+        for line in section(text, "Service") {
+            assert!(
+                !(line.starts_with("Environment=") && line.contains("LAMP_TASKS_THINK=")),
+                "{unit}: the obsolete environment opt-in must not replace the root kit flag"
+            );
+        }
+    }
+    let docs = include_str!("../../../docs/switches.md");
+    assert!(docs.contains("| Connect SDK (Tasks fast) |"));
+}
