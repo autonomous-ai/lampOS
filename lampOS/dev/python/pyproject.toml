@@ -16,6 +16,12 @@ dependencies = ["websockets>=15,<17"]
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
+# The command, short like ls and cd; lampctl is the same by a longer name. Never `lamp`: the old
+# SDK (lampOS/sdk/python) installs a command of that name.
+[project.scripts]
+lm = "lamp.cli:main"
+lampctl = "lamp.cli:main"
+
 [project.urls]
 Source = "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/python"
 
