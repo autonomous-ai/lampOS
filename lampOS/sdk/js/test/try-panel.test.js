@@ -27,7 +27,7 @@ test('panel.js still builds the panel, shows a picture and listens for the serve
 });
 
 test('the sound button: off ends a speaker-only page\'s place as the lamp\'s audio, and a page with no real voice behind it does not attach', () => {
-  const off = source.slice(source.indexOf('if (on) {', source.indexOf('button.onclick')), source.indexOf("send({ type: 'hear', on: false })"));
+  const off = source.slice(source.indexOf('if (on && unlocked) {', source.indexOf('button.onclick')), source.indexOf("send({ type: 'hear', on: false })"));
   assert.match(off, /speakerOnly\?\.\(\) && window\.twinAudio\.state\?\.\(\) === 'off'\) window\.twinAudio\.stop\(\)/, 'off calls twinAudio.stop() for a speaker-only page (it sends page_audio off)');
   assert.match(source, /if \(lampVoice && window\.twinAudio\?\.speaker\)/, 'attaches as the speaker only when a real voice runs behind the page');
   assert.match(source, /const lampPlays = \(\) => lampVoice && /, 'the browser voice stays quiet only when the lamp has a voice here');
@@ -39,5 +39,21 @@ test('the twin tells the page whether a real voice runs behind its speaker', () 
   const lamp = readFileSync(new URL('../examples/twin/virtual-lamp.js', import.meta.url), 'utf8');
   assert.match(server, /available: true, voice: options\['page-audio-voice'\] !== 'no'/);
   assert.match(server, /voice: options\['page-audio-voice'\] !== 'no', log/, 'the bridge answers an ask with the same flag');
-  assert.match(lamp, /'--page-audio-voice', options\.flags\.some\(\(f\) => f === '--real-voice' \|\| f === '--real-voice=second'\) \? 'yes' : 'no'/);
+  assert.match(lamp, /'--page-audio-voice', realVoice \? 'yes' : 'no'/);
+});
+
+test('the sound starts on, says plainly that a click unlocks it, and the first click or key anywhere does what the button does', () => {
+  assert.match(source, /let on = available;/, 'sound starts on');
+  assert.match(source, /'on, click anywhere to hear the lamp'/, 'until the first gesture the button says so');
+  assert.match(source, /addEventListener\('pointerdown', first, true\);\s*window\.addEventListener\('keydown', first, true\);/, 'the first click or key anywhere');
+  assert.match(source, /if \(on && !unlocked\) enable\(\);/);
+  assert.match(source, /if \(!on \|\| !unlocked \|\| typeof text/, 'no browser speech before the gesture');
+});
+
+test('a real voice is told to the page only with --real-voice and a key for it', async () => {
+  const { voiceKeySet } = await import('../examples/twin/virtual-lamp.js');
+  assert.equal(voiceKeySet('keys file: x (absent)\nmain.gemini: not set\nown.deepseek: not set\nown.deepseek_url: not set\nown.openai: not set\nrelay.key: not set\n'), false);
+  assert.equal(voiceKeySet('own.deepseek_url: set\nrelay.key: not set\n'), false, 'a url alone is not a key');
+  assert.equal(voiceKeySet('relay.key: set (file)\n'), true);
+  assert.equal(voiceKeySet('main.gemini: not set\nown.elevenlabs: set (env)\n'), true);
 });
