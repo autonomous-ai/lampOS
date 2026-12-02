@@ -1683,7 +1683,10 @@ luật và Policy, phạm vi, lần ghi bộ nhớ duy nhất của câu nói v�
 trên lease) và ghi `face-hold: ran: no_ask (<call>)`, hoặc
 `face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
 (<call>)` khi một bước kiểm tra ấy chặn nó; mô hình không nghe kết quả
-trong lượt đó; một lệnh đang giữ mà câu trả lời không nói xong ghi
+trong lượt đó; «không hỏi gì» là không có `?` hay `？`: một lệnh đang giữ mà
+câu trả lời hỏi họ điều khác («Which one do you mean?») thì bị bỏ, không bao
+giờ chạy theo phỏng đoán của mô hình trước khi họ đáp, và ghi `face-hold:
+dropped: asked_other (<call>)` (P2 của Reviewer-lead trên #8654, 1/12); một lệnh đang giữ mà câu trả lời không nói xong ghi
 `face-hold: dropped: unfinished (<call>)` (khi công tắc bật không còn ghi
 `no_ask` đơn lẻ), và một lệnh mà câu sau bỏ trong
 `take_held_forget` ghi `face-hold: dropped: unfinished (<call>)` khi nó chưa
@@ -1711,7 +1714,7 @@ bao giờ nêu điều cũ; vòng của một lệnh sửa đang giữ không c�
 lưu lặng lẽ của `LAMP_KEEP_QUIETLY` («đừng bao giờ hỏi có nên lưu không»), và
 câu hỏi của nó được nói như của một lần lưu mang tiếp (`Quiet::held_keep`;
 row 8654 L4: 2 trên 2 lần không hỏi gì và bị bỏ). Đèn vẫn không tự nói câu hỏi
-nào: lệnh giữ mà câu trả lời không hỏi gì thì bị bỏ (`settle_held_forget`). Lời «có» rõ ràng của họ trong 60 giây ở một câu sau cũng
+nào: khi công tắc tắt, lệnh giữ mà câu trả lời không hỏi gì thì bị bỏ (`settle_held_forget`). Lời «có» rõ ràng của họ trong 60 giây ở một câu sau cũng
 là của họ vì chỉ mặt họ trong khung chạy đúng lệnh ấy trong phạm vi của họ
 (`take_held_forget`, `HeldForget::face_yes`). Lớp bảo vệ chỉ còn là phép thử
 một mặt của phạm vi (`ScopeLease::in_view_by_one_face`): mặt quen của họ là mặt

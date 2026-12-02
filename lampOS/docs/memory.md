@@ -970,7 +970,11 @@ rule and the Policy, the scope, the words' one memory write and the
 lease's marks), and says `face-hold: ran: no_ask (<call>)`, or
 `face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
 (<call>)` when one of those guards stops it; the model does not hear its
-result in that turn; a held call whose answer did not finish says
+result in that turn; asking nothing is no `?` or `？` in it: a held call
+whose answer asks them anything else ("Which one do you mean?") is dropped,
+never run on the model's guess before they reply, and says `face-hold:
+dropped: asked_other (<call>)` (the Reviewer-lead's P2 on #8654, 1 Dec); a
+held call whose answer did not finish says
 `face-hold: dropped: unfinished (<call>)` (`no_ask` alone is no longer
 journalled with the switch on), and one a later line drops in `take_held_forget` says
 `face-hold: dropped: unfinished (<call>)` when it was never asked (its turn
@@ -994,8 +998,8 @@ a correction, `HELD_CORRECTION_ASKS`, which never names the old fact; a
 held correction's round is no longer told `LAMP_KEEP_QUIETLY`'s quiet note
 ("never ask whether you should"), and its ask is said as a carried keep's is
 (`Quiet::held_keep`; row 8654 L4: 2 of 2 asked nothing and were dropped).
-The lamp still says no ask of its own: a hold whose answer asks nothing is
-dropped (`settle_held_forget`). Their
+The lamp still says no ask of its own: with the switch off, a hold whose
+answer asks nothing is dropped (`settle_held_forget`). Their
 plain yes within 60 s on a later line theirs by their face alone in view
 runs exactly that call in their scope (`take_held_forget`,
 `HeldForget::face_yes`). The guard is the scope's one-face test alone

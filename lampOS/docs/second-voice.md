@@ -7906,8 +7906,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   anyway": `settle_held_forget` hands it to `run_held_call`, the same
   guards as the held yes's run; the model does not hear its result in that
   turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
-  no_ask_gone (<call>)` when one of those guards stops it, and
-  `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
+  no_ask_gone (<call>)` when one of those guards stops it,
+  `face-hold: dropped: asked_other (<call>)` when its answer asks them
+  anything else, a `?` or `？` in it ("Which one do you mean?": never run
+  on the model's guess before they reply, the Reviewer-lead's P2 on #8654),
+  and `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
   and `face-hold: dropped: unfinished | on_line
   (<call>)` when a later line drops it in `take_held_forget`, `unfinished`
   for one never asked (its turn cut before the ask). Each is told the held notes in use or

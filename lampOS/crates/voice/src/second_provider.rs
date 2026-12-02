@@ -20167,9 +20167,10 @@ type RunsAnyway = (net::ToolCall, Option<String>);
 /// answer cut, failed or held (`None`) or one that asks anything else drops
 /// it. On top of the call, so what the model writes never widens it. With
 /// `LAMP_ONE_FACE_FORGETS_ON_YES`, a call held for a yes by their face
-/// whose answer, said whole, asks nothing is not dropped but taken to run
-/// anyway (the memory owner's call Q1 of 1 Dec on #8654, "Run it anyway"):
-/// returned, for the turn's end to run through [`run_held_call`].
+/// whose answer, said whole, asks nothing ([`asks_anything`]: no `?`) is not
+/// dropped but taken to run anyway (the memory owner's call Q1 of 1 Dec on
+/// #8654, "Run it anyway"): returned, for the turn's end to run through
+/// [`run_held_call`]. One that asks anything else is still dropped.
 fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Option<RunsAnyway> {
     let Ok(mut hold) = shared.held_forget.lock() else {
         return None;
@@ -20208,9 +20209,12 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
             held.spelling = true;
             return None;
         }
-        // A call held for a yes by their face, the answer asking nothing:
-        // run anyway, never dropped (Q1).
-        Some(_) if held.face_yes && one_face_forgets_on_yes() => {
+        // A call held for a yes by their face, the answer asking nothing at
+        // all: run anyway, never dropped (Q1). An answer that asks them
+        // something else ("Which one do you mean?") drops it below, never
+        // run on the model's guess before they reply (the Reviewer-lead's
+        // P2 on #8654, 1 Dec).
+        Some(answer) if held.face_yes && one_face_forgets_on_yes() && !asks_anything(answer) => {
             let held = hold.held.take()?;
             return Some((held.call, held.line));
         }
@@ -20227,16 +20231,21 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
     if held.face_yes {
         eprintln!(
             "lamp-voice second: request {request}: face-hold: dropped: {} ({}) (LAMP_ONE_FACE_FORGETS_ON_YES)",
-            if answer.is_some() {
-                "no_ask"
-            } else {
-                "unfinished"
+            match answer {
+                Some(answer) if asks_anything(answer) => "asked_other",
+                Some(_) => "no_ask",
+                None => "unfinished",
             },
             held.call.name
         );
     }
     hold.held = None;
     None
+}
+
+/// Whether the lamp's answer asks them anything: a `?` or `？` in it.
+fn asks_anything(answer: &str) -> bool {
+    answer.contains(['?', '\u{ff1f}'])
 }
 
 /// The forgets the same person's own spoken turn just before `request`, in
