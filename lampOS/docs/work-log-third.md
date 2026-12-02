@@ -1,3 +1,17 @@
+## 2026-12-03 — deployed app completion policy
+
+- #9446 ce932cf4fe documents #9447 bc96d910ed: exit 0 stays finished across
+  restarts until start/redeploy; failures back off 1–30 seconds, reset after
+  a run of at least 30 seconds. Six states, start behavior and LAMP_APP are
+  described. Finished-app log lines are labelled source-derived expected text.
+- --always remains pending the next library; cec/0.1.28 rejects it as stated.
+  All 18 console captures remain byte-identical. Source constants/log/states,
+  command parses, retained captures, syntax/fences and diff checks pass.
+  Evidence: /private/tmp/third9446-deploy-bc96-20261203. No runtime/device run.
+- Fresh read requested c7357680756. #9429 c417 and #9441 eb324 still have
+  one exact-head read each; second reads requested before ready conversion,
+  per First's #9418 c7357222202 release order. No merge or deploy performed.
+
 ## 2026-12-03 — kit 0.1.28 CLI and library helpers
 
 - #9446 at 1539e90a51 follows First's 02:52 cec4185b14 update: version
