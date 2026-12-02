@@ -20,7 +20,9 @@ is no topic name (an empty part, as in invalid//topic) is refused with a status,
 will not take. As in lamp-bridge, a camera frame's time in its message frame is its capture time; --camera-age makes
 every capture that much older. --without TOPIC starts a bridge that never has that topic (a microphone gone), and
 --without-service NAME one that never has that service. --refuse-subscribe TOPIC refuses the first two subscribes to
-it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."). As lamp-bridge does (dev/bridge/src/origin.rs),
+it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-capacity TOPIC holds back the first
+subscribe to it and says, --late-by seconds later (6 by default), lamp-bridge's "256 subscriptions are held already,
+the most", which names no subscription, as a refusal can come late. As lamp-bridge does (dev/bridge/src/origin.rs),
 a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403.
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
@@ -144,6 +146,8 @@ class Bridge:
         self.request = 100
         self.held_light: tuple[str, int] | None = None
         self.refuse_subscribe: dict[str, int] = {}  # --refuse-subscribe: topic -> refusals left
+        self.late_capacity: dict[str, int] = {}  # --late-capacity: topic -> late refusals left
+        self.late_by = 6.0
         self.camera_age = 0.0
         self.drawn = True  # --no-drawn: light/drawn is not said (a page may still publish it)
         self.services = {
@@ -248,6 +252,11 @@ class Bridge:
                 topic = self.channels.get(cid, {}).get("topic")
                 if topic is None:
                     client.send_json({"op": "status", "level": 2, "message": f"there is no channel {cid}"})
+                    continue
+                if self.late_capacity.get(topic, 0) > 0:
+                    self.late_capacity[topic] -= 1
+                    asyncio.get_running_loop().call_later(
+                        self.late_by, client.send_json, {"op": "status", "level": 2, "message": "256 subscriptions are held already, the most"})
                     continue
                 if self.refuse_subscribe.get(topic, 0) > 0:
                     self.refuse_subscribe[topic] -= 1
@@ -524,6 +533,8 @@ async def main() -> None:
     ask.add_argument("--no-drawn", action="store_true", help="never say light/drawn (a page may still publish it)")
     ask.add_argument("--without-service", action="append", default=[], help="a service this bridge never has (again for more)")
     ask.add_argument("--refuse-subscribe", action="append", default=[], help="refuse the first two subscribes to this topic")
+    ask.add_argument("--late-capacity", action="append", default=[], help="refuse the first subscribe to this topic for room, late")
+    ask.add_argument("--late-by", type=float, default=6.0, help="seconds a --late-capacity refusal comes after the subscribe")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -537,6 +548,8 @@ async def main() -> None:
     bridge.drawn = not args.no_drawn
     bridge.services = {sid: name for sid, name in bridge.services.items() if name not in args.without_service}
     bridge.refuse_subscribe = {topic: 2 for topic in args.refuse_subscribe}
+    bridge.late_capacity = {topic: 1 for topic in args.late_capacity}
+    bridge.late_by = args.late_by
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
