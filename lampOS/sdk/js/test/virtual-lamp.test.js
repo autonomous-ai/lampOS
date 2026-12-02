@@ -3,6 +3,7 @@
 // door's port and prints its pairing code), so no Rust binary is needed.
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -130,6 +131,7 @@ test('--body mujoco starts the MuJoCo body first and gives lamp-sim its socket',
 const { writeFileSync } = require('node:fs'); const { join } = require('node:path');
 const args = process.argv.slice(2); const dir = args[args.indexOf('--dir') + 1];
 writeFileSync(join(dir, 'body-started'), JSON.stringify(args));
+writeFileSync(join(dir, 'body-nice'), require('node:child_process').execFileSync('ps', ['-o', 'ni=', '-p', String(process.pid)]).toString().trim());
 console.log('mujoco-body: listening on ' + join(dir, 'world.sock'));
 if (process.env.BODY_EXIT) setTimeout(() => process.exit(3), 1500);
 process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
@@ -155,6 +157,11 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
     assert.equal(given[given.indexOf('--lamp-xml') + 1], xml);
     assert.ok(!given.includes('--screen-camera'), 'the camera wall is off unless asked for');
     assert.ok(given.includes('--screen-feed'), 'the wall listens for a page\'s pictures (plain until one comes)');
+    // The render and the camera feed it runs must not take the CPU from the real voice's capture loop (it falls 80 ms behind the speaker clock and ends): the body runs 10 nicer than this program.
+    if (process.platform !== 'win32') {
+      const mine = Number(execFileSync('ps', ['-o', 'ni=', '-p', String(process.pid)]).toString().trim());
+      assert.equal(Number(readFileSync(join(dir, 'body-nice'), 'utf8')), Math.min(19, mine + 10), 'the MuJoCo body is started 10 nicer');
+    }
   } finally {
     running.stop();
   }

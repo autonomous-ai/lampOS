@@ -17,6 +17,7 @@
 //                   person stand-in, DIR/world.sock), then lamp-sim takes it with --mujoco; the real lamp-body, lamp-control, skills and
 //                   voice run on it unchanged. --mujoco-python PATH (default python3: needs tools/mujoco/requirements.txt), --mujoco-body
 //                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
+//                   --render-nice N (default 10): the body starts N nicer than the voice (0: not niced), so the render cannot starve the voice's microphone.
 //                   --stand-in: the person stand-in walks in the room (the body's people file stays 0 without it; the page draws no person without it).
 //                   --screen-camera DEV: the room's front wall shows the laptop camera (a v4l2 device such as /dev/video0; `lavfi:SOURCE` is an ffmpeg test pattern). Off by
 //                   default and PRIVATE: the body keeps only its newest picture in memory and hands it to the page over DIR/screen-out.sock; nothing is written to disk.
@@ -190,7 +191,12 @@ export async function start(options, log = console.log) {
       // --screen-camera DEV: the wall shows the laptop's camera (PRIVATE, off by default): the body textures it for the lamp's own eyes and hands its newest picture to the page from memory (DIR/screen-out.sock).
       const screen = options['screen-camera'];
       screenSock = screen ? join(dir, 'screen-out.sock') : undefined;
-      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed']), ...(options.flags.includes('--stand-in') ? ['--stand-in'] : [])], {
+      // The render (and the laptop-camera feed it runs) starts 10 nicer than the real voice: on a loaded computer the voice's capture loop fell 80 ms behind its speaker clock and the voice ended
+      // (ReferenceBacklog). `nice` execs the program, so the child is the body itself. --render-nice 0 leaves it alone; Windows has no `nice`.
+      const niceBy = options['render-nice'] === undefined ? 10 : Number(options['render-nice']);
+      const [bodyProgram, bodyHead] = niceBy > 0 && process.platform !== 'win32' ? ['nice', ['-n', String(niceBy)]] : [undefined, []];
+      const python = options['mujoco-python'] ?? 'python3';
+      const body = spawn(bodyProgram ?? python, [...bodyHead, ...(bodyProgram ? [python] : []), bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed']), ...(options.flags.includes('--stand-in') ? ['--stand-in'] : [])], {
         env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl' }, stdio: ['ignore', 'pipe', 'inherit'],
       });
       children.push(body);
