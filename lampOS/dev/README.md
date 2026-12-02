@@ -1,0 +1,83 @@
+# Build for your lamp, like ROS
+
+Your lamp runs a bridge on port 8765. From your laptop you see every topic on the lamp, listen to
+them, publish to them and call the lamp's services, as you would with ROS.
+
+## Install
+
+On your laptop (Python 3.10 or newer):
+
+```sh
+pip install "git+https://github.com/autonomous-ai/lampOS@first/kit-python#subdirectory=lampOS/dev/python"
+```
+
+On the lamp, turn on developer mode and start the bridge: `(one command, filled in when lamp-bridge ships)`
+
+## Open Mirror
+
+Open Mirror: http://<lamp>:8765 in any browser, with nothing to install. It shows the lamp in 3D
+moving as the real one moves, its camera, its microphone, and every topic's live value, with a box
+to publish and a box to call a service.
+
+## Connect from Python
+
+The laptop and the lamp must be on the same network. On macOS, allow your terminal (or IDE) under
+System Settings → Privacy & Security → Local Network, or Python can't reach the lamp. The browser
+asks on its own.
+
+```python
+import lampkit
+
+lamp = lampkit.connect("lamp-xxxx.local")   # your lamp's name or address
+lamp.topics()                               # [{"topic": "room/presence", "type": "lamp_msgs/RoomPresence"}, ...]
+lamp.services()                             # ["body/mood", "think/fast", "think/slow", "voice/say", ...]
+for m in lamp.listen("room/presence"): ...  # each message as a dict, as it comes
+lamp.subscribe("body/joint_states", print)  # or a function called with each one
+lamp.latest("air/state")                    # the kept value, or None
+lamp.publish("my/topic", {"x": 1})          # any topic; a new one is made
+lamp.call("voice/say", {"text": "Hello"})   # {"outcome": "spoken"}
+lamp.close()                                # or: with lampkit.connect(...) as lamp:
+```
+
+Errors are `lampkit.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
+all `lampkit.LampError`. Runnable examples, each `python <file> <lamp address>`, are in
+[python/examples](python/examples); `joint_states.py` prints where the lamp's joints are.
+
+## Reflexes, think fast, think slow
+
+**Reflexes**: your program reacting to topics in milliseconds. After two hours at the desk, the lamp
+stretches and suggests a break ([sitting_nudge.py](python/examples/sitting_nudge.py)):
+
+```python
+since = None
+for presence in lamp.listen("room/presence"):  # {"someone": bool, "nobody_s": int}
+    now = time.monotonic()
+    if presence["someone"]:
+        if since is None:
+            since = now
+        if now - since >= 2 * 60 * 60:
+            lamp.call("body/mood", {"gesture": "stretching"})
+            lamp.call("voice/say", {"text": "Two hours already. Time to stand up and stretch?"})
+            since = now
+    elif presence["nobody_s"] >= 5 * 60:  # five minutes away is a break
+        since = None
+```
+
+**Think fast**: about a second, the voice's own chat model ([think_fast.py](python/examples/think_fast.py)):
+
+```python
+line = lamp.think_fast("Say something kind to someone who has worked all afternoon.",
+                       system="You are a desk lamp. Answer in one short sentence.")
+lamp.call("voice/say", {"text": line})
+```
+
+**Think slow**: the lamp's agent (OpenClaw or Hermes), seconds to minutes. Like a ROS action, it
+reports each step and returns the answer ([think_slow.py](python/examples/think_slow.py)):
+
+```python
+answer = lamp.think_slow("Check tomorrow's weather where I am.",
+                         on_step=lambda step: print(step["n"], step["kind"], step["tool"]))
+lamp.call("voice/say", {"text": answer})
+```
+
+Foxglove also connects at ws://<lamp>:8765 (integration later).
