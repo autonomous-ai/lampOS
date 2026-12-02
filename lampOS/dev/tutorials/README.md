@@ -35,9 +35,12 @@ Python block becomes one file; the displayed output tells you what to check.
 Values marked `<...>` vary. An error is a stopped step, not a cue to rerun a
 speech, move or remote task automatically.
 
-The developer bridge must already be running on a lamp. The authorized organizer
-enables the independent kit there with `sudo lamp-setup kit on`; installing
-Python does not enable it. The app's **Connect SDK** is a separate setting.
+Use a compatible installed lamp build that supports the kit through the app's
+**Connect SDK** setting: open your lamp → `</>` → **For developers → Connect SDK**,
+and turn it on. An authorized organizer can enable the same setting with
+`sudo lamp-setup kit on` on the lamp. Installing Python does not enable it.
+Confirm that the developer bridge is ready in Mirror before starting; ask the
+organizer if the installed build does not support this setup.
 Page 8 needs a ready fast-model endpoint, and page 9 needs a ready slow-task
 agent. A service appearing in Mirror is not enough to establish either.
 

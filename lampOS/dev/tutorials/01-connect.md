@@ -14,7 +14,7 @@ Mirror is the lamp’s live dashboard. Python connects to the same bridge throug
 
 Python 3.10 or newer on macOS/Linux; a terminal; a browser; a lamp with its developer bridge already running. Installing the Python library does not start the bridge.
 
-The authorized organizer enables the independent developer kit on the lamp with `sudo lamp-setup kit on`. This is lamp setup, not a command to run on your laptop. The app’s **Connect SDK** setting is separate and does not enable the kit. For a shared lamp, get its ready-to-use address from the organizer. The simulator is **COMING LATER**; these lessons require a lamp.
+Use a compatible installed lamp build that supports the kit through **Connect SDK**. In the Autonomous app, open your lamp, tap `</>` (Advanced, or Developer on some versions), then **For developers → Connect SDK**, and turn it on. An authorized organizer can also enable the same setting with `sudo lamp-setup kit on` on the lamp; this is not a command to run on your laptop. Confirm that the bridge is ready in Mirror before continuing. For a shared lamp, get its ready-to-use address from the organizer; if the installed build does not support this setup, ask the organizer for a compatible build. The simulator is **COMING LATER**; these lessons require a lamp.
 
 ## Tasks
 
