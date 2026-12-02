@@ -96,7 +96,7 @@ Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
 and conformance tests plus the hackathon starter tests in `dev/examples/tests`,
 and checks that the package owns only the `lamp` namespace
-and installs no console script. The old SDK and its workflow are not changed or
+and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
 
@@ -120,7 +120,11 @@ Negative controls separately cover missing services, malformed/error replies,
 wrong nonce, inventory problems, live-topic silence, privacy and CLI exit codes.
 Memory controls reject missing/non-array `people`; volume controls reject
 missing/non-object `level` and missing, boolean, non-integer or out-of-byte-range
-Level fields, even when `ok` is true. Good fixtures use the native Level shape
+Level fields, even when `ok` is true. The current native bridge intentionally
+closes `memory/call`: native tests require its explicit ServiceError and zero
+contact with even a valid fake memory producer. Memory reply-shape controls run
+on the unit fixture; this does not request reopening the service. Full conformance
+still reports the unavailable required service as FAIL. Good fixtures use the native Level shape
 from `crates/actions/src/sound.rs` and the status reply from
 `crates/memory/src/protocol.rs`.
 
