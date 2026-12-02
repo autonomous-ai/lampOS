@@ -23,6 +23,14 @@ without tools. The agent may keep its ordinary task record. A timed-out agent
 request may continue on the lamp; the runner does not claim it cancelled that
 work. Physical clearance and the lamp holder's test window still apply.
 
+For a holder window permitting only one spoken word and one nod, add
+`--limited-live`. This sends `Hello` and `gesture: nod` once each, and runs the
+read-only status/catalog/model requests. It does not publish a test topic, clear
+gaze, invoke the speaking help skill, or start a slow agent task. Those four
+checks are recorded as `FAIL not_run_read_only_scope`, so the run exits 1 and
+cannot be mistaken for complete conformance. No automatic retry follows a
+speech or nod failure. The ordinary full-run behavior is unchanged.
+
 ## What the verdict means
 
 - Every advertised topic is listed and subscribed, including topics appearing
