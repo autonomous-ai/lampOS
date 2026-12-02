@@ -1064,6 +1064,17 @@ async fn the_services_reach_the_lamps_sockets() {
         line,
         json!({"prompt": "A warm hello", "system": "Be brief."})
     );
+    // The explicit bare/persona choices pass through without being defaulted
+    // in the bridge; Tasks owns the default and strict boolean validation.
+    for persona in [false, true] {
+        let asked = json!({"prompt":"A warm hello", "system":"Be brief.", "persona":persona});
+        assert_eq!(
+            client.call("think/fast", asked.clone()).await,
+            Ok(json!({"text":"Hello there."}))
+        );
+        let line: Value = serde_json::from_str(&thought.recv_timeout(WAIT).unwrap()).unwrap();
+        assert_eq!(line, asked);
+    }
     // think/slow: the stub fails the call, until it is written.
     assert_eq!(
         client
