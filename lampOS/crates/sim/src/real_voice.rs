@@ -455,6 +455,18 @@ const TASKS_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_TASK_NEWS", "skill"),
 ];
 
+/// The lamp's built-in skills for the real voice, as the product unit sets them: `LAMP_USE_SKILL=on` and the folder lamp-skills writes the skills' functions to
+/// (`DIR/skills-tools`; `/run/lampos-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the lamp-skills the container's entrypoint runs.
+pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
+    vec![
+        ("LAMP_USE_SKILL".to_owned(), "on".to_owned()),
+        (
+            "LAMP_SKILLS_DIR".to_owned(),
+            dir.join("skills-tools").display().to_string(),
+        ),
+    ]
+}
+
 /// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
 /// the part count as installed, and the product's switches.
 pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)> {
@@ -3169,6 +3181,22 @@ mod tests {
         assert!(set.contains(&(
             "LAMP_SAY_SOCKET".to_owned(),
             "/lamp/dir/say.sock".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_built_in_skills_are_offered_through_the_product_units_switch_and_folder() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        assert!(
+            unit.lines()
+                .any(|line| line == "Environment=LAMP_USE_SKILL=on"),
+            "the product unit's line"
+        );
+        let set = skills_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&("LAMP_USE_SKILL".to_owned(), "on".to_owned())));
+        assert!(set.contains(&(
+            "LAMP_SKILLS_DIR".to_owned(),
+            "/lamp/dir/skills-tools".to_owned()
         )));
     }
 

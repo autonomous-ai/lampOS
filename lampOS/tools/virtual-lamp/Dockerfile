@@ -83,6 +83,8 @@ RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-ca
 COPY lampOS/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
 # lamp-mcp and the Python SDK (lamp pair), in a venv of their own: OpenClaw starts lamp-mcp as an MCP server (the entrypoint writes mcp.servers.lamp into
 # openclaw.json) so its say, light and look calls reach THIS lamp through a pairing minted at each start (docs/openclaw-quickstart.md).
+# The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
+COPY lampOS/skills/ /opt/lampos/builtin-skills/
 COPY lampOS/sdk/python /tmp/lampos-sdk/python
 COPY lampOS/sdk/mcp /tmp/lampos-sdk/mcp
 RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python /tmp/lampos-sdk/mcp && rm -rf /tmp/lampos-sdk
