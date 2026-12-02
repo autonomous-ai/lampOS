@@ -25,6 +25,13 @@ path = "src/bin/seems_measure.rs"
 name = "lamp-eyes-replay"
 path = "src/bin/replay.rs"
 
+# People files from photos, one person per photo, printed by the eyes' own
+# photo path, for a replay against many faces (scholes, docs/vision-eval.md,
+# "Tools"). A tool; nothing deploys it.
+[[bin]]
+name = "lamp-eyes-people-from-photos"
+path = "src/bin/people_from_photos.rs"
+
 # Replays `--glance-log` files and scores the change bar's rules; its tests
 # run with the crate's.
 [[example]]
