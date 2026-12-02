@@ -375,6 +375,7 @@ const files = {
   '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
   '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
   ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
+  '/voice-look.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./voice-look.js'))],
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({

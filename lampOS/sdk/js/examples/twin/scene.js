@@ -350,15 +350,16 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
     scene.add(ring);
     return ring;
   });
-  let voice = 'off';
-  const setVoice = (state) => { voice = ['listening', 'muted', 'denied', 'speaking'].includes(state) ? state : 'off'; };
+  // `look` is voice-look.js's: { mark: 'listening' | 'muted' | 'denied' | 'off', rings, dim }; the microphone and the speech are kept apart.
+  let voice = { mark: 'off', rings: false, dim: false };
+  const setVoice = (look) => { voice = look; };
   const voiceTick = () => {
     const t = performance.now() / 1000;
-    micOn.material.opacity = voice === 'listening' || voice === 'speaking' ? (voice === 'listening' ? 0.72 + 0.25 * Math.sin((t * Math.PI * 2) / 2.6) : 0.5) : 0;
-    micOff.material.opacity = voice === 'muted' || voice === 'denied' ? 0.9 : 0;
-    micOff.material.color.set(voice === 'denied' ? 0xffb020 : 0xff5040);
+    micOn.material.opacity = voice.mark === 'listening' ? (voice.dim ? 0.5 : 0.72 + 0.25 * Math.sin((t * Math.PI * 2) / 2.6)) : 0;
+    micOff.material.opacity = voice.mark === 'muted' || voice.mark === 'denied' ? 0.9 : 0;
+    micOff.material.color.set(voice.mark === 'denied' ? 0xffb020 : 0xff5040);
     speakRings.forEach((ring, i) => {
-      const phase = voice === 'speaking' ? (((t / 1.4) + i / speakRings.length) % 1) : -1;
+      const phase = voice.rings ? (((t / 1.4) + i / speakRings.length) % 1) : -1;
       ring.visible = phase >= 0;
       if (phase >= 0) { ring.scale.setScalar(size * (0.012 + 0.07 * phase)); ring.material.opacity = 0.7 * (1 - phase); }
     });
