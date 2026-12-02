@@ -11,19 +11,19 @@ later changes: the name `lamp`, the module-level API, Mirror in the guide.
   (`websockets==16.1.1`), no console script.
   - `src/lamp/wire.py`: Foxglove ws-protocol v1 binary framing.
   - `src/lamp/client.py`: `Lamp`: `topics`, `services`, `listen`, `subscribe`, `latest`,
-    `publish`, `call`, `think_fast`, `think_slow`, `close` and `with`.
+    `publish`, `call`, `think_fast`, `think_slow`, `move`, `close` and `with`.
   - `src/lamp/__init__.py`: the module is the lamp, rospy-style: `lamp.connect()` (or `$LAMP`)
     makes the default connection the module's functions use; a second `connect()` returns another
     `Lamp` and leaves the default alone.
   - `tests/`: `fake_bridge.py`, the server side written from the spec, which records anything a
-    client does against it; 57 tests over every call, the examples and the module.
+    client does against it; 65 tests over every call, the examples and the module.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the one-page guide.
 
 ## Test status
 
-- 57 pytest pass on Python 3.12 (`python/.venv`), 3.10 and 3.11; 12 of 12 repeat runs clean
-  with `-W error`.
+- 65 pytest pass on Python 3.12 (`python/.venv`); the 57 before `move` also on 3.10 and 3.11,
+  and 12 of 12 repeat runs clean with `-W error`.
 - Against Foxglove's own reference server (`foxglove-websocket` 0.1.4): connect, topics, services,
   listen, latest, publish and call all worked.
 - Reviewer-three's two P2s on #9423 are fixed, each with a test (`test_backpressure.py`).
@@ -71,6 +71,12 @@ later changes: the name `lamp`, the module-level API, Mirror in the guide.
   `get_observation`'s `data.answer` of the newest observation, as #9400 reads it). `failed` and
   `stopped` raise `ServiceError`, `needs_input` returns the agent's words, and a timeout raises
   `Timeout` while the task goes on.
+- **`move()`** takes degrees from standing in a move's joint order (head pitch, head roll, base
+  yaw, shoulder, elbow; `crates/body/src/moves.rs`) with the body's own signs (the pitch positive
+  up, which is fewer counts; the others with more; docs/control.md and lamp-school's `body.ts`).
+  It sends `body/mood` whole encoder counts (4,096 a turn), rounded as lamp-school's `toCounts`
+  rounds, so a pose is the same counts on Mirror. It checks only the frames' shape; reach, speed,
+  length and name are the body's to judge, and a refusal shows on `body/gesture`.
 
 ## DESIGN gaps, from the client's side
 
