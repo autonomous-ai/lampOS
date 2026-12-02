@@ -1339,6 +1339,54 @@ MEANING_FIXES: dict[str, tuple[str, str]] = {
 }
 
 
+# Topics a product lamp doesn't publish, so a developer reads "off", never
+# "missing": the unit whose switch turns it on, the switch, and how it comes
+# on. Each switch is checked to be off in that product unit still (outside
+# its comments), so one turned on stops the run until it goes from here.
+OFF_ON_PRODUCT: dict[str, tuple[str, str, str]] = {
+    "ears/body": ("lamp-ears.service", "LAMP_EARS_BODY_SOUNDS=on",
+                  "on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing "
+                  "is told until a bar is measured (docs/switches.md)"),
+    "stop/heard": ("lamp-name.service", "--stop-least",
+                   "on with `lamp-name --stop-least` (docs/stop-word.md)"),
+    "mic2/sleep_audio": ("lamp-voice.service", "LAMP_SLEEP_HEARS_NAME=on",
+                         "on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for "
+                         "the lamp's name alone"),
+}
+
+# How often a topic really comes, where a lamp was measured below what its
+# declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second).
+RATE_NOTES: dict[str, str] = {
+    "camera/image": "about 1.67 a second on a lamp (declared: at least every 500 ms)",
+}
+
+# What a developer needs to know of a topic that its sources don't say, as
+# programs on a lamp found it (the Mac 3 laptop run, 3 Dec): put before the
+# topic's own meaning, in its row and on its page.
+TOPIC_NOTES: dict[str, str] = {
+    "light/state": "The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a "
+                   "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
+    "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
+                   "program's `lamp.light()` included, which shows here only.",
+}
+
+# About how many topics a lamp lists (`lm ls`): 131 on the rc1 run, 3 Dec. It
+# changes with what runs on the lamp (a program's own topics, a part that is
+# off), so it is said as "about".
+LAMP_LISTS_ABOUT = 130
+
+
+def off_on_product_checked() -> None:
+    """Each topic said off on a product lamp still is: its switch is not set
+    in its product unit."""
+    for topic, (unit, switch, _) in OFF_ON_PRODUCT.items():
+        path = LAMPOS / "deploy/product" / unit
+        need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
+        lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
+        need(not any(switch in line for line in lines),
+             f"{rel(path)} sets {switch}: {topic} is on in the product now; take it out of OFF_ON_PRODUCT")
+
+
 def rate_text(declaration: dict | None) -> str:
     if not declaration:
         return "—"
@@ -1369,7 +1417,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         sources.setdefault(entry["topic"], []).append(entry["from"])
     seen = examples.get("topics", {})
     made = {
-        "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "about 5 a second while the eyes' camera is open",
+        "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
                         "who": ("the bridge, from `lamp-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
@@ -1377,6 +1425,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                               "who": ("the bridge's `think/slow`", "any client that asked")},
     }
     topics = sorted(set(declared) | set(seen) | set(made))
+    for noted in [*OFF_ON_PRODUCT, *RATE_NOTES, *TOPIC_NOTES]:
+        need(noted in topics, f"{noted}, noted in gen.py, is no topic of the lamp's now")
     page = Page(rust)
     grouped: dict[str, list[str]] = {}
     for topic in topics:
@@ -1408,7 +1458,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "**Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. "
         "An `event` topic keeps nothing: a listener gets what happens from then on. The bridge says it in each "
         "channel's `lamp_kind` (`unknown` for an undeclared topic). **Rate** is what the publisher promises "
-        "(`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read.",
+        "(`period`) and how long a value means anything (`lifespan`); **seen** is what one lamp sent while it was read, "
+        "or `off on a product lamp` for a topic whose part doesn't run there, with how it comes on.",
         "",
         "**Made by the bridge**, not on the bus: `camera/jpeg` (the eyes' newest frame), `think/slow/events`, "
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
@@ -1432,9 +1483,11 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             m = made.get(topic)
             kind = (d or {}).get("kind") or (m or {}).get("kind") or (seen.get(topic) or {}).get("lamp_kind") or "unknown"
             kind_type = (d or {}).get("type") or (m or {}).get("type") or (seen.get(topic) or {}).get("type") or "json"
-            what = first_sentence(meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", [])) or "")
+            what = first_sentence(TOPIC_NOTES.get(topic) or meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", [])) or "")
+            rate = RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)
+            seen_text = "off on a product lamp" if topic in OFF_ON_PRODUCT else measured_text(seen.get(topic))
             lines.append(f"| [`{topic}`](#{anchor(topic)}) | `{kind_type}` | {kind} | "
-                         f"{(m or {}).get('rate') or rate_text(d)} | {measured_text(seen.get(topic))} | {what or '—'} |")
+                         f"{rate} | {seen_text} | {what or '—'} |")
         for topic in grouped[group]:
             d = declared.get(topic)
             m = made.get(topic)
@@ -1442,10 +1495,11 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             kind = (d or {}).get("kind") or (m or {}).get("kind") or (s or {}).get("lamp_kind") or "unknown"
             type_name = (d or {}).get("type") or (m or {}).get("type") or (s or {}).get("type") or "json"
             lines += ["", f'<a id="{anchor(topic)}"></a>', "", f"### `{topic}`", ""]
+            off = OFF_ON_PRODUCT.get(topic)
             facts = [f"**Type** `{type_name}`" + (f" v{d['version']}" if d and d.get("version") else ""),
                      f"**Kind** {kind}",
-                     f"**Rate** {(m or {}).get('rate') or rate_text(d)}",
-                     f"**Seen** {measured_text(s)}"]
+                     f"**Rate** {RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)}",
+                     f"**Seen** off on a product lamp: {off[2]}" if off else f"**Seen** {measured_text(s)}"]
             if d is None and m is None:
                 facts.append("**Declared** by its publisher outside `lamp-msgs`' catalogues" if type_name not in ("json", "") else "**Declared** nowhere: the bus names no type")
             lines.append(" · ".join(facts))
@@ -1461,6 +1515,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                 meaning = first_sentence(rust.topic_docs[topic])
             if not meaning and obj:
                 meaning = first_sentence(obj.doc)
+            if topic in TOPIC_NOTES:
+                lines += ["", TOPIC_NOTES[topic]]
             lines += ["", meaning or "—"]
             w = who.get(topic) or {}
             publishers = "; ".join(w.get("publishers", [])) or (m or {}).get("who", ("", ""))[0]
@@ -1567,7 +1623,10 @@ SERVICES = {
         "request": [
             ("face", "object or null", "`{x, y, size, turned}`, as the eyes send it (crates/body/src/gaze.rs): `x` and `y` the face's centre from the middle, −1 left or top to +1 right or bottom; `size` its height as a share of the picture's; `turned` how far its nose is from between its eyes, a number; `null` for none."),
         ],
-        "response": "`{\"sent\":true}` once the datagram is taken.",
+        "response": "`{\"sent\":true}` once the datagram is taken, whatever the body does with it. A gaze moves the head "
+                    "only while the lamp stands and no hand holds it: a folded or held lamp takes it and does nothing. "
+                    "Whether this lamp stands at all: `body/limits`' `stands`; asleep, folded for the night: "
+                    "`expression/state`'s `asleep`; a hand on it: `body/hand`.",
         "example": ({"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}}, {"sent": True}),
     },
     "actions/call": {
@@ -1647,19 +1706,20 @@ SERVICES = {
     },
     "apps/deploy": {
         "socket": None,
-        "does": "Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised (started again after it ends, 1 s then doubling to 30 s). Its output comes on the bridge's `apps/<name>/log` channel.",
+        "does": "Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure (an exit code other than 0, a signal), 1 s then doubling to 30 s; one that exits 0 is `finished` and runs again only on `apps/start`, unless deployed with `restart: \"always\"`. Its output comes on the bridge's `apps/<name>/log` channel.",
         "request": [
             ("name", "string", "1 to 32 of `a-z`, `0-9` and `-`."),
             ("entry", "string", "The file to run, `main.py` unless given; one of `files`."),
             ("files", "object", "Each file's relative path (plain parts, never `..`) to its bytes in base64, at most 5 MiB in all."),
+            ("restart", "string", "`on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running."),
         ],
-        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address; the lamp library and its `websockets` are on its path.",
+        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.",
         "example": ({"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}},
                     {"name": "hello", "state": "running", "pid": 4242, "started": 1796227200.5, "restarts": 0, "last_exit": None}),
     },
     "apps/start": {
         "socket": None,
-        "does": "Start a deployed program that was stopped.",
+        "does": "Start a deployed program that was stopped or finished.",
         "request": [("name", "string", "The program's name.")],
         "response": "The app as `apps/list` gives it.",
         "example": ({"name": "hello"}, {"name": "hello", "state": "running", "pid": 4250, "started": 1796227300.1, "restarts": 0, "last_exit": None}),
@@ -1682,7 +1742,7 @@ SERVICES = {
         "socket": None,
         "does": "The programs on the lamp and how each is.",
         "request": [],
-        "response": "A list (not an object) of `{name, state, pid, started, restarts, last_exit}`: `state` is `starting`, `running`, `stopping`, `restarting` or `stopped`, `stopped` only once nothing of the app runs; `started` seconds since 1970; `last_exit` `{code, signal, at}`.",
+        "response": "A list (not an object) of `{name, state, pid, started, restarts, last_exit}`: `state` is `starting`, `running`, `stopping`, `restarting`, `finished` (exited 0, not started again until `apps/start`) or `stopped`, `finished` and `stopped` only once nothing of the app runs; `started` seconds since 1970; `last_exit` `{code, signal, at}`.",
         "example": ({}, [{"name": "hello", "state": "running", "pid": 4242, "started": 1796227200.5, "restarts": 0, "last_exit": None}]),
     },
     "apps/logs": {
@@ -1809,7 +1869,9 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     return "\n".join([
         "# The lamp developer reference",
         "",
-        f"- [topics.md](topics.md): every topic ({count}), grouped by body, senses, people and the room, voice, light, "
+        f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
+        f"{LAMP_LISTS_ABOUT}, `lm ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
         "for every other (below).",
@@ -1857,6 +1919,7 @@ def generate() -> dict[str, str]:
     )
     need(not kept, f"{rel(EXAMPLES)} holds real values of topics that may only have made-up ones: "
          f"{', '.join(kept)}; capture again with this gen.py")
+    off_on_product_checked()
     return render(rust, found, msgs_meanings(), bus_map(), bridge(), examples)
 
 
