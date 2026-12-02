@@ -1,75 +1,77 @@
 # Developer kit product lifecycle
 
-The app's existing developer setting, control.set, controls the bridge on
-port 8765, camera/image publication and Tasks' think/fast socket together.
-There is no new pairing or SDK dependency and no provider key in the bridge.
-Kit implementation belongs under dev/: the bridge is in dev/bridge,
-Mirror belongs in dev/mirror, and this product lifecycle helper is dev/product.
-The first bridge cut is guarded by its product unit's exact LAMP_BRIDGE=on
-ExecCondition; its command line also remains usable by hand.
+The kit is independent of the app's **Connect SDK** setting (`control.set`).
+Connect SDK controls lamp-control's network door and local agent setting; it
+does not enable, disable, restart, or recover the kit. An app row for the kit
+is a later change. The existing developer/monitor settings are not reused.
 
-The sole stored owner choice is
-/etc/systemd/system/lamp-control.service.d/developer.conf. While enabled,
-its fixed content sets LAMP_CONTROL, LAMP_BRIDGE, LAMP_EYES_CAMERA_IMAGE and
-LAMP_TASKS_THINK to on. The bridge, eyes and tasks units read that same file
-through their developer-kit.conf symlinks. These links are permanent product
-wiring, not independently stored choices. A missing choice leaves every kit
-flag off. An unknown local setting is refused instead of overwritten. A conflicting
-shared drop-in is preserved, its reader is stopped, and closure stays pending
-until that conflict is resolved.
+The kit's sole stored choice is `/etc/lampOS/kit/on`: a regular file owned by
+root, mode **0644**, containing exactly `on\n`. Its directory is root-owned
+0755, so `lampos` can read the choice but cannot change it. Missing, unreadable,
+symlinked, wrongly owned, wrongly permissioned, or malformed flags fail closed.
+`lamp_update::developer::on() -> bool` reads only this flag and returns false
+on any validation error. It never reads Connect SDK state or an environment
+override. A root-owned invalid existing flag is refused when enabling, rather
+than silently adopted.
 
-A product change holds the updater lock before writing and through service
-changes. It stops the bridge first, commits one atomic owner file, reloads
-systemd, restarts previously active Eyes and Tasks, restarts Control, and starts Bridge last
-when enabling. A repeated successful On restarts nothing. An Off always stops
-a stray bridge, removes the owner and local-agent choices, and restarts only
-readers whose enabled configuration changed. Control keeps serving its local
-product sockets with the network developer door closed. The independent dev
-monitor setting is unchanged.
+Root changes the choice with `lamp-setup kit on` or `lamp-setup kit off`.
+There is no alternate path argument and no kit operation on the app's change
+socket. The command requires effective uid 0 before creating records or making
+service changes, then holds the updater lock through the complete transition.
+It stops Bridge, atomically writes or removes the flag, reloads systemd,
+restarts previously active Eyes/Tasks, and starts Bridge last when enabling.
+Control is never restarted by a kit change. Repeating a successful On does
+nothing; Off always stops a stray Bridge.
 
-The helper reports success only after applying the group. The normal change
-latency target is below 10 seconds; physical timing remains unmeasured. Cloud
-waits up to 120 seconds for control.set; timeout is failure, never success. A failed apply
-removes the enabled choice and attempts every closure; a reader whose off
-restart fails is stopped. It reports refusal and retains developer.pending
-beside developer.conf, so a retry or the next updater round completes closure.
-Before any stop, including an already-Off stray bridge, the marker is written
-and synced. It records which Eyes/Tasks readers were active before the change;
-On, Off and updater recovery restart those readers even if a failed transition
-left them inactive. Readers already inactive without recovery debt stay inactive.
-A failed state query refuses before changing services. The marker is cleared
-only after restoration and the requested group change both succeed.
-A failure never claims a closed or ready kit. A cut while a request is pending
-is not an acknowledged setting change. The marker is removed on success and
-wiped on reset. Reset stops lampos.target, including the bridge; shared links
-without their target enable nothing at the next boot or setup in place.
+`lamp-setup kit check` is read-only and does **not** require root. It returns
+success only when `developer::on()` is true. The product Bridge unit runs as
+`User=lampos`, with `ConditionPathExists=/etc/lampOS/kit/on` and
+`ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check`. Thus a flag's
+mere presence is insufficient to start Bridge. The 0644 file and 0755 folder
+allow this unprivileged check under `ProtectSystem=strict`; no root execution
+prefix or write access is granted. Bridge has no provider key or pairing step.
 
-The unit owns StateDirectory=lampos-bridge (0700) and sets
-LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps for developer-deployed programs.
-Systemd makes that directory writable under ProtectSystem=strict. Reset wipes
-the whole /var/lib/lampos-bridge store after stopping the target. App deployment
-and supervision are a separate bridge implementation, not proven by this unit.
+Before stopping any service, the helper writes and syncs
+`/etc/lampOS/kit/pending`, recording which Eyes/Tasks readers were active.
+A failed apply removes the flag, attempts all closures, stops a reader whose
+off restart fails, and retains debt. A retry or the next updater round recovers
+closed before fetching an update. It restores only readers previously active
+or already owed by the interrupted transition. A failed state query changes
+neither services nor the flag. Success is reported only after restoration and
+the requested transition; the marker is then removed. Physical transition
+latency has not been measured; the target remains below 10 seconds.
 
-Updater level 14 is required for bridge-bearing product releases: an older
-updater's compiled product list does not contain the bridge. It must climb
-before switching parts. Install and upgrade create the shared wiring and
-migrate the previous fixed developer On text, so an already-enabled lamp does
-not require a toggle. The camera and Tasks product units explicitly default
-their new flags to off; their changed units are restarted in the ordinary
-update transaction. Rollback preserves the owner's choice, and old binaries
-ignore new environment flags. Install itself retains its starts-nothing rule.
+Install, upgrade, and rollback never create a kit flag or import an app choice.
+They preserve an existing kit choice and remove only the recognized obsolete
+`developer-kit.conf -> ../lamp-control.service.d/developer.conf` links.
+No new shared drop-in links are created, including during activation. Foreign
+drop-ins are preserved and refused, with every other owned link still cleaned.
+The installer records reload debt before cleanup and retains its starts-nothing
+rule. Legacy Connect SDK drop-in contents are left alone.
 
-The physical privacy switch, software mute, camera permits and local actuator
-safety remain authoritative. Developer mode grants no camera permit and opens
-no second camera owner. The camera implementation and Tasks think endpoint
-are separate cuts: environment derivation is tested here, and on-device
-publication, socket readiness, latency and privacy revocation need those cuts
-and a device check. The bridge's first cut does not implement --version; its
-binary-version/UNKNOWN handling in new build tooling is not inferred here.
+The original dangling-link failure was a filesystem-consumer failure. In
+systemd v252, the [drop-in loader](https://github.com/systemd/systemd/blob/v252/src/core/load-dropin.c#L90-L110)
+calls [config_parse](https://github.com/systemd/systemd/blob/v252/src/shared/conf-parser.c#L271-L284),
+which logs ENOENT at debug level and returns zero. A dangling .conf link adds
+no settings and does not itself fail unit loading. The new lifecycle removes
+that dependency entirely rather than relying on missing-target behavior.
 
-Current service boundary: memory/call is explicitly refused by the bridge;
-its underlying 0600 socket belongs to lampos-memory. Adding a group
-alone does not solve that mode. This patch does not change memory permissions;
-the first builder owns its explicit serviceCallFailure refusal for this cut
-(#9419, 2 December 21:25). A developer-only memory hook is deferred until after
-the hackathon. Do not count memory/call as an integrated passing service.
+Reset stops `lampos.target`, including Bridge, then clears `/etc/lampOS/kit`
+(flag, pending marker, and interrupted-write temporaries) and the entire
+`/var/lib/lampos-bridge` application store. The Bridge unit creates its store
+with `StateDirectory=lampos-bridge`, mode 0700, and sets
+`LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
+
+Bridge-bearing releases require updater level 14, since older compiled product
+lists do not include Bridge. Kit implementation lives under `dev/`: `bridge`,
+`mirror`, and this `product` lifecycle helper. Camera publication, Tasks'
+think/fast endpoint, and the skills helper are separate implementation cuts;
+they must use the independent kit choice. Physical privacy, software mute,
+camera permits, and actuator safety remain authoritative. This lifecycle does
+not grant a camera permit or create a second camera owner.
+
+No device timing, publication, socket readiness, or privacy-revocation result is
+claimed by host tests. The bridge's first cut does not implement `--version`.
+`memory/call` remains explicitly refused; its 0600 socket belongs to
+lampos-memory. This change neither alters memory permissions nor claims that
+service as an integrated pass.

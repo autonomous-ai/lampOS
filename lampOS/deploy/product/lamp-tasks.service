@@ -17,8 +17,6 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
-# Shared developer-kit.conf follows the existing owner developer setting.
-Environment=LAMP_TASKS_THINK=off
 Type=exec
 User=lampos
 Group=lampos

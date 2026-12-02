@@ -47,6 +47,12 @@ usage: lamp-setup COMMAND [OPTIONS]
   resume-reset --plan FILE [--enable]
       At start, before the lamp: finish a reset a power cut interrupted.
       Without --enable it only says whether one is unfinished.
+  kit on|off
+      Root only: set or clear the independent developer kit switch under
+      the updater lock. Connect SDK in the app is unaffected.
+  kit check
+      Read-only, for the bridge unit: succeeds only for a valid root-owned
+      /etc/lampOS/kit/on flag (0644). Missing or invalid means off.
   change --config FILE [--bus-root PATH] [--enable]
       Root's helper for changes after setup (#1959): one request line on
       standard input from lamp-cloud, a name or the time zone, checked and
@@ -232,6 +238,20 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         "forget-agents" | "forget-engine-homes" | "forget-logs"
     ) {
         return forget_dry_run(&command, given);
+    }
+    if command == "kit" {
+        return match lamp_setup::kit::parse(&given.collect::<Vec<_>>())? {
+            lamp_setup::kit::Request::Check => Ok(lamp_update::developer::on()),
+            lamp_setup::kit::Request::Change(on) => {
+                let paths = lamp_update::developer::Paths::under(Path::new("/"));
+                let records = lamp_update::records::Records::new(PathBuf::from(
+                    lamp_update::install::RECORDS,
+                ));
+                lamp_setup::kit::change(on, &paths, &records, &mut lamp_setup::change::Systemctl)?;
+                println!("kit {}", if on { "on" } else { "off" });
+                Ok(true)
+            }
+        };
     }
     if command == "change" {
         return change(given);
