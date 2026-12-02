@@ -127,6 +127,20 @@ def test_exact_program(page, bridge, capsys):
         assert bridge.calls == [] and bridge.published == []
 
 
+def test_slow_displays_reported_progress_text(bridge, monkeypatch, capsys):
+    monkeypatch.setattr(fixtures.FakeAgent, "_step", lambda self, n, kind, tool="", **more: {
+        "task": 42, "n": n, "run": 100, "kind": "progress", "tool": "",
+        "about": f"Reading source {n}", "untrusted": True,
+    })
+    exec(program("09-think-slow"), {"__name__": "__main__"})
+    assert capsys.readouterr().out == (
+        "Step: Reading source 1\nStep: Reading source 2\n"
+        "Final: Take a short stretch break.\n"
+    )
+    assert [name for name, _ in bridge.calls] == ["think/slow"]
+    assert not bridge.published and lamp._default.closed
+
+
 def test_refused_speech_does_not_nod_or_retry(bridge):
     bridge.remove_service("voice/say")
     bridge.add_service("voice/say", lambda request: {"outcome": "muted"})
