@@ -4,6 +4,12 @@ Open Mirror, read a topic, then make one small thing happen. These nine lessons
 use one Python environment and one file per lesson. You do not need ROS, a new
 command-line tool, a workspace or a build.
 
+This path covers the **first release**: the developer bridge, Mirror and
+`lampos-kit` 0.1.32, including topics, services, completion-aware moves and
+gestures, temporary light, and think fast/slow. Programs run on your laptop.
+**COMING LATER:** deployment onto the lamp, the skills framework, simulator and
+generated reference. None is a prerequisite or an alternative setup route here.
+
 | Order | Lesson | What you get | Budget |
 |---|---|---|---|
 | 1 | [Connect and open Mirror](01-connect.md) | A visible lamp, then a Python connection | 8 min |
@@ -22,19 +28,23 @@ Python block becomes one file; the displayed output tells you what to check.
 Values marked `<...>` vary. An error is a stopped step, not a cue to rerun a
 speech, move or remote task automatically.
 
-The developer bridge must already be running. Installing Python does not start
-it. You can also start with the [simulated lamp](../README.md#6-no-lamp-run-the-sim).
-Page 8 needs a configured fast model. Page 9's complete progress-and-answer flow
-is still an automated-test exercise until verified on your lamp.
+The developer bridge must already be running on a lamp. The authorized organizer
+enables the independent kit there with `sudo lamp-setup kit on`; installing
+Python does not enable it. The app's **Connect SDK** is a separate setting.
+Page 8 needs a ready fast-model endpoint, and page 9 needs a ready slow-task
+agent. A service appearing in Mirror is not enough to establish either.
 
 Pages 1, 2 and 7 only read. The other pages can speak, move, create a topic, call
 a model or create a remote task; use a lamp you can operate with clear space
 around it. A drawing or `sent: true` is not proof of physical motion. Keep the
 camera/microphone privacy settings as found.
 
-Recording and replay come later. The [starter examples](../examples/README.md)
-provide a bounded recorder. Agree what may be recorded and where it will be
-stored first; replay goes onto demonstration topics, not live sensor topics.
+The [verification record](VERIFICATION.md) separates local fixture checks from
+lamp results. In the reported RC2 checks, the exact page-6 `wait=True` program
+passed, page 4 had an intermittent bridge race awaiting RC3, and page 8 reported
+`no-fast-socket`. Page 5 has no verified natural-arrival run. The raw delivery
+checks in pages 3 and 5 remain intentional; they do not report completed motion.
+These limits do not turn fixture output into a physical or model qualification.
 
 ## Verify the pages
 
