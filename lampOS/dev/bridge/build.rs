@@ -3,9 +3,10 @@
 //! (`include_bytes!`) for each. Mirror's from `dev/mirror/dist/` (built by
 //! Mirror's own tools), which `src/http.rs` serves; the library's from
 //! `dev/python/src/lamp/` and its `websockets` from
-//! `dev/python/vendor/websockets/`, which `src/apps.rs` unpacks. Without
-//! them the lists are empty: the bridge serves a one-line page, and refuses
-//! a deploy.
+//! `dev/python/vendor/websockets/`, which `src/apps.rs` unpacks and
+//! `src/pip.rs` makes wheels of, with `dev/python/pyproject.toml`. Without
+//! them the lists are empty: the bridge serves a one-line page, refuses a
+//! deploy, and has no wheels.
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -54,6 +55,9 @@ fn main() {
     }
     if python.is_dir() {
         println!("cargo:rerun-if-changed=../python");
+    } else {
+        // Its arrival seen, as Mirror's is.
+        println!("cargo:rerun-if-changed=..");
     }
     library.retain(|(name, _)| !name.contains("__pycache__") && !name.ends_with(".pyc"));
     library.sort();
@@ -65,6 +69,17 @@ fn main() {
         code.push_str(&format!("    ({name:?}, include_bytes!({path:?})),\n"));
     }
     code.push_str("];\n");
+    // Its `pyproject.toml`, which names the wheels `/pip/` serves (`src/pip.rs`).
+    let pyproject = fs::canonicalize(python.join("pyproject.toml"))
+        .ok()
+        .filter(|path| path.is_file())
+        .and_then(|path| path.to_str().map(str::to_owned));
+    code.push_str(&match pyproject {
+        Some(path) => {
+            format!("pub static PYPROJECT: Option<&[u8]> = Some(include_bytes!({path:?}));\n")
+        }
+        None => "pub static PYPROJECT: Option<&[u8]> = None;\n".to_owned(),
+    });
     write_if_changed(&out.join("python_files.rs"), &code);
 }
 
