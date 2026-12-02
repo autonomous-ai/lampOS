@@ -4294,7 +4294,12 @@ night away).
   (never the lamp's memory), made 0700 whatever the umask (C108: lamp-memory
   refuses a store folder others can enter), writes the day and prints Days' accepted and
   dropped counts per kind and the reasons; without it, the model's proposed
-  counts per kind.
+  counts per kind. With `--socket PATH --person ID [--day YYYY-MM-DD]
+  [--chapters --week MONDAY]` after `--nightly`, it runs the voice's own
+  night instead against the lamp-memory on that socket, for that person's
+  past day (the night's clock at the next day's 03:30 local) and then that
+  week's chapter (the Monday after it, 03:30), and prints counts and job
+  ids only (second-voice.md, "One nightly pass through the relay").
 - **Tests:** `nightly::tests` (the hours, quiet and slide; people and days;
   batches; the call, byte and token caps and a new night; speech and the
   slide during a call; a timeout and an unread reply; one more try after a
