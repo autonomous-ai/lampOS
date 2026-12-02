@@ -2,8 +2,9 @@
 
 For the builder who owns the pull request and its upkeep from here. Branch
 `first/kit-camera`, cut from `lamp-voice` at `6ec9b1353`; pull request #9426.
-Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered in
-the commit after it: "The two HOLDs on #9426" below.
+Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
+`9c28367f6`, and the Reviewer's HOLD at `9c28367f6` in the commit after it:
+"The HOLDs on #9426" below.
 
 ## What is done
 
@@ -38,8 +39,12 @@ the commit after it: "The two HOLDs on #9426" below.
   `kept::forget_all` calls (not permitted, failed, full-size retry, fast
   reader's reopen); `alive(permit.held())` beside `bus.tick`. Usage text
   updated.
+- Docs: `docs/switches.md` (a row in "The other parts", counted `off`),
+  `docs/msgs.md` (the `ImageRef` row and the "nothing publishes" line),
+  `docs/eyes.md` ("The camera stream: `camera/image`" under "On the bus", and
+  the "no frame is written" line), `docs/skills.md` (one stale line).
 
-## The two HOLDs on #9426, and what answers them
+## The HOLDs on #9426, and what answers them
 
 - **P1, a frame left beside the file** (Reviewer-three's probe, and the
   Reviewer's test through `CameraImage::closed`): a failed write or rename
@@ -64,13 +69,22 @@ the commit after it: "The two HOLDs on #9426" below.
   undone, said in eyes.md: a reader that opened the file before keeps what it
   read, and a hold that ends between the last ask and the message lets that
   one message out, naming a file the next turn removes.
+- **P2 again, at `9c28367f6`: a failed first write's debt** (the Reviewer,
+  with a real permission socket): the stream's first write whose rename and
+  removal both fail left the whole frame beside the file with no hold and no
+  close recorded, so a turn after the permission was taken back and given
+  again as another hold forgot it. Now the hold is recorded before the
+  write, so whatever is on the disk is that hold's, said or not, and goes at
+  the first turn under another hold or none; and every turn under the same
+  hold tries again to remove a leftover beside the file, leaving the frame
+  in place. Test: `a_failed_first_writes_frame_goes_at_the_next_turn_once_the_hold_changes`
+  (their sequence with `permit::Permit` on a socket pair, then the same-hold
+  leftover beside a frame in place, then a revoke; skipped as root).
 - Each of these was checked to fail with its fix taken out: no cleanup on an
   error, no cleanup of what is beside the file at a forget, no retry of a
-  failed removal, and no hold check each made the named tests fail.
-- Docs: `docs/switches.md` (a row in "The other parts", counted `off`),
-  `docs/msgs.md` (the `ImageRef` row and the "nothing publishes" line),
-  `docs/eyes.md` ("The camera stream: `camera/image`" under "On the bus", and
-  the "no frame is written" line), `docs/skills.md` (one stale line).
+  failed removal, and no hold check each made the named tests fail; with
+  `9c28367f6`'s logic put back, the debt test fails at "the failed first
+  write's frame stayed beside the file".
 
 ## Where `sight.jpg` comes from, and why the stream has its own file
 
@@ -90,17 +104,19 @@ at all, so nothing is encoded twice.
 
 - `cargo fmt -p lamp-eyes -- --check`, `cargo build -p lamp-eyes`,
   `cargo clippy -p lamp-eyes --all-targets -- -D warnings`: pass.
-- `cargo test -p lamp-eyes`: the new tests pass (`camera_image::tests`, 8: a
+- `cargo test -p lamp-eyes`: the new tests pass (`camera_image::tests`, 9: a
   frame said on a temporary bus root with its file renamed into place at
   0640 and decodable, the next held 250 ms, a cut frame not said, the file
   gone at a close and at drop; switch off, `ON`, `1`, bus off: nothing
-  declared, written or said; the SOF size read; the stamp; and the four for
-  the HOLDs above; `kept::tests`, 3 more for them). Two failures on
-  this Mac are not from this change: `tests::app_forget_trial_socket_regression`
+  declared, written or said; the SOF size read; the stamp; and the five for
+  the HOLDs above; `kept::tests`, 3 more for them). Failures on this Mac
+  that are not from this change: `tests::app_forget_trial_socket_regression`
   binds a socket under macOS's long `TMPDIR` ("path must be shorter than
-  SUN_LEN"; passes with `TMPDIR=/tmp`), and
-  `required_face::runtime::tests::app_forget_socket_first_repeated_and_delayed_storage`
-  once missed its 1 s bound under the full parallel run (passes alone, 3 of 3).
+  SUN_LEN"; passes with `TMPDIR=/tmp`), and two `required_face::runtime`
+  tests (`app_forget_socket_first_repeated_and_delayed_storage`,
+  `app_forget_socket_storage_error_is_not_missing_or_success`) miss their
+  1 s bound under the full parallel run at load averages of 15 to 30; the
+  whole suite passes with `--test-threads=1`.
 - Linux ARM64 type-check: `cargo clippy --target aarch64-unknown-linux-gnu
   -p lamp-eyes --all-targets -- -D warnings` passes on the host with a
   stand-in C compiler and archiver (tract-linalg's kernels are not built) and
