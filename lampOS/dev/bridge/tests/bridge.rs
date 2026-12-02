@@ -234,6 +234,31 @@ impl Client {
         }
     }
 
+    /// The channel of `topic` once the bridge tells it as `kind`
+    /// (`lamp_kind`).
+    async fn channel_of_kind(&mut self, topic: &str, kind: &str) -> Value {
+        let until = Instant::now() + WAIT;
+        loop {
+            if let Some(channel) = self
+                .channels
+                .iter()
+                .find(|channel| channel["topic"] == topic && channel["lamp_kind"] == kind)
+            {
+                return channel.clone();
+            }
+            let told: Vec<&Value> = self
+                .channels
+                .iter()
+                .filter(|channel| channel["topic"] == topic)
+                .collect();
+            assert!(
+                Instant::now() < until,
+                "{topic} is not told as {kind}: {told:?}"
+            );
+            let _ = tokio::time::timeout(Duration::from_millis(100), self.next()).await;
+        }
+    }
+
     async fn subscribe(&mut self, subscription: u32, topic: &str) {
         let channel = self.channel(topic).await;
         self.send(json!({"op": "subscribe", "subscriptions": [{"id": subscription, "channelId": channel["id"]}]}))
@@ -618,6 +643,80 @@ async fn a_client_may_advertise_a_topic_that_keeps_its_newest_value() {
         maker.send(channel).await;
         assert_eq!(status(&mut maker).await, why);
     }
+}
+
+/// The pre-read of rc2 (#9491), as a program on one connection runs it: a
+/// state published as `latest` on a topic it makes, a first listener kept
+/// open, `latest()`, then a second listener. A library holds one
+/// subscription to a topic on a connection, and gives `latest()` and a
+/// second listener the newest message it had only from a topic told as
+/// `latest` (rc2 told `unknown`: None, and nothing). So the topic is
+/// declared as asked, and told so to this connection and every other. And
+/// a second subscription to it, or one again, is given the kept value
+/// first, as a fresh one is.
+#[tokio::test]
+async fn a_programs_latest_topic_is_told_as_latest_and_every_listener_gets_its_value() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut program = Client::connect(&lamp).await;
+    program
+        .send(advertise(1, "kit/state", Some("latest")))
+        .await;
+    program.publish(1, json!({"n": 7})).await;
+    // The first listener, kept open.
+    let channel = program.channel_of_kind("kit/state", "latest").await;
+    assert_eq!(channel["schemaName"], "kit/Json", "{channel}");
+    let subscribe = |id: u32| json!({"op": "subscribe", "subscriptions": [{"id": id, "channelId": channel["id"]}]});
+    program.send(subscribe(1)).await;
+    assert_eq!(program.data(1).await, json!({"n": 7}));
+    // `latest()`, and a second listener on the same connection.
+    program.send(subscribe(2)).await;
+    assert_eq!(program.data(2).await, json!({"n": 7}));
+    // A listener again, once both let go.
+    program
+        .send(json!({"op": "unsubscribe", "subscriptionIds": [1, 2]}))
+        .await;
+    program.send(subscribe(3)).await;
+    assert_eq!(program.data(3).await, json!({"n": 7}));
+    // Another connection: the same kind and value; the other kind is
+    // refused, as on any declared topic.
+    let mut other = Client::connect(&lamp).await;
+    other.channel_of_kind("kit/state", "latest").await;
+    other.send(subscribe(1)).await;
+    assert_eq!(other.data(1).await, json!({"n": 7}));
+    other.send(advertise(1, "kit/state", Some("event"))).await;
+    assert_eq!(
+        status(&mut other).await,
+        "kit/state is declared latest: it keeps its value"
+    );
+}
+
+/// Only a topic clients made is declared for a client's ask: one the lamp
+/// had before is left as its programs leave it, so none of them is ever
+/// refused over a client's kind. A topic a client made without asking is
+/// declared when a client asks later.
+#[tokio::test]
+async fn only_a_topic_clients_made_is_declared_as_they_ask() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    // A lamp program listens on a topic nobody has declared yet.
+    let _listening = lamp.bus.subscribe("test/cmd", "fixture").unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.send(advertise(1, "test/cmd", Some("latest"))).await;
+    client.publish(1, json!({"go": true})).await;
+    client.send(advertise(2, "kit/again", None)).await;
+    client.publish(2, json!({"n": 1})).await;
+    client.channel_of_kind("test/cmd", "unknown").await;
+    client.channel_of_kind("kit/again", "unknown").await;
+    assert_eq!(lamp.bus.declaration("test/cmd").unwrap(), None);
+    // Asked for as `latest` later, by another program.
+    let mut later = Client::connect(&lamp).await;
+    later.send(advertise(1, "kit/again", Some("latest"))).await;
+    later.publish(1, json!({"n": 2})).await;
+    later.channel_of_kind("kit/again", "latest").await;
+    let declared = lamp.bus.declaration("kit/again").unwrap().unwrap();
+    assert_eq!(
+        (declared.type_name.as_str(), declared.kind),
+        ("kit/Json", Kind::Latest)
+    );
 }
 
 #[tokio::test]
