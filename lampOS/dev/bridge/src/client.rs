@@ -185,6 +185,7 @@ impl Client {
                     topic: &channel.topic,
                     schema_name: &channel.schema_name,
                     schema: channel.schema,
+                    kind: channel.kind,
                 })
                 .collect();
             let message = wire::advertise(&told);
@@ -266,6 +267,10 @@ impl Client {
             (None, Source::Made(made)) => (made.sender().subscribe(), None),
             (None, _) => return,
         };
+        // A kept value is only ever a `latest` message (`Told::tell`); and a
+        // topic declared an event's keeps none, whatever an undeclared
+        // publisher left in its file.
+        let kept = kept.filter(|_| channel.kind != crate::channels::EVENT);
         let task = self
             .tasks
             .spawn(forward(id, feed, receiver, kept, self.out.clone()));
