@@ -154,11 +154,15 @@ or with a window behind the person.
 - **The lamp's answer**, as scored, is the name held after the last look in
   each second, none while the last check left it unsure (the voice takes
   no name then). A look line during enrolment says no name.
-- **Replay** (not built): runs recorded frames through changed detection,
-  recognition and identity code on a Mac. It needs the identity decision,
-  now spread through the eyes' look loop, made one function both use. It
-  is trusted only once its decisions agree with the lamp's recorded ones
-  on at least 99 % of seconds of the same session.
+- **Replay** (being built): runs recorded frames through changed detection,
+  recognition and identity code on a Mac. Part 1 is done: the identity
+  decision is one function the look loop calls,
+  `lamp_eyes::identity::check` ([eyes.md](eyes.md), "The identity
+  decision"). Next, the replay itself, which also needs the recording to
+  carry what the hold reads from the faces' tracker on each look: the near
+  face's passing id, the id it follows, the ids in view and whether the
+  sitter is standing up. It is trusted only once its decisions agree with
+  the lamp's recorded ones on at least 99 % of seconds of the same session.
 
 ## Running a session on a lamp
 
