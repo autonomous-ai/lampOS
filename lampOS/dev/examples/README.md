@@ -7,13 +7,14 @@ use the same `lamp` calls you can use in your own project.
 ## Before you start
 
 Use an awake lamp whose holder has enabled the kit, with room to move. Run one
-recipe at a time. Python **3.10+** is required; install this client from GitHub,
-not the unrelated package named `lamp` on PyPI. From your checkout's root:
+recipe at a time. Python **3.10+** is required. Install `lampos-kit` from your
+lamp; `import lamp` and `lm` are unchanged. The PyPI package named `lamp` is
+unrelated. From your checkout's root:
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
+pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 export LAMP=lamp-xxxx.local
 cd lampOS/dev/examples
 ```
@@ -23,7 +24,13 @@ for the terminal/IDE under System Settings → Privacy & Security, and accept th
 browser's separate prompt. Open `http://lamp-xxxx.local:8765` for Mirror. The
 [kit guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-python/lampOS/dev/README.md)
 covers setup; these programs connect to a running bridge and install nothing
-on the lamp. Use the start guide’s install line; it will become the lamp-served wheel when available.
+on the lamp. With no lamp, install the integration checkout instead:
+
+```sh
+pip install --upgrade 'https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python'
+```
+
+Then follow [the simulator guide](../sim/README.md) and set `LAMP=localhost`.
 
 In a second terminal, activate the same venv and set the same `LAMP` to watch a
 recipe's topic with `lm echo`. Ctrl-C ends an echo; `--once` stops after one
@@ -84,18 +91,18 @@ Use `lm echo humans/faces/tracked` to see the boxes behind the movement.
 **What it does:** plays a small custom gesture built from four poses.
 
 **Run it:** `python new_gesture.py`. Expect a base turn with a small arm sway over 2.7 seconds,
-with `began`/`over` results in the terminal. A refusal prints one clear diagnostic
+plus 5–7 seconds to stand if folded; allow up to 20 seconds for `over`. A refusal prints one clear diagnostic
 and exits nonzero, without a traceback.
 
 **How it works:**
 - `POSES` keeps pitch/roll at zero, turns yaw ±15°, and offsets shoulder/elbow ±5°.
 - `lamp.move` converts units/signs and submits the sequence through `body/mood`.
-- A five-second window from submission requires `kit-curious` to say `began` before `over`.
+- `lamp.move(..., wait=True, timeout=20)` waits for the body, including standing up.
 - Names are like file names: reuse `kit-curious`; run only one copy at a time.
 
 **Try changing:** mirror the yaw offsets, or slow the frames a little.
 Keep first/last poses zero and the total duration between 1.5 and 10 seconds.
-If you extend it past the five-second feedback window, extend that deadline too.
+The 20-second wait includes standing up and the gesture; do not start another copy while waiting.
 The body can limit pitch to a few counts near home, so this move uses base and
 arm joints. It needs at least 171 counts of yaw reach; a tighter lamp may refuse it.
 For comparison, request the lamp's built-in nod with
@@ -196,12 +203,11 @@ if you missed its beginning. Keep private recordings local.
   Four frames 900 ms apart last 2.7 seconds, with zero first/last frames.
   The fixed `kit-curious` name reuses one of the body's 64 move slots, including
   when you edit its frames. Names are like file names, not request IDs. Run only
-  one copy at a time. Callback receipt times exclude pre-submission feedback;
-  `over` without a new `began` is ignored. Feedback loss or duplicate `began`
-  fails closed. The five-second deadline includes the bounded service call.
-  Payloads have no request ID/source timestamp: delayed old `began`/`over` or
-  another sender using this name cannot always be distinguished. This is a
-  single-run teaching example, not a concurrency-safe motion transaction.
+  one copy at a time. The shared client's `wait=True, timeout=20` subscribes
+  before submitting and waits for the body's result, including a folded start.
+  It matches the name; the protocol has no request ID, so overlapping or delayed
+  same-name feedback cannot be reliably attributed. Do not retry a timeout while
+  the previous gesture may still be running.
   Refusals are reported, not retried. Native reach, speed, hand and arbitration guards
   apply; see [body moves](../../docs/body.md#moves-from-files).
 - `voice/say` uses `exact: true` and `quiet: true` for a literal line, with a
