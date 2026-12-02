@@ -246,6 +246,84 @@ fn the_bridge_is_given_the_kits_folder_only_while_the_kit_is_on() {
 }
 
 #[test]
+fn turning_connect_sdk_on_or_off_changes_nothing_for_the_kit() {
+    use std::{
+        io::Write,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+        process::Stdio,
+    };
+    let lamp = lamp();
+    // A lamp's /etc under a root of the test's own: the kit's flag in its
+    // folders as a lamp has them, and the app's Connect SDK beside it.
+    let root = lamp.dir.path().join("root");
+    let at = |product: &str| root.join(product.trim_start_matches('/'));
+    let flag = at(lamp_msgs::kit::FLAG);
+    fs::create_dir_all(flag.parent().unwrap()).unwrap();
+    for folder in [at("/etc/lampOS"), at("/etc/lampOS/kit")] {
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let connect_sdk = at("/etc/systemd/system/lamp-control.service.d/developer.conf");
+    fs::create_dir_all(connect_sdk.parent().unwrap()).unwrap();
+    let me = fs::metadata(&root).unwrap().uid();
+    // The manage helper's answer to the bridge's list, as root's gives it.
+    let listed = || -> serde_json::Value {
+        let mut helper = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+            .env_clear()
+            .env(package::ANY_ASKER, "on")
+            .arg("asked")
+            .arg("--dir")
+            .arg(&lamp.skills)
+            .arg("--state-dir")
+            .arg(&lamp.state)
+            .arg("--key-file")
+            .arg(lamp.dir.path().join("store-key.pub"))
+            .arg("--push-dir")
+            .arg(&lamp.push)
+            .arg("--dev-dir")
+            .arg(&lamp.dev)
+            .arg("--kit-dir")
+            .arg(&lamp.kit)
+            .arg("--kit-flag")
+            .arg(&flag)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        helper
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"{\"list_kit\": {}}\n")
+            .unwrap();
+        serde_json::from_slice(&helper.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let (off, on) = (
+        serde_json::json!({ "refused": KIT_OFF }),
+        serde_json::json!({ "done": [] }),
+    );
+    // Connect SDK on, as the app's switch wrote it, and the kit off: off.
+    fs::write(
+        &connect_sdk,
+        "[Service]\nEnvironment=LAMP_CONTROL=on\nEnvironment=LAMP_BRIDGE=on\n",
+    )
+    .unwrap();
+    assert_eq!(listed(), off);
+    assert!(!lamp_msgs::kit::read(&flag, me).unwrap());
+    // The kit on: on, with Connect SDK on or off.
+    fs::write(&flag, lamp_msgs::kit::ON).unwrap();
+    fs::set_permissions(&flag, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(listed(), on);
+    fs::remove_file(&connect_sdk).unwrap();
+    assert_eq!(listed(), on);
+    // The kit off again: off, Connect SDK on or not.
+    fs::remove_file(&flag).unwrap();
+    assert_eq!(listed(), off);
+    fs::write(&connect_sdk, "[Service]\nEnvironment=LAMP_CONTROL=on\n").unwrap();
+    assert_eq!(listed(), off);
+}
+
+#[test]
 fn a_kit_push_never_takes_a_lamp_skills_or_a_computers_name_and_replaces_its_own() {
     let lamp = lamp();
     skill(

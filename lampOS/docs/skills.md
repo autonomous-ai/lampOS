@@ -2996,7 +2996,13 @@ it (0755 root), since the helper's unit may write it only if it is there.
 the kit's guide, [../dev/skills.md](../dev/skills.md)). The kit's bridge
 (`lamp-bridge`) puts a skill folder from a laptop on its own lamp, with no
 pairing and no Store: it writes the folder into its own state folder, runs
-`lamp-skills check` and `lamp-skills pack` as itself, stages the package as
+`lamp-skills check` and `lamp-skills pack` as itself with exactly the
+environment the product's `lamp-skills.service` gives the running program
+(`lamp-skills environment`, `lamp_skills::product_env`: the unit and its
+drop-ins under `/etc/systemd/system`, read as systemd reads them, so the
+lamp's own switches, `LAMP_AGENT_SERVICES` among them, and its developer
+folder hold at the check as at the run; no unit there, no check), stages
+the package as
 `/var/lib/lampos-bridge/skills/<SHA-256>.tar` (`package::KIT_DIR`) and asks
 the manage helper for it (`dev/bridge/src/skills.rs`). The skill lands in
 the developer folder beside the computers' pushes, and the running program
@@ -3008,8 +3014,8 @@ loads it as it loads theirs, within 2 s:
   file, never a link, owned by root with mode 0644 and holding exactly
   `on` and a line end, in `/etc/lampOS/kit` (root's, 0755) inside
   `/etc/lampOS` (root's, written by no one else, open to pass through)
-  (`lamp_skills::kit_flag::on`, a stand-in for #9438's
-  `lamp_update::developer::on()` with its rules, until it lands). Off, the bridge is
+  (`lamp_msgs::kit::on`, #9438's reader, the one every part reads the
+  switch with). Off, the bridge is
   answered `the developer kit is off on this lamp: it changes the lamp's
   skills only while the kit is on` (`package::KIT_OFF`), before its line
   is read, with nothing done. The app's Connect SDK
@@ -3023,8 +3029,21 @@ loads it as it loads theirs, within 2 s:
   - `{"install_kit": SHA256}`: the package staged under that name within
     the last 60 s (`PUSH_WITHIN_MS`, by the file's time, never more than
     5 s ahead), unsigned (a signed one comes from the Store or a paired
-    computer), at most 1 MiB, its bytes read once and hashed again. Loaded
-    as the running program will load it (below), and held to a new skill's
+    computer), at most 1 MiB as a package (`package::kit_package_too_big`:
+    `packed, it is N bytes, over the 1048576 a push from the kit may be:
+    make its folder smaller`, the sentence `lamp-skills check` says too, as
+    it measures the package a push would send: a file takes a header and is
+    padded, so files within 1 MiB may pack past it), its bytes read once and
+    hashed again. Loaded as the running program will load it (below), with
+    every skill on the lamp and the developer folder's in the running
+    program's order, itself among them in place of the kit's own of its
+    name (`load_each_among`): refused when its tool or `[stop]` function is
+    a skill's there, or when it would take one from a skill that loads now,
+    which would then not (`its tool "X" is the installable skill NAME's: a
+    function the model calls is one skill's, …`; `package::kit_loaded`).
+    `lamp-skills check` holds the same with the developer folder it is given
+    (`--dev-dir`, or `LAMP_SKILLS_DEV_DIR` as the unit sets it;
+    `package::kit_check_in`). Held to a new skill's
     bounds (`Skill::made_refuses`), it goes into `skills-dev/NAME` with its
     `.pushed.json`, `{"computer": "developer kit", "client": "kit",
     "sha256", "at_unix_ms"}`, in the same move, answered as
@@ -3032,7 +3051,11 @@ loads it as it loads theirs, within 2 s:
     "held", "asks", "shown"}}` (`package::install_kit_at`).
   - `{"list_kit": {}}`: each kit skill's `name`, `version`, `tool`,
     `sha256`, `on`, `loads` (why it doesn't load, or null), `pushed_at`
-    (UTC) and `pushed_at_unix_ms`.
+    (UTC) and `pushed_at_unix_ms`, each as the running program loads it
+    with every other skill (`load_each_with`): one whose function a skill
+    put on after it took (a computer's push earlier by name, say) is `on:
+    false`, its `loads` saying whose, and `lm skill ls` prints that line
+    under its table.
   - `{"remove_kit": NAME}`: a kit skill removed, and the yes to its camera
     taken back unless the skills folder holds the name by then; a
     computer's push of the name is refused (`not removed: the computer

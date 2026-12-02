@@ -41,7 +41,6 @@ pub mod did;
 pub mod glow;
 pub mod holds;
 pub mod journal;
-pub mod kit_flag;
 pub mod knowledge;
 pub mod known;
 pub mod limits;

@@ -501,7 +501,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
     // them, and with none they are the constants.
     let (mut push_dir, mut dev_dir): (Option<PathBuf>, Option<PathBuf>) = (None, None);
     // `asked`: where the developer kit's bridge stages its packages, and the
-    // kit's own switch (`lamp_skills::kit_flag`, never the app's Connect
+    // kit's own switch (`lamp_msgs::kit`'s flag, never the app's Connect
     // SDK), each the product's unless a test or a desktop lamp names its
     // own; no unit passes them.
     let mut kit_dir = PathBuf::from(package::KIT_DIR);
@@ -609,13 +609,14 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             };
             // The developer kit's bridge is an asker only while the kit is
-            // on: its own flag, read now (root's, on a lamp; a named one is
-            // read for this helper's own user). The app's Connect SDK is
+            // on: its own flag, read now with the reader every part reads it
+            // with (`lamp_msgs::kit`, #9438: root's, on a lamp; a named one
+            // is read for this helper's own user). The app's Connect SDK is
             // never read here.
             let kit_on = match &kit_flag {
-                None => lamp_skills::kit_flag::on(),
+                None => lamp_msgs::kit::on(),
                 Some(flag) => {
-                    lamp_skills::kit_flag::on_at(flag, rustix::process::geteuid().as_raw())
+                    lamp_msgs::kit::read(flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
                 }
             };
             let kit = match package::kit_folder(asker, kit_on, &kit_dir) {

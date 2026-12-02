@@ -2103,7 +2103,7 @@ pub enum Asker {
     Control,
     /// `lamp-bridge`, the developer kit (`docs/developer-kit-product.md`):
     /// the kit's requests only ([`KIT_REQUESTS`]), and only while the kit is
-    /// on ([`super::kit_flag`]).
+    /// on (`lamp_msgs::kit::on`).
     Bridge,
     /// Any peer, with [`ANY_ASKER`] on, as in the tests.
     Any,
@@ -2135,7 +2135,7 @@ pub const KIT_OFF: &str =
 
 /// The kit's staged packages to give `asker` ([`Pushes::kit`]): `kit_dir`
 /// to the bridge (or any peer in the tests) while the kit is on (`kit_on`,
-/// its own flag as [`super::kit_flag::on`] reads it, never the app's
+/// its own flag as `lamp_msgs::kit::on` reads it, never the app's
 /// Connect SDK), none to any other asker; the bridge with the kit off is
 /// refused, `Err(`[`KIT_OFF`]`)`, before its line is read.
 pub fn kit_folder(
