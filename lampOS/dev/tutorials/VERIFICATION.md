@@ -5,6 +5,49 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## Lamp-served package migration after the 23:22 rename
+
+Lesson 1 now installs `lampos-kit` from the lamp's `/pip/` endpoint with
+`--no-index`, `--trusted-host` and `--upgrade`. The no-lamp fallback uses the
+integration-branch ZIP with `--upgrade`. Both commands stay in the learner's
+`.venv`; `import lamp`, `lm` and the nine tutorial Python programs are unchanged.
+Lesson 6 explains reusing `tutorial-turn` as a stable move name.
+
+- Exported the exact Python source at
+  `2450d0167530f89d2266531ece967f5fcba4b345` and installed its `lampos-kit 0.1.15`
+  into a fresh Python 3.12 venv under `/tmp/9445 lampos kit/lesson folder`.
+  `pip check` passed. This is a fresh local-source install, not the branch-ZIP
+  fallback or a clean-machine qualification.
+- `LAMP_PYTHON_SOURCE='/tmp/9445 lampos kit/source/lampOS/dev/python'
+  .venv/bin/python -m pytest -q -p no:cacheprovider
+  /Volumes/LampSSD/tests/9436-kit-tutorials/lampOS/dev/tutorials/tests
+  --junitxml=/tmp/9445-lampos-kit-tests-final.xml` passed **28 tests in 5.82s**.
+  One pytest reporting warning notes that `record_property` is incompatible with
+  the default xunit2 XML format; functional assertions passed. The first,
+  sandboxed attempt had 26 setup errors because loopback bind was denied;
+  the unsandboxed host rerun passed without changing code.
+- The same no-index/find-links/trusted-host/upgrade flags installed the locally
+  built 0.1.15 wheel and its websockets dependency through a private loopback
+  HTTP wheelhouse into a second fresh venv. `pip check`, `import lamp` and
+  `lm`/`lampctl` entry-point ownership passed. This validates the command shape,
+  not lamp-bridge's wheel generator or its shipped dependency wheel. Probe and
+  metadata: `/tmp/9445-http-install-check.py` and
+  `/tmp/9445 lampos kit/http-install.json`; no wheel is committed.
+- All four reader shell blocks pass `bash -n`; all nine Python blocks are
+  byte-identical to tutorial head `bbff0d3b72`. Whitespace check passes.
+- Actual rollout checks remain open: the held lamp tunnel's
+  `http://127.0.0.1:18765/pip/` returned HTTP404. The remote integration head at
+  this check, `3649ae31a974bd9252efee827475304403cbdfda`, still declares the old
+  `lamp 0.1.0` distribution. The lead was notified; neither the real lamp-served
+  install nor the renamed integration fallback is claimed as passing here.
+
+The [lead's 22:53 real-lamp receipt](https://github.com/autonomous-ai/lampOS/pull/9445#issuecomment-7351113106)
+ran the earlier bbff lesson-6 program unchanged: standing V2 build17414,
+client836, exit0, eight seconds of telemetry with2.6° yaw span and0° other
+joints; turn/return reported. This is attributed evidence for that program and
+client, not a new physical run with0.1.15 or the complete Mirror walkthrough.
+The historical paragraphs below retain their original check boundaries.
+
 ## First-timer corrections after the 22:40 report
 
 Tutorial 6 now requests one **three-degree base-yaw** turn and return, named
