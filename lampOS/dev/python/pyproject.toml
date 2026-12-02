@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lampos"
+version = "0.3.0"
+description = "Develop for your lamp from your laptop, like ROS: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# One runtime dependency, pinned: 16.1.1 (2026-07-17) is the newest websockets that still runs on
+# Python 3.10 (17.x needs 3.11). Its sync server also serves the tests' fake bridge.
+dependencies = ["websockets==16.1.1"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.urls]
+Source = "https://github.com/autonomous-ai/lampOS/tree/lamp-voice/lampOS/dev/python"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lampos = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
