@@ -3735,6 +3735,30 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     the voice's Days writer asks for the memory's frozen job
     (`conversation_end` without `submit`, its answer read up to 48 KiB) and
     hands it to one observation thread, never on a turn's path.
+  - **Also at each fold** (#9399, `LAMP_MEMORY_OBSERVE_FOLDS=on`, off unless
+    set; the second route only, beside `LAMP_CONVERSATION_SUMMARY`): each
+    time the running summary folds a scope's exchanges
+    ([conversation-thread.md](conversation-thread.md#a-long-conversations-running-note-lamp_conversation_summary)),
+    those of the Days writer's conversation going on, of the same scope and
+    not observed before, are ended as a job of their own (`conversation_end`
+    for those ids alone) and handed to the same observation thread, on the
+    writer's thread, never a turn's (`remember::observe_fold`). The same
+    model, 30 s, `tidy_apply` checks and forget count as the end's: a forget
+    said anywhere in the talk closes the job unsent. At most one call a fold
+    and 6 a conversation (`remember::OBSERVE_FOLDS_MOST`); a fold past them,
+    of an incomplete talk, of the room's under
+    `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, waits for the end. A
+    held or carried line is never in a fold. The writer keeps the ids
+    observed with the conversation, so at its end only the rest are sent
+    (none when every one was), nothing is observed twice, and the ids go with
+    a piece closed at 64 and with room lines a face adopts. A long talk
+    ended by a restart keeps what its folds observed before it. The journal
+    has counts only. Off, the end is byte for byte as before. Tests:
+    `crates/memory/tests/voice_observe_folds.rs` (the real store, a scripted
+    model: each fold once, the end only the rest, the most of 6, another
+    scope's fold and a line never journalled left out, a forget in the talk);
+    `remember::tests::a_fold_gives_its_exchanges_once_and_the_end_only_the_rest`,
+    `remember::tests::without_a_model_a_fold_sends_nothing_and_the_end_is_as_before`.
   - **The model:** the second route's own DeepSeek model, thinking off, on
     the relay or DeepSeek's own API as the route has it, so a person's
     conversations go to one outside model. It is asked with
