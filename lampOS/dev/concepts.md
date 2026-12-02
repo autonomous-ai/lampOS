@@ -1,7 +1,7 @@
 # How a lamp program fits together
 
 A lamp has a body, senses and brains. Your program joins them through topics
-and services. Start with the [first program](https://github.com/autonomous-ai/lampOS/blob/836d95399/lampOS/dev/README.md), then use this page
+and services. Start with the [first program](https://github.com/autonomous-ai/lampOS/blob/f57c8bf0e6/lampOS/dev/README.md), then use this page
 when deciding what to listen to, what to ask for and what an answer proves.
 
 ## Body, senses and brains
@@ -66,6 +66,14 @@ A service reply means what that service defines: for `body/mood`,
 `{"sent": true}` confirms dispatch, not physical movement. Body refusal can
 appear on `body/gesture`; speech can report `dropped`, `refused` or `muted`
 instead of `spoken`. Read the outcome before claiming success.
+
+With kit 0.1.17, `lm call body/mood '{"gesture":"nod"}'` prints dispatch,
+then waits for `body/gesture` before printing `played nod`; `--no-wait` skips
+that wait. Python's raw `lamp.call` still returns the service reply alone.
+`lm move` also waits by default; Python uses `lamp.move(..., wait=True)`.
+“Played” reports the body's completion event, not an independent measurement.
+A move name is like a file name: reuse it. New frames under that name replace
+the move; the body keeps at most 64 names until it restarts.
 
 ## Kept values are not event history
 
@@ -135,7 +143,11 @@ launcher. Deployment copies program files, not your laptop's virtual environment
 
 The app supervisor is designed to restart an exited program, so a one-shot
 script can run repeatedly. Use `lm stop heartbeat` to stop it while keeping its
-files; `lm rm heartbeat` stops and removes it. Watch new output with `lm logs heartbeat -f`; logs are events, not a stored history. These commands require the kit's
-app services. See the [CLI reference](cli.md) for captured examples: the client
-has been exercised against fake services; lamp-side deployment and supervision
-still await the integrated-kit run.
+files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
+last 200 lines kept by `apps/logs`; add `-f` to follow new log events afterward.
+This service-held log history is separate from event-topic retention. Older
+bridges without `apps/logs` can only provide new lines with `-f`.
+These commands require the kit's app services. Check `lm apps` for actual state:
+a printed `started` receipt alone does not establish a running process. The
+[CLI reference](cli.md) records fake-service captures and their qualification
+limits; lamp-side deployment still awaits the integrated run.

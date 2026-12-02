@@ -1,25 +1,24 @@
 # The `lm` command line
 
-Install `lm` with the [start guide](https://github.com/autonomous-ai/lampOS/blob/first/kit-python/lampOS/dev/README.md), then set `LAMP` to your lamp’s label. Every command accepts `--lamp host[:port]`; `lampctl` is the same command under a longer name.
+Install `lm` with the [start guide](https://github.com/autonomous-ai/lampOS/blob/f57c8bf0e6/lampOS/dev/README.md), then set `LAMP` to your lamp’s label. Every command accepts `--lamp host[:port]`; `lampctl` is the same command under a longer name.
 
 ```sh
 export LAMP=lamp-xxxx.local
 lm --help
 ```
 
-**Evidence:** fake captures use client `836d95399`, 2 December, with the existing
-test bridge; model/motion/app replies are synthetic and no app process is launched. `find` uses
-an injected mDNS result; `mirror` captures the browser-open request.
-Real read-only excerpts come from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
-client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`.
-The holder’s tunnel `127.0.0.1:18765` and fake port `54528` are capture addresses; use your assigned lamp’s name. Counts, rates, versions and generated words vary.
+**Evidence:** fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched.
+`find` injects label resolution and TCP success; `mirror` captures the browser-open request.
+Historical read-only excerpts are unchanged from the [holder's capture](https://github.com/autonomous-ai/lampOS/issues/9443#issuecomment-7349422009):
+client `452c7aba0c`, product build 17414, bridge `665d03eba7`, Mirror `08f09f9be4`. The holder's tunnel `127.0.0.1:18765` and fake port `58273` are capture addresses; use your assigned lamp's name. Counts, rates, versions and generated words vary.
+An [earlier implementation review](https://github.com/autonomous-ai/lampOS/pull/9427#issuecomment-7351747071) found startup/log handoff defects; this client includes repairs. These positive captures do not independently qualify all failure/race paths or replace that review.
 
 ## `find` · Find lamps on this network
 
-Discovers advertised lamp names with mDNS; it does not choose your assigned lamp. **Fake capture.** Use `--seconds 4` to listen longer. Match the physical label; an isolated network may return no lamps.
+Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or the system's cached lamp names. `--seconds 4` sets each port attempt's timeout; this is not a network-wide discovery scan.
 
 ```console
-$ lm find
+$ lm find lamp-1a2b
 lamp-1a2b.local  127.0.0.1
 ```
 
@@ -68,11 +67,12 @@ sent on demo/hello
 
 ## `call` · Request one service result
 
-Sends one JSON object and prints the response. Inspect the outcome/error payload even on exit 0: raw call success means a protocol reply, not application success. **Fake capture.** `sent: true` means dispatch, not completed motion. Use `--timeout 5` to bound waiting; a local timeout does not cancel an accepted request.
+Sends one JSON object and prints the response; inspect outcome/error fields. **Fake capture.** For a named `body/mood` gesture/move, prints `sent: true` for dispatch, then waits for the body's completion event before `played`. A drop fails with a reason. `--no-wait` skips the body wait. `--timeout 5` bounds waiting without cancelling an accepted request.
 
 ```console
 $ lm call body/mood '{"gesture":"nod"}'
 sent: true
+played nod
 ```
 
 ## `fast` · Ask the voice model
@@ -96,11 +96,11 @@ Take a short walk, then return to one small task.
 
 ## `move` · Play your own poses
 
-Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI prints dispatch only; body guards can still decline it.
+Submits joint offsets in degrees from standing, with a named sequence. **Fake capture.** Order: head pitch (up), roll, yaw (lamp’s right), shoulder, elbow. Start/end at zero; total duration 1.5–10 seconds. This 2.7-second move keeps pitch/roll still and uses yaw ±15° plus shoulder/elbow ±5°. It needs 171 counts of yaw reach. The CLI waits for the body's completion event and prints `played <name>` (`played move` with the default name); drops fail, reach limits warn. `--no-wait` prints dispatch only. A move name is like a file name: reuse it; new frames replace that name, with 64 names kept until body restart.
 
 ```console
 $ lm move '[[0,0,0,0,0],[0,0,-15,5,-5],[0,0,15,-5,5],[0,0,0,0,0]]' --step-ms 900 --name cli-curious
-sent: true
+played cli-curious
 ```
 
 ## `mirror` · Open the lamp’s page
@@ -109,12 +109,12 @@ Checks the port, then opens Mirror in your browser. **Fake capture.** Allow the 
 
 ```console
 $ lm mirror
-http://127.0.0.1:54528/
+http://127.0.0.1:58273/
 ```
 
 ## `doctor` · Check the connection path
 
-Checks Python/dependencies, address resolution, TCP and the bridge handshake. **Real lamp; exit 0.** A healthy handshake does not test motors, speech or model services. On failure, follow the printed fix; macOS terminal and browser permissions are separate.
+Checks Python/dependencies, address resolution, TCP and the bridge handshake. **Real lamp; exit 0.** A healthy handshake does not test motors, speech or model services. This historical excerpt predates the `lampos-kit 0.1.17` version label and available lamp-version/sleep notes; do not expect identical fields today.
 
 ```console
 $ lm doctor
@@ -137,7 +137,7 @@ while True:
     time.sleep(1)
 ```
 
-Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB; the app supervisor restarts exits. Requires installed app services. **Fake capture.**
+Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB; the supervisor restarts exits. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
 
 ```console
 $ lm deploy heartbeat.py
@@ -147,20 +147,21 @@ started heartbeat; lm logs heartbeat -f shows what it says
 
 ## `apps` · List deployed programs
 
-Shows app state and process information. These rows are fixture values, not observed processes. **Fake capture.**
+Shows name, state (including running age), pid, restarts and last exit. These are fixture values, not observed processes. **Fake capture.**
 
 ```console
 $ lm apps
-name       state    pid   started               restarts  last_exit
-heartbeat  running  4242  2026-12-02T22:00:00Z  0
+name       state        pid   restarts  last exit
+heartbeat  running 0 s  4242  0
 ```
 
-## `logs` · Watch new app output
+## `logs` · Read app output
 
-`--seconds` bounds waiting (default 3); `-f` follows until Ctrl-C. Past lines are not replayed. **Fake capture.**
+Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C, or `--seconds 1` follows for one second. Older bridges without `apps/logs` support new lines only with `-f`. History/follow race qualification is separate from this positive capture. **Fake capture.**
 
 ```console
-$ lm logs heartbeat --seconds 1
+$ lm logs heartbeat
+[bridge] started, pid 4242
 Heartbeat
 ```
 
@@ -175,7 +176,7 @@ stopped heartbeat
 
 ## `start` · Start a saved app
 
-Starts the named deployed app again. **Fake capture.**
+Requests another start of the deployed app. A reported failed start exits nonzero; check its current state with `lm apps`. **Fake capture.**
 
 ```console
 $ lm start heartbeat
@@ -193,7 +194,6 @@ removed heartbeat
 
 ## Output and exit status
 
-Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error,
-**1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
+Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples).
