@@ -3754,6 +3754,17 @@ never does refused once the wait passes); setup's
 
 This forwarder now serves OpenClaw on the lamp too (#6226, below).
 
+**On a desk or in a container, with no lamp.** `cargo build --release -p lamp-cloud --example forwarder`
+builds the forwarder alone (`crates/cloud/examples/forwarder.rs`): none of the rest of lamp-cloud runs (no broker, no ping,
+no reports, no admin socket). `LAMP_RELAY_KEY=<the relay key> forwarder --state DIR [--second-json FILE]`: the key is read
+from the environment only, never from the command line; `DIR` (made 0700) keeps `hermes-token` and `search-token`
+(0600, made once), the files an agent reads its local token from (on a lamp: `/var/lib/lampos-cloud`); `--second-json` is the
+voice's `second.json`, as above. It listens on `127.0.0.1:7741` only, so an agent in a container must share its network
+namespace, and runs until SIGTERM or Ctrl-C. Run on the 8x5090 server with a dummy key (2 Dec): it listens, `GET
+/v1/deepseek/models` with the token reaches the relay (which refuses the dummy key, 401 in the relay's words), a wrong or
+missing token is refused 401 in the forwarder's own words (`"type":"lamp_forwarder"`), another path is 404, and
+no key is exit 2.
+
 Hermes on the lamp (#5978) asks the lamp's own DeepSeek, through the
 Autonomous relay, with the same key the voice uses, without that key ever
 being in a file Hermes (user `lampos`) can read. lamp-cloud already holds the
