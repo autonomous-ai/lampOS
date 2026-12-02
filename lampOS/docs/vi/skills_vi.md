@@ -1872,6 +1872,27 @@ sau:
     `a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again`,
     `an_unrelated_line_while_made_leaves_the_make_alone`.
 
+    **Một câu rút lại lần tạo đang chạy phải gọi `make_skill`** (row
+    #7912 trên lamp-52e6, 2/12, 17417: "Stop. Don't make it." được trả lời
+    "Dropped" bằng lời, không gọi gì, và lần tạo vẫn được giữ 32 giây sau).
+    Một reader duy nhất quyết định một câu có rút lại lần tạo không
+    (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
+    that", "cancel that", "don't make"); một lệnh dừng trơn ("Stop.",
+    "Okay, stop.") thì không bao giờ (First trên #7570). Khi note của lần
+    tạo đã được báo, câu như vậy buộc vòng 1 gọi `make_skill` chỉ với
+    `approve_id`, `answer` và `request` (`make_skill_local::making_force`):
+    các từ chỉ quyết định là phải gọi; câu trả lời, không hay thay đổi, vẫn
+    do model phán. Nói đè lên câu trả lời của đèn (`LAMP_SPOKEN_STOP_ENDS`),
+    nơi model không được hỏi, cùng reader đó bỏ lần tạo theo đường của câu
+    "không" (`make_skill_local::declined_over_speech`, có dòng journal) và
+    đèn nói "Okay, I won't make it." (`WONT_MAKE_LINE`, render trước theo
+    ngôn ngữ của chủ) thay cho "Okay, I'll stop there."; một lệnh dừng trơn
+    chỉ dừng lời nói, lần tạo vẫn chạy tiếp. Luật người-nhờ-hoặc-chủ ở trên
+    giữ cho cả hai. Test:
+    `a_line_taking_a_make_back_must_call_make_skill`,
+    `never_mind_said_over_the_answer_drops_the_make`,
+    `a_bare_stop_over_the_answer_keeps_the_make`.
+
     Tham số `request` nói không
     bao giờ gọi nó cho một lời nhờ mà người dùng rút lại trong cùng câu
     ("make a skill that waters my plants. Actually, never mind."). Chỉ một
