@@ -94,13 +94,16 @@ if [ "${#agent[@]}" -gt 0 ]; then
     sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
     # The forwarder keeps its local token in /var/lib/lampos-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as LAMP_HERMES_TOKEN.
     for _ in $(seq 1 100); do [ -s /var/lib/lampos-cloud/hermes-token ] && break; sleep 0.2; done
-    ( cd "$OC/state" && exec env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" \
+    ( cd "$OC/state" && exec env -i HOME="$OC" OPENCLAW_STATE_DIR="$OC/state" PATH="$OC/node/bin:/usr/bin:/bin" LAMP_HERMES_TOKEN="$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null)" LAMP_SEARCH_TOKEN="$(cat /var/lib/lampos-cloud/search-token 2>/dev/null)" OPENCLAW_NO_AUTO_UPDATE=1 \
       "$OC/npm/node_modules/.bin/openclaw" gateway run >> "$PRIV/openclaw-gateway.log" 2>&1 ) &
     AGENTPIDS+=($!)
-    mkdir -p "$dir/tasks" /var/lib/lampos-tasks/store
+    # lamp-tasks' own rules (found by running it as a plain user): its socket folder is private to this user (0700), the targets file is the user's own (0600) and names the
+    # lamp's one target, OpenClaw, which the Harness stub cannot provide.
+    mkdir -p -m 700 "$dir/tasks"; mkdir -p /var/lib/lampos-tasks/store
+    ( umask 077; printf '%s\n' '{"version":1,"targets":{"lamp":{"machine_id":"0123456789abcdef0123456789abcdef","project":"~/harnesses/lamp-tasks/lamp","engine":"openclaw"}}}' > /var/lib/lampos-tasks/targets.json )
     LAMP_HARNESS_HOLD_UPDATES=on LAMP_SKILL_TASKS=off LAMP_OPENCLAW_ON_LAMP=on LAMP_OPENCLAW_V1_TOOLS=on LAMP_TASKS_RESUME_CLOSED=on LAMP_TASKS_ONE_SESSION=on \
       LAMP_TASKS_KEPT_SESSION=on LAMP_TASKS_OPENCLAW_DIRECT=on LAMP_TASKS_COMPUTER_TASKS=on LAMP_TASKS_COMPUTER_CALLER=same-user HOME=/var/lib/lampos-tasks \
-      /usr/local/bin/lamp-tasks serve --enable --progress --set-up-later --folder-missing --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
+      /usr/local/bin/lamp-tasks serve --enable --progress --engines-from-machines --targets-from-machines claude --set-up-later --sign-in-by-code --bus-root "$dir/bus" --app-socket "$dir/tasks/app.sock" --socket "$dir/tasks/request.sock" \
       --voice-socket "$dir/tasks/voice.sock" --dir /var/lib/lampos-tasks/store --targets /var/lib/lampos-tasks/targets.json --harness /usr/local/bin/harness >> "$PRIV/tasks.log" 2>&1 &
     AGENTPIDS+=($!)
   fi

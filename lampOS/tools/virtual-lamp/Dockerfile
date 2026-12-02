@@ -88,8 +88,9 @@ RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampo
  && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
 # lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
-RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: not installed, not signed in' 'echo "harness: not installed in the virtual lamp" >&2' 'exit 1' > /usr/local/bin/harness \
- && chmod 0755 /usr/local/bin/harness
+RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
+ && printf '%s\n' '#!/bin/sh' '# the `openclaw` command lamp-tasks looks for, OpenClaw as lamp-update leaves it' 'export HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state PATH=/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin' 'exec /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw "$@"' > /usr/local/bin/openclaw \
+ && chmod 0755 /usr/local/bin/harness /usr/local/bin/openclaw
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
