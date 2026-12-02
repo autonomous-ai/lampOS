@@ -249,7 +249,13 @@ removed heartbeat
 
 ## Output and exit status
 
-Use `--json` for machine-readable output. Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
+Use `--json` for machine-readable **JSON Lines**: one JSON document per line,
+not one document for the whole command. A successful waiting `lm call body/mood`
+with a gesture prints two documents: the dispatch reply, then the matching body
+completion event. Parse each line separately; `--no-wait` skips the completion
+wait and its second document.
+
+Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples).
