@@ -35,7 +35,7 @@ The tests for these effects run against the kit’s existing fake bridge. Mirror
 lets you inspect replies and messages; a drawing or `sent: true` is not proof
 of physical motion. Keep the lamp’s camera/microphone privacy controls as found.
 
-Recording and replay come later. The [starter examples](../examples/README.md)
+Recording and replay come later. The [starter examples](https://github.com/autonomous-ai/lampOS/tree/third/kit-examples-9418/lampOS/dev/examples)
 provide a bounded recorder once #9429 is integrated. Recording needs its own
 permission and storage plan; replay goes onto demonstration topics, not live
 sensor or actuator topics.
