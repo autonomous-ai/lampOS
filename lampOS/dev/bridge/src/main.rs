@@ -154,7 +154,9 @@ async fn run(options: Options) -> io::Result<()> {
         .await
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", options.address)))?;
     eprintln!(
-        "lamp-bridge: serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        "lamp-bridge {} ({}): serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        lamp_bridge::version::VERSION,
+        lamp_bridge::version::COMMIT,
         options.address,
         bus.root().display(),
         options.run.display()
@@ -165,7 +167,7 @@ async fn run(options: Options) -> io::Result<()> {
         "lamp-bridge: apps in {}{}",
         config.apps.root.display(),
         if config.apps.library.is_empty() {
-            " (no lamp library built in: deploy is refused)"
+            " (no lamp library built in: deploy is refused, /pip/ has no wheels)"
         } else {
             ""
         }

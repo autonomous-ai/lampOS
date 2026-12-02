@@ -14,6 +14,10 @@ product owner's rule). The contract is the developer kit's design,
 
     lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR]
 
+Build it with `LAMP_BRIDGE_COMMIT=<commit>` to name the commit it is built from;
+without, a build in a git checkout names its `HEAD`, and one outside git says
+`unknown` (`/version`, below).
+
 `--bus-root` defaults to `LAMP_BUS_ROOT`, else `/run/lampos-bus`. `--run` (default
 `/run`) is where the lamp's runtime folders are: every service socket and the
 eyes' sight file are found under it as the product's units name them (so a
@@ -22,8 +26,9 @@ names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
 apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
 gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
-SIGTERM or SIGINT stops it: its apps first (SIGTERM, SIGKILL 2 s later), then
-its bus sockets, within a second. Run as user `lampos` (bus group), as the
+SIGTERM or SIGINT stops it: its apps first, each app's whole process group
+(SIGTERM, SIGKILL 2 s later to what is left), then its bus sockets, within a
+second. Run as user `lampos` (bus group), as the
 design says.
 
 ## What is done
@@ -89,19 +94,36 @@ design says.
     of `a-z`, `0-9` and `-`; `entry` (`main.py` unless given) must be one of the
     files; every path relative, of plain parts (never `..`, `/…`, `\` or the
     bridge's own `.lamp-app.json`); at most 5 MiB decoded in all. The files are
-    written into a new folder beside the app's, which then takes its place
-    whole (the old app stopped first), and the app is started. Answers its
-    `apps/list` entry once it has a process (or failed to start), at most 5 s.
+    written whole beside the app's folder (`.deploying-<name>`, the note last);
+    then the old version is stopped, all of it, and put aside whole
+    (`.replaced-<name>`), the new one moved into its place and started, and only
+    then the old one deleted. Cut anywhere (a bridge killed, the power gone),
+    the next bridge finds one whole version before it reads any app
+    (`reconcile`): the new one once the old one was aside, else the old one;
+    half-written versions and half-removed folders are deleted. A version
+    beside the app's folder is deleted only where a whole one is in place (or
+    when it is not whole itself): one that cannot take its place, a rename
+    refused (`EACCES`, say), is kept whole and said on the bridge's log, for
+    the next start; a deploy whose last rename fails keeps both versions the
+    same way, and a deploy over an app with no whole version in place puts
+    the new one beside a kept one and deletes that only once the new one is
+    in. No fsync: this holds for a process cut, not proven for a power cut. Answers its
+    `apps/list` entry once it runs (or failed to start), at most 5 s. The app's
+    log channel and its kept lines go on across a redeploy: a client
+    subscribed to the old version hears the new one on the same channel.
   - `apps/start`, `apps/stop`, `apps/remove` `{name}`; `apps/list` answers a
     bare array `[{name, state, pid, started, restarts, last_exit}]` (`state`
-    `starting`, `running`, `restarting` or `stopped`; `started` seconds since
+    `starting`, `running`, `stopping`, `restarting` or `stopped`, `stopped`
+    only once nothing of the app runs; `started` seconds since
     1970; `last_exit` `{code, signal, at}`); `apps/logs` `{name}` answers
     `{lines: [...]}`, the app's last 200 lines, oldest first.
   - Each line an app writes goes out on the bridge-made `event` channel
     `apps/<name>/log` as `{"stream": "stdout"|"stderr"|"bridge", "line", "ts"}`
-    (`ts` seconds since 1970); `bridge` lines say `started, pid N`,
-    `exited with code C` (or `ended by signal S`) and `restarting in N s`. A line
-    over 16 KiB is cut into pieces.
+    (`ts` seconds since 1970); `bridge` lines say `deployed`, `started, pid N`,
+    `exited with code C` (or `ended by signal S`), `restarting in N s` and
+    `ended pid N and its group, left running by an earlier bridge`. A line over
+    16 KiB is cut into pieces. `apps/start` and `apps/stop` wait for a deploy or
+    removal under way, one change of an app's folder at a time.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
     app's folder, `LAMP=127.0.0.1:<the bridge's port>`, in a process group of
     its own; BOOT puts the app's folder and then the library on `sys.path` and
@@ -112,18 +134,78 @@ design says.
     `<apps>/.python` at start (or at the first deploy into a new folder). Not
     built in, a deploy fails `the lamp library isn't built into this bridge`.
   - Supervised: started again after each exit, 1 s, then 2, 4 … up to 30 s
-    (back to 1 s after a run of 30 s); stopped with SIGTERM to its group and
-    SIGKILL 2 s later. When the bridge starts, every deployed app starts again
-    except one stopped by `apps/stop` (kept in its `.lamp-app.json`), and its
-    log channel is advertised.
+    (back to 1 s after a run of 30 s). However it ends (a stop, a removal, a
+    redeploy, the bridge's own stop, or its own exit or crash), its whole
+    process group ends with it: SIGTERM to the group, SIGKILL 2 s later to
+    what is left, then up to 1 s until none of the group is left (the leader
+    reaped meanwhile), and only then is it `stopped` and does a stop answer;
+    a child that ignores SIGTERM never outlives it, nor piles up over restarts.
+    When some of the group cannot be proven ended even then (a process stuck
+    in the kernel past SIGKILL), the app stays `stopping` with that pid,
+    nothing more of it starts, the group is tried again every 2 s, and a stop,
+    start, redeploy or removal fails, saying `… not all ended after SIGKILL`
+    (a redeploy or removal changes nothing, the app as it was); the same
+    holds for a killed bridge's leftover, a stopped app's too.
+    Its lines are read for up to 500 ms more, then the readers are ended. A
+    process that leaves the group (`setsid`) is beyond this; under the product
+    unit, systemd's control group is. When the bridge starts, every deployed
+    app starts again except one stopped by `apps/stop` (kept in its
+    `.lamp-app.json`), and its log channel is advertised.
   - No duplicates after a bridge killed outright (SIGKILL), which leaves its
     apps running: each running app has a pidfile, `<apps>/.run/<name>.pid`
-    (`{pid, start}`: the process's start time, Linux's `/proc/<pid>/stat`
-    field 22, elsewhere `ps -o lstart=`). Before an app starts, the process its
-    pidfile names is ended, its whole group (SIGTERM, SIGKILL 2 s later), only
-    if that pid still has the same start time: a later process given the pid is
-    left alone. The bridge says `ended pid N, left running by an earlier
-    bridge` on the app's log. The pidfile goes when the app ends.
+    (`{pid, start, boot}`: the process's start time, Linux's
+    `/proc/<pid>/stat` field 22, elsewhere `ps -o lstart=`; the boot, Linux's
+    `boot_id`, macOS's `kern.bootsessionuuid`). Before anything else of an
+    app, whether it is to run or was stopped (a stop keeps an app from
+    starting again, never from being cleaned up), what its pidfile names is
+    ended, its whole group, while the app is `stopping` with that pid: when
+    the pidfile is of this boot and the pid is still that process (the same
+    start time) or no process at all (its descendants live on in the group,
+    and no new process is given the id of a group that is left). A later
+    process given the pid is left alone, and so is init's group and the
+    bridge's own. A removal or redeploy ends what is left too. The pidfile
+    goes once none of the group is left.
+- **The library from the lamp itself** (`src/pip.rs`): a laptop installs the
+  lamp library from the lamp, offline and in under a second (0.6 s here), with
+
+      pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lamp
+
+  `GET /pip/` is a page of the two wheels for `--find-links` (with that line,
+  the lamp named as the request's `Host` gave it); `/pip/simple/`,
+  `/pip/simple/lamp/` and `/pip/simple/websockets/` are a PEP 503 simple index
+  of the same (`--index-url http://…:8765/pip/simple/`). The wheels are made in
+  memory at the first ask from the library built in for deploy, and kept:
+  `lamp-0.1.0-py3-none-any.whl` of `dev/python/src/lamp/` with `METADATA`
+  (name, version, summary, licence, `Requires-Python`, `Requires-Dist:
+  websockets>=15,<17` and the source URL, all read from
+  `dev/python/pyproject.toml`, built in beside it), `WHEEL`, `entry_points.txt`
+  (`lm` and `lampctl`, as `[project.scripts]` has them) and `RECORD` (each
+  file's sha256 and size); `websockets-15.0.1-py3-none-any.whl` of
+  `vendor/websockets/` with its BSD licence in its dist-info. Zips of stored
+  entries written by hand (CRC-32 by hand, sha256 by `sha2`, already locked),
+  every entry dated 1980-01-01 so the same files make the same bytes; each
+  link carries the wheel's `#sha256=`, which pip checks. Without the library
+  built in, `/pip/` answers 404 `the lamp library isn't built into this
+  bridge`. Why the line has two more flags than a plain `--find-links`:
+  `--trusted-host`, since pip ignores a plain-HTTP page from any host but
+  loopback (`The repository located at lamp-test.local is not a trusted or
+  secure host and is being ignored`, then `No matching distribution found`);
+  and `--no-index`, since PyPI has an unrelated project named `lamp`, 0.2.1
+  (`pip index versions lamp` lists 0.2.1, 0.2.0, 0.1.0.post1, 0.1.0), which pip
+  would take over this 0.1.0 whenever PyPI is in reach. A later plain `pip
+  install -U lamp` would do the same: the distribution's name is the guide's
+  call.
+- **Versions** (`src/version.rs`, for `lm doctor` and the developer agents,
+  RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
+  (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
+  at build time, else git's `HEAD` to 10 hex digits, else `unknown`; `build.rs`
+  reads git again after a checkout or a commit), and with the library built in
+  `library` and `library_version`, its distribution's name and version as the
+  built-in `pyproject.toml` gives them. Every value a string, as Foxglove's
+  metadata is; a Foxglove client passes the extras by. `GET /version` answers
+  the same fields as JSON (`application/json`), e.g.
+  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"lampos-kit","library_version":"0.1.0"}`.
+  The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `lampOS/dev/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, CORS `*`); with
@@ -141,7 +223,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 21 unit + 2 cli + 19 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 31 unit + 2 cli + 29 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -184,6 +266,25 @@ in 20 while four other crates compiled beside it: it held its topic again in
 the very moment a let-go thread was ending, which the most rightly refuses; it
 now waits for that place to come free.
 
+The wheels' tests: `pyproject.toml` read as TOML says (comments, arrays over
+lines, literal strings, escapes; no version refused), CRC-32 against its check
+value, both wheels unzipped by their central directory with every CRC and
+size checked, their files, `METADATA`, `entry_points.txt` and every `RECORD`
+line's hash, the same bytes twice, and the pages (`/pip/` with or without its
+slash, the simple index, a name normalised as PEP 503 says, 404s, no wheels
+made for any other path). End to end: the page read over the port, the
+wheel's bytes matching its link's sha256, `HEAD`, the simple page, and 404
+without the library. With real pip 25.0.1 on this Mac, against a bridge
+binary with first/kit-python `836d95399a`'s `dev/python` built in (put in
+place for the run, not committed): a fresh Python 3.12 venv installed both
+wheels with the line above in 0.6 s, `lm --help` and `lampctl --help` ran,
+`import lamp, websockets.sync.client` worked, `pip check` was clean, and
+`--upgrade` again said already satisfied; a fresh Python 3.15 venv installed
+from the simple index; and pip's own code, with only `lamp-test.local`
+resolved to this machine, ignored the page without `--trusted-host` and
+installed with it. The whole suite also passed with that library built in
+(the real-library deploy test with it).
+
 The census tests that read every crate now read the kit's Rust crates under
 `dev/` too (those with a `Cargo.toml`, so not `dev/python` or Mirror's files):
 `lamp-msgs`' `lamp_did_stays_home`, `lamp-ears`' `body_sounds_stay_home`,
@@ -203,7 +304,39 @@ outright (SIGKILL) whose app outlives it, and a second bridge that ends that
 leftover before starting the app again, one app running after, ended with
 the second bridge's clean stop; and a pidfile naming a live process of
 another start time left alone (5 runs of 5 each). They use a lamp
-library of the standard library alone (in the test). One more test deploys a
+library of the standard library alone (in the test).
+
+The Reviewer's four on #9447 each have a test with a program that starts a
+child which ignores SIGTERM (`family` in the tests): a stop answers
+`stopped` only once that child has ended too (it had its 2 s), and a removal
+the same; a program that exits by itself leaves no child behind, so runs
+never pile up; a bridge killed outright, started again, ends the leftover
+program and its child before the app runs again, and its child alone when
+the program that started it had already ended; a stop cut short by a bridge
+killed in its 2 s is finished by the next bridge, which keeps the app stopped
+and says `stopped` only once nothing of it runs (`stopping`, with the old
+pid, until then); a bridge started over a deploy cut between putting the old
+version aside and moving the new one in runs the new one; and a client
+subscribed to the old version's log hears the new version after a redeploy,
+on the same channel. Each of the seven failed on the reviewed head
+`a23573c398` with these tests put beside it (the bystander's only for the
+pidfile's new `boot`), and passes here: the whole suite 3 times, the
+end-to-end tests 8 times, nothing left running or in `/tmp` after. Unit
+tests check what `reconcile` makes of each place a deploy or removal can be
+cut, and that a swap keeps the old version whole until the new one is in
+place.
+
+The Reviewer's two on #9447 at `14db07cb23`: a unit test makes the apps'
+folder 0500 with a deploy cut between its two renames, and `reconcile` keeps
+both whole versions (and puts the new one in place once the folder allows
+it); on the reviewed head it deleted both programs. Two end-to-end tests make
+an app's process group outlive SIGKILL through a hook of the bridge's
+(`test_stick_group`, the tests' only, the Reviewer's fault injection): the
+app stays `stopping` with its pid, its stop, start, redeploy and removal fail
+and change nothing, and once the group has ended it starts as the start
+asked; and a stopped app's leftover from a killed bridge is never said
+`stopped` until it has ended. All three failed on the reviewed head with only
+the hook added, and pass here (the whole suite 3 times). One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -290,6 +423,10 @@ the run (57 files built in) and taken out again: not committed on this branch.
   (the library calls `apps/start` after it, which then changes nothing); and an
   app stopped with `apps/stop` stays stopped when the bridge starts again.
   `apps/logs` is the library's ask, not in DESIGN.md.
+- The install line adds `--no-index` and `--trusted-host` to the coordinator's
+  `pip install --find-links http://lamp-xxxx.local:8765/pip/ --upgrade lamp`
+  (FT-4): without the first, PyPI's unrelated `lamp` 0.2.1 wins; without the
+  second, pip ignores the lamp's page (both shown above with real pip).
 - `memory/call` is in the list but fails `memory isn't open to the kit yet`
   for now (the coordinator's ruling); the design has it as a thin call.
 - The camera reads the file `camera/image` names while its kept value is
@@ -306,7 +443,14 @@ the run (57 files built in) and taken out again: not committed on this branch.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: the Reviewer's HOLD on #9431 at `07f43be4c` (the
+- Reviews answered here: the Reviewer's HOLD on #9447 at `14db07cb23` (a
+  refused rename in `reconcile` deleting both whole versions; a group not
+  proven ended still giving `stopped`, a success or a replacement), the
+  Reviewer's HOLD on #9447 at `a23573c398` (an
+  app's descendants outliving a stop, a removal, its own exit and a killed
+  bridge's recovery; a stop cut short skipping that recovery; a redeploy cut
+  short leaving neither version; a redeploy stranding its log's listeners),
+  the Reviewer's HOLD on #9431 at `07f43be4c` (the
   package classification; a queue-full fixture that did not reach a full
   queue on Linux), Reviewer-three's two P2s at `bd4c2a11c` (a kept value
   taken unseen at feed start; a reply cut at 1 MiB), the Reviewer's four on
@@ -316,7 +460,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
   older-after-kept ordering. Not done (leads from a source audit, not
   findings): a frame path swapped for a FIFO could block the camera thread's
   open; `tools.json`'s read on a blocking thread cannot be cut short.
-- Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
+- Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `sha2` (the
+  workspace's, for the wheels' hashes), `base64` 0.22,
   `tokio` =1.53.1 (its `process` too, for deploy), `tokio-tungstenite` =0.30.0,
   `futures-util` =0.3.34 and `rustix` 1.1 (`process`: a deployed app's group
   signalled with safe calls), all already locked; `Cargo.lock` gained only this

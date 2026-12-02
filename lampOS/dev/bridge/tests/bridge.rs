@@ -46,6 +46,19 @@ impl Lamp {
         before: impl FnOnce(&Bus, &Path),
         library: Option<Vec<(String, Vec<u8>)>>,
     ) -> Self {
+        Self::start_configured(before, |config| {
+            if let Some(library) = library {
+                config.apps.library = library;
+            }
+        })
+        .await
+    }
+
+    /// With its configuration as `configure` leaves it.
+    async fn start_configured(
+        before: impl FnOnce(&Bus, &Path),
+        configure: impl FnOnce(&mut Config),
+    ) -> Self {
         static MADE: AtomicU32 = AtomicU32::new(0);
         let root = PathBuf::from(format!(
             "/tmp/lbr-it-{}-{}",
@@ -62,9 +75,7 @@ impl Lamp {
         config.rescan = Duration::from_millis(100);
         config.camera_every = Duration::from_millis(20);
         config.apps.root = root.join("apps");
-        if let Some(library) = library {
-            config.apps.library = library;
-        }
+        configure(&mut config);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(lamp_bridge::serve(listener, config, std::future::pending()));
@@ -101,14 +112,26 @@ struct Client {
 
 impl Client {
     async fn connect(lamp: &Lamp) -> Self {
-        let mut request = format!("ws://{}/", lamp.address)
-            .into_client_request()
-            .unwrap();
+        Self::connect_to(lamp.address).await
+    }
+
+    /// A client of the bridge at `address`, once it listens.
+    async fn connect_to(address: SocketAddr) -> Self {
+        let mut request = format!("ws://{address}/").into_client_request().unwrap();
         request.headers_mut().insert(
             "Sec-WebSocket-Protocol",
             "foxglove.websocket.v1".parse().unwrap(),
         );
-        let stream = TcpStream::connect(lamp.address).await.unwrap();
+        let until = Instant::now() + WAIT;
+        let stream = loop {
+            match TcpStream::connect(address).await {
+                Ok(stream) => break stream,
+                Err(error) => {
+                    assert!(Instant::now() < until, "no bridge at {address}: {error}");
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+        };
         let (socket, response) = tokio_tungstenite::client_async(request, stream)
             .await
             .unwrap();
@@ -268,9 +291,9 @@ impl Client {
         answers.into_values().collect()
     }
 
-    /// A service call: `Ok` its response, `Err` the message of a
-    /// `serviceCallFailure`.
-    async fn call(&mut self, name: &str, request: Value) -> Result<Value, String> {
+    /// A call of the service `name` sent, its answer not waited for: its
+    /// service's id and its own.
+    async fn send_call(&mut self, name: &str, request: Value) -> (u32, u32) {
         let service = self
             .services
             .iter()
@@ -287,6 +310,13 @@ impl Client {
         data.extend_from_slice(b"json");
         data.extend_from_slice(request.to_string().as_bytes());
         self.socket.send(Message::binary(data)).await.unwrap();
+        (service, call)
+    }
+
+    /// A service call: `Ok` its response, `Err` the message of a
+    /// `serviceCallFailure`.
+    async fn call(&mut self, name: &str, request: Value) -> Result<Value, String> {
+        let (service, call) = self.send_call(name, request).await;
         loop {
             match self.next().await {
                 Event::Response { call: of, payload } if of == call => return Ok(payload),
@@ -691,6 +721,141 @@ async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
 }
 
+/// The whole answer to a request of `head` on the port, read to its close.
+async fn http(lamp: &Lamp, head: &str) -> (String, Vec<u8>) {
+    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
+        .await
+        .unwrap()
+        .unwrap();
+    let end = answer
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap();
+    let body = answer.split_off(end + 4);
+    (String::from_utf8(answer).unwrap(), body)
+}
+
+#[tokio::test]
+async fn the_lamp_library_installs_from_the_port_as_wheels() {
+    let pyproject = "[project]\nname = \"lamp\"\nversion = \"0.1.0\"\nrequires-python = \">=3.10\"\n\
+                     dependencies = [\"websockets>=15,<17\"]\n\n[project.scripts]\nlm = \"lamp.cli:main\"\n";
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = vec![
+                ("lamp/__init__.py".into(), b"".to_vec()),
+                ("lamp/cli.py".into(), b"def main():\n    pass\n".to_vec()),
+                (
+                    "websockets/version.py".into(),
+                    b"tag = version = commit = \"15.0.1\"\n".to_vec(),
+                ),
+            ];
+            config.apps.pyproject = Some(pyproject.as_bytes().to_vec());
+        },
+    )
+    .await;
+    // The page pip's `--find-links` reads, the lamp named as it was asked.
+    let (head, page) = http(
+        &lamp,
+        "GET /pip/ HTTP/1.1\r\nHost: lamp-0000.local:8765\r\n\r\n",
+    )
+    .await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Content-Type: text/html; charset=utf-8\r\n"),
+        "{head}"
+    );
+    let page = String::from_utf8(page).unwrap();
+    assert!(
+        page.contains("pip install --no-index --find-links http://lamp-0000.local:8765/pip/ --trusted-host lamp-0000.local --upgrade lamp"),
+        "{page}"
+    );
+    let (href, sha256) = page
+        .split("href=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .find(|href| href.starts_with("/pip/lamp-0.1.0-py3-none-any.whl#sha256="))
+        .and_then(|href| href.split_once("#sha256="))
+        .expect("a link to the lamp wheel with its sha256");
+    assert!(
+        page.contains("/pip/websockets-15.0.1-py3-none-any.whl#sha256="),
+        "{page}"
+    );
+    // The wheel, whole, as its link's hash says.
+    let (head, wheel) = http(&lamp, &format!("GET {href} HTTP/1.1\r\nHost: lamp\r\n\r\n")).await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(head.contains("Content-Type: application/zip\r\n"), "{head}");
+    assert!(
+        head.contains(&format!("Content-Length: {}\r\n", wheel.len())),
+        "{head}"
+    );
+    assert!(wheel.starts_with(b"PK\x03\x04"), "a zip");
+    use sha2::Digest as _;
+    let hex: String = sha2::Sha256::digest(&wheel)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(hex, sha256);
+    // HEAD: the same head, no body.
+    let (head, body) = http(&lamp, &format!("HEAD {href} HTTP/1.1\r\n\r\n")).await;
+    assert!(head.contains(&format!("Content-Length: {}\r\n", wheel.len())) && body.is_empty());
+    // PEP 503's simple index of the same wheels.
+    let (head, simple) = http(&lamp, "GET /pip/simple/lamp/ HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        String::from_utf8(simple)
+            .unwrap()
+            .contains(&format!("href=\"{href}#sha256={sha256}\""))
+    );
+    let (head, _) = http(&lamp, "GET /pip/no-such.whl HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+}
+
+#[tokio::test]
+async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = vec![("lamp/__init__.py".into(), Vec::new())];
+            config.apps.pyproject =
+                Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.1.0\"\n".to_vec());
+        },
+    )
+    .await;
+    let (version, commit) = (lamp_bridge::version::VERSION, lamp_bridge::version::COMMIT);
+    let fields = json!({
+        "bridge_version": version,
+        "bridge_commit": commit,
+        "library": "lampos-kit",
+        "library_version": "0.1.0",
+    });
+    // In serverInfo's metadata, beside the bus's root, every value a string.
+    let client = Client::connect(&lamp).await;
+    let mut metadata = client.info["metadata"].as_object().unwrap().clone();
+    assert!(metadata.remove("bus_root").unwrap().is_string());
+    assert_eq!(Value::Object(metadata), fields);
+    assert!(!commit.is_empty());
+    // And on GET /version.
+    let (head, body) = http(&lamp, "GET /version HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+    assert!(
+        head.contains("Content-Type: application/json\r\n"),
+        "{head}"
+    );
+    assert_eq!(serde_json::from_slice::<Value>(&body).unwrap(), fields);
+}
+
+#[tokio::test]
+async fn without_the_lamp_library_pip_finds_nothing() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(Vec::new())).await;
+    let (head, body) = http(&lamp, "GET /pip/ HTTP/1.1\r\n\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 404"), "{head}");
+    assert_eq!(body, b"the lamp library isn't built into this bridge\n");
+}
+
 #[tokio::test]
 async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
     let lamp = Lamp::start(|_, _| {}).await;
@@ -951,6 +1116,73 @@ async fn app_state(client: &mut Client, name: &str) -> Option<Value> {
         .iter()
         .find(|app| app["name"] == name)
         .cloned()
+}
+
+/// A program that starts a child which ignores SIGTERM, as a server's worker
+/// might, and once it does, writes `<its pid> <the child's pid>` into
+/// `pids.txt`; then, as `leader` says, `runs` on, runs on ignoring SIGTERM
+/// itself (`ignores`), or `exits`.
+fn family(leader: &str) -> String {
+    format!(
+        r#"
+import os, signal, subprocess, sys, time
+CHILD = "import os, signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nwith open('pids.txt', 'a') as f:\n    f.write('%s %d\\n' % (sys.argv[1], os.getpid()))\nwhile True:\n    time.sleep(0.1)\n"
+if "{leader}" == "ignores":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+subprocess.Popen([sys.executable, "-c", CHILD, str(os.getpid())])
+def ready():
+    try:
+        return any(line.split()[0] == str(os.getpid()) for line in open("pids.txt"))
+    except OSError:
+        return False
+while not ready():
+    time.sleep(0.02)
+if "{leader}" == "exits":
+    sys.exit(0)
+while True:
+    time.sleep(0.1)
+"#
+    )
+}
+
+/// Each run of a [`family`] program so far: its pid and its child's.
+fn generations(folder: &Path) -> Vec<(i32, i32)> {
+    std::fs::read_to_string(folder.join("pids.txt"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut pids = line.split_whitespace().map(str::parse);
+            Some((pids.next()?.ok()?, pids.next()?.ok()?))
+        })
+        .collect()
+}
+
+/// Whether the process `pid` is there and not a zombie (one that has ended
+/// and waits to be reaped, which can do nothing more).
+fn running(pid: i32) -> bool {
+    if Path::new("/proc/self/stat").exists() {
+        return std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().next())
+                .is_some_and(|state| !matches!(state, "Z" | "X"))
+        });
+    }
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .is_ok_and(|out| {
+            let state = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            out.status.success() && !state.is_empty() && !state.starts_with('Z')
+        })
+}
+
+/// Wait, at most 15 s, until `done`, the bridge running meanwhile.
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(15);
+    while !done() {
+        assert!(Instant::now() < until, "{what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test]
@@ -1246,6 +1478,382 @@ async fn a_deployed_program_with_the_real_lamp_library_publishes() {
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_stop_or_removal_ends_the_programs_whole_process_group() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let folder = lamp.root.join("apps/family");
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("family", "main.py", &[("main.py", &family("runs"))]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["state"], "running", "{deployed}");
+    until("its child ignores SIGTERM", || {
+        generations(&folder).len() == 1
+    })
+    .await;
+    let (leader, child) = generations(&folder)[0];
+    // The program ends at SIGTERM, its child only at SIGKILL 2 s later: the
+    // stop answers once both have ended.
+    let began = Instant::now();
+    let stopped = client
+        .call("apps/stop", json!({"name": "family"}))
+        .await
+        .unwrap();
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert_eq!(stopped["pid"], Value::Null, "{stopped}");
+    assert!(!running(leader), "the program ended");
+    assert!(
+        !running(child),
+        "its child, which ignored SIGTERM, ended too"
+    );
+    assert!(
+        began.elapsed() >= Duration::from_millis(1_900),
+        "the child had its 2 s: {:?}",
+        began.elapsed()
+    );
+    // Started again, then removed: the same.
+    client
+        .call("apps/start", json!({"name": "family"}))
+        .await
+        .unwrap();
+    until("it started again", || generations(&folder).len() == 2).await;
+    let (leader, child) = generations(&folder)[1];
+    client
+        .call("apps/remove", json!({"name": "family"}))
+        .await
+        .unwrap();
+    assert!(
+        !running(leader) && !running(child),
+        "removed, nothing of it runs"
+    );
+}
+
+#[tokio::test]
+async fn a_program_that_exits_takes_what_it_started_with_it() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let folder = lamp.root.join("apps/leaver");
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("leaver", "main.py", &[("main.py", &family("exits"))]),
+        )
+        .await
+        .unwrap();
+    // Each run exits and leaves a child that ignores SIGTERM; the next run
+    // starts only after that child has ended, so they never pile up.
+    until("three runs", || generations(&folder).len() >= 3).await;
+    let runs = generations(&folder);
+    for (leader, child) in &runs[..2] {
+        assert!(
+            !running(*leader) && !running(*child),
+            "an earlier run's child is gone: {runs:?}"
+        );
+    }
+    let kept = client
+        .call("apps/logs", json!({"name": "leaver"}))
+        .await
+        .unwrap();
+    assert!(
+        kept["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|line| line["line"] == "exited with code 0"),
+        "{kept}"
+    );
+    client
+        .call("apps/remove", json!({"name": "leaver"}))
+        .await
+        .unwrap();
+    for (leader, child) in generations(&folder) {
+        assert!(
+            !running(leader) && !running(child),
+            "removed, nothing of it runs"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_redeploy_keeps_its_listeners_hearing_the_app() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let talker = |word: &str| {
+        format!("import time\nwhile True:\n    print('{word}', flush=True)\n    time.sleep(0.1)\n")
+    };
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("talker", "main.py", &[("main.py", &talker("OLD"))]),
+        )
+        .await
+        .unwrap();
+    let channel = client.channel("apps/talker/log").await;
+    client.subscribe(1, "apps/talker/log").await;
+    while client.data(1).await["line"] != "OLD" {}
+    client
+        .call(
+            "apps/deploy",
+            deploy_request("talker", "main.py", &[("main.py", &talker("NEW"))]),
+        )
+        .await
+        .unwrap();
+    // The same subscription hears the new version, on the same channel.
+    let until = Instant::now() + WAIT;
+    loop {
+        let line = client.data(1).await;
+        if line["line"] == "NEW" {
+            break;
+        }
+        assert!(Instant::now() < until, "no NEW on the first subscription");
+    }
+    assert_eq!(client.channel("apps/talker/log").await["id"], channel["id"]);
+    let kept = client
+        .call("apps/logs", json!({"name": "talker"}))
+        .await
+        .unwrap();
+    // Its kept lines go on too: the old version's, the redeploy, the new's.
+    let lines: Vec<&Value> = kept["lines"].as_array().unwrap().iter().collect();
+    let first = |said: &str| lines.iter().position(|line| line["line"] == said);
+    let last = |said: &str| lines.iter().rposition(|line| line["line"] == said);
+    let (old, redeployed, new) = (first("OLD"), last("deployed"), first("NEW"));
+    assert!(
+        old < redeployed && redeployed < new && old.is_some(),
+        "{kept}"
+    );
+    client
+        .call("apps/remove", json!({"name": "talker"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_deploy_cut_short_is_finished_when_the_bridge_starts() {
+    let lamp = Lamp::start_with(
+        |_, run| {
+            // As a bridge killed in the middle of a deploy leaves it: the old
+            // version put aside, the new one whole beside, nothing in place.
+            let apps = run.parent().unwrap().join("apps");
+            for (aside, word) in [(".replaced-cut", "old"), (".deploying-cut", "new")] {
+                let folder = apps.join(aside);
+                std::fs::create_dir_all(&folder).unwrap();
+                std::fs::write(
+                    folder.join("main.py"),
+                    format!("import time\nopen('ran', 'w').write('{word}')\nwhile True:\n    time.sleep(0.1)\n"),
+                )
+                .unwrap();
+                std::fs::write(
+                    folder.join(".lamp-app.json"),
+                    r#"{"entry":"main.py","stopped":false}"#,
+                )
+                .unwrap();
+            }
+        },
+        Some(fake_library()),
+    )
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    assert!(
+        app_state(&mut client, "cut").await.is_some(),
+        "the app is deployed"
+    );
+    let ran = lamp.root.join("apps/cut/ran");
+    until("the new version runs", || {
+        std::fs::read_to_string(&ran).is_ok_and(|word| word == "new")
+    })
+    .await;
+    for aside in [".replaced-cut", ".deploying-cut"] {
+        assert!(!lamp.root.join("apps").join(aside).exists(), "{aside}");
+    }
+    client
+        .call("apps/remove", json!({"name": "cut"}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_group_that_outlives_sigkill_keeps_its_app_stopping_and_nothing_replaces_it() {
+    let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
+    let mut client = Client::connect(&lamp).await;
+    let forever = "import time\nwhile True:\n    time.sleep(0.1)\n";
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("held", "main.py", &[("main.py", forever)]),
+        )
+        .await
+        .unwrap();
+    let pid = deployed["pid"].as_i64().unwrap() as i32;
+    // As if some of its group were stuck in the kernel past SIGKILL (the
+    // Reviewer's fault injection on #9447, here a hook of the bridge's).
+    lamp_bridge::test_stick_group(pid, true);
+    let stop = client.call("apps/stop", json!({"name": "held"})).await;
+    assert!(
+        stop.as_ref()
+            .is_err_and(|why| why.contains("not all ended after SIGKILL")),
+        "a stop fails: {stop:?}"
+    );
+    let stopping = |state: &Value| state["state"] == "stopping" && state["pid"] == pid;
+    let state = app_state(&mut client, "held").await.unwrap();
+    assert!(stopping(&state), "{state}");
+    // Nothing more of it starts, nothing replaces it, nothing removes it.
+    let start = client.call("apps/start", json!({"name": "held"})).await;
+    assert!(
+        start.as_ref().is_err_and(|why| why.contains("not started")),
+        "{start:?}"
+    );
+    let redeploy = client
+        .call(
+            "apps/deploy",
+            deploy_request("held", "main.py", &[("main.py", "print('new')\n")]),
+        )
+        .await;
+    assert!(
+        redeploy
+            .as_ref()
+            .is_err_and(|why| why.starts_with("nothing was replaced")),
+        "{redeploy:?}"
+    );
+    let main = lamp.root.join("apps/held/main.py");
+    assert_eq!(
+        std::fs::read_to_string(&main).unwrap(),
+        forever,
+        "the old version stays"
+    );
+    assert!(!lamp.root.join("apps/.deploying-held").exists());
+    let remove = client.call("apps/remove", json!({"name": "held"})).await;
+    assert!(
+        remove
+            .as_ref()
+            .is_err_and(|why| why.starts_with("nothing was removed")),
+        "{remove:?}"
+    );
+    assert!(main.is_file());
+    let state = app_state(&mut client, "held").await.unwrap();
+    assert!(stopping(&state), "{state}");
+    assert!(
+        lamp.root.join("apps/.run/held.pid").is_file(),
+        "its pidfile is kept"
+    );
+    // Once its group has ended, the app goes on: started, as the start asked.
+    lamp_bridge::test_stick_group(pid, false);
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "held").await.unwrap();
+        if state["state"] == "running" {
+            assert_ne!(state["pid"], pid, "a new process: {state}");
+            break;
+        }
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let kept = client
+        .call("apps/logs", json!({"name": "held"}))
+        .await
+        .unwrap();
+    let said = |text: &str| {
+        kept["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|line| line["line"].as_str().unwrap().contains(text))
+    };
+    assert!(
+        said("not all ended after SIGKILL") && said("has ended"),
+        "{kept}"
+    );
+    client
+        .call("apps/remove", json!({"name": "held"}))
+        .await
+        .unwrap();
+}
+
+/// When the process `pid` started, as the bridge's pidfiles name it.
+fn start_time_of(pid: i32) -> String {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        let after = stat.rsplit_once(')').unwrap().1;
+        return format!("linux:{}", after.split_whitespace().nth(19).unwrap());
+    }
+    let out = std::process::Command::new("ps")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    format!("ps:{}", String::from_utf8_lossy(&out.stdout).trim())
+}
+
+#[tokio::test]
+async fn a_leftover_that_outlives_sigkill_keeps_a_stopped_app_stopping() {
+    use std::os::unix::process::CommandExt;
+    // What a bridge killed outright left of a stopped app: a process leading
+    // a group of its own, named by the app's pidfile; some of the group stuck.
+    let mut leftover = std::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = leftover.id() as i32;
+    lamp_bridge::test_stick_group(pid, true);
+    let lamp = Lamp::start_with(
+        move |_, run| {
+            let apps = run.parent().unwrap().join("apps");
+            let app = apps.join("quiet");
+            std::fs::create_dir_all(&app).unwrap();
+            std::fs::create_dir_all(apps.join(".run")).unwrap();
+            std::fs::write(app.join("main.py"), "import time\ntime.sleep(30)\n").unwrap();
+            std::fs::write(
+                app.join(".lamp-app.json"),
+                r#"{"entry":"main.py","stopped":true}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                apps.join(".run/quiet.pid"),
+                json!({"pid": pid, "start": start_time_of(pid), "boot": boot_id()}).to_string(),
+            )
+            .unwrap();
+        },
+        Some(fake_library()),
+    )
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    // Never `stopped` while some of the leftover outlives SIGKILL: `stopping`
+    // with its pid, and a stop or removal fails saying why.
+    let state = app_state(&mut client, "quiet").await.unwrap();
+    assert_eq!(
+        (&state["state"], &state["pid"]),
+        (&json!("stopping"), &json!(pid)),
+        "{state}"
+    );
+    let stop = client.call("apps/stop", json!({"name": "quiet"})).await;
+    assert!(
+        stop.as_ref()
+            .is_err_and(|why| why.contains("not all ended after SIGKILL")),
+        "{stop:?}"
+    );
+    let remove = client.call("apps/remove", json!({"name": "quiet"})).await;
+    assert!(remove.is_err(), "{remove:?}");
+    assert!(lamp.root.join("apps/quiet").is_dir());
+    // The leftover itself died at SIGTERM: reaped here, and its group no
+    // longer stuck, the app is stopped, and stays so.
+    leftover.wait().unwrap();
+    lamp_bridge::test_stick_group(pid, false);
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = app_state(&mut client, "quiet").await.unwrap();
+        if state["state"] == "stopped" {
+            assert_eq!(state["pid"], Value::Null, "{state}");
+            break;
+        }
+        assert_eq!(state["state"], "stopping", "{state}");
+        assert!(Instant::now() < until, "still {state}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!lamp.root.join("apps/.run/quiet.pid").exists());
+}
+
 /// A port nobody listens on now.
 fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0")
@@ -1268,66 +1876,72 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 #[test]
-fn a_bridge_killed_outright_ends_its_leftover_app_before_starting_it_again() {
+fn a_bridge_killed_outright_ends_its_leftover_app_and_all_it_started() {
     let root = PathBuf::from(format!("/tmp/lbr-it-{}-orphan", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let app = root.join("apps/forever");
     std::fs::create_dir_all(&app).unwrap();
     std::fs::create_dir_all(root.join("bus")).unwrap();
     // A deployed app, as a deploy leaves it: its files and the bridge's note.
-    std::fs::write(
-        app.join("main.py"),
-        "import os, time\nwith open('pids.txt', 'a') as f:\n    f.write('%d\\n' % os.getpid())\nwhile True:\n    time.sleep(0.2)\n",
-    )
-    .unwrap();
+    std::fs::write(app.join("main.py"), family("runs")).unwrap();
     std::fs::write(
         app.join(".lamp-app.json"),
         r#"{"entry":"main.py","stopped":false}"#,
     )
     .unwrap();
-    let bridge = |port: u16| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
-            .args(["--port", &port.to_string(), "--bind", "127.0.0.1"])
-            .arg("--bus-root")
-            .arg(root.join("bus"))
-            .arg("--run")
-            .arg(root.join("run"))
-            .arg("--apps")
-            .arg(root.join("apps"))
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap()
-    };
-    let pids = || -> Vec<i32> {
-        std::fs::read_to_string(app.join("pids.txt"))
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|line| line.parse().ok())
-            .collect()
-    };
-    let mut first = bridge(free_port());
-    wait_for("the app started", || pids().len() == 1);
-    let leftover = pids()[0];
+    let bridge = || bridge_binary(&root, free_port());
+    let mut first = bridge();
+    wait_for("the app and its child", || generations(&app).len() == 1);
+    let (leader, child) = generations(&app)[0];
     assert!(root.join("apps/.run/forever.pid").is_file(), "its pidfile");
     // Killed outright: nothing of the bridge runs to end its app.
     first.kill().unwrap();
     first.wait().unwrap();
     thread::sleep(Duration::from_millis(300));
-    assert!(alive(leftover), "the app outlives a bridge killed outright");
-    let mut second = bridge(free_port());
-    wait_for("the app started again", || pids().len() == 2);
-    let fresh = pids()[1];
-    assert_ne!(fresh, leftover);
-    wait_for("the leftover ended", || !alive(leftover));
-    assert!(alive(fresh), "one app runs, the new one");
-    // A clean stop ends the app.
+    assert!(
+        alive(leader) && alive(child),
+        "the app outlives a bridge killed outright"
+    );
+    // The next bridge ends all of it, the program at SIGTERM and its child,
+    // which ignores that, at SIGKILL, before the app starts again.
+    let mut second = bridge();
+    wait_for("the app started again", || generations(&app).len() == 2);
+    assert!(
+        !running(leader) && !running(child),
+        "the leftover had ended before the app started again"
+    );
+    let (leader, child) = generations(&app)[1];
+    // Killed outright again, and the program ended by itself after: its
+    // child lives on alone in the program's group.
+    second.kill().unwrap();
+    second.wait().unwrap();
     rustix::process::kill_process(
-        rustix::process::Pid::from_raw(second.id() as i32).unwrap(),
+        rustix::process::Pid::from_raw(leader).unwrap(),
+        rustix::process::Signal::KILL,
+    )
+    .unwrap();
+    wait_for("the program ended", || !alive(leader));
+    assert!(alive(child), "its child outlives it");
+    let mut third = bridge();
+    wait_for("the app started a third time", || {
+        generations(&app).len() == 3
+    });
+    assert!(
+        !running(child),
+        "a leftover's child is ended though the program that started it is gone"
+    );
+    // A clean stop ends the app, all of it.
+    let (leader, child) = generations(&app)[2];
+    rustix::process::kill_process(
+        rustix::process::Pid::from_raw(third.id() as i32).unwrap(),
         rustix::process::Signal::TERM,
     )
     .unwrap();
-    second.wait().unwrap();
-    wait_for("the app ended with its bridge", || !alive(fresh));
+    third.wait().unwrap();
+    assert!(
+        !running(leader) && !running(child),
+        "the app ended with its bridge"
+    );
     assert!(
         !root.join("apps/.run/forever.pid").exists(),
         "its pidfile went with it"
@@ -1336,9 +1950,91 @@ fn a_bridge_killed_outright_ends_its_leftover_app_before_starting_it_again() {
 }
 
 #[test]
+fn a_stop_cut_short_by_a_killed_bridge_is_finished_by_the_next() {
+    let root = PathBuf::from(format!("/tmp/lbr-it-{}-cutstop", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let app = root.join("apps/stubborn");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(root.join("bus")).unwrap();
+    // A program that ignores SIGTERM, and its child that does too: a stop
+    // waits 2 s for them before SIGKILL.
+    std::fs::write(app.join("main.py"), family("ignores")).unwrap();
+    std::fs::write(
+        app.join(".lamp-app.json"),
+        r#"{"entry":"main.py","stopped":false}"#,
+    )
+    .unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let port = free_port();
+    let mut first = bridge_binary(&root, port);
+    wait_for("the app and its child", || generations(&app).len() == 1);
+    let (leader, child) = generations(&app)[0];
+    // The stop is noted at once, then its 2 s run: the bridge is killed
+    // outright in them.
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        client
+            .send_call("apps/stop", json!({"name": "stubborn"}))
+            .await;
+        until("the stop is noted", || {
+            std::fs::read_to_string(app.join(".lamp-app.json"))
+                .is_ok_and(|note| note.contains("\"stopped\":true"))
+        })
+        .await;
+    });
+    first.kill().unwrap();
+    first.wait().unwrap();
+    assert!(alive(leader) && alive(child), "the stop was cut short");
+    // The next bridge keeps the app stopped and still ends the leftover: it
+    // says `stopped` only once none of it is left.
+    let port = free_port();
+    let mut second = bridge_binary(&root, port);
+    runtime.block_on(async {
+        let mut client = Client::connect_to(SocketAddr::from(([127, 0, 0, 1], port))).await;
+        let until = Instant::now() + WAIT;
+        loop {
+            let state = app_state(&mut client, "stubborn").await.unwrap();
+            if state["state"] == "stopped" {
+                assert!(
+                    !running(leader) && !running(child),
+                    "stopped, and nothing of it runs: {state}"
+                );
+                assert_eq!(state["pid"], Value::Null);
+                break;
+            }
+            assert_eq!(state["state"], "stopping", "{state}");
+            assert_eq!(state["pid"], leader, "{state}");
+            assert!(Instant::now() < until, "still {state}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(generations(&app).len(), 1, "it was not started again");
+    assert!(!root.join("apps/.run/stubborn.pid").exists());
+    second.kill().unwrap();
+    second.wait().unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// This boot, as the bridge's pidfiles name it.
+fn boot_id() -> String {
+    if let Ok(id) = std::fs::read_to_string("/proc/sys/kernel/random/boot_id") {
+        return format!("linux:{}", id.trim());
+    }
+    let out = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "kern.bootsessionuuid"])
+        .output()
+        .unwrap();
+    format!("macos:{}", String::from_utf8_lossy(&out.stdout).trim())
+}
+
+#[test]
 fn a_pid_given_to_another_process_is_never_ended() {
-    // A pidfile naming a live process of someone else's (this test's own),
-    // started at another time: left alone.
+    // A pidfile of this boot naming a live process of someone else's, which
+    // leads a group of its own, started at another time: left alone.
     let root = PathBuf::from(format!("/tmp/lbr-it-{}-reuse", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let app = root.join("apps/other");
@@ -1351,32 +2047,31 @@ fn a_pid_given_to_another_process_is_never_ended() {
         r#"{"entry":"main.py","stopped":false}"#,
     )
     .unwrap();
+    use std::os::unix::process::CommandExt;
     let mut bystander = std::process::Command::new("sleep")
         .arg("30")
+        .process_group(0)
         .spawn()
         .unwrap();
     let pid = bystander.id();
     std::fs::write(
         root.join("apps/.run/other.pid"),
-        format!(r#"{{"pid":{pid},"start":"linux:1"}}"#),
+        json!({"pid": pid, "start": "linux:1", "boot": boot_id()}).to_string(),
     )
     .unwrap();
-    let mut bridge = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
-        .args(["--port", &free_port().to_string(), "--bind", "127.0.0.1"])
-        .arg("--bus-root")
-        .arg(root.join("bus"))
-        .arg("--run")
-        .arg(root.join("run"))
-        .arg("--apps")
-        .arg(root.join("apps"))
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut bridge = bridge_binary(&root, free_port());
     // The app runs with a pidfile of its own, and the bystander still lives.
     let mine = root.join("apps/.run/other.pid");
+    let read =
+        || -> Option<Value> { serde_json::from_str(&std::fs::read_to_string(&mine).ok()?).ok() };
     wait_for("the app's own pidfile", || {
-        std::fs::read_to_string(&mine).is_ok_and(|text| !text.contains(&format!("\"pid\":{pid},")))
+        read().is_some_and(|note| note["pid"] != pid)
     });
+    assert_eq!(
+        read().unwrap()["boot"],
+        boot_id(),
+        "the boot as the bridge names it"
+    );
     assert!(
         alive(pid as i32),
         "a process with the pid but another start time is left alone"
@@ -1386,11 +2081,7 @@ fn a_pid_given_to_another_process_is_never_ended() {
     bystander.kill().unwrap();
     bystander.wait().unwrap();
     // The app the killed bridge left: ended by hand here.
-    if let Ok(text) = std::fs::read_to_string(&mine)
-        && let Some(app_pid) = serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|note| note["pid"].as_i64())
-    {
+    if let Some(app_pid) = read().and_then(|note| note["pid"].as_i64()) {
         let _ = rustix::process::kill_process_group(
             rustix::process::Pid::from_raw(app_pid as i32).unwrap(),
             rustix::process::Signal::KILL,
@@ -1504,4 +2195,19 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
         began_final.elapsed().as_secs_f64() * 1000.0
     );
     public_worker.abort();
+}
+
+/// The bridge's binary on `port`, its bus, runtime and apps under `root`.
+fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
+    std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
+        .args(["--port", &port.to_string(), "--bind", "127.0.0.1"])
+        .arg("--bus-root")
+        .arg(root.join("bus"))
+        .arg("--run")
+        .arg(root.join("run"))
+        .arg("--apps")
+        .arg(root.join("apps"))
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap()
 }
