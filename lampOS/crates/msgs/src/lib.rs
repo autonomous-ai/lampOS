@@ -50,6 +50,9 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+/// The independent root-controlled kit choice, shared by runtime readers.
+pub mod kit;
+
 mod expression;
 pub use expression::*;
 mod controls;

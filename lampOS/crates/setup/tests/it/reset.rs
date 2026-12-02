@@ -3993,3 +3993,27 @@ fn the_privacy_look_is_wiped_by_the_reset() {
     .unwrap();
     assert_eq!(config.privacy_light, look);
 }
+
+#[test]
+fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+    ] {
+        let plan: Plan = serde_json::from_str(source).unwrap();
+        plan.check().unwrap();
+        let root = Root::new();
+        let kit = root.0.join("etc/lampOS/kit");
+        fs::create_dir_all(&kit).unwrap();
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            fs::write(kit.join(name), "kit state").unwrap();
+        }
+        assert!(plan.wipe.contains(&Path::new("/etc/lampOS/kit").to_owned()));
+        for path in &plan.wipe {
+            reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
+        }
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            assert!(!kit.join(name).exists());
+        }
+    }
+}
