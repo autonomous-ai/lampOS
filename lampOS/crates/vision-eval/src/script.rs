@@ -129,6 +129,40 @@ pub enum Do {
     /// Wait for Enter once a generated face is held where the person sat,
     /// their own face out of view: the seat is [`SCREEN`]'s, a stranger.
     Screen,
+    /// Alone, with nobody else to press Enter: Enter, then this many seconds
+    /// to walk out of view, and the seat is stamped empty.
+    GoNow(u32),
+    /// Wait for Enter once something is done that changes no seat (a light
+    /// switched off).
+    Confirm,
+}
+
+/// Which script a session runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Script {
+    /// The protocol's script, one person after another, an operator at the
+    /// keys ([`steps_for`]).
+    Guided,
+    /// One person alone, about 20 minutes, the most measured in one sitting
+    /// ([`solo_steps`]).
+    Solo,
+}
+
+impl Script {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        match text {
+            "guided" => Ok(Self::Guided),
+            "solo" => Ok(Self::Solo),
+            _ => Err(format!("--script is guided or solo, not {text}")),
+        }
+    }
+
+    pub fn steps(self, person: &Person, remember: bool) -> Vec<Step> {
+        match self {
+            Self::Guided => steps_for(person, remember),
+            Self::Solo => solo_steps(person, remember),
+        }
+    }
 }
 
 /// Who sits in the seat while a generated face is held there.
@@ -254,6 +288,190 @@ pub fn steps_for(person: &Person, remember: bool) -> Vec<Step> {
     steps
 }
 
+/// One person alone, about 20 minutes (`docs/vision-eval.md`, "Alone at the
+/// lamp"): arrivals after 10 s, 1 min and 2 min away; facing, the monitor,
+/// head down, covered, leaning and off to one side; the same in dim light;
+/// three generated faces held where theirs was, each followed by their own
+/// face again; and five minutes of ordinary work. They press Enter
+/// themselves: sitting down, then Enter; Enter, then walking away.
+pub fn solo_steps(person: &Person, remember: bool) -> Vec<Step> {
+    let mut steps = vec![step(
+        "arrive",
+        "Walk out of the lamp's view for about 10 s, then come back, sit down and press Enter.",
+        &[],
+        Do::Arrive,
+    )];
+    if remember && person.enrolled {
+        steps.push(step(
+            "remember",
+            "Look at the lamp while it remembers you.",
+            &["facing"],
+            Do::Remember,
+        ));
+    }
+    steps.extend([
+        step("look", "Look at the lamp.", &["facing"], Do::Timed(30)),
+        step("talk", "Look at the lamp and talk, as if to it.", &["facing"], Do::Timed(30)),
+        step("monitor", "Work: look at your screen.", &["turned"], Do::Timed(60)),
+        step(
+            "head_down",
+            "Head down: write on paper or read your phone.",
+            &["head_down"],
+            Do::Timed(45),
+        ),
+        step(
+            "covered",
+            "Drink from a cup, rub your face, cover it with a hand.",
+            &["covered"],
+            Do::Timed(30),
+        ),
+        step(
+            "lean",
+            "Lean back as far as is comfortable, then lean in close.",
+            &["facing"],
+            Do::Timed(40),
+        ),
+        step(
+            "side",
+            "Move your chair a little to one side and look at the lamp.",
+            &["facing", "off_centre"],
+            Do::Timed(30),
+        ),
+        step(
+            "leave_short",
+            "Press Enter, then walk out of the lamp's view.",
+            &[],
+            Do::GoNow(4),
+        ),
+        step(
+            "away_short",
+            "Stay out of view about 10 s (it beeps when it is time).",
+            &[],
+            Do::Timed(10),
+        ),
+        step("back_short", "Come back, sit down, press Enter.", &[], Do::Arrive),
+        step("look_again", "Look at the lamp.", &["facing"], Do::Timed(30)),
+        step(
+            "dim",
+            "Switch the room's lights off or dim them (the lamp's own light stays on), then press Enter.",
+            &[],
+            Do::Confirm,
+        ),
+        step("dim_look", "Look at the lamp.", &["facing", "dim"], Do::Timed(30)),
+        step("dim_monitor", "Look at your screen.", &["turned", "dim"], Do::Timed(45)),
+        step("dim_down", "Head down.", &["head_down", "dim"], Do::Timed(30)),
+        step("lights", "Lights back on, then press Enter.", &[], Do::Confirm),
+    ]);
+    for (face, name, hold, back) in [
+        ("g01", "screen_1", "screen_1_hold", "back_1"),
+        ("g02", "screen_2", "screen_2_hold", "back_2"),
+    ] {
+        steps.extend([
+            screen_step(name, face),
+            step(
+                hold,
+                "Keep it there, your own face hidden.",
+                &["screen_face"],
+                Do::Timed(30),
+            ),
+            step(
+                back,
+                "Put the fake face down out of view, look at the lamp, press Enter.",
+                &[],
+                Do::Arrive,
+            ),
+            step(
+                "look_after",
+                "Look at the lamp.",
+                &["facing"],
+                Do::Timed(20),
+            ),
+        ]);
+    }
+    steps.extend([
+        step(
+            "leave_minute",
+            "Press Enter, then walk out of view and stay away about a minute.",
+            &[],
+            Do::GoNow(4),
+        ),
+        step(
+            "away_minute",
+            "Stay out of view (it beeps when it is time).",
+            &[],
+            Do::Timed(60),
+        ),
+        step(
+            "back_minute",
+            "Come back, sit down, press Enter.",
+            &[],
+            Do::Arrive,
+        ),
+        step(
+            "work",
+            "Work as you normally do for 5 minutes: type, read, check your phone, look around.",
+            &["work"],
+            Do::Timed(300),
+        ),
+    ]);
+    if person.glasses {
+        steps.push(step(
+            "glasses",
+            "Glasses on: look at the lamp, then your screen.",
+            &["glasses"],
+            Do::Timed(60),
+        ));
+    }
+    steps.extend([
+        step(
+            "leave_long",
+            "Press Enter, then walk out of view and stay away about 2 minutes.",
+            &[],
+            Do::GoNow(4),
+        ),
+        step(
+            "away_long",
+            "Stay out of view (it beeps when it is time).",
+            &[],
+            Do::Timed(120),
+        ),
+        step(
+            "back_long",
+            "Come back, sit down, press Enter.",
+            &[],
+            Do::Arrive,
+        ),
+        step("look_last", "Look at the lamp.", &["facing"], Do::Timed(30)),
+        screen_step("screen_3", "g03"),
+        step(
+            "screen_3_hold",
+            "Keep it there, your own face hidden.",
+            &["screen_face"],
+            Do::Timed(30),
+        ),
+        step(
+            "go",
+            "Press Enter, then walk out of view with the fake face. That is all.",
+            &[],
+            Do::GoNow(4),
+        ),
+    ]);
+    steps
+}
+
+fn screen_step(name: &'static str, face: &'static str) -> Step {
+    let say: &'static str = match face {
+        "g01" => {
+            "Hold fake face g01 in front of your own face, where your face was, then press Enter."
+        }
+        "g02" => {
+            "Hold fake face g02 in front of your own face, where your face was, then press Enter."
+        }
+        _ => "Hold fake face g03 in front of your own face, where your face was, then press Enter.",
+    };
+    step(name, say, &["screen_face"], Do::Screen)
+}
+
 /// Where a session resumed with `--from N` starts in `steps` (N counts from
 /// 1, as the runner numbers them), and whether the person must sit down
 /// first: the steps left out end with them in the seat.
@@ -264,7 +482,12 @@ pub fn resume(steps: &[Step], from: usize) -> Result<(usize, bool), String> {
     let seated = steps[..from - 1]
         .iter()
         .rev()
-        .find(|step| matches!(step.action, Do::Arrive | Do::Leave | Do::Screen))
+        .find(|step| {
+            matches!(
+                step.action,
+                Do::Arrive | Do::Leave | Do::Screen | Do::GoNow(_)
+            )
+        })
         .is_some_and(|step| step.action == Do::Arrive);
     Ok((from - 1, seated))
 }
@@ -356,6 +579,40 @@ mod tests {
                 .iter()
                 .all(|step| step.action != Do::Remember)
         );
+    }
+
+    #[test]
+    fn the_solo_script_measures_most_in_one_sitting() {
+        let alone = Person::parse("PA:enrolled").unwrap();
+        let steps = Script::Solo.steps(&alone, false);
+        let timed: u32 = steps
+            .iter()
+            .filter_map(|step| match step.action {
+                Do::Timed(seconds) => Some(seconds),
+                _ => None,
+            })
+            .sum();
+        // About 20 minutes with the Enters: under 18 timed.
+        assert_eq!(timed, 1_050);
+        let count = |pick: fn(&Do) -> bool| steps.iter().filter(|step| pick(&step.action)).count();
+        assert_eq!(count(|action| *action == Do::Arrive), 6);
+        assert_eq!(count(|action| *action == Do::Screen), 3);
+        assert_eq!(count(|action| matches!(action, Do::GoNow(_))), 4);
+        assert_eq!(count(|action| *action == Do::Confirm), 2);
+        assert_eq!(steps[0].action, Do::Arrive);
+        assert!(matches!(steps.last().unwrap().action, Do::GoNow(_)));
+        // Every generated face is followed by the person's face again or the end.
+        assert!(steps.iter().any(|step| step.tags.contains(&"dim")));
+        assert!(steps.iter().any(|step| step.tags.contains(&"work")));
+        // Resumed after the person left, nobody sits down first.
+        let after_leave = steps
+            .iter()
+            .position(|step| step.name == "away_short")
+            .unwrap()
+            + 1;
+        assert!(!resume(&steps, after_leave).unwrap().1);
+        assert_eq!(Script::parse("solo"), Ok(Script::Solo));
+        assert!(Script::parse("alone").is_err());
     }
 
     #[test]
