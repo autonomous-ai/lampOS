@@ -73,7 +73,7 @@ const FLOOR = -0.75; const CEILING = 2.35; const SIDE = 3.0; const BACK = -3.75;
 
 // Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
 // scene's lamp faces +x). A person who walks in is out of that picture, to the lamp's right: orbit to see them.
-export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.2, 0.15, -0.1], fov: 36 };
+export const CAMERA = { from: [1.0, 0.5, 0.58], at: [0.05, 0.12, 0.0], fov: 36 };
 // When a person walks in the camera steps back to take them in with the lamp (and goes back when they leave).
 export const CAMERA_WIDE = { from: [-1.1, 1.05, -1.15], at: [0.9, 0.25, 0.15], fov: 56 };
 
