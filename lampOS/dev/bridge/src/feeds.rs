@@ -17,7 +17,7 @@ use std::{
     collections::HashMap,
     fs,
     io::{self, Read as _},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
@@ -438,17 +438,27 @@ fn frame_file(camera: &Camera) -> (PathBuf, Option<SystemTime>) {
         .flatten()
         .filter(|kept| !kept.expired)
         .and_then(|kept| kept.parse::<lamp_msgs::ImageRef>().ok())
-        .filter(|image| image.check().is_ok() && image.encoding == "jpeg");
+        .filter(|image| image.check().is_ok() && image.encoding == "jpeg")
+        .and_then(|image| Some((in_eyes_folder(&camera.sight, &image.path)?, image.stamp)));
     match named {
-        Some(image) => {
-            let taken = (image.stamp.is_finite() && image.stamp > 0.0)
-                .then(|| Duration::try_from_secs_f64(image.stamp).ok())
+        Some((path, stamp)) => {
+            let taken = (stamp.is_finite() && stamp > 0.0)
+                .then(|| Duration::try_from_secs_f64(stamp).ok())
                 .flatten()
                 .and_then(|since| UNIX_EPOCH.checked_add(since));
-            (PathBuf::from(image.path), taken)
+            (path, taken)
         }
         None => (camera.sight.clone(), None),
     }
+}
+
+/// `path` as a file in the eyes' own runtime folder (the sight file's,
+/// `/run/lampos-eyes`), every link in it followed: none outside it, or one
+/// that is not there, is taken.
+fn in_eyes_folder(sight: &Path, path: &str) -> Option<PathBuf> {
+    let folder = sight.parent()?.canonicalize().ok()?;
+    let real = Path::new(path).canonicalize().ok()?;
+    (real.starts_with(&folder) && real != folder).then_some(real)
 }
 
 /// The newest frame as a `foxglove.CompressedImage`, if it is whole, fresh
