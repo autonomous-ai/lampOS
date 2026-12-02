@@ -3,6 +3,7 @@ exit code: 0 ok, 1 the call failed, 2 usage, 3 can't connect."""
 
 from __future__ import annotations
 
+import errno
 import json
 import socket
 import struct
@@ -10,9 +11,77 @@ import threading
 
 import pytest
 from conftest import ANSWER, JOINTS, PRESENCE, FakeAgent
+from fake_bridge import FakeBridge
 
 import lamp
 from lamp import cli
+
+
+def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    lines = out.splitlines()
+    assert code == 0
+    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", lamp {lamp.__version__}" in lines[0]
+    assert lines[1:] == [
+        f"ok    the lamp: {at}",
+        "ok    the address is 127.0.0.1",
+        f"ok    {at} takes connections",
+        "ok    the bridge answers: fake lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
+        "all good: lm ls lists what the lamp has",
+    ]
+    code, out, _ = lm(capsys, "doctor", "--json", "--lamp", at)
+    assert code == 0 and all(each["ok"] for each in json.loads(out))
+
+
+def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):
+    def nowhere(*args, **kwargs):
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", nowhere)
+    code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-0000.local")
+    assert code == 3
+    assert "FAIL  lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)" in out
+    assert "      fix: use the lamp's IP address, from lm find or your router's list of devices" in out
+
+
+def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
+    def no_route(*args, **kwargs):
+        raise OSError(errno.EHOSTUNREACH, "No route to host")
+
+    monkeypatch.setattr(cli.socket, "create_connection", no_route)
+    monkeypatch.setattr(cli, "_on_macos", lambda: True)
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 3
+    assert f"FAIL  {at} is out of reach: No route to host" in out
+    assert "fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out
+
+
+def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed = probe.getsockname()[1]
+    code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
+    assert code == 3
+    assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
+    assert "fix: the bridge is off: it runs in developer mode" in out
+
+
+def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
+    other = FakeBridge(subprotocol=None)  # a WebSocket server, but not a Foxglove one
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{other.port}")
+    finally:
+        other.close()
+    assert code == 3
+    assert "FAIL  the bridge doesn't answer:" in out and "foxglove.websocket.v1" in out
+    assert "fix: port 8765 must be the lamp's bridge: lm mirror opens its page" in out
+
+
+def test_doctor_without_a_lamp_says_lm_find(capsys, monkeypatch):
+    monkeypatch.delenv("LAMP", raising=False)
+    code, out, _ = lm(capsys, "doctor")
+    assert code == 2
+    assert "FAIL  no lamp given\n      fix: lm find lists the lamps here" in out
 
 
 def lm(capsys, *argv: str) -> tuple[int, str, str]:
@@ -51,6 +120,16 @@ def test_echo_ends_quietly_on_ctrl_c(capsys, at, monkeypatch):
 
     monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
     assert lm(capsys, "echo", "room/presence", "--lamp", at) == (0, "", "")
+
+
+def test_echo_once_never_waits_for_ever(capsys, at, monkeypatch):
+    # The Reviewer's P2 on #9427 at f7dca162: --once on a topic that says nothing (no kept value
+    # sent, as from an older bridge) waited for ever. It waits 5 s, then says so (exit 1).
+    monkeypatch.setattr(cli, "_ONCE_WITHIN", 0.3)
+    code, out, err = lm(capsys, "echo", "voice/heard", "--once", "--lamp", at)
+    assert (code, out, err) == (1, "", "lm: no message on voice/heard within 0.3 s\n")
+    code, _, err = lm(capsys, "echo", "my/never", "--once", "--timeout", "0.2", "--lamp", at)
+    assert code == 1 and "no topic 'my/never'" in err
 
 
 def test_echo_cuts_long_values_when_plain(capsys, bridge, at):

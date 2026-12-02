@@ -103,6 +103,23 @@ def test_think_slow_on_a_bridge_without_its_events(bridge, conn, monkeypatch):
     assert bridge.calls == []  # nothing handed over that couldn't be followed
 
 
+@pytest.mark.parametrize("late", [None, 0.3], ids=["never", "advertised-late"])
+def test_think_slow_keeps_its_deadline_while_its_events_channel_is_looked_for(bridge, conn, late):
+    # The Reviewer's P2 on #9427 at f7dca162: think_slow(timeout=0.05) waited 2.51 s for a missing
+    # think/slow/events and 0.409 s for a late one; the bridge's rescan grace ignored its deadline.
+    import threading
+
+    bridge.add_service("think/slow", lambda request: {"task_id": "42", "store": STORE})
+    _until(lambda: "think/slow" in conn.services())
+    if late is not None:
+        threading.Timer(late, lambda: bridge.add_topic(EVENTS, "json", kind="event")).start()
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match=f"{EVENTS} wasn't there within 0.05 s; nothing was handed over"):
+        conn.think_slow("Check tomorrow's weather", timeout=0.05)
+    assert time.monotonic() - started < 0.25
+    assert bridge.calls == []
+
+
 def test_think_slow_on_a_bridge_whose_think_slow_is_not_in_yet(bridge, conn):
     bridge.add_topic(EVENTS, "json", kind="event")
 
