@@ -11122,6 +11122,13 @@ fn conversation_with_gate_inner(
             }
             let under_floor = faint
                 .is_some_and(|faint| !near.hears(heard_level, faint, frame.read_completed_at_us));
+            if near.opened_by_name() {
+                eprintln!(
+                    "lamp-voice: a heard name held the faint floor open: a block at level {heard_level} under the floor {} was heard ({})",
+                    faint.unwrap_or_default(),
+                    crate::room_floor::NAME_OPENS_ENVIRONMENT
+                );
+            }
             if judged_blocks.len() == 200 {
                 judged_blocks.pop_front();
             }
@@ -14173,12 +14180,19 @@ fn conversation_with_gate_inner(
             stop_began_us = stop_began_us.max(Some(began));
         }
         // The name heard in a line the faint floor turned away: one log
-        // line a hearing, nothing else (#5540).
+        // line a hearing (#5540). With `LAMP_NAME_OPENS_FLOOR_MS` a sure
+        // hearing, not in the lamp's own voice, also holds the floor open
+        // for the question after it (#8728).
+        if reply_sounding(&playback_mask, reply, clock) {
+            near.sounding(clock);
+        }
         if let Some(names) = faint_names_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
-            && let Some(line) = faint_named.named(began, clock, score)
         {
-            eprintln!("{line}");
+            near.named(began, clock, score);
+            if let Some(line) = faint_named.named(began, clock, score) {
+                eprintln!("{line}");
+            }
         }
         if let Some(names) = name_in.as_mut()
             && let Some((began, score)) = names.newest_scored(clock)
