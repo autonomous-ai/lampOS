@@ -9492,6 +9492,30 @@ model proposed per kind. `LAMP_MEMORY_NIGHTLY_PATTERNS` and
 `LAMP_MEMORY_NIGHTLY_FEELINGS` are read as the voice reads them. Counts
 only: never the character, a key, a URL or what the model said.
 
+**A past day, on the lamp's own memory.** `lamp-voice probe-tools
+PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day
+YYYY-MM-DD] [--chapters --week MONDAY]` (at least `--day` or the week)
+runs the voice's own night (`nightly::Night`: its prepare, prompt, relay
+call, apply and bounds) against the lamp-memory already listening on
+`--socket` (the lamp's, `LAMP_MEMORY_SOCKET`), for a known person's past
+day: their day is noted and the night's clock set to the next day's 03:30
+local (the lamp's zone), quiet with the slide open, so the pass runs as it
+would have that night, past the voice's three days back. With `--chapters
+--week MONDAY` it then makes that week's chapter as on the first night
+after it (that Monday 03:30 a week on), from the nightly items already
+kept; run the week's days first. One line a look: Days' accepted and
+dropped counts per kind and reasons, or the chapter kept or not, with the
+job ids it prepared (`n12`, `w3`), then `ended NoWork`; never a word of
+the day. Days keeps its own clock, so it still refuses a day after today
+or a week not yet over, and what it keeps is dated as now. Without these
+options the probe runs the made-up day as above. A kit on the lamp:
+
+```
+lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly \
+  --socket /run/lampos-memory/memory.sock --person p-0123456789abcdef \
+  --day 2026-11-25 --chapters --week 2026-11-23
+```
+
 ### Which function each follow-up line calls (`probe-tools`)
 
 `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS]` (1 to 20, 3 by
