@@ -4,8 +4,14 @@
 import contextlib, json, re, sys, threading, time
 import lamp
 SECONDS, MAX_BYTES = 60, 1_048_576
+def destination(topic):
+    name = "demo/replay/" + topic
+    if len(name) > 96 or any(not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", part) or part in {"subs", "latest", "pubs", "declaration"} for part in name.split("/")):
+        raise ValueError(f"Unreplayable topic after prefix: {topic!r}")
+    return name
 def record(connection, path, topics):
     if not 1 <= len(topics) <= 8: raise ValueError("Choose 1 to 8 JSON topics")
+    for topic in topics: destination(topic)
     rows, size, stop, lock = [], 0, threading.Event(), threading.Lock()
     started = time.monotonic()
     def receive(topic, data):
@@ -26,8 +32,7 @@ def record(connection, path, topics):
     with open(path, "x", encoding="utf-8") as file, contextlib.ExitStack() as stack:
         streams = [stack.enter_context(lamp.subscribe(t, lambda d, t=t: receive(t, d))) for t in topics]
         while time.monotonic() - started < SECONDS and not connection.closed:
-            if stop.wait(min(0.1, SECONDS - (time.monotonic() - started))):
-                break
+            if stop.wait(min(0.1, SECONDS - (time.monotonic() - started))): break
         with lock:
             complete = not stop.is_set() and not connection.closed and not any(s.dropped for s in streams)
             stop.set()
@@ -36,8 +41,7 @@ def record(connection, path, topics):
             json.dump({"seconds": SECONDS, "messages": rows}, file, allow_nan=False)
     print(f"Recorded {len(rows)} payloads over {SECONDS} seconds; upstream loss is not detectable.")
 def replay(path):
-    with open(path, "rb") as file:
-        raw = file.read(MAX_BYTES + 1)
+    with open(path, "rb") as file: raw = file.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES: raise ValueError("Recording exceeds 1 MiB")
     saved = json.loads(raw)
     json.dumps(saved, allow_nan=False)  # Reject nonfinite numbers anywhere before any publish.
@@ -45,20 +49,18 @@ def replay(path):
     if saved["seconds"] != SECONDS or not isinstance(rows, list) or len(rows) > 10000:
         raise ValueError("Expected a bounded one-minute payload recording")
     for at, topic, data in rows:  # Validate the whole file before publishing anything.
-        if type(at) not in (int, float) or not previous <= at <= SECONDS or not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", topic):
+        if type(at) not in (int, float) or not previous <= at <= SECONDS:
             raise ValueError("Invalid timestamp or topic")
         previous = at
+        destination(topic)
     started = time.monotonic()
     for at, topic, data in rows:
         time.sleep(max(0, started + at - time.monotonic()))
-        lamp.publish("demo/replay/" + topic, data)
+        lamp.publish(destination(topic), data)
     time.sleep(max(0, started + SECONDS - time.monotonic()))
 if __name__ == "__main__":
     mode, path, *topics = sys.argv[1:]
     with lamp.connect() as connection:
-        if mode == "record":
-            record(connection, path, topics or ["room/presence", "body/joint_states"])
-        elif mode == "replay":
-            replay(path)
-        else:
-            raise SystemExit("Choose record or replay")
+        if mode == "record": record(connection, path, topics or ["room/presence", "body/joint_states"])
+        elif mode == "replay": replay(path)
+        else: raise SystemExit("Choose record or replay")
