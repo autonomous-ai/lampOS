@@ -9,10 +9,11 @@ it is not a place in a line. The first builder corrects it where it must be.
 - **Works on:** the lamp's memory, taking over the work handed over from
   `friday`'s team (#9243, split 2 Dec): lamp memory (the memory switches
   turned on in the product, recall and done writes), forget and correct on
-  the person's yes, learning the owner's face later, a reset's wipes of
-  the person's memory, the account's history, and the app's remember
-  switch. It asks `agent-builder` when a task touches the agent, and
-  `skill-builder` when it touches skills.
+  the person's yes, a reset's wipes of the person's memory, the
+  account's history, and the app's remember switch (learning the owner's
+  face later moved to the vision builder, #9348). It asks `agent-builder`
+  when a task touches the agent, and `skill-builder` when it touches
+  skills.
 - **Name:** `memory-builder`
 - **Person:** whoever starts its sessions, a colleague on the lead's team
   (named in the team's own channels, not in this public repository); a
