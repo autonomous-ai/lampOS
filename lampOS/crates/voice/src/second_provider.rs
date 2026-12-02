@@ -1448,7 +1448,9 @@ pub const SKILL_YES_CARRY_ENVIRONMENT: &str = "LAMP_SKILL_YES_CARRY";
 /// only face in view is the same unbroken eyes track as the face last named
 /// as them, alone in view, though the eyes no longer name it (a hand over
 /// their face mid-conversation; C63(b), lamp-06c1, 18 Nov;
-/// [`Engine::carrying_own_track`]). `on`, and nothing else; off, as before.
+/// [`Engine::carrying_own_track`]). Since #9112 only while the sight lookup
+/// still pairs them with a face: a track never restores a removed name.
+/// `on`, and nothing else; off, as before.
 pub const CONVERSATION_CARRIES_OWN_TRACK_ENVIRONMENT: &str = "LAMP_CONVERSATION_CARRIES_OWN_TRACK";
 
 /// With [`CONVERSATION_CARRIES_ENVIRONMENT`], a carried line may save into
@@ -3158,7 +3160,8 @@ fn no_other_shown(
 /// C63(b)): with the switch on, the face last named as `person`, when it is
 /// the same unbroken track alone in view through the line
 /// ([`crate::speaking_faces::SpeakingFaces::own_track_alone`]) and not
-/// already `own_face`, the face the eyes name as theirs now. None off.
+/// already `own_face`, the face the sight lookup names as theirs. A track
+/// cannot supply a missing person/face pairing (#9112). None off.
 fn own_track_face(
     shared: &Shared,
     eyes: &crate::speaking_faces::SpeakingFaces,
@@ -3167,10 +3170,12 @@ fn own_track_face(
     begun: Instant,
     finishing: Instant,
 ) -> Option<String> {
-    // With `LAMP_FACE_STICKY` the eyes' own hold keeps naming the face;
-    // a name they let go of on that box went on a print they couldn't
-    // read as the person's, which may be someone else's: never carried as
-    // the person (Friday's P2 on #7933).
+    // An unchanged detector id is not identity evidence. After a weak
+    // print removes the name, neither a session nor a memory carry may
+    // reconstruct it from the track, with sticky off as well as on.
+    let own_face = own_face?;
+    // Sticky keeps its existing prohibition on track candidates: rely on
+    // the eyes' own identity decision (Friday's P2 on #7933).
     if !shared.carries_own_track || shared.face_sticky {
         return None;
     }
@@ -3179,7 +3184,7 @@ fn own_track_face(
         begun,
         finishing,
     )
-    .filter(|track| own_face != Some(track.as_str()))
+    .filter(|track| own_face != track.as_str())
 }
 
 /// A known person's line read for the carry (#4339): no face found saying
@@ -6659,28 +6664,21 @@ impl Engine {
         self
     }
 
-    /// With [`Self::carrying_conversations`], a line no face was seen
-    /// speaking is carried when the only face in view through it is the same
-    /// unbroken eyes track as the face last named as its person, though the
-    /// eyes no longer name it (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`,
-    /// C63(b)): on lamp-06c1 (18 Nov, request 111) the owner's hand over
-    /// their face mid-conversation let the eyes' name go, the one face at
-    /// the desk read as another face, and "What do you remember about my
-    /// food?" was the room's ([`crate::speaking_faces::SpeakingFaces::own_track_alone`]).
-    /// A second face, another face alone, a gap over 1.5 s, or the eyes
-    /// starting again is the room's, and the rest of the carry stands. The
-    /// carry only: it names no face and moves no known file.
+    /// With [`Self::carrying_conversations`], allow the same unbroken eyes
+    /// track alone in view as a carry candidate
+    /// (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, C63(b)). The sight lookup
+    /// must already name a face for that person: a track never restores a
+    /// removed name (#9112), even with sticky off. The other carry checks
+    /// still apply; no face is named and no known file is moved.
     pub fn carrying_own_track(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.carries_own_track = on;
         self
     }
 
-    /// `LAMP_FACE_STICKY=on`: the eyes hold a known name through weak
-    /// prints on their own box and let go only of a face clearly someone
-    /// else's, so [`Self::carrying_own_track`] is inert: a let-go print on
-    /// the owner's box is never carried as the owner. Its switch is to be
-    /// removed once STICKY is the default (the sticky identity plan).
+    /// `LAMP_FACE_STICKY=on` keeps [`Self::carrying_own_track`] inert. A
+    /// missing person/face pairing also prevents a track carry with this
+    /// switch off (#9112); the detector's box alone names nobody.
     pub fn holding_sticky(mut self, on: bool) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.face_sticky = on;
