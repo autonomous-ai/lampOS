@@ -29,7 +29,7 @@ def test_topics_lists_each_topic_with_its_type(conn):
         {"topic": "body/joint_states", "type": "lamp_msgs/JointState"},
         {"topic": "room/presence", "type": "lamp_msgs/RoomPresence"},
         {"topic": "tasks/status", "type": "lamp_msgs/TaskStatus"},
-        {"topic": "voice/heard", "type": "json"},
+        {"topic": "voice/heard", "type": "lamp_msgs/Speech"},
     ]
 
 
@@ -425,6 +425,49 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
     with pytest.raises(lamp.UnknownTopic):
         conn.listen("my/never")
     assert 0.25 < time.monotonic() - started < 1.5
+
+
+@pytest.mark.parametrize("kind", ["event", "unknown", None], ids=["event", "unknown", "kind-not-said"])
+def test_an_event_is_never_replayed_to_a_later_listener_or_callback(bridge, conn, kind):
+    # The Reviewer's P2 on #9427 at 2aded288fe: a later listener or callback was given an event
+    # that came before it (voice/heard). Only a topic the bridge says is "latest" keeps a value
+    # (first/kit-bridge 665d03eba7 advertises "lamp_kind": "latest", "event" or "unknown" on every
+    # channel); an "unknown" one, or one with no lamp_kind (a bridge before it), is never seeded.
+    topic = "voice/heard" if kind == "event" else "ears/sudden"
+    if kind != "event":
+        bridge.add_topic(topic, kind=kind)
+        until(lambda: topic in [t["topic"] for t in conn.topics()])
+    with conn.listen(topic, timeout=0.3) as first:
+        bridge.wait_for(lambda: bridge.subscribed() == [topic])
+        bridge.emit(topic, {"text": "hey lamp"})
+        assert next(first) == {"text": "hey lamp"}
+        with conn.listen(topic, timeout=0.3) as later:
+            with pytest.raises(lamp.Timeout):
+                next(later)  # the event before it is not replayed
+        got = []
+        with conn.subscribe(topic, got.append):
+            time.sleep(0.3)
+            assert got == []
+            bridge.emit(topic, {"text": "again"})
+            until(lambda: got == [{"text": "again"}])
+            assert next(first) == {"text": "again"}
+    if kind == "event":
+        started = time.monotonic()
+        assert conn.latest(topic) is None  # an event topic keeps nothing
+        assert time.monotonic() - started < 0.1
+
+
+def test_a_latest_topic_is_given_to_a_later_listener_and_by_latest_at_once(bridge, conn):
+    with conn.listen("air/state", timeout=0.5) as first:
+        assert next(first) == {"co2_ppm": 612}
+        bridge.emit("air/state", {"co2_ppm": 640}, keep=True)
+        assert next(first) == {"co2_ppm": 640}
+        with conn.listen("air/state", timeout=0.5) as later:
+            assert next(later) == {"co2_ppm": 640}
+        started = time.monotonic()
+        assert conn.latest("air/state") == {"co2_ppm": 640}
+        assert time.monotonic() - started < 0.1
+    assert bridge.count("subscribe") == 1
 
 
 def _raises(do):

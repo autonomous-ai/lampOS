@@ -5,9 +5,10 @@ them, publish to them and call the lamp's services, as you would with ROS.
 
 ## Install
 
-On your laptop (Python 3.10 or newer), in about a minute:
+On your laptop (Python 3.10 or newer), in a folder of your own, in about a minute:
 
 ```sh
+python3 -m venv .venv && . .venv/bin/activate     # on Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
 ```
 
@@ -27,6 +28,33 @@ with a box to publish and a box to call a service.
 The laptop and the lamp must be on the same network. On macOS, allow your terminal (or IDE) under
 System Settings → Privacy & Security → Local Network, or Python can't reach the lamp. The browser
 asks on its own.
+
+Your first program listens to the lamp for 5 seconds, says hello, and ends. Save it as `hello.py`
+and run `python hello.py`:
+
+```python
+import time
+
+import lamp
+
+lamp.connect("lamp-xxxx.local")                  # your lamp's name or address
+until = time.monotonic() + 5
+for presence in lamp.listen("room/presence"):    # once a second: is someone at the desk?
+    print(presence)
+    if time.monotonic() > until:
+        break
+print(lamp.call("voice/say", {"text": "Hello from my laptop!"}))
+lamp.close()
+```
+
+```text
+{'someone': False, 'nobody_s': 4410}
+{'someone': False, 'nobody_s': 4411}
+...
+{'outcome': 'spoken'}
+```
+
+## Reference: every call
 
 ```python
 import lamp
