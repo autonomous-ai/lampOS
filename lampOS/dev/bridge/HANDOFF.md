@@ -96,8 +96,14 @@ design says.
     then the old one deleted. Cut anywhere (a bridge killed, the power gone),
     the next bridge finds one whole version before it reads any app
     (`reconcile`): the new one once the old one was aside, else the old one;
-    half-written versions and half-removed folders are deleted. No fsync: this
-    holds for a process cut, not proven for a power cut. Answers its
+    half-written versions and half-removed folders are deleted. A version
+    beside the app's folder is deleted only where a whole one is in place (or
+    when it is not whole itself): one that cannot take its place, a rename
+    refused (`EACCES`, say), is kept whole and said on the bridge's log, for
+    the next start; a deploy whose last rename fails keeps both versions the
+    same way, and a deploy over an app with no whole version in place puts
+    the new one beside a kept one and deletes that only once the new one is
+    in. No fsync: this holds for a process cut, not proven for a power cut. Answers its
     `apps/list` entry once it runs (or failed to start), at most 5 s. The app's
     log channel and its kept lines go on across a redeploy: a client
     subscribed to the old version hears the new one on the same channel.
@@ -130,6 +136,12 @@ design says.
     what is left, then up to 1 s until none of the group is left (the leader
     reaped meanwhile), and only then is it `stopped` and does a stop answer;
     a child that ignores SIGTERM never outlives it, nor piles up over restarts.
+    When some of the group cannot be proven ended even then (a process stuck
+    in the kernel past SIGKILL), the app stays `stopping` with that pid,
+    nothing more of it starts, the group is tried again every 2 s, and a stop,
+    start, redeploy or removal fails, saying `… not all ended after SIGKILL`
+    (a redeploy or removal changes nothing, the app as it was); the same
+    holds for a killed bridge's leftover, a stopped app's too.
     Its lines are read for up to 500 ms more, then the readers are ended. A
     process that leaves the group (`setsid`) is beyond this; under the product
     unit, systemd's control group is. When the bridge starts, every deployed
@@ -166,7 +178,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 23 unit + 2 cli + 24 end-to-end, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 24 unit + 2 cli + 26 end-to-end, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -247,7 +259,19 @@ pidfile's new `boot`), and passes here: the whole suite 3 times, the
 end-to-end tests 8 times, nothing left running or in `/tmp` after. Unit
 tests check what `reconcile` makes of each place a deploy or removal can be
 cut, and that a swap keeps the old version whole until the new one is in
-place. One more test deploys a
+place.
+
+The Reviewer's two on #9447 at `14db07cb23`: a unit test makes the apps'
+folder 0500 with a deploy cut between its two renames, and `reconcile` keeps
+both whole versions (and puts the new one in place once the folder allows
+it); on the reviewed head it deleted both programs. Two end-to-end tests make
+an app's process group outlive SIGKILL through a hook of the bridge's
+(`test_stick_group`, the tests' only, the Reviewer's fault injection): the
+app stays `stopping` with its pid, its stop, start, redeploy and removal fail
+and change nothing, and once the group has ended it starts as the start
+asked; and a stopped app's leftover from a killed bridge is never said
+`stopped` until it has ended. All three failed on the reviewed head with only
+the hook added, and pass here (the whole suite 3 times). One more test deploys a
 program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
@@ -350,7 +374,10 @@ the run (57 files built in) and taken out again: not committed on this branch.
   fan-out (a slow client loses its own oldest), a 16 MiB WebSocket message, a
   16 KiB request head, a 1 MiB reply, 1 s for a body datagram; a ping every
   20 s.
-- Reviews answered here: the Reviewer's HOLD on #9447 at `a23573c398` (an
+- Reviews answered here: the Reviewer's HOLD on #9447 at `14db07cb23` (a
+  refused rename in `reconcile` deleting both whole versions; a group not
+  proven ended still giving `stopped`, a success or a replacement), the
+  Reviewer's HOLD on #9447 at `a23573c398` (an
   app's descendants outliving a stop, a removal, its own exit and a killed
   bridge's recovery; a stop cut short skipping that recovery; a redeploy cut
   short leaving neither version; a redeploy stranding its log's listeners),

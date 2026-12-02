@@ -31,6 +31,8 @@ pub mod services;
 pub mod slow;
 mod wire;
 
+#[doc(hidden)]
+pub use apps::test_stick_group;
 pub use apps::{AppsConfig, DEFAULT_ROOT as DEFAULT_APPS, ROOT_ENVIRONMENT as APPS_ENVIRONMENT};
 pub use services::{Service, Sockets};
 
