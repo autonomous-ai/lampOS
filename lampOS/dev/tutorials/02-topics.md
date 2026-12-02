@@ -10,6 +10,8 @@ Read three joint-state messages and ask for the latest one.
 
 A topic is a named stream. Joint positions arrive without asking the body to move. A new listener may receive a kept value first; it is not proof of new physical motion.
 
+Topics have two kinds: **latest** keeps the newest value for later listeners; **event** carries messages as they happen. `lamp.latest()` reads a kept value when available; it does not turn an event stream into a retained topic. [Publish](04-publish.md) shows how to choose the kind for a topic you create.
+
 ## Before you start
 
 Finish [Connect](01-connect.md). Keep Mirror open. This page only reads.

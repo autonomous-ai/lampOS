@@ -10,6 +10,8 @@ Request one nod when the room changes from empty to occupied.
 
 A reflex reacts locally to a message; it does not need a language model. Presence can come from several sensors. The reflex dispatch target is under 100 ms from the qualifying message arriving at Python to the outgoing nod request, excluding sensor detection, transport and body motion. It is not a named person or proof that someone is looking at the lamp.
 
+Here the reflex is an ordinary program running on your laptop while its connection is open. The skills framework and deployment of programs onto the lamp are **COMING LATER**; neither is needed for this lesson.
+
 ## Before you start
 
 Finish [Publish](04-publish.md). A lamp you can move, with room around it. For the real exercise, leave and return to its sensing area. Automated tests supply synthetic presence only to a test bridge; do not publish fake presence onto the real lamp.
@@ -59,7 +61,7 @@ Waiting for empty, then occupied (up to 60 seconds)
 One nod requested
 ```
 
-The success output requires the false→true transition after startup. If messages stop for two seconds, `Timeout` ends the program; if messages continue without the transition, it stops after about 60 seconds. Missing/unknown presence is not treated as an empty room. This finite example never loops into repeated nods. Payloads do not expose source age through this API: do not use this as a safety or identity gate.
+The success output requires the false→true transition after startup. The raw service reply checks delivery only, as in [Services](03-services.md); it does not establish a completed nod. If messages stop for two seconds, `Timeout` ends the program; if messages continue without the transition, it stops after about 60 seconds. Missing/unknown presence is not treated as an empty room. This finite example never loops into repeated nods. Payloads do not expose source age through this API: do not use this as a safety or identity gate.
 
 ## Summary
 

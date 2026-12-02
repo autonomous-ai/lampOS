@@ -12,7 +12,7 @@ A service accepts a request and returns a response. Speech reports its outcome a
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a lamp you can speak through and move, with clear space around it. Automated tests use a simulated response; check the actual sound and motion separately.
+Finish [Topics](02-topics.md). Use a lamp you can speak through and move, with clear space around it. Automated tests use a fake bridge response; check the actual sound and motion separately.
 
 ## Tasks
 
@@ -52,6 +52,10 @@ Nod datagram sent: True
 ```
 
 Listen and observe the actual lamp separately. `sent: true` is not a claim that the body accepted or completed a nod. A muted/dropped/refused speech result stops this script before the nod. Closing Python or pressing Ctrl-C does not retract a request already sent.
+
+For a program that needs the body’s completion report, 0.1.32 also provides `lamp.gesture("nod", timeout=20)`. It waits by default for the matching began/over lifecycle and returns the `over` event. A dropped gesture raises `lamp.ServiceError` with the body’s reason; missing completion raises `lamp.Timeout`. The raw call above is intentional: it teaches the narrower meaning of delivery. Do not send both requests for one nod. [Move](06-move.md) uses the same completion-waiting behavior for custom frames.
+
+For temporary ring feedback, `lamp.light("warm", 2, seconds=2)` asks for warm light at level 2 of 5. It returns a `Glow`; call its `release()` method, or use it as a context manager, to give up the light early. A higher-priority light or conversation may take precedence. This helper makes a temporary light request, rather than changing the lamp’s saved setting; it is not part of the two-call example above.
 
 ## Summary
 
