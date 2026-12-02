@@ -52,12 +52,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.16
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.17
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.16 here, as on your lamp
+ok    lampos-kit 0.1.17 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -224,6 +224,7 @@ run `lm --lamp localhost call body/mood '{"gesture":"nod"}'` or connect with
 | How often a topic speaks | | `lm hz topic` |
 | Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
+| Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
 | Think fast | `lamp.think_fast(prompt)` | `lm fast "..."` |
 | Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
 | A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
