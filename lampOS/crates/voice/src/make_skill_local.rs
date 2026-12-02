@@ -2659,12 +2659,29 @@ const TAKES_BACK: &[&str] = &[
 /// "Scratch that. Never mind."): the one reader of a decline, for a line
 /// the model is asked ([`making_force`]) and one said over the lamp's
 /// answer ([`declined_over_speech`]), so the two never disagree.
+/// A curly apostrophe reads as a straight one ("Don’t make it."), and a
+/// phrase right after a word that turns it round is none ("Don't forget
+/// it, make it fifty.": Seventh's P3s on #9405).
 pub fn takes_back(said: &str) -> bool {
     let words = format!(" {} ", crate::not_speech::plain_words(said).join(" "));
     TAKES_BACK
         .iter()
         .any(|phrase| words.contains(&format!(" {phrase} ")))
 }
+
+/// Words that, right before a phrase of [`TAKES_BACK`], turn it round.
+const TURNED_ROUND: &[&str] = &[
+    "don't",
+    "dont",
+    "not",
+    "never",
+    "won't",
+    "can't",
+    "cannot",
+    "didn't",
+    "doesn't",
+    "shouldn't",
+];
 
 /// What the lamp says to a decline said over its answer that dropped a
 /// make under way ([`declined_over_speech`]), in place of the stop's line.
@@ -8654,6 +8671,8 @@ light = { dim = 1 }
             "Actually, forget it. Don't make that.",
             "Scratch that. Never mind.",
             "Lamp, cancel that.",
+            // A curly apostrophe, as speech to text may write it (Seventh's P3).
+            "Stop. Don’t make it.",
         ] {
             assert_eq!(forced(true, said), must, "{said}");
             assert_eq!(forced(false, said), None, "no make told: {said}");
@@ -8666,6 +8685,10 @@ light = { dim = 1 }
             "What's the weather like?",
             "Don't stop.",
             "Make me a skill that hums at noon.",
+            // A phrase turned round is no decline (Seventh's P3).
+            "Don't forget it, make it fifty.",
+            "Never cancel that, just make it louder.",
+            "I won’t forget it.",
         ] {
             assert_eq!(forced(true, said), None, "{said}");
         }
