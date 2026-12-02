@@ -187,9 +187,11 @@ or with a window behind the person.
 One person (`PA`, enrolled), lamp-6baf, the test eyes `1acefb80…`, in two
 recordings (raw readings:
 [verification/vision-eval-dryrun-lamp-6baf-20261202](verification/vision-eval-dryrun-lamp-6baf-20261202/)): steps 1 to 7 (cut at step 8 when the person was called away),
-then steps 8 to 15 with `--from 8`. 4,183 looks, none dropped; three frames
-the camera sent were unreadable or cut short, on the lamp as well. The
-recordings were copied off, checked file by file, and deleted on the lamp.
+then steps 8 to 15 with `--from 8`. 4,183 looks, none dropped; two frames
+the camera sent were unreadable, on the lamp as well. The recordings were
+copied off and deleted on the lamp: part 2 checked file by file, part 1 by
+count only: its frame 791 was cut short by the first, failed copy (88 %
+zeros) and could not be copied again, as the lamp's was already deleted.
 What it found, and what changed:
 
 - **The privacy slide was closed** (since the evening before): the eyes
