@@ -85,6 +85,8 @@ def bridge(monkeypatch):
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.stem)
 def test_exact_program(page, bridge, capsys):
+    if page.stem.startswith("06"):
+        fixtures.FakeBody(bridge, stale=True)
     started = time.monotonic()
     exec(program(page.stem), {"__name__": "__main__"})
     assert time.monotonic() - started < 6, "fake success must not wait for a tutorial deadline"
@@ -115,7 +117,7 @@ def test_exact_program(page, bridge, capsys):
         name, request = bridge.calls[0]
         assert name == "body/mood" and len(bridge.calls) == 1
         assert request == {"move": {"name": "tutorial-turn", "step_ms": 1000, "frames": [[0,0,0,0,0], [0,0,34,0,0], [0,0,0,0,0]]}}
-        assert "before claiming it played" in output
+        assert output == "Body reported tutorial-turn complete\n"
     elif page.stem.startswith("07"):
         assert "JPEG bytes: 4\nAudio topic: mic2/audio\nSample rate: 16000\nChannels: 1\nPCM bytes: 640" in output
     elif page.stem.startswith("08"):
@@ -125,6 +127,24 @@ def test_exact_program(page, bridge, capsys):
         assert output == "Step: call\nStep: reply\nFinal: Take a short stretch break.\n"
     if page.stem[:2] in ("01", "02", "07"):
         assert bridge.calls == [] and bridge.published == []
+
+
+@pytest.mark.parametrize("outcome", ["dropped", "silent"])
+def test_move_does_not_report_success_or_retry_without_completion(bridge, monkeypatch, capsys, outcome):
+    fixtures.FakeBody(bridge, drop=outcome == "dropped", silent=outcome == "silent", why="held by a hand")
+    original = lamp.move
+
+    def bounded_move(*args, **kwargs):
+        kwargs["timeout"] = 0.2
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(lamp, "move", bounded_move)
+    error = lamp.ServiceError if outcome == "dropped" else lamp.Timeout
+    with pytest.raises(error):
+        exec(program("06-move"), {"__name__": "__main__"})
+    assert capsys.readouterr().out == ""
+    assert len(bridge.calls) == 1 and bridge.calls[0][0] == "body/mood"
+    assert lamp._default.closed
 
 
 def test_slow_displays_reported_progress_text(bridge, monkeypatch, capsys):

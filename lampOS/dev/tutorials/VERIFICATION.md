@@ -5,6 +5,37 @@ from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutori
 branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
 `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
 
+## 3 December RC laptop follow-up: wait for the move result
+
+Lesson 6 now calls `lamp.move(..., wait=True, timeout=20)` and checks the named
+`over` result before printing completion. The intended boundary is one body
+request followed by matching began/over, bounded to20 seconds including
+admission/startup. The requested move itself is still two one-second intervals.
+No success line is printed on a delayed drop or missing completion; no automatic
+retry is introduced. Body-reported completion remains distinct from independent
+physical observation. Lesson 7 adds the reported folded-lamp limitation of
+`body/gaze`, without making its read-only example stand or move the lamp.
+
+Two regression controls failed against the old program (it returned without
+raising on a dropped or silent body; 2 failed/0.15s). With the revised program,
+**31 tests pass in6.23s** on the actual lamp-served0.1.28 client whose eight
+installed source files match a2b058ec15. The success fixture includes a stale
+over event before fresh began/over; delayed-drop and silent-body controls shorten
+the deadline to0.2s and verify one request, no output and a closed connection.
+The other eight Python programs remain unchanged. The shell/Markdown gates are
+included in the existing suite; whitespace passes.
+
+```sh
+LAMP_PYTHON_SOURCE=/tmp/tests-rc028/source/lampOS/dev/python \
+  /tmp/tests-rc028/venv/bin/python -m pytest -q -p no:cacheprovider \
+  -o junit_family=xunit1 lampOS/dev/tutorials/tests \
+  --junitxml=/tmp/9445-wait-tests.xml
+```
+
+The Mac3 laptop RC report at a2b/0.1.28 says the previous lesson6 program began
+and ended in2.0s. It does not execute this new wait=True tutorial revision.
+No new physical/device run or precise end-to-end latency claim is made here.
+
 ## 3 December team walkthrough wording follow-up
 
 Lesson 6 now explicitly warns that a folded lamp stands before the small move
