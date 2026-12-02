@@ -1264,6 +1264,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_FACE_STICKY` | Once the lamp knows you, a hand or a turned head no longer makes it forget who you are. |
 | `LAMP_FACE_FOLLOW_NEAR_NEW_ID` | When the lamp briefly loses your covered face and finds it again in the same place, it still knows it is you. |
 | `LAMP_FACE_TAKEOVER_SCORE` | When the lamp sees your face poorly, half covered say, it never decides you are someone else. |
+| `LAMP_FACE_MISMATCH_LETS_GO` | When someone else's face takes your place, the lamp stops calling it by your name within seconds. |
 | `LAMP_FACE_REFOUND` | The lamp knows a remembered face again the moment it turns back, not up to two seconds later. |
 | `--seems-log` | Nothing you'd notice: keeps a short-lived log of expression reads, never whose face, to measure accuracy. |
 | `LAMP_PRESENCE` | Nothing you'd notice: the lamp tracks whether anyone is at the desk, for features like the light going out. |
