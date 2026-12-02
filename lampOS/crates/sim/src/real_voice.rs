@@ -504,6 +504,33 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
     ]
 }
 
+/// The switches of the product unit's voice for timers and reminders (deploy/product/lamp-voice.service), the same values; a test reads the unit.
+const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_SCHEDULE_TOOLS", "on"),
+    ("LAMP_SCHEDULE_SPEAK", "skill"),
+    ("LAMP_SCHEDULE_ASKED", "on"),
+    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
+    ("LAMP_REMINDERS_ASKED", "on"),
+];
+
+/// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
+/// and the folder where a due reminder's words wait for the Reminders skill (`DIR/schedule-delivery`).
+pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
+    let mut set: Vec<(String, String)> = SCHEDULE_SWITCHES
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    set.push((
+        "LAMP_SCHEDULE_SOCKET".to_owned(),
+        dir.join("schedule").join("call.sock").display().to_string(),
+    ));
+    set.push((
+        "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+        dir.join("schedule-delivery").display().to_string(),
+    ));
+    set
+}
+
 /// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
 /// the part count as installed, and the product's switches.
 pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)> {
@@ -3386,6 +3413,27 @@ mod tests {
         assert!(set.contains(&(
             "LAMP_ACTIONS_DIR".to_owned(),
             "/lamp/dir/actions".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_schedule_switches_are_the_product_units_lines() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        for (name, value) in SCHEDULE_SWITCHES {
+            assert!(
+                unit.lines()
+                    .any(|line| line == format!("Environment={name}={value}")),
+                "{name}={value} is not a line of the product unit"
+            );
+        }
+        let set = schedule_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_SOCKET".to_owned(),
+            "/lamp/dir/schedule/call.sock".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+            "/lamp/dir/schedule-delivery".to_owned()
         )));
     }
 
