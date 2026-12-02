@@ -54,6 +54,12 @@ export function parseArguments(args) {
 }
 
 // The pairing code and pin, from what `lamp-sim code` printed.
+// Whether `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value) shows a key the real voice can run on: the relay's, an own
+// provider's or the main model's. A lamp told `--real-voice` with none of them has no voice, whatever the flag says.
+export function voiceKeySet(text) {
+  return /^(relay\.key|main\.gemini|own\.(deepseek|deepgram|elevenlabs|openai)): set/m.test(String(text));
+}
+
 export function pairingFrom(text) {
   const given = JSON.parse(text.trim().split('\n').pop());
   if (typeof given.code !== 'string' || typeof given.pin !== 'string') throw new Error('no pairing code in what lamp-sim printed');
@@ -133,6 +139,8 @@ export async function start(options, log = console.log) {
   const cad = options.glb ?? fileURLToPath(new URL('../../../../../robots/lamp/hardware/cad/glb/lamp.glb', import.meta.url));
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'lamp-sim';
+  // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
+  const realVoice = options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => 'relay.key: set'));
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
@@ -158,7 +166,7 @@ export async function start(options, log = console.log) {
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
-      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
