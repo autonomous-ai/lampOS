@@ -4,6 +4,19 @@ Open Mirror, read a topic, then make one small thing happen. These nine lessons
 use one Python environment and one file per lesson. You do not need ROS, a new
 command-line tool, a workspace or a build.
 
+This path covers the **first release**: the developer bridge, Mirror and
+`lampos-kit` 0.1.33, including topics, services, completion-aware moves and
+gestures, temporary light, and think fast/slow. These lesson programs run on
+your laptop. Deployment onto the lamp and the generated reference are also in
+the first release; neither is a prerequisite for these lessons.
+**COMING LATER:** the skills framework and simulator. These lessons require a lamp.
+
+Install the 0.1.33 GitHub release wheel with the command in
+[lesson 1](01-connect.md#2-make-one-environment-and-install-once), using the same
+`.venv` for every lesson. The wheel must be published before that step can
+succeed; if it is not available yet, ask the organizer when the release will
+be ready. A forwarded lamp address changes `LAMP` and Mirror, not the wheel URL.
+
 | Order | Lesson | What you get | Budget |
 |---|---|---|---|
 | 1 | [Connect and open Mirror](01-connect.md) | A visible lamp, then a Python connection | 8 min |
@@ -22,19 +35,26 @@ Python block becomes one file; the displayed output tells you what to check.
 Values marked `<...>` vary. An error is a stopped step, not a cue to rerun a
 speech, move or remote task automatically.
 
-The developer bridge must already be running. Installing Python does not start
-it. You can also start with the [simulated lamp](../README.md#6-no-lamp-run-the-sim).
-Page 8 needs a configured fast model. Page 9's complete progress-and-answer flow
-is still an automated-test exercise until verified on your lamp.
+Use a compatible installed lamp build that supports the kit through the app's
+**Connect SDK** setting: open your lamp → `</>` → **For developers → Connect SDK**,
+and turn it on. An authorized organizer can enable the same setting with
+`sudo lamp-setup kit on` on the lamp. Installing Python does not enable it.
+Confirm that the developer bridge is ready in Mirror before starting; ask the
+organizer if the installed build does not support this setup.
+Page 8 needs a ready fast-model endpoint, and page 9 needs a ready slow-task
+agent. A service appearing in Mirror is not enough to establish either.
 
 Pages 1, 2 and 7 only read. The other pages can speak, move, create a topic, call
 a model or create a remote task; use a lamp you can operate with clear space
 around it. A drawing or `sent: true` is not proof of physical motion. Keep the
 camera/microphone privacy settings as found.
 
-Recording and replay come later. The [starter examples](../examples/README.md)
-provide a bounded recorder. Agree what may be recorded and where it will be
-stored first; replay goes onto demonstration topics, not live sensor topics.
+The [verification record](VERIFICATION.md) separates local fixture checks from
+lamp results. In the reported RC2 checks, the exact page-6 `wait=True` program
+passed, page 4 had an intermittent bridge race awaiting RC3, and page 8 reported
+`no-fast-socket`. Page 5 has no verified natural-arrival run. The raw delivery
+checks in pages 3 and 5 remain intentional; they do not report completed motion.
+These limits do not turn fixture output into a physical or model qualification.
 
 ## Verify the pages
 

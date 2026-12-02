@@ -45,11 +45,17 @@ No ROS installation or robot experiment is claimed.
   Mirror’s actual labels are used: connection state, Filter topics, Publish, Call
   a service, Camera and Sound. We do not claim a node-graph or log-severity UI.
 - [Recording/playback][bag] selects streams and checks the recording before replay.
-  Recording remains a later lesson, linked to the bounded starter recorder. It
+  Recording remains outside this first-release lesson path. Any later exercise
   needs a recording window; replay must not overwrite live sensor/actuator topics.
-- [Launching nodes][launch] teaches repeatable startup. Developer-mode bridge
-  startup and the simulated lamp stay explicit integration prerequisites rather
-  than unsupported commands copied into a beginner page.
+- [Launching nodes][launch] teaches repeatable startup. Here a compatible
+  installed lamp build supports the kit through the app's **Connect SDK**:
+  open the lamp → `</>` → **For developers → Connect SDK**, and turn it on.
+  An authorized organizer can enable the same setting with
+  `sudo lamp-setup kit on` on the lamp. Confirm that the bridge is ready in
+  Mirror before the learner connects; ask the organizer if the installed
+  build does not support this setup. Deployment and the generated reference are in the first release,
+  but are not prerequisites for these lessons. Only the skills framework and
+  simulator are **COMING LATER**; these lessons require a lamp.
 
 ## Reported difficulties, and our response
 

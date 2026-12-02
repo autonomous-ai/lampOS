@@ -1,9 +1,92 @@
 # Tutorial verification · 2–3 December 2026
 
 This is a verification record, not a release qualification. The pages started
-from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutorial
-branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
-`think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The tutorial branch was rebased onto `lamp-voice` at `22751b0f3f`; all twelve
+patches and owned file bytes were preserved. Its `think_slow` uses the
+bridge-made `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+
+## 3 December exact programs on RC2
+
+[The metadata-only report](https://github.com/autonomous-ai/lampOS/blob/d4c2928d44d40c88ab9bac34141693fefae8dcb7/lampOS/dev/tests/evidence/20261203-tutorial-rc032/report.md)
+and its linked-directory receipt/probe/manifest record all nine unchanged Python
+blocks at `d376bd6c603eead79f155bec6f736379390edcb3`. The holder reassigned RC2
+after changing the bridge; the initial RC1 identity guard stopped before lock
+or tutorial action. RC2 before/after version agrees on bridge984ca4e500 and
+client0.1.32. A fresh documented lamp-shelf install via the held localhost tunnel
+passes pip check; all eight installed Python files match984ca4e500. The installed
+bridge binary/product build is not independently attested.
+
+The own lock was held **04:38:27.848–04:39:51.875 GMT+7**,84.029seconds, and
+released. No retry, extra wake, injected presence, deployment, SSH or setting
+change. Program timing includes connection cleanup, excludes child startup;
+body event times use observer receive timestamps, not synchronized device clocks.
+
+| Lesson | Result and program elapsed |
+|---|---|
+| 01 | PASS,63.897ms:145 topics/20 services/closed; fresh shelf installation also passes |
+| 02 | PASS,148.675ms:three five-joint samples/latest available |
+| 03 | PASS for service replies,1503.619ms:spoken and nod sent; later nod began/over3077.707ms apart |
+| 04 | FAIL,5118.653ms:Timeout, no fresh-readback success output; later lead reproduction identifies an intermittent bridge race |
+| 05 | Normal bounded exit,60734.159ms:No transition in the window; real-person exercise remains unverified |
+| 06 | PASS,2063.035ms:named completion printed only after began/over;2024.523ms between those events |
+| 07 | PASS,198.162ms:JPEG4484bytes and mic2 16kHz mono/640PCMbytes; bytes discarded |
+| 08 | FAIL,32.693ms:ServiceError/no such socket; no answer or fallback |
+| 09 | PASS,3296.157ms:one actual Step plus nonempty Final; text discarded |
+
+The lead independently reproduced lesson4's failure once in19 RC2 runs and
+identified a bridge ordering/advertisement race (message marwxwrb,04:43). That
+is attributed evidence; Tests did not inspect those raw logs or estimate the
+failure rate from its own single attempt. The bridge owner is preparing RC3;
+no tutorial workaround or RC3 pass is claimed.
+
+Lesson6's current wait=True program now has its own device-run evidence.
+Its69 joint samples over execution plus a3second tail span2.637degrees yaw and
+0.879degrees head pitch; other joints have zero span. This broader window is not
+an isolated trajectory or independent physical verification. Shoulder2624counts
+against reported stand2641 meets the runner's telemetry preparation threshold;
+physical desk clearance remains unobserved. The delayed lesson3 nod arrived
+during lessons4/5; the unrelated called gesture during05 is not a tutorial reflex.
+
+The observer recorded84 light/drawn messages, all orange/level2/on; there is no
+light-change command in these programs. One voice/line matches the requested
+Hello, but no voice/said event was observed. No person independently heard the
+speech. Lesson9's one Step line is76 characters including prefix and its Final
+is133; content/meaning/model quality is not qualified. The wrapper catches errors
+to finish the batch, so child exit0 does not override each row's failure or the
+lesson5 missing-transition outcome.
+
+Browser inventory failed (native pipe/browser host unavailable). Current Mirror
+visual steps, human arrival, physical clearance, independent sound/motion,
+clean-machine/direct-name access and signed-stack qualification remain open.
+No frames, PCM, heard transcripts, screenshots or generated answer/progress text
+were saved. Exact page/program hashes and retained probe make the executable
+boundary explicit; this is not a complete beginner walkthrough pass.
+
+## 3 December library 0.1.32 compatibility
+
+The exact nine programs at tutorial `d376bd6c603eead79f155bec6f736379390edcb3`
+pass all **31 host tests in6.63s**, zero skips, against a fresh noneditable
+installation exported from #9493 head
+`95e769fbcbe531cfdda04b6ef2fe72f897f3aa1a` (lampos-kit0.1.32). `pip check`
+passes. The existing tests cover matching completion after stale body events,
+delayed drops, missing completion, no retry/success output on failure, service
+request shapes, and cleanup.
+
+Lesson6 already supplies `wait=True` and requires the named `over` result, so
+changing the library default to wait requires no program change. Lessons3/5
+call the raw `body/mood` service via `lamp.call`, which still returns the
+adapter's delivery reply; their `sent` checks do not call the changed
+`lamp.move` or new `lamp.gesture` helper. Source inspection confirms that
+0.1.32's dropped-move error uses the body's `reason` first, then `why`; the
+lesson lets this exception propagate and does not replace it with a success
+line. This is host compatibility evidence, not a 0.1.32 device run.
+
+```sh
+LAMP_PYTHON_SOURCE=/tmp/tests-9493-032/source/lampOS/dev/python \
+  /tmp/tests-9493-032/venv/bin/python -I -m pytest -q -p no:cacheprovider \
+  -o junit_family=xunit1 lampOS/dev/tutorials/tests \
+  --junitxml=/tmp/tests-9493-032/tutorials.xml
+```
 
 ## 3 December RC laptop follow-up: wait for the move result
 
@@ -350,3 +433,45 @@ Linux setup and a novice's under-ten-minute completion remain unverified. Page 9
 stays explicit about real-stack qualification. The integration agents' planned
 full-guide runs on #9418 must supply these cells; the deadline does not turn
 missing evidence into a pass.
+
+## 3 December first-release documentation scope (#9496)
+
+This documentation-only check used the shared `third/core-release-docs` worktree
+at `984ca4e5002fe88d0eeeba56aa1b6e42304b0242`, with `lampos-kit` **0.1.32**
+imported from that checkout's `lampOS/dev/python/src`. The nine executable
+Python blocks are byte-for-byte unchanged from that baseline. Pages 3 and 5
+still check raw `sent` replies; page 6 still waits for its named `over` result.
+No test fixture or assertion was changed.
+
+The pages now describe the first-release bridge, Mirror and Python helpers,
+the organizer's independent kit switch, and its separation from app Connect SDK.
+Deployment, the skills framework, simulator and generated reference are marked
+COMING LATER. The no-lamp simulator setup route is removed. The added gesture,
+temporary-light and `latest=True` explanations were checked against the local
+0.1.32 source; they are not additional executed tutorial examples or device
+results.
+
+From the repository root, with loopback sockets allowed:
+
+```sh
+PYTHONPATH="$PWD/lampOS/dev/python/src" \
+  LAMP_PYTHON_SOURCE="$PWD/lampOS/dev/python" \
+  /private/tmp/third-sim9459-venv/bin/python -m pytest -q -p no:cacheprovider \
+  lampOS/dev/tutorials/tests
+```
+
+Result after the reader-page edits: **31 passed in 6.05s**. All nine Python
+fences compile, every shell fence in the tutorial directory passes `bash -n`,
+and `git diff --check -- lampOS/dev/tutorials` passes. This uses an existing
+venv and source import, not a fresh install or lamp-served package check. The
+suite executes a local fake bridge/body/agent; it does not call a real model.
+
+The supplied Tests handoff identifies the prior tutorial source as #9445
+`091c079603` and retains these device-result boundaries: the exact page-6
+`wait=True` program passed on RC2; page 4 had an intermittent bridge race awaiting
+RC3; page 8 reported `no-fast-socket` on the tested RC2; page 5 has no verified
+natural-arrival run. The separate read-only Mirror report remains scoped to its
+own assets, observations and missing heard/said caption events. None of those
+reports is a new human or physical qualification from this edit. No device,
+browser, install, deployment or real-model run was performed for this validation;
+all earlier records above remain historical evidence with their original limits.
