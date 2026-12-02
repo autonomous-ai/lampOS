@@ -1438,7 +1438,12 @@ should ever remove one is a separate decision, not taken.
   `lamp-skills`' `camera` first, under the same lock, so a skill put on
   again by that name asks again (`skills.camera` below).
 - **Who may be removed.** An `installed` or `made_here` skill, whether it
-  loads or not. A `core` skill is refused, `dance is a core skill: it comes
+  loads or not, and a `pushed` skill the developer kit pushed (`lm skill
+  push`, its `.pushed.json` naming the client `kit`): its row says
+  `can_remove`, and the helper takes it off the pushed folder
+  (`lamp_skills::package::remove_kit_at`, [skills.md](skills.md), "Skills
+  pushed from the developer kit"). A paired computer's push is its
+  computer's to remove. A `core` skill is refused, `dance is a core skill: it comes
   with the lamp, so it can't be removed`, and `lamp-skills` refuses it
   again under its lock. A `name` that is not a skill's, 1 to 64 lowercase
   letters, digits and hyphens (`lamp_skills::package::skill_name_ok`), is
