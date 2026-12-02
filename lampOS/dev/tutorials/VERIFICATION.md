@@ -1,9 +1,86 @@
 # Tutorial verification · 2–3 December 2026
 
 This is a verification record, not a release qualification. The pages started
-from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The current tutorial
-branch is stacked on Python `9078d7453e`; its `think_slow` uses the bridge-made
-`think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+from the supplied `first/kit-tutorials-draft` at `dd4246a6f`. The tutorial branch was rebased onto `lamp-voice` at `22751b0f3f`; all twelve
+patches and owned file bytes were preserved. Its `think_slow` uses the
+bridge-made `think/slow/events` contract. All tutorial changes remain under `dev/tutorials`.
+
+## 3 December exact programs on RC2
+
+[The metadata-only report](https://github.com/autonomous-ai/lampOS/blob/5b7acab950aea0acea9c5cd39baf6e5d438a1f5d/lampOS/dev/tests/evidence/20261203-tutorial-rc032/report.md)
+and its linked-directory receipt/probe/manifest record all nine unchanged Python
+blocks at `d376bd6c603eead79f155bec6f736379390edcb3`. The holder reassigned RC2
+after changing the bridge; the initial RC1 identity guard stopped before lock
+or tutorial action. RC2 before/after version agrees on bridge984ca4e500 and
+client0.1.32. A fresh documented lamp-shelf install via the held localhost tunnel
+passes pip check; all eight installed Python files match984ca4e500. The installed
+bridge binary/product build is not independently attested.
+
+The own lock was held **04:38:27.848–04:39:51.875 GMT+7**,84.029seconds, and
+released. No retry, extra wake, injected presence, deployment, SSH or setting
+change. Program timing includes connection cleanup, excludes child startup;
+body event times use observer receive timestamps, not synchronized device clocks.
+
+| Lesson | Result and program elapsed |
+|---|---|
+| 01 | PASS,63.897ms:145 topics/20 services/closed; fresh shelf installation also passes |
+| 02 | PASS,148.675ms:three five-joint samples/latest available |
+| 03 | PASS for service replies,1503.619ms:spoken and nod sent; later nod began/over3077.707ms apart |
+| 04 | FAIL,5118.653ms:Timeout, no fresh-readback success output; no retry or established root cause |
+| 05 | Normal bounded exit,60734.159ms:No transition in the window; real-person exercise remains unverified |
+| 06 | PASS,2063.035ms:named completion printed only after began/over;2024.523ms between those events |
+| 07 | PASS,198.162ms:JPEG4484bytes and mic2 16kHz mono/640PCMbytes; bytes discarded |
+| 08 | FAIL,32.693ms:ServiceError/no such socket; no answer or fallback |
+| 09 | PASS,3296.157ms:one actual Step plus nonempty Final; text discarded |
+
+Lesson6's current wait=True program now has its own device-run evidence.
+Its69 joint samples over execution plus a3second tail span2.637degrees yaw and
+0.879degrees head pitch; other joints have zero span. This broader window is not
+an isolated trajectory or independent physical verification. Shoulder2624counts
+against reported stand2641 meets the runner's telemetry preparation threshold;
+physical desk clearance remains unobserved. The delayed lesson3 nod arrived
+during lessons4/5; the unrelated called gesture during05 is not a tutorial reflex.
+
+The observer recorded84 light/drawn messages, all orange/level2/on; there is no
+light-change command in these programs. One voice/line matches the requested
+Hello, but no voice/said event was observed. No person independently heard the
+speech. Lesson9's one Step line is76 characters including prefix and its Final
+is133; content/meaning/model quality is not qualified. The wrapper catches errors
+to finish the batch, so child exit0 does not override each row's failure or the
+lesson5 missing-transition outcome.
+
+Browser inventory failed (native pipe/browser host unavailable). Current Mirror
+visual steps, human arrival, physical clearance, independent sound/motion,
+clean-machine/direct-name access and signed-stack qualification remain open.
+No frames, PCM, heard transcripts, screenshots or generated answer/progress text
+were saved. Exact page/program hashes and retained probe make the executable
+boundary explicit; this is not a complete beginner walkthrough pass.
+
+## 3 December library 0.1.32 compatibility
+
+The exact nine programs at tutorial `d376bd6c603eead79f155bec6f736379390edcb3`
+pass all **31 host tests in6.63s**, zero skips, against a fresh noneditable
+installation exported from #9493 head
+`95e769fbcbe531cfdda04b6ef2fe72f897f3aa1a` (lampos-kit0.1.32). `pip check`
+passes. The existing tests cover matching completion after stale body events,
+delayed drops, missing completion, no retry/success output on failure, service
+request shapes, and cleanup.
+
+Lesson6 already supplies `wait=True` and requires the named `over` result, so
+changing the library default to wait requires no program change. Lessons3/5
+call the raw `body/mood` service via `lamp.call`, which still returns the
+adapter's delivery reply; their `sent` checks do not call the changed
+`lamp.move` or new `lamp.gesture` helper. Source inspection confirms that
+0.1.32's dropped-move error uses the body's `reason` first, then `why`; the
+lesson lets this exception propagate and does not replace it with a success
+line. This is host compatibility evidence, not a 0.1.32 device run.
+
+```sh
+LAMP_PYTHON_SOURCE=/tmp/tests-9493-032/source/lampOS/dev/python \
+  /tmp/tests-9493-032/venv/bin/python -I -m pytest -q -p no:cacheprovider \
+  -o junit_family=xunit1 lampOS/dev/tutorials/tests \
+  --junitxml=/tmp/tests-9493-032/tutorials.xml
+```
 
 ## 3 December RC laptop follow-up: wait for the move result
 
