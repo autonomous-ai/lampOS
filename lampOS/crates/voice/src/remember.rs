@@ -55,6 +55,7 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub mod asked;
+pub mod dates;
 pub mod doubted;
 pub mod heard;
 pub mod named;
