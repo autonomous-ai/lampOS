@@ -24,21 +24,30 @@ Leave Publish/Call and the Sound **Listen** button alone for now. A blank camera
 
 ### 2. Make one environment and install once
 
-In a terminal (macOS/Linux), make one working folder and run:
+Replace `lamp-xxxx.local` below with the name on your lamp’s label. In a terminal (macOS/Linux), make one working folder and run:
 
 ```sh
 mkdir -p lamp-tutorials
 cd lamp-tutorials
 python3 --version
 python3 -m venv .venv
-.venv/bin/python -m pip install "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-python.zip#subdirectory=lampOS/dev/python"
+.venv/bin/python -m pip install --no-index --find-links http://lamp-xxxx.local:8765/pip/ --trusted-host lamp-xxxx.local --upgrade lampos-kit
 .venv/bin/python -m pip check
 export LAMP=lamp-xxxx.local
 ```
 
 The version command must report Python 3.10 or later. The check should print `No broken requirements found.` Use `.venv/bin/python` for every tutorial: there is no activation or sourcing step. Replace the `LAMP` value with your lamp’s address. For a local forwarded address such as `127.0.0.1:18765`, use that same value for `LAMP`. A new terminal needs that `export` again, but not another install. Keep your tutorial files next to `.venv`.
 
-The install follows the kit’s current library branch rather than a release pin. PyPI’s `lamp` is a different project. If `venv` is unavailable, install your distribution’s Python venv support; do not use `sudo pip`. No ROS package, workspace or build is involved.
+Your lamp serves its own kit package; the same install line upgrades it. Its name to pip is `lampos-kit`; Python still uses `import lamp`, and the command is still `lm`. PyPI’s `lamp` is a different project.
+
+No lamp yet? Install from the integration branch instead, then follow the [simulator setup](../README.md#6-no-lamp-run-the-sim):
+
+```sh
+.venv/bin/python -m pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
+.venv/bin/python -m pip check
+```
+
+For a forwarded address such as `127.0.0.1:18765`, the lamp-served install uses `http://127.0.0.1:18765/pip/` and `--trusted-host 127.0.0.1`. Use the matching address for Mirror and `LAMP` too. If `venv` is unavailable, install your distribution’s Python venv support; do not use `sudo pip`. No ROS package, workspace or build is involved.
 
 On macOS, allow the terminal/IDE under System Settings → Privacy & Security → Local Network when prompted; the browser has its own permission. If Mirror connects but Python cannot, check this permission. If you were given a forwarded address, use it in both Mirror and `LAMP`. These pages do not create a tunnel or change privacy settings.
 
