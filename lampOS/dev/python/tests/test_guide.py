@@ -106,12 +106,12 @@ def found_here(monkeypatch: Any) -> None:
     monkeypatch.setattr(cli.socket, "create_connection", create_connection)
 
 
-def test_the_install_lines_are_the_lamps_own_and_githubs_and_upgrade():
-    # One install line everywhere (the coordinator, 2 Dec): from the lamp itself, which serves the
-    # library at /pip/, and from GitHub with no lamp yet; each upgrades an older copy (FT-5).
+def test_the_one_install_line_is_the_releases_wheel_from_github():
+    # The owner (3 Dec): no install from the lamp's /pip/, nor a branch's archive (some 600 MB a
+    # laptop): the release's wheel on GitHub, the one line. The simulator is coming later.
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
-    assert lines == [_version.install_line("lamp-1a2b.local"), f'pip install --upgrade "{_version.FROM_GITHUB}"']
+    assert lines == [_version.install_line()]  # the release's wheel from GitHub, the one line
 
 
 def test_every_console_block_says_how_it_is_checked():
@@ -151,6 +151,7 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
         return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
 
     monkeypatch.setattr(lamp.client, "connect", connect)
+    monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no lamp
     started = time.monotonic()
     exec(compile(first_program(), str(GUIDE), "exec"), {"__name__": "__main__"})
     return time.monotonic() - started
@@ -174,7 +175,7 @@ def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkey
     assert lines[0] == "{'someone': False, 'nobody_s': 4410}"
     assert lines[-1] == "{'outcome': 'spoken'}"
     assert 5 <= took < 7
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
+    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
     assert bridge.violations == []
 
 
@@ -191,7 +192,7 @@ def test_the_first_program_ends_when_the_lamp_goes_quiet(capsys, monkeypatch):
         "{'outcome': 'spoken'}",
     ]
     assert 2 <= took < 3.5
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!"})]
+    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
 
 
 def test_the_first_program_never_says_hello_after_a_disconnect(capsys, monkeypatch):

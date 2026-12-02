@@ -30,14 +30,16 @@ reference are Builder #3's.
     in `conftest.py`, and a body that answers on `body/gesture`; a deployed program run as the
     bridge would run it.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
-- `README.md`: the start page: install from the lamp itself (its bridge serves the wheels at
-  `/pip/`), or from GitHub with no lamp yet; `lm find` by the label's name, a nod and the body's
-  word on it, `lm doctor`, Mirror and `lm`, a 10-line first program, think and move; every `$ lm`
-  line checked, and the install lines against `_version.py`.
+- `README.md`: the start page, core first (Builder #3's #9498): one install line, the release's
+  wheel on GitHub (the owner, 3 Dec: never the lamp's `/pip/`, nor a branch's archive, some 600 MB
+  a laptop); `lm find` by the label's name, a nod and the body's word on it, `lm doctor`, Mirror
+  and `lm`, a 10-line first program, think and move, light and your own topics; deploy, the
+  skills framework, the simulator and the generated reference marked as coming later; every
+  `$ lm` line checked, and the install line against `_version.py`'s `install_line()`.
 
 ## Test status
 
-- 319 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 334 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -72,14 +74,22 @@ reference are Builder #3's.
   asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
   (a claim until now); it waits 2 s at most for the ring's word, `glow.shown` True on
   `light/reached`, False on `light/outranked` (`outranked_by` its source), None for neither
-  (`wait=False` doesn't wait). `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
+  (`wait=False` doesn't wait). The ring's words name a source, not a request, so only one
+  received after this request's write (marked as a move's is) counts, `light/reached` only
+  naming this light, and one an earlier light of the same source could have said (the same
+  light, or `light/outranked`) leaves it None (Reviewer-three's P2 on #9493). Replacing a
+  light is whole, one at a time: the older's renewal or release in flight goes out before the
+  newer is asked for. One source per program: a source another open connection of the program
+  holds a light of is a ValueError. `lamp.gesture(name, timeout=)` has one deadline, the body's
+  names read within it, and sends nothing past it. `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
   from its blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder;
   Pillow's block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a
   frame on this Mac, about 35 ms on the lamp); it takes the camera/jpeg message itself, its
   data's base64 text or bytes. Every segment, table and size is checked against the data there
   is, as libjpeg checks them, before anything is made for the picture (the Reviewer's P3 on
-  #9479): what it can't decode honestly (progressive, CMYK, YCCK, RGB, 12-bit, over 16
-  megapixels, a broken file) is a ValueError, never another error or a wrong picture; tested
+  #9479): what it can't decode honestly (progressive, a first scan that isn't every
+  coefficient at once, CMYK, YCCK, RGB, 12-bit, a quantisation step of 0, over 16 megapixels,
+  a broken file) is a ValueError, never another error or a wrong picture; tested
   on pictures made block by block and on every cut and byte change of six small JPEGs. `think_slow` returns a SlowAnswer, a `str` with `.task_id`
   and `.store`. `lamp.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
   #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
@@ -178,8 +188,7 @@ reference are Builder #3's.
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.library_version`, with `library` its distribution; else the wheel named at `/pip/`)
-  and gives the lamp's own install line
-  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  and, to upgrade, the install line of the lamp's version, its release's wheel on GitHub; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded, a hand the body feels (`body/hand` pushed: moves dropped until it lets
   go), and whether think fast runs (a `think/fast` call with no prompt: lamp-tasks refuses it
   without the model, the bridge says "no such socket" when its socket isn't there). Both try
@@ -191,7 +200,11 @@ reference are Builder #3's.
   own address too, `http://host:8765/`. Ctrl-C stopping a one-shot command exits 130
   ("interrupted before it finished"), `lm echo --once` too; a stream ends quietly. `--json` is
   JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a
-  command line argparse refuses `{"error", "exit"}`.
+  command line argparse refuses `{"error", "exit"}`. `lm call voice/say` fails (exit 1) a say
+  the lamp didn't make (dropped, refused, muted, expired), its answer printed first. A closed
+  port's fix is the one way to turn the kit on, the app's Connect SDK (the owner, 3 Dec: the
+  lamp → `</>` → Connect SDK; `sudo lamp-setup kit on` is an organiser's fallback). The first program connects to `LAMP`, as the guide's step 2 exports it,
+  and says its hello word for word (`lamp.say`).
 - **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
   never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
