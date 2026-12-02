@@ -12,8 +12,8 @@ from fake_bridge import FakeBridge
 import lamp
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
-JOINTS = {
-    "name": ["base_yaw", "base_pitch", "elbow_pitch", "wrist_pitch", "wrist_roll"],
+JOINTS = {  # as lamp-body names them on the bus, in its servos' order
+    "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
     "position": [0.1, -0.2, 0.3, 0.0, 0.05],
     "velocity": [],
     "effort": [],
@@ -50,12 +50,20 @@ class FakeAgent:
         state: str = "idle",
         settles: bool = True,
         step_topic_later: bool = False,
+        reply_step: bool = True,
+        answer_delay: float = 0.0,
+        names_store: bool = False,
+        reads_from: str = STORE,
     ) -> None:
         self.bridge = bridge
         self.words_on_bus = words_on_bus
         self.state = state
         self.settles = settles
         self.step_topic_later = step_topic_later
+        self.reply_step = reply_step  # False: the task settles with no reply step at all
+        self.answer_delay = answer_delay  # how long lamp-tasks takes to answer tasks/call
+        self.names_store = names_store  # think/slow answers {"task_id", "store"}, as #9419 will
+        self.reads_from = reads_from  # the store lamp-tasks' reads come from: another after a reset
         self.task: str | None = None
         if not step_topic_later:
             bridge.add_topic("tasks/step", "lamp_msgs/TaskStep")
@@ -65,7 +73,7 @@ class FakeAgent:
     def _start(self, request: dict[str, Any]) -> dict[str, Any]:
         self.task = request["task"]
         threading.Thread(target=self._work, daemon=True).start()
-        return {"task_id": 7}
+        return {"task_id": 7, "store": STORE} if self.names_store else {"task_id": 7}
 
     def _step(self, n: int, kind: str, tool: str = "", result: str = "", **more: Any) -> dict[str, Any]:
         return {
@@ -89,7 +97,8 @@ class FakeAgent:
         bridge.emit("tasks/step", self._step(0, "prompt", result=self.task or ""))
         bridge.emit("tasks/step", dict(self._step(1, "call", "web_search"), task=6))  # another task's
         bridge.emit("tasks/step", self._step(1, "call", "web_search", ok=True))
-        bridge.emit("tasks/step", self._step(2, "reply", result=ANSWER if self.words_on_bus else ""))
+        if self.reply_step:
+            bridge.emit("tasks/step", self._step(2, "reply", result=ANSWER if self.words_on_bus else ""))
         if self.settles:
             settled = {"task": 7, "engine": "openclaw", "state": self.state, "settled": True, "at_unix_ms": 1}
             status = {"store_id": STORE, "run": 1, "tasks": [], "settled": [settled]}
@@ -97,10 +106,14 @@ class FakeAgent:
 
     def _tasks_call(self, request: dict[str, Any]) -> dict[str, Any]:
         # lamp-tasks' get_task and get_observation, as #9400's test stand-in answers them.
+        time.sleep(self.answer_delay)
+        # Every answer of lamp-tasks names its store (docs/tasks.md: "Success includes ok, store_id").
         if request.get("op") == "get_task" and request.get("id") == 7:
-            return {"ok": True, "observations": [{"id": 1, "state": "working"}, {"id": 2, "state": "idle"}]}
+            observations = [{"id": 1, "state": "working"}, {"id": 2, "state": "idle"}]
+            return {"ok": True, "store_id": self.reads_from, "observations": observations}
         if request.get("op") == "get_observation" and request.get("observation_id") == 2:
-            return {"ok": True, "data": {"state": "idle", "answer": f"  {ANSWER}  "}}
+            answer = ANSWER if self.reads_from == STORE else "Another store's task 7: not this answer."
+            return {"ok": True, "store_id": self.reads_from, "data": {"state": "idle", "answer": f"  {answer}  "}}
         return {"ok": False, "error": "no_such_task"}
 
 
