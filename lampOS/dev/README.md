@@ -12,7 +12,9 @@ section has a goal, the steps with their exact commands and the output you'll se
 from your lamp itself.
 
 Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
-laptop and your lamp share a network, and developer mode is on: turn it on in the app.
+laptop and your lamp share a network, and the lamp's kit is on: it has its own switch, which an
+organiser turns on, on the lamp, with `sudo lamp-setup kit on`
+([#9438](https://github.com/autonomous-ai/lampOS/pull/9438)); the app's Connect SDK doesn't.
 
 You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's own is 3.9; get
 3.12 with `brew install python@3.12` or `uv python install 3.12`.
@@ -63,12 +65,12 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.32
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.33
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.32 here, as on your lamp
+ok    lampos-kit 0.1.33 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -138,7 +140,7 @@ Save this as `hello.py`, then run `python hello.py`:
 ```python
 import lamp
 
-with lamp.connect("lamp-1a2b.local"):                       # your lamp's name or address
+with lamp.connect():                                        # the lamp in LAMP (2.), or a name or address
     try:
         for presence in lamp.listen("room/presence", seconds=5, timeout=2):  # 5 s; 2 s quiet ends it
             print(presence)                                 # is someone at the desk?
@@ -146,7 +148,7 @@ with lamp.connect("lamp-1a2b.local"):                       # your lamp's name o
         print("(the lamp went quiet)")
     except lamp.NotConnected as error:
         raise SystemExit(f"no hello: {error}")
-    print(lamp.call("voice/say", {"text": "Hello from my laptop!"}))
+    print(lamp.say("Hello from my laptop!"))                # word for word
 ```
 
 ```text
@@ -249,7 +251,7 @@ programs at it ([#9435](https://github.com/autonomous-ai/lampOS/issues/9435)).
 | How often a topic speaks | | `lm hz topic` |
 | Your own message on the bus | `lamp.publish(topic, message)`; `latest=True` keeps the newest for who listens later | `lm pub topic '{"n": 1}'`, `--latest` |
 | A service | `lamp.call(service, request)` | `lm call service '{...}'` |
-| Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
+| Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "...", "exact": true}'` |
 | The ring's light, given back after | `with lamp.light("warm", 3) as glow:` (ten colours, levels 1 to 5; each its own, the newest shown); `glow.shown` says whether the ring showed it. `light/drawn` shows what the ring shows; `light/state` is the person's base setting | |
 | A camera frame as a small grey picture | `lamp.thumbnail(frame)`: 30 rows of 40, pure Python | |
 | Whether it runs on the lamp, and as what | `lamp.deployed()`: the app's name, or None (and on a lamp whose bridge is before #9447) | |
@@ -262,8 +264,9 @@ programs at it ([#9435](https://github.com/autonomous-ai/lampOS/issues/9435)).
 | To see it all | | `lm mirror` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
-all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
-can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
+all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed (a say the lamp
+didn't make too: dropped, refused, muted or expired), 2 for a command it can't run, 3 when it
+can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
 With `--json` every command writes JSON Lines, one document a line, a failure as
 `{"error", "exit"}` too. A program on the lamp that exits 0 is done (`finished` in `lm apps`), and
 is started again only after a failure, or after any exit when deployed `--always`. A topic your
