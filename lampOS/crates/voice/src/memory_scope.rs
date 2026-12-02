@@ -612,9 +612,11 @@ impl FaceCache {
         };
         let named = next.is_some();
         // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
-        // look: the known face named now, if any, and the faces in view.
+        // look: the known face named now, if any, and the faces in view. A
+        // sticky name is held, not matched: never a naming at the desk (S5).
         crate::at_desk::saw(
             next.as_ref().and_then(|face| face.scope.person.as_deref()),
+            held_name,
             faces_in_view,
         );
         // The newest fresh sighting, for why a later line is the room's.
