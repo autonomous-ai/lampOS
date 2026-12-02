@@ -109,6 +109,24 @@ impl Near {
         .naming(name_hold_ms(
             std::env::var(NAME_OPENS_ENVIRONMENT).ok().as_deref(),
         ))
+        .said()
+    }
+
+    /// One journal line at start with the name's hold on: what it does, and
+    /// whether [`HEARD_CALL_ENVIRONMENT`] ties the line it opens to the call
+    /// (the Reviewer-lead's P2 on #9366: without it `LAMP_SIMPLE_CALL`
+    /// holds that line as "not \"Hey Lamp\"").
+    fn said(self) -> Self {
+        if self.name_hold_us > 0 {
+            eprintln!(
+                "{}",
+                name_hold_line(
+                    self.name_hold_us / 1_000,
+                    std::env::var(HEARD_CALL_ENVIRONMENT).ok().as_deref()
+                )
+            );
+        }
+        self
     }
 
     /// [`NAME_OPENS_ENVIRONMENT`]'s time, in milliseconds; 0 is off.
@@ -173,6 +191,25 @@ impl Near {
 /// heard at 0.91-1.00 opened no line, their speech under -28 dBFS). A line
 /// with no name, and the floor's level, are as before.
 pub const NAME_OPENS_ENVIRONMENT: &str = "LAMP_NAME_OPENS_FLOOR_MS";
+
+/// The switch that ties a heard call to the line after it
+/// (`second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT`, #9166): the line a
+/// name's hold opens begins after the name, so with `LAMP_SIMPLE_CALL` it is
+/// answered only with this on too (Sixth's FAIL row on #9366, 2 Dec).
+pub const HEARD_CALL_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
+
+/// The start line for the name's hold of `ms`, given
+/// [`HEARD_CALL_ENVIRONMENT`]'s value.
+pub fn name_hold_line(ms: u64, heard_call: Option<&str>) -> String {
+    let tied = if heard_call == Some("on") {
+        "the line it opens is the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)"
+    } else {
+        "but LAMP_HEARD_CALL_TAKES_NEXT_LINE is off, so with LAMP_SIMPLE_CALL the line it opens is held as not called"
+    };
+    format!(
+        "lamp-voice: a sure hearing of the name holds the faint floor open for {ms} ms ({NAME_OPENS_ENVIRONMENT}); {tied}"
+    )
+}
 
 /// The least score of a hearing that holds the floor open.
 pub const NAME_OPENS_SCORE: f32 = 0.9;
@@ -407,6 +444,23 @@ mod tests {
         after.sounding(1_000_000);
         after.named(1_000_001 + ECHO_TAIL_US, 2_600_000, 1.0);
         assert!(after.hears(SOFT, FLOOR, 2_700_000));
+    }
+
+    /// The Reviewer-lead's P2 on #9366: the start line says whether the
+    /// line the hold opens is tied to the call.
+    #[test]
+    fn the_start_line_says_whether_the_opened_line_is_the_calls() {
+        assert!(name_hold_line(3_000, Some("on")).contains("is the call's question"));
+        for off in [None, Some("off"), Some("")] {
+            assert!(
+                name_hold_line(3_000, off).contains("held as not called"),
+                "{off:?}"
+            );
+        }
+        assert_eq!(
+            HEARD_CALL_ENVIRONMENT,
+            crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
+        );
     }
 
     #[test]
