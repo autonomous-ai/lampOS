@@ -104,6 +104,9 @@ pub const DAYS_BACK: u32 = 3;
 /// turn, so a minute takes it whichever end of the turn it was stamped at
 /// (Heron's point on #5333). A line said later is read.
 pub const FORGET_TURN_MS: u64 = 60_000;
+/// Person-days a `nightly_pending` answer names at most: the voice's
+/// `lamp_voice::nightly::MOST_PENDING`.
+pub const PENDING_MOST: u32 = 32;
 
 pub(crate) fn bad(message: &'static str) -> Error {
     Error::new("bad_request", message)
@@ -901,6 +904,31 @@ impl Days {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// `nightly_pending` (#9396): the known persons with exchanges on today
+    /// or the `days_back` days before it (at most [`DAYS_BACK`]) whose day
+    /// no nightly job has applied yet (no `nightly_nights` row, which the
+    /// first apply of a day writes), as (person, day), newest day first, at
+    /// most [`PENDING_MOST`]. Ids and days only, never words: the voice
+    /// rebuilds its list of who talked after a restart from it.
+    pub fn nightly_pending(&self, days_back: u32) -> Result<Vec<(String, String)>> {
+        let Some(today) = Day::at(self.now, &self.local) else {
+            return Ok(vec![]);
+        };
+        let oldest = today.before(days_back.min(DAYS_BACK)).unwrap_or(today);
+        let rows = self
+            .db
+            .prepare("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND trim(e.heard)!='' AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person LIMIT ?3")?
+            .query_map(
+                params![oldest.to_string(), today.to_string(), PENDING_MOST],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(person, _)| lamp_msgs::known::is_person_id(person))
+            .collect())
     }
 
     /// A bounded input of `person`'s eligible records of the local `day`
@@ -3031,5 +3059,48 @@ mod tests {
             s.prepare(hour(15), hour(27)),
             json!({"ok":true,"reason":"nothing"})
         );
+    }
+
+    /// `nightly_pending` names who talked on a day not yet passed, ids and
+    /// days only: never the room, never a day already applied, never one
+    /// past `DAYS_BACK` (#9396).
+    #[test]
+    fn nightly_pending_names_the_known_peoples_days_not_yet_applied() {
+        let mut s = Scratch::new("pending");
+        let local = crate::store::LocalTime::Offset(0);
+        let name = |at: u64| Day::at(at, &local).unwrap().to_string();
+        s.say(NOW - DAY_MS, "I work at the city library now.", "Nice.");
+        s.say(NOW - 5 * DAY_MS, "I like green tea.", "Lovely.");
+        s.1.append(&Person::everyone(), NOW - DAY_MS, "Room talk.", "Ok.", &[])
+            .unwrap();
+        let binh = "p-fedcba9876543210";
+        s.1.append(
+            &Person::new(binh).unwrap(),
+            NOW,
+            "I love jazz.",
+            "Nice.",
+            &[],
+        )
+        .unwrap();
+        let pending = s.ask(json!({"op":"nightly_pending","days_back":99}), NOW + 10);
+        assert_eq!(
+            pending,
+            json!({"ok":true,"pending":[
+                {"person":binh,"day":name(NOW)},
+                {"person":MAI,"day":name(NOW - DAY_MS)}
+            ]})
+        );
+        let today = s.ask(json!({"op":"nightly_pending","days_back":0}), NOW + 10);
+        assert_eq!(today["pending"], json!([{"person":binh,"day":name(NOW)}]));
+        // Mai's day applied: no longer pending.
+        let input = s.prepare(NOW - DAY_MS, NOW + 20);
+        s.apply(&input["input"]["job"], json!({}), false, NOW + 30);
+        let after = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 40);
+        assert_eq!(after["pending"], json!([{"person":binh,"day":name(NOW)}]));
+        let unknown = s.ask(
+            json!({"op":"nightly_pending","days_back":3,"person":MAI}),
+            NOW + 50,
+        );
+        assert_eq!(unknown["error"], "bad_request");
     }
 }
