@@ -4298,6 +4298,12 @@ hold's per-look updates, and at each recorded check the print and
 `identity::check`; [vision-eval.md](vision-eval.md), "Tools", says how it
 is run and how far it agrees with the lamp.
 
+`lamp-eyes-people-from-photos` (`src/bin/people_from_photos.rs`) makes
+people files for such a replay from photos, one person per photo: each
+printed by `photo::print_of`, as a face from a photo is, and kept with
+`People::remember`, at most `who::MOST_PEOPLE` to a file, the session's
+own people in each; vision-eval.md, "Tools", says how it is used.
+
 ## Running it
 
 ```text

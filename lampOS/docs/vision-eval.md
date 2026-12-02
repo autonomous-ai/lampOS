@@ -189,6 +189,24 @@ the next day, and strangers who are not pictures.
   It writes `DIR/replay/` (owner-only): `looks.jsonl` in the recording's
   format, and copies of `timeline.jsonl` and the people file, so `score
   DIR/replay` scores the replay as it scores the lamp.
+- **Strangers from photos** (`lamp-eyes-people-from-photos`, in the eyes
+  crate, built): `lamp-eyes-people-from-photos --photos DIR --models DIR
+  --out DIR [--with FILE] [--prefix LETTERS]` makes people files in the
+  eyes' own format, one person per photo, so a replay can measure the lamp
+  against many more faces than a session enrols (a pool of generated
+  faces). Each photo is printed by the eyes' own photo path
+  (`lamp_eyes::photo::print_of`: its one face found at the detector's size,
+  cut upright and printed with SFace) and kept with `People::remember`; a
+  photo with no face, two, or one too small is skipped and said. Each is
+  named the prefix and its place in the folder in base 26 (`Gaa`, `Gab`,
+  …): letters only, as the eyes keep a name. A people file keeps at most 20
+  people and the eyes set the rest aside, so `--out` (made new) gets
+  `people-001.json`, `people-002.json`, …, each with everyone in `--with`
+  (the session's people file) and as many photos' people as fit, and
+  `names.tsv`, each name with its photo and its file. Each file is replayed
+  with its own `--out`: a check's print does not depend on the people file,
+  so the replays together give each check's likeness to every photo's face.
+  The photos and the files stay off the repository, as recordings do.
 - **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path
