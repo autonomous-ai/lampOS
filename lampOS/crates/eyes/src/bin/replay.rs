@@ -31,7 +31,7 @@ use lamp_eyes::{
 };
 use serde::Deserialize;
 
-const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--out DIR]
+const USAGE: &str = "lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit FILE] [--gate LIMITS] [--out DIR]
 
 Runs a recording made with lamp-eyes --record on (DIR/looks.jsonl and DIR/frames/) through
 the eyes' own detection, passing ids, hold and identity decision, a check where the recorded
@@ -41,9 +41,12 @@ after the last one that was taking their prints (the eyes keep them as that look
 everyone in the file from then on; with none, everyone from the start. --models holds face_detection_yunet_2023mar.onnx and
 face_recognition_sface_2021dec.onnx. --unit is the eyes' unit file whose Environment= lines
 set the switches the decision reads (LAMP_FACE_STICKY and the rest); without it they are read
-from this process's environment, as the eyes read them. Writes looks.jsonl, one line per look
-in the recording's format, a copy of timeline.jsonl and of the people file, in --out
-(DIR/replay by default, made new).";
+from this process's environment, as the eyes read them. --gate turns LAMP_FACE_MISMATCH_LETS_GO
+on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
+tilt=DEG, each optional. Writes looks.jsonl, one line per look in the recording's format,
+checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
+likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
+default, made new).";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -68,6 +71,8 @@ struct Switches {
     /// `LAMP_EYES_SPEAKING`: passing ids are given out only while speaking
     /// is judged (`BusOut::speaking_id`).
     speaking: bool,
+    /// `LAMP_FACE_MISMATCH_LETS_GO` (`identity::Mismatch`).
+    mismatch: bool,
 }
 
 impl Switches {
@@ -91,6 +96,7 @@ impl Switches {
             session_person: on(who::SESSION_PERSON_ENVIRONMENT),
             takeover_score: on(who::TAKEOVER_SCORE_ENVIRONMENT),
             speaking: on(lamp_eyes::speaking::ENVIRONMENT),
+            mismatch: on(identity::MISMATCH_ENVIRONMENT),
         }
     }
 
@@ -107,6 +113,7 @@ impl Switches {
             session_person: who::session_person_on(),
             takeover_score: who::takeover_score_on(),
             speaking: lamp_eyes::speaking::from_environment().is_some(),
+            mismatch: identity::Mismatch::from_environment().gate.is_some(),
         }
     }
 
@@ -159,11 +166,42 @@ struct Options {
     people: PathBuf,
     models: PathBuf,
     unit: Option<PathBuf>,
+    gate: Option<identity::Gate>,
     out: Option<PathBuf>,
+}
+
+/// `--gate`'s limits over the product's: `after=3,below=0.3,score=0.85`.
+fn gate(text: &str) -> Result<identity::Gate, String> {
+    let mut gate = identity::Gate::PRODUCT;
+    for pair in text.split(',').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair
+            .split_once('=')
+            .ok_or_else(|| format!("--gate: {pair} is not key=value"))?;
+        let number = || {
+            value
+                .parse::<f32>()
+                .map_err(|_| format!("--gate: {value} is not a number"))
+        };
+        match key {
+            "after" => {
+                gate.after = value
+                    .parse()
+                    .map_err(|_| format!("--gate: after={value} is not a count"))?;
+            }
+            "below" => gate.below = number()?,
+            "score" => gate.least_score = number()?,
+            "eyes" => gate.least_eyes_px = number()?,
+            "turn" => gate.most_turned_deg = number()?,
+            "tilt" => gate.most_tilted_deg = number()?,
+            _ => return Err(format!("--gate: {key} is not known")),
+        }
+    }
+    Ok(gate)
 }
 
 fn options(args: &[String]) -> Result<Options, String> {
     let (mut recording, mut people, mut models, mut unit, mut out) = (None, None, None, None, None);
+    let mut limits = None;
     let mut rest = args.iter();
     while let Some(key) = rest.next() {
         let value = rest
@@ -175,6 +213,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--people" => people = Some(value?),
             "--models" => models = Some(value?),
             "--unit" => unit = Some(value?),
+            "--gate" => limits = Some(gate(&value?.to_string_lossy())?),
             "--out" => out = Some(value?),
             _ => return Err(format!("{key}: not known\n\n{USAGE}")),
         }
@@ -187,6 +226,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         people: need(people, "--people")?,
         models: need(models, "--models")?,
         unit,
+        gate: limits,
         out,
     })
 }
@@ -239,7 +279,13 @@ fn run(args: &[String]) -> Result<(), String> {
     let enrolled = enrolled_from(&looks);
     let written = out.join("looks.jsonl");
     let mut lines = BufWriter::new(private_file(&written)?);
-    let mut replay = Replay::new(switches, &detector, &recogniser);
+    let gate = options
+        .gate
+        .or(switches.mismatch.then_some(identity::Gate::PRODUCT));
+    if let Some(gate) = gate {
+        eprintln!("lamp-eyes-replay: LAMP_FACE_MISMATCH_LETS_GO on, {gate:?}");
+    }
+    let mut replay = Replay::new(switches, gate, &detector, &recogniser);
     let (mut count, mut checks) = (0_u64, 0_u64);
     for recorded in &looks {
         let people = if recorded.look < enrolled {
@@ -258,6 +304,10 @@ fn run(args: &[String]) -> Result<(), String> {
         writeln!(lines, "{text}").map_err(|error| say(&written, &error))?;
     }
     lines.flush().map_err(|error| say(&written, &error))?;
+    let checked = out.join("checks.jsonl");
+    let mut text = replay.checks.join("\n");
+    text.push('\n');
+    write_private(&checked, text.as_bytes())?;
     eprintln!(
         "lamp-eyes-replay: {count} looks, {checks} checks, written to {}",
         written.display()
@@ -293,12 +343,20 @@ struct Replay<'a> {
     recent: Recent,
     takeover: Takeover,
     known: Option<identity::Known>,
+    mismatch: identity::Mismatch,
     /// The first look's time, and the instant it stands for.
     start: Option<(u64, Instant)>,
+    /// One JSON line per check: the near face's measures, likeness, path.
+    checks: Vec<String>,
 }
 
 impl<'a> Replay<'a> {
-    fn new(switches: Switches, detector: &'a Detector, recogniser: &'a Recogniser) -> Self {
+    fn new(
+        switches: Switches,
+        gate: Option<identity::Gate>,
+        detector: &'a Detector,
+        recogniser: &'a Recogniser,
+    ) -> Self {
         let mut ids = Ids::default();
         ids.follows = bus_out::follows_on(switches.known_hold, switches.refound);
         Self {
@@ -311,7 +369,9 @@ impl<'a> Replay<'a> {
             recent: Recent::default(),
             takeover: Takeover::default(),
             known: None,
+            mismatch: identity::Mismatch::new(gate),
             start: None,
+            checks: Vec::new(),
         }
     }
 
@@ -458,6 +518,16 @@ impl<'a> Replay<'a> {
                 .filter_map(|name| people.likeness_to(&name, print).map(|how| (name, how)))
                 .collect()
         });
+        let seen = near.map(|(_, (face, _))| identity::near(face, near_id.as_deref()));
+        let measures = serde_json::json!({
+            "look": recorded.look,
+            "at_unix_ms": recorded.at_unix_ms,
+            "score": seen.map(|near| near.score),
+            "eyes_px": seen.map(|near| near.eyes_px),
+            "turned_deg": seen.and_then(|near| near.turned_deg),
+            "tilted_deg": seen.and_then(|near| near.tilted_deg),
+            "likeness": likeness,
+        });
         line.checked(likeness, print_ms);
         // Someone being remembered: the voice's ask, taken as recorded; the
         // eyes make no decision on it.
@@ -472,20 +542,20 @@ impl<'a> Replay<'a> {
                 held: &mut self.held,
                 takeover: &mut self.takeover,
                 known: &mut self.known,
+                mismatch: &mut self.mismatch,
             },
             identity::Check {
                 print: print.as_deref(),
-                near: near.map(|(_, (face, _))| identity::Near {
-                    id: near_id.as_deref(),
-                    score: face.score,
-                    center: face.x + face.width / 2.0,
-                }),
+                near: seen,
                 now,
                 takeover_score: self.switches.takeover_score,
             },
             |_| None,
         );
         line.path = Some(decision.path().as_str());
+        let mut measures = measures;
+        measures["path"] = line.path.into();
+        self.checks.push(measures.to_string());
     }
 }
 
@@ -538,6 +608,29 @@ mod tests {
             enrolled_from(&[recorded(1, false), recorded(2, true)]),
             u64::MAX
         );
+    }
+
+    #[test]
+    fn the_gate_takes_limits_over_the_products() {
+        let limits = gate("after=2,below=0.25,score=0.8,eyes=6,turn=35,tilt=20").unwrap();
+        assert_eq!(
+            (
+                limits.after,
+                limits.below,
+                limits.least_score,
+                limits.least_eyes_px
+            ),
+            (2, 0.25, 0.8, 6.0)
+        );
+        assert_eq!(
+            (limits.most_turned_deg, limits.most_tilted_deg),
+            (35.0, 20.0)
+        );
+        assert_eq!(gate("").unwrap(), identity::Gate::PRODUCT);
+        assert!(gate("after=two").is_err() && gate("speed=1").is_err() && gate("after").is_err());
+        let unit = "Environment=LAMP_FACE_MISMATCH_LETS_GO=on\n";
+        assert!(Switches::from_unit(unit).mismatch);
+        assert!(!Switches::from_unit("").mismatch);
     }
 
     #[test]
