@@ -3,6 +3,29 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-02, the vision handover (#9348)
+
+- The product owner gave all of vision to the vision builder (#9348); its
+  person relayed it. Role file widened and sent as #9361 (docs only).
+- The 17 handed-over pull requests, each read with its handover note, and
+  a call posted on each: continue #9172 and #8661 (taken over); refile and
+  close #9134, #8970, #8981, #9058, #8930, #8962; close #8967, #8980,
+  #8982, #8986, #8987, #9009, #8854, #9006; #9064 is not vision (back to
+  Tests). What each kept is in its call.
+- Asked the PM who lands the voice's missing-pair guard from #9134 (a
+  removed name restored through SESSION ran memory tools as the wrong
+  person; `crates/voice` is not mine).
+
+### Proposed tasks from the handover
+
+| Id | Proposal | Answer |
+|---|---|---|
+| scholes-P5 | **The voice's missing-pair guard**, alone and first, if the voice's owner agrees (from #9134). | asked on #9348 |
+| scholes-P6 | **Ghosts:** a "0 ghosts an evening" row in the eval (recorded evenings, prints and screens), with the prior from #8980/#9009: 283 of 960 print and display images accepted as a person. | |
+| scholes-P7 | **The wrong-name policy** (#9134's) on `identity::check`, behind a switch, judged by replay on seat swaps and returns (#9112). | |
+| scholes-P8 | **Attention set:** #9172's topic measured, the facing method (#8970's numbers) and the speaking-face model (#8930's) chosen on consented recordings with sound on the frames' clock and a who-speaks labeller (#8962's). | |
+| scholes-P9 | **#8661** rebased, behind a switch or with the owner's yes, with its ROW. | |
+
 ## 2026-12-02, the replay (scholes-P1, draft #9352, stacked on #9325)
 
 - `identity::check` (`crates/eyes/src/identity.rs`): the eyes' check decision
