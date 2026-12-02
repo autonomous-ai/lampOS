@@ -1,6 +1,6 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 76 lines
+**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 78 lines
 
 ## What you'll see the lamp do
 
@@ -93,8 +93,10 @@ finally:
 if answer:
     print("answer:", answer)
     spoken = " ".join(answer.split())[:400]          # the agent's words, said as they are, never run
-    print(lamp.call("voice/say", {"text": spoken, "exact": True}, timeout=120))
-    lamp.move(NOD, step_ms=600, name="plan-evening")   # one name for all its moves: the body keeps 64
+    said = lamp.call("voice/say", {"text": spoken, "exact": True}, timeout=120)
+    print(said)
+    if said.get("outcome") == "spoken":              # a nod for an answer heard, not for one refused
+        lamp.move(NOD, step_ms=600, name="plan-evening")   # one name for all its moves: the body keeps 64
 lamp.close()
 ```
 

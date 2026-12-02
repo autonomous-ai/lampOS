@@ -45,6 +45,7 @@ class FakeLamp(FakeBridge):
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: str | None = None
         self.says: list[str] = []
+        self.say_outcome: dict[str, Any] | None = None  # a test may make the voice refuse, as a slow speech service does
         self._lock2 = threading.Lock()
         latest = {
             "room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
@@ -175,6 +176,8 @@ class FakeLamp(FakeBridge):
 
     def _say(self, request: dict[str, Any]) -> dict[str, Any]:
         text = request.get("text") or ""
+        if self.say_outcome is not None:
+            return self.say_outcome
         if not text or len(text.encode()) > 900:
             return {"outcome": "refused", "why": "no text, or over 900 bytes"}
         self.says.append(text)
