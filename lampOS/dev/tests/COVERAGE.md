@@ -119,9 +119,9 @@ All three page hashes were compared with assigned d9c1 source and match. Report 
 
 ## Combined host receipt and content equivalence
 
-Current 54b9af09 differs from original 94a165c in 47 paths, including this ledger, tutorials, recipe/runbook/CLI prose and #9438 lifecycle, setup, update, cloud and unit files. `git diff --name-only 94a165c 54b9af09 -- lampOS/dev/bridge lampOS/dev/python lampOS/dev/reference lampOS/dev/mirror lampOS/dev/sim lampOS/crates/bus lampOS/crates/msgs lampOS/Cargo.lock lampOS/Cargo.toml` is empty. This preserves those component source identities, not full-stack qualification. The earlier combined results below remain historical. Revised tutorials have their own 28-test and exact-yaw receipts; revised recipes and lifecycle require their own validation. The reference introduction is unchanged and its `import lampos` failure remains in RG15.
+Current 54b9af09 differs from original 94a165c in 48 paths, including this ledger (47 other paths), tutorials, recipe/runbook/CLI prose and #9438 lifecycle, setup, update, cloud and unit files. `git diff --name-only 94a165c 54b9af09 -- lampOS/dev/bridge lampOS/dev/python lampOS/dev/reference lampOS/dev/mirror lampOS/dev/sim lampOS/crates/bus lampOS/crates/msgs lampOS/Cargo.lock lampOS/Cargo.toml` is empty. This preserves those component source identities, not full-stack qualification. The earlier combined results below remain historical. Revised tutorials have their own 28-test and exact-yaw receipts; revised recipes and lifecycle require their own validation. The reference introduction is unchanged and its `import lampos` failure remains in RG15.
 
-Publication head `bb7f7a7fb5393496fc4e02b83b05387ef69998b7` differs from native source freeze94a165c **only in `lampOS/dev/tests/COVERAGE.md`**, verified with `git diff --name-only`. Native source inventory and its content-equivalent host-test qualification remain94a165c; this publication is not a new runtime or installed-release receipt.
+Publication head `bb7f7a7fb5393496fc4e02b83b05387ef69998b7` differs from native source freeze94a165c **only in `lampOS/dev/tests/COVERAGE.md`**, verified with `git diff --name-only`. The host-tested source at that earlier publication remains 94a165c; bb7f7 is not a new runtime or installed-release receipt. The current source inventory is 54b9af09.
 
 The lead advanced the assigned head from d9c1 to
 `94a165c06a8f4508afa527e187be0ccb4d205e8b` at22:35 by merging Tests9ce.
@@ -129,14 +129,15 @@ The full Git diff contains exactly the three tested overlay files: workflow,
 conformance README and native fixture. Each is byte-identical to the tested
 Tests9ce file; every other source is unchanged. Therefore the host results
 below apply by exact content equivalence to94a165c. No additional execution or
-new hosted/device result is claimed. Current source links use94a165c; older
-receipt identities remain unchanged.
+new hosted/device result is claimed. That earlier host qualification remains
+attached to 94a165c; current source links use 54b9af09 and older receipt
+identities remain unchanged.
 
 
 [INTHOST][INTHOST] records source `d9c1e755c636807026bc4954c663d00de9b9a461`,
 freshly installed Python from that export, and Tests overlay
 `9ce414aa9f16d03860cd0f1455e27dc0a11fe5d3`. Source export and logs are under
-`/Volumes/LampSSD/tests/9418-integration-d9c1/` on Mac2. This is the current host
+`/Volumes/LampSSD/tests/9418-integration-d9c1/` on Mac2. This is the earlier tested host
 combination, not byte-identical unmodified d9c1: its old conformance fixture
 needed the private apps-store and three-status adaptations. Both initial
 failures are retained in the receipt; no production code was changed.
@@ -621,7 +622,7 @@ The current source census also includes recipe [#9429 at a8ce8adafaf02e1efe5bbf7
 
 There are **645 explicit cells**: 147 scoped PASS, 465 FAIL (not-run/unverified), 33 FAIL (reproduced, including expected refusals). Historical and current receipts are distinguished above; these are not final-stack PASS totals. This is an inventory count, not code-line coverage.
 
-The census was checked against: all eight README section/action groups and its summary table; every `### N.` task in all nine tutorial files; the eight numbered recipe cards matched one-to-one to Python filenames; every CLI `command(...)` declaration including loop-generated start/stop/rm; Python AST definitions and exported move_counts; all20 `Service::ALL`/name mappings, including six apps services; both fixed `MADE_TOPICS` entries and dynamic `Source::AppLog` / `add_made` app-log family; exact current tutorial task headings, Python AST and CLI declarations at d9c1. The runbook's seven organiser checkboxes plus handout/spare procedure, team preparation/four timed stages, and six troubleshooting rows are also included. Dynamic ordinary bus topics are not incorrectly counted as bridge-made channels. RG15 separately inventories execution of the reference topics introduction; RG10 inventories reading the143-entry declared/observed/bridge-made union, with66 shared-type sections counted separately.
+The census was checked against: all eight README section/action groups and its summary table; every `### N.` task in all nine tutorial files; the eight numbered recipe cards matched one-to-one to Python filenames; every CLI `command(...)` declaration including loop-generated start/stop/rm; Python AST definitions and exported move_counts; all20 `Service::ALL`/name mappings, including six apps services; both fixed `MADE_TOPICS` entries and dynamic `Source::AppLog` / `add_made` app-log family; the original tutorial task headings, Python AST and CLI declarations at d9c1. The current 54b9af09 census preserves the unchanged Python/CLI implementation and checks the revised tutorial headings and line anchors separately. The runbook's seven organiser checkboxes plus handout/spare procedure, team preparation/four timed stages, and six troubleshooting rows are also included. Dynamic ordinary bus topics are not incorrectly counted as bridge-made channels. RG15 separately inventories execution of the reference topics introduction; RG10 inventories reading the143-entry declared/observed/bridge-made union, with66 shared-type sections counted separately.
 
 All 28 tutorial task IDs, 8 recipe IDs, 17 command names, public function IDs, 20 service names and 3 made-channel names must be unique. Each row has exactly three status/link cells. The three old committed read-only page SHA256 values matched ccbb, but its page7 receipt is now explicitly superseded. All three newer persona receipt hashes were independently matched to10846, including the changed camera block. The seven concepts sections and CLI setup/output were added; its17 command sections map one-to-one to C rows. The completed persona batch adds only mapped observations, verifies the03/04/06 saved scripts byte-for-byte against364a, and preserves progress/pitch failures. Whitespace, unique rows, linked cells, source anchors and sole-file worktree scope were checked after reconciliation. All first-column code/document source links now use 54b9af09; changed tutorial line anchors were recalculated. READ364 hashes qualify the historical tutorial source; current yaw evidence is separate. The publication owner ran the combined host suites and recorded INTHOST; no complete real-device or signed-release run is inferred.
 
