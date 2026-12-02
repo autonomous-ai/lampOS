@@ -9482,6 +9482,145 @@ async fn q1_a_held_forget_whose_answer_asks_which_one_is_not_run() {
     );
 }
 
+// Fifth's HOLD (P2) on #9329: Q1's "run anyway" is for a forget of one
+// thing and a correction only. A held `forget_everything` or
+// `forget_my_face` whose answer asks nothing is never run without their
+// yes: it is dropped, as before Q1, and the journal says
+// `face-hold: dropped: needs_yes (<call>)`. Their yes to the lamp's
+// question still runs it.
+
+/// `words` on A's one-face line, the model calling `name`, its answer
+/// `answer`; then, with `yes`, their "Yes." by their face alone in view.
+async fn held_needs_yes(
+    what: &str,
+    (words, name): (&'static str, &str),
+    answer: &'static str,
+    yes: bool,
+) -> Outcome {
+    let mut lines = vec![line(words, vec![("f1", false)], 0)];
+    if yes {
+        lines.push(line("Yes.", vec![("f1", false)], 5));
+    }
+    face_yes_unsighted(
+        what,
+        lines,
+        asks_then(name, json!({}), answer, usize::from(yes)),
+    )
+    .await
+}
+
+/// A held `forget_everything` whose answer asks nothing is not run anyway:
+/// dropped, `face-hold: dropped: needs_yes (forget_everything)`.
+#[tokio::test]
+async fn q1_a_held_forget_everything_whose_answer_asks_nothing_is_dropped() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_everything_whose_answer_asks_nothing_is_dropped";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_EVERYTHING_NO_ASK") {
+        assert!(
+            said.contains("face-hold: dropped: needs_yes (forget_everything)"),
+            "dropped, as it needs their yes: {said}"
+        );
+        assert!(!said.contains("face-hold: ran:"), "never run: {said}");
+        return;
+    }
+    let got = held_needs_yes(
+        "q1-everything-no-ask",
+        (FORGET_ME, crate::remember::FORGET_EVERYTHING),
+        ASKS_NOTHING,
+        false,
+    )
+    .await;
+    assert!(
+        held_told(&got, "waits for their yes"),
+        "held first: {:?}",
+        got.rounds
+    );
+    assert!(
+        ran_named(&got, crate::remember::FORGET_EVERYTHING).is_empty(),
+        "nothing forgotten without their yes: {:?}",
+        got.ran
+    );
+}
+
+/// The control: a held `forget_everything` the lamp asks about still runs
+/// on their yes, once, in A's scope, and no `needs_yes` drop is journalled.
+#[tokio::test]
+async fn q1_a_held_forget_everything_still_runs_on_their_yes() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_everything_still_runs_on_their_yes";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_EVERYTHING_YES") {
+        assert!(!said.contains("needs_yes"), "not dropped: {said}");
+        return;
+    }
+    let a = crate::remember::person_id("A");
+    let got = held_needs_yes(
+        "q1-everything-yes",
+        (FORGET_ME, crate::remember::FORGET_EVERYTHING),
+        "Shall I forget everything I know about you, including your name?",
+        true,
+    )
+    .await;
+    assert_eq!(
+        ran_named(&got, crate::remember::FORGET_EVERYTHING),
+        [json!({})],
+        "run once on their yes: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// A held `forget_my_face` whose answer asks nothing is not run anyway:
+/// dropped, `face-hold: dropped: needs_yes (forget_my_face)`.
+#[tokio::test]
+async fn q1_a_held_forget_my_face_whose_answer_asks_nothing_is_dropped() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_my_face_whose_answer_asks_nothing_is_dropped";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FACE_NO_ASK") {
+        assert!(
+            said.contains("face-hold: dropped: needs_yes (forget_my_face)"),
+            "dropped, as it needs their yes: {said}"
+        );
+        assert!(!said.contains("face-hold: ran:"), "never run: {said}");
+        return;
+    }
+    let got = held_needs_yes(
+        "q1-face-no-ask",
+        (FORGET_FACE, crate::known_faces::FORGET),
+        ASKS_NOTHING,
+        false,
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held first: {:?}", got.rounds);
+    assert!(
+        ran_named(&got, crate::known_faces::FORGET).is_empty(),
+        "the face not forgotten without their yes: {:?}",
+        got.ran
+    );
+}
+
+/// The control: a held `forget_my_face` the lamp asks about still runs on
+/// their yes, once, in A's scope, and no `needs_yes` drop is journalled.
+#[tokio::test]
+async fn q1_a_held_forget_my_face_still_runs_on_their_yes() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_my_face_still_runs_on_their_yes";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FACE_YES") {
+        assert!(!said.contains("needs_yes"), "not dropped: {said}");
+        return;
+    }
+    let a = crate::remember::person_id("A");
+    let got = held_needs_yes(
+        "q1-face-yes",
+        (FORGET_FACE, crate::known_faces::FORGET),
+        "Shall I forget your face?",
+        true,
+    )
+    .await;
+    assert_eq!(
+        ran_named(&got, crate::known_faces::FORGET),
+        [json!({})],
+        "run once on their yes: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
 // The memory owner's call Q2, 1 Dec on #8654 (option (a)): with
 // `LAMP_ONE_FACE_FORGETS_ON_YES` on, a line with their face and another in
 // view and nobody seen speaking it is not narrowed to the room: it stays
