@@ -1475,7 +1475,8 @@ impl Ears for Clock {
     }
 }
 
-/// Developer access turned off while lamp-control's drop-in is there, the
+/// Developer access changed (installed-versus-legacy chosen under the updater
+/// lock), or developer access turned off while lamp-control's drop-in is there, the
 /// local agent turned off while its drop-in is there, or the dev monitor
 /// (#5883) turned off while lamp-peek's drop-in is there: the door is closed
 /// before the app is told. lamp-update's lock first, at most
@@ -1502,23 +1503,49 @@ pub fn close_before_answer(
     if !enabled {
         return None;
     }
-    let developer = lamp_update::developer::Paths::new(&config.control_dropin);
-    if developer.installed()
-        && let Ok(Change::Control(on)) = parse(line.trim_end_matches(['\n', '\r']), config)
-    {
-        let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-            Ok(lock) => lock,
+    let parsed = parse(line.trim_end_matches(['\n', '\r']), config);
+    // Installation can add the Bridge unit while this request waits. Choose
+    // the implementation only under the updater lock, and retain that lock
+    // through legacy writes/restarts as well as the kit transition.
+    let control_lock = if matches!(parsed, Ok(Change::Control(_))) {
+        match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
+            Ok(lock) => Some(lock),
             Err(_) => return Some((json!({"refused": CLOSE_INSTALLING}), None)),
-        };
-        return Some(
-            match developer.change(on, &mut |args| match args {
-                ["active", unit] => systemd.active(unit),
-                _ => systemd.systemctl(args).map(|()| true),
-            }) {
-                Ok(()) => (json!({"done": {"on": on, "closed": !on}}), None),
-                Err(why) => (json!({"refused": why}), None),
-            },
-        );
+        }
+    } else {
+        None
+    };
+    if let Ok(Change::Control(on)) = &parsed {
+        let developer = lamp_update::developer::Paths::new(&config.control_dropin);
+        if developer.installed() {
+            return Some(
+                match developer.change(*on, &mut |args| match args {
+                    ["active", unit] => systemd.active(unit),
+                    _ => systemd.systemctl(args).map(|()| true),
+                }) {
+                    Ok(()) => (json!({"done": {"on": on, "closed": !on}}), None),
+                    Err(why) => (json!({"refused": why}), None),
+                },
+            );
+        }
+        if *on
+            || (fs::symlink_metadata(&config.control_dropin).is_err()
+                && fs::symlink_metadata(&config.agent_dropin).is_err())
+        {
+            let (reply, mut done) = answer(line, config, enabled);
+            if let Some(done) = &mut done
+                && done.restart_control
+            {
+                if let Err(why) = systemd
+                    .systemctl(&["daemon-reload"])
+                    .and_then(|()| systemd.systemctl(&["restart", CONTROL_UNIT]))
+                {
+                    return Some((json!({"refused": why}), None));
+                }
+                done.restart_control = false;
+            }
+            return Some((reply, done));
+        }
     }
     let there = |path: &Path| fs::symlink_metadata(path).is_ok();
     // Developer access off removes the agent's drop-in too: its socket is
@@ -1527,7 +1554,7 @@ pub fn close_before_answer(
     // drop-in and keeps the developer door, so the unit is restarted then
     // (a stop only when developer access is off as well).
     let (files, what, unit, part, note, restart): (Vec<&Path>, &str, &str, &str, &str, bool) =
-        match parse(line.trim_end_matches(['\n', '\r']), config) {
+        match parsed {
             // The agent's drop-in first, the developer's last: a removal that
             // fails then leaves the retry on this path. An agent drop-in left
             // with no developer one beside it is cleared too.
@@ -1579,9 +1606,12 @@ pub fn close_before_answer(
     } else {
         Vec::new()
     };
-    let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-        Ok(lock) => lock,
-        Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
+    let _held = match control_lock {
+        Some(lock) => lock,
+        None => match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
+            Ok(lock) => lock,
+            Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
+        },
     };
     // A removal that fails does not stop the rest: the unit is still reloaded
     // and stopped (or restarted), so the door is not left open with its drop-in
