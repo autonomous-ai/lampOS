@@ -4540,6 +4540,14 @@ pub fn serve(
                 "lamp-voice second: each spoken turn is told what memory holds that may fit its words ({})",
                 crate::remember::HITS_ENVIRONMENT
             );
+            if crate::remember::hits_journal_on() {
+                eprintln!(
+                    "lamp-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
+                    crate::remember::HITS_JOURNAL,
+                    crate::remember::HITS_JOURNAL_DAYS,
+                    crate::remember::HITS_JOURNAL_ENVIRONMENT
+                );
+            }
             let who = hits_who;
             engine = engine.remembering(Arc::new(move |request, heard, lease| {
                 let started = Instant::now();
@@ -4549,8 +4557,10 @@ pub fn serve(
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
-                // (#820): each moment at its own offset.
-                let note = crate::remember::hits_note_counted(
+                // (#820): each moment at its own offset. With
+                // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
+                // journal of the last week after the kept things.
+                let (note, journal) = crate::remember::turn_hits_note(
                     &socket,
                     person.as_deref(),
                     heard,
@@ -4559,7 +4569,7 @@ pub fn serve(
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
-                    "lamp-voice second: {}",
+                    "lamp-voice second: {}{}",
                     crate::remember::hits_journal_line(
                         request,
                         note.as_ref().map(|(_, count)| *count),
@@ -4568,7 +4578,8 @@ pub fn serve(
                         person.as_deref(),
                         now_unix_ms,
                         crate::local_time::system(),
-                    )
+                    ),
+                    crate::remember::hits_journal_counts(journal),
                 );
                 note.map(|(note, _)| note)
             }));
