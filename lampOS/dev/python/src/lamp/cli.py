@@ -15,6 +15,7 @@ same command by a longer name).
                                                   a move in degrees from standing: a look right, then left
     lm deploy nudge.py                            run a program on the lamp (a file, or a folder)
     lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
+    lm skill check|push pep-talk / ls / rm pep-talk   skills on the lamp, from a folder
 
 Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
 for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect.
@@ -179,6 +180,9 @@ def _parser() -> argparse.ArgumentParser:
         ("rm", _rm, "stop a program and remove it from the lamp"),
     ):
         command(verb, run, text).add_argument("name")
+    from . import skill_cli  # lm skill check|push|ls|rm, in a module of its own
+
+    skill_cli.add(command, common)
     return parser
 
 

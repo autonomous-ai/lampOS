@@ -16,6 +16,7 @@
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
     lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]],
               wait=True)                         # degrees from standing: a look right, then left
+    lamp.push_skill("pep-talk")                  # a skill folder, onto the lamp
     other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
     lamp.close()
 
@@ -35,6 +36,7 @@ from . import client
 from ._version import __version__
 from .client import DEFAULT_PORT, MOVE_JOINTS, Lamp, Listener, Subscription, move_counts
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
+from .skills import check_skill, list_skills, push_skill, remove_skill
 
 __all__ = [
     "DEFAULT_PORT",
@@ -51,16 +53,20 @@ __all__ = [
     "__version__",
     "apps",
     "call",
+    "check_skill",
     "close",
     "connect",
     "deploy",
     "latest",
+    "list_skills",
     "listen",
     "logs",
     "move",
     "move_counts",
     "publish",
+    "push_skill",
     "remove_app",
+    "remove_skill",
     "say",
     "services",
     "start_app",
