@@ -795,8 +795,9 @@ fn run() -> Result<()> {
         }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
+        // probe-tools PROVIDER_CONFIG SECOND_CONFIG --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]
         [command, provider_config, second_config, rest @ ..] if command == "probe-tools" => {
-            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20]");
+            let usage = || io::Error::other("usage: probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS of 1 to 20] [--recall | --when | --nightly | --keep [--keep-said] | --face], or --doubt [--wording new|old|off] [--times 1 to 20], or --held-yes [--wording new|old] [--times 1 to 20], or --nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters --week MONDAY]");
             // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
             if rest.first().is_some_and(|first| first == "--held-yes") {
                 use lamp_voice::second_provider::probe::held_yes::Wording;
@@ -830,6 +831,11 @@ fn run() -> Result<()> {
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
                     lamp_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
                 )?;
+                return Ok(());
+            }
+            if let Some(past) = lamp_voice::second_provider::probe::nightly::past_of(rest) {
+                // The night's own runtime, as on the lamp: blocking, no outer one.
+                lamp_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
                 return Ok(());
             }
             if let [first @ .., last] = rest
