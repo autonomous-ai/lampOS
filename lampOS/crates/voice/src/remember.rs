@@ -55,6 +55,7 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub mod asked;
+pub mod dates;
 pub mod doubted;
 pub mod heard;
 pub mod named;
@@ -6703,6 +6704,9 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
             if !text.chars().any(char::is_alphanumeric) {
                 return None;
             }
+            // Its relative day words dated from the day it is kept
+            // (`LAMP_KEEP_DATES`, #9377); off, as it is.
+            let text = dates::keep_text(text, dates::on(), now_unix_ms, zone);
             json!({"op":"remember","at_unix_ms":now_unix_ms,"text":text})
         }
         FORGET => json!({"op":"forget_last","kind":"kept"}),
@@ -7078,6 +7082,8 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         let _ = KNOWN_FILE.set(known);
     }
     let days = *DAYS_MODE.get_or_init(days_from_environment);
+    // A keep's relative day words dated (#9377), with either memory.
+    dates::switch(std::env::var(dates::ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
@@ -12310,8 +12316,9 @@ impl DaysClient {
         if self.replaces.load(Ordering::Acquire) {
             // A kept thing said again (`again`) stays shown in its stored
             // words, so saying it a third time still finds it (Twelve's P2
-            // on #8023).
-            let given = if again_took {
+            // on #8023). So does one kept with its days dated
+            // (`LAMP_KEEP_DATES`, #9377): shown as the store has it.
+            let given = if again_took || dates::on() {
                 request_text.as_deref()
             } else {
                 call.args["text"].as_str()
