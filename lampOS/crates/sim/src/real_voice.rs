@@ -472,6 +472,18 @@ pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)>
     set
 }
 
+/// The real voice's own say service as the product unit sets it (`LAMP_SAY=on`, `LAMP_SAY_SOCKET`): `DIR/say.sock` is the voice's, where lamp-control asks,
+/// and lamp-sim's stand-in does not listen there.
+pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
+    vec![
+        ("LAMP_SAY".to_owned(), "on".to_owned()),
+        (
+            "LAMP_SAY_SOCKET".to_owned(),
+            dir.join("say.sock").display().to_string(),
+        ),
+    ]
+}
+
 /// What to start, whichever route: the same argv and the same fenced environment, with `extra` set besides (the second
 /// route's switches). `provider` is the file `serve` is given first; `language` is the owner's language file.
 fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, String)>) -> Launch {
@@ -3143,6 +3155,21 @@ mod tests {
             ("LAMP_MEMORY_SOCKET".to_owned(), "/m/memory.sock".to_owned())
         );
         assert_eq!(set.len(), MEMORY_SWITCHES.len() + 1);
+    }
+
+    #[test]
+    fn the_say_service_is_on_and_its_socket_is_the_lamp_s() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        assert!(
+            unit.lines().any(|line| line == "Environment=LAMP_SAY=on"),
+            "the product unit's line"
+        );
+        let set = say_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&("LAMP_SAY".to_owned(), "on".to_owned())));
+        assert!(set.contains(&(
+            "LAMP_SAY_SOCKET".to_owned(),
+            "/lamp/dir/say.sock".to_owned()
+        )));
     }
 
     #[test]

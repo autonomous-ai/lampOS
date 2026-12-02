@@ -282,10 +282,12 @@ fn servo(dir: &Path) -> std::io::Result<()> {
 /// Servos found folded at the body counts' home (lamp-fc4b's, or lamp-75c9's): base
 /// yaw, shoulder, elbow, head roll, head pitch.
 fn found_bus(counts: &lamp_sim::servo::Counts) -> std::io::Result<Bus> {
-    // The limits the servos store: all 0..=4095 unless `LAMP_SIM_SERVO_RANGES` says (README).
-    let ranges =
-        lamp_sim::servo::ranges_from(std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref())
-            .map_err(std::io::Error::other)?;
+    // The limits the servos store: a real lamp's spans around this body's home unless `LAMP_SIM_SERVO_RANGES` says (README).
+    let ranges = lamp_sim::servo::stored_ranges_from(
+        std::env::var("LAMP_SIM_SERVO_RANGES").ok().as_deref(),
+        counts,
+    )
+    .map_err(std::io::Error::other)?;
     Ok(Bus::new(counts.found, ranges))
 }
 
@@ -411,11 +413,9 @@ impl VoicePlan {
         launch
             .set
             .retain(|(name, _)| name != "LAMP_SAY_SOCKET" && name != "LAMP_SAY");
-        launch.set.push(("LAMP_SAY".to_owned(), "on".to_owned()));
-        launch.set.push((
-            "LAMP_SAY_SOCKET".to_owned(),
-            self.dir.join("say.sock").display().to_string(),
-        ));
+        launch
+            .set
+            .extend(lamp_sim::real_voice::say_environment(&self.dir));
         // Spoken work for the lamp's agent: the voice finds lamp-tasks through its folder and the Harness program the unit names (the container's stub),
         // as the product's unit tells it, so "ask the agent to ..." is offered and handed over instead of "I cannot reach an agent".
         if let Some(folder) = &self.tasks_folder {
@@ -720,14 +720,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 && lamp_ipc::monotonic_us().saturating_sub(ring.camera_marked_us) < 1_500_000;
             // A client's mark (`--camera`) or the always switch opens any camera. The voice's permit (the eyes' socket) opens only the SIMULATED head
             // (the MuJoCo world's): the host's own webcam is never opened for the voice's listening, only for a mark or `--camera=always`.
-            let marked_open = camera_always || (camera_on_mark && marked);
+            let (head_open, host_open) = lamp_sim::eyes::camera_open(
+                camera_always,
+                camera_on_mark,
+                marked,
+                lamp_sim::eyes::permitted(std::time::SystemTime::now()),
+            );
             match &world {
-                Some(world) => world.camera(
-                    marked_open
-                        || (camera_on_mark
-                            && lamp_sim::eyes::permitted(std::time::SystemTime::now())),
-                ),
-                None => camera.step(marked_open),
+                Some(world) => world.camera(head_open),
+                None => camera.step(host_open),
             }
             if tick.is_multiple_of(5) {
                 let _ = people.say();
@@ -965,10 +966,17 @@ const GAZE: &str = "428,341";
 fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
+    // A real V1 lamp's reach (as lamp-75c9's product unit has it): its own map, read and holding, and the app's reach under it,
+    // so a computer's hold and look go as far as on that lamp and no farther. The map is written here, this user's, and taken by
+    // `--reach-map-owner-self on` (the body's opt-in for the virtual lamp; no product unit passes it).
+    let map = lamp_sim::reach::write_map(dir, &counts)?;
     let mut command = watched(bin.join("lamp-body"));
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
+        .env("LAMP_BODY_REACH_MAP", "on")
+        .env("LAMP_BODY_APP_REACH", "on")
+        .env("LAMP_BODY_REACH_MAP_FILE", &map)
         // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
         // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
         .env("LAMP_BODY_PRESENCE", "on")
@@ -978,7 +986,7 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
             "--device",
             &d("servo"),
             "--unit-id",
-            "lamp-sim",
+            lamp_sim::reach::UNIT,
             "--lock-directory",
             &d("locks"),
         ])
@@ -1039,6 +1047,7 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
         "--lease-holder-uid",
         &rustix::process::getuid().as_raw().to_string(),
     ]);
+    command.args(["--reach-map-owner-self", "on"]);
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1139,6 +1148,37 @@ fn code(dir: &Path, args: &[String]) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    /// The virtual lamp's body gets a real V1 lamp's reach: its own map, read and holding (`LAMP_BODY_REACH_MAP=on`, the file
+    /// written into the run's folder, this user's), the app's reach under it, and the body's opt-in to a map owned by this user.
+    #[test]
+    fn the_body_takes_a_real_lamps_reach_with_its_own_map() {
+        let dir = std::env::temp_dir().join(format!("lsm-reach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let command = body_command(Path::new("/nowhere"), &dir, Path::new("/nowhere/bus")).unwrap();
+        let env: std::collections::HashMap<_, _> = command
+            .get_envs()
+            .filter_map(|(key, value)| {
+                Some((key.to_str()?.to_owned(), value?.to_str()?.to_owned()))
+            })
+            .collect();
+        assert_eq!(env["LAMP_BODY_REACH_MAP"], "on");
+        assert_eq!(env["LAMP_BODY_APP_REACH"], "on");
+        let map = dir.join(lamp_sim::reach::FILE);
+        assert_eq!(env["LAMP_BODY_REACH_MAP_FILE"], map.display().to_string());
+        let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+        let after = |flag: &str| {
+            args.iter()
+                .position(|arg| *arg == flag)
+                .map(|at| args[at + 1])
+        };
+        assert_eq!(after("--reach-map-owner-self"), Some("on"));
+        assert_eq!(after("--unit-id"), Some(lamp_sim::reach::UNIT));
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&map).unwrap()).unwrap();
+        assert_eq!(written["unit"], lamp_sim::reach::UNIT);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn each_folder_names_its_own_lamp() {

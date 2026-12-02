@@ -22,6 +22,13 @@ const FRESH: Duration = Duration::from_secs(2);
 /// How long `look.jpg` stays: the real lamp-eyes removes its still after 15 s, and on a host this one is a copy of a real camera's picture.
 const STILL_KEPT: Duration = Duration::from_secs(15);
 
+/// Which cameras are open: `(the simulated head, the host's webcam)`. The always switch or a client's mark opens both; the voice's permit (the eyes' socket) opens
+/// only the simulated head, and only when `--camera` is on: the host's own webcam is never opened for the voice's listening.
+pub fn camera_open(always: bool, on_mark: bool, marked: bool, permitted: bool) -> (bool, bool) {
+    let host = always || (on_mark && marked);
+    (host || (on_mark && permitted), host)
+}
+
 /// Removes `look.jpg` when it is older than [`STILL_KEPT`] at `now`.
 pub fn sweep(dir: &Path, now: SystemTime) {
     let still = dir.join(STILL);
@@ -213,6 +220,36 @@ mod tests {
         std::fs::write(dir.join("sight.jpg"), b"not a picture").unwrap();
         assert!(!answer(&dir, 11, SystemTime::now()).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_voice_s_permit_opens_the_simulated_head_and_never_the_host_webcam() {
+        // (always, on_mark, marked, permitted) -> (head, host)
+        assert_eq!(
+            camera_open(false, true, false, true),
+            (true, false),
+            "a permit: the head only"
+        );
+        assert_eq!(
+            camera_open(false, true, true, false),
+            (true, true),
+            "a client's mark: both"
+        );
+        assert_eq!(
+            camera_open(true, false, false, false),
+            (true, true),
+            "always: both"
+        );
+        assert_eq!(
+            camera_open(false, false, false, true),
+            (false, false),
+            "no --camera: a permit opens nothing"
+        );
+        assert_eq!(
+            camera_open(false, true, false, false),
+            (false, false),
+            "nobody asks: shut"
+        );
     }
 
     #[test]

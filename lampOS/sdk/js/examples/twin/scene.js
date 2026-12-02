@@ -5,8 +5,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // `view`: the element the canvas goes in. `model`: the lamp's description (model.json). `loadLamp()` and `loadGhost()`:
 // give the loaded glTF of the lamp (retrying, with its own refusal line) and a second copy of it (or null).
+/** What the page says when this browser cannot draw in 3D (blue's report, item 18: a blank page and only "waiting for body.state"). */
+export const NO_WEBGL = 'This browser cannot draw the lamp in 3D: WebGL is off or missing (no graphics card, hardware acceleration off, or a headless ' +
+  'browser). Turn hardware acceleration on or try another browser; headless Chrome needs --use-angle=swiftshader --enable-unsafe-swiftshader. ' +
+  'The lamp itself runs: a program of yours still pairs with it and talks to it.';
+
 export async function buildScene({ view, model, loadLamp, loadGhost, headCircle, screenCircle }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let renderer;
+  // three.js throws when no WebGL context can be made: said as NO_WEBGL (`noWebgl`), for the page to show instead of a blank view.
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+  catch (error) { throw Object.assign(new Error(NO_WEBGL), { noWebgl: true, cause: error }); }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

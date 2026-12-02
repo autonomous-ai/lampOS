@@ -75,6 +75,7 @@ pub mod page_audio;
 pub mod people;
 pub mod pose;
 pub mod pty;
+pub mod reach;
 pub mod real_voice;
 pub mod ring;
 pub mod servo;
