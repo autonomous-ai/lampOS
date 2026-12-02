@@ -110,6 +110,40 @@ pub(super) fn set_cut_end_for_test(on: bool) {
     CUT_END_FOR_TEST.with(|cell| cell.set(on));
 }
 
+/// Only the exact value `on` (#9343): a line begun over the lamp's audible
+/// answer whose every word is the lamp's, in its order, is held as its echo
+/// from [`STRIP_RUN`] (2) words, not only from [`HELD_LEAST`] (3). On
+/// lamp-52e6 (2 Dec 10:57, build 17342) the lamp's own words came back
+/// over its voice as a 2-word line, were taken as the 20 s window's
+/// follow-up (`LAMP_SIMPLE_CALL`) and answered: a ghost answer. Only over
+/// the lamp's voice: a 2-word repeat begun in the tail, after the voice
+/// stopped, is answered as before (El's P2 on #3019); and a line with any
+/// word the lamp did not say, a question, the lamp's name or an answer to
+/// its offer is the person's, as for any line. Read once.
+pub const SHORT_OVER_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO_SHORT_OVER";
+static SHORT_OVER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    /// [`SHORT_OVER_ENVIRONMENT`] for one test's own thread.
+    static SHORT_OVER_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether [`SHORT_OVER_ENVIRONMENT`] is on in this process.
+fn short_over_on() -> bool {
+    #[cfg(test)]
+    if SHORT_OVER_FOR_TEST.with(std::cell::Cell::get) {
+        return true;
+    }
+    *SHORT_OVER.get_or_init(|| std::env::var(SHORT_OVER_ENVIRONMENT).ok().as_deref() == Some("on"))
+}
+
+/// [`short_over_on`] on or off for the calling test's thread alone.
+#[cfg(test)]
+pub(super) fn set_short_over_for_test(on: bool) {
+    SHORT_OVER_FOR_TEST.with(|cell| cell.set(on));
+}
+
 /// The heard line, as the turn knows it.
 pub(super) struct Line<'a> {
     pub request: u64,
@@ -324,7 +358,12 @@ pub(super) fn judge(line: &Line<'_>, said: Option<&Said<'_>>) -> Echo {
     // Held: nothing the lamp did not say. Cut: one own run at an end. A
     // read-back's own words are held however short: its tail ("send it.",
     // "go ahead.", "Gửi nhé.") reads as a yes.
-    let echo = m == n && (n >= HELD_LEAST || said.read_back);
+    // With `LAMP_SECOND_OWN_ECHO_SHORT_OVER` (#9343), from two words over
+    // its voice.
+    let echo = m == n
+        && (n >= HELD_LEAST
+            || said.read_back
+            || (short_over_on() && line.over_the_lamps_voice && n >= STRIP_RUN));
     let leading = own.iter().take_while(|own| **own).count();
     let trailing = own.iter().rev().take_while(|own| **own).count();
     let cut = if m == 0 || m == n {
@@ -692,6 +731,50 @@ mod tests {
                 Echo::Answered(None)
             );
         }
+    }
+
+    /// #9343, lamp-52e6 2 Dec 10:57: the lamp's own two words heard back
+    /// over its voice were answered as the window's follow-up. With
+    /// `LAMP_SECOND_OWN_ECHO_SHORT_OVER`, held over its voice; the same two
+    /// words in the tail, a line with a word of the person's, a one-word
+    /// line and two words out of the answer's order stay answered; off, as
+    /// before.
+    #[test]
+    fn with_the_switch_a_two_word_echo_over_its_voice_is_held() {
+        set_short_over_for_test(true);
+        assert!(matches!(
+            judge(&line("at six", 9_000_000, true), Some(&said())),
+            Echo::Held(journal) if journal.contains("over the lamp's voice")
+        ));
+        assert!(matches!(
+            judge(&line("five o'clock", 2_000_000, true), Some(&said())),
+            Echo::Held(_)
+        ));
+        for (heard, began_us, over, why) in [
+            (
+                "at six",
+                UNTIL_US + 1_000_000,
+                false,
+                "in the tail, after the voice",
+            ),
+            ("at seven", 9_000_000, true, "a word of the person's"),
+            ("six", 9_000_000, true, "one word"),
+            ("six o'clock", 9_000_000, true, "not in the answer's order"),
+        ] {
+            assert!(
+                matches!(
+                    judge(&line(heard, began_us, over), Some(&said())),
+                    Echo::Answered(_)
+                ),
+                "{why}"
+            );
+        }
+        set_short_over_for_test(false);
+        assert_eq!(
+            judge(&line("at six", 9_000_000, true), Some(&said())),
+            Echo::Answered(None),
+            "off: as before"
+        );
     }
 
     #[test]

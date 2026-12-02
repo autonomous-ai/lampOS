@@ -1769,6 +1769,18 @@ order is kept. A written turn is the same from the chat on.
     req 416) "Cancel the reminder to water the plants." cut the reminders
     read out, was sent as "Cancel the reminder to", and was asked "which
     reminder?". A run at its start is taken out as before.
+  - **Two of its own words over its voice, with
+    `LAMP_SECOND_OWN_ECHO_SHORT_OVER=on`** (off unless set, #9343): a line
+    begun over the lamp's audible answer whose every word is the lamp's, in
+    its order, is held as its echo from two words (`STRIP_RUN`), not only
+    from three (`HELD_LEAST`). On lamp-52e6 (2 Dec 10:57, build 17342) the
+    lamp's own words came back over its voice as a 2-word line, were taken
+    as `LAMP_SIMPLE_CALL`'s 20 s follow-up and answered: a ghost answer. A
+    2-word repeat begun in the tail, after the voice stopped, is answered
+    as before (El's P2 on #3019), and so is any line with a word the lamp
+    did not say, the lamp's name, or an answer to its offer. The journal
+    line is the held one above, `begun over the lamp's voice`. Test:
+    `with_the_switch_a_two_word_echo_over_its_voice_is_held`.
   - **A line that adds a word the lamp did not say is never held.** At
     most its own run at its start or end is taken out, as above.
   - **The person's line is sent as heard, never held nor cut,** when it
