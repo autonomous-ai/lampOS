@@ -93,7 +93,7 @@ def test_advertisements_and_kinds(sim):
         assert (
             json.loads(channels["camera/jpeg"]["schema"])["properties"]["data"]["contentEncoding"] == "base64"
         )
-        assert [s["id"] for s in services["services"]] == list(range(1, 15))
+        assert [s["id"] for s in services["services"]] == list(range(1, 21))
 
 
 def test_client_camera_services_and_custom_publish(sim):
