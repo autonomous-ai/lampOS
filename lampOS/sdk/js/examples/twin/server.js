@@ -83,7 +83,7 @@ const runFlags = real ? { camera: Boolean(options.camera), microphone: Boolean(o
 const realHost = real ? realKeyring.pairing()?.host ?? '' : '';
 const pages = new Set();
 // `--page-audio-sock PATH` (try.js with --page-audio): the browser is the lamp's microphone and speaker (page-audio-bridge.js).
-const audioBridge = options['page-audio-sock'] ? createBridge({ socketPath: options['page-audio-sock'], log: (line) => console.error(`try-it: ${line}`) }) : null;
+const audioBridge = options['page-audio-sock'] ? createBridge({ socketPath: options['page-audio-sock'], voice: options['page-audio-voice'] !== 'no', log: (line) => console.error(`try-it: ${line}`) }) : null;
 const tell = (message) => {
   const text = JSON.stringify(message);
   for (const page of pages) page.send(text);
@@ -475,7 +475,8 @@ wss.on('connection', (page) => {
   readLimits();
   // A frame over the cap (or a broken one) closes that page's socket; it must not end the twin.
   page.on('error', () => page.terminate());
-  if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true }));
+  // `voice`: whether a real lamp-voice runs behind the page's speaker (`--real-voice`); without it the lamp has no voice of its own to play there.
+  if (audioBridge) page.send(JSON.stringify({ type: 'page_audio', available: true, voice: options['page-audio-voice'] !== 'no' }));
   if (last) page.send(JSON.stringify({ type: 'state', state: last }));
   if (limits) page.send(JSON.stringify({ type: 'limits', joints: limits }));
   page.on('message', (data, isBinary) => {
