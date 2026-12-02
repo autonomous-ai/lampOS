@@ -134,7 +134,7 @@ def call(service: str, request: Mapping[str, Any] | None = None, *, timeout: flo
     return _the_lamp().call(service, request, timeout=timeout)
 
 
-def say(text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
+def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITHIN) -> Any:
     return _the_lamp().say(text, retries=retries, timeout=timeout)
 
 

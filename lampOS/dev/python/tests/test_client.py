@@ -758,3 +758,44 @@ def test_a_local_name_is_reached_by_ipv4_first_without_the_5_s_ipv6_wait(bridge,
     with lamp.connect(f"lamp-1a2b.local:{bridge.port}") as named:
         assert named.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
     assert time.monotonic() - started < 0.8
+
+
+def test_the_module_say_waits_as_the_lamps_does(bridge, monkeypatch):
+    # The Reviewer's P2 on #9468 at 9b1a604d37: Lamp.say waited 35 s, past the voice's own 30 s
+    # expiry, but the module's lamp.say passed its own 30 s. One constant for both.
+    waited: list[float | None] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append(timeout)
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    lamp.connect("127.0.0.1", bridge.port)
+    assert lamp.say("Hi") == {"outcome": "spoken"}
+    assert waited == [lamp.client._SAY_WITHIN] and lamp.client._SAY_WITHIN > 30
+
+
+def test_one_deadline_covers_a_local_names_lookup_addresses_and_handshake(monkeypatch):
+    # The Reviewer's P2 at 9b1a604d37: each IPv4 address, then the handshake, had the whole timeout
+    # anew: connect(timeout=.08) took .249 s. One deadline covers all of it.
+    dead = ("10.9.9.1", "10.9.9.2")
+    resolve, dial = socket.getaddrinfo, socket.create_connection
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port)) for address in dead]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    def unanswered(address, timeout=None, *args, **kwargs):
+        if address[0] in dead or address[0] == "lamp-1a2b.local":
+            time.sleep(timeout or 0)  # no answer: it takes all the time it is given
+            raise TimeoutError("timed out")
+        return dial(address, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(socket, "create_connection", unanswered)
+    started = time.monotonic()
+    with pytest.raises(lamp.NotConnected):
+        lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
+    assert time.monotonic() - started < 0.16
