@@ -80,3 +80,14 @@ test('a kept move is written as the lamp\'s own file under the exports', async (
   assert.deepEqual(JSON.parse(readFileSync(at!, 'utf8')), file);
   assert.equal(keepFile({ ...file, name: '../escape' }), null, 'no path is made of a name');
 });
+
+test('two moves in a row both reach the lamp, one after the other', async () => {
+  const { motion } = made(draft as never);
+  const file = lampMove(fitted(motion!, TODAY).motion, 'twice');
+  const before = fake.asked('move').length;
+  const [one, two] = await Promise.all([post('/api/play', file), post('/api/play', file)]);
+  assert.equal(one.status, 200);
+  assert.equal(two.status, 200);
+  for (let i = 0; i < 40 && fake.asked('move').length < before + 2; i += 1) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(fake.asked('move').length, before + 2);
+});

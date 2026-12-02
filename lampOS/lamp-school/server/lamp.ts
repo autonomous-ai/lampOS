@@ -12,7 +12,7 @@ import { check, type LampMove } from '../src/lamp/motion.ts';
 // (the SDK's own classes: the page has none of them, and its types are not this folder's)
 type Lamp = {
   withLease: <T>(parts: string[], body: () => Promise<T>, options?: { forMs?: number; why?: string }) => Promise<T>;
-  move: (frames: number[][], stepMs: number, options?: { wait?: boolean }) => Promise<unknown>;
+  act: (op: string, fields: Record<string, unknown>, wait: boolean, onTaken?: () => void) => Promise<unknown>;
   close: () => Promise<void>;
 };
 
@@ -43,33 +43,38 @@ export async function letGo(): Promise<void> {
 }
 
 export type Played = { ok: boolean; why?: string };
-let playing: Promise<Played> = Promise.resolve({ ok: true });
+let playing: Promise<void> = Promise.resolve();
 
-/** A move on the lamp. Never throws: what went wrong is the answer, in one line, for the page's log and the person. The body takes one
-    move at a time, so the moves are sent one after another (the lamp's own refusal for a busy body is said as it is). */
+/** A move on the lamp. Never throws: what went wrong is the answer, in one line, for the page's log and the person. The answer comes
+    when the lamp has TAKEN the move, not when it has played it (a move is 2 to 10 s, and the first one from a folded arm begins with the
+    body standing up): the page has no use for waiting. The body takes one move at a time, so the moves are played one after another, each
+    under its own body lease, and the next begins when the last has ended. */
 export function playOnLamp(file: LampMove): Promise<Played> {
   if (!lampOn()) return Promise.resolve({ ok: false, why: 'No lamp is set: LAMP_SCHOOL_LAMP names the pairing folder of the one to play on.' });
   const why = check(file, TODAY);
   if (why) return Promise.resolve({ ok: false, why });
-  const run = async (): Promise<Played> => {
-    for (let again = 0; again < 2; again += 1) {
-      try {
-        const lamp = await connected();
-        // (the body's lease for the move's own length: taken, the move played to its end, given back)
-        const forMs = Math.max(2_000, file.frames.length * file.step_ms + 2_000);
-        await lamp.withLease(['body'], () => lamp.move(file.frames, file.step_ms, { wait: true }), { forMs, why: 'Lamp School plays a move' });
-        return { ok: true };
-      } catch (error) {
-        const text = error instanceof Error ? error.message : String(error);
-        // (a dropped connection is made again once; the lamp's own refusals - busy, private, no grant - are said as they are)
-        if (again === 0 && /closed|not open|ECONN|socket|dropped|Unreachable/i.test(text)) { await letGo(); continue; }
-        return { ok: false, why: text };
+  return new Promise<Played>((answer) => {
+    const run = async (): Promise<void> => {
+      for (let again = 0; again < 2; again += 1) {
+        try {
+          const lamp = await connected();
+          // (the lease lasts the move's own length, the stand-up before it and the ease back after it)
+          const forMs = Math.max(4_000, file.frames.length * file.step_ms + 12_000);
+          await lamp.withLease(['body'], () => lamp.act('move', { step_ms: file.step_ms, frames: file.frames }, true, () => answer({ ok: true })), { forMs, why: 'Lamp School plays a move' });
+          answer({ ok: true });
+          return;
+        } catch (error) {
+          const text = error instanceof Error ? error.message : String(error);
+          // (a dropped connection is made again once; the lamp's own refusals - busy, private, no grant - are said as they are)
+          if (again === 0 && /closed|not open|ECONN|socket|dropped|Unreachable/i.test(text)) { await letGo(); continue; }
+          answer({ ok: false, why: text });
+          return;
+        }
       }
-    }
-    return { ok: false, why: 'The lamp could not be reached.' };
-  };
-  playing = playing.then(run, run);
-  return playing;
+      answer({ ok: false, why: 'The lamp could not be reached.' });
+    };
+    playing = playing.then(run, run);
+  });
 }
 
 /** A kept move as the file the lamp takes (the body's own move file), under exports: `<name>.json`. The name is already the lamp's
