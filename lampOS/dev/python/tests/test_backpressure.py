@@ -3,6 +3,7 @@ well as its answer, and control frames are bounded too, with a stalled writer.""
 
 from __future__ import annotations
 
+import collections
 import threading
 import time
 
@@ -73,6 +74,49 @@ def test_control_frames_are_bounded_too():
     # Data frames have their own bound, and wait for room only until their deadline.
     assert outbox.put_data(b"one", None) and outbox.put_data(b"two", None)
     assert outbox.put_data(b"three", time.monotonic() + 0.05) is None
+
+
+def test_a_spent_deadline_is_never_admitted_even_with_room():
+    # The Reviewer's P2 on #9427, variant 1: an already expired deadline into an empty queue.
+    box = _Outbox(2, 2)
+    assert box.put_data(b"expired", time.monotonic() - 1) is None
+    assert box._frames == collections.deque() and box._data == 0
+
+
+def test_a_deadline_spent_while_waiting_for_the_lock_is_not_admitted():
+    # Variant 2: room opens, but the waiter gets the lock back only after its deadline.
+    box = _Outbox(1, 2)
+    assert box.put_data(b"first", None)
+    got = []
+    waiter = threading.Thread(target=lambda: got.append(box.put_data(b"late", time.monotonic() + 0.1)))
+    waiter.start()
+    time.sleep(0.03)  # the waiter waits for room
+    with box._cond:  # room opens, and the lock is held past the waiter's deadline
+        box._frames.popleft()
+        box._data -= 1
+        box._cond.notify_all()
+        time.sleep(0.15)
+    waiter.join(2)
+    assert got == [None]
+    assert box._data == 0 and len(box._frames) == 0
+
+
+def test_a_call_whose_deadline_passes_while_it_is_made_is_never_sent(bridge, monkeypatch):
+    # Variant 3: slow encoding spends the budget before the frame is queued.
+    real_encode = lamp.client._encode
+
+    def slow_encode(value, what):
+        time.sleep(0.1)
+        return real_encode(value, what)
+
+    conn = lamp.connect("127.0.0.1", bridge.port)
+    monkeypatch.setattr(lamp.client, "_encode", slow_encode)
+    with pytest.raises(lamp.Timeout, match="voice/say could not be sent within 0.05 s"):
+        conn.call("voice/say", {"text": "too late"}, timeout=0.05)
+    monkeypatch.setattr(lamp.client, "_encode", real_encode)
+    assert conn.call("voice/say", {"text": "in time"}) == {"outcome": "spoken"}
+    assert bridge.calls == [("voice/say", {"text": "in time"})]  # the late one never went out
+    conn.close()
 
 
 def test_with_a_stalled_writer_a_listen_loop_does_not_grow_the_queue(bridge):

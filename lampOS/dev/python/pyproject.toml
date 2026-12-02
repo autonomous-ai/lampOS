@@ -8,9 +8,10 @@ version = "0.1.0"
 description = "Develop for your lamp from your laptop, like ROS: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-# One runtime dependency, pinned: 16.1.1 (2026-07-17) is the newest websockets that still runs on
-# Python 3.10 (17.x needs 3.11). Its sync server also serves the tests' fake bridge.
-dependencies = ["websockets==16.1.1"]
+# One runtime dependency. 15.0 is the first websockets whose sync client takes proxy=None (the lamp
+# is on this network); 17.x needs Python 3.11. Tested on 15.0.1 and 16.1.1. Its sync server also
+# serves the tests' fake bridge.
+dependencies = ["websockets>=15,<17"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

@@ -202,7 +202,8 @@ def test_a_service_that_goes_away_mid_call_fails_the_call(bridge, conn):
     assert "slow" not in conn.services()
 
 
-def test_unknown_topics_and_services_raise_with_a_suggestion(conn):
+def test_unknown_topics_and_services_raise_with_a_suggestion(conn, monkeypatch):
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.05)  # each unknown topic waits this long first
     with pytest.raises(lamp.UnknownTopic, match="did you mean 'room/presence'"):
         conn.listen("room/presense")
     with pytest.raises(lamp.UnknownTopic):
@@ -360,6 +361,70 @@ def test_a_bridge_without_client_publish_refuses_publish_clearly():
 
 def test_the_version_is_the_packages():
     assert importlib.metadata.version("lamp") == lamp.__version__
+
+
+def test_a_second_listener_and_a_callback_get_the_kept_value_first(bridge, conn):
+    # Reviewer-three's P2 on #9427: the bridge sends the kept value once, on subscribing.
+    with conn.listen("room/presence", timeout=0.5) as first:
+        assert next(first) == PRESENCE
+        with conn.listen("room/presence", timeout=0.5) as second:
+            assert next(second) == PRESENCE
+        got = []
+        with conn.subscribe("room/presence", got.append):
+            until(lambda: got == [PRESENCE])
+        bridge.emit("room/presence", {"someone": False, "nobody_s": 7})
+        assert next(first) == {"someone": False, "nobody_s": 7}
+        with conn.listen("room/presence", timeout=0.5) as third:  # the newest, not the first kept
+            assert next(third) == {"someone": False, "nobody_s": 7}
+    assert bridge.count("subscribe") == 1
+
+
+def test_a_bridge_fault_raises_and_a_programs_own_answer_comes_back(bridge, conn):
+    # The bridge says its own faults with serviceCallFailure, as the spec has it
+    # ({"op": "serviceCallFailure", "serviceId", "callId", "message"}); a program's answer is
+    # returned as it is, a say's being its outcome.
+    def no_socket(request):
+        raise RuntimeError("no such socket")
+
+    bridge.remove_service("voice/say")
+    until(lambda: "voice/say" not in conn.services())
+    bridge.add_service("voice/say", no_socket)
+    until(lambda: "voice/say" in conn.services())
+    with pytest.raises(lamp.ServiceError, match="voice/say failed: no such socket"):
+        conn.call("voice/say", {"text": "Hello"})
+    bridge.add_service("voice/refuses", lambda request: {"outcome": "refused", "why": "the lamp is muted"})
+    until(lambda: "voice/refuses" in conn.services())
+    assert conn.call("voice/refuses", {"text": "Hello"}) == {"outcome": "refused", "why": "the lamp is muted"}
+
+
+def test_connect_takes_host_and_port_together(bridge):
+    with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+        assert conn.url == f"ws://127.0.0.1:{bridge.port}"
+        assert conn.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
+    from lamp.client import _url
+
+    assert _url("lamp-xxxx.local", 8765) == "ws://lamp-xxxx.local:8765"
+    assert _url("127.0.0.1:7761", 8765) == "ws://127.0.0.1:7761"
+    assert _url("[::1]:7761", 8765) == "ws://[::1]:7761"
+    assert _url("::1", 8765) == "ws://[::1]:8765"
+    with pytest.raises(lamp.NotConnected, match="not a lamp's address"):
+        lamp.connect("127.0.0.1:port")
+
+
+def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, monkeypatch):
+    # publish then listen: the bridge finds a new topic at its next rescan (every 2 s).
+    threading.Timer(0.5, lambda: bridge.add_topic("my/late")).start()
+    started = time.monotonic()
+    with conn.listen("my/late", timeout=3) as late:
+        assert 0.4 < time.monotonic() - started < 2.5
+        bridge.wait_for(lambda: "my/late" in bridge.subscribed())
+        bridge.emit("my/late", {"x": 1})
+        assert next(late) == {"x": 1}
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.3)
+    started = time.monotonic()
+    with pytest.raises(lamp.UnknownTopic):
+        conn.listen("my/never")
+    assert 0.25 < time.monotonic() - started < 1.5
 
 
 def _raises(do):

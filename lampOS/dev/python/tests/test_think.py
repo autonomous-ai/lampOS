@@ -35,6 +35,45 @@ def test_think_slow_follows_the_steps_and_returns_the_agents_answer(bridge, conn
     bridge.wait_for(lambda: bridge.subscribed() == [])
 
 
+def test_think_slow_keeps_the_callers_deadline_after_the_task_settles(bridge, conn):
+    # Reviewer-three's P2 on #9427: settled with no words, the 1 s grace and two 5 s reads
+    # outran timeout=0.05. Here lamp-tasks answers too late for it.
+    FakeAgent(bridge, words_on_bus=False, answer_delay=0.5)
+    _until(lambda: "think/slow" in conn.services())
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="finished task 7, but its answer did not come within 0.05 s"):
+        conn.think_slow("Synthetic test", timeout=0.05)
+    assert time.monotonic() - started < 0.3
+
+
+def test_think_slow_waits_for_a_trailing_reply_only_within_its_deadline(bridge, conn):
+    FakeAgent(bridge, reply_step=False, answer_delay=0.5)  # settles with no reply step at all
+    _until(lambda: "think/slow" in conn.services())
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="finished task 7"):
+        conn.think_slow("Synthetic test", timeout=0.4)
+    assert 0.35 < time.monotonic() - started < 0.7
+
+
+def test_think_slow_asks_lamp_tasks_at_once_when_the_reply_came_without_words(bridge, conn):
+    FakeAgent(bridge, words_on_bus=False)  # as the bus carries steps (#9231): no reply's words
+    _until(lambda: "think/slow" in conn.services())
+    started = time.monotonic()
+    assert conn.think_slow("Check tomorrow's weather", timeout=5) == ANSWER
+    assert time.monotonic() - started < 0.5  # not the 1 s grace for words that never come
+
+
+@pytest.mark.parametrize("names_store", [True, False])
+def test_think_slow_never_takes_another_stores_answer(bridge, conn, names_store):
+    # Builder #3's probe (#9418): the task settled as task 7 in store A, and the reads of its
+    # answer came from store B, made again since. Its store comes from think/slow (#9419's
+    # "store") or from its settled status.
+    FakeAgent(bridge, words_on_bus=False, names_store=names_store, reads_from="f" * 32)
+    _until(lambda: "think/slow" in conn.services())
+    with pytest.raises(lamp.ServiceError, match="made again before task 7's answer was read"):
+        conn.think_slow("Check tomorrow's weather", timeout=5)
+
+
 def test_think_slow_asks_lamp_tasks_when_the_bus_carries_no_words(bridge, conn):
     FakeAgent(bridge, words_on_bus=False)
     _until(lambda: "think/slow" in conn.services())
