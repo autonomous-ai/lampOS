@@ -94,6 +94,9 @@ COPY --from=openclaw /usr/local/bin/node /var/lib/lampos-openclaw/node/bin/node
 COPY --from=openclaw /usr/local/include/node/node_version.h /var/lib/lampos-openclaw/node/include/node/node_version.h
 RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks \
  && chmod 0777 /var/lib/lampos-openclaw /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampos-tasks
+# The voice's speech cache (crates/voice/src/say/tts_cache.rs DIR): on a lamp it is root's, in a container the voice runs as whichever user the launcher chose, and without
+# this folder open to it every start logged "a line rendered for the speech cache was not kept: Permission denied" for each warmed line and kept none.
+RUN mkdir -p /var/lib/lampOS/voice/tts-cache && chmod 0777 /var/lib/lampOS/voice/tts-cache
 # lamp-tasks insists on a Harness program (--harness, a regular root-owned executable nobody else can write) even with no Harness: this stub says nothing is signed in, so the
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
 RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
