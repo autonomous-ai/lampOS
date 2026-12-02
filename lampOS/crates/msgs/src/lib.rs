@@ -494,6 +494,12 @@ pub struct BodyLimits {
     /// not the fold to the stand. Absent (false) from a body that says nothing of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub app_reach: bool,
+    /// The names the body plays as gestures (`{"gesture": NAME}` on its mood
+    /// socket): its own clips and its `--moves`. Another name is dropped as
+    /// it is read, `body/gesture`'s `reason` `not a gesture this body has`
+    /// (#9484). Empty from a body before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gestures: Vec<String>,
 }
 
 impl BodyLimits {
@@ -4155,6 +4161,7 @@ mod tests {
             heat_stop: 70,
             stands: false,
             app_reach: false,
+            gestures: Vec::new(),
         };
         round_trip(
             &limits,
@@ -4170,13 +4177,19 @@ mod tests {
             high: 0,
         });
         assert!(past.check().is_err());
-        // A body before it says no reach: read as none.
+        let mut named = limits.clone();
+        named.gestures = vec!["nod".into(), "wiggle".into()];
+        let json = serde_json::to_value(&named).unwrap();
+        assert_eq!(json["gestures"], serde_json::json!(["nod", "wiggle"]));
+        assert_eq!(serde_json::from_value::<BodyLimits>(json).unwrap(), named);
+        // A body before it says no reach and no gestures: read as none.
         let before: BodyLimits = serde_json::from_str(
             "{\"joints\":[{\"name\":\"base_yaw\",\"min\":1564,\"max\":2524}],\
              \"speed\":300.0,\"acceleration\":60.0,\"heat_stop\":70,\"stands\":false}",
         )
         .unwrap();
         assert_eq!(before.joints[0].reach, None);
+        assert!(before.gestures.is_empty());
     }
 
     #[test]

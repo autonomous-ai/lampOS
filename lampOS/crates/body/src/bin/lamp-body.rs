@@ -970,18 +970,7 @@ fn gesture_asked(
     datagram: &[u8],
     moves: &lamp_body::moves::Loaded,
 ) -> Option<(&'static lamp_body::clips::Clip, Asker)> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Message<'a> {
-        gesture: &'a str,
-        source: Option<String>,
-        priority: Option<lamp_body::moves::Priority>,
-        #[serde(default)]
-        replace: bool,
-        #[serde(default)]
-        lively: bool,
-    }
-    let message: Message = serde_json::from_slice(datagram).ok()?;
+    let message: GestureAsk = serde_json::from_slice(datagram).ok()?;
     let clip = lamp_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
     let asker = Asker {
         source: message.source,
@@ -992,6 +981,44 @@ fn gesture_asked(
         lively: message.lively,
     };
     Some((clip, asker))
+}
+
+/// A gesture asked by name on the mood socket, whole: no other field.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GestureAsk<'a> {
+    gesture: &'a str,
+    source: Option<String>,
+    priority: Option<lamp_body::moves::Priority>,
+    #[serde(default)]
+    replace: bool,
+    #[serde(default)]
+    lively: bool,
+}
+
+/// The longest name of a gesture asked that this body doesn't have that is
+/// told back on `body/gesture`; a longer one is only said in the journal.
+const MOST_UNKNOWN_NAME: usize = 64;
+
+/// A gesture asked whole, by a name this body doesn't have (not one of its
+/// clips nor of its `--moves`): the name, told back on `body/gesture` as
+/// dropped so its asker isn't left waiting for it (#9484). A gesture asked
+/// with a field this body doesn't take is not one, and is only said.
+fn unknown_gesture(datagram: &[u8], moves: &lamp_body::moves::Loaded) -> Option<String> {
+    let message: GestureAsk = serde_json::from_slice(datagram).ok()?;
+    let name = message.gesture;
+    let known = lamp_body::clips::named(name).is_some() || moves.named(name).is_some();
+    (!known && !name.is_empty() && name.len() <= MOST_UNKNOWN_NAME).then(|| name.to_owned())
+}
+
+/// The names this body plays as gestures (`{"gesture": NAME}`): its own
+/// clips and its `--moves`, for `body/limits`.
+fn gesture_names(moves: &lamp_body::moves::Loaded) -> Vec<String> {
+    lamp_body::clips::ALL
+        .into_iter()
+        .chain(moves.moves.iter().copied())
+        .map(|clip| clip.name.to_owned())
+        .collect()
 }
 
 /// Of a gesture already read this step and one read after it, the one the
@@ -1527,6 +1554,9 @@ enum Heard {
     /// has one, and why, as the journal says it. Told on `body/gesture` as
     /// dropped, so its asker hears why.
     Refused(Option<String>, String),
+    /// A gesture asked by a name this body doesn't have ([`unknown_gesture`]):
+    /// said as before, and told on `body/gesture` as dropped (#9484).
+    Unknown(String),
 }
 
 /// A gesture by name first, then a move sent whole, then a mood.
@@ -1589,6 +1619,9 @@ fn heard_command(
     };
     if let Some((clip, asker)) = gesture_asked(datagram, moves) {
         return (Heard::Gesture(clip), weighed(asker), "gesture");
+    }
+    if let Some(name) = unknown_gesture(datagram, moves) {
+        return (Heard::Unknown(name), Asker::default(), "unknown");
     }
     match sent.take_asked(datagram) {
         Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker), "move"),
@@ -2021,6 +2054,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // the 32 read a step.
     type Refused = (String, String, lamp_body::body::Told, String);
     let refused_told: std::cell::RefCell<Vec<Refused>> = Default::default();
+    // Gestures asked by a name this body doesn't have (#9484), told on
+    // `body/gesture` as dropped with the step's news; as many as were read.
+    let unknown_told: std::cell::RefCell<Vec<String>> = Default::default();
     let arbitration = arguments.arbitration;
     // Paused by the keeper (`lamp/pause`): it rests and takes nothing new
     // until resumed. Looked at with the moods, once a step.
@@ -2209,13 +2245,25 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                             }
                             moods_heard.push((mood, level));
                         }
-                        // An unknown gesture, most often: said, as the
-                        // body says what it does with every gesture.
+                        // A datagram not taken: said, as the body says what
+                        // it does with every gesture.
                         (Heard::Dropped(why), _) => {
                             let line = format!("lamp-body: dropped from the mood socket, {why}");
                             if let Some(line) = unknown_said.due(line, std::time::Instant::now()) {
                                 eprintln!("{line}");
                             }
+                        }
+                        // A gesture this body doesn't have: said as before,
+                        // and told back, so its asker isn't left waiting.
+                        (Heard::Unknown(name), _) => {
+                            let line = format!(
+                                "lamp-body: dropped from the mood socket, not a mood or a gesture this body has: {}",
+                                String::from_utf8_lossy(&sent[..sent.len().min(200)])
+                            );
+                            if let Some(line) = unknown_said.due(line, std::time::Instant::now()) {
+                                eprintln!("{line}");
+                            }
+                            unknown_told.borrow_mut().push(name);
                         }
                         // A move refused: said as a drop is, and told back to
                         // whoever asked, with why (#8999).
@@ -2425,7 +2473,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             )
             .ok()
         });
-        bus.limits(Limits { yaw, ..limits }, standing, moves_reach);
+        bus.limits(
+            Limits { yaw, ..limits },
+            standing,
+            moves_reach,
+            gesture_names(&moves),
+        );
     }
     let notify = lamp_keeper::Notify::from_environment();
     let ready = std::cell::Cell::new(false);
@@ -2742,6 +2795,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         for (name, why, told, mark) in refused_told.borrow_mut().drain(..) {
             if let Some(bus) = bus.as_mut() {
                 bus.gesture_refused(&name, &why, told, &mark);
+            }
+        }
+        for name in unknown_told.borrow_mut().drain(..) {
+            if let Some(bus) = bus.as_mut() {
+                bus.gesture_unknown(&name, arbitration);
             }
         }
         // A fold's end, and the reads not used so far every five minutes,
@@ -4016,6 +4074,20 @@ mod tests {
     /// sent is held to 250, which each joint's reach now says (a -25 degree
     /// yaw was refused with no warning, 3 Dec).
     #[test]
+    fn the_gestures_a_body_has_are_its_clips_and_its_moves() {
+        let names = gesture_names(&lamp_body::moves::Loaded::default());
+        assert_eq!(names.len(), lamp_body::clips::ALL.len());
+        assert!(names.iter().any(|name| name == "nod"));
+        assert!(names.iter().all(|name| {
+            unknown_gesture(
+                format!(r#"{{"gesture":"{name}"}}"#).as_bytes(),
+                &Default::default(),
+            )
+            .is_none()
+        }));
+    }
+
+    #[test]
     fn body_limits_say_the_reach_a_move_sent_is_held_to() {
         let (_, _, taken) =
             reach_switches(None, None, false, moves_yaw_reach(Some([150, 15, 1, 250])));
@@ -4029,6 +4101,7 @@ mod tests {
             [2_000, 2_044, 2_044],
             None,
             Some(taken),
+            &[],
         );
         let yaw = &said.joints[0];
         assert_eq!((yaw.min, yaw.max), (2_044 - 480, 2_044 + 480));
@@ -5227,8 +5300,19 @@ mod tests {
             why.starts_with("a move this body cannot play: move \"sway\""),
             "{why}"
         );
-        let Heard::Dropped(why) = heard(r#"{"gesture":"dance"}"#) else {
-            panic!("an unknown gesture was taken");
+        // A name this body doesn't have: told back (#9484); one too long to
+        // tell, or an ask with a field it doesn't take, only said.
+        assert_eq!(
+            heard(r#"{"gesture":"dance"}"#),
+            Heard::Unknown("dance".into())
+        );
+        let long = format!(r#"{{"gesture":"{}"}}"#, "x".repeat(MOST_UNKNOWN_NAME + 1));
+        let Heard::Dropped(why) = heard(&long) else {
+            panic!("a too long name was told");
+        };
+        assert!(why.contains("not a mood or a gesture"), "{why}");
+        let Heard::Dropped(why) = heard(r#"{"gesture":"dance","volume":3}"#) else {
+            panic!("an ask with a field it doesn't take was told");
         };
         assert!(why.contains("not a mood or a gesture"), "{why}");
         // A datagram `recv` cut at the buffer is said as too long.
