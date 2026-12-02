@@ -248,7 +248,8 @@ What is missing for skills:
 - **No arbitration.** The ring shows the newest light asked for, whoever
   asked; the body merges its inputs by fixed rules. bus.md's table says so
   ("Several requesters, one actuator: No").
-- **`camera/image` is declared and published by nobody.**
+- **`camera/image` is published only by the eyes with `LAMP_EYES_CAMERA_IMAGE=on`,
+  which no product unit sets** (#9416, eyes.md "The camera stream").
 - **The body plays its built-in clips by name (a skill may name its six
   gestures and, since #979, V1's kept moves) and a skill's own moves
   (`moves/`, below)**; nothing weighs them against Expression and the eyes.
