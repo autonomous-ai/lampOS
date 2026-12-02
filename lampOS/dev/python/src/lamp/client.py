@@ -451,6 +451,25 @@ class Lamp:
             raise self._gone()
         return number
 
+    def flush(self, *, timeout: float | None = 10.0) -> None:
+        """Wait until all sent so far has gone out whole, handed to the network: publish() only
+        queues its message and returns, never waiting for the bridge (the second Mac 3 team: a
+        readback right after publishing found nothing). A program that ends at once without
+        close() (which flushes too), or reads back what it published, flushes first. Timeout past
+        ``timeout`` (None: for ever), NotConnected when the connection ended first. Nothing
+        confirms the bridge took a message, and a topic a program makes appears to listeners at
+        the bridge's next rescan, within about 2 s."""
+        with self._cond:
+            self._check_open()
+        newest = self._outbox.newest()
+        if not newest:
+            return
+        gone_out = self._outbox.wait_sent(newest, _deadline(timeout))
+        if gone_out is None:
+            raise Timeout(f"what was sent waited more than {timeout:g} s to go out: the connection is backed up")
+        if not gone_out:
+            raise self._gone()
+
     def _went_out(self, number: int, within: float) -> None:
         """Wait until the frame ``number`` has gone out whole, handed to the network: at most
         ``within`` seconds, then Timeout. NotConnected when the connection failed first."""
@@ -2056,6 +2075,7 @@ class _Outbox:
         self._cond = threading.Condition(threading.Lock())
         self._closed = False
         self._sending = False
+        self._sending_number = 0  # the frame being written, while one is
         self._numbers = itertools.count(1)
         self._went_out = 0  # the number of the last frame handed whole to the network
 
@@ -2130,6 +2150,7 @@ class _Outbox:
                 return None
             self._sending = True
             kind, _, frame, number, marks = self._frames.popleft()
+            self._sending_number = number
             if kind is None:
                 self._data -= 1
             else:
@@ -2143,6 +2164,14 @@ class _Outbox:
             self._sending = False
             self._went_out = number
             self._cond.notify_all()
+
+    def newest(self) -> int:
+        """The number of the newest frame not gone out whole yet (queued, or being written); 0
+        when every one has."""
+        with self._cond:
+            if self._frames:
+                return self._frames[-1][3]
+            return self._sending_number if self._sending else 0
 
     def wait_sent(self, number: int, deadline: float | None) -> bool | None:
         """Wait until the frame ``number`` has gone out whole: True; False when the queue closed

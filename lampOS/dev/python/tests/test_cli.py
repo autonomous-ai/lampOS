@@ -12,14 +12,25 @@ import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, LIMITS, LIMITS_WITH_REACH, PRESENCE, STANDING, FakeAgent, FakeApps, FakeBody, lamp_bridge
-from fake_bridge import FakeBridge
+from conftest import FakeApps
 
 import lamp
+from lamp.testing import (
+    ANSWER,
+    JOINTS,
+    LIMITS,
+    LIMITS_WITH_REACH,
+    PRESENCE,
+    STANDING,
+    FakeAgent,
+    FakeBody,
+    FakeBridge,
+    lamp_bridge,
+)
 from lamp import cli
 
 
-def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
+def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
     code, out, _ = lm(capsys, "doctor", "--lamp", at)
     lines = out.splitlines()
     assert code == 0
@@ -34,6 +45,9 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
     ]
     code, out, _ = lm(capsys, "doctor", "--json", "--lamp", at)
     assert code == 0 and all(each["ok"] for each in json.loads(out))
+    # Its probe asks the model nothing: no prompt, no system, no persona, which the lamp's think
+    # socket refuses before any model is asked ("invalid_request"); the socket being there is "on".
+    assert [request for service, request in bridge.calls if service == "think/fast"] == [{}, {}]
 
 
 def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):

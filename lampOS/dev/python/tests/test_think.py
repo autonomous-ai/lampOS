@@ -6,9 +6,9 @@ from __future__ import annotations
 import time
 
 import pytest
-from conftest import ANSWER, EVENTS, STORE, FakeAgent
 
 import lamp
+from lamp.testing import ANSWER, EVENTS, STORE, FakeAgent
 
 
 def test_think_fast_returns_the_text(bridge, conn):

@@ -4,9 +4,9 @@ lamp.listen(), lamp.call() and the module's other functions use."""
 from __future__ import annotations
 
 import pytest
-from conftest import PRESENCE, FakeAgent, lamp_bridge
 
 import lamp
+from lamp.testing import PRESENCE, FakeAgent, lamp_bridge
 
 
 def test_the_module_functions_use_the_first_connection(bridge):

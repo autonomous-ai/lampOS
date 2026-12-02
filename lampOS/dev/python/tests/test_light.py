@@ -9,9 +9,9 @@ import threading
 import time
 
 import pytest
-from conftest import FakeBody, FakeRing
 
 import lamp
+from lamp.testing import FakeBody, FakeRing
 
 
 def asked(bridge) -> list[dict]:
