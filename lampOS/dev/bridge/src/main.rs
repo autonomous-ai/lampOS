@@ -23,9 +23,10 @@ can reach it: there is no pairing and no grant.
   --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)
   --apps        where deployed apps live (LAMP_BRIDGE_APPS, else /var/lib/lampos-bridge/apps,
                 made 0700 on first use)
-The kit's skills (skills/check, push, list, remove) run /opt/lampOS/skills/current/lamp-skills,
-stage in /var/lib/lampos-bridge/skills and check against /var/lib/lampOS/skills, unless
-LAMP_BRIDGE_SKILLS_PROGRAM, LAMP_BRIDGE_SKILLS_STAGE or LAMP_BRIDGE_LAMP_SKILLS names another;
+The kit's skills (skills/check, push, list, remove) run /opt/lampOS/skills/current/lamp-skills
+with what /etc/systemd/system/lamp-skills.service sets, stage in /var/lib/lampos-bridge/skills
+and check against /var/lib/lampOS/skills, unless LAMP_BRIDGE_SKILLS_PROGRAM,
+LAMP_BRIDGE_SKILLS_UNITS, LAMP_BRIDGE_SKILLS_STAGE or LAMP_BRIDGE_LAMP_SKILLS names another;
 the skills' manage helper is RUN/lampos-skills-manage/manage.sock.";
 
 /// The environment's say over the think socket, below the flag's.

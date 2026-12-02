@@ -7,7 +7,11 @@
 //! The bridge never writes the lamp's skills folders. For a check or a push
 //! it writes the folder into its own state folder ([`SkillsConfig::stage`]),
 //! runs the lamp's own `lamp-skills check` (every check a push meets, in
-//! plain words) and, for a push, `lamp-skills pack`, both as itself; stages
+//! plain words: the package's size, a name or a function a skill on the lamp
+//! has) and, for a push, `lamp-skills pack`, both as itself and with exactly
+//! the environment the product's `lamp-skills.service` gives the running
+//! program (`lamp-skills environment`, read from the unit, so a check holds
+//! a skill to the lamp's own switches); stages
 //! the package as one file, `<sha256>.tar`; and asks root's skills manage
 //! helper on its socket `{"install_kit": SHA256}`. The helper takes the
 //! bridge only while the kit is on (its own flag, `/etc/lampOS/kit/on`,
@@ -55,6 +59,9 @@ pub struct SkillsConfig {
     /// The lamp's own skills folder, for `check`'s rule that a push never
     /// takes a name there.
     pub lamp_skills: PathBuf,
+    /// The system's units, where the product's `lamp-skills.service` and
+    /// its drop-ins are: check and pack run with what they set.
+    pub units: PathBuf,
 }
 
 impl Default for SkillsConfig {
@@ -63,17 +70,20 @@ impl Default for SkillsConfig {
             program: PathBuf::from("/opt/lampOS/skills/current/lamp-skills"),
             stage: PathBuf::from("/var/lib/lampos-bridge/skills"),
             lamp_skills: PathBuf::from("/var/lib/lampOS/skills"),
+            units: PathBuf::from("/etc/systemd/system"),
         }
     }
 }
 
 /// The environment's say over each of [`SkillsConfig`]'s paths, for a lamp
-/// on a desktop: `lamp-skills`, the stage, the lamp's skills folder. An
-/// absolute path only; no unit sets them.
-pub const ENVIRONMENT: [&str; 3] = [
+/// on a desktop: `lamp-skills`, the stage, the lamp's skills folder, the
+/// units (a desktop names the repository's `deploy/product`). An absolute
+/// path only; no unit sets them.
+pub const ENVIRONMENT: [&str; 4] = [
     "LAMP_BRIDGE_SKILLS_PROGRAM",
     "LAMP_BRIDGE_SKILLS_STAGE",
     "LAMP_BRIDGE_LAMP_SKILLS",
+    "LAMP_BRIDGE_SKILLS_UNITS",
 ];
 
 impl SkillsConfig {
@@ -81,7 +91,7 @@ impl SkillsConfig {
     /// when that is an absolute path.
     pub fn from_environment(environment: impl Fn(&str) -> Option<String>) -> Self {
         let mut config = Self::default();
-        let [program, stage, lamp_skills] = ENVIRONMENT.map(|variable| {
+        let [program, stage, lamp_skills, units] = ENVIRONMENT.map(|variable| {
             environment(variable)
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute())
@@ -95,9 +105,17 @@ impl SkillsConfig {
         if let Some(lamp_skills) = lamp_skills {
             config.lamp_skills = lamp_skills;
         }
+        if let Some(units) = units {
+            config.units = units;
+        }
         config
     }
 }
+
+/// What the product's `lamp-skills.service` gives the running program, as
+/// the lamp's own `lamp-skills environment` reads it from the unit and its
+/// drop-ins: every name and value.
+type Environment = Vec<(String, String)>;
 
 /// One check or push at a time: each clears the stage first.
 fn changing() -> &'static tokio::sync::Mutex<()> {
@@ -227,15 +245,30 @@ fn clear(stage: &Path) {
     }
 }
 
-/// What a run of the lamp's `lamp-skills` said: its exit code, and its
-/// words (the standard output, then the standard error), bounded.
+/// What a run of the lamp's `lamp-skills` said: its exit code, its
+/// standard output, and its words (the standard output, then the standard
+/// error), bounded.
 struct Said {
     code: Option<i32>,
+    out: String,
     words: String,
 }
 
-async fn run(program: &Path, arguments: &[&std::ffi::OsStr]) -> Result<Said, String> {
+/// The lamp's `lamp-skills` run with `arguments`; with `environment`, with
+/// exactly it and the bridge's `PATH`, nothing else of the bridge's own.
+async fn run(
+    program: &Path,
+    arguments: &[&std::ffi::OsStr],
+    environment: Option<&Environment>,
+) -> Result<Said, String> {
     let mut command = tokio::process::Command::new(program);
+    if let Some(environment) = environment {
+        command.env_clear();
+        if let Some(path) = std::env::var_os("PATH") {
+            command.env("PATH", path);
+        }
+        command.envs(environment.iter().map(|(name, value)| (name, value)));
+    }
     command
         .args(arguments)
         .stdin(Stdio::null())
@@ -255,7 +288,8 @@ async fn run(program: &Path, arguments: &[&std::ffi::OsStr]) -> Result<Said, Str
             )
         })?
         .map_err(|error| format!("{}: {error}", program.display()))?;
-    let mut words = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let out = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let mut words = out.clone();
     let errors = String::from_utf8_lossy(&output.stderr);
     let errors = errors.trim();
     if !errors.is_empty() {
@@ -273,8 +307,42 @@ async fn run(program: &Path, arguments: &[&std::ffi::OsStr]) -> Result<Said, Str
     }
     Ok(Said {
         code: output.status.code(),
+        out,
         words,
     })
+}
+
+/// `lamp-skills environment --units <the units>`: what the product's
+/// `lamp-skills.service` gives the running program. `Err` with no such
+/// unit, or the program not run as asked: a check is never made with the
+/// bridge's own environment instead.
+async fn product_environment(config: &SkillsConfig) -> Result<Environment, String> {
+    let said = run(
+        &config.program,
+        &[
+            "environment".as_ref(),
+            "--units".as_ref(),
+            config.units.as_os_str(),
+        ],
+        None,
+    )
+    .await?;
+    if said.code != Some(0) {
+        return Err(format!(
+            "lamp-skills environment did not run as asked: {}",
+            said.words
+        ));
+    }
+    match serde_json::from_str(&said.out) {
+        Ok(Value::Object(set)) => set
+            .into_iter()
+            .map(|(name, value)| match value {
+                Value::String(value) => Ok((name, value)),
+                other => Err(format!("lamp-skills environment gave {name} as {other}")),
+            })
+            .collect(),
+        _ => Err(format!("lamp-skills environment said {}", said.out)),
+    }
 }
 
 /// The program's words of the staged `folder` said of the skill `name`:
@@ -294,8 +362,9 @@ pub async fn check(config: &SkillsConfig, request: &Map<String, Value>) -> Resul
         Err(why) => return Ok(json!({"ok": false, "error": why})),
     };
     let _one = changing().lock().await;
+    let environment = product_environment(config).await?;
     let (work, folder) = staged(config, &name, files).await?;
-    let checked = checked(config, &folder, &name).await;
+    let checked = checked(config, &environment, &folder, &name).await;
     let _ = fs::remove_dir_all(&work);
     Ok(match checked? {
         Ok(said) => json!({"ok": true, "said": said}),
@@ -317,10 +386,12 @@ async fn staged(
         .map_err(|error| format!("{}: {error}", config.stage.display()))
 }
 
-/// `lamp-skills check --dir <the lamp's skills> FOLDER`: `Ok(Ok(said))`
+/// `lamp-skills check --dir <the lamp's skills> FOLDER`, with the product
+/// unit's `environment` (its developer folder among it): `Ok(Ok(said))`
 /// ready, `Ok(Err(why))` not ready, `Err` the program not run as asked.
 async fn checked(
     config: &SkillsConfig,
+    environment: &Environment,
     folder: &Path,
     name: &str,
 ) -> Result<Result<String, String>, String> {
@@ -332,6 +403,7 @@ async fn checked(
             config.lamp_skills.as_os_str(),
             folder.as_os_str(),
         ],
+        Some(environment),
     )
     .await?;
     let words = of_the_skill(&said.words, folder, name);
@@ -355,8 +427,9 @@ pub async fn push(
         Err(why) => return Ok(json!({"ok": false, "error": why})),
     };
     let _one = changing().lock().await;
+    let environment = product_environment(config).await?;
     let (work, folder) = staged(config, &name, files).await?;
-    let pushed = pushed(config, helper, &work, &folder, &name).await;
+    let pushed = pushed(config, &environment, helper, &work, &folder, &name).await;
     // Whatever came of it: the package was read once by the helper, and
     // nothing of the push stays in the stage.
     let stage = config.stage.clone();
@@ -366,12 +439,13 @@ pub async fn push(
 
 async fn pushed(
     config: &SkillsConfig,
+    environment: &Environment,
     helper: &Path,
     work: &Path,
     folder: &Path,
     name: &str,
 ) -> Result<Value, String> {
-    if let Err(why) = checked(config, folder, name).await? {
+    if let Err(why) = checked(config, environment, folder, name).await? {
         return Ok(json!({"ok": false, "error": why}));
     }
     let out = work.join("out");
@@ -383,6 +457,7 @@ async fn pushed(
             out.as_os_str(),
             folder.as_os_str(),
         ],
+        Some(environment),
     )
     .await?;
     if packed.code != Some(0) {
@@ -472,13 +547,29 @@ mod tests {
         thread,
     };
 
-    /// A stand-in for the lamp's `lamp-skills`: `check` says the folder is
-    /// ready unless it holds `refuse.txt`; `pack` writes a small package.
+    /// A stand-in for the lamp's `lamp-skills`: `environment` gives the
+    /// units folder's `environment.json`, as the real one gives what the
+    /// product's unit sets; `check` and `pack` refuse anything of the
+    /// bridge's own environment (its `HOME`), and a script's mail grant
+    /// (`gmail.txt`) unless `LAMP_AGENT_SERVICES` is on, as the real one
+    /// does; `check` says the folder is ready unless it holds `refuse.txt`;
+    /// `pack` writes a small package.
     const FAKE: &str = r#"#!/bin/sh
 case "$1" in
+environment)
+  cat "$3/environment.json"
+  ;;
 check)
   folder="$4"
   name=$(basename "$folder")
+  if [ -n "$HOME" ]; then
+    echo "$folder: not ready: the bridge's own environment came with it"
+    exit 1
+  fi
+  if [ -e "$folder/gmail.txt" ] && [ "$LAMP_AGENT_SERVICES" != on ]; then
+    echo "$folder: not ready: grants: \"gmail-read\" is not a grant"
+    exit 1
+  fi
   if [ -e "$folder/refuse.txt" ]; then
     echo "$folder: not ready: it asks too much"
     exit 1
@@ -487,6 +578,10 @@ check)
   ;;
 pack)
   out="$3"; folder="$4"; name=$(basename "$folder")
+  if [ -n "$HOME" ] || { [ -e "$folder/gmail.txt" ] && [ "$LAMP_AGENT_SERVICES" != on ]; }; then
+    echo "not packed: grants: \"gmail-read\" is not a grant"
+    exit 1
+  fi
   mkdir -p "$out"
   printf 'package of %s' "$name" > "$out/$name-1.0.0.tar"
   echo "packed $out/$name-1.0.0.tar"
@@ -527,10 +622,15 @@ esac
         let program = dir.path().join("lamp-skills");
         fs::write(&program, FAKE).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        // The product unit's environment, as the stand-in gives it: none.
+        let units = dir.path().join("units");
+        fs::create_dir_all(&units).unwrap();
+        fs::write(units.join("environment.json"), "{}").unwrap();
         let config = SkillsConfig {
             program,
             stage: dir.path().join("stage"),
             lamp_skills: dir.path().join("skills"),
+            units,
         };
         let helper = dir.path().join("manage.sock");
         Lamp {
@@ -611,15 +711,67 @@ esac
         );
         assert_eq!(product.stage, Path::new("/var/lib/lampos-bridge/skills"));
         assert_eq!(product.lamp_skills, Path::new("/var/lib/lampOS/skills"));
+        assert_eq!(product.units, Path::new("/etc/systemd/system"));
         let moved = SkillsConfig::from_environment(|variable| match variable {
             "LAMP_BRIDGE_SKILLS_PROGRAM" => Some("/tmp/bin/lamp-skills".into()),
             "LAMP_BRIDGE_SKILLS_STAGE" => Some("relative/stage".into()),
             "LAMP_BRIDGE_LAMP_SKILLS" => Some("/tmp/skills".into()),
+            "LAMP_BRIDGE_SKILLS_UNITS" => Some("/tmp/units".into()),
             _ => None,
         });
         assert_eq!(moved.program, Path::new("/tmp/bin/lamp-skills"));
         assert_eq!(moved.stage, product.stage, "a relative path is not taken");
         assert_eq!(moved.lamp_skills, Path::new("/tmp/skills"));
+        assert_eq!(moved.units, Path::new("/tmp/units"));
+    }
+
+    #[tokio::test]
+    async fn check_and_push_run_with_the_product_units_environment_and_nothing_else() {
+        let lamp = lamp();
+        // What the lamp's lamp-skills reads from the product's unit (the
+        // stand-in's file): the linked services on, as the product has them.
+        let units = lamp.dir.path().join("units");
+        fs::create_dir_all(&units).unwrap();
+        fs::write(
+            units.join("environment.json"),
+            r#"{"LAMP_AGENT_SERVICES": "on"}"#,
+        )
+        .unwrap();
+        let config = SkillsConfig::from_environment(|variable| {
+            let at = |name: &str| Some(lamp.dir.path().join(name).display().to_string());
+            match variable {
+                "LAMP_BRIDGE_SKILLS_PROGRAM" => at("lamp-skills"),
+                "LAMP_BRIDGE_SKILLS_STAGE" => at("stage"),
+                "LAMP_BRIDGE_LAMP_SKILLS" => at("skills"),
+                "LAMP_BRIDGE_SKILLS_UNITS" => at("units"),
+                _ => None,
+            }
+        });
+        // A skill whose script reads the owner's mail: the product takes it.
+        let mut mail = SKILL.to_vec();
+        mail.push(("gmail.txt", "x"));
+        let ready = check(&config, &request("mail-brief", &mail)).await.unwrap();
+        assert_eq!(
+            ready,
+            json!({"ok": true, "said": "mail-brief 1.0.0: ready to push. It may use: speak."})
+        );
+        let done = json!({"name": "mail-brief", "version": "1.0.0", "on": true});
+        let asked = helper(&lamp, json!({ "done": done }));
+        let answer = push(&config, &lamp.helper, &request("mail-brief", &mail))
+            .await
+            .unwrap();
+        assert_eq!(answer, json!({"ok": true, "skill": done}));
+        assert_eq!(asked.lock().unwrap().len(), 1, "packed and asked");
+        // With no product unit to read, no check at all: never one with the
+        // bridge's own environment instead.
+        fs::remove_file(units.join("environment.json")).unwrap();
+        let failed = check(&config, &request("mail-brief", &mail)).await;
+        assert!(
+            failed
+                .as_ref()
+                .is_err_and(|why| why.starts_with("lamp-skills environment did not run as asked")),
+            "{failed:?}"
+        );
     }
 
     #[tokio::test]

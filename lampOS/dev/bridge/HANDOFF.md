@@ -78,12 +78,15 @@ design says.
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
   `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
-  packed by the lamp's own `lamp-skills` in the bridge's stage, then asked of
+  packed by the lamp's own `lamp-skills` in the bridge's stage, with exactly
+  what the product's `lamp-skills.service` sets (`lamp-skills environment`
+  reads the unit and its drop-ins), then asked of
   root's skills manage helper, which takes the bridge only while the kit is on
   (its own flag, `/etc/lampOS/kit/on`; never the app's Connect SDK);
   `lampOS/dev/skills.md`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
-  `LAMP_BRIDGE_SKILLS_STAGE` and `LAMP_BRIDGE_LAMP_SKILLS` move its program,
-  stage and the lamp's skills folder for a lamp on a desktop), each with
+  `LAMP_BRIDGE_SKILLS_UNITS`, `LAMP_BRIDGE_SKILLS_STAGE` and
+  `LAMP_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
+  lamp's skills folder for a lamp on a desktop), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the
