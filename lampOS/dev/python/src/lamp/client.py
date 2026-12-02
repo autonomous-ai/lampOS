@@ -195,22 +195,26 @@ class Lamp:
         """The messages on ``topic``, oldest first, as a blocking iterator of payload dicts.
 
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
-        gives only what comes after. ``timeout`` raises Timeout
-        when no message comes for that long (None waits for ever). At most ``queue_size`` messages
-        wait unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
-        it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
+        gives only what comes after. ``timeout`` raises Timeout when no message comes for that long
+        (None waits for ever), and bounds the wait for a topic the bridge hasn't advertised yet
+        (2.5 s at most) before UnknownTopic. At most ``queue_size`` messages wait unread; past that
+        the oldest are dropped and counted in ``.dropped``. Close it, or use it in a ``with``
+        block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
         """
-        return Listener(self, self._attach((topic,), queue_size), timeout)
+        return Listener(self, self._attach((topic,), queue_size, deadline=_deadline(timeout)), timeout)
 
-    def subscribe(self, topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100) -> Subscription:
+    def subscribe(
+        self, topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100, timeout: float | None = None
+    ) -> Subscription:
         """Call ``fn(message)`` for each message on ``topic``, oldest first, on a thread of its own.
 
         ``fn`` may call the lamp. An exception in it is logged and the next message still comes.
-        Returns a Subscription; close() it to stop.
+        ``timeout`` bounds the wait for a topic the bridge hasn't advertised yet (2.5 s at most)
+        before UnknownTopic. Returns a Subscription; close() it to stop.
         """
         if not callable(fn):
             raise TypeError("subscribe() takes a function to call with each message")
-        return Subscription(self, topic, self._attach((topic,), queue_size), fn)
+        return Subscription(self, topic, self._attach((topic,), queue_size, deadline=_deadline(timeout)), fn)
 
     def latest(self, topic: str, *, timeout: float = 1.0) -> Any:
         """The topic's kept value, or None.
@@ -218,8 +222,10 @@ class Lamp:
         Only a topic of the bridge's kind ``latest`` keeps one: listened to here, its newest message
         comes at once; else the bridge is asked, and sends it first on subscribing. An ``event``
         topic keeps nothing: None at once. A topic whose kind the bridge doesn't say is asked the
-        same way, and answers with what comes first within ``timeout`` seconds, or None.
+        same way, and answers with what comes first within ``timeout`` seconds, or None. A topic
+        not there within ``timeout`` (2.5 s at most) raises UnknownTopic.
         """
+        deadline = time.monotonic() + timeout
         with self._cond:
             self._check_open()
             kind = self._kind(topic)
@@ -229,9 +235,9 @@ class Lamp:
             return None
         if item is not None:
             return _decode(item)
-        inbox = self._attach((topic,), 1)
+        inbox = self._attach((topic,), 1, deadline=deadline)
         try:
-            item = inbox.take(timeout)
+            item = inbox.take(max(0.0, deadline - time.monotonic()))
         except Timeout:
             return None
         finally:
@@ -351,8 +357,12 @@ class Lamp:
         # Listen before the task is handed over: the events are a stream the bridge keeps nothing
         # of, and a task can be queued, or done, the moment it is taken.
         try:
-            inbox = self._attach((_THINK_SLOW_EVENTS,), 1000)
+            inbox = self._attach((_THINK_SLOW_EVENTS,), 1000, deadline=deadline)
         except UnknownTopic:
+            if _left(deadline) is not None and _left(deadline) <= 0:  # the caller's time ran out first
+                raise Timeout(
+                    f"{_THINK_SLOW_EVENTS} wasn't there within {timeout:g} s; nothing was handed over"
+                ) from None
             raise ServiceError(
                 f"this lamp's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
             ) from None
@@ -440,7 +450,9 @@ class Lamp:
 
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
-    def _attach(self, topics: Iterable[str], size: int, *, must_exist: bool = True) -> _Inbox:
+    def _attach(
+        self, topics: Iterable[str], size: int, *, must_exist: bool = True, deadline: float | None = None
+    ) -> _Inbox:
         if size < 1:
             raise ValueError("queue_size is at least 1")
         topics = tuple(topics)
@@ -448,8 +460,12 @@ class Lamp:
             self._check_open()
             if must_exist and any(topic not in self._channel_of for topic in topics):
                 # A topic just made (a publish a moment ago) is found at the bridge's next rescan,
-                # every 2 s: wait for it a little before calling it unknown.
-                self._wait(lambda: all(topic in self._channel_of for topic in topics), time.monotonic() + _RESCAN_WAIT)
+                # every 2 s: wait for it a little before calling it unknown, never past the caller's
+                # own deadline.
+                wait_until = time.monotonic() + _RESCAN_WAIT
+                if deadline is not None:
+                    wait_until = min(wait_until, deadline)
+                self._wait(lambda: all(topic in self._channel_of for topic in topics), wait_until)
                 self._check_open()
                 for topic in topics:
                     if topic not in self._channel_of:
@@ -1198,6 +1214,10 @@ def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | No
 
 def _text(value: Any) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _deadline(timeout: float | None) -> float | None:
+    return None if timeout is None else time.monotonic() + timeout
 
 
 def _left(deadline: float | None, cap: float | None = None) -> float | None:

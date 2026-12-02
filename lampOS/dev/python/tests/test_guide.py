@@ -13,7 +13,7 @@ from conftest import lamp_bridge
 import lamp
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"
-NAME = "lamp-xxxx.local"  # the guide's lamp
+NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
 
 
 def first_program() -> str:
@@ -37,7 +37,7 @@ def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkey
     real = lamp.client.connect
 
     def connect(name: str, port: int = lamp.DEFAULT_PORT, *, timeout: float = 5.0) -> lamp.Lamp:
-        return real("127.0.0.1", bridge.port, timeout=timeout) if name == NAME else real(name, port, timeout=timeout)
+        return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
 
     monkeypatch.setattr(lamp.client, "connect", connect)
     try:
