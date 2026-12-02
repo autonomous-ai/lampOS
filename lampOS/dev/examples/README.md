@@ -8,7 +8,7 @@ use the same `lamp` calls you can use in your own project.
 
 Use an awake lamp whose holder has enabled the kit, with room to move. Run one
 recipe at a time. Python **3.10+** is required. Install `lampos-kit` from your
-lamp; use **lampos-kit 0.1.21 or newer** for the recipe’s completion checks.
+lamp; use **lampos-kit 0.1.22 or newer** for the recipe’s completion checks.
 `import lamp` and `lm` are unchanged. The PyPI package named `lamp` is
 unrelated. From your checkout's root:
 
