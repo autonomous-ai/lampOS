@@ -775,6 +775,50 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
     assert!(told, "told once that messages were dropped");
 }
 
+/// The same for replies (the reviewers on #9431 at `1e77fb21b7`): a client
+/// that calls, one call at a time, for replies of 1 MiB and reads nothing
+/// has no more of them wait than its budget and its calls' 16 places allow,
+/// each place held until its reply is written; and once it reads, every
+/// call is answered, a reply or a failure saying why.
+#[tokio::test]
+async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
+    const CALLS: usize = 40;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let big = lamp.run.join("x/big.sock");
+    let _asked = fake_stream(&big, |_| format!("{}\n", "a".repeat(1024 * 1024 - 1)));
+    let mut client = Client::connect(&lamp).await;
+    for _ in 0..CALLS {
+        client
+            .send_call("lamp/socket", json!({"path": big, "line": "x"}))
+            .await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let (mut bytes, mut answered, mut failed) = (0usize, 0, Vec::new());
+    while answered + failed.len() < CALLS {
+        match client.next().await {
+            Event::Response { payload, .. } => {
+                bytes += payload["lines"][0].as_str().unwrap().len();
+                answered += 1;
+            }
+            Event::Json(json) if json["op"] == "serviceCallFailure" => {
+                failed.push(json["message"].as_str().unwrap().to_owned());
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        answered < CALLS && bytes < 24 * 1024 * 1024,
+        "{answered} replies, {bytes} bytes, waited for a client that read nothing"
+    );
+    assert!(
+        failed
+            .iter()
+            .all(|why| why == "16 calls are under way already"
+                || why.starts_with("the client isn't reading")),
+        "{failed:?}"
+    );
+}
+
 #[tokio::test]
 async fn the_camera_reads_only_the_eyes_folder_and_no_client_names_its_frame() {
     use base64::Engine as _;
@@ -817,18 +861,25 @@ async fn the_camera_reads_only_the_eyes_folder_and_no_client_names_its_frame() {
             .unwrap()
     };
     // A frame named outside the eyes' folder, straight or through a link in
-    // it: never read; the sight file is.
-    for named in [&outside, &linked] {
+    // it, fresh: never read. The sight file is: each case writes a new one
+    // and waits until it comes, so each case sees a frame.
+    for (named, fallback) in [(&outside, 10), (&linked, 11)] {
+        std::fs::write(&outside, jpeg(2)).unwrap();
         name(named);
-        std::fs::write(&sight, jpeg(1)).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let until = Instant::now() + Duration::from_millis(400);
-        while Instant::now() < until {
-            if let Ok(Event::Data { payload, .. }) =
-                tokio::time::timeout(Duration::from_millis(100), client.next()).await
-            {
-                assert_eq!(frame(&payload), jpeg(1), "{}", named.display());
+        std::fs::write(&sight, jpeg(fallback)).unwrap();
+        let until = Instant::now() + WAIT;
+        loop {
+            let image = frame(&client.data(7).await);
+            assert_ne!(image, jpeg(2), "{} was read", named.display());
+            if image == jpeg(fallback) {
+                break;
             }
+            assert!(
+                Instant::now() < until,
+                "no sight frame with {}",
+                named.display()
+            );
         }
     }
     // One in it is.

@@ -1,9 +1,11 @@
 //! One client's connection: the protocol's text and binary messages, its
 //! subscriptions, the channels it publishes on and its service calls. A
 //! slow client loses its own messages, never anyone else's, and holds
-//! nothing up: its topics' messages wait for it up to [`MOST_QUEUED_BYTES`]
-//! and past that are dropped, each `latest` topic's newest kept back for it
-//! until there is room, and it is told once.
+//! nothing up: its topics' messages and its calls' replies wait for it up
+//! to [`MOST_QUEUED_BYTES`]; past that a topic's message is dropped, each
+//! `latest` topic's newest kept back for it until there is room, and it is
+//! told once, and a call fails. A call's place is held until its reply is
+//! written.
 use crate::{
     Shared,
     channels::{Channel, Source},
@@ -11,7 +13,7 @@ use crate::{
     services::{self, Service},
     wire::{self, Binary, ClientChannel, ClientOp},
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, StreamExt};
 use lamp_bus::{Kind, Publisher};
 use serde_json::{Map, Value};
 use std::{
@@ -25,7 +27,7 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::{
-        Semaphore, broadcast,
+        Notify, OwnedSemaphorePermit, Semaphore, broadcast,
         mpsc::{self, error::TrySendError},
     },
     task::{AbortHandle, JoinSet},
@@ -34,13 +36,15 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 
 /// Messages waiting to be written to the client.
 const QUEUED: usize = 1024;
-/// The bytes of its topics' messages that may wait to be written to one
-/// client; past them its messages are dropped, never waited for.
+/// The bytes of its topics' messages and its calls' replies that may wait
+/// to be written to one client; past them a message is dropped and a call
+/// fails, never waited for.
 pub const MOST_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 /// How soon a `latest` topic's newest message, kept back for a client with
 /// no room, is offered again.
 const OFFER_AGAIN: Duration = Duration::from_millis(50);
-/// Service calls under way at once for one client; one more is refused.
+/// Service calls under way at once for one client, each until its reply is
+/// written; one more is refused.
 const CALLS_AT_ONCE: usize = 16;
 /// Subscriptions one client may hold at once: every topic, as Mirror
 /// subscribes (about 141 a lamp may have), and the bridge's own; the topics
@@ -51,20 +55,44 @@ const MOST_SUBSCRIPTIONS: usize = 192;
 const MOST_PUBLISHING: usize = 128;
 /// What a client is told, once, when its messages start to be dropped.
 const DROPPING: &str = "this client reads more slowly than its topics come: their messages are dropped while 8 MiB wait for it, each latest topic's newest kept back for it";
+/// Why a call fails whose reply would take its client past its budget.
+const NOT_READING: &str =
+    "the client isn't reading: the reply would pass the 8 MiB that may wait for it";
 
-/// A message for the client, and the bytes of its budget it holds (none for
-/// the protocol's own).
+/// A message for the client, the bytes of its budget it holds (none for the
+/// protocol's own), and for a call's reply the call's place, let go once it
+/// is written.
 struct Out {
     message: Message,
     bytes: usize,
+    call: Option<OwnedSemaphorePermit>,
 }
 
-/// What one client's topics' messages may take while they wait for it.
+impl Out {
+    /// One of the protocol's own: outside the budget, no call's.
+    fn protocol(message: Message) -> Self {
+        Self {
+            message,
+            bytes: 0,
+            call: None,
+        }
+    }
+}
+
+/// What one client's topics' messages and calls' replies may take while
+/// they wait for it.
 #[derive(Default)]
 struct Budget {
     queued: AtomicUsize,
     dropped: AtomicU64,
+    /// Told it once: the warning is never set again.
     told: AtomicBool,
+    /// The warning waits for the writer, which sends it as soon as the
+    /// socket takes it, ahead of what waits in the queue: a full queue
+    /// never loses it.
+    warning: AtomicBool,
+    /// Wakes the writer for it.
+    wake: Notify,
 }
 
 impl Budget {
@@ -102,7 +130,12 @@ fn offer(out: &mpsc::Sender<Out>, budget: &Budget, id: u32, frame: &Frame) -> Re
     let message = data(id, frame);
     let bytes = message.len();
     if budget.take(bytes) {
-        match out.try_send(Out { message, bytes }) {
+        let next = Out {
+            message,
+            bytes,
+            call: None,
+        };
+        match out.try_send(next) {
             Ok(()) => return Ok(true),
             Err(TrySendError::Closed(_)) => {
                 budget.give(bytes);
@@ -113,12 +146,90 @@ fn offer(out: &mpsc::Sender<Out>, budget: &Budget, id: u32, frame: &Frame) -> Re
     }
     budget.dropped.fetch_add(1, Ordering::Relaxed);
     if !budget.told.swap(true, Ordering::AcqRel) {
-        let _ = out.try_send(Out {
-            message: Message::text(wire::status(wire::WARNING, DROPPING).to_string()),
-            bytes: 0,
-        });
+        budget.warning.store(true, Ordering::Release);
+        budget.wake.notify_one();
     }
     Ok(false)
+}
+
+/// A call's reply to the client, counted against its budget as its topics'
+/// messages are and holding the call's place until it is written, so a
+/// client that doesn't read can't have replies pile up for it. One past
+/// the budget is not queued: the call fails ([`NOT_READING`]).
+async fn reply(
+    out: &mpsc::Sender<Out>,
+    budget: &Budget,
+    call: OwnedSemaphorePermit,
+    (service_id, call_id): (u32, u32),
+    answered: Result<Value, String>,
+) {
+    let fail =
+        |why: &str| Message::text(wire::service_call_failure(service_id, call_id, why).to_string());
+    let message = match answered {
+        Ok(answer) => Message::binary(wire::service_call_response(
+            service_id,
+            call_id,
+            answer.to_string().as_bytes(),
+        )),
+        Err(why) => fail(&why),
+    };
+    let bytes = message.len();
+    let next = if budget.take(bytes) {
+        Out {
+            message,
+            bytes,
+            call: Some(call),
+        }
+    } else {
+        Out {
+            message: fail(NOT_READING),
+            bytes: 0,
+            call: Some(call),
+        }
+    };
+    if let Err(unsent) = out.send(next).await {
+        budget.give(unsent.0.bytes);
+    }
+}
+
+/// What waits for the client written to it in order, with a ping every
+/// [`PING_EVERY`] and the warning that its messages are dropped as soon as
+/// the socket takes it; each message's bytes given back to the budget, and
+/// a call's place let go, once it is written.
+async fn write<K>(mut sink: K, mut queue: mpsc::Receiver<Out>, budget: Arc<Budget>)
+where
+    K: Sink<Message> + Unpin,
+{
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.tick().await;
+    loop {
+        if budget.warning.swap(false, Ordering::AcqRel) {
+            let warning = Message::text(wire::status(wire::WARNING, DROPPING).to_string());
+            if sink.send(warning).await.is_err() {
+                break;
+            }
+        }
+        let next = tokio::select! {
+            next = queue.recv() => match next {
+                Some(next) => next,
+                None => break,
+            },
+            _ = ping.tick() => Out::protocol(Message::Ping(Default::default())),
+            () = budget.wake.notified() => continue,
+        };
+        let Out {
+            message,
+            bytes,
+            call,
+        } = next;
+        let written = sink.send(message).await;
+        budget.give(bytes);
+        drop(call);
+        if written.is_err() {
+            break;
+        }
+    }
+    let _ = sink.close().await;
 }
 /// A ping this often, so a client that went away without a word is found.
 const PING_EVERY: Duration = Duration::from_secs(20);
@@ -131,31 +242,10 @@ pub async fn run<S>(socket: WebSocketStream<S>, shared: Arc<Shared>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let (mut sink, mut stream) = socket.split();
-    let (out, mut queue) = mpsc::channel::<Out>(QUEUED);
+    let (sink, mut stream) = socket.split();
+    let (out, queue) = mpsc::channel::<Out>(QUEUED);
     let budget = Arc::new(Budget::default());
-    let mut writer = {
-        let budget = budget.clone();
-        tokio::spawn(async move {
-            let mut ping = tokio::time::interval(PING_EVERY);
-            ping.tick().await;
-            loop {
-                let next = tokio::select! {
-                    next = queue.recv() => match next {
-                        Some(next) => next,
-                        None => break,
-                    },
-                    _ = ping.tick() => Out { message: Message::Ping(Default::default()), bytes: 0 },
-                };
-                let written = sink.send(next.message).await;
-                budget.give(next.bytes);
-                if written.is_err() {
-                    break;
-                }
-            }
-            let _ = sink.close().await;
-        })
-    };
+    let mut writer = tokio::spawn(write(sink, queue, budget.clone()));
     let mut client = Client {
         shared: shared.clone(),
         out: out.clone(),
@@ -219,10 +309,7 @@ impl Client {
     async fn send(&mut self, value: &Value) {
         let _ = self
             .out
-            .send(Out {
-                message: Message::text(value.to_string()),
-                bytes: 0,
-            })
+            .send(Out::protocol(Message::text(value.to_string())))
             .await;
     }
 
@@ -502,15 +589,14 @@ impl Client {
             self.send(&fail("the request is not a JSON object")).await;
             return;
         };
-        let Ok(permit) = self.calls.clone().try_acquire_owned() else {
+        let Ok(place) = self.calls.clone().try_acquire_owned() else {
             let why = format!("{CALLS_AT_ONCE} calls are under way already");
             self.send(&fail(&why)).await;
             return;
         };
         let shared = self.shared.clone();
-        let out = self.out.clone();
+        let (out, budget) = (self.out.clone(), self.budget.clone());
         self.tasks.spawn(async move {
-            let _permit = permit;
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
             let answered = if service.is_app() {
@@ -520,22 +606,7 @@ impl Client {
             } else {
                 services::call(service, &shared, request).await
             };
-            let told = match answered {
-                Ok(answer) => Message::binary(wire::service_call_response(
-                    service_id,
-                    call_id,
-                    answer.to_string().as_bytes(),
-                )),
-                Err(why) => {
-                    Message::text(wire::service_call_failure(service_id, call_id, &why).to_string())
-                }
-            };
-            let _ = out
-                .send(Out {
-                    message: told,
-                    bytes: 0,
-                })
-                .await;
+            reply(&out, &budget, place, (service_id, call_id), answered).await;
         });
     }
 
@@ -685,7 +756,9 @@ mod tests {
             "8 MiB holds 7 messages of 1 MiB and their headers"
         );
         assert_eq!(budget.dropped.load(Ordering::Relaxed), 33);
-        assert_eq!(status, 1, "told once");
+        // Told once, by the writer, ahead of what waits.
+        assert_eq!(status, 0);
+        assert!(budget.warning.load(Ordering::Acquire));
         forwarder.abort();
     }
 
@@ -725,5 +798,117 @@ mod tests {
         };
         assert_eq!(u64::from_le_bytes(bytes[5..13].try_into().unwrap()), 19);
         forwarder.abort();
+    }
+
+    /// A sink standing for the client's socket: each message written goes
+    /// to `seen`.
+    fn socket(
+        seen: mpsc::UnboundedSender<Message>,
+    ) -> std::pin::Pin<Box<impl Sink<Message, Error = std::convert::Infallible>>> {
+        Box::pin(futures_util::sink::unfold(
+            seen,
+            |seen, message| async move {
+                let _ = seen.send(message);
+                Ok::<_, std::convert::Infallible>(seen)
+            },
+        ))
+    }
+
+    fn is_warning(message: &Message) -> bool {
+        matches!(message, Message::Text(text) if text.as_str().contains(DROPPING))
+    }
+
+    /// The reviewers' probe (#9431 at `1e77fb21b7`): 20 calls answered with
+    /// a 512 KiB JSON value to a client that never reads. The replies wait
+    /// within its 8 MiB, the rest of the calls fail saying why, and each
+    /// holds its call's place until written: only 16 are taken.
+    #[tokio::test]
+    async fn replies_wait_within_the_budget_and_hold_their_places_until_written() {
+        let (out, mut queue) = mpsc::channel(QUEUED);
+        let budget = Arc::new(Budget::default());
+        let calls = Arc::new(Semaphore::new(CALLS_AT_ONCE));
+        let answer = Value::String("x".repeat(512 * 1024));
+        let (mut taken, mut refused) = (0, 0);
+        for call_id in 0..20 {
+            let Ok(place) = calls.clone().try_acquire_owned() else {
+                refused += 1;
+                continue;
+            };
+            reply(&out, &budget, place, (1, call_id), Ok(answer.clone())).await;
+            taken += 1;
+        }
+        assert_eq!((taken, refused), (CALLS_AT_ONCE, 20 - CALLS_AT_ONCE));
+        assert_eq!(
+            calls.available_permits(),
+            0,
+            "each place held until written"
+        );
+        let mut waiting = Vec::new();
+        while let Ok(next) = queue.try_recv() {
+            waiting.push(next);
+        }
+        let queued = budget.queued.load(Ordering::Acquire);
+        assert_eq!(waiting.iter().map(|next| next.bytes).sum::<usize>(), queued);
+        assert!(queued <= MOST_QUEUED_BYTES, "{queued}");
+        let one = wire::service_call_response(1, 1, answer.to_string().as_bytes()).len();
+        let answered = waiting.iter().filter(|next| next.bytes > 0).count();
+        assert_eq!(answered, MOST_QUEUED_BYTES / one);
+        // The rest fail, saying why; none disappears.
+        assert_eq!(waiting.len(), CALLS_AT_ONCE);
+        for next in waiting.iter().filter(|next| next.bytes == 0) {
+            let Message::Text(text) = &next.message else {
+                panic!("a serviceCallFailure");
+            };
+            assert!(text.as_str().contains(NOT_READING), "{text}");
+        }
+        // Written, each gives its bytes and its place back.
+        let (seen, mut written) = mpsc::unbounded_channel();
+        for next in waiting {
+            out.send(next).await.unwrap();
+        }
+        drop(out);
+        write(socket(seen), queue, budget.clone()).await;
+        let mut count = 0;
+        while written.try_recv().is_ok() {
+            count += 1;
+        }
+        assert_eq!(count, CALLS_AT_ONCE);
+        assert_eq!(budget.queued.load(Ordering::Acquire), 0);
+        assert_eq!(calls.available_permits(), CALLS_AT_ONCE);
+    }
+
+    /// The warning that a client's messages are dropped is never lost to a
+    /// full queue: it waits in its own place and is the first thing written
+    /// once the socket takes it, and only once.
+    #[tokio::test]
+    async fn the_warning_waits_for_room_and_is_said_once() {
+        let (out, queue) = mpsc::channel(1);
+        let budget = Arc::new(Budget::default());
+        assert!(offer(&out, &budget, 1, &frame(1, 10)).is_ok_and(|went| went));
+        // The queue is full: this one and the next are dropped.
+        assert!(offer(&out, &budget, 1, &frame(2, 10)).is_ok_and(|went| !went));
+        assert!(offer(&out, &budget, 1, &frame(3, 10)).is_ok_and(|went| !went));
+        assert_eq!(budget.dropped.load(Ordering::Relaxed), 2);
+        let (seen, mut written) = mpsc::unbounded_channel();
+        let writer = tokio::spawn(write(socket(seen), queue, budget.clone()));
+        let first = tokio::time::timeout(Duration::from_secs(2), written.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(is_warning(&first), "{first:?}");
+        // Room again, then full and dropping again: no second warning.
+        let second = tokio::time::timeout(Duration::from_secs(2), written.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(second, Message::Binary(_)));
+        for n in 4..40 {
+            let _ = offer(&out, &budget, 1, &frame(n, 10));
+        }
+        drop(out);
+        writer.await.unwrap();
+        while let Ok(message) = written.try_recv() {
+            assert!(!is_warning(&message), "told twice");
+        }
     }
 }

@@ -71,12 +71,19 @@ design says.
   `clientMessageData` must be JSON and is published with the monotonic clock
   stamped. Any topic but `camera/image`, the eyes' own (what it names is a file
   the bridge reads), refused; at most 128 channels per client.
-- **A slow client**: each client's topics' messages wait to be written up to
-  8 MiB (`MOST_QUEUED_BYTES`), every subscription's together; past that they
-  are dropped and counted, never waited for, so the forwarders and the other
+- **A slow client**: each client's topics' messages and its calls' replies
+  wait to be written up to 8 MiB (`MOST_QUEUED_BYTES`), all together, each
+  counted until the writer has sent it. Past that a topic's message is
+  dropped and counted, never waited for, so the forwarders and the other
   clients go on, a `latest` topic's newest kept back for the client and sent
   once there is room, and the client is told once (a `warning` status, "this
-  client reads more slowly than its topics come: …").
+  client reads more slowly than its topics come: …"); that warning waits in a
+  place of its own, never lost to a full queue, and is the first thing
+  written once the socket takes it. A reply past the budget is not queued:
+  its call fails, `the client isn't reading: the reply would pass the 8 MiB
+  that may wait for it`. A call holds one of its client's 16 places until its
+  reply (or failure) is written, so a client that never reads has at most 16
+  calls taken and the next refused (`16 calls are under way already`).
 - **Services** (ids 1 to 20, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
@@ -94,7 +101,9 @@ design says.
   over 1 MiB (`the reply is over 1048576 bytes`; one of exactly 1 MiB comes
   whole), a `lamp/socket` wait that ends with no line, a request it cannot send
   or take (not a JSON object, a missing `path`, an encoding other than json, a
-  17th call under way for one client, an unknown service).
+  17th call under way for one client (each is until its reply is written), a
+  reply past the client's budget (`the client isn't reading: …`), an unknown
+  service).
 - **Deploy** (DESIGN's "Deploy", `src/apps.rs`): a program a developer sends
   runs on the lamp, supervised.
   - `apps/deploy` `{name, entry, files: {relpath: base64}}`: `name` is 1 to 32
@@ -251,7 +260,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 56 unit + 2 cli + 40 end-to-end + 1 reference-examples, all pass (with think slow)
+    cargo test --offline --locked -p lamp-bridge                             # 58 unit + 2 cli + 41 end-to-end + 1 reference-examples, all pass (with think slow)
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
@@ -499,11 +508,12 @@ the run (57 files built in) and taken out again: not committed on this branch.
   (fully open): the eyes remove the file when the camera closes, which they do
   for the privacy switch.
 - Limits: 64 connections (page loads included), 256 topics, 192
-  subscriptions, 128 published channels and 16 calls per client, 1,024
-  messages and 8 MiB of topics' messages queued per client, 256 per topic's
-  fan-out (a slow client loses its own), an 8 MiB WebSocket message
-  (`apps/deploy` carries up to 5 MiB of files, base64, in one), a 16 KiB
-  request head, a 1 MiB reply, 1 s for a body datagram; a ping every 20 s.
+  subscriptions, 128 published channels and 16 calls per client (each until
+  its reply is written), 1,024 messages and 8 MiB of topics' messages and
+  calls' replies queued per client, 256 per topic's fan-out (a slow client
+  loses its own), an 8 MiB WebSocket message (`apps/deploy` carries up to
+  5 MiB of files, base64, in one), a 16 KiB request head, a 1 MiB reply, 1 s
+  for a body datagram; a ping every 20 s.
 - Reviews answered here: the Reviewer's HOLD on #9447 at `7af93e2fe0` (a
   removal leaving an earlier bridge's version a start would run),
   the Reviewer's HOLD on #9447 at `aafb3b479d` (an
@@ -515,7 +525,11 @@ the run (57 files built in) and taken out again: not committed on this branch.
   app's descendants outliving a stop, a removal, its own exit and a killed
   bridge's recovery; a stop cut short skipping that recovery; a redeploy cut
   short leaving neither version; a redeploy stranding its log's listeners),
-  the Reviewer-lead's HOLD on #9431 at `665d03eba7` (a
+  the Reviewer's and Reviewer-three's HOLDs on #9431
+  at `1e77fb21b7` (service replies outside the budget, their places let go
+  once queued, so a client that never reads could have them pile up; the one
+  warning lost to a full queue; a camera test that could pass seeing no
+  frame), the Reviewer-lead's HOLD on #9431 at `665d03eba7` (a
   client that stops reading holding up to 1,024 messages, camera frames
   among them; a client naming any file for the camera's frame; the 16 MiB
   message, the uncapped publishers and one client's hold on every feed), the
