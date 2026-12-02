@@ -145,6 +145,9 @@ pub struct AppsConfig {
     /// The lamp library's files, unpacked at start; none, and nothing can be
     /// deployed.
     pub library: Vec<(String, Vec<u8>)>,
+    /// The library's `pyproject.toml`, which names its distribution and its
+    /// version (`crate::version`).
+    pub pyproject: Option<Vec<u8>>,
 }
 
 impl Default for AppsConfig {
@@ -153,6 +156,7 @@ impl Default for AppsConfig {
             root: PathBuf::from(DEFAULT_ROOT),
             python: "python3".into(),
             library: built_library(),
+            pyproject: built::PYPROJECT.map(<[u8]>::to_vec),
         }
     }
 }

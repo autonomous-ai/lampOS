@@ -10,7 +10,7 @@
 //! (`0x01`) and Service Call Request (`0x02`) (binary). Parameters, time,
 //! the connection graph and assets are not offered (`capabilities`).
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// The subprotocol a client asks for, and the server says back.
 pub const SUBPROTOCOL: &str = "foxglove.websocket.v1";
@@ -55,13 +55,17 @@ pub struct OfferedService<'a> {
     pub name: &'a str,
 }
 
-pub fn server_info(session: &str, bus_root: &str) -> Value {
+/// `serverInfo`, its `metadata` the bus's root and `versions`
+/// (`crate::version`), every value a string as Foxglove's metadata is.
+pub fn server_info(session: &str, bus_root: &str, versions: Map<String, Value>) -> Value {
+    let mut metadata = versions;
+    metadata.insert("bus_root".into(), bus_root.into());
     json!({
         "op": "serverInfo",
         "name": "lamp-bridge",
         "capabilities": CAPABILITIES,
         "supportedEncodings": [JSON],
-        "metadata": {"bus_root": bus_root},
+        "metadata": metadata,
         "sessionId": session,
     })
 }

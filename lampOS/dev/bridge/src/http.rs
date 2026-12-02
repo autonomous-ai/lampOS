@@ -2,8 +2,11 @@
 //! kit's viewer), put into the binary at build time (`build.rs`, from
 //! `dev/mirror/dist/`); `/` is its `index.html`. Without Mirror built in, `/`
 //! is a one-line page
-//! saying so. A request that asks for a WebSocket is the protocol's
-//! (`crate::client`), told apart before anything is read.
+//! saying so. `/version` is what this bridge is, as JSON (`crate::version`).
+//! A request that asks for a WebSocket is the protocol's (`crate::client`),
+//! told apart before anything is read.
+use crate::{apps::AppsConfig, version};
+use serde_json::Value;
 use std::io;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -87,18 +90,21 @@ pub fn parse(head: &[u8]) -> Option<Head> {
     })
 }
 
-/// Take the request's head from the connection, answer it and close.
-pub async fn answer(mut stream: TcpStream, head: &Head) {
+/// Take the request's head from the connection, answer it and close. The
+/// library `config` gives deployed apps is the one `/version` tells of.
+pub async fn answer(mut stream: TcpStream, head: &Head, config: &AppsConfig) {
     let mut taken = vec![0; head.length];
     if stream.read_exact(&mut taken).await.is_err() {
         return;
     }
-    let _ = stream.write_all(&respond(&head.method, &head.target)).await;
+    let _ = stream
+        .write_all(&respond(&head.method, &head.target, config))
+        .await;
     let _ = stream.shutdown().await;
 }
 
 /// The whole response to `method` on `target`.
-pub fn respond(method: &str, target: &str) -> Vec<u8> {
+pub fn respond(method: &str, target: &str, config: &AppsConfig) -> Vec<u8> {
     let head_only = method == "HEAD";
     if method != "GET" && !head_only {
         return reply(
@@ -110,6 +116,11 @@ pub fn respond(method: &str, target: &str) -> Vec<u8> {
         );
     }
     let path = target.split(['?', '#']).next().unwrap_or("/");
+    if path == "/version" {
+        let mut body = Value::Object(version::fields(config)).to_string();
+        body.push('\n');
+        return reply("200 OK", "application/json", body.as_bytes(), head_only, "");
+    }
     match file(path) {
         Some((name, bytes)) => reply("200 OK", content_type(name), bytes, head_only, ""),
         None if path == "/" || path == "/index.html" => {
@@ -187,6 +198,34 @@ pub fn content_type(name: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The answer to `method` on `target`, with no library built in.
+    fn respond(method: &str, target: &str) -> Vec<u8> {
+        let config = AppsConfig {
+            library: Vec::new(),
+            pyproject: None,
+            ..AppsConfig::default()
+        };
+        super::respond(method, target, &config)
+    }
+
+    #[test]
+    fn version_is_what_the_bridge_is_as_json() {
+        let answer = String::from_utf8(respond("GET", "/version")).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        assert!(
+            head.contains("Content-Type: application/json\r\n"),
+            "{head}"
+        );
+        let fields: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(fields["bridge_version"], version::VERSION);
+        assert_eq!(fields["bridge_commit"], version::COMMIT);
+        assert!(
+            fields.get("library").is_none(),
+            "no library built in here: {fields}"
+        );
+    }
 
     #[test]
     fn a_head_says_whether_it_asks_for_a_websocket() {
