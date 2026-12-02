@@ -199,6 +199,8 @@ class Lamp:
                 compression=None,
                 proxy=None,  # the lamp is on this network: never through a proxy
             )
+        except _LookupTookAll as e:  # nothing was asked of the lamp: its address is quicker
+            raise NotConnected(f"{e}: connect by its address, {e.found[0]}, which needs no lookup") from e
         except TimeoutError as e:
             raise NotConnected(
                 f"no answer from {url} within {timeout:g} s: is the lamp on, on this network, "
@@ -2126,24 +2128,43 @@ def _round_half_up(x: float) -> int:
     return whole + 1 if x - whole >= 0.5 else whole
 
 
+class _LookupTookAll(TimeoutError):
+    """A name's lookup took all the time given: it found addresses, and none could be tried. Not
+    the lamp's silence (nothing was asked of it), and not a name that doesn't resolve."""
+
+    def __init__(self, host: str, found: list[str], looked: float) -> None:
+        self.host, self.found, self.looked = host, found, looked
+        super().__init__(f"looking up {host} took {looked:.1f} s, all the time given, so {' or '.join(found)} wasn't tried")
+
+
 def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
     """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
     answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
     (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way,
     while time is left. Each address gets what is left of ``deadline`` (time.monotonic()), never
-    a fresh timeout; the name lookup itself can't be cut short."""
+    a fresh timeout; the name lookup itself can't be cut short. With the time spent, a lookup
+    that failed is said as it failed (the name doesn't resolve: on a Mac an unanswered name
+    takes about 5 s), and one that found addresses too late raises _LookupTookAll, never a
+    silence of the lamp's (the second reader's P2 on #9468 at 0f3be47d99)."""
     parts = urlsplit(url)
     host, port = parts.hostname or "", parts.port or DEFAULT_PORT
     if not host.lower().endswith(".local"):
         return None
+    started = time.monotonic()
     try:
-        found = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        found = list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)))
     except OSError:
+        if time.monotonic() >= deadline:  # no fallback starts: what the lookup said is the answer
+            raise
         return None
-    for address in dict.fromkeys(each[4][0] for each in found):
+    tried = False
+    for address in found:
         left = deadline - time.monotonic()
         if left <= 0:
+            if not tried:
+                raise _LookupTookAll(host, found, time.monotonic() - started)
             return None
+        tried = True
         try:
             sock = socket.create_connection((address, port), timeout=left)
         except OSError:

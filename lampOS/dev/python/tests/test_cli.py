@@ -859,3 +859,90 @@ def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypat
     code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
     assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
     assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+UNKNOWN = "[Errno 8] nodename nor servname provided, or not known"
+
+
+def unanswered_after(seconds: float):
+    """A name nobody answers, as a Mac's lookup fails one: after a while (about 5 s there)."""
+
+    def lookup(host, *args, **kwargs):
+        time.sleep(seconds)
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    return lookup
+
+
+def found_after(seconds: float, tried: list):
+    """A name found only after a while, and every connection recorded (none should be made)."""
+
+    def lookup(host, port, *args, **kwargs):
+        time.sleep(seconds)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+
+    def connect(address, *args, **kwargs):
+        tried.append(address)
+        raise TimeoutError("timed out")
+
+    return lookup, connect
+
+
+def test_doctor_says_a_name_doesnt_resolve_though_its_lookup_took_all_the_time(capsys, monkeypatch):
+    # The second reader's P2 on #9468 at 0f3be47d99, its probe: the A lookup fails after 3.2 s,
+    # past doctor's 3 s; its error was dropped, and doctor said "doesn't answer within 3 s", with
+    # "check that the lamp is on", where the name was the trouble.
+    monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(3.2))
+    code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-zzzz.local")
+    assert code == 3
+    assert f"FAIL  lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the lamp's label" in out
+    assert "doesn't answer" not in out
+
+
+def test_find_and_mirror_say_a_name_doesnt_resolve_though_its_lookup_took_all_the_time(capsys, monkeypatch):
+    monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(0.15))
+    code, out, err = lm(capsys, "find", "lamp-zzzz", "--seconds", "0.1")
+    assert (code, out) == (3, "")
+    assert err.startswith(f"lm: lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the lamp's label")
+    monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
+    code, out, err = lm(capsys, "mirror", "--no-open", "--lamp", "lamp-zzzz.local")
+    assert (code, out, err) == (3, "", f"lm: can't find the lamp lamp-zzzz.local: it doesn't resolve ({UNKNOWN})\n")
+
+
+def test_an_address_found_once_the_time_is_spent_is_said_never_tried(capsys, monkeypatch):
+    # The reader's second case: an A lookup answering only after the time was said as
+    # "10.9.9.1:8765 doesn't answer", an address never tried. Said as it is, with the address.
+    tried: list = []
+    lookup, connect = found_after(0.15, tried)
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(cli.socket, "create_connection", connect)
+    slow = r"lamp-1a2b\.local is 10\.9\.9\.1, but looking it up took 0\.\d s, all of the 0\.1 s given, so it wasn't tried"
+    fix = r"use its address, which needs no lookup: --lamp 10\.9\.9\.1, or export LAMP=10\.9\.9\.1"
+    code, out, err = lm(capsys, "find", "lamp-1a2b", "--seconds", "0.1")
+    assert (code, out) == (3, "") and re.fullmatch(f"lm: {slow}\n      fix: {fix}\n", err), err
+    monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
+    code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-1a2b.local")
+    assert code == 3 and re.search(f"FAIL  {slow}\n      fix: {fix}\n", out), out
+    code, out, err = lm(capsys, "mirror", "--no-open", "--lamp", "lamp-1a2b.local")
+    assert (code, out) == (3, "") and re.fullmatch(f"lm: {slow}: {fix}\n", err), err
+    assert tried == []  # nothing was asked of the lamp
+
+
+def test_mirror_writes_an_ipv6_zone_as_a_browser_takes_it(capsys, monkeypatch):
+    # The reader's P3 on #9468: a link-local fallback printed http://[fe80::…%en0]:8765/, whose
+    # bare % no browser takes; RFC 6874 writes it %25.
+    def lookup(host, port, family=0, *args, **kwargs):
+        return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fe80::1%en0", port, 0, 4))]
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(cli.socket, "create_connection", lambda *args, **kwargs: socket.socket())
+    assert lm(capsys, "mirror", "--no-open", "--lamp", "lamp-1a2b.local") == (0, "http://[fe80::1%25en0]:8765/\n", "")
+
+
+def test_lm_await_body_and_find_seconds_say_what_they_do():
+    # The reader's P3s on #9468: _await_body's docstring sat below a statement, and find's
+    # --seconds help still said it was each lamp's port's time.
+    assert cli._await_body.__doc__ and cli._await_body.__doc__.startswith("Ask the body for a gesture or a move")
+    find = cli._parser()._subparsers._group_actions[0].choices["find"]
+    seconds = next(action for action in find._actions if "--seconds" in action.option_strings)
+    assert seconds.help == "the time for each lamp, its name's lookups and every address all told (default 3)"

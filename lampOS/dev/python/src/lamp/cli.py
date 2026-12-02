@@ -131,7 +131,10 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
 
     find = command("find", _find, "your lamp by its name: where it is, and whether its bridge answers")
     find.add_argument("names", nargs="*", help="the lamp's name from its label, lamp-xxxx (default: --lamp, $LAMP, or the system's mDNS cache)")
-    find.add_argument("--seconds", type=_seconds, default=3.0, help="how long each lamp's port is tried (default 3)")
+    find.add_argument(
+        "--seconds", type=_seconds, default=3.0,
+        help="the time for each lamp, its name's lookups and every address all told (default 3)",
+    )
     command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -230,6 +233,9 @@ def _find(args: argparse.Namespace) -> int:
         host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
         try:
             reached = _reach(host, port, args.seconds)
+        except client._LookupTookAll as slow:
+            failed.append(_looked_too_long(slow, port, args.seconds))
+            continue
         except OSError as error:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
@@ -253,6 +259,19 @@ def _find(args: argparse.Namespace) -> int:
 # A name lookup this slow is said, with the address to use instead.
 _SLOW_LOOKUP = 1.0
 _UNRESOLVED_FIX = "check the name on the lamp's label, lamp- and four letters or digits; or use its IP address, from your router's list of devices"
+# How long doctor and mirror take to find the lamp's port: its name's lookups and every address.
+_TRY_SECONDS = 3.0
+
+
+def _looked_too_long(slow: client._LookupTookAll, port: int, within: float) -> tuple[str, str]:
+    """A lookup that took all the time, so no address it found was tried, said with its fix: the
+    address it found, which needs no lookup."""
+    at = slow.found[0] if port == client.DEFAULT_PORT else _hostport(slow.found[0], port)
+    return (
+        f"{slow.host} is {' or '.join(slow.found)}, but looking it up took {slow.looked:.1f} s, all of the "
+        f"{within:g} s given, so it wasn't tried",
+        f"use its address, which needs no lookup: --lamp {at}, or export LAMP={at}",
+    )
 
 
 def _local(name: str) -> str:
@@ -321,7 +340,10 @@ def _doctor(args: argparse.Namespace) -> int:
         return done(USAGE)
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        reached = _reach(host, port, 3)
+        reached = _reach(host, port, _TRY_SECONDS)
+    except client._LookupTookAll as slow:
+        check(False, *_looked_too_long(slow, port, _TRY_SECONDS))
+        return done(UNREACHABLE)
     except OSError as error:
         check(False, f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host))
         return done(UNREACHABLE)
@@ -329,11 +351,11 @@ def _doctor(args: argparse.Namespace) -> int:
     if reached.looked >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
         at = address if port == client.DEFAULT_PORT else _hostport(address, port)
         check(True, f"{host} is {said_all}, but looking it up took {reached.looked:.1f} s",
-              f"export LAMP={at}, and open Mirror at http://{_hostport(address, port)}/", note=True)
+              f"export LAMP={at}, and open Mirror at {_page(address, port)}", note=True)
     else:
         check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
     if reached.error is not None:
-        said, fix = _port_trouble(reached.error)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
     check(True, f"{_hostport(address, port)} takes connections")
@@ -410,10 +432,15 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     AAAA, and a system asking both waits 5 s for the second); only when every one of them fails,
     or there are none, and time is left, is the name asked for all its addresses, IPv6 too, and
     those not tried yet are. A name lookup itself can't be cut short; none starts once the time
-    is spent. OSError when the name resolves to nothing at all."""
+    is spent. OSError when the name resolves to nothing at all, as its lookup said it, though
+    that took all the time (on a Mac an unanswered name takes about 5 s); client._LookupTookAll
+    when a lookup found addresses only once the time was spent, so none was tried: never a
+    silence of the lamp's where nothing was asked of it (the second reader's P2 on #9468 at
+    0f3be47d99). ``tried`` holds only addresses tried."""
     deadline = time.monotonic() + within
     reached = _Reached()
     failures: list[tuple[str, OSError]] = []
+    untried: list[str] = []  # found with no time left to try them
 
     def lookup(family: int) -> list[str]:
         started = time.monotonic()
@@ -424,13 +451,13 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
     def attempt(addresses: list[str]) -> bool:
         for address in addresses:
-            if address in reached.tried:
+            if address in reached.tried or address in untried:
                 continue
-            reached.tried.append(address)
             left = deadline - time.monotonic()
             if left <= 0:
-                failures.append((address, TimeoutError(f"no time was left within {within:g} s")))
+                untried.append(address)
                 continue
+            reached.tried.append(address)
             try:
                 socket.create_connection((address, port), timeout=left).close()
             except OSError as error:
@@ -441,25 +468,28 @@ def _reach(host: str, port: int, within: float) -> _Reached:
         return False
 
     def failed() -> _Reached:
-        if not failures:  # a name with no address at all: as getaddrinfo itself would say
-            raise OSError(f"{host} has no address")
-        reached.address, reached.error = failures[0]  # the first, as connecting would say
+        if not failures:
+            if untried:  # the lookup took the time, not the lamp: nothing was asked of it
+                raise client._LookupTookAll(host, untried, reached.looked)
+            raise OSError(f"{host} has no address")  # as getaddrinfo itself would say
+        reached.address, reached.error = failures[0]  # the first tried, as connecting would say
         return reached
 
     if host.lower().endswith(".local"):
+        unresolved: OSError | None = None
         try:
             if attempt(lookup(socket.AF_INET)):
                 return reached
-        except OSError:
-            pass  # no IPv4 address: the usual way
+        except OSError as error:
+            unresolved = error  # no IPv4 address: the usual way, while time is left
         if time.monotonic() >= deadline:  # the time is spent: no fallback lookup starts
-            if not failures:
-                failures.append((host, TimeoutError(f"no time was left within {within:g} s")))
+            if unresolved is not None:
+                raise unresolved  # the name doesn't resolve, as its lookup said
             return failed()
     try:
         everything = lookup(socket.AF_UNSPEC)
     except OSError:
-        if failures:  # IPv4 addresses there were, and none took a connection
+        if failures or untried:  # IPv4 addresses there were, and none took a connection
             return failed()
         raise
     if attempt(everything):
@@ -467,7 +497,7 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     return failed()
 
 
-def _port_trouble(error: OSError, within: float = 3) -> tuple[str, str]:
+def _port_trouble(error: OSError, within: float = _TRY_SECONDS) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
         return "refuses connections: nothing listens there", "the bridge is off: turn on developer mode in the app"
@@ -488,6 +518,12 @@ def _hostport(address: str, port: int) -> str:
     return f"[{address}]:{port}" if ":" in address else f"{address}:{port}"
 
 
+def _page(address: str, port: int) -> str:
+    """The lamp's page by an address: an IPv6 one's zone (fe80::1%en0) written %25 in the URL, as
+    RFC 6874 has it, never a bare % no browser takes (the second reader's P3 on #9468)."""
+    return f"http://{_hostport(address.replace('%', '%25'), port)}/"
+
+
 def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
     if as_json:
         _print_json(checks)
@@ -504,14 +540,17 @@ def _mirror(args: argparse.Namespace) -> int:
     parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
     try:
-        reached = _reach(host, port, 3)
+        reached = _reach(host, port, _TRY_SECONDS)
+    except client._LookupTookAll as slow:
+        said, fix = _looked_too_long(slow, port, _TRY_SECONDS)
+        raise NotConnected(f"{said}: {fix}") from None
     except OSError as error:
-        raise NotConnected(f"can't find the lamp {host}: {error}") from None
+        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error})") from None
     if reached.error is not None:
         raise NotConnected(f"can't reach the lamp's bridge at {parts.netloc}: {reached.error}") from None
     # By the address that took the connection: a browser may find no .local name (Chrome says
     # NXDOMAIN) where lm does.
-    page = f"http://{_hostport(reached.address, port)}/" if host.lower().endswith(".local") else f"http://{parts.netloc}/"
+    page = _page(reached.address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
     _print_json({"mirror": page}) if args.json else print(page)
@@ -675,10 +714,10 @@ def _body_name(request: dict[str, Any]) -> str | None:
 def _await_body(
     lamp: client.Lamp, request: dict[str, Any], name: str, args: argparse.Namespace, on_sent: Callable[[Any], Any] | None = None
 ) -> dict[str, Any]:
-    if args.timeout is None:  # lm call's default, for a gesture or a move
-        args.timeout = 30.0
     """Ask the body for a gesture or a move, and wait for its word: the over event, or ServiceError
     for a drop, saying why. A lamp asleep drops what it's asked: said first, as it may take a while."""
+    if args.timeout is None:  # lm call's default, for a gesture or a move
+        args.timeout = 30.0
     asleep = lamp._asleep()
     if asleep:
         _note(f"{asleep}: it may drop {name}")
