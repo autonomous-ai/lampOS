@@ -3011,7 +3011,16 @@ holds:
   look's pitch at full height takes that reach's pitch the same way, never under
   the floor, and a look the map holds at its edge is answered `there` and
   `clamped` from where the map kept the head (what the map cut comes off the look
-  as applied), never `cut_short` as if a hand held it;
+  as applied), never `cut_short` as if a hand held it. A fold that comes while a
+  look holds the head past today's reach down (a sit-down, or one for safety:
+  tired, seated, put to sleep by a hand) waits for the head first: the arm stays
+  where it is, the app's wide pitch is taken off the look, and the head comes back
+  inside today's reach at the pose's speed before the arm goes down
+  (`body::far_head_holds_fold`, the journal's "a fold waits for the head held far
+  down"). A sit-down waits until the head is in. One for safety waits at most
+  `FAR_FOLD_WAIT` (3 s, the head's own way back) and is never held off longer. A
+  run that is ending and a slump are as before. A stop adds no motion: a pose a
+  computer holds stays held, and nothing folds under it;
 - the roll stays inside the body's own roll reach (`--reach`, the stand's
   roll, as far as the lamp has stood), cut there as a glance is, whatever
   `POSE_REACH` allows: the product's 1 count keeps it level, and the answer

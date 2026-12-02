@@ -534,6 +534,33 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// The longest a fold for safety (tired, seated, put to sleep: a fold the lamp must make) waits for a head a computer held far down
+/// to come back inside today's reach before the arm goes down: the head's own way back at the pose's speed, never more. An ordinary
+/// sit-down waits until the head is in. See [`far_head_holds_fold`].
+pub const FAR_FOLD_WAIT: Duration = Duration::from_secs(3);
+
+/// Whether a fold waits this step for the head (#8648's sit wait, carried and keyed on the head, not a dev switch): the arm is to go
+/// down (`wanted` under `stand`) while the head's commanded pitch is still past today's reach down (`today_high`, the bound at this
+/// height without the app's reach), as it is when a computer held it far down on the app's reach (#9088). It never holds a run that is
+/// ending (`leaving`), and a fold for safety (`safety`) only until it has waited [`FAR_FOLD_WAIT`]. While it waits the arm stays where
+/// it is and the head is held to today's reach, so it comes back at the pose's speed before the arm folds under it. A slump never
+/// gets here (the arm is let go), and a stop adds no motion (a held pose stays held: nothing folds).
+pub fn far_head_holds_fold(
+    commanded_pitch: f32,
+    today_high: f32,
+    wanted: f32,
+    stand: f32,
+    leaving: bool,
+    safety: bool,
+    waited: Option<Duration>,
+) -> bool {
+    !leaving
+        && wanted < stand
+        // A count or two over the bound is the follower settling on it: in.
+        && commanded_pitch > today_high + 2.0
+        && !(safety && waited.is_some_and(|waited| waited >= FAR_FOLD_WAIT))
+}
+
 /// One step of the pose follower: the joint's new velocity, critically
 /// damped toward a goal `gap` counts away, its acceleration at most
 /// `limits.acceleration` and its speed at most `limits.speed`. Under
@@ -7402,6 +7429,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // and its offsets and their speed a step then, which it eases to a hold
     // from.
     let mut paused: Option<(Duration, Duration, [f32; 5], [f32; 5])> = None;
+    // A fold waiting for a head held far down (`far_head_holds_fold`): since when, and whether it holds this step, which also takes the
+    // app's wide pitch off a holder's look so the head comes in.
+    let mut far_fold_since = None;
+    let mut fold_waits_for_head = false;
     // One that went on again: when, and the offsets it was held at, which
     // it eases from into its clip over `EASE_OUT` so it starts from still.
     let mut resumed: Option<(Duration, [f32; 5])> = None;
@@ -8230,13 +8261,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 woke_for_gesture = true;
             }
             let awake = awake_until.is_some_and(|until| now < until);
-            let wanted = if leaving.is_none() && awake && !kept_down {
+            let mut wanted = if leaving.is_none() && awake && !kept_down {
                 asked_now
                     .stand_share
                     .map_or(up.share, |asked| asked.min(up.share))
             } else {
                 0.0
             };
+            // A fold under a head held far down waits for the head first (`far_head_holds_fold`).
+            fold_waits_for_head = far_head_holds_fold(
+                commanded[0],
+                high[0],
+                wanted,
+                stand,
+                leaving.is_some(),
+                kept_down || asked_now.asleep,
+                far_fold_since.map(|since| now.saturating_sub(since)),
+            );
+            if fold_waits_for_head {
+                if far_fold_since.is_none() {
+                    far_fold_since = Some(now);
+                    eprintln!(
+                        "lamp-body: step {}: a fold waits for the head held far down to come back inside today's reach{}",
+                        report.steps,
+                        if kept_down || asked_now.asleep {
+                            " (a fold for safety: at most 3 s)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                wanted = stand;
+            } else if wanted >= stand {
+                far_fold_since = None;
+            }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
             if !blind {
@@ -9336,7 +9394,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
-                (0, Some(reach), true) if stand >= 1.0 => (
+                (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
                     low[0].min(
                         (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
                     ),
