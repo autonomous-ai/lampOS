@@ -157,8 +157,8 @@ def apps(*, timeout: float | None = 30.0) -> Any:
     return _the_lamp().apps(timeout=timeout)
 
 
-def logs(name: str, *, timeout: float | None = None) -> Listener:
-    return _the_lamp().logs(name, timeout=timeout)
+def logs(name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
+    return _the_lamp().logs(name, follow=follow, timeout=timeout)
 
 
 def start_app(name: str, *, timeout: float | None = 30.0) -> Any:

@@ -453,6 +453,30 @@ def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
     assert time.monotonic() - started < 1.0
 
 
+def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeypatch):
+    # RD-4 (the ROS developer's run, 2 Dec): ROS's habit, listen first and then start the node.
+    # A topic that comes later than the bridge's rescan is found within the caller's own timeout.
+    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.1)
+    threading.Timer(0.5, lambda: bridge.add_topic("my/later")).start()
+    got = []
+    with conn.listen("my/later", timeout=3) as later:
+        bridge.wait_for(lambda: "my/later" in bridge.subscribed())
+        bridge.emit("my/later", {"x": 1})
+        assert next(later) == {"x": 1}
+    threading.Timer(0.5, lambda: bridge.add_topic("my/later_too")).start()
+    with conn.subscribe("my/later_too", got.append, timeout=3):
+        bridge.wait_for(lambda: "my/later_too" in bridge.subscribed())
+        bridge.emit("my/later_too", {"x": 2})
+        until(lambda: got == [{"x": 2}])
+    # Without one, a name that isn't there is a mistake, said after the rescan's wait; and
+    # seconds bounds the wait as it bounds the listening.
+    for look in (lambda: conn.listen("my/never"), lambda: conn.listen("my/never", seconds=0.2, timeout=5)):
+        started = time.monotonic()
+        with pytest.raises(lamp.UnknownTopic):
+            look()
+        assert time.monotonic() - started < 0.6
+
+
 def test_a_callers_timeout_bounds_the_wait_for_a_topic(bridge, conn):
     # The Reviewer's P2 on #9427 at f7dca162: the rescan grace (2.5 s) never outlasts the caller's
     # own timeout.
