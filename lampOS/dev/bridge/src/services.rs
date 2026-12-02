@@ -127,11 +127,17 @@ pub enum Service {
     ThinkFast,
     ThinkSlow,
     LampSocket,
+    AppsDeploy,
+    AppsStart,
+    AppsStop,
+    AppsRemove,
+    AppsList,
+    AppsLogs,
 }
 
 impl Service {
     /// Every service, in the order of their ids from 1.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 20] = [
         Self::VoiceSay,
         Self::BodyMood,
         Self::BodyGaze,
@@ -146,6 +152,12 @@ impl Service {
         Self::ThinkFast,
         Self::ThinkSlow,
         Self::LampSocket,
+        Self::AppsDeploy,
+        Self::AppsStart,
+        Self::AppsStop,
+        Self::AppsRemove,
+        Self::AppsList,
+        Self::AppsLogs,
     ];
 
     pub fn name(self) -> &'static str {
@@ -164,7 +176,26 @@ impl Service {
             Self::ThinkFast => "think/fast",
             Self::ThinkSlow => "think/slow",
             Self::LampSocket => "lamp/socket",
+            Self::AppsDeploy => "apps/deploy",
+            Self::AppsStart => "apps/start",
+            Self::AppsStop => "apps/stop",
+            Self::AppsRemove => "apps/remove",
+            Self::AppsList => "apps/list",
+            Self::AppsLogs => "apps/logs",
         }
+    }
+
+    /// A deployed app's service, which `crate::apps` answers.
+    pub fn is_app(self) -> bool {
+        matches!(
+            self,
+            Self::AppsDeploy
+                | Self::AppsStart
+                | Self::AppsStop
+                | Self::AppsRemove
+                | Self::AppsList
+                | Self::AppsLogs
+        )
     }
 
     pub fn id(self) -> u32 {
@@ -226,6 +257,13 @@ pub async fn call(
         // and `tasks/status` on the bus.
         Service::ThinkSlow => crate::slow::service(Value::Object(request)).await,
         Service::LampSocket => any_socket(&request).await,
+        // Answered by `crate::apps`, which holds the apps.
+        Service::AppsDeploy
+        | Service::AppsStart
+        | Service::AppsStop
+        | Service::AppsRemove
+        | Service::AppsList
+        | Service::AppsLogs => Err("an apps service is the bridge's own".into()),
     }
 }
 
@@ -502,6 +540,12 @@ mod tests {
                 "think/fast",
                 "think/slow",
                 "lamp/socket",
+                "apps/deploy",
+                "apps/start",
+                "apps/stop",
+                "apps/remove",
+                "apps/list",
+                "apps/logs",
             ]
         );
     }

@@ -39,6 +39,8 @@ pub enum Source {
     Bus,
     Camera,
     Made(crate::feeds::Made),
+    /// A deployed app's lines, `apps/<name>/log`.
+    AppLog,
 }
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
@@ -146,13 +148,38 @@ impl Table {
             .filter(|channel| channel.source == Source::Bus)
             .map(|channel| channel.topic.clone())
             .collect();
+        // A bus topic named as one of the bridge's own channels is left out.
+        let made: BTreeSet<String> = self
+            .by_id
+            .values()
+            .filter(|channel| channel.source != Source::Bus)
+            .map(|channel| channel.topic.clone())
+            .collect();
         for found in found {
-            if !present.contains(&found.topic) {
+            if !present.contains(&found.topic) && !made.contains(&found.topic) {
                 self.add(found, PERMISSIVE, Source::Bus);
                 changed = true;
             }
         }
         changed
+    }
+
+    /// A channel of the bridge's own, an `event` one, unless one has the
+    /// topic already: whether it was added.
+    pub fn add_made(&mut self, topic: &str, source: Source) -> bool {
+        if self.by_id.values().any(|channel| channel.topic == topic) {
+            return false;
+        }
+        self.add(&Found::new(topic, UNDECLARED, EVENT), PERMISSIVE, source);
+        true
+    }
+
+    /// A channel of the bridge's own taken away: whether there was one.
+    pub fn remove_made(&mut self, topic: &str) -> bool {
+        let before = self.by_id.len();
+        self.by_id
+            .retain(|_, channel| channel.source == Source::Bus || channel.topic != topic);
+        self.by_id.len() != before
     }
 
     /// Whether a channel has `topic`.
