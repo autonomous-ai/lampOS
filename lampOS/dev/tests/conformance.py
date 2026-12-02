@@ -167,16 +167,19 @@ def round_trip(client, report, timeout):
 
 
 def run(client, *, observe_seconds=3.0, timeout=10.0, slow_timeout=90.0,
-        live_topics=(), max_topics=256, emit=print):
+        live_topics=(), max_topics=256, limited_live=False, emit=print):
     report = Report(emit)
     try:
         observe_topics(client, report, observe_seconds, live_topics, max_topics)
     except Exception as error:
         report.add("topics", "FAIL", type(error).__name__)
-    try:
-        round_trip(client, report, timeout)
-    except Exception as error:
-        report.add("publish/readback", "FAIL", type(error).__name__)
+    if limited_live:
+        report.add("publish/readback", "FAIL", "not_run_read_only_scope")
+    else:
+        try:
+            round_trip(client, report, timeout)
+        except Exception as error:
+            report.add("publish/readback", "FAIL", type(error).__name__)
     try:
         advertised = client.services()
         if (not isinstance(advertised, list) or any(not isinstance(s, str) for s in advertised)
@@ -191,6 +194,9 @@ def run(client, *, observe_seconds=3.0, timeout=10.0, slow_timeout=90.0,
     for service in REQUIRED_SERVICES:
         if service not in advertised:
             report.add("service/" + service, "FAIL", "required_service_not_advertised")
+            continue
+        if limited_live and service in ("body/gaze", "skills/call", "think/slow"):
+            report.add("service/" + service, "FAIL", "not_run_read_only_scope")
             continue
         started = time.monotonic()
         steps = 0
@@ -238,6 +244,8 @@ def main(argv=None):
     parser.add_argument("--slow-timeout", type=bounded_seconds, default=90.0)
     parser.add_argument("--live-topic", action="append", default=[],
                         help="require at least two samples from this named live topic; repeatable")
+    parser.add_argument("--limited-live", action="store_true",
+                        help="only one Hello and one nod; omit publish, gaze, skill and slow-task mutations; incomplete checks fail")
     parser.add_argument("--report", type=Path, help="write a new metadata-only JSON report; never overwrite")
     args = parser.parse_args(argv)
     # Reserve output before any live request. An existing report must never be overwritten.
@@ -250,7 +258,7 @@ def main(argv=None):
         package = importlib.import_module("lamp")
         client = package.connect(args.host, port=args.port, timeout=args.timeout)
         result = run(client, observe_seconds=args.observe_seconds, timeout=args.timeout,
-                     slow_timeout=args.slow_timeout, live_topics=args.live_topic)
+                     slow_timeout=args.slow_timeout, live_topics=args.live_topic, limited_live=args.limited_live)
     except Exception as error:
         report = Report()
         report.add("connect", "FAIL", type(error).__name__)
