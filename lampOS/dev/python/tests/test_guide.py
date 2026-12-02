@@ -106,12 +106,12 @@ def found_here(monkeypatch: Any) -> None:
     monkeypatch.setattr(cli.socket, "create_connection", create_connection)
 
 
-def test_the_install_lines_are_the_lamps_own_and_githubs_and_upgrade():
-    # One install line everywhere (the coordinator, 2 Dec): from the lamp itself, which serves the
-    # library at /pip/, and from GitHub with no lamp yet; each upgrades an older copy (FT-5).
+def test_the_one_install_line_is_the_releases_wheel_from_github():
+    # The owner (3 Dec): no install from the lamp's /pip/, nor a branch's archive (some 600 MB a
+    # laptop): the release's wheel on GitHub, the one line. The simulator is coming later.
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
-    assert lines == [_version.install_line("lamp-1a2b.local"), f'pip install --upgrade "{_version.FROM_GITHUB}"']
+    assert lines == [_version.install_line()]  # the release's wheel from GitHub, the one line
 
 
 def test_every_console_block_says_how_it_is_checked():

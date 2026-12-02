@@ -401,7 +401,7 @@ def _doctor(args: argparse.Namespace) -> int:
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
-        upgrade = install_line(host, port)
+        upgrade = install_line(theirs)  # its release's wheel on GitHub, the one install line
         if _version_key(__version__) < _version_key(theirs):
             check(False, f"{DISTRIBUTION} {__version__} here is older than your lamp's {theirs}", upgrade)
             code = FAILED

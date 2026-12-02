@@ -30,10 +30,12 @@ reference are Builder #3's.
     in `conftest.py`, and a body that answers on `body/gesture`; a deployed program run as the
     bridge would run it.
   - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
-- `README.md`: the start page: install from the lamp itself (its bridge serves the wheels at
-  `/pip/`), or from GitHub with no lamp yet; `lm find` by the label's name, a nod and the body's
-  word on it, `lm doctor`, Mirror and `lm`, a 10-line first program, think and move; every `$ lm`
-  line checked, and the install lines against `_version.py`.
+- `README.md`: the start page, core first (Builder #3's #9498): one install line, the release's
+  wheel on GitHub (the owner, 3 Dec: never the lamp's `/pip/`, nor a branch's archive, some 600 MB
+  a laptop); `lm find` by the label's name, a nod and the body's word on it, `lm doctor`, Mirror
+  and `lm`, a 10-line first program, think and move, light and your own topics; deploy, the
+  skills framework, the simulator and the generated reference marked as coming later; every
+  `$ lm` line checked, and the install line against `_version.py`'s `install_line()`.
 
 ## Test status
 
@@ -186,8 +188,7 @@ reference are Builder #3's.
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
   `metadata.library_version`, with `library` its distribution; else the wheel named at `/pip/`)
-  and gives the lamp's own install line
-  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  and, to upgrade, the install line of the lamp's version, its release's wheel on GitHub; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded, a hand the body feels (`body/hand` pushed: moves dropped until it lets
   go), and whether think fast runs (a `think/fast` call with no prompt: lamp-tasks refuses it
   without the model, the bridge says "no such socket" when its socket isn't there). Both try

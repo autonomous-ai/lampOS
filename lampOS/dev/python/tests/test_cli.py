@@ -97,8 +97,9 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
         older.close()
     assert code == 1
     assert f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
-    assert (
-        "      fix: pip install --no-index --find-links http://127.0.0.1:%d/pip/ --trusted-host 127.0.0.1 --upgrade lampos-kit" % older.port
+    assert (  # the lamp's own version, from GitHub's release of it: the one install line
+        "      fix: pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.999/"
+        "lampos_kit-0.1.999-py3-none-any.whl"
     ) in out
     page = '<a href="/pip/lampos_kit-0.1.1-py3-none-any.whl#sha256=00">lampos_kit-0.1.1-py3-none-any.whl</a>'
     serving = FakeBridge(pip_page=page)
