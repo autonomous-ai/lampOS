@@ -3,7 +3,8 @@
 //! runs the tools and sends their results back as `tool` messages.
 use super::watch::{Opens, Watch};
 use super::{
-    Error, Result, chat_client, chunk, fresh_client_watched, openai_base, post_reading_the_key,
+    Error, Result, STALL, chat_client, chunk, fresh_client_watched, openai_base,
+    post_reading_the_key,
 };
 use crate::second_config::SecondConfig;
 use serde::Serialize;
@@ -689,6 +690,23 @@ impl Chat {
         (&self.url, &self.auth, self.body_only(messages, None))
     }
 
+    /// The body [`Self::send_watched`] would send now for `messages`, told
+    /// only `only` when given and never `without`: what a one-hop round
+    /// carries to the relay ([`super::one_hop`]), byte for byte the same.
+    pub(crate) fn body_for(
+        &self,
+        messages: &[Message],
+        only: Option<&[&str]>,
+        without: &[&str],
+    ) -> Value {
+        self.body_without(messages, only, without)
+    }
+
+    /// The model asked, for the day's tally of a one-hop answer.
+    pub(crate) fn model(&self) -> &str {
+        &self.model
+    }
+
     pub async fn send(&self, messages: &[Message]) -> Result<ChatStream> {
         self.send_only(messages, None).await
     }
@@ -790,7 +808,7 @@ impl Chat {
             if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
-            response,
+            source: Source::Http(response),
             lines: Lines::default(),
             deltas: Deltas::default(),
             ready: Vec::new(),
@@ -925,7 +943,7 @@ fn answer_told(
 }
 
 pub struct ChatStream {
-    response: reqwest::Response,
+    source: Source,
     lines: Lines,
     deltas: Deltas,
     /// Decoded events not yet handed out, newest last.
@@ -941,7 +959,73 @@ pub struct ChatStream {
     model: String,
 }
 
+/// Where an answer's events come from: its HTTP response's body, or the
+/// server-sent events' payloads another socket carried ([`Carried`]).
+enum Source {
+    Http(reqwest::Response),
+    Carried(tokio::sync::mpsc::UnboundedReceiver<Carried>),
+}
+
+/// What a one-hop socket carries of a chat answer ([`super::one_hop`]): each
+/// server-sent event's `data:` payload as the service wrote it, then the end
+/// of its body, whole or broken.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Carried {
+    Data(String),
+    End(Result<()>),
+}
+
 impl ChatStream {
+    /// An answer whose events another socket carries (`LAMP_VOICE_ONE_HOP`):
+    /// read as an HTTP body's are, the same events and the same journal
+    /// line at its end; `model` for the day's tally, `asked` when it went.
+    pub(crate) fn carried(
+        carried: tokio::sync::mpsc::UnboundedReceiver<Carried>,
+        model: &str,
+        asked: std::time::Instant,
+    ) -> Self {
+        Self {
+            source: Source::Carried(carried),
+            lines: Lines::default(),
+            deltas: Deltas::default(),
+            ready: Vec::new(),
+            done: false,
+            asked,
+            first: None,
+            last_ended: None,
+            model: model.to_owned(),
+        }
+    }
+
+    /// The next of its source: an HTTP body's bytes as `data:` payloads, or
+    /// the carried payloads; `None` at the body's end. A carried answer
+    /// waits as long as an HTTP body may stall ([`STALL`]).
+    async fn payloads(&mut self) -> Result<Option<Vec<String>>> {
+        match &mut self.source {
+            Source::Http(response) => match chunk(response).await? {
+                Some(bytes) => {
+                    let data = self.lines.push(&bytes);
+                    if self.lines.partial.len() > MAX_LINE {
+                        return Err(Error::Protocol("chat stream line length"));
+                    }
+                    Ok(Some(data))
+                }
+                None => Ok(None),
+            },
+            Source::Carried(carried) => {
+                match tokio::time::timeout(STALL, carried.recv())
+                    .await
+                    .map_err(|_| Error::Timeout("response"))?
+                {
+                    Some(Carried::Data(data)) => Ok(Some(vec![data])),
+                    Some(Carried::End(Ok(()))) => Ok(None),
+                    Some(Carried::End(Err(error))) => Err(error),
+                    None => Err(Error::Transport("response")),
+                }
+            }
+        }
+    }
+
     /// The service's count of the answer's tokens, once the chunk that
     /// carries it has come (the last, with DeepSeek's `include_usage`).
     pub fn usage(&self) -> Option<&Value> {
@@ -965,13 +1049,10 @@ impl ChatStream {
             if self.done {
                 return Ok(None);
             }
-            match chunk(&mut self.response).await? {
-                Some(bytes) => {
-                    for data in self.lines.push(&bytes) {
+            match self.payloads().await? {
+                Some(payloads) => {
+                    for data in payloads {
                         self.ready.extend(self.deltas.data(&data)?);
-                    }
-                    if self.lines.partial.len() > MAX_LINE {
-                        return Err(Error::Protocol("chat stream line length"));
                     }
                 }
                 None => self.ready.extend(self.deltas.end()?),
