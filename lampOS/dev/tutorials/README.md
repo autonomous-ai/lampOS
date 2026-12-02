@@ -1,8 +1,8 @@
 # Learn to build with your lamp
 
 Open Mirror, read a topic, then make one small thing happen. These nine lessons
-use one Python environment and one file per lesson. You do not need ROS, a new
-command-line tool, a workspace or a build.
+use one Python environment and one file per lesson. Start with a terminal,
+a browser and Python; the lessons walk you through the setup.
 
 This path covers the **first release**: the developer bridge, Mirror and
 `lampos-kit` 0.1.33, including topics, services, completion-aware moves and
@@ -87,4 +87,4 @@ This runner accepts only pages 1, 2 and 7, rejects service calls, publication,
 moves and model requests, closes connections, and refuses an existing report.
 It saves page hashes, durations and metadata; it does not save images/audio or
 click Mirror controls. See [verification](VERIFICATION.md) for measured results
-and remaining gaps, and [the ROS teaching notes](ROS-NOTES.md) for the design.
+and remaining gaps.
