@@ -105,8 +105,10 @@ def listen(topic: str, *, timeout: float | None = None, queue_size: int = 100) -
     return _the_lamp().listen(topic, timeout=timeout, queue_size=queue_size)
 
 
-def subscribe(topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100) -> Subscription:
-    return _the_lamp().subscribe(topic, fn, queue_size=queue_size)
+def subscribe(
+    topic: str, fn: Callable[[Any], Any], *, queue_size: int = 100, timeout: float | None = None
+) -> Subscription:
+    return _the_lamp().subscribe(topic, fn, queue_size=queue_size, timeout=timeout)
 
 
 def latest(topic: str, *, timeout: float = 1.0) -> Any:
