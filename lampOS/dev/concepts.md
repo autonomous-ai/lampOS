@@ -107,6 +107,15 @@ anybody touching it. That full reason may be missing from the client diagnostic.
 Ask the organiser to check the body before rerunning; do not automatically
 retry or disable the guard. A longer wait does not override a refusal.
 
+Stand the lamp before using `body/gaze`. On the release-candidate lamp,
+a gaze request while folded returns `sent: true` but does not move the body.
+The reply confirms dispatch, not standing up or a visible gaze change.
+
+`light/state` is the person's base setting. `light/drawn` reports what the
+ring draws, including temporary claims or animations over that base. Use
+`lm echo light/drawn --once` when checking the visible ring; reading the base
+setting alone does not establish which light is currently shown.
+
 ## Kept values are not event history
 
 The bridge's channel metadata has `lamp_kind`: `latest`, `event`, or unknown.
@@ -176,10 +185,16 @@ root with `lm deploy lampOS/dev/showcase/focus-buddy` (or use
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 
-The older bridge used for the reference captures restarts an exited program,
-so a one-shot script can run repeatedly on that version. Check the installed
-bridge's lifecycle policy. Use `lm stop heartbeat` to stop it while keeping its
-files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
+With bridge `bc96d910ed` (#9447), a program that exits 0 is `finished` and
+stays finished across lamp restarts until `lm start` or a redeploy. A one-shot
+program therefore runs once. Nonzero exits and crashes restart after 1, 2, 4,
+and up to 30 seconds; a run lasting at least 30 seconds resets the delay.
+Older bridges may restart successful exits too. The upcoming library's
+`lm deploy --always` will opt into restarting after every exit; kit 0.1.28
+does not yet accept that option. Check `lm deploy --help` after upgrading.
+The launcher sets `LAMP_APP` to the app's name (`lamp.deployed()` in Python).
+
+Use `lm stop heartbeat` to stop it while keeping its files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
 last 200 lines kept by `apps/logs`; add `-f` to follow new log events afterward.
 This service-held log history is separate from event-topic retention. Older
 bridges without `apps/logs` can only provide new lines with `-f`.
