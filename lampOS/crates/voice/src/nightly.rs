@@ -40,7 +40,10 @@
 //! handed on, or the slide closes; the batch is asked again after the next
 //! quiet (Days gives the same job back). A reply the voice cannot read, or
 //! a call that timed out, is applied as an empty proposal, which closes the
-//! job with nothing kept, so nothing is retried in a loop. Nothing of it is
+//! job with nothing kept, so nothing is retried in a loop. With
+//! [`RETRY_ENVIRONMENT`] on, such a job is first asked once more, as an
+//! interrupted call is, after the next quiet and within the night's caps;
+//! only a second failure closes it empty. Nothing of it is
 //! ever said or shown: the module has no speech, ring or bus of its own.
 //! Off, none of it runs and [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
 //! journalled: the journal has counts per kind and reason, never text or a
@@ -70,6 +73,9 @@ pub const FEELINGS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_FEELINGS";
 /// theirs naming a day or span is told their chapters of it
 /// ([`chapters_on`]).
 pub const CHAPTERS_ENVIRONMENT: &str = "LAMP_MEMORY_WEEKLY_CHAPTERS";
+/// A day's call that timed out or gave a reply that did not read is asked
+/// once more before its job is closed empty: `on` only (#9378).
+pub const RETRY_ENVIRONMENT: &str = "LAMP_NIGHTLY_RETRY_ONCE";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -502,6 +508,10 @@ pub enum Step {
     /// The proposal could not be read, or the call timed out: applied
     /// empty, which closes the job with nothing kept.
     Emptied(Emptied),
+    /// The call timed out or its reply did not read, a first time for this
+    /// job ([`RETRY_ENVIRONMENT`]): nothing applied, asked once more after
+    /// the next quiet, as after [`Step::Stopped`].
+    Retrying(Emptied),
     /// Applied, but Days' answer was not read.
     Unanswered,
     /// Someone spoke or the slide closed during the call: dropped, nothing
@@ -536,6 +546,13 @@ pub struct Night<M, L, K> {
     pub chapters: bool,
     /// (the week's Monday, person) waiting for a chapter.
     weeks: BTreeSet<(i64, String)>,
+    /// A day's failed call asked once more ([`RETRY_ENVIRONMENT`]): off by
+    /// default.
+    pub retry_once: bool,
+    /// The job whose call failed once. In memory only: a restart loses it
+    /// (and the pending days with it), so a job may at most be tried afresh
+    /// after one, never in a loop.
+    failed_once: Option<String>,
     /// The lamp's stirs at the last look.
     seen_stirs: u64,
     runtime: tokio::runtime::Runtime,
@@ -564,6 +581,8 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             after: None,
             chapters: false,
             weeks: BTreeSet::new(),
+            retry_once: false,
+            failed_once: None,
             seen_stirs: 0,
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
@@ -694,6 +713,15 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             Ok(asked) => asked,
             Err(step) => return self.told(step),
         };
+        if let Some(why) = emptied
+            && self.retry_once
+            && self.failed_once.as_deref() != Some(prepared.job.as_str())
+        {
+            // As an interrupted call: nothing applied, the day and its
+            // batch kept, and Days gives the same job back at the next look.
+            self.failed_once = Some(prepared.job);
+            return self.told(Step::Retrying(why));
+        }
         let answer =
             self.memory
                 .apply(&apply_line(&person, &prepared.job, self.switches, proposal));
@@ -871,6 +899,12 @@ fn told(step: &Step) -> String {
         ),
         Step::Emptied(Emptied::TimedOut) => "the model's call timed out; applied empty".into(),
         Step::Emptied(Emptied::Unread) => "the model's reply did not read; applied empty".into(),
+        Step::Retrying(Emptied::TimedOut) => {
+            "the model's call timed out; asked once more after the next quiet".into()
+        }
+        Step::Retrying(Emptied::Unread) => {
+            "the model's reply did not read; asked once more after the next quiet".into()
+        }
         Step::Unanswered => "applied; the memory's answer did not read".into(),
         Step::Stopped => {
             "stopped: someone spoke or the slide closed; the call dropped, nothing applied".into()
@@ -921,6 +955,7 @@ pub fn start_from_environment() {
         Err(error) => return said(&error.to_string()),
     };
     let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
+    let retry_once = switched_on(std::env::var(RETRY_ENVIRONMENT).ok().as_deref());
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
     start(
@@ -929,6 +964,7 @@ pub fn start_from_environment() {
         local,
         Switches::from_environment(),
         chapters,
+        retry_once,
     );
 }
 
@@ -963,7 +999,14 @@ pub fn relay_of(config: &crate::second_config::SecondConfig) -> Result<Relay, St
     .map_err(|error| error.to_string())
 }
 
-fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chapters: bool) {
+fn start(
+    socket: &Path,
+    model: Relay,
+    local: LocalTime,
+    switches: Switches,
+    chapters: bool,
+    retry_once: bool,
+) {
     LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let mut night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
@@ -975,6 +1018,7 @@ fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chap
     };
     night.switches = switches;
     night.chapters = chapters;
+    night.retry_once = retry_once;
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-nightly".into())
         .spawn(move || night.run());
