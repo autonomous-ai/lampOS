@@ -35,7 +35,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`apps/logs`](#topic-apps-logs) | A program's last 200 lines, kept by the bridge; `apps/<name>/log` gives them as they come. | the bridge |
 | [`skills/check`](#topic-skills-check) | Check a skill folder, installing nothing. | the bridge |
 | [`skills/push`](#topic-skills-push) | Put a skill folder on the lamp, as a skill pushed from the developer kit. | the bridge |
-| [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, as the skills manage helper lists them. | the bridge |
+| [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. | the bridge |
 | [`skills/remove`](#topic-skills-remove) | Take a skill the developer kit pushed off the lamp. | the bridge |
 
 <a id="topic-voice-say"></a>
@@ -420,7 +420,7 @@ lamp.call("apps/logs", {"name": "hello"})
 
 ## `skills/check`
 
-Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it: every check a push from the developer kit meets, a name of the lamp's own skills refused. One check or push at a time.
+Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it, with exactly what the product's `lamp-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -456,7 +456,7 @@ lamp.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skil
 
 ## `skills/list`
 
-The skills the developer kit pushed to this lamp, as the skills manage helper lists them.
+The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why.
 
 Request: `{}` (nothing).
 

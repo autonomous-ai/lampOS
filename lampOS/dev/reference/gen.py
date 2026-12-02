@@ -1681,7 +1681,7 @@ SERVICES = {
     },
     "skills/check": {
         "socket": None,
-        "does": "Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it: every check a push from the developer kit meets, a name of the lamp's own skills refused. One check or push at a time.",
+        "does": "Check a skill folder, installing nothing. The bridge writes it into its own state folder and runs the lamp's `lamp-skills check` on it, with exactly what the product's `lamp-skills.service` sets: every check a push from the developer kit meets, its package's size as the helper measures it, and a name or a function a skill on the lamp has refused. One check or push at a time.",
         "request": [
             ("name", "string", "The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`."),
             ("files", "object", "Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all."),
@@ -1705,7 +1705,7 @@ SERVICES = {
     },
     "skills/list": {
         "socket": None,
-        "does": "The skills the developer kit pushed to this lamp, as the skills manage helper lists them.",
+        "does": "The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why.",
         "request": [],
         "response": "`{\"ok\":true,\"skills\":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `loads` why it doesn't load, or `null`; `pushed_at` in UTC; or `{\"ok\":false,\"error\":…}`.",
         "example": ({}, {"ok": True, "skills": [{"name": "pep-talk", "version": "1.0.0", "tool": "pep_talk", "sha256": "…", "on": True, "loads": None,
