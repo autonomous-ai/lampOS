@@ -5385,6 +5385,27 @@ gone ([switches.md](switches.md)). What happens:
     `a_change_to_a_code_skill_whose_yes_wait_is_gone_is_told_it_waits_again`,
     `an_unrelated_line_while_made_leaves_the_make_alone`.
 
+    **A line that takes a make under way back must call `make_skill`**
+    (#7912's row on lamp-52e6, 2 Dec, 17417: "Stop. Don't make it." was
+    answered "Dropped" in words with no call, and the make was kept 32 s
+    later). One reader says whether a line declines the make
+    (`make_skill_local::takes_back`: "never mind", "forget it", "scratch
+    that", "cancel that", "don't make"); a bare stop ("Stop.", "Okay,
+    stop.") never does (First on #7570). With the make's note told, such a
+    line forces round 1 to `make_skill` with only `approve_id`, `answer`
+    and `request` (`make_skill_local::making_force`): the words decide only
+    that the call is made; its answer, a no or a change, is still the
+    model's. Said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`), where
+    the model is not asked, the same reader drops the make by the no's
+    path (`make_skill_local::declined_over_speech`, journalled) and the
+    lamp says "Okay, I won't make it." (`WONT_MAKE_LINE`, rendered ahead
+    in the owner's language) in place of "Okay, I'll stop there."; a bare
+    stop ends the speech and the make goes on. The asker-or-owner rule
+    above holds on both. Tests:
+    `a_line_taking_a_make_back_must_call_make_skill`,
+    `never_mind_said_over_the_answer_drops_the_make`,
+    `a_bare_stop_over_the_answer_keeps_the_make`.
+
     The `request` parameter says never to
     call it for an ask the person takes back in the same line ("make a
     skill that waters my plants. Actually, never mind."). Only a make
