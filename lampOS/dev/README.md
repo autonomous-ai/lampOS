@@ -101,12 +101,22 @@ More in [Concepts](concepts.md).
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
 9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
+## Part 3: Showcase programs
+
+Six complete programs, simple to advanced. Read them, run them, change them.
+
+1. [Hello nod](showcase/hello-nod/README.md): a 15-line reflex. Back at your desk: a small nod and a warm glow.
+2. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
+3. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
+4. [See you](showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+5. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+6. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+
 ## Going further
 
 - **Run it on the lamp:** save the [first program](python/README.md#a-first-program) as `hello.py`,
   then `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
 - **No lamp yet?** Run `lm sim`.
-- **The showcase:** [six programs](showcase/), from a 15-line reflex to one that runs all day.
 
 ## How-to guides
 
