@@ -33,7 +33,10 @@ design says.
 
 ## What is done
 
-- **Channels**: every bus topic (`Bus::topics`), read again every 2 s; schema
+- **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
+  those that stay on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`: a person's body
+  sounds, #7685, and what the lamp did, #7757), never channels, so no client
+  reads one, switched on or not; schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
   an object is still sent as it is). Each channel also says `lamp_kind`, an
@@ -282,7 +285,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 48 end-to-end + 1 reference-examples, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 49 end-to-end + 1 reference-examples, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 

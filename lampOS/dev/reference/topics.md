@@ -660,7 +660,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`controls/state`](#topic-controls-state) | `lamp_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `lamp_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `lamp-controls --touch` |
 | [`controls/touch_state`](#topic-controls-touch_state) | `lamp_msgs/TouchState` | latest | at least every 100 ms; each good for 300 ms | 10 a second | Each touch source's state now, and its events kept |
-| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a cla… |
+| [`ears/body`](#topic-ears-body) | `lamp_msgs/BodySound` | event | as it happens | off on a product lamp | Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. |
 | [`ears/classes`](#topic-ears-classes) | `lamp_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence; Ears publishes it only with `LAMP_EAR… |
 | [`ears/level`](#topic-ears-level) | `lamp_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
 | [`ears/sudden`](#topic-ears-sudden) | `lamp_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
@@ -1165,6 +1165,8 @@ Example values (made up from the type, not from a lamp):
 ### `ears/body`
 
 **Type** `lamp_msgs/BodySound` v1 · **Kind** event · **Rate** as it happens · **Seen** off on a product lamp: on with `LAMP_EARS_BODY_SOUNDS=on` (and `LAMP_EARS_CLASSES=on`) in lamp-ears; even then nothing is told until a bar is measured (docs/switches.md)
+
+Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is told of this topic, even switched on. It is for the lamp's own skills.
 
 One sound of the person near the lamp heard (`cough`, `throat_clear`, `sneeze`, `sniff` or `wheeze`), with its score and the capture-clock time of its window's end; told once on the rise past a class's measured bar; no audio, no words, no name; stays on the lamp, in no list the cloud, telemetry, the usage reports, memory or the voice reads; only with `LAMP_EARS_BODY_SOUNDS=on` (#7685, ears.md "Body sounds")
 
@@ -4752,7 +4754,7 @@ Health, heat, power, updates and the lamp's own state.
 | [`board/heat`](#topic-board-heat) | `lamp_msgs/BoardHeat` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha… |
 | [`board/state`](#topic-board-state) | `lamp_msgs/BoardState` | latest | at least every 5 s; each good for 15 s | 1 in 4 s | The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked |
 | [`diagnostics`](#topic-diagnostics) | `lamp_msgs/Diagnostic` | event | at least every 1 s | 19 a second | — |
-| [`lamp/did`](#topic-lamp-did) | `lamp_msgs/LampDid` | event | as it happens | not seen on the lamp read | One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 cha… |
+| [`lamp/did`](#topic-lamp-did) | `lamp_msgs/LampDid` | event | as it happens | not seen on the lamp read | Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. |
 | [`lamp/health`](#topic-lamp-health) | `lamp_msgs/Health` | latest | at least every 5 s; each good for 15 s | 2 in 4 s | How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported |
 | [`lamp/online`](#topic-lamp-online) | `lamp_msgs/Online` | latest | at least every 1 s | 1.2 a second | `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline |
 | [`lamp/pause`](#topic-lamp-pause) | `lamp_msgs/Pause` | latest | as it happens | none in 4 s | Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause") |
@@ -4901,6 +4903,8 @@ Example values (made up from the type, not from a lamp):
 ### `lamp/did`
 
 **Type** `lamp_msgs/LampDid` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client is told of this topic. It is for the lamp's own parts.
 
 One outward action the lamp took, with its reason: who decided (the part and the skill or rule), what (spoke, moved, lit, started a task), a short fact in plain words as the reason (at most 120 characters; what the lamp measured or decided, never a word a person said), when and how it went (done, refused, cut); local, kept in memory for an hour (200 at most) by the voice, nothing else reads it (#7757)
 
