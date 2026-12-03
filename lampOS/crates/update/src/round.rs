@@ -554,6 +554,48 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
             .log_round(outcome.kind(), &outcome.kept(), outcome.sequence());
         return outcome;
     }
+    let developer = crate::developer::Paths::under(&config.root);
+    if developer.installed() && developer.pending.exists() {
+        let result = developer.change(false, &mut |args| match args {
+            ["active", unit] => {
+                let states = run.world.systemd.states(&[(*unit).to_owned()])?;
+                let state = states
+                    .iter()
+                    .find(|state| state.unit == *unit)
+                    .ok_or_else(|| format!("missing state for {unit}"))?;
+                match state.active.as_str() {
+                    "active" | "reloading" | "activating" => Ok(true),
+                    "inactive" | "failed" | "deactivating" => Ok(false),
+                    _ => Err(format!("unknown active state for {unit}")),
+                }
+            }
+            ["daemon-reload"] => run.world.systemd.reload().map(|()| true),
+            ["stop", unit] => run.world.systemd.stop(unit).map(|()| true),
+            ["restart", unit] => run.world.systemd.restart(unit).map(|()| true),
+            ["try-restart", unit] => {
+                let states = run.world.systemd.states(&[(*unit).to_owned()])?;
+                if states.iter().any(|state| state.running()) {
+                    run.world.systemd.restart(unit)?;
+                }
+                Ok(true)
+            }
+            _ => Err("unsupported developer lifecycle action".into()),
+        });
+        if let Err(why) = result {
+            // Recovery is optional to the update, not to closing the kit.
+            // Try every closure even if change failed before its rollback,
+            // retain the debt, and let a fixing build be fetched and applied.
+            let closure = developer.close_for_update(&mut |unit| run.world.systemd.stop(unit));
+            let line = match closure {
+                Ok(()) => format!("kit recovery deferred; kit closed; continuing update: {why}"),
+                Err(error) => format!(
+                    "kit recovery deferred; closure incomplete ({error}); continuing update: {why}"
+                ),
+            };
+            run.say(&line);
+            run.records.log("kit-recovery-deferred", &line);
+        }
+    }
     run.refresh_writer();
     let mut outcome = run.acting();
     if let Some(too_old) = run.climb.take()
@@ -2525,6 +2567,9 @@ impl Run<'_, '_> {
             write_whole(&path, text.as_bytes(), 0o644)
                 .map_err(|error| format!("{unit} cannot be written: {error}"))?;
         }
+        crate::developer::Paths::under(&self.config.root)
+            .reconcile()
+            .map_err(|error| format!("developer wiring: {error}"))?;
         self.world.systemd.reload()
     }
 

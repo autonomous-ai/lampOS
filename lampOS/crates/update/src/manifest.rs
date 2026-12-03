@@ -41,8 +41,11 @@ pub const SCHEMA: u32 = 1;
 /// settings ([`MODELS_ENV_UPDATER`]). 12: lamp-update's own switch file
 /// among the settings ([`UPDATE_ENV_UPDATER`], #6607). 13: the factory's
 /// acceleration drop-in admitted and moved aside ([`ACCELERATION_UPDATER`],
-/// #7946).
-pub const UPDATER: u64 = 13;
+/// #7946). 14: the developer kit unit and shared setting before switching
+/// parts ([`DEVELOPER_KIT_UPDATER`], #9418).
+pub const UPDATER: u64 = 14;
+/// The developer kit: install its unit and shared owner setting before parts switch.
+pub const DEVELOPER_KIT_UPDATER: u64 = 14;
 
 /// The level every product build asks for since #7946: an updater at 12 or
 /// below refuses the factory's acceleration drop-in

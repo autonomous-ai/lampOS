@@ -807,3 +807,182 @@ fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
     // The switch is done: no journal is left to list the note.
     assert!(!lamp.exists("/var/lib/lampos-update/journal.json"));
 }
+
+#[test]
+fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
+    use lamp_update::developer;
+    for on in [false, true] {
+        for crashes in [false, true] {
+            let mut lamp = product_lamp();
+            let setting = lamp.root.join(developer::FLAG.trim_start_matches('/'));
+            if on {
+                fs::create_dir_all(setting.parent().unwrap()).unwrap();
+                fs::write(&setting, developer::ON).unwrap();
+            }
+            let eyes = if crashes {
+                "eyes 2 which crashes"
+            } else {
+                "eyes 2"
+            };
+            publish(
+                &mut lamp,
+                manifest::DEVELOPER_KIT_UPDATER,
+                &[("lamp-eyes", eyes), ("lamp-bridge", "bridge 1")],
+                &[
+                    ("lamp-eyes.service", eyes_unit()),
+                    (
+                        developer::BRIDGE,
+                        include_str!("../../../../deploy/product/lamp-bridge.service").into(),
+                    ),
+                ],
+            );
+            let outcome = lamp.round();
+            if crashes {
+                assert!(
+                    matches!(outcome, Outcome::RolledBack { after: Ok(()), .. }),
+                    "{outcome:?} {:?}",
+                    lamp.said
+                );
+                assert!(!lamp.exists("/etc/systemd/system/lamp-bridge.service"));
+                assert!(
+                    link(
+                        &lamp,
+                        "/etc/systemd/system/lampos.target.wants/lamp-bridge.service"
+                    )
+                    .is_none()
+                );
+            } else {
+                assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+                assert_eq!(
+                    link(&lamp, "/opt/lampOS/bridge/current"),
+                    Some(sha("bridge 1"))
+                );
+            }
+            assert_eq!(setting.exists(), on);
+            if on {
+                assert_eq!(fs::read_to_string(setting).unwrap(), developer::ON);
+            }
+        }
+    }
+}
+
+#[test]
+fn developer_kit_level_thirteen_climbs_before_the_new_part_is_added() {
+    use lamp_update::developer;
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = product_lamp();
+    lamp.config.updater = 13;
+    lamp.config.self_switch = true;
+    lamp.systemd.self_recovery = Ok(());
+    let recovery = lamp.root.join(own::BACK.trim_start_matches('/'));
+    fs::create_dir_all(recovery.parent().unwrap()).unwrap();
+    fs::write(&recovery, "independent recovery").unwrap();
+    fs::set_permissions(&recovery, fs::Permissions::from_mode(0o755)).unwrap();
+    publish(
+        &mut lamp,
+        manifest::DEVELOPER_KIT_UPDATER,
+        &[
+            ("lamp-eyes", "eyes 1"),
+            ("lamp-bridge", "bridge 1"),
+            ("lamp-update", "update 2"),
+        ],
+        &[
+            ("lamp-eyes.service", eyes_unit()),
+            (
+                developer::BRIDGE,
+                include_str!("../../../../deploy/product/lamp-bridge.service").into(),
+            ),
+        ],
+    );
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::Climbs { needed: 14, .. }),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    assert!(!lamp.exists("/etc/systemd/system/lamp-bridge.service"));
+    lamp.config.updater = manifest::UPDATER;
+    assert_eq!(
+        lamp.confirm(&sha("update 2")),
+        own::Confirm::Confirmed,
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(lamp.exists("/etc/systemd/system/lamp-bridge.service"));
+}
+
+#[test]
+fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a_fix() {
+    use lamp_update::developer;
+    for fault in ["none", "restart", "invalid debt"] {
+        let fails = fault != "none";
+        let mut lamp = product_lamp();
+        let paths = developer::Paths::under(&lamp.root);
+        fs::write(paths.units.join(developer::BRIDGE), "bridge unit").unwrap();
+        for unit in [
+            "lamp-tasks.service",
+            "lamp-control.service",
+            developer::BRIDGE,
+        ] {
+            fs::write(paths.units.join(unit), eyes_unit()).unwrap();
+            lamp.systemd.units.insert(
+                unit.into(),
+                Running {
+                    active: "active".into(),
+                    sub: "running".into(),
+                    pid: 8,
+                    ..Running::default()
+                },
+            );
+        }
+        fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+        fs::write(&paths.flag, developer::ON).unwrap();
+        fs::write(&paths.pending, r#"{"restore":["lamp-tasks.service"]}"#).unwrap();
+        // A previous failed transition stopped Tasks. Recovery must restart it,
+        // rather than let try-restart silently skip the inactive reader.
+        lamp.systemd
+            .units
+            .get_mut("lamp-tasks.service")
+            .unwrap()
+            .active = "inactive".into();
+        if fault == "invalid debt" {
+            fs::write(&paths.pending, "invalid debt").unwrap();
+        }
+        if fault == "restart" {
+            lamp.systemd
+                .refused_restarts
+                .push("lamp-tasks.service".into());
+        }
+        publish(
+            &mut lamp,
+            manifest::DEVELOPER_KIT_UPDATER,
+            &[("lamp-eyes", "eyes 2")],
+            &[("lamp-eyes.service", eyes_unit())],
+        );
+        let outcome = lamp.round();
+        assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(link(&lamp, "/opt/lampOS/eyes/current"), Some(sha("eyes 2")));
+        assert!(!lamp.channel.fetched.is_empty());
+        assert!(!paths.flag.exists());
+        assert_eq!(paths.pending.exists(), fails);
+        assert_eq!(lamp.calls()[0], "stop lamp-bridge.service");
+        if fault != "invalid debt" {
+            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+        }
+        if fails {
+            assert!(lamp.calls().contains(&"stop lamp-control.service".into()));
+            assert!(
+                lamp.said
+                    .iter()
+                    .any(|line| line.contains("kit recovery deferred"))
+            );
+            assert!(!lamp.systemd.units.contains_key(developer::BRIDGE));
+        } else {
+            assert!(!lamp.calls().contains(&"stop lamp-control.service".into()));
+            assert_eq!(lamp.systemd.units["lamp-tasks.service"].active, "active");
+            // Recovery restores Tasks, and the update may restart it again.
+            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+        }
+    }
+}

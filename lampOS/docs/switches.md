@@ -37,7 +37,7 @@ on or removed.
 - **Counted as:** `on`, `now`, `until`, `off` or `setting`, for the counts
   (see "The count").
 - Paths, sockets and test hooks (`LAMP_*_SOCKET`, `LAMP_*_DIR`, `LAMP_*_FILE`,
-  `LAMP_*_TEST_*`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
+  `LAMP_*_TEST_*`, `LAMP_BRIDGE_APPS`, `LAMP_BUS`, `LAMP_BUS_ROOT`, `LAMP_CLOCK`) and tuning numbers
   (speeds, poses, reaches) are left out: they configure, they don't turn a
   behaviour on.
 
@@ -1523,3 +1523,22 @@ base updater service using its managed `update/current` link. Other
 installations and older non-product manifests keep the off default. The
 settings allowlist, signed helper request and three-way local-edit policy
 are unchanged; see [updates](updates.md#product-service-units-and-settings-over-the-air).
+
+## Connect SDK and the developer kit (#9438)
+
+The app's existing Connect SDK (`control.set`) controls the kit. The sole
+choice is `/etc/systemd/system/lamp-control.service.d/developer.conf`, exactly
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`: root-owned regular0644 file in a
+root0755 directory. Missing/invalid means Off. `lamp_msgs::kit::on()` is the
+shared check; Bridge uses read-only `lamp-setup kit check` as ExecCondition.
+Root's optional `lamp-setup kit on|off` changes this same choice. The former
+`/etc/lampOS/kit/on` and environment opt-ins are ignored; no new app UI or user
+SSH is required.
+
+The transition holds the updater lock, stops Bridge first, changes the setting,
+reloads and restores active Eyes/Tasks, restarts Control, then starts Bridge
+last for On. Off closes Bridge and the local-agent door before replying.
+Durable developer.pending recovery remains; reset removes both setting and
+debt. Installation preserves the existing app choice and creates no shared
+unit links. Camera permits, physical privacy and actuator bounds still apply.
+See [developer kit product lifecycle](developer-kit-product.md).

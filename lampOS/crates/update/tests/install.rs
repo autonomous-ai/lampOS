@@ -1552,7 +1552,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 32, "{gated:?}");
+    assert_eq!(gated.len(), 33, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -9641,6 +9641,27 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
     // The product's, the generic package's, the two per-lamp copies and the
     // attended pilot's: a check that found none would pass on nothing.
     assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
+}
+
+#[test]
+fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let paths = lamp_update::developer::Paths::under(&lamp.root);
+    assert!(!paths.flag.exists());
+    for unit in lamp_update::developer::READERS {
+        let path = paths.units.join(format!("{unit}.d/developer-kit.conf"));
+        assert!(fs::symlink_metadata(&path).is_err());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("../lamp-control.service.d/developer.conf", path).unwrap();
+    }
+    lamp.install().unwrap();
+    for unit in lamp_update::developer::READERS {
+        assert!(
+            fs::symlink_metadata(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_err()
+        );
+    }
+    assert!(!paths.flag.exists());
 }
 
 /// lamp-control's state folder keeps the owner's yes to a skill's task

@@ -1,0 +1,94 @@
+# Developer kit product lifecycle
+
+The app's existing **Connect SDK** setting (`control.set`) is the kit switch.
+Turn it on to start Bridge; turn it off to stop Bridge. There is no new app
+row, pairing step, or user SSH command. Organisers can additionally use root's
+`lamp-setup kit on|off`; it changes the same setting, not an override.
+
+The sole stored choice is
+`/etc/systemd/system/lamp-control.service.d/developer.conf`, containing exactly
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`. The shared `lamp_msgs::kit::on()`
+checks this one file: root-owned, regular, mode0644, in a root-owned0755
+folder, with a non-writable traversable systemd parent. Missing, unreadable,
+symlinked, wrong-owner/mode or malformed settings fail closed.
+`lamp_update::developer::on()` uses the same check. The former
+`/etc/lampOS/kit/on` and environment opt-ins no longer enable the kit.
+
+With the kit installed, the app and organiser command enter the same
+updater-locked transition before reporting success. It stops Bridge first,
+atomically writes/removes developer.conf, reloads systemd, restores previously
+active Eyes/Tasks, restarts Control, and starts Bridge last for On. Off also
+removes the local-agent drop-in, as Connect SDK did before. Control keeps its
+product-local sockets with the network door shut. Repeated On makes no changes
+when Bridge is already running; a stopped Bridge is brought back. Off always
+stops a stray Bridge. Before kit installation, the app keeps its existing
+Control-only path. Both app On and Off acquire the updater lock before
+checking installation, and keep it through any legacy write/restart. A kit
+installed while a request waits is therefore handled by the kit transition;
+an updater holding the lock past 8 s refuses the request without mutation.
+The organiser command still requires effective uid0 before
+any write and exposes no alternate path argument.
+
+`lamp-setup kit check` is read-only and needs no root. Bridge runs as `lampos`
+in `lampos-parts.slice`; its condition names developer.conf and its
+`ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check` verifies content
+and metadata, so presence alone is insufficient. No provider key or privileged
+Bridge execution is added.
+
+The existing recovery record is
+`/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
+before any service stop and records only previously active Eyes/Tasks. Failed
+transitions close the shared choice and local-agent door, attempt all reader
+closures, and retain recovery debt. The next updater round attempts recovery
+before fetching. If recovery fails, it removes both choices and attempts to stop
+Bridge, Eyes, Tasks and Control, retains the debt, logs any incomplete closure,
+and continues fetching and applying updates so a fixing build can arrive.
+This fallback also runs for unreadable debt or a failed state query before the
+normal rollback. Inactive readers are not revived. A state-query failure in an
+app/CLI transition changes nothing. Success is returned only after the requested transition;
+the marker is then removed. Host fixtures cover On, Off, repeated live toggles,
+locking and failure recovery. The request-to-completed-transition target is
+under10s; actual systemd/lamp timing remains unmeasured here.
+
+Install, upgrade and rollback preserve the existing Connect SDK choice. No
+second setting is created or imported. Reconciliation removes only recognized
+obsolete `developer-kit.conf -> ../lamp-control.service.d/developer.conf`
+links; it creates none. Foreign wiring is preserved/refused, while other owned
+links are still cleaned. Reload debt is written first; the installer itself
+starts nothing. An already-enabled Connect SDK choice is read directly by the
+new runtime and Bridge unit on their next start.
+
+The original dangling-link failure was a filesystem-consumer failure. In
+systemd v252, the [drop-in loader](https://github.com/systemd/systemd/blob/v252/src/core/load-dropin.c#L90-L110)
+calls [config_parse](https://github.com/systemd/systemd/blob/v252/src/shared/conf-parser.c#L271-L284),
+which logs ENOENT at debug level and returns zero. A dangling .conf link adds
+no settings and does not itself fail unit loading. The new lifecycle removes
+that dependency entirely rather than relying on missing-target behavior.
+
+The combined product reset plan has 68 paths within the 96-path bound; it also
+retains the whole-person-folder and Voice-mark cleanup from #9332. Its new
+hash is registered while all previously shipped plan hashes remain accepted.
+
+Reset stops `lampos.target`, including Bridge, then clears developer.conf,
+developer.pending, the local-agent choice, the obsolete `/etc/lampOS/kit`
+folder, and the entire
+`/var/lib/lampos-bridge` application store. The Bridge unit creates its store
+with `StateDirectory=lampos-bridge`, mode 0700, and sets
+`LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
+
+Bridge-bearing releases require updater level 14, since older compiled product
+lists do not include Bridge. Kit implementation lives under `dev/`: `bridge`,
+`mirror`, and this `product` lifecycle helper. Camera publication, Tasks'
+think/fast endpoint, and the skills helper are separate implementation cuts;
+they must use the shared Connect SDK check. Physical privacy, software mute,
+camera permits, and actuator safety remain authoritative. This lifecycle does
+not grant a camera permit or create a second camera owner.
+
+No device timing, publication, socket readiness, or privacy-revocation result is
+claimed by host tests. The bridge's first cut does not implement `--version`.
+`memory/call` remains explicitly refused; its 0600 socket belongs to
+lampos-memory. This change neither alters memory permissions nor claims that
+service as an integrated pass.
+
+Diagnostic exports count omitted Bridge journal lines under `lamp-bridge` in
+`left-out.json`, matching the product unit census. Their text remains omitted.

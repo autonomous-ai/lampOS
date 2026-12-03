@@ -1,0 +1,38 @@
+# Connect SDK is the kit switch; the organiser CLI writes the same setting.
+# The read-only Setup check validates ownership, mode, type and content.
+[Unit]
+Description=lampOS developer bridge (lamp-bridge)
+PartOf=lampos.target
+ConditionPathExists=/var/lib/lampos-setup/done
+ConditionPathExists=/etc/systemd/system/lamp-control.service.d/developer.conf
+After=local-fs.target network-online.target lamp-eyes.service lamp-tasks.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=lampos
+Group=lampos
+Slice=lampos-parts.slice
+Nice=10
+Environment=LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps
+StateDirectory=lampos-bridge
+StateDirectoryMode=0700
+# The first bridge binary is usable by hand; the product unit gates launch.
+ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
+ExecStart=/opt/lampOS/bridge/current/lamp-bridge
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-bridge
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=lampos.target
