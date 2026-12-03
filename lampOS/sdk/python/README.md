@@ -894,7 +894,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp ls [--topics\|--services]` | the ROS-style door ([docs/ros-door.md](../../docs/ros-door.md), the `bus` grant): every topic with its type and every service this pairing may use. All of these take `--lamp ID_OR_ADDRESS` and `--json` (JSON Lines) |
 | `lamp echo TOPIC [--once] [--timeout S]` | each message on a topic as it comes; `--once` ends after one (5 s unless `--timeout`) |
 | `lamp hz TOPIC [--window N] [--seconds S] [--timeout S]` | messages a second a topic says |
-| `lamp pub TOPIC JSON [--latest]` | one message on your own topic (`app/<id>/...` or `demo/...` only); `--latest` keeps it for who listens later |
+| `lamp pub TOPIC JSON [--latest]` | one message on your own topic (`app/<id>/...` or `demo/...` only); `--latest` keeps it, and the topic, for who listens later. Without `--latest` a topic lives only while its publisher runs: a one-shot `lamp pub`'s topic is gone when the command ends |
 | `lamp call SERVICE [JSON] [--timeout S] [--no-wait]` | a service by name (`voice/say`, `body/mood`, ...): its answer; for a gesture or move on `body/mood`, waits for the body's word unless `--no-wait` |
 | `lamp fast PROMPT [--system TEXT] [--no-persona] [--timeout S]` | think fast: a line from the lamp's chat model |
 | `lamp slow TASK [--timeout S]` | think slow: a task for the lamp's agent, its steps, then its answer |
