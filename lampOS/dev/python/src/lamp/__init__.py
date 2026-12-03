@@ -191,8 +191,10 @@ def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITH
     return _the_lamp().say(text, retries=retries, timeout=timeout)
 
 
-def think_fast(prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0) -> str:
-    return _the_lamp().think_fast(prompt, system, persona=persona, timeout=timeout)
+def think_fast(
+    prompt: str, system: str | None = None, *, persona: bool = True, say: bool = False, timeout: float | None = 30.0
+) -> str:
+    return _the_lamp().think_fast(prompt, system, persona=persona, say=say, timeout=timeout)
 
 
 def think_slow(
@@ -202,8 +204,9 @@ def think_slow(
     on_state: Callable[[str, float], Any] | None = None,
     *,
     wait: bool = True,
+    say: bool = False,
 ) -> Any:
-    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait)
+    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait, say=say)
 
 
 def features() -> frozenset[str] | None:

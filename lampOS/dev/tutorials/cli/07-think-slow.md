@@ -40,12 +40,14 @@ step 0: Reading the request
 step 1: Looking it up
 step 2: Writing the answer
 Sunny tomorrow, 24 C.
+note: a lamp from before the 3 Dec evening build also says the answer aloud, --say or not
 ```
 
 Expected, from `lm sim`: its states, its steps, then its answer. A lamp as shipped sends no
-steps: you see its states, then its answer. The agent can use tools, and the lamp may
-say the answer aloud. Ctrl-C or the timeout (`--timeout`, 600 s) ends your wait, not the
-task: don't send it again.
+steps: you see its states, then its answer. The agent can use tools. Add `--say` to have
+the lamp say the finished answer, at a quiet moment with someone there; a lamp from before the
+3 Dec evening build says it anyway, as the last line notes. Ctrl-C or the
+timeout (`--timeout`, 600 s) ends your wait, not the task: don't send it again.
 
 **Which agent is yours?** On a lamp, `lm call tasks/call '{"op":"targets"}' --json` lists the
 targets: `lamp`'s `engine` is the agent `lm slow` uses, and `engines` all the lamp has; the

@@ -332,7 +332,7 @@ def test_fast_and_slow_think(capsys, bridge, at):
     assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
-    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")
+    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n{cli._SLOW_SAYS_IT}\n")
 
 
 def test_slow_displays_agent_progress_words_and_keeps_them_in_json(capsys, bridge, at, monkeypatch):
@@ -378,9 +378,9 @@ def test_slow_says_how_long_its_task_has_been_at_it(capsys, bridge, at, monkeypa
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
     lines = out.splitlines()
     assert code == 0 and lines[:5] == ["queued", "starting", "working", "step 1: call web_search", "step 2: reply"]
-    ticks = lines[5:-1]
+    ticks = lines[5:-2]
     assert 2 <= len(ticks) <= 4 and all(re.fullmatch(r"working, \d+ s", tick) for tick in ticks), lines
-    assert lines[-1] == ANSWER
+    assert lines[-2:] == [ANSWER, cli._SLOW_SAYS_IT]  # and, once, the note on a lamp that says it anyway
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--json", "--lamp", at)
     states = [json.loads(line)["state"] for line in out.splitlines() if '"state"' in line]
     assert states[:3] == ["queued", "starting", "working"]

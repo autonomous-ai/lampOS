@@ -76,6 +76,8 @@ _ROOM_WITHIN = 10.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
+# What a bridge from before think/slow's {task, say} answers a request with say (slow.rs).
+_SLOW_SHAPE = "expected {task: string}"
 # The states of a task on its way that think_slow() says as they change, and how often it says a
 # state again while the task stays in it (RD-8: a 168 s job said nothing).
 _PROGRESS_STATES = ("queued", "starting", "working")
@@ -758,17 +760,28 @@ class Lamp:
         return answer
 
     def think_fast(
-        self, prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0
+        self,
+        prompt: str,
+        system: str | None = None,
+        *,
+        persona: bool = True,
+        say: bool = False,
+        timeout: float | None = 30.0,
     ) -> str:
         """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast).
 
         It answers as the lamp: the lamp's own character first, then ``system`` (add your own
         instructions there), then the prompt. ``persona=False`` makes it a plain model call, for
-        JSON or labels: only ``system`` and the prompt.
+        JSON or labels: only ``system`` and the prompt. It returns the text and says nothing,
+        unless ``say=True``: then the lamp also says it, word for word, as say() does, before it
+        is returned; a say the lamp didn't make is logged as a warning, with why, and the text is
+        returned all the same.
         """
         _check_sentence(prompt, "a prompt", "A warm one-line hello")
         if not isinstance(persona, bool):
             raise TypeError(f"persona is True (answer as the lamp) or False (a plain model call), not {persona!r}")
+        if not isinstance(say, bool):
+            raise TypeError(f"say is True (the lamp says the answer too) or False (text only), not {say!r}")
         request: dict[str, Any] = {"prompt": prompt}
         if system is not None:
             request["system"] = system
@@ -779,6 +792,10 @@ class Lamp:
         if not isinstance(text, str):
             why = answer.get("error") if isinstance(answer, dict) else None
             raise ServiceError(f"think/fast: {why}" if why else f"think/fast answered no text: {answer!r}")
+        if say:
+            said = self.say(text) if text.strip() else {"outcome": "not said", "why": "the answer is empty"}
+            if not isinstance(said, dict) or said.get("outcome") != "spoken":
+                log.warning("lamp: think fast's answer wasn't said: %s", said)
         return text
 
     def think_slow(
@@ -789,6 +806,7 @@ class Lamp:
         on_state: Callable[[str, float], Any] | None = None,
         *,
         wait: bool = True,
+        say: bool = False,
     ) -> Any:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
@@ -807,14 +825,18 @@ class Lamp:
         seconds since it was handed over: a job of minutes is never silent.
 
         The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
-        ``.store``. The lamp may also say a finished task's news by itself, aloud, unless the
-        kit's tasks are kept from its news (#9461).
+        ``.store``. ``say=True`` has the lamp say the finished answer aloud, as its own task news
+        says things (a quiet moment, someone in the room: the bridge's {task, say} of #9418, 3
+        Dec); by default it says nothing. A lamp from before that says it anyway, and refuses
+        ``say``: the task is then asked again without it, as nothing was handed over.
 
         ``wait=False`` returns once the agent has the task: a SlowTask, followed here as it goes,
         whose ``.status()`` is its state now and ``.answer()`` waits for its end. It has no
         cancel: a task handed over can't be stopped from here.
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
+        if not isinstance(say, bool):
+            raise TypeError(f"say is True (the lamp says the answer) or False (it doesn't), not {say!r}")
         deadline = None if timeout is None else time.monotonic() + timeout
         # Listen before the task is handed over: the events are a stream the bridge keeps nothing
         # of, and a task can be queued, or done, the moment it is taken. The bridge makes the
@@ -834,7 +856,15 @@ class Lamp:
             ) from None
         following = False
         try:
-            started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
+            request: dict[str, Any] = {"task": task, "say": True} if say else {"task": task}  # say only when asked
+            try:
+                started = self.call("think/slow", request, timeout=max(0.0, _left(deadline, cap=30.0)))
+            except ServiceError as error:
+                # A bridge from before {task, say} refuses the field before handing anything over
+                # (slow.rs: "expected {task: string}"), and its lamp says the answer anyway.
+                if not say or _SLOW_SHAPE not in str(error):
+                    raise
+                started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
             task_id = started.get("task_id") if isinstance(started, dict) else None
             store = started.get("store") if isinstance(started, dict) else None
             if task_id is None or store is None:

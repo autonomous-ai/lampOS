@@ -34,7 +34,7 @@ Answer: Hello
 ```
 
 A real model may word it differently; `lm sim` always answers `Time for a short walk.`
-Add `persona=False` for a plain model answer. With think fast off, the call raises `ServiceError`.
+Add `persona=False` for a plain model answer, and `say=True` to have the lamp say it too. With think fast off, the call raises `ServiceError`.
 An answer takes about a second: keep it out of a loop that handles every message.
 
 Next → [Think slow](09-think-slow.md)
