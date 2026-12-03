@@ -1726,6 +1726,24 @@ impl Shared {
         *self.private.lock().expect("private") = Some(private);
     }
 
+    /// The ROS-style layer as lamp-control starts it: whether the lamp is
+    /// private, read from `watch` as the speaker reads it (so the layer's
+    /// sensor topics are listed while the privacy switch is off, and gone
+    /// while it is on, with or without the apps), then the layer itself.
+    /// With no bus nothing feeds `watch`, so the lamp stays private to the
+    /// layer: nothing could say it is not.
+    pub fn wire_ros(
+        self: &Arc<Self>,
+        bus: Option<lamp_bus::Bus>,
+        watch: &Arc<Mutex<Watch>>,
+        router: Arc<dyn crate::ros::session::Router>,
+    ) {
+        if bus.is_some() {
+            self.set_private(crate::speaker::gates(Some(watch.clone())).0);
+        }
+        self.set_ros_layer(bus, router);
+    }
+
     /// The ROS-style layer's own parts, once: its feeds (one for the lamp,
     /// reading the privacy switch as the door does), the bus a client's own
     /// topics go on, and the router of service calls.

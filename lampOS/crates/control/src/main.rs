@@ -633,8 +633,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let pair_cue = std::env::var(PAIR_CUE_ENVIRONMENT).as_deref() == Ok("on");
     shared.set_pair_cue(pair_cue);
     shared.set_poses(poses);
-    shared.set_ros_layer(
+    shared.wire_ros(
         bus.clone(),
+        &watch,
         Arc::new(lamp_control::ros::services::Services::new()),
     );
     eprintln!(
@@ -785,8 +786,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
             lamp_control::app_calls::start(bus, shared.clone());
             // An app's facts for Lamp's memory to the voice and its word
             // back; `apps.remember` is refused
-            // while the lamp is private, read as the speaker reads it.
-            shared.set_private(lamp_control::speaker::gates(Some(watch.clone())).0);
+            // while the lamp is private (set above, with the ROS layer).
             lamp_control::app_remember::start(bus, shared.clone());
             // An app's live context line (`apps.context`) to the voice, by
             // the same gates.
