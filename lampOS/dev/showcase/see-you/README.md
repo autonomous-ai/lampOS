@@ -8,7 +8,7 @@ When you stand up to leave after half an hour or more at the desk, the lamp turn
 
 ## Features it uses
 
-`lamp.listen` (`room/stood_up`), `lamp.think_fast` (one line in about a second), `lamp.latest` (`air/state`), `lamp.move` (a look their way, asked as a skill's, on a thread of its own while the voice speaks; it says why when the body drops it), `lamp.call` (`voice/say`, exact words at a quiet moment, begun within 8 s or not at all: `lamp.say` has no option for either).
+`lamp.listen` (`room/stood_up`), `lamp.think_fast` (one line in about a second), `lamp.latest` (`air/state`), `lamp.move` (a look their way, asked as a skill's, on a thread of its own while the voice speaks; it says why when the body drops it), `lamp.call` (`voice/say`, exact words, said now: `lamp.say` has no option for exact).
 
 ## Run it
 
@@ -59,9 +59,9 @@ try:
             line = ""
         line = line or "See you later."              # and when it wrote nothing: a plain goodbye
         looking = threading.Thread(target=look_their_way, args=({"left": -12, "right": 12}.get(left.get("side"), 0),))
-        looking.start()                              # it turns their way as it says goodbye, word for word, at a
-        try:                                         # quiet moment, begun within 8 s or not at all
-            said = lamp.call("voice/say", {"text": line, "exact": True, "quiet": True, "expires_in_ms": 8000})
+        looking.start()                              # it turns their way as it says goodbye, word for word, now:
+        try:                                         # a quiet-moment wait (15 s on a product lamp) outlasts the goodbye
+            said = lamp.call("voice/say", {"text": line, "exact": True})
         except lamp.LampError as e:                  # the voice didn't answer, or isn't there
             said = {"outcome": "not said", "why": str(e)}
         print(line, said)                            # {"outcome": "spoken"}, or why not
@@ -75,7 +75,7 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 1. `room/stood_up` tells once when someone at the desk stands up and leaves: how long they sat, which side they went.
 2. Think fast writes one line from the hour, the minutes and the air's feel; without it, or when it writes nothing, the lamp says a plain "See you later."
-3. It looks toward their side with a small nod up (`lamp.move`, on a thread that waits for it to play) as it asks the voice for the line at a quiet moment, with an 8 s expiry: a line not begun within 8 s of being asked is dropped. That bounds the wait to begin, not how long it plays, and whether they are still there is not checked again. A look the body drops is said ("no look: ..."), and the goodbye still goes.
+3. It looks toward their side with a small nod up (`lamp.move`, on a thread that waits for it to play) as it asks the voice for the line, said now: a product lamp waits up to 15 s for a quiet moment, longer than a goodbye may wait, so it does not ask for one. Whether they are still there is not checked again. A look the body drops is said ("no look: ..."), and the goodbye still goes.
 
 ## Try changing
 

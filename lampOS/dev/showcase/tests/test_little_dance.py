@@ -66,17 +66,34 @@ def test_it_rests_between_bars(fake, run):
     assert program.alive()
 
 
-def test_no_dance_without_music_someone_or_quiet(fake, run):
+def test_no_dance_without_music_or_while_the_lamp_talks(fake, run):
     fake.arrive("face")
     program = run("little-dance")
     time.sleep(10)  # someone there, no music
-    fake.music, fake.someone = True, False  # music, nobody there
-    time.sleep(10)
-    fake.arrive("face")
     fake.set_voice("speaking")  # music while the lamp talks with someone
+    fake.music, fake.beat_s, fake.loud_db = True, 0.5, 24.0
     time.sleep(10)
     assert moves(fake, "little-dance") == [], program.lines
     assert program.alive()
+
+
+def test_music_alone_is_enough_with_nobody_seen(fake, run):
+    # The lead on Kai (3 Dec): a dance needs no person seen, only music and a lamp not talking.
+    fake.music, fake.beat_s, fake.loud_db = True, 0.6, 24.0
+    assert not fake.someone
+    program = run("little-dance")
+    program.wait_for(lambda: moves(fake, "little-dance"), timeout=20, what="a dance with nobody seen")
+    move = moves(fake, "little-dance")[0]
+    assert check_move("little-dance", move["frames"], move["step_ms"]) is None
+    assert max(abs(frame[2]) for frame in move["frames"]) >= 12  # a sway big enough to see
+
+
+def test_no_voice_state_yet_counts_as_resting(fake, run):
+    # A quiet lamp may have said no voice/state yet: the dance doesn't wait for one forever.
+    fake.no_voice_state = True
+    fake.music, fake.beat_s, fake.loud_db = True, 0.6, 24.0
+    program = run("little-dance")
+    program.wait_for(lambda: moves(fake, "little-dance"), timeout=20, what="a dance with no voice state")
 
 
 def test_no_dance_on_stale_music_or_presence(fake, run):

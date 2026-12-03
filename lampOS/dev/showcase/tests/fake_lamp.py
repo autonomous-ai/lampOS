@@ -53,6 +53,7 @@ class FakeLamp(FakeBridge):
         self.activity = "away"
         self.sitting_since = None
         self.voice = "resting"
+        self.no_voice_state = False  # a test may make it a lamp that has said no voice/state yet
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
@@ -176,6 +177,8 @@ class FakeLamp(FakeBridge):
             "air/state": {"co2_ppm": int(self.co2), "feel": "fresh" if self.co2 < 800 else "fine" if self.co2 < 1200 else "stuffy",
                           "temperature": 30.0, "humidity": 40.0, "pm2_5": 5.0},
         })
+        if self.no_voice_state:
+            self.kept.pop("voice/state", None)
 
     def _tick(self) -> None:
         n = 0

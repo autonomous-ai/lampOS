@@ -1,14 +1,14 @@
 # A little dance
 
-**Level 3 · Intermediate · `lamp.move`** · `little-dance/main.py`, 92 lines
+**Level 3 · Intermediate · `lamp.move`** · `little-dance/main.py`, 90 lines
 
 ## What you'll see the lamp do
 
-Play music near the lamp while you're at the desk. After about ten seconds it joins in: it sways side to side in time, its head bobbing on each beat (on every second beat when the music is faster than 100 a minute), for a few bars; then it rests and listens, and dances again, a little bigger. Louder music, bigger moves. It starts a dance only when someone was seen at the desk in the last 3 s and nobody is talking with the lamp; a dance under way gives way the moment someone starts talking to it, and otherwise plays to its end (9.5 s at most).
+Play music near the lamp. After about ten seconds it joins in: it sways side to side in time, its head bobbing on each beat (on every second beat when the music is faster than 100 a minute), for a few bars; then it rests and listens, and dances again, a little bigger. Louder music, bigger moves. It starts a dance on music alone, with nobody seen needed, while nobody is talking with the lamp (no voice state yet counts as resting); a dance under way gives way the moment someone starts talking to it, and otherwise plays to its end (9.5 s at most).
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/classes`, `ears/level`, `room/presence`, `voice/state`), a move made for each song, asked as a skill's with `lamp.move` (it waits for the body's word: over, or dropped and why), a beat found in the room's loudness.
+`lamp.subscribe` (`ears/classes`, `ears/level`, `voice/state`), `lamp.latest` (`voice/state`, at start), a move made for each song, asked as a skill's with `lamp.move` (it waits for the body's word: over, or dropped and why), a beat found in the room's loudness.
 
 ## Run it
 
@@ -20,7 +20,7 @@ python main.py
 ## The code
 
 ```python
-"""A little dance: when music plays and you're at the desk, the lamp sways in time with it for a few
+"""A little dance: when music plays near it, the lamp sways in time with it for a few
 bars, then listens again. Louder music, bigger moves; it warms up into each song. It dances as a skill
 does, so the moment someone starts talking to the lamp, the dance gives way."""
 import random
@@ -31,7 +31,7 @@ import lamp
 
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
-seen = {}                        # the newest presence and voice state, with when they came
+voice = [{}]                     # the newest voice state: none yet counts as resting
 floor = [-60.0]                  # the room's quiet: the ears say it once they know it
 
 
@@ -69,7 +69,7 @@ def beat_seconds(loudness):
 def sway(beat, size):
     """Side to side, reaching a side on each beat with a bob (the arm dips, the head lifts), back through the middle."""
     step = beat / 2 if beat >= 0.6 else beat         # a quick beat is danced at half time
-    yaw, bob = 5 + 5 * size, 3 + 3 * size            # degrees from standing (pitch: + is up; yaw: + is right)
+    yaw, bob = 12 + 8 * size, 8 + 6 * size           # degrees from standing (pitch: + is up; yaw: + is right)
     frames = [[0, 0, 0, 0, 0]]
     for i in range(int(9 / (2 * step))):             # 9.5 s at most: the body takes 1.5 to 10
         frames += [[0, 0, 0, 0, 0], [bob, 0, yaw if i % 2 else -yaw, -bob / 2, -bob / 2]]
@@ -79,21 +79,19 @@ def sway(beat, size):
 def dance_when_it_fits():
     lamp.connect()
     lamp.subscribe("ears/level", hear)
-    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
-    lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
-    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
+    voice[0] = lamp.latest("voice/state") or {}      # a quiet lamp may say nothing new for a long time
+    lamp.subscribe("voice/state", lambda m: voice.__setitem__(0, m))
     moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
     while True:
         time.sleep(0.5)
         heard = [is_music for _, is_music in recent(music)]
         if len(heard) < 8 or not any(heard[-8:]):    # 4 s without music, or the ears went quiet: a new song next
             moves = 0
-        presence, at = seen.get("presence", ({}, 0.0))
-        someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        resting = voice[0].get("state", "resting") == "resting"
         loudness = recent(loud)
-        if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
-            continue                                 # fresh music, someone here, nobody talking with the lamp
+        if not (len(heard) >= 14 and sum(heard) >= 0.4 * len(heard) and resting and len(loudness) >= 60):
+            continue                                 # fresh music, nobody talking with the lamp
         if moves >= 3 or time.monotonic() < rest_until:
             continue                                 # a few bars a song, with a rest between
         size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]
@@ -116,7 +114,7 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `ears/classes` scores each half second for music: of the last 8 s, 80% must be music, the newest under 1.5 s old, with someone seen in the last 3 s and the voice resting; a sense gone quiet ends the song.
+1. `ears/classes` scores each half second for music (0.3 or more counts): of the last 8 s, 40% must be music, the newest under 1.5 s old, with the voice resting; a sense gone quiet ends the song.
 2. The beat is the lag (0.4 to 1 s) at which rises in `ears/level`'s loudness repeat best; the loudness over the room's quiet sets the size.
 3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`) with `lamp.move`, which waits until it has played: the moment someone starts talking to the lamp, the dance gives way, and `lamp.move` says why ("ended: by conversation").
 

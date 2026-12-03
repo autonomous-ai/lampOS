@@ -14,7 +14,7 @@ def test_now_thinks_a_line_turns_and_says_it(fake, run):
     prompt = calls(fake, "think/fast")[0]
     assert "50 minutes" in prompt["prompt"] and "stuffy" in prompt["prompt"] and "system" in prompt
     assert fake.says == [fake.think_fast_text]
-    assert calls(fake, "voice/say")[0] == {"text": fake.think_fast_text, "exact": True, "quiet": True, "expires_in_ms": 8000}
+    assert calls(fake, "voice/say")[0] == {"text": fake.think_fast_text, "exact": True}
     assert moves(fake, "see-you")[0]["frames"][1][2] < 0  # toward the left: base yaw to the lamp's left
     request = requests(fake, "see-you")[0]
     assert (request["source"], request["priority"]) == ("skill:see-you", "skill")
