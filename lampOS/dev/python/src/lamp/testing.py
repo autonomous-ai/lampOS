@@ -1013,7 +1013,9 @@ AGENT_PACE = 1.0
 
 class FakeAgent:
     """think/slow as the bridge gives it (Builder #4's #9433, lampOS/dev/bridge/src/slow.rs at
-    0cd5ab1110; the shape accepted on #9419): the request is exactly {"task"}, the answer
+    0cd5ab1110; the shape accepted on #9419): the request is {"task"}, or {"task", "say": true or
+    false} (#9418's contract, 3 Dec: whether the lamp says the finished answer; each kept in
+    ``says``), the answer
     {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
     {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
@@ -1046,14 +1048,18 @@ class FakeAgent:
         self.other_store_first = other_store_first  # a store made again has its own task 42 too
         self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
         self.requests: list[Any] = []
+        self.says: list[bool] = []  # each task's say: whether the lamp is to say its answer
         bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
         bridge.add_service("think/slow", self._start)
 
     def _start(self, request: Any) -> dict[str, Any]:
         if self.bridge.record:
             self.requests.append(request)
-        if not isinstance(request, dict) or set(request) != {"task"}:
-            raise RuntimeError("expected {task: string}")
+        if not isinstance(request, dict) or "task" not in request or not set(request) <= {"task", "say"}:
+            raise RuntimeError("expected {task: string, say?: bool}")
+        if not isinstance(request.get("say", False), bool):
+            raise RuntimeError("say is true or false")
+        self.says.append(request.get("say", False))
         if EVENTS not in self.bridge.subscribed() and self.bridge.record:
             self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
