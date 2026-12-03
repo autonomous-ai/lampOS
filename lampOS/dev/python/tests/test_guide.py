@@ -1,6 +1,7 @@
-"""The guide (lampOS/dev/README.md), run as a newcomer runs it, against a fake bridge that acts like
-a lamp: every `$ lm ...` line in its console blocks, and its first program (the page's first Python
-block: presence, a nod, a light and a hello).
+"""The start page (lampOS/dev/README.md) and the library's page (lampOS/dev/python/README.md), run
+as a newcomer runs them, against a fake bridge that acts like a lamp: every `$ lm ...` line in the
+start page's console blocks, its one install line, and the library page's first program (its
+first Python block: presence, a nod, a light and a hello).
 
 A console block's marker says how it is checked: `<!-- checked: fake -->` blocks speak, move or
 publish, so they run on the fake bridge only, and print exactly what the guide shows;
@@ -28,14 +29,15 @@ import lamp
 from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
 from lamp import _version, cli
 
-GUIDE = Path(__file__).resolve().parents[2] / "README.md"
+GUIDE = Path(__file__).resolve().parents[2] / "README.md"  # the start page
+LIBRARY = Path(__file__).resolve().parents[1] / "README.md"  # the library's page, with the first program
 NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
 SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as lm find finds it
 
 
 def first_program() -> str:
-    found = re.search(r"^```python\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
-    assert found, "the guide has no Python program"
+    found = re.search(r"^```python\n(.*?)^```$", LIBRARY.read_text(), re.S | re.M)
+    assert found, "the library's page has no Python program"
     return found.group(1)
 
 
@@ -117,8 +119,10 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
 
 
 def test_every_console_block_says_how_it_is_checked():
+    # The start page keeps one, lm doctor, which only reads; the rest went with Part 1's pages.
     steps = console_steps(GUIDE)
-    assert steps and {check for check, _, _ in steps} == {"fake", "read-only"}
+    assert steps and all(check in ("fake", "read-only") for check, _, _ in steps)
+    assert console_steps(LIBRARY) == []  # the library's page is Python only
 
 
 def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkeypatch):
@@ -155,7 +159,7 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
     monkeypatch.setattr(lamp.client, "connect", connect)
     monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no lamp
     started = time.monotonic()
-    exec(compile(first_program(), str(GUIDE), "exec"), {"__name__": "__main__"})
+    exec(compile(first_program(), str(LIBRARY), "exec"), {"__name__": "__main__"})
     return time.monotonic() - started
 
 
