@@ -44,10 +44,15 @@ It keeps the bus, the sockets its services call, the eyes' sight file, its own
 store, the lamp's skills folders (read only) and developer.conf. Bridge and its apps
 together have `MemoryMax=1G` (`OOMPolicy=continue`: an app past it is ended
 alone and Bridge starts it again), `TasksMax=512`, `CPUQuota=200%` and Unix
-and IP sockets only, with the kernel's tunables, modules, control groups and
-clock protected. The updater crate's test
+and IP sockets only, with the kernel's modules, control groups and clock
+protected. The updater crate's test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` fails when
-another product unit's path is left reachable.
+another product unit's path is left reachable. Bridge runs each deployed
+program in a user, mount and process namespace of its own, with its own
+`/proc` (`--app-namespaces`, util-linux's `unshare`, as the lamp's agents are
+started): its ids are its own, mapped to themselves, so it reaches Bridge, the
+network and its own folder as before, and its `/proc` lists only its own
+processes. Its logs, stop, restart and exit codes are as before.
 
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced

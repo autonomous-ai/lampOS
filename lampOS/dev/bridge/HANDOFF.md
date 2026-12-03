@@ -40,7 +40,16 @@ its condition reads. Together they have at most 1 GiB of memory (an app past
 it is ended alone, and the bridge starts it again), 512 tasks and two of the
 lamp's 8 cores, and Unix and IP sockets only. lamp-update's test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` holds every
-product unit's paths to it.
+product unit's paths to it. The unit gives `--app-namespaces`: each deployed
+program runs in a user, mount and PID namespace of its own with its own
+`/proc` (`apps::NAMESPACE_FLAGS`, util-linux's `unshare`, as the lamp's agents
+are started), its ids mapped to themselves, so its `/proc` lists only its own
+processes; `unshare` is the child the bridge sees and its group's leader, and
+the bootstrap, the namespace's pid 1, runs the program as its child, passes a
+stop's signals on and ends with the program's code (128 + N for signal N, told
+as that signal). Its logs, stop, restart and pidfile work as before. Tested on
+Linux by `a_program_in_namespaces_of_its_own_sees_only_its_own_processes`
+(skipped where a user can't make the namespaces, as on macOS).
 
 ## What is done
 

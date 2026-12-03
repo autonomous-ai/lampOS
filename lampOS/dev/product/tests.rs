@@ -446,23 +446,26 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
 
 /// What the bridge runs is held to limits, the bridge with it (#9418): 1 GiB
 /// of memory, 512 tasks and two cores together, a program past the memory
-/// killed alone, Unix and IP sockets only, and the kernel's settings,
-/// modules, control groups, clock and realtime out of reach. No system-call
-/// filter: one could break what a developer's Python does.
+/// killed alone, Unix and IP sockets only, and the kernel's modules, control
+/// groups, clock and realtime out of reach. Each deployed program runs in
+/// namespaces of its own (`--app-namespaces`). Not set: a system-call
+/// filter (one could break what a developer's Python does), and
+/// `ProtectKernelTunables=`, as in the agents' units whose programs the lamp
+/// starts the same way (on some kernels its mounts over `/proc` keep a user
+/// namespace from mounting a `/proc` of its own).
 #[test]
 fn the_bridge_and_what_it_runs_are_held_to_limits() {
     let units = product_services();
     let bridge = &units.iter().find(|(name, _)| name == BRIDGE).unwrap().1;
     for set in [
+        "ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces",
         "MemoryMax=1G",
         "OOMPolicy=continue",
         "TasksMax=512",
         "CPUQuota=200%",
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
-        "ProtectKernelTunables=yes",
         "ProtectKernelModules=yes",
         "ProtectControlGroups=yes",
-        "RestrictSUIDSGID=yes",
         "LockPersonality=yes",
         "RestrictRealtime=yes",
         "ProtectClock=yes",
@@ -479,11 +482,21 @@ fn the_bridge_and_what_it_runs_are_held_to_limits() {
             .collect();
         assert_eq!(found, [set], "{key} once");
     }
-    assert!(
-        !bridge
-            .iter()
-            .any(|line| line.starts_with("SystemCallFilter="))
-    );
+    // RestrictSUIDSGID= would refuse the set-group-ID bit lamp-bus gives each
+    // topic folder it makes, so no client's new topic could be made.
+    for unset in [
+        "SystemCallFilter=",
+        "RestrictSUIDSGID=",
+        "ProtectKernelTunables=",
+        "ProtectKernelLogs=",
+        "ProtectProc=",
+        "RestrictNamespaces=",
+    ] {
+        assert!(
+            !bridge.iter().any(|line| line.starts_with(unset)),
+            "{unset}"
+        );
+    }
 }
 
 #[test]
