@@ -191,6 +191,7 @@ async fn unproved_start_words_cannot_arm_a_later_setup_confirmation() {
             on: false,
             updating: None,
             state: Some(Box::new(state)),
+            name_ask: false,
         });
         engine.submit(captured(1, 1));
         engine.submit(captured(1, 2));

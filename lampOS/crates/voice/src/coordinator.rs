@@ -12380,6 +12380,9 @@ fn conversation_with_gate_inner(
                         snapshot.microphone_generation(),
                         onboarding.is_some(),
                         give_way.active_line(),
+                        onboarding
+                            .as_ref()
+                            .is_some_and(crate::onboarding::Onboarding::name_ask),
                     );
                     // A line begun in a computer's turn is a call, as a tap
                     // is: told to the worker's rule right after its Start.
@@ -12645,6 +12648,9 @@ fn conversation_with_gate_inner(
                                     snapshot.microphone_generation(),
                                     onboarding.is_some(),
                                     give_way.active_line(),
+                                    onboarding
+                                        .as_ref()
+                                        .is_some_and(crate::onboarding::Onboarding::name_ask),
                                 );
                                 if took_over {
                                     took_over_turn =
@@ -19695,6 +19701,7 @@ fn tell_walk(
     privacy_generation: u64,
     walk: bool,
     give_way: Option<String>,
+    name_ask: bool,
 ) {
     // A lamp with no walk at all (no onboarding) has nothing to tell, but
     // the owner's Update now's moment (#7517), told the same way.
@@ -19711,9 +19718,12 @@ fn tell_walk(
     let updating = crate::onboarding::updating_line().or(give_way);
     let state =
         crate::onboarding::walk_v2::state().filter(|state| on || state.explicit_start_required);
+    // The walk's name ask armed (#7876, #8471) is told as the walk is too:
+    // with each line while it is, and once as it goes.
     let now = (
         current.owner.turn(),
         on || updating.is_some()
+            || name_ask
             || state
                 .as_ref()
                 .is_some_and(|state| state.explicit_start_required),
@@ -19727,6 +19737,7 @@ fn tell_walk(
             updating,
             // The walk Lamp leads by voice's state lines (#8871).
             state: state.map(Box::new),
+            name_ask,
         });
     }
 }

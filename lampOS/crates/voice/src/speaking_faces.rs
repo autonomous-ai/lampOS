@@ -116,6 +116,43 @@ pub struct LineSeen {
     pub by_voice: bool,
 }
 
+/// The eyes' looks over a heard line's sound ([`SpeakingFaces::enrollment_counts`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LineLooks {
+    /// The looks in the line's span.
+    pub looks: usize,
+    /// Those reading any face speaking.
+    pub speaking: usize,
+    /// Those reading a near face speaking.
+    pub near_speaking: usize,
+}
+
+/// The looks counted over each recent line's sound ([`saw_line_looks`]),
+/// by request, as many as [`MOST_LINES_SEEN`].
+static LINES_LOOKED: Mutex<VecDeque<(u64, LineLooks)>> = Mutex::new(VecDeque::new());
+
+/// Keeps the looks counted over request `request`'s sound, for learn
+/// later's hold (`known_faces`, the memory owner's call, 30 Nov).
+pub fn saw_line_looks(request: u64, counts: LineLooks) {
+    if let Ok(mut lines) = LINES_LOOKED.lock() {
+        lines.retain(|(seen, _)| *seen != request);
+        lines.push_back((request, counts));
+        while lines.len() > MOST_LINES_SEEN {
+            lines.pop_front();
+        }
+    }
+}
+
+/// The looks counted over request `request`'s sound ([`saw_line_looks`]).
+pub fn line_looks(request: u64) -> Option<LineLooks> {
+    LINES_LOOKED
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(seen, _)| *seen == request)
+        .map(|(_, counts)| *counts)
+}
+
 /// Far more lines than run at once: an older answer still running keeps
 /// its own. Each is a request number, a few passing ids and a name, so 64
 /// is cheap; and the store is the process's, so tests running in parallel
@@ -650,6 +687,30 @@ impl SpeakingFaces {
             return None;
         }
         Some(format!("{}/{}", boot?, speaker?))
+    }
+
+    /// For the journal of [`Self::enrollment_speaker`] (the memory owner's
+    /// call, 30 Nov: lamp-06c1's "I'm Juniper." kept nothing and nothing
+    /// said why) and learn later's hold ([`saw_line_looks`]): the eyes'
+    /// looks from `from` to `to`, how many read a face speaking, and how
+    /// many read a near face ([`NEAR_FACE_HEIGHT`]) speaking. None over a
+    /// span longer than [`KEPT`], as [`Self::enrollment_speaker`] reads it.
+    pub fn enrollment_counts(&self, from: Instant, to: Instant) -> LineLooks {
+        if to < from || to.duration_since(from) > KEPT {
+            return LineLooks::default();
+        }
+        self.looks.lock().map_or(LineLooks::default(), |looks| {
+            looks
+                .kept
+                .iter()
+                .filter(|look| look.at >= from && look.at <= to)
+                .fold(LineLooks::default(), |counts, look| LineLooks {
+                    looks: counts.looks + 1,
+                    speaking: counts.speaking + usize::from(!look.speaking.is_empty()),
+                    near_speaking: counts.near_speaking
+                        + usize::from(look.speaking.iter().any(|id| look.near.contains(id))),
+                })
+        })
     }
 
     /// Forget every look: the camera closed or the microphone was muted,
@@ -2796,6 +2857,41 @@ mod tests {
             eyes.sight_told(None, from, to),
             "4 looks, 3 with one face; the known face in 0, read speaking in 0, still in 0, unread in 0"
         );
+    }
+
+    /// The journal's counts for the speaker proof (the memory owner's call,
+    /// 30 Nov): the line's looks, and those reading a face speaking.
+    #[test]
+    fn remember_speaker_counts_the_lines_looks_and_those_read_speaking() {
+        let (eyes, from, to) = seen(&[
+            &[("f1", Yes)],
+            &[("f1", No)],
+            &[("f1", Yes), ("f2", Yes)],
+            &[("f1", Unknown)],
+        ]);
+        assert_eq!(
+            eyes.enrollment_counts(from, to),
+            LineLooks {
+                looks: 4,
+                speaking: 2,
+                near_speaking: 2
+            }
+        );
+        assert_eq!(eyes.enrollment_counts(to, from), LineLooks::default());
+        assert_eq!(
+            eyes.enrollment_counts(from, from + KEPT + EVERY),
+            LineLooks::default(),
+            "a span past KEPT counts nothing, as the proof reads it"
+        );
+        saw_line_looks(
+            8_471_001,
+            LineLooks {
+                looks: 2,
+                ..LineLooks::default()
+            },
+        );
+        assert_eq!(line_looks(8_471_001).map(|counts| counts.looks), Some(2));
+        assert_eq!(line_looks(8_471_002), None);
     }
 
     #[test]

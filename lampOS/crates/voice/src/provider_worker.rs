@@ -955,6 +955,11 @@ pub enum ProviderInput {
         /// Absent with its switch off.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         state: Option<Box<crate::onboarding::walk_v2::StateLines>>,
+        /// The walk's name ask armed for this line (`LAMP_FACE_LEARN_LATER`,
+        /// `onboarding::learn_later::set_armed`): its reply asks the name if
+        /// the line is a greeting. Absent is false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        name_ask: bool,
     },
     /// Trusted whole playback of the exact long-make news in this admitted
     /// request. The provider retains the original make/person/walk binding;

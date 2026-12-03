@@ -9554,9 +9554,13 @@ impl Engine {
                 on,
                 updating,
                 state,
+                name_ask,
                 ..
             } => {
                 crate::onboarding::set_under_way(on);
+                // The walk's ask armed for this line (#7876, #8471): its
+                // reply asks the name if it is a greeting.
+                crate::onboarding::learn_later::set_armed(name_ask);
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
                 // Where the walk stands (#8871): this process's own.
@@ -9759,17 +9763,6 @@ impl Engine {
                     );
                     // Its exchange never reaches the memory's journal either.
                     crate::remember::keep_out(request);
-                    None
-                } else if crate::onboarding::learn_later::is_ask(&text) {
-                    // The walk's "What should I call you?" (#7876): its own
-                    // line, said with no chat; no one's memory is read for
-                    // it, and its exchange is kept out of memory.
-                    eprintln!(
-                        "lamp-voice second: request {request} is the walk's ask for a name: nothing read from memory, nothing kept (LAMP_FACE_LEARN_LATER)"
-                    );
-                    crate::remember::keep_out(request);
-                    // The next line is its answer, judged by the model.
-                    crate::onboarding::learn_later::asked_now();
                     None
                 } else if let Some(scope) = look_turn
                     .as_ref()
@@ -11469,24 +11462,57 @@ async fn spoken(
     let enrollment_allowed = shared.remember_speaker
         && !marks.count_only.load(Ordering::Acquire)
         && scope.as_ref().is_some_and(|lease| lease.is_current());
-    let enrollment = if enrollment_allowed && enrollment_audio_valid {
-        shared.enrollment_sight.as_ref().and_then(|eyes| {
-            let (began_us, ended_us) = enrollment_audio?;
-            let now_us = monotonic_us();
-            let now = Instant::now();
-            let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
-            let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
-            let face = eyes.enrollment_speaker(from, to)?;
-            crate::remember_speaker::Proof::heard(
-                face,
-                began_us,
-                ended_us,
-                &text,
-                turn.enrollment_generation,
-            )
-        })
-    } else {
-        None
+    // Its looks and those read speaking always journaled (the memory
+    // owner's call, 30 Nov: lamp-06c1's "I'm Juniper." kept nothing and
+    // nothing said why), counts only, and kept for learn later's hold
+    // (`speaking_faces::saw_line_looks`), which never holds a name when
+    // no looks were read.
+    let span = enrollment_audio.and_then(|(began_us, ended_us)| {
+        let now_us = monotonic_us();
+        let now = Instant::now();
+        let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
+        let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
+        Some((from, to, ended_us.saturating_sub(began_us) / 1_000))
+    });
+    let enrollment = match (enrollment_allowed, shared.enrollment_sight.as_ref()) {
+        (true, Some(eyes)) => {
+            let read = span.filter(|_| enrollment_audio_valid);
+            let face = read.and_then(|(from, to, _)| eyes.enrollment_speaker(from, to));
+            let counts = read.map(|(from, to, _)| eyes.enrollment_counts(from, to));
+            if let Some(counts) = counts {
+                crate::speaking_faces::saw_line_looks(request, counts);
+            }
+            eprintln!(
+                "lamp-voice second: request {request}: the speaker proof: {} (one face, at least {} looks and half)",
+                match (read, counts) {
+                    (Some((_, _, ms)), Some(counts)) => format!(
+                        "{} looks over its {ms} ms of sound, {} reading a face speaking, {} a near face: {}",
+                        counts.looks,
+                        counts.speaking,
+                        counts.near_speaking,
+                        if face.is_some() {
+                            "one face seen saying it"
+                        } else {
+                            "none"
+                        }
+                    ),
+                    _ if !enrollment_audio_valid => "none, its sound not read whole".to_owned(),
+                    _ => "none, its sound's span not read".to_owned(),
+                },
+                crate::speaking_faces::FEWEST_LOOKS
+            );
+            face.zip(enrollment_audio)
+                .and_then(|(face, (began_us, ended_us))| {
+                    crate::remember_speaker::Proof::heard(
+                        face,
+                        began_us,
+                        ended_us,
+                        &text,
+                        turn.enrollment_generation,
+                    )
+                })
+        }
+        _ => None,
     };
     if enrollment_allowed && let Some(lease) = scope.as_ref() {
         crate::speaking_faces::saw_line_scoped(
@@ -20387,6 +20413,46 @@ async fn answer(
     if heard && let Ok(mut thread) = crate::thread::THREAD.lock() {
         thread.line_of(request, &said);
     }
+    // What the line is to the walk's name ask (`LAMP_FACE_LEARN_LATER`,
+    // #7876, #8471): the armed greeting's reply asks it, the next line is
+    // its answer, a later one is told nothing was kept. Judged once per
+    // request, before any early end, so a line between counts.
+    // The ask counts, and its answer's window runs, only once its reply
+    // is heard ([`crate::onboarding::learn_later::sounded`]).
+    let learn_turn = crate::onboarding::learn_later::turn(request, heard, &said);
+    let mut learn_note = learn_turn.note().map(str::to_owned);
+    // The memory owner's call (30 Nov): a name given to the ask that the
+    // eyes could not prove is held for the conversation
+    // (`learn_later::hold`); this later line of it, seen speaking, keeps
+    // that face under it when it is the face held, alone near in view
+    // (`known_faces::held_for`), the eyes' own checks as any save. Nothing
+    // is asked; the model is told only once the face is kept.
+    if let Some(name) = crate::onboarding::learn_later::held_to_try(learn_turn, request) {
+        let call = net::ToolCall {
+            id: format!("learn-later-held-{request}"),
+            name: crate::known_faces::REMEMBER.to_owned(),
+            args: serde_json::json!({ "name": name }),
+            extra: None,
+        };
+        let told = run_tool(shared, request, heard, &call, scope.as_ref()).await;
+        let kept = crate::onboarding::learn_later::held_kept_note(&told);
+        eprintln!(
+            "lamp-voice second: request {request}: learn later's held name tried on this line seen speaking: {} (LAMP_FACE_LEARN_LATER)",
+            if kept.is_some() {
+                "their face kept".to_owned()
+            } else {
+                format!(
+                    "not kept ({})",
+                    told.get("error")
+                        .and_then(Value::as_str)
+                        .map_or("other", crate::known_faces::refusal_reason)
+                )
+            }
+        );
+        if kept.is_some() {
+            learn_note = kept;
+        }
+    }
     // A line the person said with words, answered: they went on from any
     // make whose turn was cut before it (`worker::made_running`).
     if heard && said.chars().any(char::is_alphanumeric) {
@@ -20823,6 +20889,7 @@ async fn answer(
                 && skill_named.is_none()
                 // Begun without the app's photo, which round 1 now carries.
                 && !attached
+                && learn_note.is_none()
         })
         .map(|prepared| (prepared, said.clone()));
     // Only a note for the model, no one's words (a wordless cut's ask to go
@@ -20969,10 +21036,11 @@ async fn answer(
         // section for it is cut unless that line only greeted
         // (reviewer-two's P2 on #3059).
         let mut notes = notes;
-        // The line after the walk's "What should I call you?" (#7876): the
-        // model judges whether it is a name or a decline.
-        if heard && crate::onboarding::learn_later::answering() {
-            notes.push(crate::onboarding::learn_later::ANSWER_NOTE.to_owned());
+        // The walk's name ask (#7876, #8471): asked in the greeting's own
+        // reply, its answer judged by the model, or the model told nothing
+        // was kept ([`crate::onboarding::learn_later::Turn::note`]).
+        if let Some(note) = learn_note {
+            notes.push(note);
         }
         if heard && let Some(line) = event_line(shared, request, &event_words, scope.as_ref()).await
         {
@@ -25922,6 +25990,10 @@ async fn answer(
                         if let Ok(mut last) = shared.answered_request.lock() {
                             *last = Some(request);
                         }
+                        // The walk's name ask, if this reply carries it, is
+                        // heard now: counted, its answer's window begun
+                        // (El's P2 on #8471).
+                        crate::onboarding::learn_later::sounded(request);
                         // The air's note, if this request was given it, is
                         // spent now its answer is heard.
                         if let Some((_, heard)) = &shared.air {

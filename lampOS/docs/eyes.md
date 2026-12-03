@@ -2641,9 +2641,9 @@ service writes a name said once right.
 
 ### Remember only the person who spoke (`LAMP_REMEMBER_SPEAKER=on`)
 
-Off by default in both Voice and Eyes, and off in the product units: it goes
-on together with `LAMP_FACE_NO_ASK` and the coming `LAMP_FACE_LEARN_LATER`
-(the first builder's ruling on #7622, 18 Nov). Eyes needs its recognizer and who
+Off by default in both Voice and Eyes, and on in both product units, together
+with `LAMP_FACE_NO_ASK` and `LAMP_FACE_LEARN_LATER` (the first builder's ruling
+on #7622, 18 Nov; #7876). Eyes needs its recognizer and who
 socket, `LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on`; Voice also needs
 `LAMP_EYES_SPEAKING=on` and the bus. With `LAMP_NAMES=checked`, the second
 voice route binds `remember_my_face` to the current microphone line, its
@@ -2666,6 +2666,18 @@ introduction. Both the heard line and raw requested name are limited to
 4 KiB. Existing spelling and letter-count checks still apply. A word name
 that collides with the refusal vocabulary needs a spelling-only response.
 Earlier exchanges and model-supplied face identifiers are not evidence.
+One exception, past setup with `LAMP_FACE_NO_ASK` and
+`LAMP_FACE_LEARN_LATER` (the memory owner's call, 30 Nov): a name given to
+learn later's ask that this route refused for want of the face seen saying
+it, on a line the eyes could not judge (fewer than 3 looks, or the near face
+read speaking in some, and no look reading only a far face speaking), is held for that conversation with the one near face
+then in view; a near face read silent through the line, as when a TV or
+someone off camera says the name, holds nothing
+([onboarding.md](onboarding.md)); a later line of it seen speaking by that
+same face, alone near in view, with nobody named at the lamp, and no other
+name, no or "forget" in it, stands for the name's own words, and every other
+check above still applies. The voice
+journals each line's speaker proof: its looks and those read speaking.
 At setup (while "who you are" is open), a name alone keeps no face
 (B3472, after #3472): the same line must also give the speaker's own leave
 for their face. Either it asks to keep their own face ("My name is Kess,
@@ -3221,7 +3233,8 @@ Tests (`photo.rs`):
 The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
-**With nothing asked** (`LAMP_FACE_NO_ASK=on` on lamp-eyes, off unless set;
+**With nothing asked** (`LAMP_FACE_NO_ASK=on` on lamp-eyes, off unless set,
+on in the product unit;
 the first builder 18:50, 18 Nov, from the product owner: nothing is asked
 of the person). The photo's one face, found and printed as above, is kept
 **at once** in the people's file (`photo::keep_at_once`): the answer is the
