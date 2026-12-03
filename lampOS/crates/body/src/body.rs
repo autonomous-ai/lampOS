@@ -540,6 +540,12 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
 /// only after its own ROW on a lamp with a version 2 map (the Reviewer-lead's HOLD on #9299).
 pub const TURN_REACH: &str = "LAMP_BODY_TURN_REACH";
 
+/// Under [`TURN_REACH`], the farthest a holder's roll goes from the lamp's own roll home, either way: 90 degrees (1_024 counts),
+/// whatever the map's roll run allows. Our team's person, 3 Dec 14:27, after #9299's ROW on lamp-75c9 (the map's roll run went
+/// to +-100, and the roll met resistance near home on the way back from -99.8): "the head roll -90..+90 is fine". It is laid on the
+/// map's run and the servo's own window; `body/limits`' `turn_reach` says the roll's window after it.
+pub const TURN_ROLL_CAP_COUNTS: f32 = 1_024.0;
+
 /// Whether a value of [`TURN_REACH`] turns it on.
 pub fn turn_reach_from(value: Option<&str>) -> bool {
     value == Some("on")
@@ -8982,11 +8988,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A window the servo's own cut leaves empty (the joint already outside its own window: unreachable while the
             // own-range guard ends a run first) is no window, never a `clamp` with its ends crossed (the Reviewer-lead's P3 on
             // #9299): today's reach, as off.
+            // And the roll never past [`TURN_ROLL_CAP_COUNTS`] from the lamp's roll home (our person's +-90, 3 Dec).
+            let cap = if joint == "roll" {
+                (
+                    f32::from(home[1]) - TURN_ROLL_CAP_COUNTS,
+                    f32::from(home[1]) + TURN_ROLL_CAP_COUNTS,
+                )
+            } else {
+                (f32::MIN, f32::MAX)
+            };
             map.turn_limits(pose, turn, joint, crate::reach_map::SHADOW_MARGIN)
                 .map(|(low, high)| {
                     (
-                        (low as f32).max(f32::from(own.0)),
-                        (high as f32).min(f32::from(own.1)),
+                        (low as f32).max(f32::from(own.0)).max(cap.0),
+                        (high as f32).min(f32::from(own.1)).min(cap.1),
                     )
                 })
                 .filter(|(low, high)| low <= high)
