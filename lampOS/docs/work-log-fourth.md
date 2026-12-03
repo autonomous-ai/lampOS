@@ -1,3 +1,9 @@
+## 2026-12-03 — Knock thought example and guide carry
+
+Opened [#9589](https://github.com/autonomous-ai/lampOS/pull/9589), head 4fffc8b71e48fcf96ba7407869a1f06a8e68f887, on train1427 c08a3725bf for #9418. Eight files: new knock example/tests, table row, and the simulator/light guide lines the train still lacked. Queue #9075 and PR READ ASKs posted. Train1427 remains the prerequisite; own review range c08a3725bf..4fffc8b71e.
+
+Examples 114 plus20 subtests, tutorials33, showcase49 all pass on source library0.1.50; compileall/diff and12 changed-page links pass. Host synthetic event→light request first1.34ms/repeat1.63ms with a slow model; no acoustic/physical result. Actual lm sim runs the example, hello return and focus's full two-minute break/return. Only owned child PIDs stopped. [Sources, commands, successful logs and initial fixture corrections](verification/knock-thought-20261203/README.md). No lamp or product/library edits.
+
 ## 2026-12-03 — Service reference audited against the bridge
 
 Opened [#9582](https://github.com/autonomous-ai/lampOS/pull/9582), head fdefb30512482ff8ea147b97a23950cef0f6cc98, from lamp-voice a8afb00cdf for #9418. Audited all 24 service entries, added fast persona and #9461-dependent slow say/old-build behavior, corrected bounds/responses/waits, and added the twelve-entry starter reference table. Generator now preserves the README's copyable commands. Three source files only; no runtime or library changes.

@@ -1,0 +1,154 @@
+......knock to purple request, host: first=1.34 ms, repeat=1.63 ms
+........Waiting for the body; a folded lamp stands up first.
+.Waiting for the body; a folded lamp stands up first.
+.Waiting for the body; a folded lamp stands up first.
+...Recorded 2 payloads over 0.2 seconds; upstream loss is not detectable.
+.........................................Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+.Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+.Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+.Waiting for the body; a folded lamp stands up first.
+......................................uuuu.uuuu..uu.uuuuu.uuuuu..body/mood: {'sent': True}
+voice/say: {'outcome': 'spoken'}
+.loopback face qualifying publish -> request handler ms: [0.825666356831789, 0.45810407027602196, 0.6126724183559418]
+.body/mood: {'sent': True}
+voice/say: {'outcome': 'spoken'}
+.body/mood: {'sent': True}
+Presence changed or became unknown; no speech submitted.
+.body/mood: {'sent': True}
+Presence changed or became unknown; no speech submitted.
+.body/mood: {'sent': True}
+Presence changed or became unknown; no speech submitted.
+.
+114 passed, 20 subtests passed in 37.01s

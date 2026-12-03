@@ -1,0 +1,4 @@
+lm sim + knock_thought + lm pub:
+Knock once on the desk beside the lamp (Ctrl-C ends)
+Time for a short walk. {'outcome': 'spoken'} ring showed it: True
+Ctrl-C: 130; only owned child PIDs stopped
