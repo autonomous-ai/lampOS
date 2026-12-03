@@ -1,3 +1,15 @@
+## 2026-12-03 — final published installation line 0.1.36
+
+- Owner's 07:27 final version applied: #9441 5384c79200 updates HACKATHON,
+  QUICKCARD and RELEASE; #9429 0c3bf8fded updates cookbook install/version.
+  Removed pending-publication wording. Exact wheel metadata verified: 85,700
+  bytes, published 00:27:36 UTC. Lead's clean install remains attributed.
+- Four pages: exact one wheel line each, old version labels absent, syntax/diff
+  checks pass. Python examples, ten card rows and recipes/tests unchanged.
+  No new install/device or 0.1.36 execution claim. Fresh READ ASKs posted.
+- Tests cleared #9446 07b9d95b84 HOLD at c7363220062; prior 0.1.34 source
+  validation retained. No additional CLI changes from the version update.
+
 ## 2026-12-03 — CLI interruption and discovery-budget HOLD
 
 - #9446 07b9d95b84 corrects Tests c7363136490: exit 130 for interrupted
