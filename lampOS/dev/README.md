@@ -88,15 +88,16 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 6. [Think](tutorials/cli/06-think.md): ask the fast model and the slow agent.
 7. [Mirror](tutorials/cli/07-mirror.md): watch the lamp live in your browser.
 
-## Part 2: Skills
+## Part 2: Physical skills
 
-New behaviours with two small files and no code: write them on your laptop, push them, and they
-run on the lamp.
+Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its skills
+move, light up and speak in the room. Make one with two small files and no code: describe it, push
+it, and it runs on the lamp.
 
-1. Skills on your lamp: list them, run one, remove one.
-2. Your first skill: a pep talk, started by voice.
-3. A skill that starts itself: a welcome when you arrive.
-4. A skill that thinks slow: "plan my evening", by the lamp's agent.
+1. Physical skills on your lamp: list them, run one, remove one.
+2. Your first physical skill: a pep talk with a nod and a warm light, when you ask.
+3. Proactive skills: they start themselves when the lamp notices something, like you arriving.
+4. More to build: a few fun ones to copy and change.
 
 ## Part 3: Code
 
@@ -133,7 +134,7 @@ Complete programs, simple to advanced. Read them, run them, change them.
 
 When it works, put it on the lamp: it runs there, no laptop needed.
 
-1. **A skill:** `lm skill push pep-talk` ([Part 2](#part-2-skills)).
+1. **A physical skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
 3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then deploy to it the same way.
 
