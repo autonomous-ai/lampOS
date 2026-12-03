@@ -11,6 +11,10 @@
 //! bridge is told another), answered `{"text"}` or `{"error"}` as it comes.
 //! The bridge never looks for a key, token or relay itself: the lamp side
 //! adds the lamp's own credential. `think/slow` is [`crate::slow`]'s.
+//!
+//! `skills/check`, `skills/push`, `skills/list` and `skills/remove` put a
+//! skill folder on the lamp through the skills' manage helper, in developer
+//! mode: [`crate::skills`]'s.
 use serde_json::{Map, Value, json};
 use std::{
     io,
@@ -84,6 +88,9 @@ pub struct Sockets {
     pub think_fast: PathBuf,
     /// The eyes' newest frame (`lamp-eyes --sight-file`).
     pub sight: PathBuf,
+    /// Root's skills manage helper (`lamp-skills-manage.socket`): the kit's
+    /// skills ([`crate::skills`]).
+    pub skills_manage: PathBuf,
 }
 
 impl Sockets {
@@ -101,6 +108,7 @@ impl Sockets {
             tasks: run.join("lampos-tasks"),
             think_fast: run.join("lampos-tasks/think.sock"),
             sight: run.join("lampos-eyes/sight.jpg"),
+            skills_manage: run.join("lampos-skills-manage/manage.sock"),
         }
     }
 
@@ -150,11 +158,15 @@ pub enum Service {
     AppsRemove,
     AppsList,
     AppsLogs,
+    SkillsCheck,
+    SkillsPush,
+    SkillsList,
+    SkillsRemove,
 }
 
 impl Service {
     /// Every service, in the order of their ids from 1.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::VoiceSay,
         Self::BodyMood,
         Self::BodyGaze,
@@ -175,6 +187,10 @@ impl Service {
         Self::AppsRemove,
         Self::AppsList,
         Self::AppsLogs,
+        Self::SkillsCheck,
+        Self::SkillsPush,
+        Self::SkillsList,
+        Self::SkillsRemove,
     ];
 
     pub fn name(self) -> &'static str {
@@ -199,6 +215,10 @@ impl Service {
             Self::AppsRemove => "apps/remove",
             Self::AppsList => "apps/list",
             Self::AppsLogs => "apps/logs",
+            Self::SkillsCheck => "skills/check",
+            Self::SkillsPush => "skills/push",
+            Self::SkillsList => "skills/list",
+            Self::SkillsRemove => "skills/remove",
         }
     }
 
@@ -239,6 +259,7 @@ pub(crate) async fn call(
     request: Map<String, Value>,
 ) -> Result<Value, String> {
     let sockets = &shared.config.sockets;
+    let skills = &shared.config.skills;
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
         Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
@@ -275,6 +296,11 @@ pub(crate) async fn call(
         // correlated on the separate think/slow/events channel.
         Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
         Service::LampSocket => any_socket(sockets, &request).await,
+        // A skill folder put on the lamp, while the kit is on.
+        Service::SkillsCheck => crate::skills::check(skills, &request).await,
+        Service::SkillsPush => crate::skills::push(skills, &sockets.skills_manage, &request).await,
+        Service::SkillsList => crate::skills::list(&sockets.skills_manage).await,
+        Service::SkillsRemove => crate::skills::remove(&sockets.skills_manage, &request).await,
         // Answered by `crate::apps`, which holds the apps.
         Service::AppsDeploy
         | Service::AppsStart
@@ -585,6 +611,10 @@ mod tests {
                 "apps/remove",
                 "apps/list",
                 "apps/logs",
+                "skills/check",
+                "skills/push",
+                "skills/list",
+                "skills/remove",
             ]
         );
     }
@@ -618,5 +648,9 @@ mod tests {
             Path::new("/run/lampos-tasks/think.sock")
         );
         assert_eq!(sockets.sight, Path::new("/run/lampos-eyes/sight.jpg"));
+        assert_eq!(
+            sockets.skills_manage,
+            Path::new("/run/lampos-skills-manage/manage.sock")
+        );
     }
 }
