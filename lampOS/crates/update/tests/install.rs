@@ -9882,6 +9882,38 @@ fn the_name_servers_line_is_replaced_in_place_and_every_other_line_kept() {
 }
 
 #[test]
+fn the_resolver_options_line_is_kept_once_and_names_no_server() {
+    // lamp-7271, 3 Dec: a dead first name server cost every lookup 5 s.
+    let added = install::resolvconf_options(Some(RESOLVCONF_V2_IMAGE));
+    assert_eq!(
+        added,
+        format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS)
+    );
+    assert_eq!(
+        install::resolvconf_options(Some(&added)),
+        added,
+        "already so"
+    );
+    assert_eq!(
+        install::resolvconf_options(Some(
+            "a=1\nresolv_conf_options=\"timeout:5\"\nb=2\nresolv_conf_options=x\n"
+        )),
+        format!("a=1\n{}\nb=2\n", install::RESOLV_OPTIONS),
+        "another options line is replaced in its place, a second one goes"
+    );
+    assert_eq!(
+        install::resolvconf_options(None),
+        format!("{}\n", install::RESOLV_OPTIONS)
+    );
+    // The servers' line is left as it is.
+    let china = install::resolvconf_fixed(Some(&added), install::NAME_SERVERS);
+    assert_eq!(install::resolvconf_options(Some(&china)), china);
+    // At most a second a server, and no address of any server in it.
+    assert!(install::RESOLV_OPTIONS.contains("timeout:1"));
+    assert!(!install::RESOLV_OPTIONS.chars().any(|c| c == '.'));
+}
+
+#[test]
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
@@ -9891,6 +9923,10 @@ fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
         "the image's line"
     );
     assert!(RESOLVCONF_V2_IMAGE.contains(install::NAME_SERVERS_IMAGE));
+    assert!(
+        imager.contains(install::RESOLV_OPTIONS),
+        "a new image has the 1 s options from the start"
+    );
     for chinese in ["223.5.5.5", "119.29.29.29", "aliyun", "tencent"] {
         assert!(!imager.contains(chinese), "{chinese}");
     }
@@ -9913,6 +9949,7 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         .filter(|line| line.starts_with("name_servers"))
         .collect();
     assert_eq!(servers, [install::NAME_SERVERS]);
+    assert!(text.ends_with(&format!("{}\n", install::RESOLV_OPTIONS)));
     let (ali, cloudflare) = (
         text.find("223.5.5.5").unwrap(),
         text.find("1.1.1.1").unwrap(),
@@ -9958,19 +9995,22 @@ fn any_other_lamp_keeps_its_fallback_and_gets_no_time_drop_in() {
             None => {}
         }
         lamp.install().unwrap();
+        // The image's servers kept; only the 1 s options added.
         assert_eq!(
             fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
-            RESOLVCONF_V2_IMAGE,
+            format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS),
             "{region:?}"
         );
+        assert_eq!(asked(&lamp, "resolvconf -u"), 1, "{region:?}");
         assert!(!lamp.on(install::TIMESYNCD_PATH).exists(), "{region:?}");
-        // Only sysstat's reload (#7254) and the first time sync's one
-        // restart (#8874), never the region's own.
+        // Only sysstat's reload (#7254), the options' resolvconf -u and the
+        // first time sync's one restart (#8874), never the region's own.
         let first_sync = "refresh systemctl try-restart systemd-timesyncd";
         assert!(
             !lamp.host.calls.iter().any(|call| {
                 call.starts_with("refresh")
                     && call != "refresh systemctl daemon-reload"
+                    && call != "refresh resolvconf -u"
                     && call != first_sync
             }),
             "{region:?}: {:?}",
@@ -10016,7 +10056,8 @@ fn a_lamp_no_longer_placed_in_china_gets_the_images_fallback_back() {
     );
     assert_eq!(
         fs::read_to_string(lamp.on(install::RESOLVCONF_PATH)).unwrap(),
-        RESOLVCONF_V2_IMAGE
+        format!("{RESOLVCONF_V2_IMAGE}{}\n", install::RESOLV_OPTIONS),
+        "the image's servers back, the options kept"
     );
     assert!(!lamp.on(install::TIMESYNCD_PATH).exists());
     assert_eq!(asked(&lamp, "resolvconf -u"), 2);
