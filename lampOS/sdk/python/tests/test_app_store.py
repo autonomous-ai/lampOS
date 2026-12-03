@@ -257,6 +257,21 @@ def test_grants_matches_the_rust_arrays_names_and_order():
     assert names == list(apps.GRANTS)
 
 
+def test_the_app_only_grants_are_the_rust_readers_own(tmp_path):
+    """`push.APP_ONLY_GRANTS` (a pushed app is never given these) are the grants of
+    `lamp_skills::app_package` that no computer holds: `remember`, `turns`, `report`. Read back
+    from the Rust constants, so a fourth added there and not here fails a test."""
+    if not _RUST_GRANTS.exists():
+        pytest.skip("the Rust crates are not beside this copy")
+    text = _RUST_GRANTS.read_text()
+    constants = dict(re.findall(r'pub const (\w+): &str = "(\w+)";', text))
+    own = tuple(constants[name] for name in ("REMEMBER_GRANT", "TURNS_GRANT", "REPORT_GRANT"))
+    from lampos import push
+
+    assert push.APP_ONLY_GRANTS == own
+    assert set(own) <= set(apps.GRANTS)
+
+
 def test_a_loud_asset_and_a_broken_companion_skill_are_refused(tmp_path):
     folder = make_app(tmp_path)
     wav(folder / "assets" / "ok.wav", level=30_000)
