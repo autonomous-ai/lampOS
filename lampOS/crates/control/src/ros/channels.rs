@@ -112,8 +112,10 @@ fn advertise_of<'a>(listed: impl Iterator<Item = &'a (u32, Topic)>) -> Option<Va
     (!channels.is_empty()).then(|| wire::advertise(&channels))
 }
 
-/// The services `grants` may call, each by its place in the allow-list.
-pub fn services(allow: &Allow, grants: &BTreeSet<Grant>) -> (Vec<(u32, String)>, Option<Value>) {
+/// The services `grants` may call, each by its place in the allow-list, and
+/// their `advertiseServices`, sent with an empty list too: a client waits for
+/// it before it is ready.
+pub fn services(allow: &Allow, grants: &BTreeSet<Grant>) -> (Vec<(u32, String)>, Value) {
     let held: Vec<(u32, String)> = allow
         .services()
         .iter()
@@ -121,13 +123,11 @@ pub fn services(allow: &Allow, grants: &BTreeSet<Grant>) -> (Vec<(u32, String)>,
         .filter(|(_, service)| service.grant.held_in(grants))
         .map(|(at, service)| (at as u32 + 1, service.name.clone()))
         .collect();
-    let told = (!held.is_empty()).then(|| {
-        let offered: Vec<OfferedService<'_>> = held
-            .iter()
-            .map(|(id, name)| OfferedService { id: *id, name })
-            .collect();
-        wire::advertise_services(&offered)
-    });
+    let offered: Vec<OfferedService<'_>> = held
+        .iter()
+        .map(|(id, name)| OfferedService { id: *id, name })
+        .collect();
+    let told = wire::advertise_services(&offered);
     (held, told)
 }
 
@@ -217,7 +217,8 @@ mod tests {
         assert!(with.id_of("body/joint_states").is_some());
         assert!(without.id_of("body/joint_states").is_none());
         let (none, told) = services(allow, &grants(&[]));
-        assert!(none.is_empty() && told.is_none());
+        assert!(none.is_empty());
+        assert_eq!(told, wire::advertise_services(&[]));
         let (some, told) = services(allow, &grants(&["speak", "body"]));
         let held: Vec<&str> = some.iter().map(|(_, name)| name.as_str()).collect();
         assert!(
@@ -225,6 +226,6 @@ mod tests {
             "{held:?}"
         );
         assert!(!held.contains(&"think/fast"), "{held:?}");
-        assert_eq!(told.unwrap()["op"], "advertiseServices");
+        assert_eq!(told["op"], "advertiseServices");
     }
 }
