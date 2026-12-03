@@ -2,11 +2,10 @@
 
 ## Background
 
-A Proactive Skill is a Physical Skill that starts itself when the lamp notices something: a
-`[[trigger]]` on a topic, not only when you ask. This one listens to `room/presence` (Part 1's
-[topics](../cli/02-topics.md)): back at your desk after five minutes away, it welcomes you back.
+A Proactive Skill is a Physical Skill that starts itself when the lamp notices something.
+This one watches `room/presence`: back at your desk after five minutes away, you get a nod and a warm glow.
 
-**A real lamp:** every page in Part 2 needs one, with the kit on; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
 
 Make a folder named `back-at-desk` with these two files.
 
@@ -55,7 +54,7 @@ body = { gesture = "nod" }
 light = { colour = "warm", level = 3, for = "20s" }
 ```
 
-How it starts itself: each part in turn, or nothing happens.
+It starts only if each part passes, in turn:
 
 ```text
   room/presence ──▶ [[trigger]]   someone appears after 5 minutes or more away,
@@ -93,15 +92,12 @@ pushed back-at-desk 1.0.0 (on)
   it moves the lamp's body; changes the light
 ```
 
-Watch what it listens to, then leave your desk for five minutes and come back:
+Watch presence, then leave your desk for five minutes and come back:
 
 ```sh
 lm echo room/presence
 ```
 
-You'll see `someone: false` with `nobody_s` counting up while you're away, then `someone: true`
-as you sit down, and the lamp nods and glows warm. Back again within half an hour: nothing, that's
-the `cooldown`. Someone already there when you push it isn't welcomed; it waits for an arrival.
-It says nothing: the lamp's own Welcome back says hello, and two hellos would be one too many.
+Back again within 30 minutes, nothing happens: that's the `cooldown`.
 
 Next → [Celebrate](04-celebrate.md)
