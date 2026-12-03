@@ -42,12 +42,19 @@ settings, private runtime folders, credentials and writable paths, the private
 tmpfiles folders, everything the reset wipes, and the agents' homes and keys.
 It keeps the bus, the sockets its services call, the eyes' sight file, its own
 store, the lamp's skills folders (read only) and developer.conf. Bridge and its apps
-together have `MemoryMax=1G` (`OOMPolicy=continue`: an app past it is ended
-alone and Bridge starts it again), `TasksMax=512`, `CPUQuota=200%` and Unix
+together share `MemoryMax=1G`, `TasksMax=512`, `CPUQuota=200%` and Unix
 and IP sockets only, with the kernel's tunables, modules, control groups and
 clock protected. The updater crate's test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` fails when
-another product unit's path is left reachable.
+another product unit's direct path is left reachable. `OOMPolicy=continue`
+leaves surviving processes running after an OOM kill; it does not choose the
+victim or give each app a separate memory budget.
+
+These mount restrictions alone do not isolate an untrusted program from
+another process running as `lampos`: `/proc/<pid>/root` can expose that
+process's mount view. Deployed-program user/PID namespace isolation and its
+private `/proc` are a separate follow-up, required before treating these
+restrictions as a complete boundary for untrusted programs.
 
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced

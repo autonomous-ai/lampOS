@@ -445,8 +445,8 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
 }
 
 /// What the bridge runs is held to limits, the bridge with it (#9418): 1 GiB
-/// of memory, 512 tasks and two cores together, a program past the memory
-/// killed alone, Unix and IP sockets only, and the kernel's settings,
+/// of memory, 512 tasks and two cores together. OOMPolicy=continue keeps
+/// survivors running. Unix and IP sockets only, and the kernel's settings,
 /// modules, control groups, clock and realtime out of reach. No system-call
 /// filter: one could break what a developer's Python does.
 #[test]

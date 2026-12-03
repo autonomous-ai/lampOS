@@ -40,12 +40,18 @@ cài đặt, thư mục runtime riêng, credential và đường dẫn ghi đư�
 các thư mục riêng do tmpfiles tạo, mọi thứ bản reset xóa, cùng thư mục home và
 khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, file ảnh
 sight của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc) và
-developer.conf. Bridge cùng các app của nó có chung `MemoryMax=1G`
-(`OOMPolicy=continue`: app vượt mức bị dừng riêng và Bridge chạy lại nó),
-`TasksMax=512`, `CPUQuota=200%`, chỉ socket Unix và IP, với tunable, module,
+developer.conf. Bridge cùng các app chia sẻ `MemoryMax=1G`, `TasksMax=512`,
+`CPUQuota=200%`, chỉ socket Unix và IP, với tunable, module,
 control group và đồng hồ của kernel được bảo vệ. Test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` của crate
-updater thất bại khi đường dẫn của một unit sản phẩm khác vẫn với tới được.
+updater thất bại khi đường dẫn trực tiếp của một unit sản phẩm khác vẫn với
+tới được. `OOMPolicy=continue` giữ các process còn sống chạy sau khi OOM kill;
+nó không chọn process bị dừng hay cấp ngân sách bộ nhớ riêng cho mỗi app.
+
+Chỉ giới hạn mount chưa cô lập chương trình không tin cậy khỏi process khác
+cùng user `lampos`: `/proc/<pid>/root` có thể cho thấy mount của process đó.
+User/PID namespace và `/proc` riêng cho chương trình deploy là phần bổ sung
+riêng, cần có trước khi coi các giới hạn này là ranh giới cô lập đầy đủ.
 
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
