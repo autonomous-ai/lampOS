@@ -1,0 +1,99 @@
+// Mirror and the bridge's origin check (#9502): a lamp's bridge takes a page's WebSocket only from its own page and
+// from a page on this computer (loopback). A page served by a lamp (here lamp-a.localhost, which the browser reaches
+// on loopback but is no loopback name to the bridge, as a lamp's address is not) opens another lamp's own Mirror
+// when its address is typed, and says why it cannot read one asked for with ?lamp=; a page from this computer reads
+// any lamp with ?lamp=, and a lamp that turns it down is said to, not retried in silence.
+
+import { expect, test, type Page } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+
+const start = (port: number, ...extra: string[]): ChildProcess =>
+  spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), ...extra], { stdio: 'ignore' });
+
+/** Waits until a fake bridge serves its page. */
+async function up(port: number) {
+  await expect.poll(async () => {
+    try {
+      return (await fetch(`http://127.0.0.1:${port}/`)).status;
+    } catch {
+      return 0;
+    }
+  }, { timeout: 30_000 }).toBe(200);
+}
+
+const connected = (page: Page) => expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+
+test("18. Served by a lamp, another lamp's address opens that lamp's own Mirror", async ({ page }) => {
+  const [a, b] = [8783, 8782];
+  const bridges = [start(a), start(b)];
+  try {
+    await up(a);
+    await up(b);
+    await page.goto(`http://lamp-a.localhost:${a}/`);
+    await connected(page);
+    await page.fill('#address', `lamp-b.localhost:${b}`);
+    await page.press('#address', 'Enter');
+    await page.waitForURL(`http://lamp-b.localhost:${b}/`);
+    await expect(page.locator('#address')).toHaveValue(`lamp-b.localhost:${b}`);
+    await connected(page);
+    await expect(page).toHaveTitle(`Mirror · lamp-b.localhost:${b}`);
+  } finally {
+    for (const bridge of bridges) bridge.kill('SIGTERM');
+  }
+});
+
+test("19. A lamp's page asked for another lamp says why it cannot, links that lamp's own Mirror, and tries nothing", async ({ page }) => {
+  const [a, b] = [8781, 8780];
+  const bridges = [start(a), start(b)];
+  const sockets: string[] = [];
+  page.on('websocket', (socket) => sockets.push(socket.url()));
+  try {
+    await up(a);
+    await up(b);
+    await page.goto(`http://lamp-a.localhost:${a}/?lamp=lamp-b.localhost:${b}`);
+    const pill = page.locator('#link-state');
+    await expect(pill).toHaveAttribute('data-phase', 'refused');
+    await expect(pill).toHaveText('refused');
+    await expect(page.locator('#server')).toHaveText(`lamp-b.localhost:${b} takes only its own page and pages on this computer, not lamp-a.localhost:${a}'s`);
+    const own = page.locator('#lamp-mirror');
+    await expect(own).toBeVisible();
+    await expect(own).toHaveAttribute('href', `http://lamp-b.localhost:${b}/`);
+    await page.waitForTimeout(2000);
+    expect(sockets, 'no connection tried').toEqual([]);
+    await expect(pill).toHaveText('refused');
+    await expect(page.locator('#address')).toHaveValue(`lamp-b.localhost:${b}`);
+    await own.click();
+    await page.waitForURL(`http://lamp-b.localhost:${b}/`);
+    await connected(page);
+  } finally {
+    for (const bridge of bridges) bridge.kill('SIGTERM');
+  }
+});
+
+test('20. A page on this computer reads any lamp with ?lamp=, and one that turns it down says so in the header', async ({ page }) => {
+  const [b, c] = [8779, 8778];
+  const bridges = [start(b), start(c, '--own-origin-only')];
+  try {
+    await up(b);
+    await up(c);
+    await page.goto('/');
+    await connected(page);
+    await page.fill('#address', `127.0.0.1:${b}`);
+    await page.press('#address', 'Enter');
+    await page.waitForURL(`**/?lamp=127.0.0.1%3A${b}`);
+    await connected(page);
+    await expect(page.locator('#address')).toHaveValue(`127.0.0.1:${b}`);
+
+    await page.fill('#address', `127.0.0.1:${c}`);
+    await page.press('#address', 'Enter');
+    await page.waitForURL(`**/?lamp=127.0.0.1%3A${c}`);
+    const pill = page.locator('#link-state');
+    await expect(pill).toHaveAttribute('data-phase', 'refused', { timeout: 15_000 });
+    await expect(pill).toContainText('refused, trying again in');
+    await expect(page.locator('#server')).toHaveText(
+      'the lamp turned this page down: it takes only its own page, opened at its own address or name and port, and pages on this computer');
+    await expect(page.locator('#lamp-mirror')).toBeHidden();
+  } finally {
+    for (const bridge of bridges) bridge.kill('SIGTERM');
+  }
+});
