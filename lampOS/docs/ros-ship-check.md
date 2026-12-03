@@ -11,7 +11,7 @@ Setup: `LAMPOS_HOME` a folder of your own, paired with the lamp, with the grants
 | 2 pack | `lamp app pack sdk/examples/ros-hello -o ros-hello.tar` | `ros-hello 1.0.0, N bytes, sha256 ... (unsigned)` |
 | 3 push | `lamp app push ros-hello.tar` | `ros-hello 1.0.0 pushed, running` (`app.push` is 1 each 10 s and 20 an hour) |
 | 4 list | `lamp app list` | `ros-hello  1.0.0  running` |
-| 5 ros | `lamp ls`; `lamp call light/request '{"colour":"warm","level":1,"for_ms":500}'`; `lamp hz room/presence --seconds 3` | topics and services are the allow-list's only (no `voice/heard`, no `memory/*`); the call answers `ok: true`; the rate is about 1 a second on a lamp (the layer repeats the few state topics) |
+| 5 ros | `lamp ls`; `lamp call light/request '{"light":{"on":true,"colour":"warm","level":1},"for_ms":500}'`; `lamp hz room/presence --seconds 3` | topics and services are the allow-list's only (no `voice/heard`, no `memory/*`); the call answers `sent: true` (or `sent: false` with why, as when the lamp is private); the flat `{"colour","level"}` fails with `light is {on, colour, level}`; the rate is about 1 a second on a lamp (the layer repeats the few state topics) |
 | 6 latency | `python sdk/python/examples/ros_latency.py --runs 10` | a table of connect, first_msg, gap_max, service, readback (ms); `--speak` only if the lamp may talk |
 | 7 update | change `"version"` to `1.0.1` in a copy, then `lamp app push COPY` | `1.0.1 pushed, replacing the one before, running`; `lamp app list` says 1.0.1 |
 | 8 remove | `lamp app remove ros-hello`; `lamp app list` | `ros-hello removed`; the list is empty of it |

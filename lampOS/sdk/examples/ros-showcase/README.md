@@ -10,7 +10,7 @@ From a 15-line reflex to a program that lives on the lamp all day. Each folder h
 | 4 · Advanced · think slow with the lamp's agent (OpenClaw) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
 | 5 · Advanced · deploy: it runs on the lamp all day | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro that lives on the lamp: stretch, break, pride. |
 
-[Set up](../README.md#1-set-up), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
+[Set up](../../../docs/ros-app.md#from-the-first-line-to-the-store) (pair once, with the `bus` grant), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
 
 Each program sends all its moves under one fixed name, its own: the body keeps at most 64 move names until it restarts, and drops a new name past that. A changed move under a known name simply replaces it.
 
