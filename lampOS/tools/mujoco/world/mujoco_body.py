@@ -42,6 +42,10 @@ DESK_TOP = 0.75
 # lamp's own +x front by -90 degrees about z).
 LAMP_AT = (0.0, 0.45, DESK_TOP)
 STREAM_HZ = 25.0
+# The stand-in's head (world_xml's sphere) and the head camera's picture (lamp_model's head_cam, 4:3).
+PERSON_HEAD_Z, PERSON_HEAD_R, HEAD_CAM_ASPECT = 1.45, 0.11, 4 / 3
+# Faces to lamp-body's gaze socket (DIR/gaze.sock, `lamp-sim run`) this often, as lamp-eyes looks.
+GAZE_HZ = 5.0
 # The longest line lamp-sim's link may send (its own lines are about 100 bytes); longer is not lamp-sim's.
 MOST_LINE = 4096
 CARD = ("Simulated: masses, servo response, friction and camera mount are estimates; "
@@ -56,21 +60,26 @@ OBJECTS = {
 }
 
 
-SCREEN_W, SCREEN_H = 640, 360
-# The screen in front of the desk (`--screen-camera`), facing the lamp: its centre (world), and its half width and height.
-SCREEN_AT, SCREEN_HALF = (0.0, -0.42, 1.0), (0.32, 0.18)
+SCREEN_W, SCREEN_H = 960, 496   # the wall's own aspect (5.96 x 3.08 m), so the picture is not stretched on it
+# The screen in front of the desk (`--screen-camera`, `--screen-feed`), facing the lamp: its centre (world), and its half width and height.
+# The WHOLE front wall the lamp faces is the picture, floor to ceiling and side to side: a picture is cover-fitted (its aspect kept,
+# scaled to cover the wall, the overflow cropped at the edges), so there are no dark bands.
+# The room is h2's page's: the front wall 3.0 m in front of the lamp's base (world y = 0.45 - 3.0), the back wall 3.75 m behind it, the sides +-3 m, the ceiling 2.35 m above the desk top.
+SCREEN_AT, SCREEN_HALF = (0.0, -2.525, 1.54), (2.98, 1.54)
 
 
-def world_xml(screen=False):
-    screen_asset = (f'<texture name="screen_tex" type="2d" builtin="flat" rgb1="0.05 0.05 0.05" width="{SCREEN_W}" height="{SCREEN_H}"/>'
-                    '<material name="screen_mat" texture="screen_tex" emission="1" specular="0" texuniform="false"/>') if screen else ""
+def world_xml(screen=False, feed=False):
+    tex_rgb = "0.86 0.85 0.8" if feed and not screen else "0.05 0.05 0.05"
+    front_wall = "wall_dark" if screen else "wall"
+    both = screen or feed   # `feed`: the wall takes pictures a page sends (--screen-feed); plain wall until one comes
+    screen_asset = (f'<texture name="screen_tex" type="2d" builtin="flat" rgb1="{tex_rgb}" width="{SCREEN_W}" height="{SCREEN_H}"/>'
+                    '<material name="screen_mat" texture="screen_tex" emission="1" specular="0" texuniform="false"/>') if both else ""
     sx, sy, sz = SCREEN_AT
     screen_body = f"""
     <body name="screen" pos="{sx} {sy} {sz}">
       <geom name="screen_face" type="plane" size="{SCREEN_HALF[0]} {SCREEN_HALF[1]} 0.01" euler="-1.5708 0 0" material="screen_mat" contype="0" conaffinity="0"/>
       <geom name="screen_back" type="box" size="{SCREEN_HALF[0] + 0.015} 0.012 {SCREEN_HALF[1] + 0.015}" pos="0 -0.014 0" rgba="0.08 0.08 0.09 1" contype="0" conaffinity="0"/>
-      <geom name="screen_stand" type="cylinder" size="0.02 {(sz - SCREEN_HALF[1]) / 2}" pos="0 -0.02 {-(SCREEN_HALF[1] + (sz - SCREEN_HALF[1]) / 2)}" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
-    </body>""" if screen else ""
+    </body>""" if both else ""
     return f"""<mujoco model="lamp-world">
   <compiler angle="radian"/>
   <option timestep="0.002" integrator="implicitfast"/>
@@ -82,16 +91,17 @@ def world_xml(screen=False):
     <material name="floor" texture="floor" texrepeat="6 6"/>
     <material name="wood" rgba="0.55 0.38 0.24 1"/>
     <material name="wall" rgba="0.86 0.85 0.8 1"/>
+    <material name="wall_dark" rgba="0.04 0.04 0.045 1"/>
     {screen_asset}
   </asset>
   <worldbody>
     <light pos="0.5 -1.5 2.6" dir="-0.2 0.6 -1" diffuse="0.8 0.8 0.75" castshadow="true"/>
-    <geom name="floor" type="plane" size="3.5 3.5 0.1" material="floor"/>
-    <geom name="wall_back" type="box" size="3 0.02 1.4" pos="0 1.2 1.4" material="wall"/>
-    <geom name="wall_left" type="box" size="0.02 3 1.4" pos="-2.6 0 1.4" material="wall"/>
-    <geom name="wall_right" type="box" size="0.02 3 1.4" pos="2.6 0 1.4" material="wall"/>
-    <geom name="wall_front" type="box" size="3 0.02 1.4" pos="0 -3 1.4" material="wall"/>
-    <geom name="ceiling" type="box" size="3 3 0.02" pos="0 0 2.8" material="wall"/>
+    <geom name="floor" type="plane" size="3.05 3.4 0.1" pos="0 0.825 0" material="floor"/>
+    <geom name="wall_back" type="box" size="3.05 0.02 1.55" pos="0 4.2 1.55" material="wall"/>
+    <geom name="wall_left" type="box" size="0.02 3.4 1.55" pos="-3 0.825 1.55" material="wall"/>
+    <geom name="wall_right" type="box" size="0.02 3.4 1.55" pos="3 0.825 1.55" material="wall"/>
+    <geom name="wall_front" type="box" size="3.05 0.02 1.55" pos="0 -2.55 1.55" material="{front_wall}"/>
+    <geom name="ceiling" type="box" size="3.05 3.4 0.02" pos="0 0.825 3.1" material="wall"/>
     <body name="desk" pos="0 0.35 0">
       <geom type="box" size="0.6 0.35 0.02" pos="0 0 {DESK_TOP - 0.02}" material="wood"/>
       <geom type="box" size="0.03 0.03 {(DESK_TOP - 0.04) / 2}" pos="-0.55 -0.3 {(DESK_TOP - 0.04) / 2}" material="wood"/>
@@ -102,7 +112,7 @@ def world_xml(screen=False):
       <geom name="book" type="box" size="0.11 0.15 0.02" pos="-0.32 -0.05 {DESK_TOP + 0.02}" euler="0 0 0.26" rgba="0.7 0.2 0.2 1"/>
     </body>
     <body name="lamp_place" pos="{LAMP_AT[0]} {LAMP_AT[1]} {LAMP_AT[2]}" euler="0 0 -1.5708"/>{screen_body}
-    <body name="person" mocap="true" pos="2.4 -2.5 0">
+    <body name="person" mocap="true" pos="{OUTSIDE[0]} {OUTSIDE[1]} 0">
       <geom type="capsule" fromto="0 0 0.15 0 0 1.22" size="0.16" rgba="0.35 0.5 0.4 1" contype="0" conaffinity="0"/>
       <geom type="sphere" size="0.11" pos="0 0 1.45" rgba="0.85 0.7 0.6 1" contype="0" conaffinity="0"/>
     </body>
@@ -110,6 +120,20 @@ def world_xml(screen=False):
     <camera name="view" mode="targetbody" target="view_target" pos="0.74 1.1 1.25" fovy="54"/>
   </worldbody>
 </mujoco>"""
+
+
+OUTSIDE = (8.0, -2.5)   # where the stand-in is while it is off (far outside the room's side wall)
+
+
+def no_stand_in(_t):
+    """The default: nobody walks in (`--stand-in` asks for the stand-in). Presence then comes from the voice."""
+    return OUTSIDE
+
+
+def cover_fit(image, width, height):
+    """A PIL image scaled to cover width x height with its aspect kept, the overflow cropped evenly at the edges."""
+    from PIL import Image, ImageOps
+    return ImageOps.fit(image.convert("RGB"), (width, height), Image.LANCZOS, centering=(0.5, 0.5))
 
 
 def walk_in(start, stop_at):
@@ -131,9 +155,9 @@ def to_lamp_frame(x, y, z=0.0):
 
 
 class World:
-    def __init__(self, lamp_xml, person_path, screen=False):
-        self.screen = screen
-        spec = mujoco.MjSpec.from_string(world_xml(screen))
+    def __init__(self, lamp_xml, person_path, screen=False, feed=False):
+        self.screen, self.feed = screen, feed
+        spec = mujoco.MjSpec.from_string(world_xml(screen, feed))
         lamp_spec = mujoco.MjSpec.from_file(str(lamp_xml))
         spec.body("lamp_place").add_frame().attach_body(lamp_spec.body("lamp_base"), "", "")
         self.model = spec.compile()
@@ -197,6 +221,29 @@ class World:
         x, _ = self.person_path(self.t)
         return x < 2.2
 
+    def face(self):
+        """Where the person stand-in's head is in the head camera's picture, as lamp-eyes says a face on a lamp
+        (docs/eyes.md): {"x", "y"} from -1 (left, top) to 1 (right, bottom), "size" its height as a share of the
+        picture's, "turned" 0 (it always faces the lamp); None while it is out of the room or out of the picture.
+        From the world's own geometry, not a picture: nothing is detected."""
+        if not self.person_in_room():
+            return None
+        cam = self.model.camera("head_cam").id
+        x, y = self.person_path(self.t)
+        head = np.array([x, y, PERSON_HEAD_Z]) - self.data.cam_xpos[cam]
+        rot = self.data.cam_xmat[cam].reshape(3, 3)
+        right, up, back = rot.T @ head  # the camera's own frame: x right, y up, looking down -z
+        if back >= -0.05:
+            return None
+        depth = -back
+        half_h = math.tan(math.radians(self.model.cam_fovy[cam]) / 2)
+        half_w = half_h * HEAD_CAM_ASPECT
+        fx, fy = right / depth / half_w, -up / depth / half_h
+        if abs(fx) > 1 or abs(fy) > 1:
+            return None
+        size = 2 * PERSON_HEAD_R / depth / (2 * half_h)
+        return {"x": round(float(fx), 3), "y": round(float(fy), 3), "size": round(float(size), 3), "turned": 0.0}
+
     def frame(self):
         """One world-stream frame (the twin page's /world.ws shape, v 1)."""
         person = None
@@ -245,9 +292,11 @@ class Camera:
     def __init__(self, device):
         self.newest, self.lock = None, threading.Lock()
         size = SCREEN_W * SCREEN_H * 3
+        # `lavfi:SOURCE` is an ffmpeg test source (a synthetic picture for a check, no camera); anything else is a camera device.
+        source = ["-f", "lavfi", "-i", device[6:]] if device.startswith("lavfi:") else ["-f", "v4l2", "-video_size", "1280x720", "-framerate", "15", "-i", device]
         self.ff = subprocess.Popen(
-            ["ffmpeg", "-loglevel", "error", "-f", "v4l2", "-framerate", "15", "-i", device,
-             "-vf", f"scale={SCREEN_W}:{SCREEN_H}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+            ["ffmpeg", "-loglevel", "error", *source,
+             "-vf", f"scale={SCREEN_W}:{SCREEN_H}:force_original_aspect_ratio=increase,crop={SCREEN_W}:{SCREEN_H}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
             stdout=subprocess.PIPE)
         threading.Thread(target=self._read, args=(size,), daemon=True, name="screen-camera").start()
 
@@ -266,6 +315,146 @@ class Camera:
     def close(self):
         self.ff.kill()
         self.ff.wait()
+
+
+class FrameOut:
+    """The camera's newest picture, for the twin page's wall, from memory over DIR/screen-out.sock (0600): a client that connects gets
+    [4-byte big-endian length][JPEG] of the newest picture (length 0: none yet) and the body closes the connection. Nothing is written to disk."""
+
+    def __init__(self, path, camera):
+        self.path, self.camera = str(path), camera
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(self.path)
+        os.chmod(self.path, 0o600)
+        self.srv.listen(4)
+        threading.Thread(target=self._serve, daemon=True, name="screen-out").start()
+
+    def _serve(self):
+        import io
+        from PIL import Image
+        while True:
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                return
+            try:
+                frame = self.camera.frame()
+                if frame is None:
+                    conn.sendall((0).to_bytes(4, "big"))
+                else:
+                    out = io.BytesIO()
+                    Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(out, format="JPEG", quality=80)
+                    conn.sendall(len(out.getvalue()).to_bytes(4, "big") + out.getvalue())
+            except OSError:
+                pass
+            finally:
+                conn.close()
+
+    def close(self):
+        self.srv.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+
+
+class Feed:
+    """The wall's pictures from a page (`--screen-feed`): the twin server connects to DIR/screen-feed.sock and sends [4-byte big-endian length][JPEG];
+    only the NEWEST picture is kept, in memory (no file, no log). The wall is plain again when the sender closes or 1.5 s pass without a picture.
+    PRIVATE like the camera: a video recorded with a picture on the wall stays private."""
+    CAP = 400_000      # bytes in one picture
+    STALE = 1.5        # s without a picture: plain wall
+    PLAIN = bytes([219, 217, 204]) * (SCREEN_W * SCREEN_H)   # the wall's own colour
+
+    def __init__(self, path):
+        self.path = str(path)
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(self.path)
+        os.chmod(self.path, 0o600)
+        self.srv.listen(2)
+        self.newest, self.at, self.lock = None, 0.0, threading.Lock()
+        threading.Thread(target=self._accept, daemon=True, name="screen-feed").start()
+
+    def _accept(self):
+        from PIL import Image
+        import io
+        while True:
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                return          # the socket was closed with the world
+            try:
+                while True:
+                    head = self._read(conn, 4)
+                    if head is None:
+                        break
+                    n = int.from_bytes(head, "big")
+                    if n == 0:      # the page switched the wall off: plain wall at once
+                        with self.lock:
+                            self.newest = None
+                        continue
+                    if n > self.CAP:
+                        break           # not a picture of ours: drop the sender
+                    jpeg = self._read(conn, n)
+                    if jpeg is None:
+                        break
+                    try:
+                        rgb = cover_fit(Image.open(io.BytesIO(jpeg)), SCREEN_W, SCREEN_H).tobytes()
+                    except Exception as error:
+                        continue
+                    with self.lock:
+                        self.newest, self.at = rgb, time.monotonic()
+            finally:
+                conn.close()
+                with self.lock:
+                    self.newest = None
+
+    @staticmethod
+    def _read(conn, n):
+        data = b""
+        while len(data) < n:
+            chunk = conn.recv(n - len(data))
+            if not chunk:
+                return None
+            data += chunk
+        return data
+
+    def frame(self):
+        with self.lock:
+            if self.newest is not None and time.monotonic() - self.at <= self.STALE:
+                return self.newest
+        return self.PLAIN
+
+    def close(self):
+        self.srv.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+
+
+class Gaze:
+    """lamp-body's gaze socket (a datagram socket lamp-body binds when `lamp-sim run` starts it): one
+    {"face": {...}} or {"face": null} a look, as lamp-eyes sends on a lamp. Nothing when no body listens."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.setblocking(False)
+
+    def send(self, face):
+        try:
+            self.sock.sendto(json.dumps({"face": face}, separators=(",", ":")).encode(), self.path)
+        except OSError:
+            pass  # no body there yet, or it is busy: the next look goes
 
 
 class Stream:
@@ -438,7 +627,8 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
     # The room is there before lamp-sim links: the page gets a frame at once on connect, whatever lamp-sim does.
     stream.publish(world.frame())
     people.say(world.person_in_room())
-    lines, next_frame = 0, 0.0
+    lines, next_frame, next_gaze = 0, 0.0, 0.0
+    gaze = Gaze(Path(dir_) / "gaze.sock")
     while True:
         conn, _ = srv.accept()
         reader = conn.makefile("r")
@@ -469,6 +659,9 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 break
             lines += 1
             eyes.offer(bool(asked.get("camera")))
+            if world.t >= next_gaze:
+                next_gaze = world.t + 1.0 / GAZE_HZ
+                gaze.send(world.face())
             if world.t >= next_frame:
                 next_frame = world.t + 1.0 / STREAM_HZ
                 stream.publish(world.frame())
@@ -484,16 +677,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", required=True, help="lamp-sim's lamp folder: world.sock, sight.jpg, people, world-stream.sock")
     ap.add_argument("--lamp-xml", default=str(LAMP_DIR / "build" / "lamp.xml"))
-    ap.add_argument("--walk", default="15,21", help="the person stand-in walks in from..stops at (simulated s)")
+    ap.add_argument("--stand-in", action="store_true",
+                    help="the person stand-in walks in (off by default: nobody comes, DIR/people stays 0)")
+    ap.add_argument("--walk", default="15,21", help="with --stand-in: it walks in from..stops at (simulated s)")
     ap.add_argument("--video")
     ap.add_argument("--seconds", type=float, default=0.0, help="end after this much simulated time (0: serve forever)")
     ap.add_argument("--record-from", type=float, default=13.0, help="simulated s at which a video starts (after the stand)")
+    ap.add_argument("--screen-feed", action="store_true",
+                    help="the front wall takes pictures a page sends on DIR/screen-feed.sock (a Mac's browser camera); plain wall until one comes")
     ap.add_argument("--screen-camera", metavar="DEVICE",
                     help="a screen in front of the desk shows this camera live (e.g. /dev/video0). PRIVATE: a video with it stays private")
     a = ap.parse_args()
     start, stop = (float(v) for v in a.walk.split(","))
-    world = World(a.lamp_xml, walk_in(start, stop), screen=bool(a.screen_camera))
-    camera = Camera(a.screen_camera) if a.screen_camera else None
+    world = World(a.lamp_xml, (walk_in(start, stop) if a.stand_in else no_stand_in), screen=bool(a.screen_camera), feed=a.screen_feed)
+    camera = Camera(a.screen_camera) if a.screen_camera else Feed(Path(a.dir) / "screen-feed.sock") if a.screen_feed else None
+    out = FrameOut(Path(a.dir) / "screen-out.sock", camera) if a.screen_camera else None
     stream = Stream(Path(a.dir) / "world-stream.sock")
     eyes = Eyes(world, a.dir, video=a.video, record_from=a.record_from, camera=camera)
     try:
@@ -503,6 +701,8 @@ def main():
         eyes.close()
         if camera:
             camera.close()
+        if out:
+            out.close()
 
 
 if __name__ == "__main__":
