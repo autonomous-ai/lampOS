@@ -51,6 +51,10 @@ pub fn on() -> bool {
     *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
+/// Held by a test that reads or feeds the process-wide desk.
+#[cfg(test)]
+pub(crate) static TEST_DESK: Mutex<()> = Mutex::new(());
+
 /// The switch on or off for the calling test's thread alone.
 #[cfg(test)]
 pub(crate) fn set_on_for_test(on: bool) {
@@ -234,6 +238,7 @@ mod tests {
 
     #[test]
     fn off_it_holds_nobody_and_feeds_nothing() {
+        let _desk = TEST_DESK.lock().unwrap_or_else(|e| e.into_inner());
         set_on_for_test(false);
         forget();
         saw(Some(OWNER), Some(1));
