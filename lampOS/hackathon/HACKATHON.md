@@ -96,9 +96,10 @@ export LAMP=lamp-xxxx.local
 
 Check `lm --version` against the start page’s current version. If the
 download fails or the version differs, ask the organiser.
-Without a lamp, run `lm sim` in a second terminal and use the `export LAMP=…` line it prints:
-the [start page](../dev/README.md) works on it, except Physical Skills. Nothing moves or speaks there,
-so use an assigned lamp or the organiser's spare for the connection check below.
+Without a lamp, run `lm sim` in a second terminal and use the `export LAMP=…` line it prints.
+It runs programs and deploy, but nothing moves, speaks, sees or hears, and it has no Physical Skills
+([its limits](../dev/README.md#1-set-up)), so programs that sense the room need a lamp. Use an assigned
+lamp or the organiser's spare for the connection check below.
 
 **5–7 minutes:** connect and read one value; this program finishes by itself.
 
