@@ -60,7 +60,8 @@ pub const REQUEST_TOLD: &str = " The lamp acting at a time, on a repeat (\"daily
 pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at a time. When \
      they want the lamp itself to do something at a time, every day (read their mail or \
      calendar, change the light) or when a web value passes a mark (a price under a number), \
-     call make_skill instead, never a reminder.";
+     call make_skill instead, never a reminder. Words said to them at a time or every day \
+     (\"every day at nine, say good morning\") stay a reminder.";
 
 /// What `service_read`'s description adds, first, beside its rule
 /// (`crate::services::tools_told`), so it is never the part cut.
@@ -149,6 +150,8 @@ mod tests {
         assert!(
             REMINDER_TOLD.starts_with(" A reminder only tells the person its words at a time.")
         );
+        // lamp-9adf 3 Dec 15:56: "every day at nine, say good morning" made a skill.
+        assert!(REMINDER_TOLD.contains("every day at nine, say good morning\") stay a reminder"));
     }
 
     #[test]
