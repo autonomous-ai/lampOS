@@ -918,12 +918,14 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 /// the same session meanwhile (Twelve's read on #6536). The news is the
 /// kept answer's, told by the voice from the store, so the close cannot
 /// cut it. A computer's harness still waits for its telling: the person
-/// may be at that screen.
+/// may be at that screen. A kit program's task (`no_news`, #9461's HOLD)
+/// is never told by the voice, so it is closed as soon as it is done.
 fn closes_untold(task: &Task, now: &Clock) -> bool {
     task.dispatch.joined_on.is_none()
         && task.target_alias == crate::runtime::LAMP_TARGET
         && task.observations.last().is_some_and(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -2801,7 +2803,9 @@ impl<P: Persistence> Engine<P> {
     /// earlier boot) and still untold. #7258's P1-a: the next turn joined
     /// to the pane takes over its agent id, and the store keeps one task an
     /// agent, so a pane given on as soon as the answer was read lost that
-    /// answer before it was told.
+    /// answer before it was told. A kit program's task (`no_news`, #9461's
+    /// HOLD) is never told by the voice: it gives the pane on as soon as it
+    /// is spent, its answer kept for the program at the join (#7600).
     pub fn launch_told(&self, name: &str, now: &Clock) -> bool {
         let Some(task) = self
             .state
@@ -2821,7 +2825,8 @@ impl<P: Persistence> Engine<P> {
             return false;
         }
         task.observations.last().is_none_or(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -6740,6 +6745,30 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// #9461's HOLD: a kit program's task (`no_news`) is never told by the
+    /// voice, so on the lamp's own agent it lets the agent go as soon as
+    /// its turn is done, not [`UNTOLD_CLOSE_MS`] after: its pane is given
+    /// on ([`Engine::launch_told`]) and its harness closed at once, the
+    /// close not taken as a telling. An ordinary task still waits.
+    #[test]
+    fn a_kit_task_on_the_lamp_lets_its_agent_go_once_done() {
+        for no_news in [false, true] {
+            let (mut engine, id) = lamp_accepted(EngineKind::Openclaw, 0);
+            engine.state.tasks[0].no_news = no_news;
+            let name = engine.state.tasks[0].launch.name.clone();
+            observe(&mut engine, id, "Sunny, 24 degrees.", 10);
+            assert_eq!(engine.launch_told(&name, &clock(11)), no_news);
+            let job = engine.begin_close(&clock(11)).unwrap();
+            assert_eq!(job.is_some(), no_news);
+            if let Some(job) = job {
+                engine
+                    .finish_close(&job, Ok(Closed::Closed), &clock(12))
+                    .unwrap();
+                assert!(!engine.recent(&clock(13))[0].told);
+            }
+        }
     }
 
     /// One that waits for the person is left to them, however long; one the
