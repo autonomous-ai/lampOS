@@ -3,8 +3,9 @@
 # so a team on a Mac or a Linux laptop runs ONE command and has a lamp, its 3D page and a door for its own program.
 #   build (from the repository root):  docker build -f lampOS/tools/virtual-lamp/Dockerfile -t lampos-virtual .
 #   run:                               lampOS/tools/virtual-lamp-docker.sh   (it sets the ports, the folder and the user)
-# The first build is 20 to 25 minutes (lamp-control pulls in the voice crate); the cargo registry and target are cache
-# mounts, so a rebuild after a change is minutes. Multi-arch (linux/amd64, linux/arm64): build each natively, never under QEMU.
+# The first build is 20 to 25 minutes (lamp-control pulls in the voice crate). The cargo layer sees only what cargo compiles (the workspace files, crates/ and the few
+# folders the crates embed), and the cargo registry and target are cache mounts, so a change to the page, the scripts, the docs or the SDK does not touch it, and a change to
+# one crate rebuilds that crate and what depends on it. Multi-arch (linux/amd64, linux/arm64): build each natively, never under QEMU.
 ARG RUST_VERSION=1.96.0
 ARG NODE_VERSION=24
 
@@ -13,8 +14,9 @@ FROM node:${NODE_VERSION}-bookworm-slim AS node
 # The SDK with its one dependency (ws), installed once here so the runtime image needs no npm.
 FROM node:${NODE_VERSION}-bookworm-slim AS sdk
 WORKDIR /sdk
-COPY lampOS/sdk/js/ ./
+COPY lampOS/sdk/js/package.json ./
 RUN npm install --omit=dev --omit=optional --no-audit --no-fund
+COPY lampOS/sdk/js/ ./
 
 # The MuJoCo body's lamp model (`--body mujoco`, tools/mujoco): built from the CAD once here, with the build-only packages (trimesh, scipy ...) left behind.
 FROM debian:bookworm-slim AS mujoco-model
@@ -41,19 +43,42 @@ FROM rust:${RUST_VERSION}-bookworm AS builder
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config ca-certificates \
  && rm -rf /var/lib/apt/lists/*
-WORKDIR /src
-COPY lampOS/ ./lampOS/
+WORKDIR /src/lampOS
+# What cargo reads, and nothing else: the workspace files, the vendored and patched crates, the crates, and the folders the crates embed with include_str!
+# (deploy/ and skills/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map of the twin). The page, the scripts,
+# the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not listed here is a build error
+# ("couldn't read ..."): add it here.
+COPY lampOS/Cargo.toml lampOS/Cargo.lock lampOS/rust-toolchain.toml ./
+COPY lampOS/.cargo ./.cargo
+COPY lampOS/vendor ./vendor
+COPY lampOS/third_party ./third_party
+COPY lampOS/deploy ./deploy
+COPY lampOS/skills ./skills
+COPY lampOS/docs/lamp.model.json lampOS/docs/skill-format.md ./docs/
+COPY lampOS/sdk/python/src ./sdk/python/src
+COPY lampOS/sdk/python/README.md ./sdk/python/README.md
+COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
+COPY lampOS/crates ./crates
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
-# The sources are touched: the target folder is a build cache that outlives this layer, and a source COPY'd with an older time than the cache's objects
-# would be taken as built (a stale lamp-sim library under a new main).
+# The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
+# built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
+# input are kept in the cache (target/.src.sum), and only what differs from them is touched. With no sums yet (a cache from before, or a new one) everything is touched.
 ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
-    cd lampOS \
- && find crates -name '*.rs' -exec touch {} + \
+    for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
+      [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
+    done \
+ && find crates deploy skills docs sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && if [ -f target/.src.sum ]; then \
+      LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
+    else \
+      find crates deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
+    fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
+ && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder
@@ -74,8 +99,7 @@ RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no s
  && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
-# The SDK and the try-it page; the rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
-COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
+# The rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.
 COPY robots/lamp/hardware/cad/glb/lamp.glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb
 # The MuJoCo body (tools/mujoco: the world and the lamp model) with its python (the run set of packages only) and the model built above.
 COPY lampOS/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
@@ -98,6 +122,8 @@ RUN mkdir -p /var/lib/lampos-openclaw/state /var/lib/lampos-cloud /var/lib/lampo
 # lamp is its own target and OpenClaw is spoken to directly (docs/tasks.md, #6407).
 RUN printf '%s\n' '#!/bin/sh' '# stand-in for Harness in the virtual lamp: nothing is installed or signed in' 'echo harness-stub' 'exit 0' > /usr/local/bin/harness \
  && chmod 0755 /usr/local/bin/harness
+# The SDK and the try-it page come after every step that installs something (the venvs, OpenClaw), so a change to the page re-runs none of them.
+COPY --from=sdk /sdk /opt/lampos/lampOS/sdk/js
 COPY lampOS/tools/virtual-lamp/entrypoint.sh /usr/local/bin/lamp-container
 COPY lampOS/tools/virtual-lamp/pair.mjs /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs
 RUN chmod 0755 /usr/local/bin/lamp-container
