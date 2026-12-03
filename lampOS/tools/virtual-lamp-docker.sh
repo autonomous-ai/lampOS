@@ -29,6 +29,9 @@
 #   TZ                     the host's time zone is passed to the container (from $TZ, else /etc/localtime, /etc/timezone or timedatectl), so the lamp tells the local time, not UTC
 #   LAMPOS_VIRTUAL_NAME    the container's name (default lampos-virtual): used by the run, `pair`, `sim` and the stop; give each lamp on one computer its own, with its own ports
 set -euo pipefail
+# The command this launcher is run as, in the tips it prints. A template that runs it from another folder (the template's scripts/lamp.sh runs it from .vendor/)
+# sets LAMPOS_PAIR_HINT to what the person types there ("scripts/lamp.sh pair"); unset, the tips name this file.
+hint="${LAMPOS_PAIR_HINT:-$0 pair}"; me="${hint% pair}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
 image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
 LOCAL_TAG=lampos-virtual:local
@@ -66,7 +69,7 @@ fi
 # (the newest .lampsim-try-* of the container's /lamp/current) added as the last argument: a team never types it.
 if [ "${1:-}" = sim ]; then
   shift
-  [ $# -gt 0 ] || { echo "usage: $0 sim people 1 | sim air co2_ppm=1500 | sim hear TEXT | sim sound door | sim touch tap | sim hand" >&2; exit 2; }
+  [ $# -gt 0 ] || { echo "usage: $me sim people 1 | sim air co2_ppm=1500 | sim hear TEXT | sim sound door | sim touch tap | sim hand" >&2; exit 2; }
   docker ps --format '{{.Names}}' | grep -qx "$name" || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
   dir="$(docker exec "$name" sh -c 'ls -dt /lamp/current/.lampsim-try-* 2>/dev/null | head -n 1')"
   [ -n "$dir" ] || { echo "virtual-lamp-docker: the lamp is not up yet (its folder is not there): wait for its start line, then try again" >&2; exit 1; }
@@ -98,7 +101,7 @@ if [ "${1:-}" = keys ]; then
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
-echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
+echo "virtual-lamp-docker: try: $me sim people 1   (someone walks in; also: sim air co2_ppm=1500, sim hear \"good night lamp\", sim sound door)" >&2
 # The container runs in the background of this command so that, once the lamp is up, THIS command can print the pairing line itself: what the
 # container prints goes to `docker logs`, and a code must not be kept there.
 # The host's time zone (an IANA name), so "what time is it" is the person's local time and not UTC: $TZ if set, else /etc/localtime's link
@@ -118,7 +121,7 @@ lamp=$!
   for _ in $(seq 1 600); do
     kill -0 "$lamp" 2>/dev/null || exit 0
     if line="$(docker exec "$name" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
-      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s pair` makes another):\n\n    %s\n\n' "$0" "$line"
+      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s` makes another):\n\n    %s\n\n' "$hint" "$line"
       exit 0
     fi
     sleep 1
