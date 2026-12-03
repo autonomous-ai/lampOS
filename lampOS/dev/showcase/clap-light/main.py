@@ -1,12 +1,15 @@
 """Clap twice for light: two quick claps switch the lamp's light on or off. It hears a clap in the room's
 loudness (ears/level, 10 a second): a tenth of a second or two well over the room's quiet, with quiet just
-before and after, as a clap is and talk rarely is. A loud clap or a knock (ears/sudden) counts too."""
+before and after, as a clap is and talk rarely is. A loud clap or a knock (ears/sudden) counts too.
+Soft claps missed: CLAP_RISE_DB=11 python main.py (13 unless set; lower lets more talk and typing in)."""
+import os
 import queue
 import time
 
 import lamp
 
-RISE_DB, QUIET_DB = 13, 6            # a clap's tenth: 13 dB or more over the room's quiet; quiet: under 6 dB over
+RISE_DB = float(os.environ.get("CLAP_RISE_DB", 13))  # a clap's tenth: this many dB or more over the room's quiet
+QUIET_DB = 6                         # quiet: under 6 dB over it
 claps = queue.Queue()                # when each clap was heard (time.monotonic())
 recent = []                          # the last four tenths over the quiet; None for the lamp's own voice
 
