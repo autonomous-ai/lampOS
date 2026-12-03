@@ -6,6 +6,10 @@ import time
 
 from conftest import calls, moves, requests, states
 
+# The voice's quiet gate (lampOS/crates/voice/src/say.rs, quiet_for and URGENT_FROM; task_news.rs, QUIET_US):
+# a say asked "quiet" waits, before it begins, for this long with no talk since the last turn.
+QUIET_GATE_MS, URGENT_QUIET_GATE_MS, URGENT_FROM, NORMAL_PRIORITY = 15_000, 1_000, 8, 5
+
 
 def test_now_thinks_a_line_turns_and_says_it(fake, run):
     fake.co2 = 1500  # stuffy
@@ -14,7 +18,7 @@ def test_now_thinks_a_line_turns_and_says_it(fake, run):
     prompt = calls(fake, "think/fast")[0]
     assert "50 minutes" in prompt["prompt"] and "stuffy" in prompt["prompt"] and "system" in prompt
     assert fake.says == [fake.think_fast_text]
-    assert calls(fake, "voice/say")[0] == {"text": fake.think_fast_text, "exact": True, "quiet": True, "expires_in_ms": 8000}
+    assert calls(fake, "voice/say")[0] == {"text": fake.think_fast_text, "exact": True, "expires_in_ms": 8000}
     assert moves(fake, "see-you")[0]["frames"][1][2] < 0  # toward the left: base yaw to the lamp's left
     request = requests(fake, "see-you")[0]
     assert (request["source"], request["priority"]) == ("skill:see-you", "skill")
@@ -54,3 +58,15 @@ def test_it_says_goodbye_once_after_a_long_sitting_only(fake, run):
     time.sleep(2)
     assert len(fake.says) == 1 and len(calls(fake, "think/fast")) == 1
     assert program.alive()
+
+
+def test_the_goodbye_can_begin_before_it_expires(fake, run):
+    # The lead's walk on a lamp, 3 Dec: --now printed "See you later. {'outcome': 'expired'}". Asked
+    # quiet, under priority 8, it waited for the voice's 15 s quiet gate, past its own 8 s to begin.
+    program = run("see-you", "--now")
+    assert program.ends(20) == 0, program.lines
+    request = calls(fake, "voice/say")[0]
+    gate = 0  # not quiet: an exact line waits only while someone talks with the lamp
+    if request.get("quiet"):
+        gate = URGENT_QUIET_GATE_MS if request.get("priority", NORMAL_PRIORITY) >= URGENT_FROM else QUIET_GATE_MS
+    assert request["expires_in_ms"] > gate, request

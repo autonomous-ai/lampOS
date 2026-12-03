@@ -37,9 +37,9 @@ try:
             line = ""
         line = line or "See you later."              # and when it wrote nothing: a plain goodbye
         looking = threading.Thread(target=look_their_way, args=({"left": -12, "right": 12}.get(left.get("side"), 0),))
-        looking.start()                              # it turns their way as it says goodbye, word for word, at a
-        try:                                         # quiet moment, begun within 8 s or not at all
-            said = lamp.call("voice/say", {"text": line, "exact": True, "quiet": True, "expires_in_ms": 8000})
+        looking.start()                              # it turns their way as it says goodbye, word for word, as
+        try:                                         # they go: begun within 8 s or not at all (no quiet: it waits 15 s)
+            said = lamp.call("voice/say", {"text": line, "exact": True, "expires_in_ms": 8000})
         except lamp.LampError as e:                  # the voice didn't answer, or isn't there
             said = {"outcome": "not said", "why": str(e)}
         print(line, said)                            # {"outcome": "spoken"}, or why not
