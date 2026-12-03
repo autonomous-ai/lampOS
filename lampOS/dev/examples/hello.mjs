@@ -1,7 +1,8 @@
 // A lamp program without the library: Node 22 or newer, no packages.
 //   LAMP=lamp-xxxx.local node hello.mjs
 // It lists topics and services, reads room/presence, says hello, and publishes
-// its own topic and reads it back. The wire is in ../reference/wire.md.
+// its own topic and reads it back: exit 0 once all of that is done, else 1 and
+// why, a connection closed first included. The wire is in ../reference/wire.md.
 const lamp = process.env.LAMP ?? "lamp-xxxx.local";
 const url = `ws://${/:\d+$/.test(lamp) ? lamp : lamp + ":8765"}`;
 const ws = new WebSocket(url, "foxglove.websocket.v1");
@@ -11,7 +12,7 @@ const utf8 = new TextEncoder(), text = new TextDecoder();
 const topics = new Map(), services = new Map();   // name -> the bridge's id
 const listeners = new Map();                      // my subscription id -> function
 const calls = new Map();                          // my call id -> {resolve, reject}
-let ids = 0;
+let ids = 0, opened = false, finished = false;
 
 const send = (message) => ws.send(JSON.stringify(message));
 
@@ -62,6 +63,7 @@ async function main() {
     console.log("demo/hello:", JSON.stringify(message));
     heard();
   }));
+  finished = true;                                // its own close, all done: exit 0
   ws.close();
 }
 
@@ -100,4 +102,12 @@ ws.onmessage = ({ data }) => {
     calls.delete(callId);
   }
 };
-ws.onerror = () => { console.error(`no lamp at ${url}: run lm doctor`); process.exit(1); };
+ws.onopen = () => (opened = true);
+ws.onerror = () => {                              // never opened: no lamp answers there
+  if (!opened) { console.error(`no lamp at ${url}: run lm doctor`); process.exit(1); }
+};
+ws.onclose = ({ code, reason }) => {              // closed before it was done: what it waited for never comes
+  if (finished) return;
+  console.error(`the connection closed before the program was done: ${reason || `code ${code}`}`);
+  process.exit(1);
+};
