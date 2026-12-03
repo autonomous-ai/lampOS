@@ -610,7 +610,7 @@ def _fake(args: argparse.Namespace) -> int:
     from . import testing  # websockets' server: only here
 
     try:
-        bridge = testing.lamp_bridge(port=args.port)
+        bridge = testing.lamp_bridge(port=args.port, record=False)  # it may run for days: nothing kept
     except OSError as error:
         return _fail(FAILED, f"no pretend lamp on port {args.port}: {error}", args.json)
     testing.FakeBody(bridge)
