@@ -597,14 +597,24 @@ fn short_stop_over(heard: &str, lamp: &str) -> bool {
             .any(|&(at, len)| at == 0 || at + len == said.len())
 }
 
-/// Whether `heard` over the lamp opens by calling it by name
-/// ([`StopWords::set_name_stops`]), with no "lamp" in the lamp's own words
-/// of late, `lamp`, that it could be.
+/// Whether `heard` over the lamp calls it by name
+/// ([`StopWords::set_name_stops`]): a sentence in it opens with the name
+/// ([`crate::attention::opens_by_the_lamps_name`]), or a greeting is said
+/// right before it anywhere ("… hey Lamp, what time is it?"): a result
+/// can carry the end of the lamp's own words before the call, and on
+/// lamp-b028 on 3 Dec "Hey Lamp, what time is it?" over the answer stopped
+/// nothing. None when the lamp's own words of late, `lamp`, had "lamp",
+/// which it could be.
 fn named_over(heard: &str, lamp: &str) -> bool {
-    crate::attention::opens_by_the_lamps_name(heard)
-        && !words(lamp)
-            .iter()
-            .any(|word| word == "lamp" || word == "lamb")
+    let is_name = |word: &str| word == "lamp" || word == "lamb";
+    let greeted = words(heard).windows(2).any(|pair| {
+        crate::attention::HEY_GREETINGS.contains(&pair[0].as_str()) && is_name(&pair[1])
+    });
+    (greeted
+        || heard
+            .split(['.', '?', '!'])
+            .any(crate::attention::opens_by_the_lamps_name))
+        && !words(lamp).iter().any(|word| is_name(word))
 }
 
 /// Where a yield's words come from.
@@ -3730,6 +3740,9 @@ mod tests {
             "Lamp, what about tomorrow?",
             "Hey Lamp, can you spell beautiful?",
             "Um, lamb, how far is the moon?",
+            "the fox had to wait. Hey Lamp, what time is it?",
+            "to wait hey lamp what time is it",
+            "Spring came. Lamp, what about tomorrow?",
         ] {
             assert!(stops(true, story, named), "{named}");
             assert!(!stops(false, story, named), "{named}: no hold");
@@ -3738,6 +3751,8 @@ mod tests {
             "The bus is late again today.",
             "Hey Lance, over here.",
             "I left the lamp on in the kitchen.",
+            "Can you turn the lamp off? Thanks.",
+            "Hey Lamont, want some coffee?",
         ] {
             assert!(!stops(true, story, room), "{room}");
         }

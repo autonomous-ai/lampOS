@@ -542,10 +542,15 @@ hears them: on lamp-9adf on 3 Dec, with that listener, the hold let all 11
 barge-ins go ("Stop, Lamp." and "Stop, stop" among them; the listener
 counted no stop). So the stop stream judges the line's words once they
 come back: a short stop ("Stop, stop", "Lamp, stop.", "Hey Lamp, wait")
-stops the answer as the hand does, and under the hold a line that opens
-with the lamp's name ("Lamp, what about tomorrow?", "Hey Lamp, can you
-…") does too, unless the lamp's own words of late had "lamp"
-(`StopWords::set_name_stops`). Its words come back after the 1.2 s a line
+stops the answer as the hand does, and under the hold a line that calls
+the lamp by name does too: a sentence in its words that opens with the
+name ("Lamp, what about tomorrow?"), or a greeting right before the name
+anywhere in them ("… hey Lamp, what time is it?": a result can carry the
+end of the lamp's own words first; on lamp-b028 on 3 Dec that ask-over
+stopped nothing), unless the lamp's own words of late had "lamp"
+(`StopWords::set_name_stops`). It stops the answer only: the line was let
+go, so its question is not answered (two rows on 3 Dec: room cuts 19/20 to
+1/20, real stops 13/22 to 15/22, named ask-overs 4/4 to 2/4). Its words come back after the 1.2 s a line
 over the answer may be held, so the line
 itself is let go and only the answer is stopped: a named ask over it stops
 the lamp, and is said again. Without the stream, the product's setup
@@ -1618,7 +1623,7 @@ functions:
 | `a_ducks_yield_ends_as_the_yield_at_its_bar_would` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300` with late yields committing: 37 plain blocks then stillness resume, as 7 do without the duck |
 | `under_the_duck_talk_over_a_sounding_answer_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | The duck's hold: talk heard over a sounding answer makes no yield and no gap; its line is held for the name, then let go (`over_answer`); the lamp's name or "Stop, stop" from the stop listener takes it at ~0.48 s; a forced yield still yields; the duck off, as before |
 | `the_ducks_hold_needs_the_name_and_the_stop_stream` (`coordinator/tests/duplex.rs`) | The hold is inert without the name heard (`LAMP_BUS`) or the stop stream over the lamp's voice (`LAMP_STOP_WORDS=heard-always`), and its start line says so |
-| `under_the_ducks_hold_a_line_over_the_lamp_that_opens_with_its_name_stops_it` (`stop_words.rs`) | Under the hold, "Lamp, what about tomorrow?", "Hey Lamp, can you spell beautiful?" and "Um, lamb, …" over the lamp stop it; room talk ("Hey Lance, over here.", "I left the lamp on …") and a name in the lamp's own words don't; without the hold a named ask doesn't, and "Stop, stop." does either way |
+| `under_the_ducks_hold_a_line_over_the_lamp_that_opens_with_its_name_stops_it` (`stop_words.rs`) | Under the hold, "Lamp, what about tomorrow?", "Hey Lamp, can you spell beautiful?", "Um, lamb, …" and the name after the lamp's own words in the same result ("the fox had to wait. Hey Lamp, what time is it?") over the lamp stop it; room talk ("Hey Lance, over here.", "I left the lamp on …") and a name in the lamp's own words don't; without the hold a named ask doesn't, and "Stop, stop." does either way |
 | `the_ducks_hold_reads_the_name_itself_when_the_second_look_is_off` (`coordinator/tests/duplex.rs`) | Under `LAMP_SIMPLE_CALL` the second look is off, so the hold reads `name/heard` itself; one reader when the second look has one |
 | `the_ducks_hold_has_a_name_the_bus_takes` (`coordinator/tests/duplex.rs`) | Its own subscriber, `voice_hold`, is a name the bus takes (`[a-z][a-z0-9_]{0,31}`): "voice-hold" was refused on lamp-9adf |
 | `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
