@@ -4832,9 +4832,15 @@ fn made_and_journaled_by(
         models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
         let (line, watch) = match &answer {
             Ok(text) if net => {
-                let line = crate::make_no_cannot::says_needs_net(text)
-                    || (web_task_held.get() && web_task_for_agent(text));
-                let watch = !line && web_watch_held.get() && web_watch_taken(text);
+                // The watch first (Sixth's HOLD on #8706 at b28170ca1b): a
+                // watch whose script or task says its `internet:` line is
+                // also #7742's web task, and held as that alone it lost
+                // `on_its_own` when OpenClaw's hand-over fell back to the
+                // middle form. A bare `internet:` line is never a watch.
+                let watch = web_watch_held.get() && web_watch_taken(text);
+                let line = !watch
+                    && (crate::make_no_cannot::says_needs_net(text)
+                        || (web_task_held.get() && web_task_for_agent(text)));
                 if !line && !watch && web_watch_held.get() {
                     eprintln!(
                         "lamp-voice: a skill made here: DeepSeek's answer is no watch on the \
@@ -18046,6 +18052,22 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// DeepSeek's answer on lamp-b028 at 43d97d4047, 4 Dec 01:56, its
+    /// skill.toml as journaled: the `internet:` line a `[[do]]` task's
+    /// words, its script saying nothing (not journaled: `pass` here).
+    fn finn_task_line_answer() -> String {
+        "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
+             [permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
+             field = \"known\"\nequals = true\nrearm = \"ends\"\n\
+             during = { from = \"00:00\", to = \"23:59\" }\ncooldown = \"10m\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"internet: the Bitcoin price, \
+             under 90000\", run = \"scripts/main.py\" }\n\n[rest]\nafter_ignored = 2\n```\n\n\
+             ```SKILL.md\n---\nname: bitcoin-price-alert\ndescription: Speaks up when Bitcoin \
+             falls under 90000.\n---\n\n# Bitcoin price alert\n\nIt checks the Bitcoin price.\n\
+             ```\n\n```scripts/main.py\npass\n```\n"
+            .to_owned()
+    }
+
     /// #8706's row on lamp-b028 (Hermes) at 43d97d4047, 4 Dec 01:56: "Tell
     /// me when Bitcoin drops under ninety thousand" was answered by DeepSeek
     /// as this skill.toml (as journaled), its `internet:` line the
@@ -18056,16 +18078,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     #[test]
     fn a_watch_whose_task_says_its_internet_line_runs_on_its_own() {
         lamp_c0a4_here(Some(true));
-        let draft = "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
-             [permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
-             field = \"known\"\nequals = true\nrearm = \"ends\"\n\
-             during = { from = \"00:00\", to = \"23:59\" }\ncooldown = \"10m\"\n\n\
-             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"internet: the Bitcoin price, \
-             under 90000\", run = \"scripts/main.py\" }\n\n[rest]\nafter_ignored = 2\n```\n\n\
-             ```SKILL.md\n---\nname: bitcoin-price-alert\ndescription: Speaks up when Bitcoin \
-             falls under 90000.\n---\n\n# Bitcoin price alert\n\nIt checks the Bitcoin price.\n\
-             ```\n\n```scripts/main.py\npass\n```\n"
-            .to_owned();
+        let draft = finn_task_line_answer();
         assert_eq!(
             web_watch(&draft).as_deref(),
             Some("a trigger on clock/local, a task that says its internet: line, no grants")
@@ -18099,6 +18112,55 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
             "the middle form's call is told it runs on its own: {}",
             sent[1]
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Sixth's HOLD on #8706 at b28170ca1b: on an OpenClaw lamp writing web
+    /// makes as code ([`net_code_by`], #7742), [`finn_task_line_answer`] is
+    /// both #7742's web task and a watch on the web. Held as the watch, it
+    /// is handed to OpenClaw to write as code; when OpenClaw gives no answer,
+    /// the middle form it falls back to is told the request runs on its own,
+    /// never made only asked for (30 Nov, C3).
+    #[test]
+    fn on_openclaw_a_watch_whose_task_says_its_internet_line_stays_a_watch() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, _copy) = keeping_copied("task-internet-line-openclaw");
+        let tasks = crate::make_skill_agent::tests::stub(
+            Some("openclaw"),
+            std::sync::Arc::new(|_: &str| None),
+        );
+        let agent = crate::make_skill_agent::Agent {
+            one_path: true,
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![
+            (200, finn_task_line_answer()),
+            (200, the_morning_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 1), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
+        );
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-price-alert"),
+            None,
+            "{told}"
         );
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
