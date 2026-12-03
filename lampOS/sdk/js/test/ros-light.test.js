@@ -102,14 +102,16 @@ test('a light is asked for with a claim on the lamp\'s clock, and given back by 
   assert.equal(asked(fake).length, 2);
 });
 
-test('a light held long is asked again, and given back at the end of its await using block', async (t) => {
+test('a light held long is asked again, and given back by its async dispose (what an await using block calls)', async (t) => {
+  // No `await using` here: engines says node >= 20.11, which cannot parse it; the block's end
+  // calls exactly this method.
   const { fake, ros } = await start(t, { tune: { hold: 300, renew: 100 } });
-  let kept;
-  {
-    await using glow = await ros.light('warm', 3, { source: 'skill:moth', priority: 'conversation' });
-    kept = glow;
+  const kept = await ros.light('warm', 3, { source: 'skill:moth', priority: 'conversation' });
+  try {
     await until(() => asked(fake).length >= 3, 'asked again');
-    assert.equal(glow.held, true);
+    assert.equal(kept.held, true);
+  } finally {
+    await kept[Symbol.asyncDispose ?? Symbol.for('Symbol.asyncDispose')]();
   }
   await until(() => asked(fake).at(-1).claim.until_us < CLOCK + 200_000, 'given back');
   const count = asked(fake).length;
