@@ -635,16 +635,21 @@ fn a_script_past_its_process_cap_fails_its_run_while_another_task_answers() {
     let refused = place.dir.path().join("refused");
     let mut forks = place.runner(&unshare);
     forks.interpreter = "python3".into();
+    // The count is written whole, to a part file renamed into place: an
+    // `open(path, 'w')` makes the file before its number is in it, and the
+    // poll below could read it empty in between (#9346).
     let hand = place.hand(&format!(
         "import os, sys, time\n\
          for n in range({}):\n    \
              try:\n        pid = os.fork()\n    \
              except OSError:\n        \
-                 open({:?}, 'w').write(str(n))\n        time.sleep(2)\n        sys.exit(3)\n    \
+                 open({part:?}, 'w').write(str(n))\n        os.replace({part:?}, {refused:?})\n        \
+                 time.sleep(2)\n        sys.exit(3)\n    \
              if pid == 0:\n        time.sleep(20)\n        os._exit(0)\n\
          sys.exit(0)\n",
         SCRIPT_PROCESSES * 4,
-        refused.display().to_string()
+        part = format!("{}.part", refused.display()),
+        refused = refused.display().to_string()
     ));
     let forked = std::thread::spawn(move || {
         let control = Control {
