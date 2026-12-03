@@ -183,9 +183,17 @@ Save this as `heartbeat.py`; it prints once a second without moving or speaking.
 
 ```python
 import time
-while True:
-    print("Heartbeat", flush=True)
-    time.sleep(1)
+
+import lamp
+
+
+def main():
+    while True:
+        print("Heartbeat", flush=True)
+        time.sleep(1)
+
+
+lamp.run(main)  # Ctrl-C ends it quietly; lm stop ends it on the lamp
 ```
 
 Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**

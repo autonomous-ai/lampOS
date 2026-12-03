@@ -19,26 +19,31 @@ Save as `05-reflex.py`; run `.venv/bin/python 05-reflex.py`.
 import time
 import lamp
 
-with lamp.connect(timeout=5):
-    deadline = time.monotonic() + 60
-    saw_empty = False
-    with lamp.listen("room/presence", timeout=2, queue_size=8) as messages:
-        next(messages)  # Ignore the startup value; it may be kept from before this program.
-        print("Waiting for empty, then occupied (up to 60 seconds)")
-        for message in messages:
-            if time.monotonic() >= deadline:
-                print("No transition in the window")
-                break
-            if message.get("someone") is False:
-                saw_empty = True
-            elif saw_empty and message.get("someone") is True:
-                reply = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
-                if reply.get("sent") is not True:
-                    raise RuntimeError("Nod request was not delivered")
-                print("One nod requested")
-                break
-        else:
-            raise RuntimeError("Presence stream ended before the transition")
+
+def main():
+    with lamp.connect(timeout=5):
+        deadline = time.monotonic() + 60
+        saw_empty = False
+        with lamp.listen("room/presence", timeout=2, queue_size=8) as messages:
+            next(messages)  # Ignore the startup value; it may be kept from before this program.
+            print("Waiting for empty, then occupied (up to 60 seconds)")
+            for message in messages:
+                if time.monotonic() >= deadline:
+                    print("No transition in the window")
+                    break
+                if message.get("someone") is False:
+                    saw_empty = True
+                elif saw_empty and message.get("someone") is True:
+                    reply = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
+                    if reply.get("sent") is not True:
+                        raise RuntimeError("Nod request was not delivered")
+                    print("One nod requested")
+                    break
+            else:
+                raise RuntimeError("Presence stream ended before the transition")
+
+
+lamp.run(main)  # Ctrl-C stops it quietly
 ```
 
 ## Check
@@ -48,6 +53,7 @@ Waiting for empty, then occupied (up to 60 seconds)
 One nod requested
 ```
 
+`lamp.run(main)` runs the program and ends it quietly on Ctrl-C, as a loop that waits should.
 The program ignores the startup value and requires a later false→true transition.
 Unknown presence is not empty. Two seconds without messages raises `Timeout`;
 continued messages without a transition end the wait after about 60 seconds.

@@ -109,9 +109,12 @@ def test_deploys_timeout_is_each_answers_from_when_the_files_have_gone_out(apps,
         return send(self, message, *args, **kwargs)
 
     monkeypatch.setattr(ClientConnection, "send", slow_upload)
-    for verb in ("deploy", "start"):  # each answers in 0.1 s, within its own 0.3 s
-        handler = getattr(apps, f"_{verb}")
-        taken_over(conn, f"apps/{verb}", bridge.add_service(f"apps/{verb}", lambda request, handler=handler: (time.sleep(0.1), handler(request))[1]))
+    # Each answers in 0.1 s, within its own 0.3 s; the deploy's as a bridge's that doesn't say it
+    # started the program, so it is asked to start too (a bridge that does says so, and isn't).
+    deploy, start = apps._deploy, apps._start
+    taken_over(conn, "apps/deploy", bridge.add_service(
+        "apps/deploy", lambda request: (time.sleep(0.1), deploy(request), {"name": request["name"], "deployed": True})[2]))
+    taken_over(conn, "apps/start", bridge.add_service("apps/start", lambda request: (time.sleep(0.1), start(request))[1]))
     started = time.monotonic()
     assert conn.deploy(folder, timeout=0.3)["started"]["state"] == "running"
     assert time.monotonic() - started >= 0.55
@@ -348,7 +351,8 @@ def test_publish_keeps_the_bus_topic_rule(conn):
 
 def test_lm_pub_says_sent_and_a_refusal_fails(capsys, bridge):
     at = f"127.0.0.1:{bridge.port}"
-    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", "")
+    code, out, err = lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at)
+    assert (code, out) == (0, "sent on my/hello\n") and err.startswith("lm: my/hello is new")  # a later listener misses it
     code, out, err = lm(capsys, "pub", "invalid//topic", '{"n": 1}', "--lamp", at)
     assert (code, out) == (2, "") and 'topic "invalid//topic" is not a topic' in err
     bridge.refused_topics["my/refused"] = 'topic "my/refused" is declared by another program'

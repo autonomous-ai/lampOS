@@ -5,6 +5,7 @@ same command by a longer name).
     lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
     lm sim                                        no lamp yet: the simulated lamp here; export LAMP as it says
+    lm forward lamp-1a2b.local                    your lamp on this computer, for Python that can't reach it; export LAMP
     lm ls [--topics | --services]                 every topic (with its type) and service
     lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
     lm hz body/joint_states                       how often a topic says something
@@ -35,6 +36,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from collections import deque
@@ -147,7 +149,18 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         "--seconds", type=_seconds, default=3.0,
         help="the time for each lamp, its name's lookups and every address all told (default 3)",
     )
-    command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
+    doctor = command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
+    doctor.add_argument(
+        "--features", action="store_true",
+        help="also what this lamp's bridge says it does, and what a page leans on that it doesn't",
+    )
+    forward = command(
+        "forward", _forward,
+        "your lamp on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
+        "(under tmux, SSH or an agent); export LAMP as it says",
+    )
+    forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
+    forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
     sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
@@ -170,12 +183,16 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     hz.add_argument("--window", type=int, default=100, help="how many messages the rate is taken over")
     hz.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     hz.add_argument("--timeout", type=_seconds, default=None, help="wait this long for the topic to appear (default: until it does)")
-    pub = command("pub", _pub, "put one message on the lamp's bus")
+    pub = command(
+        "pub", _pub,
+        "put one message on the lamp's bus; a listener that subscribes after it misses it, unless --latest",
+    )
     pub.add_argument("topic")
     pub.add_argument("message", help="the message, as JSON")
     pub.add_argument(
         "--latest", action="store_true",
-        help="a topic you make keeps its newest message, given at once to who listens later (default: an event)",
+        help="a topic you make keeps its newest message, given at once to who listens later: use it for "
+        "a value later listeners must see (default: an event, seen only by who already listens)",
     )
     call = command("call", _call, "call a service and print its answer")
     call.add_argument("service")
@@ -398,6 +415,7 @@ def _doctor(args: argparse.Namespace) -> int:
             stance = lamp._stance()
             hand = lamp._kept("body/hand")
             thinking = _think_fast(lamp)
+            features = lamp.features()
     except LampError as error:
         check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
         return done(UNREACHABLE)
@@ -417,10 +435,103 @@ def _doctor(args: argparse.Namespace) -> int:
         check(True, f"{asleep}: it drops gestures and moves until it wakes", 'say "Hey Lamp" to wake it', note=True)
     for said, fix in stance:
         check(True, said, fix, note=True)
+    if args.features:
+        _features(features, check)
     if isinstance(hand, dict) and hand.get("pushed") is True:  # body/hand, as the body feels it
         check(True, "the body thinks a hand holds it: moves will be dropped until it lets go",
               "let go of the lamp; if nobody holds it, move it gently back to standing", note=True)
     return done(code)
+
+
+def _features(features: frozenset[str] | None, check: Callable[..., bool]) -> None:
+    """What the lamp's bridge says it does (serverInfo's metadata ``features``), each said, and
+    plainly what a page of the kit leans on that it doesn't: notes, which fail nothing."""
+    if features is None:
+        check(True, "an older bridge: features unknown", "what a page says of deploy restarts and kept topics may not hold here", note=True)
+        return
+    for name in sorted(features):
+        does = client.FEATURES.get(name, ("",))[0]
+        check(True, f"feature {name}" + (f": {does}" if does else ""))
+    for name, (_, without) in client.FEATURES.items():
+        if name not in features:
+            check(True, f"no {name}: {without}", "a newer bridge, from an update of the lamp, does it", note=True)
+
+
+def _forward(args: argparse.Namespace) -> int:
+    """Your lamp's bridge on this computer, 127.0.0.1, until Ctrl-C: each connection here is
+    carried to the lamp's port as it is, bytes both ways (the standard library only). For Python
+    a Mac keeps from the network: Local Network allows apps one by one, and Python under tmux,
+    SSH or an agent isn't one; run this from an allowed terminal, and the others reach the lamp
+    at the address it says."""
+    target = (args.to or args.lamp or os.environ.get("LAMP", "")).strip()
+    if not target:
+        raise _Usage("which lamp? lm forward lamp-xxxx.local")
+    try:
+        parts = urlsplit(client._url(target, client.DEFAULT_PORT))
+    except ValueError as error:
+        raise _Usage(str(error)) from None
+    host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
+    try:
+        reached = _reach(host, port, _TRY_SECONDS)
+    except OSError as error:
+        return _fail(UNREACHABLE, f"{host} doesn't resolve ({error})", args.json)
+    if reached.error is not None:
+        said, _ = _port_trouble(reached.error, _TRY_SECONDS)
+        return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}", args.json)
+    lamp_at = (reached.address, port)
+    try:
+        here = socket.create_server(("127.0.0.1", args.port))
+    except OSError as error:
+        return _fail(FAILED, f"no forward on port {args.port}: {error}", args.json)
+    here.settimeout(0.25)  # Ctrl-C is acted on between waits (it may come to another thread)
+    at = f"127.0.0.1:{here.getsockname()[1]}"
+    try:
+        if args.json:
+            _print_json({"lamp": at, "to": _hostport(*lamp_at)})
+        else:
+            print(f"export LAMP={at}", flush=True)
+            _note(f"forwarding {at} to {host} ({_hostport(*lamp_at)}); Ctrl-C ends it")
+        while True:
+            try:
+                near, _ = here.accept()
+            except socket.timeout:
+                continue
+            threading.Thread(target=_carry, args=(near, lamp_at), name="lm forward", daemon=True).start()
+    except KeyboardInterrupt:  # how it ends
+        return OK
+    finally:
+        here.close()
+
+
+def _carry(near: socket.socket, lamp_at: tuple[str, int]) -> None:
+    """One connection here, carried to the lamp and back until either side ends it."""
+    try:
+        far = socket.create_connection(lamp_at, timeout=_TRY_SECONDS)
+    except OSError:
+        near.close()
+        return
+    far.settimeout(None)
+    near.settimeout(None)
+
+    def pump(source: socket.socket, sink: socket.socket) -> None:
+        try:
+            while data := source.recv(65536):
+                sink.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for each in (source, sink):
+                try:
+                    each.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    back = threading.Thread(target=pump, args=(far, near), daemon=True)
+    back.start()
+    pump(near, far)
+    back.join()
+    near.close()
+    far.close()
 
 
 def _think_fast(lamp: client.Lamp) -> tuple[str, str]:
@@ -605,8 +716,9 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
 def _sim(args: argparse.Namespace) -> int:
     """The simulated lamp, lamp.testing's, on this computer until Ctrl-C: the bridge with a lamp's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
-    lamp's clock), the ring's word on each light and what it draws, and the agent (think slow),
-    each taking a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
+    lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
+    the apps (lm deploy's programs, run here as the bridge runs them, ended with it), each taking
+    a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
     from . import testing  # websockets' server: only here
@@ -618,6 +730,7 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
+    testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:
@@ -625,7 +738,7 @@ def _sim(args: argparse.Namespace) -> int:
         else:
             print(f"export LAMP={at}", flush=True)
             print(f"{_name()}: the simulated lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
-                  "body/limits), the ring's word on lights, think fast and slow, "
+                  "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
@@ -770,6 +883,7 @@ def _pub(args: argparse.Namespace) -> int:
     if why is not None:
         raise _Usage(why)
     with _connect(args) as lamp:
+        made = args.topic not in lamp._channel_of  # a topic this message makes
         sent_at = time.monotonic()
         lamp._went_out(lamp._publish(args.topic, message, latest=args.latest), _OUT_WITHIN)
         refused: list[str] = []
@@ -780,6 +894,9 @@ def _pub(args: argparse.Namespace) -> int:
     if refused:
         return _fail(FAILED, f"the bridge refused it: {refused[0]}", args.json)
     _print_json({"sent": args.topic}) if args.json else print(f"sent on {args.topic}")
+    if made and not args.latest:  # the Mac 1 team: a listener that came a moment later missed it
+        _note(f"{args.topic} is new: nobody listened to it yet, and one who does later won't get this "
+              "message; --latest keeps it for them")
     return OK
 
 

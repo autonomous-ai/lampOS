@@ -75,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 364 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 384 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -227,7 +227,10 @@ reference are Builder #3's.
   file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`. The bridge
   (#9447) starts a program again only after a failure: an exit 0 is `finished`, said as done
   by `lm deploy`, `lm start` and `lm apps`; `always=True` (`lm deploy --always`) sends
-  `restart: "always"`, and only then (a bridge before it restarts every program).
+  `restart: "always"`, and only then (a bridge before it restarts every program). The bridge
+  starts a program as it deploys it and answers with its status: `apps/start` follows only an
+  answer that doesn't say it started (0.1.40: asked anyway, a program that had already finished,
+  the guide's own hello.py, could run twice).
   `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
   `follow=True` each new one after: it listens first (waiting for a channel just made) and only
   then asks for the kept lines, and a kept line's own live copy, come before or after, is given
@@ -236,6 +239,28 @@ reference are Builder #3's.
   state the bridge answered: a program not running (a spawn that failed, one that exited at
   once) fails them (exit 1), with its last exit and `see lm logs NAME`.
 
+- **The later queue (0.1.40, the owner, 3 Dec):** `lamp.run(main)` runs a program's main and
+  exits as it returns, 130 on Ctrl-C without a traceback, the module's connection closed either
+  way (the looping examples use it; the tutorials' looping programs are the Tests builder's to
+  change). `lm forward [lamp] [--port]`: the lamp's bridge on 127.0.0.1, bytes carried both ways
+  with the standard library only, for Python a Mac keeps from the network (under tmux, SSH or
+  an agent), until Ctrl-C; it prints `export LAMP=127.0.0.1:PORT`. `lamp.features()` and
+  `lm doctor --features`: what the bridge says it does in serverInfo's metadata `features`
+  (from the parked first/kit-python-5-parked), each said, what a page leans on that it doesn't
+  noted; None, "an older bridge", until the bridge says them. `think_slow(..., wait=False)`
+  returns a SlowTask at once, followed on a thread: `.status()` (queued, starting, working, then
+  its end), `.answer(timeout)`, `.done`; no cancel, as the bridge's think/slow has none and
+  lamp-tasks' cancel holds only before the hand-over. `lm pub` on a topic it makes, without
+  `--latest`, says that a listener who comes later won't get the message, and its help says
+  `--latest` keeps it for them (the Mac 1 team's missed one-shot). `lm sim` takes `lm deploy`:
+  `lamp.testing.SimApps` serves apps/deploy, start, stop, remove, list and logs as
+  dev/bridge/src/apps.rs does (its name rule, 5 MiB, plain relative paths, the entry among the
+  files, restart on-failure or always, the last 200 lines, a failed program again after 1 s
+  doubling to 30 s, a finished one kept so, SIGTERM then SIGKILL 2 s later to its group), each
+  program run for real as `python -I -u` with LAMP the simulated lamp's and LAMP_APP its name,
+  its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. The
+  reflex tutorial (05), the showcase's four looping programs and cli.md's heartbeat run under
+  `lamp.run(main)`; the tutorials' tests run main in place.
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo

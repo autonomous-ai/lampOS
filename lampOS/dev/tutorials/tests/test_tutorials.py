@@ -31,6 +31,13 @@ def program(slug):
     return compile(blocks[0], str(page), "exec")
 
 
+@pytest.fixture(autouse=True)
+def run_in_place(monkeypatch):
+    """A page that ends with lamp.run(main) runs main in place here, for the test to see what it
+    does; lamp.run's own exit (what main returns, 130 on Ctrl-C) is the library's to test."""
+    monkeypatch.setattr(lamp, "run", lambda main: main())
+
+
 @pytest.fixture
 def bridge(monkeypatch):
     server = fixtures.lamp_bridge()
