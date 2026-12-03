@@ -13,7 +13,6 @@ Clap twice, quickly, within an arm's length: the light goes off. Clap twice agai
 ## Run it
 
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
 

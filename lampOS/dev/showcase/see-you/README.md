@@ -13,7 +13,6 @@ Stand up to leave after 30 minutes or more at the desk. The lamp turns your way,
 ## Run it
 
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
 
