@@ -32,6 +32,7 @@ import shutil
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import wave
@@ -568,14 +569,72 @@ ROS_ALLOWED_TOPICS = (
     "think/slow/events", "camera/jpeg",
 )
 
+#: Each topic/service/command's own grant, past "bus" (crates/control/ros-allow.toml's `grant`
+#: field, "" meaning free of any grant besides `bus`): a connection without it never sees the
+#: name in its advertise, and a direct subscribe/call naming it anyway is refused as unknown, as
+#: if it were not there at all (docs/ros-door.md, "Grants": "not listed, not subscribable, not
+#: callable"). The single source of truth for this fake; `tests/ros/test_allow.py` checks it
+#: against the toml.
+ROS_TOPIC_GRANTS = {
+    "room/presence": "look", "room/stood_up": "look",
+    "light/state": "", "light/drawn": "",
+    "body/joint_states": "body", "body/limits": "body", "body/gesture": "body",
+    "air/state": "air", "ears/sudden": "sound",
+    "expression/state": "", "lamp/state": "",
+    "think/slow/events": "agent", "camera/jpeg": "camera",
+}
+ROS_SERVICE_GRANTS = {
+    "voice/say": "speak", "body/mood": "body", "body/gaze": "body",
+    "think/slow": "agent", "think/fast": "agent",
+}
+ROS_COMMAND_GRANTS = {"light/request": "light"}
+
+#: docs/ros-door.md "One command topic": not a bus topic (never forwarded to the bridge, never
+#: listed by `lamp ls`), and a publish on it is turned into the door's own op instead
+#: (`FakeLamp._ros_light_claim`), never just recorded, as eighth's own stopgap (d8735944b2, now
+#: removed here) once let it through to the bus unchanged.
+ROS_COMMAND_TOPICS = ("light/request",)
+
+
+def _ros_presence_toggle(bridge: Any, every: float = 5.0) -> None:
+    """room/presence that really changes (eighth's T8 wishlist, not just repeated): someone
+    arrives and leaves every `every` seconds, `nobody_s` counting up while away, so a tutorial
+    that waits for a transition (not only a fresh kept value) sees one."""
+
+    def loop() -> None:
+        someone = True
+        nobody_s = 0
+        while not bridge._closed.wait(every):
+            someone = not someone
+            nobody_s = 0 if someone else nobody_s + int(every)
+            bridge.emit("room/presence", {"someone": someone, "nobody_s": nobody_s, "by": "face"}, keep=True)
+
+    threading.Thread(target=loop, name="simulated room presence", daemon=True).start()
+
+
+def _ros_repeat(bridge: Any, topic: str, every: float = 1.0) -> None:
+    """`topic`'s kept value said again every `every` s (as the kit's own `presence_said` does for
+    room/presence): a tutorial that reads a topic as a stream (body/joint_states) sees one, even
+    where nothing on the fake's own body is moving to produce fresh values."""
+
+    def loop() -> None:
+        while not bridge._closed.wait(every):
+            with bridge.lock:
+                kept = bridge.kept.get(topic)
+            if kept is not None:
+                bridge.emit(topic, kept)
+
+    threading.Thread(target=loop, name=f"simulated {topic}", daemon=True).start()
+
 
 def _ros_fake_bridge() -> Any:
     """The one bridge every "ros" connection of a `FakeLamp(ros=True)` is proxied to (T9, T16):
     `crates/control/ros-allow.toml`'s own topics (never the kit's `lamp_bridge()`'s `voice/heard`
-    or `tasks/status`, which it is not on), and its 6 services, the kit's own (`FakeBody`'s
-    `body/mood`, `FakeAgent`'s `think/slow`, `_say` for `voice/say`, `_think_fast`) plus the two
-    docs/ros-door.md never had, `body/gaze` and `light/request` (mapped there to the door's
-    `look` and `light` ops, never to the kit's `actions/call`: T7 says that one is never exposed)."""
+    or `tasks/status`, which it is not on), and its services, the kit's own (`FakeBody`'s
+    `body/mood`, `FakeAgent`'s `think/slow`, `_say` for `voice/say`, `_think_fast`) plus `body/gaze`
+    (mapped to the door's `look`, docs/ros-door.md never had it). `light/request` is not a service
+    here any more: it is the one command topic (`ROS_COMMAND_TOPICS`), handled in
+    `FakeLamp._ros_light_claim`, not put on this bridge at all."""
     bridge = FakeBridge(fast=True)
     bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kind="latest", kept=dict(_ROS_PRESENCE))
     bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")
@@ -591,36 +650,33 @@ def _ros_fake_bridge() -> Any:
     FakeAgent(bridge, fast=True)  # think/slow/events, think/slow
     bridge.add_service("voice/say", lambda request: _ros_say(bridge, request))
     bridge.add_service("think/fast", _ros_think_fast)
+    # Streaming (eighth's T8 wishlist): FakeBody(fast=True) never starts its own joints thread, so
+    # body/joint_states would otherwise sit at its one seeded value forever; room/presence's kept
+    # value alone never changes either. Both are read back over and over by a kit tutorial.
+    _ros_repeat(bridge, "body/joint_states", every=0.08)
+    _ros_presence_toggle(bridge)
+    # The spec's own once-a-second repeat of the 3 polled state topics (eighth's T14 find: the
+    # fake never repeated room/presence at all before this), on top of the toggle's own changes.
+    _ros_repeat(bridge, "room/presence", every=1.0)
+    _ros_repeat(bridge, "light/state", every=1.0)
+    _ros_repeat(bridge, "air/state", every=1.0)
 
     def gaze(request: Any) -> dict[str, Any]:
-        at = request.get("at") if isinstance(request, dict) else None
-        if at == "face":
+        # eighth's doc-vs-code (15:11): the door's body/gaze takes a face-object or yaw/pitch in
+        # degrees, never {"at": "face"} (the regular door's own "look" op's own shape, a
+        # different layer).
+        if not isinstance(request, dict):
+            return {"ok": False, "why": "a face object or yaw and pitch of your own"}
+        if isinstance(request.get("face"), dict):
             return {"ok": True, "at": {"yaw": 0.0, "pitch": 0.0}}
-        if at == "hand":
+        if isinstance(request.get("hand"), dict):
             return {"ok": True, "follow": True}
-        if isinstance(request, dict) and isinstance(request.get("yaw"), (int, float)) and isinstance(request.get("pitch"), (int, float)):
+        if isinstance(request.get("yaw"), (int, float)) and isinstance(request.get("pitch"), (int, float)):
             return {"ok": True}
-        return {"ok": False, "why": "at is face or hand, or yaw and pitch of your own"}
-
-    def light(request: Any) -> dict[str, Any]:
-        refusal = light_refusal(request) if isinstance(request, dict) else "a light request is an object"
-        if refusal is not None:
-            return {"ok": False, "error": refusal}
-        colour = request.get("colour")
-        if colour is not None:
-            state = {"on": True, "colour": colour, "level": request.get("level", 2)}
-            bridge.emit("light/state", state, keep=True)
-        return {"ok": True}
+        return {"ok": False, "why": "a face object or yaw and pitch of your own"}
 
     bridge.add_service("body/gaze", gaze)
-    bridge.add_service("light/request", light)
     return bridge
-
-
-# The one topic outside a client's namespace the door takes a publish on: the kit's light claim (lamp.light()), which the
-# door turns into its `light` service call (docs/ros-door.md, the command topic h3/ten are adding: [[command]] in
-# ros-allow.toml). Here it passes to the bridge as the kit's own bridge takes it.
-ROS_COMMAND_TOPICS = frozenset({"light/request"})
 
 
 class FakeLamp:
@@ -2344,32 +2400,53 @@ class FakeLamp:
             code, why, retry_ms = self._refusals["ros"].pop(0)
             await self._refuse(ws, id_, code, why, retry_ms)
             return
+        # bridge.lock (RLock): channels/services are mutated by the bridge's own threads (a
+        # connection's advertise forwarding, FakeBody/FakeAgent setup); reading them unlocked
+        # raced "dictionary changed size during iteration" about 2 times in 40 opening a second
+        # ros connection on one pairing (eighth's T14 find) — the exception killed this task
+        # before it ever sent the "ros" ok, so the client's hello just timed out.
+        with self.ros_bridge.lock:
+            hidden_channels = {
+                cid for cid, channel in self.ros_bridge.channels.items()
+                if ROS_TOPIC_GRANTS.get(channel["topic"], "") not in ("", *grants)
+            }
+            hidden_services = {
+                sid for sid, service in self.ros_bridge.services.items()
+                if ROS_SERVICE_GRANTS.get(service["name"], "") not in ("", *grants)
+            }
         await self._ok(
             ws, id_,
             ros={
                 "protocol": ROS_SUBPROTOCOL,
-                "grants": list(grants),
-                "topics": len(self.ros_bridge.channels),
-                "services": len(self.ros_bridge.services),
-                "caps": {"protocol": ROS_SUBPROTOCOL, "connections": 4, "subscriptions": 64, "queued_max_bytes": 8 << 20, "ping_every_s": 20, "quiet_max_s": 120, "write_stall_s": 10},
+                "grants": sorted(grants),
+                # ros_door.rs:36-56, Rust is truth (eighth's doc-vs-code, 15:11): no topics/services
+                # counts here, and connections is PER_PEER_MAX (server.rs:123), not 4.
+                "caps": {"protocol": ROS_SUBPROTOCOL, "connections": 16, "subscriptions": 64, "queued_max_bytes": 8 << 20, "ping_every_s": 20, "quiet_max_s": 120, "write_stall_s": 10},
             },
         )
-        await self._ros_proxy(ws, client)
+        await self._ros_proxy(ws, client, grants, hidden_channels, hidden_services)
 
-    async def _ros_proxy(self, ws: ServerConnection, client: str) -> None:
+    async def _ros_proxy(
+        self, ws: ServerConnection, client: str, grants: list[str], hidden_channels: set[int], hidden_services: set[int]
+    ) -> None:
         """Frame for frame, both ways, between `ws` and a fresh connection of our own to
         `self.ros_bridge` (a real, separate WebSocket server, sync/threaded as the kit's own):
         what a client sees past "ros" is exactly what that bridge's own tests are checked
-        against. Ends, and lets `_serve`'s loop end with it, when either side closes."""
+        against, except `hidden_channels`/`hidden_services` (this connection's own grants, T16):
+        never advertised to it (`_ros_pump`, the bridge->client direction) and never
+        subscribable/callable even by a channel id guessed outright (`_ros_namespace`, the
+        client->bridge direction). Ends, and lets `_serve`'s loop end with it, when either side
+        closes."""
         async with ros_connect(
             f"ws://127.0.0.1:{self.ros_bridge.port}", subprotocols=[ROS_SUBPROTOCOL], max_size=16 * 1024 * 1024
         ) as inner:
             self._ros_mode[id(ws)] = inner
-            pump = asyncio.ensure_future(self._ros_pump(inner, ws))
+            pump = asyncio.ensure_future(self._ros_pump(inner, ws, hidden_channels, hidden_services))
             refused: set[int] = set()  # channel ids this client advertised outside its namespace
+            commands: dict[int, str] = {}  # channel id -> the command topic it was advertised as
             try:
                 async for frame in ws:
-                    frame = await self._ros_namespace(ws, client, frame, refused)
+                    frame = await self._ros_namespace(ws, client, frame, refused, commands, grants, hidden_channels)
                     if frame is None:
                         continue
                     with contextlib.suppress(ConnectionClosed):
@@ -2380,34 +2457,79 @@ class FakeLamp:
                     await pump
                 self._ros_mode.pop(id(ws), None)
 
-    async def _ros_namespace(self, ws: ServerConnection, client: str, frame: Any, refused: set[int]) -> Any:
+    async def _ros_namespace(
+        self,
+        ws: ServerConnection,
+        client: str,
+        frame: Any,
+        refused: set[int],
+        commands: dict[int, str],
+        grants: list[str],
+        hidden_channels: set[int],
+    ) -> Any:
         """docs/ros-door.md, "Writing": a client may advertise and publish only in its own namespace,
-        `app/<client id>/...` or `demo/...` (tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most). A
-        channel outside it is not advertised on: the client gets a `status` frame (level error) naming the rule, and
-        what it publishes on that channel is dropped, as the lamp does. The connection stays. Returns the frame to
-        pass on, or None."""
-        if not self.ros_namespace:
-            return frame
+        `app/<client id>/...` or `demo/...` (tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most), plus
+        the one command topic, `light/request` (`ROS_COMMAND_TOPICS`), reached under its own name, not a
+        namespace, and only with its own grant (`ROS_COMMAND_GRANTS`). A channel outside both, or a command
+        topic without its grant, is not advertised on: the client gets a `status` frame (level error) naming
+        the rule, and what it publishes on that channel is dropped, as the lamp does. A command topic's
+        channel is tracked in `commands` instead: never forwarded to the bridge (it is not put on the bus) and
+        never refused here; its own publish is turned into a claim by `_ros_light_claim` below. A `subscribe`
+        naming a channel in `hidden_channels` (this connection's own grants: T16) is answered as the bridge
+        answers one it has never heard of, "subscribe to unknown channel N" — not refused, unknown, as if it
+        were not there, even reached by a channel id guessed outright, never offered. The connection stays
+        either way. Returns the frame to pass on, or None."""
         if isinstance(frame, bytes):
-            if len(frame) >= 5 and frame[0] == 1 and int.from_bytes(frame[1:5], "little") in refused:
-                return None  # a clientPublish on a refused channel
+            if len(frame) >= 5 and frame[0] == 1:
+                channel = int.from_bytes(frame[1:5], "little")
+                if channel in refused:
+                    return None  # a clientPublish on a refused channel
+                if commands.get(channel) == "light/request":
+                    await self._ros_light_claim(ws, frame[5:])
+                    return None
             return frame
         try:
             message = json.loads(frame)
         except ValueError:
             return frame
-        if not isinstance(message, dict) or message.get("op") != "advertise":
+        if not isinstance(message, dict):
+            return frame
+        if message.get("op") == "subscribe":
+            kept_subs, hidden_subs = [], []
+            for each in message.get("subscriptions", []):
+                channel = each.get("channelId") if isinstance(each, dict) else None
+                (hidden_subs if channel in hidden_channels else kept_subs).append(each)
+            for each in hidden_subs:
+                with contextlib.suppress(ConnectionClosed):
+                    await ws.send(json.dumps({
+                        "op": "status", "level": 2,
+                        "message": f"subscribe to unknown channel {each.get('channelId')}",
+                    }))
+            if not kept_subs:
+                return None
+            return json.dumps({**message, "subscriptions": kept_subs})
+        if message.get("op") != "advertise":
             return frame
         allowed = re.compile(rf"^(app/{re.escape(client)}|demo)(/[a-z][a-z0-9_]{{0,31}})+$")
-        commands = ROS_COMMAND_TOPICS  # topics the door turns into a service call, not the bus
         kept = []
         for channel in message.get("channels", []):
             topic = channel.get("topic") if isinstance(channel, dict) else None
-            if isinstance(topic, str) and (topic in commands or (len(topic.encode()) <= 96 and allowed.match(topic))):
+            cid = channel.get("id") if isinstance(channel, dict) else None
+            if topic in ROS_COMMAND_TOPICS:
+                if ROS_COMMAND_GRANTS.get(topic, "") in ("", *grants):
+                    if isinstance(cid, int):
+                        commands[cid] = topic
+                    continue  # neither kept (forwarded) nor refused: the bridge never hears of it
+                # No grant for this command topic: falls through to the same refusal as a name
+                # outside the namespace — it is reached no other way either.
+            elif not self.ros_namespace:
                 kept.append(channel)
                 continue
-            if isinstance(channel, dict) and isinstance(channel.get("id"), int):
-                refused.add(channel["id"])
+            elif isinstance(topic, str) and len(topic.encode()) <= 96 and allowed.match(topic):
+                kept.append(channel)
+                continue
+            if isinstance(cid, int):
+                refused.add(cid)
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps({
                     "op": "status", "level": 2,
@@ -2417,11 +2539,88 @@ class FakeLamp:
             return None
         return json.dumps({**message, "channels": kept})
 
-    async def _ros_pump(self, inner: Any, ws: ServerConnection) -> None:
+    async def _ros_light_claim(self, ws: ServerConnection, payload: bytes) -> None:
+        """`light/request`'s publish (docs/ros-door.md "One command topic"): `{"claim": {"source",
+        "priority", "clock_id", "until_us"}, "light": {...}, "pattern"?}`, turned into the fake's own
+        light op/claim, never just recorded. `for_ms` is `until_us` minus now, at most 30000; an
+        `until_us` already past gives it back (no claim shown). A refusal (private, asleep, the
+        pattern's own least level) is a `status` frame; the connection stays. What shows, claimed or
+        given back, is visible through `light/drawn`, as the door's own light is. Not modelled here:
+        quiet hours and the claim's own rate limit (the fake has neither today)."""
+        try:
+            request = json.loads(payload)
+        except ValueError:
+            return
+        if not isinstance(request, dict):
+            return
+        claim, light = request.get("claim") or {}, request.get("light")
+        pattern = request.get("pattern")
+
+        async def refuse(why: str) -> None:
+            with contextlib.suppress(ConnectionClosed):
+                await ws.send(json.dumps({"op": "status", "level": 2, "message": f"light/request: {why}"}))
+
+        if self.state["lamp"]["private"]:
+            await refuse("the lamp is private")
+            return
+        if self.state["lamp"]["asleep"]:
+            await refuse("the lamp is asleep")
+            return
+        if not isinstance(claim, dict) or not isinstance(light, dict):
+            await refuse("claim and light are objects")
+            return
+        least, why = PATTERN_LEAST_LEVEL.get(pattern, (1, ""))
+        if light.get("level", least) < least:
+            await refuse(why)
+            return
+        until_us = claim.get("until_us", 0)
+        now_us = int(self.clock() * 1_000_000)
+        if not isinstance(until_us, (int, float)) or until_us <= now_us:
+            # Given back: the ring shows the person's own light again.
+            base = dict(self.state.get("light") or {})
+            self.ros_bridge.emit("light/drawn", base, keep=True)
+            return
+        # for_ms (until_us minus now, at most 30000 per the spec): this fake does not schedule the
+        # claim's own expiry or give-back, only what light/drawn shows while it is asked for.
+        shown = {**light, "pattern": pattern} if pattern else dict(light)
+        self.ros_bridge.emit("light/drawn", shown, keep=True)
+
+    async def _ros_pump(self, inner: Any, ws: ServerConnection, hidden_channels: set[int], hidden_services: set[int]) -> None:
         async for frame in inner:
+            frame = self._ros_hide(frame, hidden_channels, hidden_services)
+            if frame is None:
+                continue
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(frame)
         # The bridge behind went away (a restart, `drop_clients`): the client's connection ends with it, as a
         # lamp's door would end it, so a program that ran on blind learns it.
         with contextlib.suppress(Exception):
             await ws.close()
+
+    @staticmethod
+    def _ros_hide(frame: Any, hidden_channels: set[int], hidden_services: set[int]) -> Any:
+        """The bridge->client direction's half of T16: a channel or service this connection's own
+        grants don't reach is never advertised to it, so it is never offered in the first place
+        (docs/ros-door.md, "Grants": "not listed"). Message Data and Service Call Response
+        binary frames carry only a subscription/call id the client itself chose (never the bare
+        channel/service id), so they need no filtering here: a hidden channel is never
+        subscribed, and a hidden service never called (`_ros_namespace` keeps both true)."""
+        if not isinstance(frame, str):
+            return frame
+        try:
+            message = json.loads(frame)
+        except ValueError:
+            return frame
+        if not isinstance(message, dict):
+            return frame
+        if message.get("op") == "advertise" and hidden_channels:
+            kept = [c for c in message.get("channels", []) if not (isinstance(c, dict) and c.get("id") in hidden_channels)]
+            if not kept:
+                return None
+            return json.dumps({**message, "channels": kept})
+        if message.get("op") == "advertiseServices" and hidden_services:
+            kept = [s for s in message.get("services", []) if not (isinstance(s, dict) and s.get("id") in hidden_services)]
+            if not kept:
+                return None
+            return json.dumps({**message, "services": kept})
+        return frame
