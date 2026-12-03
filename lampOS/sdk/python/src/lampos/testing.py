@@ -589,6 +589,12 @@ def _ros_fake_bridge() -> Any:
     return bridge
 
 
+# The one topic outside a client's namespace the door takes a publish on: the kit's light claim (lamp.light()), which the
+# door turns into its `light` service call (docs/ros-door.md, the command topic h3/ten are adding: [[command]] in
+# ros-allow.toml). Here it passes to the bridge as the kit's own bridge takes it.
+ROS_COMMAND_TOPICS = frozenset({"light/request"})
+
+
 class FakeLamp:
     """A lamp that speaks the protocol on 127.0.0.1 and records what it's asked."""
 
@@ -2352,10 +2358,11 @@ class FakeLamp:
         if not isinstance(message, dict) or message.get("op") != "advertise":
             return frame
         allowed = re.compile(rf"^(app/{re.escape(client)}|demo)(/[a-z][a-z0-9_]{{0,31}})+$")
+        commands = ROS_COMMAND_TOPICS  # topics the door turns into a service call, not the bus
         kept = []
         for channel in message.get("channels", []):
             topic = channel.get("topic") if isinstance(channel, dict) else None
-            if isinstance(topic, str) and len(topic.encode()) <= 96 and allowed.match(topic):
+            if isinstance(topic, str) and (topic in commands or (len(topic.encode()) <= 96 and allowed.match(topic))):
                 kept.append(channel)
                 continue
             if isinstance(channel, dict) and isinstance(channel.get("id"), int):
