@@ -1963,8 +1963,11 @@ async fn a_program_in_namespaces_of_its_own_sees_only_its_own_processes() {
     let outside = std::process::id();
     let main = format!(
         r#"
-import os, time
+import os, signal, time
 import lamp
+# This fixture accepts TERM even when util-linux 2.37's unshare passes on
+# SIG_IGN. Keep the stop deadline and namespace assertions exercised there.
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
 pids = sorted(int(name) for name in os.listdir("/proc") if name.isdigit())
 try:
     os.listdir("/proc/{outside}/root")
