@@ -13,7 +13,8 @@
 //! * **An idle timeout**: a client that has sent nothing (not even a pong to
 //!   the ping) for [`Limits::idle_timeout`] is gone ([`Ended::Idle`]).
 //! * **A cap per pairing** ([`Seats`]): [`MOST_PER_PAIRING`] connections at
-//!   once for one pairing; the next is refused.
+//!   once for one pairing, the door's own `PER_PEER_MAX` (one number, so a change
+//!   to the door's follows); the next is refused.
 //!
 //! The writer is generic over its sink, so the tests need no socket.
 use futures_util::{Sink, SinkExt};
@@ -45,8 +46,9 @@ pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// a client that is merely listening is not idle) before it is let go: three
 /// pings.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
-/// Connections of one pairing at once; the next is refused.
-pub const MOST_PER_PAIRING: usize = 4;
+/// Connections of one pairing at once; the next is refused. The door's own
+/// per-peer number ([`crate::server::PER_PEER_MAX`]), not a second one.
+pub const MOST_PER_PAIRING: usize = crate::server::PER_PEER_MAX;
 
 /// The timings of one writer; [`Limits::default`] is the door's, the tests
 /// shorten them.
@@ -706,13 +708,16 @@ mod tests {
     }
 
     #[test]
-    fn the_fifth_connection_of_one_pairing_is_refused() {
+    fn one_more_than_the_cap_of_one_pairing_is_refused() {
         let seats = Arc::new(Seats::default());
         let held: Vec<_> = (0..MOST_PER_PAIRING)
             .map(|_| seats.take("pairing-a").expect("a place"))
             .collect();
-        assert_eq!(MOST_PER_PAIRING, 4);
-        assert!(seats.take("pairing-a").is_none(), "the 5th is refused");
+        assert_eq!(MOST_PER_PAIRING, crate::server::PER_PEER_MAX);
+        assert!(
+            seats.take("pairing-a").is_none(),
+            "one past the cap is refused"
+        );
         assert_eq!(seats.held_by("pairing-a"), 4);
         // Another pairing is not held back by it.
         assert!(seats.take("pairing-b").is_some());
