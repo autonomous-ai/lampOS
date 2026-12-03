@@ -43,7 +43,7 @@ Anything not `ok` comes with its fix.
 - **Services** do: you ask, it answers, such as `voice/say`.
 - **Moves and gestures:** the body plays its own gestures and your moves, and says when done.
 - **Light:** your program lights the ring for a while, then gives it back.
-- **Think fast and slow:** a line from the lamp's chat model in a second; a task for its agent.
+- **Think fast and slow:** a line from the lamp's chat model; a task for its agent, step by step.
 
 More in [Concepts](concepts.md).
 
@@ -71,7 +71,8 @@ More in [Concepts](concepts.md).
 
 ## Going further
 
-- **Run it on the lamp:** `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
+- **Run it on the lamp:** save the [first program](python/README.md#a-first-program) as `hello.py`,
+  then `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
 - **No lamp yet?** Run `lm sim`.
 - **The showcase:** [six programs](showcase/), from a 15-line reflex to one that runs all day.
 
