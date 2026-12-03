@@ -1,0 +1,19 @@
+
+running 1 test
+reset::every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason --- FAILED
+
+failures:
+
+---- reset::every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason stdout ----
+
+thread 'reset::every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason' (554730116) panicked at crates/setup/tests/it/reset.rs:1447:5:
+kept across a boot, neither wiped by the product's reset plan nor on its keep list: ["/var/lib/lampos-agents", "/var/lib/lampos-hermes", "/var/lib/lampos-hermes-gateway", "/var/lib/lampos-openclaw", "/var/lib/private"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    reset::every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 313 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p lamp-setup --test it`
