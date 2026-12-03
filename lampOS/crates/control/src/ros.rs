@@ -7,6 +7,7 @@ pub mod allow;
 pub mod channels;
 pub mod feeds;
 pub mod rules;
+pub mod services;
 pub mod session;
 pub mod wire;
 pub mod writer;
