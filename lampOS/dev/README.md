@@ -1,7 +1,6 @@
 # Build for your lamp
 
-Write Python on your computer that makes your lamp move, light up, speak and think, then run it
-on the lamp itself. One install: the `lamp` library and its `lm` command.
+Make your lamp sense, move, light up, talk and think, with a few lines of code.
 
 <a id="1-set-up"></a>
 
