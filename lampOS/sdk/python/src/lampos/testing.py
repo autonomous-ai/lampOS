@@ -596,6 +596,17 @@ ROS_COMMAND_GRANTS = {"light/request": "light"}
 ROS_COMMAND_TOPICS = ("light/request",)
 
 
+def _ros_listed(table: dict[str, str], name: Any, grants: list[str], client: str | None = None) -> bool:
+    """Whether this connection is told of `name`: it is in the allow-list's table, and its grant is held or it
+    needs none. A name the table does not have does not exist for the layer, whatever a bridge carries, except,
+    for a topic (`client` given), what is in the connection's own namespace, `app/<client>/` or `demo/`. The
+    lamp's door does not list those (crates/control/src/ros/channels.rs reads the allow-list only): this fake
+    does, so a program can read back what it published."""
+    if client is not None and isinstance(name, str) and name.startswith((f"app/{client}/", "demo/")):
+        return True
+    return name in table and table[name] in ("", *grants)
+
+
 def _ros_presence_toggle(bridge: Any, every: float = 5.0) -> None:
     """room/presence that really changes (eighth's T8 wishlist, not just repeated): someone
     arrives and leaves every `every` seconds, `nobody_s` counting up while away, so a tutorial
@@ -2449,11 +2460,11 @@ class FakeLamp:
         with self.ros_bridge.lock:
             hidden_channels = {
                 cid for cid, channel in self.ros_bridge.channels.items()
-                if ROS_TOPIC_GRANTS.get(channel["topic"], "") not in ("", *grants)
+                if not _ros_listed(ROS_TOPIC_GRANTS, channel["topic"], grants, client)
             }
             hidden_services = {
                 sid for sid, service in self.ros_bridge.services.items()
-                if ROS_SERVICE_GRANTS.get(service["name"], "") not in ("", *grants)
+                if not _ros_listed(ROS_SERVICE_GRANTS, service["name"], grants)
             }
         await self._ok(
             ws, id_,
@@ -2482,7 +2493,7 @@ class FakeLamp:
             f"ws://127.0.0.1:{self.ros_bridge.port}", subprotocols=[ROS_SUBPROTOCOL], max_size=16 * 1024 * 1024
         ) as inner:
             self._ros_mode[id(ws)] = inner
-            pump = asyncio.ensure_future(self._ros_pump(inner, ws, hidden_channels, hidden_services))
+            pump = asyncio.ensure_future(self._ros_pump(inner, ws, client, grants, hidden_channels, hidden_services))
             refused: set[int] = set()  # channel ids this client advertised outside its namespace
             commands: dict[int, str] = {}  # channel id -> the command topic it was advertised as
             try:
@@ -2638,9 +2649,11 @@ class FakeLamp:
         shown = {**light, "pattern": pattern} if pattern else dict(light)
         self.ros_bridge.emit("light/drawn", shown, keep=True)
 
-    async def _ros_pump(self, inner: Any, ws: ServerConnection, hidden_channels: set[int], hidden_services: set[int]) -> None:
+    async def _ros_pump(
+        self, inner: Any, ws: ServerConnection, client: str, grants: list[str], hidden_channels: set[int], hidden_services: set[int]
+    ) -> None:
         async for frame in inner:
-            frame = self._ros_hide(frame, hidden_channels, hidden_services)
+            frame = self._ros_hide(frame, client, grants, hidden_channels, hidden_services)
             if frame is None:
                 continue
             with contextlib.suppress(ConnectionClosed):
@@ -2651,7 +2664,7 @@ class FakeLamp:
             await ws.close()
 
     @staticmethod
-    def _ros_hide(frame: Any, hidden_channels: set[int], hidden_services: set[int]) -> Any:
+    def _ros_hide(frame: Any, client: str, grants: list[str], hidden_channels: set[int], hidden_services: set[int]) -> Any:
         """The bridge->client direction's half of T16: a channel or service this connection's own
         grants don't reach is never advertised to it, so it is never offered in the first place
         (docs/ros-door.md, "Grants": "not listed"). A list with nothing left is still sent, empty, as the door
@@ -2667,10 +2680,20 @@ class FakeLamp:
             return frame
         if not isinstance(message, dict):
             return frame
-        if message.get("op") == "advertise" and hidden_channels:
-            kept = [c for c in message.get("channels", []) if not (isinstance(c, dict) and c.get("id") in hidden_channels)]
-            return json.dumps({**message, "channels": kept})
-        if message.get("op") == "advertiseServices" and hidden_services:
-            kept = [s for s in message.get("services", []) if not (isinstance(s, dict) and s.get("id") in hidden_services)]
-            return json.dumps({**message, "services": kept})
+        # By name, each time: a topic or service the bridge adds later is hidden as one it started with, and
+        # its id joins the hidden set `_ros_namespace` refuses.
+        for op, key, name, table, hidden, own in (
+            ("advertise", "channels", "topic", ROS_TOPIC_GRANTS, hidden_channels, client),
+            ("advertiseServices", "services", "name", ROS_SERVICE_GRANTS, hidden_services, None),
+        ):
+            if message.get("op") != op:
+                continue
+            kept = []
+            for each in message.get(key, []):
+                if _ros_listed(table, each.get(name), grants, own):
+                    kept.append(each)
+                    hidden.discard(each.get("id"))
+                else:
+                    hidden.add(each.get("id"))
+            return json.dumps({**message, key: kept})
         return frame
