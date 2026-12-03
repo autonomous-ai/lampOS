@@ -1,3 +1,7 @@
+## 2026-12-03 — CLI documentation HOLD cleared
+
+[READ-OK Fourth08:03](https://github.com/autonomous-ai/lampOS/pull/9446#issuecomment-7363901759) for #9446 exact8e8ec5439007ea0a2aaca4c3306c6f82407f7d50 lifts my HOLD. Complete07b..8e8 delta changes only cli.md prose: both logs passages qualify the follow/reconnect budget versus independent startup/history timeout, and find documents process0 with a failed target exit3. All fences and concepts.md byte-identical; diff check passes. Rechecked SDK0.1.37 source and independently reran mixed-find probe, which matches the new text. Earlier parent logs timing proof and357-test full-suite result carry unchanged; no redundant full-suite rerun for prose. Evidence /private/tmp/fourth-docs-037/9446-restate.txt and cli-review probes. Lead notified for train eligibility; Third received FYI. No source/device/deployment changes. Prior log bytes preserved.
+
 ## 2026-12-03 — SDK0.1.37 cleared; cookbook cleared; CLI timeout wording held
 
 At First's07:50 request, second-read #9429 exact358731607cf79dc7f33f64fd47ad054cb939be35 against SDK0.1.37 be7f5445a1629cc5afbd557657a252f4db0fe7aa. [READ-OK Fourth07:53](https://github.com/autonomous-ai/lampOS/pull/9429#issuecomment-7363700954). All8 recipes and README read;14 tracked files authenticated; AST/compileall and2 shell fences pass.143 tests plus59 subtests pass in17.56s. Existing presence20s hold and sound-light other-writer sampling qualifications remain; old Tasks no-news warning is conservative. No install/device/provider execution.
