@@ -49,7 +49,11 @@ from websockets.exceptions import ConnectionClosed
 from . import schema
 from .keys import HELLO, b64, pin_of, proof, unb64
 from .moves import MOVE_FARTHEST, SKILL_FARTHEST, move_refusal, move_why
-from .ros.testing import SUBPROTOCOL as ROS_SUBPROTOCOL, FakeBody, lamp_bridge as _lamp_bridge
+from .ros.testing import PRESENCE as _ROS_PRESENCE
+from .ros.testing import SUBPROTOCOL as ROS_SUBPROTOCOL
+from .ros.testing import FakeAgent, FakeBody, FakeBridge
+from .ros.testing import _say as _ros_say
+from .ros.testing import _think_fast as _ros_think_fast
 
 # The fake's camera picture: the smallest whole JPEG (start and end markers).
 FAKE_JPEG = bytes([0xFF, 0xD8, 0xFF, 0xD9])
@@ -554,14 +558,38 @@ def _pushed_moves(tar, skill: str) -> tuple[dict, list[tuple[str, str]]]:
     return kept, sorted(left)
 
 
+#: The ros-allow door's own topic names (crates/control/ros-allow.toml, T1): this fake declares
+#: exactly these, no more (the kit's `voice/heard` and `tasks/status`, and `FakeBody`'s own
+#: `expression/sleep_claim`, are never on the allow-list and are left out or removed below).
+ROS_ALLOWED_TOPICS = (
+    "room/presence", "room/stood_up", "light/state", "light/drawn", "body/joint_states",
+    "body/limits", "body/gesture", "air/state", "ears/sudden", "expression/state", "lamp/state",
+    "think/slow/events", "camera/jpeg",
+)
+
+
 def _ros_fake_bridge() -> Any:
-    """The one bridge every "ros" connection of a `FakeLamp(ros=True)` is proxied to (T9): the
-    kit's own topics and services (`lamp_bridge`, `FakeBody`), plus the two docs/ros-door.md names
-    the kit never had, `body/gaze` and `light/request` (mapped there to the door's `look` and
-    `light` ops, never to the kit's `actions/call`: T7 says that one is never exposed)."""
-    bridge = _lamp_bridge(fast=True)
-    FakeBody(bridge, fast=True)
+    """The one bridge every "ros" connection of a `FakeLamp(ros=True)` is proxied to (T9, T16):
+    `crates/control/ros-allow.toml`'s own topics (never the kit's `lamp_bridge()`'s `voice/heard`
+    or `tasks/status`, which it is not on), and its 6 services, the kit's own (`FakeBody`'s
+    `body/mood`, `FakeAgent`'s `think/slow`, `_say` for `voice/say`, `_think_fast`) plus the two
+    docs/ros-door.md never had, `body/gaze` and `light/request` (mapped there to the door's
+    `look` and `light` ops, never to the kit's `actions/call`: T7 says that one is never exposed)."""
+    bridge = FakeBridge(fast=True)
+    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kind="latest", kept=dict(_ROS_PRESENCE))
+    bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")
     bridge.add_topic("light/state", "lamp_msgs/Light", kind="latest", kept={"on": True, "colour": "orange", "level": 2})
+    bridge.add_topic("light/drawn", "lamp_msgs/Light", kind="latest", kept={"on": True, "colour": "orange", "level": 2})
+    bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
+    bridge.add_topic("air/state", "lamp_msgs/AirState", kind="latest", kept={"co2_ppm": 612})
+    bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
+    bridge.add_topic("lamp/state", "json", kind="latest", kept={"talking": False, "paused": False, "private": False, "asleep": False})
+    bridge.add_topic("camera/jpeg", "foxglove.CompressedImage", kind="event")
+    FakeBody(bridge, fast=True)  # body/gesture, body/limits, seeds body/joint_states' kept value, body/mood
+    bridge.remove_topic("expression/sleep_claim")  # FakeBody's own; not on the allow-list (T1)
+    FakeAgent(bridge, fast=True)  # think/slow/events, think/slow
+    bridge.add_service("voice/say", lambda request: _ros_say(bridge, request))
+    bridge.add_service("think/fast", _ros_think_fast)
 
     def gaze(request: Any) -> dict[str, Any]:
         at = request.get("at") if isinstance(request, dict) else None
