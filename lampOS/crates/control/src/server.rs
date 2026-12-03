@@ -1835,6 +1835,23 @@ impl Shared {
         }
     }
 
+    /// A connection made inside the lamp for `client`'s ROS-style session,
+    /// carrying its service calls as that client's own (`crate::ros_door`):
+    /// none if it could not be made.
+    pub async fn conn_ops(
+        self: &Arc<Self>,
+        client: &str,
+        app: Option<crate::app_socket::AppPeer>,
+        remote: bool,
+    ) -> Option<crate::ros_door::ConnOps> {
+        let (ours, theirs) = tokio::io::duplex(1 << 20);
+        let door = spawn_inside(self.clone(), ours, client.to_owned(), app, remote);
+        let (socket, _) = tokio_tungstenite::client_async("ws://door/v1", theirs)
+            .await
+            .ok()?;
+        crate::ros_door::ConnOps::attach(socket, door).await
+    }
+
     fn tell_client(&self, client: &str, event: &Value) {
         for each in self.open.lock().expect("open").values() {
             if each.client.as_deref() == Some(client) {
@@ -1854,6 +1871,22 @@ impl Shared {
             !ours
         });
     }
+}
+
+/// The door's own `connection()` for one in-process socket, run on its own
+/// task: not async itself, so `connection` never awaits its own future type.
+fn spawn_inside(
+    shared: Arc<Shared>,
+    stream: tokio::io::DuplexStream,
+    client: String,
+    app: Option<crate::app_socket::AppPeer>,
+    remote: bool,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        if let Ok(socket) = tokio_tungstenite::accept_async(stream).await {
+            connection(socket, shared, remote, None, false, app, Some(client)).await;
+        }
+    })
 }
 
 /// The TLS side of the door, from its certificate.
@@ -2153,7 +2186,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
             })
             .await;
             if let Ok(Some(socket)) = opened {
-                connection(socket, shared, remote, None, false, None).await;
+                connection(socket, shared, remote, None, false, None, None).await;
             }
         });
     }
@@ -2228,7 +2261,7 @@ pub async fn serve_agent(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, Some(client), false, None).await;
+                connection(socket, shared, false, Some(client), false, None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -2295,7 +2328,7 @@ pub async fn serve_run(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, None, true, None).await;
+                connection(socket, shared, false, None, true, None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -2401,7 +2434,7 @@ pub async fn serve_app_as(
             .await;
             if let Ok(Ok(socket)) = opened {
                 shared.apps.lock().expect("apps").1.connection(&name, true);
-                connection(socket, shared.clone(), false, None, false, Some(peer)).await;
+                connection(socket, shared.clone(), false, None, false, Some(peer), None).await;
                 let called = {
                     let mut apps = shared.apps.lock().expect("apps");
                     apps.1.connection(&name, false);
@@ -2443,6 +2476,7 @@ async fn connection<S>(
     local: Option<String>,
     run: bool,
     app: Option<crate::app_socket::AppPeer>,
+    inside: Option<String>,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -2468,6 +2502,17 @@ async fn connection<S>(
         }
     };
     session.set_connection(id);
+    // A connection made inside the lamp for a ROS-style session's service
+    // calls: its client's, already helloed (`Door::begin_inside`).
+    let mut inside_grants = None;
+    if let Some(client) = &inside {
+        let mut door = shared.door.lock().expect("door");
+        door.begin_inside(&mut session, client);
+        inside_grants = door
+            .clients()
+            .get(client)
+            .map(|paired| paired.grants.clone());
+    }
     if remote {
         session.set_remote();
     }
@@ -2478,12 +2523,12 @@ async fn connection<S>(
     shared.open.lock().expect("open").insert(
         id,
         Open {
-            client: None,
+            client: inside.clone(),
             outbox,
             frames,
             events: BTreeSet::new(),
             phrases: Vec::new(),
-            grants: BTreeSet::new(),
+            grants: inside_grants.unwrap_or_default(),
             body_state,
         },
     );
@@ -2838,7 +2883,11 @@ async fn connection<S>(
                     // again, and its place is given back when it ends.
                     if ros_place.is_some() {
                         let lamp = shared.door.lock().expect("door").lamp_name();
-                        crate::ros_door::hand_over(&mut socket, &lamp, quiet).await;
+                        let client = session.client().unwrap_or_default().to_owned();
+                        let ops = shared
+                            .conn_ops(&client, session.app_peer().cloned(), remote)
+                            .await;
+                        crate::ros_door::hand_over(&mut socket, &lamp, quiet, ops).await;
                         break;
                     }
                     if session.client().is_some() {
