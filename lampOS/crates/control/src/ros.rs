@@ -5,3 +5,4 @@
 //! read here before the pairing proof.
 pub mod allow;
 pub mod wire;
+pub mod writer;
