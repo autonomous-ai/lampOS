@@ -585,6 +585,12 @@ topic catalogue. Neither carries any sound.
 | `AppHelps` | `apps/help` | latest | 10 s / 30 s | The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by lamp-control every 5 s, read by the voice only with `LAMP_APP_HELP=on` for `app_help`; local, no audio (#7415, [apps.md](apps.md)) |
 | `AppSaid` | `apps/said` | event | none / none | An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinator, where it played, to its second-route worker, which keeps it in RAM for 2 min under its own privacy reading and tells it as a quoted note on the owner's turn (`app_context::played` / `heard`, `LAMP_APP_MEMORY` only, #8422). A say cut short is never sent |
 
+`STAYS_ON_THE_LAMP` names the topics whose messages never leave the lamp:
+`ears/body`, a person's body sounds (#7685), and `lamp/did`, what the lamp
+did and why (#7757). A part that carries the bus off the lamp, the developer
+kit's bridge to laptops (`dev/bridge`), never lists or forwards one, whether
+or not it is switched on.
+
 Levels are dBFS from -120 (digital silence) to 0; `check()` refuses
 anything else, and a peak under its quiet.
 

@@ -788,6 +788,33 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
     );
 }
 
+/// What stays on the lamp never leaves it through the bridge (#7685, #7757):
+/// each topic of `lamp_msgs::STAYS_ON_THE_LAMP`, published on the bus with a
+/// kept value, is never a channel, so no client can subscribe to it, while
+/// the topic beside it is one.
+#[tokio::test]
+async fn what_stays_on_the_lamp_is_never_a_channel() {
+    let lamp = Lamp::start(|bus, _| {
+        for topic in lamp_msgs::STAYS_ON_THE_LAMP {
+            let mut kept = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
+            kept.publish_json(1, &json!({"kept": "on the lamp"}))
+                .unwrap();
+        }
+        let mut beside = bus
+            .publisher("test/beside", Kind::Latest, "fixture")
+            .unwrap();
+        beside.publish_json(1, &json!({"n": 1})).unwrap();
+    })
+    .await;
+    let mut client = Client::connect(&lamp).await;
+    client.channel("test/beside").await;
+    // Past a few of the bridge's reads of the bus.
+    client.hear_for(Duration::from_millis(500)).await;
+    for topic in lamp_msgs::STAYS_ON_THE_LAMP {
+        assert!(!client.has_channel(topic), "{topic} is a channel");
+    }
+}
+
 #[tokio::test]
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
