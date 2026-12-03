@@ -116,7 +116,10 @@ reference are Builder #3's.
   owner's claim), named for its owner (`source=`, else `skill:NAME`), this run's random nonce
   and its number, as `skill:red#3fa9c1-2`, cut to the body's Source bounds (64 bytes, no
   control characters; 0.1.37, Builder #4's P2 on #9506: two processes both said `skill:move`,
-  and one's give-back took the other's light): the ring's word, or a give-back however late,
+  and one's give-back took the other's light; 0.1.47, Reviewer-three's P2 on #9506: two children
+  forked from one parent shared its run, so a fork's child takes a run and a count of its own,
+  os.register_at_fork, and none of its parent's connections: each is closed there without a
+  word on the wire, lamp's default with it, and the child connects again): the ring's word, or a give-back however late,
   names that light alone, whatever else runs, and only a word received
   after its request's write (marked as a move's is) counts, `light/reached` only naming its
   light (Reviewer-three's P2 on #9493). `source=` is the light's owner here: a newer light of

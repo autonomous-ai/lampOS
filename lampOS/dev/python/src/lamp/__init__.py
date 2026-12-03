@@ -112,6 +112,17 @@ _default: Lamp | None = None
 _default_lock = threading.Lock()
 
 
+def _forked() -> None:
+    """In a child a fork made: no default connection (the parent's is its own, client._forked), and a
+    lock of its own; the child connects again."""
+    global _default, _default_lock
+    _default, _default_lock = None, threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_forked)
+
+
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
     """Connect to the bridge on the lamp at ``host`` (ws://host:8765), or at $LAMP when no host is
     given, and return the connection.

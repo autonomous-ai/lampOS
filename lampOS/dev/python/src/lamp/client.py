@@ -140,6 +140,26 @@ _RUN = secrets.token_hex(3)
 # on #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
 _LAMPS: weakref.WeakSet[Lamp] = weakref.WeakSet()
 _SOURCES = threading.Lock()
+
+
+def _forked() -> None:
+    """In a child a fork made, a program of its own (Reviewer-three's P2 on #9506 at 29f34f8dc5: two
+    children forked from one parent both named their light skill:shared#<its run>-1, and the first's
+    give-back took the second's): a run of its own and a count from 1, so its lights' claims are
+    named apart from its parent's and its siblings'; and none of its parent's connections, whose
+    socket it shares and whose threads stayed in the parent. Each is closed here without a word on
+    the wire, so the child connects again."""
+    global _RUN, _glow_numbers, _SOURCES, _LAMPS
+    _RUN = secrets.token_hex(3)
+    _glow_numbers = itertools.count(1)
+    _SOURCES = threading.Lock()
+    inherited, _LAMPS = list(_LAMPS), weakref.WeakSet()
+    for connection in inherited:
+        connection._forsake()
+
+
+if hasattr(os, "register_at_fork"):  # POSIX: a fork() and multiprocessing's fork
+    os.register_at_fork(after_in_child=_forked)
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
 # The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
@@ -1832,6 +1852,25 @@ class Lamp:
     def _check_open(self) -> None:
         if not self._open or self._closing:
             raise self._gone()
+
+    def _forsake(self) -> None:
+        """In a child a fork made: this connection is its parent's (its socket shared, its reader
+        and writer threads left in the parent). Here it ends, with locks of its own (one held at the
+        fork would stay held), its listeners ended and its calls failed, and nothing goes on the
+        wire: close() does nothing more, and the parent's connection goes on."""
+        self._cond = threading.Condition()
+        self._order = threading.Lock()
+        self._replacing = threading.Lock()
+        self._glows_lock = threading.Lock()
+        self._outbox = _Outbox(_OUTBOX, _CONTROLS)  # never the parent's: its writer isn't here
+        for listened in self._topics.values():
+            for inbox in listened.inboxes:
+                inbox._cond = threading.Condition(threading.Lock())
+        self._finish(None)
+        self._why = NotConnected(
+            f"the connection to {self.url} was made before this process forked: it is its parent's, so connect again here"
+        )
+        self._closing = self._closed_whole = True
 
     def _gone(self) -> NotConnected:
         if self._why is not None:
