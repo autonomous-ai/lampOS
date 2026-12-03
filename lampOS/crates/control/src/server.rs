@@ -2947,7 +2947,24 @@ async fn connection<S>(
                             .conn_ops(&client, session.app_peer().cloned(), remote)
                             .await;
                         if let Some(ctx) = shared.ros_ctx(&client, ops, quiet) {
-                            crate::ros::session::run(&mut socket, ctx).await;
+                            // The session ends when the door ends this
+                            // connection (a revoke, a change of the
+                            // computer's grants: its entry in `open` goes
+                            // and the outbox with it), as an ordinary
+                            // connection's loop ends; what is told to it
+                            // meanwhile is taken, never kept.
+                            let ros = crate::ros::session::run(&mut socket, ctx);
+                            tokio::pin!(ros);
+                            loop {
+                                tokio::select! {
+                                    () = &mut ros => break,
+                                    told = inbox.recv() => {
+                                        if told.is_none() {
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
                         }
                         break;
                     }

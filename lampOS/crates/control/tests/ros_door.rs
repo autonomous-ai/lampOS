@@ -33,6 +33,8 @@ struct Lamp {
     private: Arc<AtomicBool>,
     /// Each op the parts were given, as the protocol says it.
     log: Arc<std::sync::Mutex<Vec<Value>>>,
+    /// The clients the parts were told had gone.
+    gone: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 /// Parts whose `say` is taken and finishes at once, whose `light` is refused
@@ -42,6 +44,8 @@ struct SaysAtOnce {
     events: lamp_control::parts::Events,
     log: Arc<std::sync::Mutex<Vec<Value>>>,
     private: Arc<AtomicBool>,
+    /// Each client the door said had gone (its last connection ended).
+    gone: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl session::Parts for SaysAtOnce {
@@ -74,6 +78,9 @@ impl session::Parts for SaysAtOnce {
         Value::Null
     }
     fn stop(&mut self, _: &str, _: u64) {}
+    fn gone(&mut self, client: &str, _: u64) {
+        self.gone.lock().unwrap().push(client.to_owned());
+    }
 }
 
 /// A lamp with the ROS layer on, a bus of its own and the real router.
@@ -81,14 +88,19 @@ async fn lamp(name: &str, layer: bool) -> Lamp {
     let log: Arc<std::sync::Mutex<Vec<Value>>> = Arc::default();
     let private = Arc::new(AtomicBool::new(false));
     let (kept, flag) = (log.clone(), private.clone());
-    lamp_made(name, layer, log, private, move |events| {
+    let gone: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let heard = gone.clone();
+    let mut lamp = lamp_made(name, layer, log, private, move |events| {
         Box::new(SaysAtOnce {
             events,
             log: kept,
             private: flag,
+            gone: heard,
         })
     })
-    .await
+    .await;
+    lamp.gone = gone;
+    lamp
 }
 
 /// A lamp whose parts are made from the server's own events.
@@ -140,6 +152,7 @@ async fn lamp_made(
         bus,
         private,
         log,
+        gone: Arc::default(),
     }
 }
 
@@ -933,4 +946,66 @@ async fn think_slow_hands_a_task_to_the_agent_and_its_news_comes_on_the_events_c
     assert_eq!(done["answer"], "Moved 14 files.");
     assert_eq!(done["completion"], "unverified");
     let _ = std::fs::remove_dir_all(&tasks);
+}
+
+/// The id the door gave a computer paired with key seed `seed`.
+fn client_of(seed: u8) -> String {
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    pairing::client_id(&key)
+}
+
+/// A ROS connection that ends gives back what it held: the door's own
+/// connection made for its service calls ends with it (never aborted, its tail
+/// skipped), so the computer is gone from the door when its last connection is
+/// and the parts are told so, as for any computer.
+#[tokio::test]
+async fn a_ros_connection_that_ends_leaves_nothing_of_its_computer_held_by_the_door() {
+    let lamp = lamp("gone", true).await;
+    let ros = ros(&lamp, &GRANTS, 81).await;
+    let client = client_of(81);
+    assert!(lamp.gone.lock().unwrap().is_empty());
+    drop(ros);
+    let mut told = false;
+    for _ in 0..200 {
+        if lamp.gone.lock().unwrap().contains(&client) {
+            told = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(
+        told,
+        "the computer's last connection ended and the parts were never told"
+    );
+}
+
+/// A revoke ends a computer's ROS connection, with the reason in the close
+/// frame as for any connection; its feeds do not outlive its pairing.
+#[tokio::test]
+async fn a_revoke_ends_the_ros_connection_and_says_why() {
+    let lamp = lamp("revoke", true).await;
+    let mut ros = ros(&lamp, &GRANTS, 82).await;
+    let channel = ros.channels["room/presence"];
+    ros.socket
+        .send(Message::text(
+            json!({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": channel}]})
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    let revoked = admin(&lamp, json!({"revoke": client_of(82)})).await;
+    assert!(revoked.get("error").is_none(), "{revoked}");
+    let reason = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match ros.socket.next().await {
+                Some(Ok(Message::Close(Some(frame)))) => return Some(frame.reason.to_string()),
+                None | Some(Err(_) | Ok(Message::Close(None))) => return None,
+                Some(Ok(_)) => continue,
+            }
+        }
+    })
+    .await
+    .expect("the ROS connection of a revoked computer is still open");
+    assert_eq!(reason.as_deref(), Some(server::CLOSED_REVOKED));
 }
