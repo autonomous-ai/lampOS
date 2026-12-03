@@ -1,3 +1,17 @@
+## 2026-12-03 — log-follow budget and partial find result
+
+- #9446 8e8ec54390 addresses Fourth c7363822718: --seconds is a follow/
+  reconnect budget, not total duration; initial connection/history may overrun
+  it, history's independent call timeout defaults to 30s. Added find's
+  partial-success exception: process0 can accompany a failed target exit3.
+- Exact SDK 0.1.37 be7f5445a1 local probe: instant history1.044s/one line;
+  history delayed1.3s returns in1.311s/no lines; both exit0. Mixed find process0
+  with failed-target JSON exit3. Boundary immediately around cli.main, fixture
+  setup/teardown excluded. Captures/concepts/executable blocks unchanged.
+- Diff check passes; fresh READ ASK. No runtime product change or device,
+  native lifecycle, model, browser or wheel-install claim. Evidence
+  /private/tmp/third-cli-logs-hold-20261203.
+
 ## 2026-12-03 — one central installation step
 
 - Owner's 07:31 decision ends per-page version churn: #9441 0065a06757 and
