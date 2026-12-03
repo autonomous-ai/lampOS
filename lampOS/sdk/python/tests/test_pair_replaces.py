@@ -7,7 +7,7 @@ import pytest
 
 from lampos import cli
 from lampos.client import Lamp
-from lampos.errors import Unreachable
+from lampos.errors import LampError, Unreachable
 from lampos.keys import Keyring, Pairing
 from lampos.testing import FakeLamp
 
@@ -70,3 +70,43 @@ def test_an_old_pairing_that_does_not_answer_is_kept_and_said(tmp_path, monkeypa
     out = capsys.readouterr().out
     assert "kept the old pairing with lamp-a: it did not answer" in out
     assert set(Keyring(tmp_path).pairings()) == {"lamp-a", "lamp-new"}
+
+
+def test_what_lets_pair_remove_an_old_pairing():
+    from lampos.keys import old_pairing_is_forgotten as forgotten
+
+    assert forgotten("unpaired", "192.168.1.10") and forgotten("unpaired", "127.0.0.1")  # the lamp says so: anywhere
+    for loopback in ("127.0.0.1", "localhost", "::1", "[::1]"):
+        assert forgotten("wrong_lamp", loopback)
+    assert not forgotten("wrong_lamp", "192.168.1.10")  # DHCP: that lamp may have moved
+    assert not forgotten("tls_failed", "127.0.0.1") and not forgotten("unknown", "127.0.0.1")
+
+
+def test_on_a_lan_another_lamp_at_the_address_keeps_the_old_pairing(tmp_path, monkeypatch, capsys):
+    # A moved .10 -> .11 and B took .10: asking A's old pairing at .10 gets B's certificate (wrong_lamp). A's pairing is kept.
+    async def go():
+        async with FakeLamp(grants=("light",), lamp_id="lamp-b") as fake:
+            Keyring(tmp_path).remember(pairing("lamp-a", host=fake.host, port=fake.port))  # another certificate
+            monkeypatch.setattr("lampos.keys.is_loopback", lambda host: False)  # as if the address were a LAN one
+            return await run_pair(fake, tmp_path, monkeypatch)
+
+    assert asyncio.run(go()) == 0
+    out = capsys.readouterr().out
+    assert "kept the old pairing with lamp-a: another lamp answers" in out and "may have moved" in out
+    assert set(Keyring(tmp_path).pairings()) == {"lamp-a", "lamp-b"}
+
+
+def test_the_lamp_saying_unpaired_removes_the_old_pairing_even_on_a_lan(tmp_path, monkeypatch, capsys):
+    async def says_unpaired(*args, **kwargs):
+        raise LampError("this computer is not paired", code="unpaired")
+
+    async def go():
+        async with FakeLamp(grants=("light",), lamp_id="lamp-b") as fake:
+            Keyring(tmp_path).remember(pairing("lamp-a", host=fake.host, port=fake.port))
+            monkeypatch.setattr("lampos.keys.is_loopback", lambda host: False)
+            monkeypatch.setattr(Lamp, "connect", staticmethod(says_unpaired))
+            return await run_pair(fake, tmp_path, monkeypatch)
+
+    assert asyncio.run(go()) == 0
+    assert "replaced the old pairing with lamp-a (it says this computer is no longer paired" in capsys.readouterr().out
+    assert set(Keyring(tmp_path).pairings()) == {"lamp-b"}

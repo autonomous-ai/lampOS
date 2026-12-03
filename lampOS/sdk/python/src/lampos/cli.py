@@ -52,37 +52,40 @@ async def _pair(args) -> int:
             print(f"found {len(lamps)} lamps with that pin; say which with --host", file=sys.stderr)
             return 2
         host, port = lamps[0].host, lamps[0].port
-    from .keys import Keyring
+    from .keys import Keyring, old_pairing_is_forgotten
 
     keyring = Keyring()
     before = keyring.pairings()
     pairing = await Lamp.pair(args.code, host, pin=args.pin, port=port, name=args.name, keyring=keyring)
     print(f"paired with {pairing.lamp} ({pairing.name}) as {pairing.client}: {', '.join(pairing.grants)}")
-    # An older pairing at the same address may be a lamp that restarted under a new id (dead: `hello` would pick it), or a real lamp that still
-    # answers there (a relay, a lamp that moved): ask it, and remove it only when it says it is another lamp or no longer paired with this computer.
+    # An older pairing at the same address is asked (a hello). It is removed only when the lamp says this computer is no longer paired with it
+    # (`unpaired`), or, at a loopback host, when another lamp answers there now (`wrong_lamp`: a virtual lamp that restarted). A pairing that
+    # still answers (a relay to a real lamp), that does not answer, or whose address another lamp took on a LAN (it may have moved) is kept.
     for old in before.values():
         if (old.host, old.port) == (host, port) and old.lamp != pairing.lamp:
             verdict = await _old_pairing_is(old, keyring)
-            if verdict == "gone":
+            keep = f"kept the old pairing with {old.lamp}"
+            hint = f"(`lamp unpair {old.lamp}` removes it)"
+            if verdict == "alive":
+                print(f"{keep}: it still answers at {host}:{port} {hint}")
+            elif verdict in ("unpaired", "wrong_lamp") and old_pairing_is_forgotten(verdict, host):
+                why = "it says this computer is no longer paired with it" if verdict == "unpaired" else "another lamp answers at that address now"
                 keyring.forget(old.lamp)
-                print(f"replaced the old pairing with {old.lamp} (at the same address, {host}:{port}, it is another lamp now or no longer paired with this computer)")
-            elif verdict == "alive":
-                print(f"kept the old pairing with {old.lamp}: it still answers at {host}:{port} (`lamp unpair {old.lamp}` removes it)")
+                print(f"replaced the old pairing with {old.lamp} ({why})")
+            elif verdict == "wrong_lamp":
+                print(f"{keep}: another lamp answers at {host}:{port} now, and {old.lamp} may have moved {hint}")
             else:
-                print(f"kept the old pairing with {old.lamp}: it did not answer at {host}:{port} (`lamp unpair {old.lamp}` removes it)")
+                print(f"{keep}: it did not answer at {host}:{port} {hint}")
     return 0
 
 
-_GONE = {"wrong_lamp", "unpaired"}  # the certificate is another lamp's; the lamp says this computer is not paired with it
-
-
 async def _old_pairing_is(old, keyring) -> str:
-    """"gone" (it answers that it is another lamp, or no longer paired with this computer), "alive" (it answers hello) or "unknown" (no answer)."""
+    """"alive" (it answers hello), the refusal's code (`unpaired`, `wrong_lamp`, ...) or "unknown" (no answer)."""
     try:
         async with await asyncio.wait_for(Lamp.connect(old.lamp, keyring=keyring), timeout=8):
             return "alive"
     except LampError as refused:
-        return "gone" if refused.code in _GONE else "unknown"
+        return refused.code or "unknown"
     except (asyncio.TimeoutError, OSError):
         return "unknown"
 

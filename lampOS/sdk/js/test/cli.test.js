@@ -85,7 +85,7 @@ test('lamp unpair with several lamps asks which, forgets one, and keeps the othe
 import { mkdtempSync as mkHome, rmSync as rmHome } from 'node:fs';
 import { tmpdir as tmp } from 'node:os';
 import { join as joinPath } from 'node:path';
-import { Keyring as Ring } from '../src/keys.js';
+import { Keyring as Ring, isLoopback, oldPairingIsForgotten } from '../src/keys.js';
 import { FakeLamp } from '../src/testing.js';
 import { Lamp } from '../src/client.js';
 
@@ -131,4 +131,13 @@ test('lamp pair keeps an old pairing that still answers at the address (a relay 
   assert.equal(done.status, 0, done.stderr);
   assert.match(done.stdout, /kept the old pairing with relay-old: it still answers/);
   assert.deepEqual(Object.keys(new Ring(home).pairings()).sort(), ['lamp-real', 'relay-old']);
+});
+
+test('what lets lamp pair remove an old pairing: unpaired anywhere, wrong_lamp only at a loopback host', () => {
+  assert.ok(oldPairingIsForgotten('unpaired', '192.168.1.10') && oldPairingIsForgotten('unpaired', '127.0.0.1'));
+  for (const loopback of ['127.0.0.1', 'localhost', '::1', '[::1]']) assert.ok(oldPairingIsForgotten('wrong_lamp', loopback), loopback);
+  assert.equal(oldPairingIsForgotten('wrong_lamp', '192.168.1.10'), false); // DHCP: that lamp may have moved
+  assert.equal(oldPairingIsForgotten('tls_failed', '127.0.0.1'), false);
+  assert.equal(oldPairingIsForgotten('unknown', '127.0.0.1'), false);
+  assert.equal(isLoopback('10.0.0.5'), false);
 });
