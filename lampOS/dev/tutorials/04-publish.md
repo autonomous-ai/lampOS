@@ -3,7 +3,7 @@
 ## Background
 
 Your program can publish its own topics, for other programs and Mirror to read.
-Use your own prefix. Never publish on a sensor's topic.
+Use your own prefix. Never publish on a lamp's sensor topics; on `lm sim`, that is how you play the room.
 
 ## Before you start
 
