@@ -654,6 +654,47 @@ face prints, and anyone's name. The camera's pictures come only with the
 with the `microphone` grant, on the same terms (`microphoneStream`). With `look` alone, a hand's or a face's place in the picture is a
 share of it, never the picture.
 
+## The ROS-style bus: `lampos/ros`
+
+The lamp's topics and services, as the kit's `lamp` library gives them, with this SDK's pairing: no address to type, no open port. It needs the `bus` grant (the owner ticks it for this computer in the app; see [docs/ros-door.md](../../docs/ros-door.md)). `connect()` pairs as `Lamp.connect()` does, then switches the connection with the op `ros`: from then on it speaks Foxglove's WebSocket protocol (`foxglove.websocket.v1`) and no door op, so a connection is either one or the other.
+
+```js
+import { connect } from 'lampos/ros';
+
+const ros = await connect();                     // the only pairing; or connect('lamp-ab12'), connect('192.168.1.20'), or LAMP=...
+console.log(ros.topics(), ros.services());       // [{ topic, type }], ['voice/say', ...]
+for await (const presence of await ros.listen('room/presence', { seconds: 30 })) console.log(presence);
+console.log(await ros.latest('light/state'));    // the kept value of a topic that keeps one, else null
+await ros.call('voice/say', { text: 'Hello' });  // { outcome: 'spoken' }
+const glow = await ros.light('warm', 3);         // the ring, given back by glow.release()
+ros.publish('app/mine/count', { n: 1 }, { latest: true });   // your own topics are app/<name>/... or demo/...
+await ros.flush();
+await ros.close();
+```
+
+This needs the `bus` grant on the pairing (the owner ticks it in the app) and the layer on at the lamp (`LAMP_CONTROL_ROS=on` for `lamp-control`; it is off by default); without either `connect()` is refused `no_grant` or `off`.
+
+The calls, each as the Python SDK's `lampos.ros` (the same names in camelCase, timeouts in milliseconds, a Promise where Python blocks):
+
+- `ros.topics()`, `ros.services()`: what the lamp has now.
+- `ros.listen(topic, { seconds, timeout, queueSize })`: an async iterator of the topic's messages, oldest first. A topic that keeps its value (kind `latest`) gives it first; an event topic only what comes after. A topic not advertised yet is waited for (with `timeout`, up to it, then `UnknownTopic`). Close it, or `break` out of the loop.
+- `ros.subscribe(topic, fn, { queueSize, timeout })`: `fn(message)` for each message, one at a time; returns a `Subscription` (`close()`; `dropped` counts what a slow `fn` made the queue drop, as a listener's does).
+- `ros.latest(topic, { timeout })`: the kept value, or `null`.
+- `ros.publish(topic, message, { latest })`: queued and in order; `ros.flush({ timeout })` waits until it has gone out. The bridge never confirms a message: one it refuses comes back as a status, in `ros.statuses()`.
+- `ros.call(service, request, { timeout })`: the answer; `ServiceError` when the bridge says the call failed, `UnknownService`, `Timeout`, `NotConnected`.
+- `ros.say(text, { retries, timeout })`, `ros.thinkFast(prompt, { persona, system, timeout })`, `ros.thinkSlow(task, { wait, onStep, timeout })` (with `wait: false`, a `SlowTask`: `status()`, `done()`, `answer({ timeout })`; its answer is a `SlowAnswer`, a string with `taskId` and `store`).
+- `ros.light(colour, level, options)`: the ring, held as a `Glow` (`held`, `release()`, and `await using`); `COLOURS` lists the colours.
+- `ros.move(frames, { stepMs, name, wait, timeout, priority, source })` plays frames of degrees from standing, with the kit's checks of each joint's reach (`MOVE_JOINTS`; `moveCounts(frames)`, `moveRequest(...)` show what is sent); `ros.gesture(name, options)` plays one of the body's own (`GESTURES`); `ros.stance()` says the lamp's standing pose.
+- `ros.serverInfo`, `ros.protocol`, `ros.closed`: what the bridge said of itself.
+- `choose(keyring, lamp, host)` is how `connect` names the lamp: the argument is a pairing's id, else its kept host, else, with one pairing, that pairing; `LAMP` in the environment otherwise.
+- `topicProblem(name)` says why a name cannot be a topic you publish (`null` when it can).
+- Errors, all `LampError`s with a `code`: `RosError`, `NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService`, `ServiceError`.
+- `wire`: the Foxglove v1 frame codec the layer uses.
+
+`examples/ros-latency.js` measures the layer on a lamp: connect, a subscribe's first message, the steady rate and largest gap of `body/joint_states` and `room/presence`, a service call's round trip, and a publish on `demo/ping` read back on a second connection; each min / median / max over `--runs` (20), with its boundaries printed under the table. It is silent (`body/gaze` and `light/request`) unless you add `--speak`. `ros.trace = (event) => ...` is the hook it reads frames through.
+
+In tests, `FakeLamp` from `lampos/testing` answers the op `ros` as a kit-style bridge, with the Python fake's own topics and values, so every call above works on `await fake.connectRos()` as it stands: `room/presence` (`{ someone, nobody_s, by }`), `body/joint_states`, `body/limits`, `body/gesture`, `expression/state` (the lamp's clock) and `expression/sleep_claim`, `air/state`, `light/state` and `light/drawn` (kept: orange, level 2), `light/reached`, `light/outranked`, `voice/heard`, `voice/said`, `voice/state` and `tasks/status`; and the services `voice/say` (answers `{ outcome: 'spoken' }`), `body/mood` (a gesture or move is answered `{ sent: true }` and the body says it began and was over on `body/gesture`), `body/gaze`, `light/request`, `think/fast`, `think/slow` and `dev/echo`. That is fewer topics than a lamp has (`ros.topics()` says which exist; docs/ros-door.md lists them all). `fake.ros.publish(topic, message)`, `fake.ros.service(name, handler)`, `fake.ros.addTopic(topic, type, kind, kept)`, `fake.ros.removeTopic(topic)`, `fake.ros.calls(name)` and `fake.ros.heard(topic)` drive and read it. `light/request` is a command topic: not listed, and a publish on it is the fake's `light` op (refused as the op is, with an error status). Its default grants include `bus`; without it the op is refused `no_grant`, as on a lamp.
+
 ## Reference
 
 Every public call and `lamp` command, with what the lamp takes. The ranges are
@@ -836,6 +877,14 @@ and send it again. Without `retryMs`, it is a held part, as above.
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder, put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |
 | `lamp skill remove NAME [LAMP_ID]` | takes one of them off the lamp |
+| `lamp ls [--topics\|--services]` | the ROS-style bus ([docs/ros-door.md](../../docs/ros-door.md), the `bus` grant): every topic with its type and every service this pairing may use. All of these take `--lamp ID_OR_ADDRESS` and `--json` (JSON Lines) |
+| `lamp echo TOPIC [--once] [--timeout S]` | each message on a topic as it comes; `--once` ends after one (5 s unless `--timeout`) |
+| `lamp hz TOPIC [--window N] [--seconds S] [--timeout S]` | messages a second a topic says |
+| `lamp pub TOPIC JSON [--latest]` | one message on your own topic (`app/<id>/...` or `demo/...` only); `--latest` keeps it for who listens later |
+| `lamp call SERVICE [JSON] [--timeout S] [--no-wait]` | a service by name (`voice/say`, `body/mood`, ...): its answer; for a gesture or move on `body/mood`, waits for the body's word unless `--no-wait` |
+| `lamp fast PROMPT [--system TEXT] [--no-persona] [--timeout S]` | think fast: a line from the lamp's chat model |
+| `lamp slow TASK [--timeout S]` | think slow: a task for the lamp's agent, its steps, then its answer |
+| `lamp move FRAMES [--step-ms N] [--name NAME] [--timeout S] [--no-wait] [--priority P] [--source S]` | a move of your own: frames of degrees from standing |
 | `lamp app push APP.tar [LAMP_ID]` | an app's packed tar of your own (format 2, unsigned; the Python SDK's `lamp app pack` makes it): checked first, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |

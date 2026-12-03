@@ -3541,3 +3541,47 @@ def test_a_newcomers_first_guesses_work_speak_is_say_light_has_defaults_and_ring
                     await lamp.ring(["#000000"] * 31)
 
     run(go())
+
+
+def test_ros_needs_the_bus_grant_the_layer_on_and_answers_the_protocol_and_caps(tmp_path):
+    async def session():
+        async with FakeLamp(grants=("light",), ros=True) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.NoGrantError) as raised:
+                    await lamp.ros()
+                assert "bus" in str(raised.value)
+        async with FakeLamp(grants=("bus", "look"), ros=True) as fake:
+            ring = await paired(fake, tmp_path / "second")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                answer = await lamp.ros()
+                assert answer["protocol"] == "foxglove.websocket.v1"
+                assert answer["grants"] == ["bus", "look"]
+                assert answer["caps"]["connections"] == 4
+            # After the ok the connection speaks only Foxglove frames (docs/ros-door.md): a refusal is on a fresh one.
+            fake.refuse_next("ros", "rate", "this computer already holds 4 ros connections", retry_ms=1000)
+            async with await Lamp.connect(keyring=ring) as again:
+                with pytest.raises(errors.RateError):
+                    await again.ros()
+
+    asyncio.run(session())
+
+
+def test_think_fast_needs_the_agent_grant_and_answers_the_models_text(tmp_path):
+    async def session():
+        async with FakeLamp(grants=("light",)) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.NoGrantError):
+                    await lamp.think_fast("What is one and one?")
+        async with FakeLamp(grants=("agent",)) as fake:
+            ring = await paired(fake, tmp_path / "second")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                assert await lamp.think_fast("What is one and one?", system="Be brief.") == "fake model: What is one and one?"
+                with pytest.raises(errors.BadRequestError):
+                    await lamp.think_fast("   ")
+                fake.refuse_next("think.fast", "off", "Thinking fast is off on this lamp.")
+                with pytest.raises(errors.OffError):
+                    await lamp.think_fast("anything")
+
+    asyncio.run(session())
