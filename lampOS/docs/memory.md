@@ -6200,6 +6200,8 @@ seen since or beside them, and the one-face rule's tracker
 (`LAMP_PERSON_SCOPE_ONE_FACE`) is there and has heard no other voice in the
 conversation. With no tracker it fails closed: nothing could have heard an
 off-camera guest, so the line stays the room's (Seventh's P1 on #9382).
+A look since with the faces in view not known (the eyes not reporting)
+ends it too, failing closed (Fifth's P3 on #9382).
 Decided once, at the line's end before its keeper is recorded
 (`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`):
 - **Kept as theirs:** its plain `remember` goes to their scope, and its
