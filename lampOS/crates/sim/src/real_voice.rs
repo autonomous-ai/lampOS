@@ -455,6 +455,56 @@ const TASKS_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_TASK_NEWS", "skill"),
 ];
 
+/// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
+/// passes it when it starts them, so `LAMP_SKILLS=off` does not): the voice's skills and schedule switches are set only then.
+pub fn services_outside(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--services-outside")
+}
+
+/// The lamp's built-in skills for the real voice, as the product unit sets them: `LAMP_USE_SKILL=on` and the folder lamp-skills writes the skills' functions to
+/// (`DIR/skills-tools`; `/run/lampos-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the lamp-skills the container's entrypoint runs.
+pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
+    vec![
+        ("LAMP_USE_SKILL".to_owned(), "on".to_owned()),
+        (
+            "LAMP_SKILLS_DIR".to_owned(),
+            dir.join("skills-tools").display().to_string(),
+        ),
+        // The lamp's executive (lamp-actions): the voice's own light functions (`set_light`) are read from its folder (`DIR/actions`).
+        (
+            "LAMP_ACTIONS_DIR".to_owned(),
+            dir.join("actions").display().to_string(),
+        ),
+    ]
+}
+
+/// The switches of the product unit's voice for timers and reminders (deploy/product/lamp-voice.service), the same values; a test reads the unit.
+const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
+    ("LAMP_SCHEDULE_TOOLS", "on"),
+    ("LAMP_SCHEDULE_SPEAK", "skill"),
+    ("LAMP_SCHEDULE_ASKED", "on"),
+    ("LAMP_TIMER_ASKS_HOW_LONG", "on"),
+    ("LAMP_REMINDERS_ASKED", "on"),
+];
+
+/// Timers and reminders for the real voice: the product's switches, the lamp-schedule socket (`DIR/schedule/call.sock`, the container runs lamp-schedule there)
+/// and the folder where a due reminder's words wait for the Reminders skill (`DIR/schedule-delivery`).
+pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
+    let mut set: Vec<(String, String)> = SCHEDULE_SWITCHES
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    set.push((
+        "LAMP_SCHEDULE_SOCKET".to_owned(),
+        dir.join("schedule").join("call.sock").display().to_string(),
+    ));
+    set.push((
+        "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+        dir.join("schedule-delivery").display().to_string(),
+    ));
+    set
+}
+
 /// What the voice's environment gets so that a spoken "ask the agent to ..." goes to the real lamp-tasks: its sockets' folder, the Harness program that makes
 /// the part count as installed, and the product's switches.
 pub fn tasks_environment(folder: &Path, harness: &Path) -> Vec<(String, String)> {
@@ -3169,6 +3219,58 @@ mod tests {
         assert!(set.contains(&(
             "LAMP_SAY_SOCKET".to_owned(),
             "/lamp/dir/say.sock".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_skills_and_schedule_switches_wait_for_the_services_outside() {
+        let none: Vec<String> = vec!["run".into(), "--real-voice=second".into()];
+        let outside: Vec<String> = vec!["run".into(), "--services-outside".into()];
+        assert!(
+            !services_outside(&none),
+            "a plain real-voice run has no lamp-skills behind it"
+        );
+        assert!(services_outside(&outside));
+    }
+
+    #[test]
+    fn the_built_in_skills_are_offered_through_the_product_units_switch_and_folder() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        assert!(
+            unit.lines()
+                .any(|line| line == "Environment=LAMP_USE_SKILL=on"),
+            "the product unit's line"
+        );
+        let set = skills_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&("LAMP_USE_SKILL".to_owned(), "on".to_owned())));
+        assert!(set.contains(&(
+            "LAMP_SKILLS_DIR".to_owned(),
+            "/lamp/dir/skills-tools".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_ACTIONS_DIR".to_owned(),
+            "/lamp/dir/actions".to_owned()
+        )));
+    }
+
+    #[test]
+    fn the_schedule_switches_are_the_product_units_lines() {
+        let unit = include_str!("../../../deploy/product/lamp-voice.service");
+        for (name, value) in SCHEDULE_SWITCHES {
+            assert!(
+                unit.lines()
+                    .any(|line| line == format!("Environment={name}={value}")),
+                "{name}={value} is not a line of the product unit"
+            );
+        }
+        let set = schedule_environment(Path::new("/lamp/dir"));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_SOCKET".to_owned(),
+            "/lamp/dir/schedule/call.sock".to_owned()
+        )));
+        assert!(set.contains(&(
+            "LAMP_SCHEDULE_DELIVERY_DIR".to_owned(),
+            "/lamp/dir/schedule-delivery".to_owned()
         )));
     }
 

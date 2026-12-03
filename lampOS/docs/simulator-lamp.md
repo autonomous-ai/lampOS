@@ -157,8 +157,8 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 "Known gaps". Windows and a desktop shell (single installer) later.
 
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
-`tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
-`lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+`tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `lamp-sim`, `lamp-body`,
+`lamp-control`, `lamp-skills`, `lamp-actions`, `lamp-schedule`, `lamp-voice`, `lamp-controls`, `lamp-memory` and `lamp-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
@@ -180,6 +180,8 @@ unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first buil
 starts the voice with a dummy key and an address that never resolves, and it starts on its first try and holds (three runs of 40 s). A
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
+
+What runs today, beside lamp-sim (the entrypoint starts each as the product's unit does, with the unit's `LAMP_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`lamp-skills install`, as lamp-update does) and `lamp-skills` serves them, so the voice offers them through `use_skill`; `lamp-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `lamp-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. lamp-sim sets the voice's matching switches (`LAMP_USE_SKILL`, `LAMP_SKILLS_DIR`, `LAMP_ACTIONS_DIR`, the `LAMP_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/lamp-voice.service` and fail when a switch differs. `LAMP_SKILLS=off` starts the lamp without the three (and so without the built-in skills, the light functions and timers: the voice offers only its own 13 functions). Not run: lamp-eyes' `who.sock` (who was here), the mood and expression services (the voice's mood goes straight to the body's socket), lamp-policy (skills run with `LAMP_SKILLS_ASK=skip`, as the unit), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket, the skills' task socket and the lamp's unprompted nudges (`LAMP_NUDGES_PRESENT`, `LAMP_YAWN_SOONER`, `LAMP_DESK_TIME`, `LAMP_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
 App push (`lamp app push` / `lamp app list`) is on in the product (`LAMP_STORE_APPS=on`, `lamp-control --apps-manage-socket`), but in the container
 it answers `app push is not on this lamp`, on purpose. Root's apps helper (`lamp-apps-manage`, socket-activated) installs each app as a `lamp-app@` systemd

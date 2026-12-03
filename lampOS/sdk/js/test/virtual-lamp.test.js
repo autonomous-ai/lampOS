@@ -44,6 +44,7 @@ test('the launcher reads its arguments and the pairing code it is given', () => 
   assert.deepEqual(options.flags, ['--no-open', '--camera=always', '--microphone']);
   // The real voice and its controls go to lamp-sim run as flags, in the order given; any other --real-voice= value is not one.
   assert.deepEqual(parseArguments(['--page-audio', '--controls', '--real-voice=second']).flags, ['--page-audio', '--controls', '--real-voice=second']);
+  assert.deepEqual(parseArguments(['--tasks-outside', '--services-outside']).flags, ['--tasks-outside', '--services-outside']);
   assert.throws(() => parseArguments(['--real-voice=first']), /unknown argument/);
   assert.throws(() => parseArguments(['--wat']), /unknown argument/);
   assert.deepEqual(pairingFrom('words\n{"code":"12345678","pin":"ab"}\n'), { code: '12345678', pin: 'ab' });
