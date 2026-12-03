@@ -10041,6 +10041,149 @@ mod tests {
         assert_eq!(one.spoken_holder(), None);
     }
 
+    /// #9461's HOLD (P2): a kit program's task (`no_news`) is never told by
+    /// the voice, so the pane it holds is let go as soon as its answer is
+    /// read, not [`crate::engine::UNTOLD_CLOSE_MS`] after: a person's spoken
+    /// task asked right after a kit answer is not held. Once it joins the
+    /// pane, the kit answer is still kept for the program to read. An
+    /// ordinary spoken task still holds the pane until its answer is told.
+    #[test]
+    fn a_spoken_task_right_after_a_kit_answer_is_not_held_for_a_telling() {
+        use crate::protocol::Guard;
+        const AGENT: &str = "00000001-1111-4111-8111-111111111111";
+        let clock = |monotonic_ms| ClockSample {
+            boot_id: "test-boot".into(),
+            monotonic_ms,
+        };
+        let guard = |engine: &Engine<Store>, what: &str| Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: format!("{what}-{}", engine.revision()),
+        };
+        // A task for the lamp prepared and confirmed at `at`: queued.
+        let queue = |engine: &mut Engine<Store>, text: &str, no_news: bool, at: u64| {
+            let prepared = engine
+                .handle(
+                    &Request::Prepare {
+                        guard: guard(engine, "prepare"),
+                        text: text.into(),
+                        target: LAMP_TARGET.into(),
+                        session: None,
+                        no_news,
+                        engine: None,
+                    },
+                    &clock(at),
+                    false,
+                )
+                .unwrap();
+            let id = prepared["id"].as_u64().unwrap();
+            let confirm = Request::Confirm {
+                guard: guard(engine, "confirm"),
+                id,
+                prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
+                session_id: engine.session_id().into(),
+            };
+            engine.handle(&confirm, &clock(at), true).unwrap();
+            id
+        };
+        let joined = || LaunchOutcome::Joined {
+            agent_id: AGENT.into(),
+            session: None,
+        };
+        for no_news in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let targets = BTreeMap::from([(
+                LAMP_TARGET.to_owned(),
+                Target {
+                    machine_id: PANE_MACHINE.into(),
+                    project: "lamp".into(),
+                    engine: EngineKind::Openclaw,
+                },
+            )]);
+            let mut engine = Engine::open(
+                Store::open(&root.path().join("private")).unwrap(),
+                targets,
+                &"1".repeat(32),
+                &"2".repeat(32),
+                &clock(0),
+            )
+            .unwrap();
+            // As `serve` runs on the lamp: `--close-told`, one session.
+            engine.close_told(true);
+            engine.keep_untold(true);
+            let first = queue(&mut engine, "Check tomorrow's weather.", no_news, 0);
+            let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
+            let one = lamp_one();
+            let pane = Pane::default();
+            one.open_if_due(&pane, &pane_place());
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine.finish_launch(first, joined(), &clock(1)).unwrap();
+            assert_eq!(
+                one.spoken_holder().as_deref(),
+                Some(job.launch.name.as_str())
+            );
+            // Its answer is read at 10 s, and the person asks next.
+            let observe = Request::Observe {
+                guard: guard(&engine, "observe"),
+                id: first,
+            };
+            engine.handle(&observe, &clock(10_000), false).unwrap();
+            let read = engine.begin_observation(&clock(10_000)).unwrap().unwrap();
+            let answer = Observation {
+                agent_id: AGENT.into(),
+                state: "idle".into(),
+                ask: None,
+                answer: "Sunny, 24 degrees.".into(),
+                truncated: false,
+                tools: 1,
+            };
+            engine
+                .finish_observation(&read, answer, &clock(10_000))
+                .unwrap();
+            let next = queue(&mut engine, "What's on my calendar?", false, 10_001);
+            let held = one_session_holds(&one, &engine, None, false, &clock(10_002));
+            if !no_news {
+                assert!(held, "an ordinary answer still waits for its telling");
+                assert!(one.spoken_holder().is_some());
+                continue;
+            }
+            assert!(!held, "the spoken task after a kit answer is not held");
+            assert_eq!(one.spoken_holder(), None);
+            let job = engine.begin_launch(&clock(10_002)).unwrap().unwrap();
+            assert_eq!(job.task_id, next);
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine
+                .finish_launch(next, joined(), &clock(10_003))
+                .unwrap();
+            // The kit answer is kept, still readable as the bridge reads it
+            // (an idle observation with its words), after that join.
+            let kept = engine
+                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .unwrap();
+            let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
+            let read = engine
+                .handle(
+                    &Request::GetObservation {
+                        id: first,
+                        observation_id,
+                    },
+                    &clock(10_004),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(read["data"]["state"], "idle");
+            assert_eq!(read["data"]["answer"], "Sunny, 24 degrees.");
+        }
+    }
+
     /// The Reviewer-lead's #3 on #7258 (#7246): with no pane open, a spoken
     /// task on the tasks-harness worker makes no `harness new`: it is
     /// `busy` at once (put back), the store holds the next one, and the
