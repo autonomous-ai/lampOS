@@ -97,7 +97,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "fast: the fake lamp's gestures, moves and says take no time")
 
 
-GRANTS = ["bus", "look", "hear", "body", "light", "speak", "air", "sound"]  # what the programs' topics and services need
+GRANTS = ["bus", "look", "hear", "body", "light", "speak", "air", "sound", "agent"]  # what the programs' topics and services need
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ def fake(request, tmp_path, monkeypatch):
     def on_loop(coroutine):
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result(30)
 
-    monkeypatch.setattr(door_testing, "_ros_fake_bridge", lambda: lamp)
+    monkeypatch.setattr(door_testing, "_ros_fake_bridge", lambda fake=None: lamp)
     doors = door_testing.FakeLamp(ros=True, grants=GRANTS)
     on_loop(doors.__aenter__())
     lamp.home = tmp_path / "lampos-home"
