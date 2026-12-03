@@ -12,7 +12,7 @@ use std::{
 use tokio::net::TcpListener;
 
 const USAGE: &str = "usage: lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root ABSOLUTE_DIR] \
-[--run ABSOLUTE_DIR] [--think-fast SOCKET] [--apps ABSOLUTE_DIR]
+[--run ABSOLUTE_DIR] [--think-fast SOCKET] [--apps ABSOLUTE_DIR] [--app-namespaces]
 
 Serves the lamp's bus topics and service sockets over Foxglove's WebSocket protocol
 (foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, to anyone who
@@ -22,7 +22,10 @@ can reach it: there is no pairing and no grant.
                 eyes' sight file under it, as the product's units name them
   --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)
   --apps        where deployed apps live (LAMP_BRIDGE_APPS, else /var/lib/lampos-bridge/apps,
-                made 0700 on first use)";
+                made 0700 on first use)
+  --app-namespaces
+                run each deployed app in a user, mount and PID namespace of its own, with its
+                own /proc (/usr/bin/unshare); the product's unit gives it";
 
 /// The environment's say over the think socket, below the flag's.
 const THINK_FAST_ENVIRONMENT: &str = "LAMP_BRIDGE_THINK_FAST";
@@ -34,6 +37,7 @@ struct Options {
     run: PathBuf,
     think_fast: Option<PathBuf>,
     apps: Option<PathBuf>,
+    app_namespaces: bool,
 }
 
 impl Options {
@@ -46,11 +50,16 @@ impl Options {
             run: PathBuf::from("/run"),
             think_fast: None,
             apps: None,
+            app_namespaces: false,
         };
         let mut given = arguments.iter();
         while let Some(flag) = given.next() {
             if matches!(flag.as_str(), "--help" | "-h") {
                 return Ok(None);
+            }
+            if flag == "--app-namespaces" {
+                options.app_namespaces = true;
+                continue;
             }
             let value = given
                 .next()
@@ -163,9 +172,15 @@ async fn run(options: Options) -> io::Result<()> {
     );
     let mut config = Config::new(bus, sockets);
     config.apps.root = options.apps(|variable| env::var(variable).ok());
+    config.apps.namespaces = options.app_namespaces;
     eprintln!(
-        "lamp-bridge: apps in {}{}",
+        "lamp-bridge: apps in {}{}{}",
         config.apps.root.display(),
+        if config.apps.namespaces {
+            ", each in namespaces of its own"
+        } else {
+            ""
+        },
         if config.apps.library.is_empty() {
             " (no lamp library built in: deploy is refused)"
         } else {
@@ -250,5 +265,15 @@ mod tests {
         assert!(parse(&["--run", "relative"]).is_err());
         assert!(parse(&["--port"]).is_err());
         assert!(parse(&["--colour", "red"]).is_err());
+    }
+
+    #[test]
+    fn apps_get_namespaces_of_their_own_only_when_asked() {
+        assert!(!parse(&[]).unwrap().unwrap().app_namespaces);
+        let asked = parse(&["--app-namespaces", "--port", "9000"])
+            .unwrap()
+            .unwrap();
+        assert!(asked.app_namespaces);
+        assert_eq!(asked.address.port(), 9000);
     }
 }

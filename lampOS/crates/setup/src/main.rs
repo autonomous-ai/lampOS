@@ -47,6 +47,12 @@ usage: lamp-setup COMMAND [OPTIONS]
   resume-reset --plan FILE [--enable]
       At start, before the lamp: finish a reset a power cut interrupted.
       Without --enable it only says whether one is unfinished.
+  kit on|off
+      Organisers (root): set or clear the same Connect SDK switch under
+      the updater lock. The app and this command change the same choice.
+  kit check
+      Read-only, for the bridge unit: succeeds only for a valid root-owned
+      Connect SDK developer.conf (0644). Missing or invalid means off.
   change --config FILE [--bus-root PATH] [--enable]
       Root's helper for changes after setup (#1959): one request line on
       standard input from lamp-cloud, a name or the time zone, checked and
@@ -232,6 +238,20 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         "forget-agents" | "forget-engine-homes" | "forget-logs"
     ) {
         return forget_dry_run(&command, given);
+    }
+    if command == "kit" {
+        return match lamp_setup::kit::parse(&given.collect::<Vec<_>>())? {
+            lamp_setup::kit::Request::Check => Ok(lamp_update::developer::on()),
+            lamp_setup::kit::Request::Change(on) => {
+                let paths = lamp_update::developer::Paths::under(Path::new("/"));
+                let records = lamp_update::records::Records::new(PathBuf::from(
+                    lamp_update::install::RECORDS,
+                ));
+                lamp_setup::kit::change(on, &paths, &records, &mut lamp_setup::change::Systemctl)?;
+                println!("kit {}", if on { "on" } else { "off" });
+                Ok(true)
+            }
+        };
     }
     if command == "change" {
         return change(given);
@@ -785,9 +805,9 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         }
         return Ok(true);
     }
-    // Developer access or the dev monitor turned off with its drop-in there: the door is closed
-    // (lamp-update's lock, the drop-in removed, reload, stop) before the
-    // reply is written. Every other change is answered first, and a new
+    // Developer access changes select kit/legacy behavior under the updater
+    // lock and finish service operations before replying. The dev monitor
+    // turned off also closes before its reply. Every other change is answered first, and a new
     // language, voice or character waits for lamp-update's lock (at most
     // 8 s) and holds it through the voice's restart.
     let (reply, done, _lock) = match change::close_before_answer(

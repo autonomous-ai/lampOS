@@ -40,6 +40,10 @@ use std::{
 /// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[
     (
+        "lamp-bridge.service",
+        include_str!("../../../deploy/product/lamp-bridge.service"),
+    ),
+    (
         "lampos.target",
         include_str!("../../../deploy/product/lampos.target"),
     ),
@@ -358,6 +362,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-apps-start.service",
     "lamp-body-port.service",
     "lamp-body.service",
+    "lamp-bridge.service",
     "lamp-cloud.service",
     "lamp-control.service",
     "lamp-controls.service",
@@ -822,6 +827,10 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "98cca37832887e063da6d23e7d5eb13fb761c22296759084f6f3dcb16fa5f96c", // #9438 + #9332: kit cleanup with the whole-person and voice-mark reset
+    "e44d3fb30c4903720e9d5a6a7e5bee940060e963b39411bf6de12aff5a173a2b", // #9438: independent kit flag and recovery debt
+    "a9ff85b4eccc9d7f4847f20b87061f674b506323eca876f6f85674d8b3968751", // #9418: developer-deployed apps
+    "91e48461f45bdabb369f074c4dfe2d0b7e35fa84e55f20da6686c38ecdf5e4d7", // #9418: incomplete developer change debt
     "e59e2ebe2b6ff4559a240ef071dd4edb61010ed96a87d744c80a9f6722170461", // #7771: the voice's "that was weird" copies and sent turns' ids, the person's folder emptied whole
     "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
@@ -2248,9 +2257,10 @@ pub fn install(
         .chain([(TMPFILES_PATH.to_owned(), TMPFILES.as_bytes())])
         .collect();
     if !state.systemd_owed
-        && for_systemd
-            .iter()
-            .any(|(path, bytes)| fs::read(config.on(path)).map_or(true, |now| now != *bytes))
+        && (crate::developer::Paths::under(&config.root).needs_reconcile()
+            || for_systemd
+                .iter()
+                .any(|(path, bytes)| fs::read(config.on(path)).map_or(true, |now| now != *bytes)))
     {
         state.systemd_owed = true;
         save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
@@ -2261,6 +2271,9 @@ pub fn install(
         put(&config.root, path, bytes, 0o644, &mut changed)
             .map_err(|why| format!("units not all written: {why}"))?;
     }
+    crate::developer::Paths::under(&config.root)
+        .reconcile()
+        .map_err(|error| format!("developer wiring: {error}"))?;
     // The tmpfiles are install's, recorded as the settings are, so a
     // build's newer tmpfiles reach this lamp (#1680, crate::apply).
     state.settings.insert(

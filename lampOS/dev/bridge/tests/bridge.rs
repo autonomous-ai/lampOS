@@ -1064,6 +1064,17 @@ async fn the_services_reach_the_lamps_sockets() {
         line,
         json!({"prompt": "A warm hello", "system": "Be brief."})
     );
+    // The explicit bare/persona choices pass through without being defaulted
+    // in the bridge; Tasks owns the default and strict boolean validation.
+    for persona in [false, true] {
+        let asked = json!({"prompt":"A warm hello", "system":"Be brief.", "persona":persona});
+        assert_eq!(
+            client.call("think/fast", asked.clone()).await,
+            Ok(json!({"text":"Hello there."}))
+        );
+        let line: Value = serde_json::from_str(&thought.recv_timeout(WAIT).unwrap()).unwrap();
+        assert_eq!(line, asked);
+    }
     // think/slow: the stub fails the call, until it is written.
     assert_eq!(
         client
@@ -1923,6 +1934,126 @@ while True:
     assert_eq!(started["state"], "running");
     client
         .call("apps/remove", json!({"name": "hello"}))
+        .await
+        .unwrap();
+}
+
+/// Whether a user here may make a user, mount and PID namespace with its own
+/// `/proc`, as the lamp lets `lampos` (its agents run so): Linux only.
+fn app_namespaces_here() -> bool {
+    cfg!(target_os = "linux")
+        && std::process::Command::new("/usr/bin/unshare")
+            .args(lamp_bridge::APP_NAMESPACE_FLAGS)
+            .args(["--", "true"])
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
+/// In namespaces of its own (the product's `--app-namespaces`), a deployed
+/// program's `/proc` lists only its own processes: the bootstrap (1) and
+/// itself (2), so no other process's `/proc/<pid>/root` is there to read.
+/// It still publishes through the bridge, logs, ends at once on a stop's
+/// SIGTERM (told as signal 15, as for an app run plainly) and starts again.
+#[tokio::test]
+async fn a_program_in_namespaces_of_its_own_sees_only_its_own_processes() {
+    if !app_namespaces_here() {
+        eprintln!("skipped: no user and PID namespaces for this user here");
+        return;
+    }
+    let lamp = Lamp::start_configured(
+        |_, _| {},
+        |config| {
+            config.apps.library = fake_library();
+            config.apps.namespaces = true;
+        },
+    )
+    .await;
+    let mut heard = lamp.bus.subscribe("kit/seen", "fixture").unwrap();
+    let mut client = Client::connect(&lamp).await;
+    // The test's own process, which a plain app could read through /proc.
+    let outside = std::process::id();
+    let main = format!(
+        r#"
+import os, signal, time
+import lamp
+# This fixture accepts TERM even when util-linux 2.37's unshare passes on
+# SIG_IGN. Keep the stop deadline and namespace assertions exercised there.
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+pids = sorted(int(name) for name in os.listdir("/proc") if name.isdigit())
+try:
+    os.listdir("/proc/{outside}/root")
+    reached = True
+except OSError:
+    reached = False
+print("pids", pids, "reached", reached, flush=True)
+me = lamp.connect()
+while True:
+    me.publish("kit/seen", {{"pids": pids, "me": os.getpid(), "reached": reached}})
+    time.sleep(0.1)
+"#
+    );
+    let deployed = client
+        .call(
+            "apps/deploy",
+            deploy_request("seen", "main.py", &[("main.py", main.as_str())]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["state"], "running", "{deployed}");
+    let message = tokio::task::spawn_blocking(move || {
+        let message = heard.recv(WAIT).unwrap();
+        (message, heard)
+    })
+    .await
+    .unwrap();
+    let (message, mut heard) = (message.0.expect("the app published"), message.1);
+    let seen = message.json().unwrap();
+    assert_eq!(seen["pids"], json!([1, 2]), "{seen}");
+    assert_eq!(seen["me"], 2, "{seen}");
+    assert_eq!(seen["reached"], false, "{seen}");
+    // A stop's SIGTERM ends it at once, not at the SIGKILL 2 s later.
+    let asked = Instant::now();
+    let stopped = client
+        .call("apps/stop", json!({"name": "seen"}))
+        .await
+        .unwrap();
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert!(
+        asked.elapsed() < Duration::from_millis(1500),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(stopped["last_exit"]["signal"], 15, "{stopped}");
+    let kept = client
+        .call("apps/logs", json!({"name": "seen"}))
+        .await
+        .unwrap();
+    let lines = kept["lines"].as_array().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["stream"] == "stdout" && line["line"] == "pids [1, 2] reached False"),
+        "{kept}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["line"] == "ended by signal 15"),
+        "{kept}"
+    );
+    // Started again, it runs and publishes again.
+    let started = client
+        .call("apps/start", json!({"name": "seen"}))
+        .await
+        .unwrap();
+    assert_eq!(started["state"], "running", "{started}");
+    let again = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap())
+        .await
+        .unwrap()
+        .expect("the app published again");
+    assert_eq!(again.json().unwrap()["pids"], json!([1, 2]));
+    client
+        .call("apps/remove", json!({"name": "seen"}))
         .await
         .unwrap();
 }
