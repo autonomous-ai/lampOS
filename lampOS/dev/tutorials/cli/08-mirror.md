@@ -21,8 +21,9 @@ $ lm mirror --no-open
 http://192.168.1.42:8765/
 ```
 
-Find `demo/team` from lesson 4, publish another value from your terminal, and watch it
-change. Inspect `body/joint_states` and `light/drawn` beside the body and ring views.
+Find `demo/team` from lesson 4 and click its row to **open to read**. Closed rows do
+not request messages. Publish another value from your terminal and watch it change.
+Inspect `body/joint_states` and `light/drawn` beside the body and ring views.
 Stand the lamp before a gesture or gaze request; do not turn it by hand to test the drawing.
 
 A missing camera image or quiet topic does not by itself mean the connection failed.

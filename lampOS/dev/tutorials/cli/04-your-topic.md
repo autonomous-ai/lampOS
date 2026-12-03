@@ -18,8 +18,9 @@ $ lm echo demo/team --once --timeout 2 --json
 {"ready": true}
 ```
 
-Mirror's URL uses your lamp's address. Find `demo/team` in its topic list and watch
-`ready`. Publish `{"ready":false}` to the same topic to update it.
+Mirror's URL uses your lamp's address. Find `demo/team` in its topic list, click its
+row to **open to read**, and watch `ready`. Publish `{"ready":false}` with `--latest`
+to the same topic to update it.
 `sent on` confirms transmission; the echo or Mirror checks what a listener receives.
 
 For an event, start `lm echo demo/team_event` in a second connected terminal first, then
