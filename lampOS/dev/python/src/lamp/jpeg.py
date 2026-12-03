@@ -360,6 +360,8 @@ def _decode(
                                     index += 16
                                 else:
                                     break  # the block's end
+                            if index > 64:  # a run past the 63rd coefficient: no block has one
+                                raise _broken("an AC run past the block's end")
     except IndexError:  # read past the data's end and the 1s padding it
         raise _broken("its data ends too soon") from None
     # The picture's own blocks: the last row and column of units may run past its edge.

@@ -283,8 +283,8 @@ def close() -> None:
 
 # The module's functions say what the Lamp's methods say.
 for _name in (
-    "topics", "services", "listen", "subscribe", "latest", "publish", "call", "light", "say", "think_fast", "think_slow", "move",
-    "deploy", "apps", "logs", "start_app", "stop_app", "remove_app",
+    "topics", "services", "listen", "subscribe", "latest", "publish", "flush", "call", "light", "say", "think_fast", "think_slow",
+    "move", "gesture", "deploy", "apps", "logs", "start_app", "stop_app", "remove_app", "features",
 ):
     globals()[_name].__doc__ = getattr(Lamp, _name).__doc__
 del _name
