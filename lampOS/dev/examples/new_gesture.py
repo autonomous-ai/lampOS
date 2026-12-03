@@ -1,6 +1,6 @@
 # Play one small curious look made from four of the lamp's own poses.
 # Uses body/mood and body/gesture; pose order: pitch, roll, yaw, shoulder, elbow.
-# Run: LAMP=lamp-xxxx.local python new_gesture.py
+# Run: python new_gesture.py, with LAMP set as in Set up.
 import sys
 import lamp
 
