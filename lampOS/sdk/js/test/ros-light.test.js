@@ -22,6 +22,8 @@ async function start(t, { clock = true, tune = {} } = {}) {
   Object.assign(lightTuning, { run: RUN }, tune);
   const fake = await FakeLamp.start();
   allowLight(fake);
+  // The fake lamp has a ring's words and a clock by default; these tests say which they want.
+  for (const topic of ['light/reached', 'light/outranked', ...(clock ? [] : ['expression/state'])]) fake.ros.removeTopic(topic);
   if (clock) fake.ros.addTopic('expression/state', 'lamp_msgs/ExpressionState', 'latest', { stamp: { clock_id: 'boot-1203', at_us: CLOCK } });
   const ros = await fake.connectRos();
   const others = [];
@@ -441,6 +443,7 @@ test('a light that could not be asked lets its source go', async (t) => {
   const { ros } = await start(t);
   const clockless = await FakeLamp.start();
   allowLight(clockless);
+  clockless.ros.removeTopic('expression/state');
   const other = await clockless.connectRos();
   t.after(async () => { await other.close().catch(() => {}); await clockless.stop(); });
   await assert.rejects(other.light('red', 5, { source: 'skill:given-back', wait: false }), /no clock/);

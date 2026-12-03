@@ -79,6 +79,8 @@ function fakeBody(fake, { drop = false, why = null, reason = null, asleep = fals
 async function start(t, body = {}) {
   moveTuning.moveNames.clear();
   const fake = await FakeLamp.start();
+  // The fake lamp has a body by default; `body: false` is a lamp with none.
+  if (body === false) for (const topic of ['body/gesture', 'body/limits', 'expression/state', 'expression/sleep_claim']) fake.ros.removeTopic(topic);
   const played = body === false ? null : fakeBody(fake, body);
   const ros = await fake.connectRos();
   const warnings = [];
@@ -111,7 +113,7 @@ test('the head\'s pitch is up and the rest go with their counts', () => {
 test('move sends exactly the body\'s move on body/mood', async (t) => {
   const { fake, ros } = await start(t, false);
   const nodUp = [[0, 0, 0, 0, 0], [10, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
-  assert.deepEqual(await ros.move(nodUp, { stepMs: 750, name: 'nod-up', wait: false }), {});   // the fake's default body/mood answers {}
+  assert.deepEqual(await ros.move(nodUp, { stepMs: 750, name: 'nod-up', wait: false }), { sent: true });   // the fake's default body/mood answers sent
   assert.deepEqual(mood(fake), [{ move: { name: 'nod-up', step_ms: 750, frames: [[0, 0, 0, 0, 0], [-114, 0, 0, 0, 0], [0, 0, 0, 0, 0]] } }]);
 });
 

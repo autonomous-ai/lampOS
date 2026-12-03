@@ -37,18 +37,18 @@ test('ls: topics and services with their types, as one list or the other alone',
   const both = await lamp('ls');
   assert.equal(both.code, 0);
   assert.equal(both.out[0], 'topics:');
-  assert.ok(both.out.includes('  light/state        lamp_msgs/Light'), both.out.join('\n'));
+  assert.ok(both.out.some((line) => /^ {2}light\/state +lamp_msgs\/Light$/.test(line)), both.out.join('\n'));
   assert.ok(both.out.includes('services:'));
   assert.ok(both.out.includes('  voice/say'));
   const topics = await lamp('ls', '--topics');
-  assert.ok(topics.out.includes('room/presence      lamp_msgs/Presence'), topics.out.join('\n'));
-  assert.equal(topics.out.length, 7);
+  assert.ok(topics.out.some((line) => /^room\/presence +lamp_msgs\/RoomPresence$/.test(line)), topics.out.join('\n'));
+  assert.equal(topics.out.length, 15);
   assert.ok(!topics.out.includes('topics:') && !topics.out.includes('services:'));
   const services = await lamp('ls', '--services');
   assert.deepEqual(services.out.slice(0, 2), ['body/gaze', 'body/mood']);
   const json = await lamp('ls', '--json', '--services');
   assert.match(json.out[0], /^\["body\/gaze", "body\/mood"/);
-  assert.equal(JSON.parse((await lamp('ls', '--json')).out[0]).topics[0].topic, 'body/joint_states');
+  assert.equal(JSON.parse((await lamp('ls', '--json')).out[0]).topics[0].topic, 'air/state');
 });
 
 test('echo --once prints a latest topic\'s kept value as lines and ---, --json as one document', async (t) => {

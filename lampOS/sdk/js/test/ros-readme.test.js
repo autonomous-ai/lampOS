@@ -36,3 +36,18 @@ test('every bus command and every option of it is in the README\'s lamp table', 
   }
   for (const option of ['--lamp', '--json']) assert.ok(commands.includes(option), option);
 });
+
+test('the bus section\'s first example runs on the fake as it stands: say, light, gesture, presence, latest', async (t) => {
+  const { FakeLamp } = await import('../src/testing.js');
+  const fake = await FakeLamp.start();
+  const bus = await fake.connectRos();
+  t.after(async () => { await bus.close(); await fake.stop(); });
+  assert.ok(bus.topics().length >= 14 && bus.services().includes('voice/say'));
+  assert.deepEqual(await bus.call('voice/say', { text: 'Hello' }), { outcome: 'spoken' });
+  assert.deepEqual((await (await bus.listen('room/presence', { seconds: 0.3 })).next()).value, { someone: true, nobody_s: 0, by: 'face' });
+  assert.deepEqual(await bus.latest('light/state'), { on: true, colour: 'orange', level: 2 });
+  const glow = await bus.light('warm', 3);
+  await bus.gesture('nod');
+  await glow.release();
+  for (const topic of bus.topics().map((x) => x.topic)) assert.ok(bus.topics().length && readme.includes('`' + topic + '`'), `${topic} is named in the README's fake paragraph`);
+});

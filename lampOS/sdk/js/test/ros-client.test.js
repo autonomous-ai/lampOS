@@ -32,14 +32,15 @@ test('latest() gives a latest topic\'s kept value, null for an event topic, Unkn
   assert.deepEqual(await ros.latest('room/presence'), { people: 2 }, 'asked again');
   assert.equal(await ros.latest('voice/said'), null);
   await assert.rejects(ros.latest('room/presense', { timeout: 100 }), (e) => e instanceof UnknownTopic && /did you mean 'room\/presence'/.test(e.why));
-  assert.equal(await ros.latest('light/drawn', { timeout: 100 }), null, 'a latest topic with nothing kept yet');
+  fake.ros.addTopic('demo/nothing', 'json', 'latest');
+  assert.equal(await ros.latest('demo/nothing', { timeout: 200 }), null, 'a latest topic with nothing kept yet');
 });
 
 test('listen() gives the kept value first for a latest topic, then what comes, in order; close() lets go', async (t) => {
   const { fake, ros } = await start(t);
   const listener = await ros.listen('room/presence');
   const first = await listener.next();
-  assert.deepEqual(first.value, { people: 0 });
+  assert.deepEqual(first.value, { someone: true, nobody_s: 0, by: 'face' });
   fake.ros.publish('room/presence', { people: 1 });
   fake.ros.publish('room/presence', { people: 2 });
   assert.deepEqual((await listener.next()).value, { people: 1 });
