@@ -33,6 +33,20 @@ vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường d�
 nội dung lẫn metadata, không chỉ sự tồn tại. Không thêm khóa nhà cung cấp hay
 quyền root cho Bridge.
 
+Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `lampos`,
+cùng user với các phần khác, nên unit của nó ẩn đường dẫn tới mọi trạng thái,
+cài đặt và thông tin xác thực của phần khác (`InaccessiblePaths=`): trạng thái,
+cài đặt, thư mục runtime riêng, credential và đường dẫn ghi được của từng unit sản phẩm,
+các thư mục riêng do tmpfiles tạo, mọi thứ bản reset xóa, cùng thư mục home và
+khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, file ảnh
+sight của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc) và
+developer.conf. Bridge cùng các app của nó có chung `MemoryMax=1G`
+(`OOMPolicy=continue`: app vượt mức bị dừng riêng và Bridge chạy lại nó),
+`TasksMax=512`, `CPUQuota=200%`, chỉ socket Unix và IP, với tunable, module,
+control group và đồng hồ của kernel được bảo vệ. Test
+`the_bridge_reaches_no_other_parts_state_config_or_credentials` của crate
+updater thất bại khi đường dẫn của một unit sản phẩm khác vẫn với tới được.
+
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
 trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Nếu đổi lỗi, đóng
