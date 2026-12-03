@@ -11,7 +11,10 @@ http://192.168.1.42:8765/
 ```
 
 Expected: your lamp's address and a browser opening it. If none opens, copy the address.
-`lm sim` shows a placeholder page: Mirror comes with a real lamp. To print the address only:
+Plain `lm sim` shows a setup note. For Mirror, start it with
+`lm sim --mirror lampOS/dev/mirror/dist` from the repository root instead, then paste
+its `export LAMP=…` line in this terminal. A restarted simulator can use a new port.
+To print the address only:
 
 ```console
 $ lm mirror --no-open

@@ -5,7 +5,9 @@
 Your program can add topics to the same bus. Use your own prefix, such as `demo/team`,
 and choose retained state (`--latest`) or a one-time event (the default).
 
-Open Mirror, then publish a value:
+Open Mirror, then publish a value. On the simulator, start it with
+`lm sim --mirror lampOS/dev/mirror/dist` from the repository root first; plain `lm sim`
+serves a setup note. Keep the printed `LAMP` address in this terminal.
 
 ```console
 $ lm mirror

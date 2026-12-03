@@ -35,9 +35,18 @@ ok    lampos-kit 0.1.44 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
-**No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
-line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills; the rest of this guide works on it.
+**No lamp yet?** Skip 3 and 4. In a second terminal, activate the same virtual environment
+(`. .venv/bin/activate` from the folder where you made it), then run `lm sim`. Paste its
+`export LAMP=…` line in your first terminal and run `lm doctor` there.
+
+**Want Mirror too?** If you have this repository, start the simulator from its root with
+`lm sim --mirror lampOS/dev/mirror/dist` instead. Choose this before publishing or deploying:
+stopping the simulator ends its programs and clears its topics. Without `--mirror`, its
+browser page is a setup note, not Mirror. [Explore in Mirror](tutorials/cli/08-mirror.md).
+
+The simulator moves no hardware and makes no sound. It has no camera, microphone or Physical
+Skills; its model answers are made up. Use the printed `LAMP` address; skip `lm find`, which
+looks for a real lamp.
 
 ## How your lamp works
 
