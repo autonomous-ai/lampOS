@@ -200,3 +200,36 @@ def _until(ws, op: str) -> dict:
         frame = ws.recv(timeout=5)
         if isinstance(frame, str) and json.loads(frame).get("op") == op:
             return json.loads(frame)
+
+
+def test_ros_a_topic_or_service_not_in_the_allow_list_is_never_listed_or_reached(tmp_path):
+    """A bridge may carry more than the allow-list (the kit's own does): none of it passes the door,
+    there from the start or added while connected, and its id is no way round."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "speak"]) as fake:
+            fake.ros_bridge.add_topic("mic1/audio", "json", kind="event")
+            fake.ros_bridge.add_service("memory/call", lambda request: {})
+            ring = await _paired_keyring(fake, tmp_path)
+            ws = await asyncio.to_thread(_switched, fake, ring)
+            try:
+                channels = (await asyncio.to_thread(_until, ws, "advertise"))["channels"]
+                services = (await asyncio.to_thread(_until, ws, "advertiseServices"))["services"]
+                assert "mic1/audio" not in {each["topic"] for each in channels}
+                assert "memory/call" not in {each["name"] for each in services}
+                fake.ros_bridge.add_topic("my/late", "json", kind="event")
+                late = await asyncio.to_thread(_until, ws, "advertise")
+                assert late["channels"] == []
+                for topic in ("mic1/audio", "my/late"):
+                    cid = next(c for c, each in fake.ros_bridge.channels.items() if each["topic"] == topic)
+                    await asyncio.to_thread(ws.send, json.dumps({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": cid}]}))
+                    said = await asyncio.to_thread(_until, ws, "status")
+                    assert said["message"] == f"subscribe to unknown channel {cid}"
+                sid = next(s for s, each in fake.ros_bridge.services.items() if each["name"] == "memory/call")
+                await asyncio.to_thread(ws.send, struct.pack("<BIII", 2, sid, 3, 4) + b"json{}")
+                answer = await asyncio.to_thread(_until, ws, "serviceCallFailure")
+                assert answer["message"] == "there is no such service"
+            finally:
+                await asyncio.to_thread(ws.close)
+
+    run(go())
