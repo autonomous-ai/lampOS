@@ -59,7 +59,8 @@ the ring shows it: True
 |---|---|
 | the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
 | `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `refused`, `muted`) |
-| a gesture the body hasn't, a frame past a joint's reach, a colour or level the ring hasn't | `ValueError` at once, nothing sent |
+| a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
+| a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
 | a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
 | a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
 | no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
@@ -75,8 +76,9 @@ All of them but `ValueError` are a `lamp.LampError`.
 | length | (frames − 1) × step: 1.5 to 10 s overall |
 | name | 1 to 32 of a-z, 0-9, - and _; reuse it: the body keeps 64 names until it restarts |
 
-The body keeps each joint within its reach; this lamp's is in `body/limits`, and a frame past it
-is refused before anything is sent. To give way to talk, ask as a skill:
+The body keeps each joint within its reach; this lamp's is in `body/limits`. A frame past it
+plays only as far as the joint reaches, with a warning; where `body/limits` gives a joint a
+`reach`, such a frame is refused before anything is sent. To give way to talk, ask as a skill:
 `lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 | Gesture | About | What it looks like |
