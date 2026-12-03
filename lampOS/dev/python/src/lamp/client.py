@@ -126,17 +126,12 @@ _LIGHT = "light/request"
 _LIGHT_REACHED = "light/reached"
 _LIGHT_OUTRANKED = "light/outranked"
 _LIGHT_SEEN = 2.0
-# What this program asked the ring for is kept for the newest this many sources (_AskedLights).
-_ASKED_LIGHTS = 256
-# A light given back is waited on this long at most to have gone out, before another of the
-# program's connections may take its source (Lamp._held_elsewhere).
-_GIVE_BACK_WAIT = 2.0
 # Each light this program asks for without a source is the next of these (skill:NAME, then
 # skill:NAME#2 ...): the ring keeps one light a source, so lights never share one by default.
 _glow_numbers = itertools.count(1)
-# This program's connections, for one light source per program (Lamp._held_elsewhere), and the
-# lock that makes a connection's check of a source and its taking it one step (Builder #4's P2 on
-# #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
+# This program's connections, for one owner of a light per program (Lamp._held_elsewhere), and
+# the lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2
+# on #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
 _LAMPS: weakref.WeakSet[Lamp] = weakref.WeakSet()
 _SOURCES = threading.Lock()
 # The words for each way a joint goes, positive first; the others are said with a sign.
@@ -202,7 +197,7 @@ class Lamp:
         self._next_subscription = itertools.count(1)
         self._next_channel = itertools.count(1)
         self._next_call = itertools.count(1)
-        self._glows: dict[str, Glow] = {}  # the newest light held of each source (light())
+        self._glows: dict[str, Glow] = {}  # the newest light held of each owner (light()'s source)
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
@@ -579,29 +574,28 @@ class Lamp:
         released). It is asked for on light/request as the body's arbitration reads it (a claim:
         who asks, how much it matters, until when on the lamp's own clock, read from
         expression/state); a claim holds 30 s at most, so one held longer is asked again while
-        held, and lapses a few seconds after the program ends. ``source`` names who asks and
-        ``priority`` how much it matters, one of idle, skill, conversation, safety and person: as
-        a skill, it gives way to talk.
+        held, and lapses a few seconds after the program ends. ``source`` names the light's owner
+        and ``priority`` how much it matters, one of idle, skill, conversation, safety and
+        person: as a skill, it gives way to talk.
 
         The ring keeps one light a source, and shows the highest priority held, the newest of
-        equal priority. Unless ``source`` is given, each light has its own, the program's name:
+        equal priority. Each light is its own claim there, named for the program and numbered:
         skill:NAME, then skill:NAME#2, #3 ... in turn, so lights held at once never take each
-        other's place: the newest shows, and releasing it shows the one under it again. A light
-        given a source another light of this connection holds replaces that one, which is then
-        over; one another connection of this program holds is a ValueError: one source per
-        program. The ring keeps 16 sources at once, the lamp's own skills' among them.
+        other's place (the newest shows, and releasing it shows the one under it again), and the
+        ring's word on a light, or its give-back however late, is that light's alone (Builder
+        #4's P2s on #9506). ``source`` is its owner here: unless given, each light is its own; a
+        light given an owner another light of this connection holds replaces that one, which is
+        given back once this one is asked; one another connection of this program holds is a
+        ValueError: one owner per program. The ring keeps 16 sources at once, the lamp's own
+        skills' among them.
 
         It waits, 2 s at most, for the ring's word on it, as a move waits for the body's: its
         Glow's ``shown`` is True once the ring shows it (light/reached, said after 350 ms shown),
         False when it holds it under another (light/outranked; ``outranked_by`` names that one,
         or person: the person's own light), and None when the ring said neither (while the lamp
-        talks it says nothing; a lamp before #1146 has neither topic). The ring's words name a
-        source, never a request: only one that comes after this request went out counts, and
-        light/reached only when it names this light; where any earlier light this program asked
-        under the same source, on any of its connections, could have said it (the same light,
-        however many lights ago, or light/outranked, which names none), or what was asked under
-        it is no longer known, ``shown`` stays None. ``wait=False`` asks and returns at once,
-        ``shown`` None.
+        talks it says nothing; a lamp before #1146 has neither topic). Only a word naming this
+        light's own claim that comes after its request went out counts, light/reached only when
+        it names this light. ``wait=False`` asks and returns at once, ``shown`` None.
 
         Returns a Glow: ``.release()``, or leaving its ``with`` block, gives the light back to
         what it was. ValueError for another colour or level; ServiceError on a lamp that says no
@@ -614,84 +608,77 @@ class Lamp:
             raise ValueError(f"seconds is a number above 0, or None until released; not {seconds!r}")
         if priority not in PRIORITIES:
             raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
-        own = source is None
-        if own:  # its own (the second reader's P2 on #9479: the ring keeps one a source)
-            number = next(_glow_numbers)
-            source = f"skill:{program_move_name()}" + (f"#{number}" if number > 1 else "")
-        _check_source(source)
-        glow = Glow(self, {"source": source, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds)
+        if source is not None:
+            _check_source(source)
+        # Its own claim on the ring, every light (the second reader's P2 on #9479; Builder #4's
+        # P2s on #9506): the ring's words and a late give-back name one claim, never another's.
+        number = next(_glow_numbers)
+        claimed = f"skill:{program_move_name()}" + (f"#{number}" if number > 1 else "")
+        owner = claimed if source is None else source
+        glow = Glow(self, {"source": claimed, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds, owner)
         with self._cond:
             words = [topic for topic in (_LIGHT_REACHED, _LIGHT_OUTRANKED) if wait and topic in self._channel_of]
-        # One replacement at a time, whole (an independent pre-read's P2: two replacements while
-        # the older's renewal was in flight went warm, red, warm): the light it replaces is over,
-        # its renewal or release in flight gone out, before this one is registered and asked for.
+        # One replacement at a time, whole: this light asked for, then the one of its owner it
+        # replaces given back (its renewal in flight gone out first).
         with self._replacing:
-            # The source checked and taken as one step, across this program's connections: this
+            # The owner checked and taken as one step, across this program's connections: this
             # glow is registered, so held, before another connection's check can look.
             with _SOURCES:
-                self._held_elsewhere(source)
+                self._held_elsewhere(owner)
                 with self._glows_lock:
-                    older = self._glows.get(source)
+                    older = self._glows.get(owner)
                     self._glows = {each: kept for each, kept in self._glows.items() if kept.held}  # those over, forgotten
-                    self._glows[source] = glow
-                earlier = _ASKED.asking(source, glow._light, own=own)  # what its receipt may be for
+                    self._glows[owner] = glow
             inbox: _Inbox | None = None
             marks: _SendMarks | None = None
             try:
-                if older is not None:
-                    older._replaced()  # waits out a renewal or release of it in flight; then it asks nothing more
                 # Listening first (the ring's words are events), numbered as received, and the
                 # request's write marked among them, as a move's is: what came before it is another's.
                 inbox = self._attach(words, 64, numbered=True) if words else None
                 marks = _SendMarks(self) if inbox is not None else None
                 glow._ask(marks)
-            except BaseException:  # never asked: the source is let go, for this program's others too
+            except BaseException:  # never asked: the owner is let go, or the older holds on
                 glow._done.set()
-                self._forget_glow(glow)
+                with self._glows_lock:
+                    if self._glows.get(owner) is glow:
+                        if older is not None and older.held:
+                            self._glows[owner] = older
+                        else:
+                            del self._glows[owner]
                 if inbox is not None:
                     self._detach(inbox)
                 raise
+            if older is not None:
+                older._replaced()
         try:
             if inbox is not None and marks is not None:
                 assert isinstance(inbox, _NumberedInbox)
-                self._ring_said(glow, inbox, source, marks, earlier)
+                self._ring_said(glow, inbox, claimed, marks)
         finally:
             if inbox is not None:
                 self._detach(inbox)
         return glow
 
-    def _held_elsewhere(self, source: str) -> None:
-        """Refuse a light source another open connection of this program holds a light of: each
-        keeps its own lights, and the ring one a source, so one's release would take the other's
-        (an independent pre-read's P2). One source per program. One it is giving back is waited
-        for, its give-back gone out first (2 s at most), so it never reaches the ring after this
-        connection's request and takes its light (Reviewer-three's P2 on #9506). Under _SOURCES."""
+    def _held_elsewhere(self, owner: str) -> None:
+        """Refuse a light owner another open connection of this program holds a light of: one
+        owner of a light per program (an independent pre-read's P2). Under _SOURCES."""
         for other in list(_LAMPS):
             if other is self or other.closed:
                 continue
             with other._glows_lock:
-                held = other._glows.get(source)
-            if held is None:
-                continue
-            if held.held:
+                held = other._glows.get(owner)
+            if held is not None and held.held:
                 raise ValueError(
-                    f"another connection of this program holds a light of source {source!r}: one source per "
-                    "program, as the ring keeps one light a source; release that one, or give this one its own"
+                    f"another connection of this program holds a light of source {owner!r}: one source per "
+                    "program, one light at a time; release that one, or give this one its own"
                 )
-            with held._lock:  # a give-back of it in flight has gone out (Glow.release)
-                pass
 
-    def _ring_said(
-        self, glow: Glow, inbox: _NumberedInbox, source: str, marks: _SendMarks, earlier: frozenset[tuple[Any, ...]] | None
-    ) -> None:
+    def _ring_said(self, glow: Glow, inbox: _NumberedInbox, claimed: str, marks: _SendMarks) -> None:
         """The ring's word on ``glow``, its light asked for a moment ago, within _LIGHT_SEEN: shown
-        (light/reached) or held under another (light/outranked). The ring's words name a source
-        and no request (Reviewer-three's P2 on #9493 at 95e769fbcb: an earlier light's receipt,
-        queued before this one was sent, confirmed it), so only a word that came after this
-        request went out counts, light/reached only for the light asked; and where an earlier
-        light this program asked under the same source could have said the same (its light the
-        same, however many lights ago, or light/outranked, which names none), or ``earlier`` is
-        None (what was asked under it isn't known), it stays unknown (None), never True."""
+        (light/reached) or held under another (light/outranked). The ring's words name a source,
+        the claim's, and each light has its own (``claimed``), so a word naming it is this
+        light's; and only one that came after this request went out counts (Reviewer-three's P2
+        on #9493 at 95e769fbcb), light/reached only for the light asked."""
         deadline = time.monotonic() + _LIGHT_SEEN
         if not marks.done.wait(_left(deadline)):  # not seen written in time: nothing to bind a word to
             return
@@ -706,25 +693,21 @@ class Lamp:
             number, item, _ = taken
             if number < marks.after:
                 continue  # came before this request had gone out: an earlier one's
-            if not isinstance(said, dict) or said.get("source") != source:
-                continue  # another's light
+            if not isinstance(said, dict) or said.get("source") != claimed:
+                continue  # another light's, of this program's or another's
             if item[0] == _LIGHT_REACHED:
                 if not _same_light(said.get("light"), glow._light):
-                    continue  # another light of this source, asked before: an earlier request's
-                if earlier is None or _light_key(glow._light) in earlier:
-                    return  # the same light was asked under this source before, or may have been: not known
+                    continue  # not the light asked: not a word on it
                 glow.shown, glow.outranked_by = True, None
                 return
-            if earlier is None or earlier:
-                return  # light/outranked names no light: this one's or an earlier one's, not known
             glow.shown, glow.outranked_by = False, said.get("by") if isinstance(said.get("by"), str) else None
             return
 
     def _forget_glow(self, glow: Glow) -> None:
         """A glow over: its source no longer this program's, unless a newer glow holds it."""
         with self._glows_lock:
-            if self._glows.get(glow._claim["source"]) is glow:
-                del self._glows[glow._claim["source"]]
+            if self._glows.get(glow._owner) is glow:
+                del self._glows[glow._owner]
 
     def _lamp_now(self) -> tuple[str, int]:
         """The lamp's own clock now, (clock_id, microseconds), from expression/state's stamp, a
@@ -2286,51 +2269,6 @@ def _same_light(said: Any, asked: dict[str, Any]) -> bool:
     return all(said.get(key) == asked.get(key) for key in ("on", "colour", "level", "pattern"))
 
 
-def _light_key(light: dict[str, Any]) -> tuple[Any, ...]:
-    """A light as _same_light compares it: on, colour, level and pattern."""
-    return tuple(light.get(key) for key in ("on", "colour", "level", "pattern"))
-
-
-class _AskedLights:
-    """What this program asked the ring for, by source, for the ring's words, which name a source
-    and never a request (Builder #4's P2 on #9506 at 27b9bbe718: red 5, blue 2, then red 5 again
-    under one source, and the first red's late receipt confirmed the third): every light asked
-    under each of the newest _ASKED_LIGHTS sources, on any of the program's connections, at most
-    the ring's 50 a source. A source let go of may be asked under again, and what was asked under
-    it then isn't known: a receipt proves nothing."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._lights: collections.OrderedDict[str, set[tuple[Any, ...]]] = collections.OrderedDict()
-        self._dropped = False  # a source was let go of: one not listed may have been asked under
-        self._own_given = False  # a source given by hand that is also one of the program's own names
-
-    def asking(self, source: str, light: dict[str, Any], *, own: bool) -> frozenset[tuple[Any, ...]] | None:
-        """Note ``light`` asked under ``source``, and return the lights asked under it before
-        (empty: none), or None when that isn't known. ``own``: a name this program just gave
-        itself (skill:NAME#n, never given before), asked under before only if given by hand."""
-        mine = f"skill:{program_move_name()}"
-        with self._lock:
-            if not own and (source == mine or source.startswith(f"{mine}#")):
-                self._own_given = True
-            lights = self._lights.pop(source, None)
-            if lights is None:
-                known = not self._dropped or (own and not self._own_given)
-                before: frozenset[tuple[Any, ...]] | None = frozenset() if known else None
-                lights = set()
-            else:
-                before = frozenset(lights)
-            lights.add(_light_key(light))
-            self._lights[source] = lights
-            while len(self._lights) > _ASKED_LIGHTS:
-                self._lights.popitem(last=False)
-                self._dropped = True
-            return before
-
-
-_ASKED = _AskedLights()
-
-
 def _listed(names: Sequence[str]) -> str:
     """Names as a person lists them: "a", "a and b", "a, b and c"."""
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
@@ -2612,11 +2550,14 @@ class Glow:
     was asked for (True), held it under another (False; ``outranked_by`` names that one), or
     said neither (None)."""
 
-    def __init__(self, lamp: Lamp, claim: dict[str, str], light: dict[str, Any], seconds: float | None) -> None:
+    def __init__(
+        self, lamp: Lamp, claim: dict[str, str], light: dict[str, Any], seconds: float | None, owner: str
+    ) -> None:
         self.shown: bool | None = None
         self.outranked_by: str | None = None
         self._lamp = lamp
-        self._claim = claim
+        self._claim = claim  # its source, its own claim on the ring, and its priority
+        self._owner = owner  # light()'s source, or its claim's when none was given
         self._light = light
         self._ends = None if seconds is None else time.monotonic() + seconds
         self._done = threading.Event()
@@ -2652,10 +2593,9 @@ class Glow:
                 return
 
     def _replaced(self) -> None:
-        """A newer light of this one's source holds it now (the ring keeps one a source): this one
-        is over, asked for no more and given back by no release, which would take the newer's."""
-        with self._lock:  # once an asking again in flight has gone out, before the newer asks
-            self._done.set()
+        """A newer light of this one's owner is asked for: this one is given back, once a renewal
+        of it in flight has gone out. Its give-back names its own claim, never the newer's."""
+        self.release()
 
     @property
     def held(self) -> bool:
@@ -2675,11 +2615,7 @@ class Glow:
             if self._ends is None or time.monotonic() < self._ends:
                 try:
                     clock, now = self._lamp._lamp_now()
-                    number = self._lamp._publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
-                    # Gone out before another connection of the program takes the source, which
-                    # waits for this: else this give-back, reaching the ring after its request,
-                    # would take its light (Reviewer-three's P2 on #9506).
-                    self._lamp._outbox.wait_sent(number, time.monotonic() + _GIVE_BACK_WAIT)
+                    self._lamp._publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
                 except LampError as error:  # the lamp gone: what was asked lapses by itself
                     log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
         self._lamp._forget_glow(self)

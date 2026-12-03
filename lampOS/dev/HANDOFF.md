@@ -92,21 +92,20 @@ reference are Builder #3's.
   asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
   (a claim until now); it waits 2 s at most for the ring's word, `glow.shown` True on
   `light/reached`, False on `light/outranked` (`outranked_by` its source), None for neither
-  (`wait=False` doesn't wait). The ring's words name a source, not a request, so only one
-  received after this request's write (marked as a move's is) counts, `light/reached` only
-  naming this light, and one an earlier light of the same source could have said (the same
-  light, or `light/outranked`) leaves it None (Reviewer-three's P2 on #9493). Earlier means
-  any light the program asked under that source, on any of its connections, however many
-  lights ago (0.1.35, Builder #4's P2 on #9506: red, blue, red, and the first red's late
-  receipt confirmed the third): kept for the newest 256 sources, and a source let go of past
-  that proves nothing, None, while the program's own new `skill:NAME#n` stays known. Replacing a
-  light is whole, one at a time: the older's renewal or release in flight goes out before the
-  newer is asked for. One source per program: a source another open connection of the program
+  (`wait=False` doesn't wait). The ring's words name a source, not a request, so each light is
+  its own claim there (0.1.36, Builder #4's P2s on #9506: 0.1.35's record of what each source
+  asked could be lost past its bound, and a give-back held up past any wait withdrew the next
+  owner's claim), named for the program and numbered (`skill:NAME`, `skill:NAME#2` ...): the
+  ring's word, or a give-back however late, names that light alone, and only a word received
+  after its request's write (marked as a move's is) counts, `light/reached` only naming its
+  light (Reviewer-three's P2 on #9493). `source=` is the light's owner here: a newer light of
+  an owner on the same connection is asked for, then the older given back, its renewal in
+  flight gone out first. One owner per program: one another open connection of the program
   holds a light of is a ValueError, checked and taken in one step under a lock across the
   program's connections (0.1.35, Builder #4's and Reviewer-three's P2s on #9506: two at once
-  both took it); a light that couldn't be asked gives its source back, and one given back
-  waits (2 s at most) for its give-back to go out, which another connection taking the source
-  waits for, so the give-back never reaches the ring after the other's request. `lamp.gesture(name, timeout=)` has one deadline, the body's
+  both took it); a light that couldn't be asked lets its owner go, or leaves the light it
+  would have replaced held. Two copies of one program on one lamp share its names: run one at
+  a time. `lamp.gesture(name, timeout=)` has one deadline, the body's
   names read within it, and sends nothing past it. `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
   from its blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder;
   Pillow's block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a
