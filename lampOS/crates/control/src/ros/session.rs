@@ -12,6 +12,7 @@ use super::allow::Allow;
 use super::channels::{self, Channels};
 use super::feeds::{Feeds, Private, Subscription, Update};
 use super::publish;
+use super::shared;
 use super::wire::{self, Binary, ClientChannel, ClientOp};
 use super::writer::{self, Budget, Heard, Limits, Out};
 use crate::protocol::Grant;
@@ -109,6 +110,11 @@ struct Session {
     /// The client's own topics (`publish.rs`: its namespace, 20 messages a
     /// second for the pairing, its caps), one place for every rule.
     own: publish::Client,
+    /// Every connection's advertised topics, `own`'s among them.
+    publish: Arc<publish::Publish>,
+    /// The channel of each client-namespace topic listed so far: it keeps
+    /// its id for as long as the connection lasts.
+    shared_ids: HashMap<String, u32>,
     /// The command channels a client advertised: channel id and topic.
     commands: HashMap<u32, String>,
     calls: Arc<Semaphore>,
@@ -131,22 +137,25 @@ where
     let warning = Message::text(wire::status(wire::WARNING, DROPPING).to_string());
     let write = writer::write(sink, queue, budget.clone(), warning, heard.clone(), limits);
     tokio::pin!(write);
-    let private = (ctx.private)();
+    let publish = publish::Publish::shared(ctx.bus.clone());
     let reread = ctx.reread;
     let mut session = Session {
         wire_grants: ctx.grants.iter().map(|grant| grant.wire()).collect(),
-        channels: Channels::read(allow, &ctx.grants, private),
+        channels: Channels::default(),
         services: channels::services(allow, &ctx.grants).0,
         allow,
         out: out.clone(),
         budget,
         tasks: JoinSet::new(),
         subscriptions: HashMap::new(),
-        own: publish::Publish::shared(ctx.bus.clone()).client(&ctx.client, &ctx.client),
+        own: publish.client(&ctx.client, &ctx.client),
+        publish,
+        shared_ids: HashMap::new(),
         commands: HashMap::new(),
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         ctx,
     };
+    session.channels = session.list();
     let mut again = tokio::time::interval(reread);
     again.tick().await;
     if session.hello().await.is_ok() {
@@ -220,9 +229,25 @@ impl Session {
             .await
     }
 
-    /// The list read again: a sensor out while private, back when not.
+    /// What this connection is listed now: the allow-list's topics for its
+    /// grants, then the client-namespace topics it may read.
+    fn list(&mut self) -> Channels {
+        let mut channels = Channels::read(self.allow, &self.ctx.grants, (self.ctx.private)());
+        let Some(bus) = &self.ctx.bus else {
+            return channels;
+        };
+        for topic in shared::read(self.allow, bus, &self.publish, &self.ctx.client) {
+            let next = shared::FIRST_ID + self.shared_ids.len() as u32;
+            let id = *self.shared_ids.entry(topic.name.clone()).or_insert(next);
+            channels.add(id, topic);
+        }
+        channels
+    }
+
+    /// The list read again: a sensor out while private, back when not; a
+    /// client's topic as it comes and goes.
     async fn read_again(&mut self) -> Result<(), Ended> {
-        let newer = Channels::read(self.allow, &self.ctx.grants, (self.ctx.private)());
+        let newer = self.list();
         for told in self.channels.changes(&newer) {
             self.protocol(told).await?;
         }
@@ -266,8 +291,9 @@ impl Session {
                     if self.commands.remove(&id).is_some() {
                         continue;
                     }
-                    if let Err(refused) = self.own.unadvertise(id) {
-                        self.status(wire::ERROR, &refused.to_string()).await?;
+                    match self.own.unadvertise(id) {
+                        Ok(()) => self.read_again().await?,
+                        Err(refused) => self.status(wire::ERROR, &refused.to_string()).await?,
                     }
                 }
             }
@@ -286,11 +312,12 @@ impl Session {
                 .status(wire::ERROR, &format!("subscription {id} is held already"))
                 .await;
         }
-        let Some(topic) = self.channels.topic(channel).map(|topic| topic.name.clone()) else {
+        let Some(listed) = self.channels.topic(channel).cloned() else {
             return self
                 .status(wire::ERROR, &format!("there is no channel {channel}"))
                 .await;
         };
+        let topic = listed.name.clone();
         if topic == super::services::EVENTS_TOPIC {
             return self.subscribe_news(id, channel).await;
         }
@@ -299,11 +326,14 @@ impl Session {
                 .status(wire::ERROR, &format!("{topic}: the bus is not open"))
                 .await;
         };
-        match self
-            .ctx
-            .feeds
-            .subscribe(&bus, &self.ctx.client, &self.wire_grants, &topic)
-        {
+        let (feeds, client) = (&self.ctx.feeds, &self.ctx.client);
+        let subscribed = if self.allow.topic(&topic).is_some() {
+            feeds.subscribe(&bus, client, &self.wire_grants, &topic)
+        } else {
+            let rule = shared::rule(&listed);
+            feeds.subscribe_by(&bus, client, &self.wire_grants, rule)
+        };
+        match subscribed {
             Ok(subscription) => {
                 let (out, budget) = (self.out.clone(), self.budget.clone());
                 let task = self.tasks.spawn(forward(id, subscription, out, budget));
@@ -394,7 +424,9 @@ impl Session {
             }
         };
         match self.own.advertise(channel.id, &channel.topic, wanted) {
-            Ok(()) => Ok(()),
+            // Its advertiser is told of it at once, the others at their
+            // next reading.
+            Ok(()) => self.read_again().await,
             Err(refused) => self.status(wire::ERROR, &refused.to_string()).await,
         }
     }
@@ -431,7 +463,13 @@ impl Session {
         }
         match self.own.publish(channel, payload) {
             Ok(()) => Ok(()),
-            Err(refused) => self.status(wire::WARNING, &refused.to_string()).await,
+            Err(refused) => {
+                let level = match refused {
+                    publish::Refused::TooBig(_) => wire::ERROR,
+                    _ => wire::WARNING,
+                };
+                self.status(level, &refused.to_string()).await
+            }
         }
     }
 

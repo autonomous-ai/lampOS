@@ -10,5 +10,6 @@ pub mod publish;
 pub mod rules;
 pub mod services;
 pub mod session;
+pub mod shared;
 pub mod wire;
 pub mod writer;

@@ -17,6 +17,7 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use lamp_bus::{Bus, Declaration, Kind};
 use lamp_control::protocol::Grant;
 use lamp_control::ros::allow::Allow;
+use lamp_control::ros::shared;
 use lamp_control::{cert, pairing, server, session};
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
@@ -514,6 +515,9 @@ async fn a_client_publishes_in_its_own_namespace_and_a_lamp_topic_is_refused() {
         .send(client_message(100, &json!({"n": 2})))
         .await
         .unwrap();
+    // Its advertiser is told of its own topic at once.
+    let mine = json_frame(&mut ros.socket).await;
+    assert_eq!(mine["channels"][0]["topic"], "demo/x", "{mine}");
     // A lamp's own topic: refused, said as an error status.
     ros.socket
         .send(advertise(101, "body/mood", "event"))
@@ -546,6 +550,170 @@ async fn a_client_publishes_in_its_own_namespace_and_a_lamp_topic_is_refused() {
     assert_eq!(kept.json().unwrap(), json!({"n": 2}));
     assert_eq!(kept.header.source, "ros");
     assert!(lamp.bus.latest("body/mood").unwrap().is_none());
+}
+
+/// An `advertise` of one channel of the client's own.
+fn offer(id: u32, topic: &str, kind: &str) -> Message {
+    Message::text(
+        json!({"op": "advertise", "channels": [
+            {"id": id, "topic": topic, "encoding": "json", "lamp_kind": kind}]})
+        .to_string(),
+    )
+}
+
+/// The channel `topic` is advertised on, waited for.
+async fn listed(socket: &mut Socket, topic: &str) -> Value {
+    loop {
+        let told = json_frame_within(socket, Duration::from_secs(6)).await;
+        let found = told["channels"]
+            .as_array()
+            .and_then(|channels| channels.iter().find(|c| c["topic"] == topic));
+        if let Some(found) = found {
+            return found.clone();
+        }
+    }
+}
+
+async fn subscribe(socket: &mut Socket, id: u32, channel: &Value) {
+    let ask = json!({"op": "subscribe", "subscriptions": [{"id": id, "channelId": channel}]});
+    socket.send(Message::text(ask.to_string())).await.unwrap();
+}
+
+const PAIRING_EVERY: Duration = Duration::from_millis(1100);
+
+/// The same computer as `paired` made with `seed`, on a second connection:
+/// hello, then `ros`; its two lists are left to be read.
+async fn paired_again(lamp: &Lamp, seed: u8) -> Socket {
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).unwrap();
+    let mut socket = connect(lamp).await;
+    let welcome = json_frame(&mut socket).await;
+    let nonce: [u8; 32] = pairing::bytes_of(welcome["nonce"].as_str().unwrap()).unwrap();
+    let sig = keys.sign(&[pairing::HELLO_CONTEXT, &nonce].concat());
+    let hello =
+        json!({"id": 2, "op": "hello", "client": client_of(seed), "sig": STANDARD.encode(sig)});
+    let hello = send(&mut socket, hello).await;
+    assert_eq!(hello["ok"], true, "{hello}");
+    let ok = send(&mut socket, json!({"id": 3, "op": "ros"})).await;
+    assert_eq!(ok["ok"], true, "{ok}");
+    socket
+}
+
+/// A client's message of more than 16 KB is refused with an error status
+/// naming the cap, and the connection stays.
+#[tokio::test]
+async fn a_message_over_16_kb_is_refused_and_the_connection_stays() {
+    let lamp = lamp("big", true).await;
+    let mut ros = ros(&lamp, &["bus"], 76).await;
+    ros.socket
+        .send(offer(100, "demo/big", "latest"))
+        .await
+        .unwrap();
+    listed(&mut ros.socket, "demo/big").await;
+    // A JSON string of 16385 bytes, quotes included.
+    ros.socket
+        .send(client_message(100, &json!("x".repeat(16383))))
+        .await
+        .unwrap();
+    let told = json_frame(&mut ros.socket).await;
+    assert_eq!((&told["op"], &told["level"]), (&json!("status"), &json!(2)));
+    assert!(
+        told["message"].as_str().unwrap().contains("16384"),
+        "{told}"
+    );
+    assert!(lamp.bus.latest("demo/big").unwrap().is_none());
+    // 16384 exactly is taken.
+    let most = "x".repeat(16382);
+    ros.socket
+        .send(client_message(100, &json!(most)))
+        .await
+        .unwrap();
+    let channel = json!(shared::FIRST_ID);
+    subscribe(&mut ros.socket, 3, &channel).await;
+    let (_, _, kept) = binary_frame(frame(&mut ros.socket).await);
+    assert_eq!(kept, json!(most));
+}
+
+/// `demo/` is shared: a second pairing is listed a first's topic and reads its
+/// kept value back, also after the publisher has let it go; private mode does
+/// not hide it.
+#[tokio::test]
+async fn demo_is_read_back_by_another_pairing_and_private_does_not_hide_it() {
+    let lamp = lamp("shared", true).await;
+    let mut one = ros(&lamp, &GRANTS, 71).await;
+    one.socket
+        .send(offer(100, "demo/x", "latest"))
+        .await
+        .unwrap();
+    let own = listed(&mut one.socket, "demo/x").await;
+    assert_eq!(own["lamp_kind"], "latest", "{own}");
+    one.socket
+        .send(client_message(100, &json!({"n": 1})))
+        .await
+        .unwrap();
+    // The lamp takes one pairing a second.
+    tokio::time::sleep(PAIRING_EVERY).await;
+    let mut two = ros(&lamp, &["bus"], 72).await;
+    let channel = match two.channels.get("demo/x") {
+        Some(id) => json!(id),
+        None => listed(&mut two.socket, "demo/x").await["id"].clone(),
+    };
+    subscribe(&mut two.socket, 5, &channel).await;
+    let (_, subscription, told) = binary_frame(frame(&mut two.socket).await);
+    assert_eq!((subscription, told), (5, json!({"n": 1})));
+    one.socket
+        .send(Message::text(
+            json!({"op": "unadvertise", "channelIds": [100]}).to_string(),
+        ))
+        .await
+        .unwrap();
+    lamp.private.store(true, Ordering::SeqCst);
+    // The lamp takes one pairing a second.
+    tokio::time::sleep(PAIRING_EVERY).await;
+    let later = ros(&lamp, &["bus"], 73).await;
+    assert!(
+        later.channels.contains_key("demo/x"),
+        "{:?}",
+        later.channels
+    );
+}
+
+/// `app/<id>/` is its pairing's alone: another is neither listed it nor given
+/// it by the id; the owner's second connection is.
+#[tokio::test]
+async fn an_app_topic_is_its_own_pairings_alone() {
+    let lamp = lamp("own", true).await;
+    let mut one = ros(&lamp, &["bus"], 74).await;
+    let name = format!("app/{}/note", client_of(74));
+    one.socket.send(offer(100, &name, "latest")).await.unwrap();
+    let channel = listed(&mut one.socket, &name).await["id"].clone();
+    one.socket
+        .send(client_message(100, &json!({"n": 7})))
+        .await
+        .unwrap();
+    // The lamp takes one pairing a second.
+    tokio::time::sleep(PAIRING_EVERY).await;
+    let mut other = ros(&lamp, &["bus"], 75).await;
+    assert!(!other.channels.contains_key(&name), "{:?}", other.channels);
+    subscribe(&mut other.socket, 6, &channel).await;
+    let told = json_frame(&mut other.socket).await;
+    assert_eq!(told["op"], "status", "{told}");
+    assert!(
+        told["message"].as_str().unwrap().contains("no channel"),
+        "{told}"
+    );
+    // The same pairing again.
+    let mut again = paired_again(&lamp, 74).await;
+    let theirs = listed(&mut again, &name).await["id"].clone();
+    subscribe(&mut again, 7, &theirs).await;
+    loop {
+        match frame(&mut again).await {
+            Message::Text(_) => {}
+            message => {
+                assert_eq!(binary_frame(message).2, json!({"n": 7}));
+                break;
+            }
+        }
+    }
 }
 
 /// 5. `ros` before hello is `no_hello`; without the `bus` grant `no_grant`;

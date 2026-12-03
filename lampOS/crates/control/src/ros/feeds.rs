@@ -465,6 +465,19 @@ impl Feeds {
         topic: &str,
     ) -> Result<Subscription, Refused> {
         let rule = self.rules.topic(topic).ok_or(Refused::Unlisted)?;
+        self.subscribe_by(bus, pairing, grants, rule)
+    }
+
+    /// As [`Feeds::subscribe`], for a topic by its own `rule`: one of a
+    /// client namespace (`shared.rs`), which the allow-list does not have.
+    /// Whether `pairing` may read it is the caller's to have decided.
+    pub fn subscribe_by(
+        &self,
+        bus: &Bus,
+        pairing: &str,
+        grants: &[String],
+        rule: TopicRule,
+    ) -> Result<Subscription, Refused> {
         if rule.sensor && (self.private)() {
             return Err(Refused::Unlisted);
         }
