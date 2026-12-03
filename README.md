@@ -39,8 +39,8 @@ Parts 1 and 3 work on it; Part 2 needs a lamp.
 
 ## How your lamp works
 
-Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
-`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk in two ways:
+Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
+`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk two ways:
 
 ```text
   TOPICS: one program tells, any program listens
@@ -68,21 +68,17 @@ Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears`
                      your program then runs on the lamp, no laptop needed
 ```
 
-Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
-bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
-
 - **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you follow its states, then get its answer.
-  By voice, the lamp can also hand work to Claude Code, Codex or OpenCode on your computer.
+- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
 
 More in [Concepts](lampOS/dev/concepts.md).
 
 ## Part 1: CLI
 
-The easiest way to learn how your lamp works, with no coding: the `lm` command, about 5 minutes a step.
+No code: the `lm` command, about 5 minutes a step.
 
 1. [At a glance](lampOS/dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
 2. [Topics](lampOS/dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
@@ -95,9 +91,8 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 
 ## Part 2: Physical Skills
 
-Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its Physical
-Skills move, light up and speak in the room. Make one with two small files and no code: describe
-it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't run skills yet.
+Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
+two small files, no code. Needs a real lamp.
 
 1. [Physical Skills on your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](lampOS/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -108,8 +103,7 @@ it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't
 
 ## Part 3: Code your lamp
 
-Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
-language: others talk to the lamp's bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
+Each step does in Python what its Part 1 twin did. [Other languages](lampOS/dev/reference/wire.md) talk to the bridge directly.
 
 1. [Connect](lampOS/dev/tutorials/01-connect.md): your first program.
 2. [Topics](lampOS/dev/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -143,23 +137,21 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 
 ## Deploy on your lamp
 
-When it works, put it on the lamp: it runs there, no laptop needed.
+It runs on the lamp, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp)).
-3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then `lm deploy` to it the same way (programs only: it doesn't run skills yet).
+3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
 ## Concepts
 
-[How a lamp program fits together](lampOS/dev/concepts.md): body, senses and brains, topics and services,
-in depth.
+[How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
 
 ## Reference
 
-- [The Python library](lampOS/dev/python/README.md): every call at a glance, what raises and what returns,
-  a first program.
+- [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
-- [For coding agents](lampOS/dev/AGENTS.md): one page an AI coding agent reads to build lamp programs.
+- [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
 
