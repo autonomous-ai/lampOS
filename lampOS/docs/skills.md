@@ -3017,8 +3017,8 @@ loads it as it loads theirs, within 2 s:
   owns with mode 0755 inside one no one else may write
   (`lamp_msgs::kit::on`, #9438's one reader, which every part of the kit
   reads the switch with). Off, the bridge is answered `the developer kit is
-  off on this lamp: turn on Connect SDK in the app (your lamp, </>), then
-  try again` (`package::KIT_OFF`), before its line is read, with nothing
+  off on this lamp: turn on Connect SDK in the app, then try again`
+  (`package::KIT_OFF`), before its line is read, with nothing
   done (test `the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on`).
 - **Three requests, the bridge's alone** (`package::KIT_REQUESTS`): any
   other asker gets `package::NOT_THE_KITS`, and so does the bridge asking

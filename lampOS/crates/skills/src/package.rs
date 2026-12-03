@@ -2130,7 +2130,8 @@ pub const KIT_CLIENT: &str = "kit";
 /// `{"list_kit": {}}` and `{"remove_kit": NAME}`.
 pub const KIT_REQUESTS: [&str; 3] = ["install_kit", "list_kit", "remove_kit"];
 /// The answer to the kit's requests while the kit is off.
-pub const KIT_OFF: &str = "the developer kit is off on this lamp: turn on Connect SDK in the app (your lamp, </>), then try again";
+pub const KIT_OFF: &str =
+    "the developer kit is off on this lamp: turn on Connect SDK in the app, then try again";
 
 /// The kit's staged packages to give `asker` ([`Pushes::kit`]): `kit_dir`
 /// to the bridge (or any peer in the tests) while the kit is on (`kit_on`:
