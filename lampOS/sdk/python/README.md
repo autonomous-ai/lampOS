@@ -857,6 +857,14 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |
+| `lamp ls [--topics\|--services]` | the ROS-style door ([docs/ros-door.md](../../docs/ros-door.md), the `bus` grant): every topic with its type and every service this pairing may use. All of these take `--lamp ID_OR_ADDRESS` and `--json` (JSON Lines) |
+| `lamp echo TOPIC [--once] [--timeout S]` | each message on a topic as it comes; `--once` ends after one (5 s unless `--timeout`) |
+| `lamp hz TOPIC [--window N] [--seconds S] [--timeout S]` | messages a second a topic says |
+| `lamp pub TOPIC JSON [--latest]` | one message on your own topic (`app/<id>/...` or `demo/...` only); `--latest` keeps it for who listens later |
+| `lamp call SERVICE [JSON] [--timeout S] [--no-wait]` | a service by name (`voice/say`, `body/mood`, ...): its answer; for a gesture or move on `body/mood`, waits for the body's word unless `--no-wait` |
+| `lamp fast PROMPT [--system TEXT] [--no-persona] [--timeout S]` | think fast: a line from the lamp's chat model |
+| `lamp slow TASK [--timeout S]` | think slow: a task for the lamp's agent, its steps, then its answer |
+| `lamp move FRAMES [--step-ms N] [--name NAME] [--timeout S] [--no-wait] [--priority P] [--source S]` | a move of your own: frames of degrees from standing |
 
 The Store commands (`login`, `logout`, `app submit`, `app status`,
 `app request-public`, `app studio`) take `--staging`, or `--store URL` and
