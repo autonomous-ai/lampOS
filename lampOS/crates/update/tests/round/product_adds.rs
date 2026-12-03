@@ -913,13 +913,18 @@ fn developer_kit_level_thirteen_climbs_before_the_new_part_is_added() {
 }
 
 #[test]
-fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_blocks_update() {
+fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a_fix() {
     use lamp_update::developer;
-    for fails in [false, true] {
+    for fault in ["none", "restart", "invalid debt"] {
+        let fails = fault != "none";
         let mut lamp = product_lamp();
         let paths = developer::Paths::under(&lamp.root);
         fs::write(paths.units.join(developer::BRIDGE), "bridge unit").unwrap();
-        for unit in ["lamp-tasks.service", "lamp-control.service"] {
+        for unit in [
+            "lamp-tasks.service",
+            "lamp-control.service",
+            developer::BRIDGE,
+        ] {
             fs::write(paths.units.join(unit), eyes_unit()).unwrap();
             lamp.systemd.units.insert(
                 unit.into(),
@@ -941,30 +946,43 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_blocks_u
             .get_mut("lamp-tasks.service")
             .unwrap()
             .active = "inactive".into();
-        if fails {
+        if fault == "invalid debt" {
+            fs::write(&paths.pending, "invalid debt").unwrap();
+        }
+        if fault == "restart" {
             lamp.systemd
                 .refused_restarts
                 .push("lamp-tasks.service".into());
         }
+        publish(
+            &mut lamp,
+            manifest::DEVELOPER_KIT_UPDATER,
+            &[("lamp-eyes", "eyes 2")],
+            &[("lamp-eyes.service", eyes_unit())],
+        );
         let outcome = lamp.round();
+        assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(link(&lamp, "/opt/lampOS/eyes/current"), Some(sha("eyes 2")));
+        assert!(!lamp.channel.fetched.is_empty());
         assert!(!paths.flag.exists());
         assert_eq!(paths.pending.exists(), fails);
         assert_eq!(lamp.calls()[0], "stop lamp-bridge.service");
-        assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
-        assert!(!lamp.calls().contains(&"stop lamp-control.service".into()));
+        if fault != "invalid debt" {
+            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+        }
         if fails {
-            assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
-            assert!(lamp.channel.fetched.is_empty());
-        } else {
-            assert!(!lamp.channel.fetched.is_empty());
-            assert_eq!(lamp.systemd.units["lamp-tasks.service"].active, "active");
-            assert_eq!(
-                lamp.calls()
+            assert!(lamp.calls().contains(&"stop lamp-control.service".into()));
+            assert!(
+                lamp.said
                     .iter()
-                    .filter(|call| call.as_str() == "restart lamp-tasks.service")
-                    .count(),
-                1
+                    .any(|line| line.contains("kit recovery deferred"))
             );
+            assert!(!lamp.systemd.units.contains_key(developer::BRIDGE));
+        } else {
+            assert!(!lamp.calls().contains(&"stop lamp-control.service".into()));
+            assert_eq!(lamp.systemd.units["lamp-tasks.service"].active, "active");
+            // Recovery restores Tasks, and the update may restart it again.
+            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
         }
     }
 }

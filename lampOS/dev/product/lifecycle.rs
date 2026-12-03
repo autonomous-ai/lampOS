@@ -162,6 +162,31 @@ impl Paths {
         )
         .map_err(|error| error.to_string())
     }
+    /// Best-effort closure after failed updater recovery, including failures
+    /// before change() reaches its rollback. Keep the debt for a later retry;
+    /// a broken optional reader must not prevent fetching a fixing build.
+    pub fn close_for_update(
+        &self,
+        stop: &mut impl FnMut(&str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut failures = Vec::new();
+        for path in [&self.flag, &self.flag.with_file_name("agent.conf")] {
+            if let Err(error) = self.remove(path) {
+                failures.push(error.to_string());
+            }
+        }
+        for unit in READERS.into_iter().chain([CONTROL]) {
+            if let Err(error) = stop(unit) {
+                failures.push(error);
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(failures.join("; "))
+        }
+    }
+
     /// Called by root under the updater lock. Stop Bridge first, commit the
     /// flag, reload and restore readers, then start Bridge last. Failure closes
     /// the shared setting and retains durable recovery debt. The app and organiser

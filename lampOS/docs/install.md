@@ -77,7 +77,7 @@ differs. Folders are what the unit makes or names.
 
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
-| bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | none | shared developer drop-in | bus and local service sockets |
+| bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
