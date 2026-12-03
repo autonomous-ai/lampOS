@@ -7,7 +7,8 @@ Speech reports playback outcome; the raw body service reports delivery, not comp
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a lamp you may speak through and move, with clear space.
+Finish [Topics](02-topics.md). Use a lamp you may speak through and move, with clear space, standing fully (100% in the app): a
+partly standing lamp drops moves.
 Check `voice/say` and `body/mood` in Mirror’s service list; do not also press Call.
 
 ## Send each request once

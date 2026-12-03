@@ -8,7 +8,7 @@ The all-zero frame is standing; the body still enforces reach, speed and gesture
 ## Before you start
 
 Finish [Reflex](05-reflex.md) and wait for its nod to finish. Check clear space and an
-awake, standing lamp. A folded lamp stands up first, moving its whole arm, and may drop
+awake lamp, standing fully (100% in the app): a partly standing lamp drops moves. A folded lamp stands up first, moving its whole arm, and may drop
 the first move. Complete setup before running; do not automatically resend a drop.
 
 ## Turn three degrees and return

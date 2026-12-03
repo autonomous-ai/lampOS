@@ -7,7 +7,8 @@ Presence comes from sensors, not a named person or proof of attention.
 
 ## Before you start
 
-Finish [Publish](04-publish.md). Use a lamp you may move, with clear space.
+Finish [Publish](04-publish.md). Use a lamp you may move, with clear space, standing fully (100% in the app): a partly standing
+lamp drops moves.
 Start the program, leave the desk until presence says empty, then return within 60 seconds.
 Stay away and quiet long enough for that transition; do not inject fake presence onto the lamp.
 
