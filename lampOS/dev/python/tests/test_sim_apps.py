@@ -223,3 +223,30 @@ def test_lm_mirror_finds_a_page_on_the_simulated_lamp(tmp_path, capsys):
         bridge.close()
     assert cli.main(["sim", "--mirror", str(tmp_path / "assets")]) == 2  # no index.html there
     assert "no Mirror build" in capsys.readouterr().err
+
+
+def test_long_log_lines_are_read_in_bounded_chunks_without_losing_the_tail():
+    import io
+    from lamp.testing import APP_LINE_BYTES
+
+    class BoundedPipe(io.BytesIO):
+        def readline(self, size=-1):
+            assert 0 < size <= APP_LINE_BYTES, 'a newline-free log must not grow the read buffer'
+            return super().readline(size)
+
+    # A real newline-free pipe returns once the bounded read fills; this fixture checks both
+    # the read limit and preservation of the part the old reader silently threw away.
+    raw = b'x' * (APP_LINE_BYTES * 3 + 7) + b'END\nnext\r\n'
+    pipe = BoundedPipe(raw)
+    bridge = lamp_bridge(fast=True)
+    apps = SimApps(bridge)
+    said = []
+    apps._say = lambda app, line, stream: said.append((stream, line))
+    try:
+        apps._read({}, pipe, 'stdout')
+        assert pipe.closed
+        assert all(stream == 'stdout' for stream, _ in said)
+        assert [len(line) for _, line in said] == [APP_LINE_BYTES] * 3 + [10, 4]
+        assert ''.join(line for _, line in said) == raw.replace(b'\r', b'').replace(b'\n', b'').decode()
+    finally:
+        bridge.close()

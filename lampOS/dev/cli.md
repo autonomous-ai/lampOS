@@ -263,6 +263,9 @@ heartbeat  running 0 s  4242  0
 ## `logs` · Read app output
 
 Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C.
+Long lines are split into chunks of at most 16 KiB before decoding, on the lamp
+and in `lm sim`. Only the latest 200 lines or chunks remain; reduce noisy output
+or follow with `lm logs NAME -f > app.log` while reproducing a problem.
 `lm logs heartbeat -f --seconds 1` sets a one-second follow/reconnect budget;
 `--seconds 1` without `-f` also enables bounded following. This is not a total
 command deadline: initial connection has its own budget, and fetching history

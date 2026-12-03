@@ -1142,6 +1142,7 @@ class FakeAgent:
 APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
 APP_MOST_BYTES = 5 * 1024 * 1024
 APP_KEPT_LINES = 200
+APP_LINE_BYTES = 16 * 1024
 APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN = 1.0, 30.0, 30.0, 2.0
 # How an app is run: its entry as __main__, its folder and the lamp library first on its path
 # (python -I leaves out PYTHON* and the folder, as the bridge's own BOOT does).
@@ -1301,8 +1302,10 @@ class SimApps:
         threading.Thread(target=self._watch, args=(app, process, app["run"], readers), daemon=True).start()
 
     def _read(self, app: dict[str, Any], pipe: Any, stream: str) -> None:
-        for raw in iter(pipe.readline, b""):
-            self._say(app, raw.decode("utf-8", "replace").rstrip("\n")[:16 * 1024], stream)
+        # Bound the read itself: a program may write forever without a newline. Like the
+        # bridge, split long lines into chunks instead of buffering and then discarding them.
+        for raw in iter(lambda: pipe.readline(APP_LINE_BYTES), b""):
+            self._say(app, raw.rstrip(b"\r\n").decode("utf-8", "replace"), stream)
         pipe.close()
 
     def _watch(self, app: dict[str, Any], process: subprocess.Popen, run: int, readers: list[threading.Thread]) -> None:
