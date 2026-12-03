@@ -33,6 +33,6 @@ Three tracks, each a few minutes a step. [Set up](../README.md#1-set-up) first; 
 6. [A move](06-move.md): three poses, in degrees from standing.
 7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](08-think-fast.md): a line from the lamp's chat model.
-9. [Think slow](09-think-slow.md): the agent's steps, then its answer.
+9. [Think slow](09-think-slow.md): a task for the lamp's agent, followed to its answer.
 
 Then [Part 4: Build full programs](../README.md#part-4-build-full-programs).

@@ -42,7 +42,7 @@ the ring shows it: True
 | `lamp.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
 | `lamp.say(text)` | Words aloud, as written; returns the outcome |
 | `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said until you `lamp.say` it; `persona=False` for a plain model call |
-| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes, then its answer; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
+| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
 | `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |

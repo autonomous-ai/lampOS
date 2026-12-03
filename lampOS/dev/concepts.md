@@ -148,7 +148,7 @@ is the agent's report, not proof it worked.
      your program ── think/fast {"prompt": "A warm hello"} ──▶ the chat model
      your program ◀── {"text": "Hello! Lovely to see you."}
 
-  THINK SLOW: a task for an agent; its steps, then its answer, in seconds to minutes
+  THINK SLOW: a task for an agent; its states, then its answer, in seconds to minutes
      your program ── think/slow {"task": "Plan tonight"} ──▶ the lamp's agent: OpenClaw or Hermes
      your program ◀── {"task_id": "42", "store": "…"}              taken, not done
      your program ◀── think/slow/events: queued, starting, working (its steps) …

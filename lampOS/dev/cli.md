@@ -123,7 +123,8 @@ Time for a short walk.
 
 ## `slow` · Follow an agent task
 
-Think slow: hands a task to the lamp's agent and prints its states, its steps, then its answer.
+Think slow: hands a task to the lamp's agent and prints its states, its steps where the lamp sends
+them (`lm sim` does, a lamp as shipped doesn't), then its answer.
 A state that lasts repeats every 10 seconds with the time so far. Ctrl-C or `--timeout`
 (default 600 s) ends your wait, not the task: don't send it again.
 

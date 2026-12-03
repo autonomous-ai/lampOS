@@ -77,7 +77,7 @@ bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you get its steps, then its answer.
+- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you follow its states, then get its answer.
   By voice, the lamp can also hand work to Claude Code, Codex or OpenCode on your computer.
 
 More in [Concepts](concepts.md).
@@ -121,7 +121,7 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 6. [A move](tutorials/06-move.md): three poses, in degrees from standing.
 7. [Camera and microphone](tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
-9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
+9. [Think slow](tutorials/09-think-slow.md): a task for the lamp's agent, followed to its answer.
 
 ## Part 4: Build full programs
 
