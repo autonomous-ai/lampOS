@@ -385,3 +385,20 @@ def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys
         assert '"ok": true' in capsys.readouterr().out
     finally:
         bridge.close()
+
+
+def test_the_simulated_lamp_says_presence_again_so_a_freshness_wait_holds():
+    # The fourth developer's run, 3 Dec: lm sim said room/presence once, so the guide's freshness
+    # check, listen("room/presence", timeout=3), raised Timeout on a lamp that was there.
+    bridge = lamp_bridge(fast=True)
+    lamp.testing.presence_said(bridge, every=0.05)
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+            said = {"someone": False, "nobody_s": 90}
+            conn.publish("room/presence", said)
+            conn.flush()
+            with conn.listen("room/presence", timeout=2) as fresh:
+                heard = [next(fresh) for _ in range(4)]
+            assert heard[-1] == said  # a program's own publish is what is said again
+    finally:
+        bridge.close()

@@ -607,6 +607,21 @@ def lamp_bridge(**options: Any) -> FakeBridge:
     return bridge
 
 
+def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
+    """room/presence said again every second, as the eyes say it (at least every 1 s): the kept
+    value, a program's own publish included, so listen("room/presence", timeout=3), the guide's
+    freshness check, holds on the simulated lamp too."""
+
+    def say() -> None:
+        while not bridge._closed.wait(every):
+            with bridge.lock:
+                kept = bridge.kept.get("room/presence")
+            if kept is not None:
+                bridge.emit("room/presence", kept)
+
+    threading.Thread(target=say, name="simulated presence", daemon=True).start()
+
+
 # A say on a lamp, answered once said: about 1 s and 0.06 s a character (Mac 3, 3 Dec: 13.7 s for
 # a two-sentence plan, 4.6 s for a short line).
 SAY_SECONDS, SAY_SECONDS_A_CHARACTER = 1.0, 0.06
