@@ -72,11 +72,23 @@ pub struct Service {
     pub grant: Grant,
 }
 
+/// A topic a client publishes on that the bus never gets: its message is
+/// turned into a call of a service (the kit's `light/request` claim into the
+/// light). Never listed, never subscribed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub name: String,
+    /// The service the message is the call of.
+    pub service: String,
+    pub grant: Grant,
+}
+
 #[derive(Debug)]
 pub struct Allow {
     topics: Vec<Topic>,
     namespaces: Vec<Namespace>,
     services: Vec<Service>,
+    commands: Vec<Command>,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +100,16 @@ struct File {
     namespace: Vec<RawNamespace>,
     #[serde(default)]
     service: Vec<RawService>,
+    #[serde(default)]
+    command: Vec<RawCommand>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCommand {
+    name: String,
+    service: String,
+    grant: String,
 }
 
 #[derive(Deserialize)]
@@ -154,6 +176,7 @@ impl Allow {
                 topics: Vec::new(),
                 namespaces: Vec::new(),
                 services: Vec::new(),
+                commands: Vec::new(),
             })
         })
     }
@@ -248,15 +271,50 @@ impl Allow {
                 grant,
             });
         }
+        let mut commands = Vec::new();
+        for raw in file.command {
+            if !topic_shape(&raw.name) {
+                return Err(format!("command {:?} breaks the name rule", raw.name));
+            }
+            if names.contains(&raw.name) || commands.iter().any(|c: &Command| c.name == raw.name) {
+                return Err(format!(
+                    "command {:?} is also a topic or listed twice",
+                    raw.name
+                ));
+            }
+            if NEVER.iter().any(|never| raw.name.starts_with(never))
+                || lamp_msgs::STAYS_ON_THE_LAMP.contains(&raw.name.as_str())
+            {
+                return Err(format!("command {:?} is never allowed", raw.name));
+            }
+            if !services.iter().any(|service| service.name == raw.service) {
+                return Err(format!(
+                    "command {}: {:?} is not a service on the list",
+                    raw.name, raw.service
+                ));
+            }
+            let grant = grant_of(&raw.grant, &format!("command {}", raw.name))?;
+            commands.push(Command {
+                name: raw.name,
+                service: raw.service,
+                grant,
+            });
+        }
         Ok(Allow {
             topics,
             namespaces,
             services,
+            commands,
         })
     }
 
     pub fn topic(&self, name: &str) -> Option<&Topic> {
         self.topics.iter().find(|topic| topic.name == name)
+    }
+
+    /// The command a publish on `name` is, if it is one.
+    pub fn command(&self, name: &str) -> Option<&Command> {
+        self.commands.iter().find(|command| command.name == name)
     }
 
     pub fn service(&self, name: &str) -> Option<&Service> {
@@ -462,6 +520,51 @@ mod tests {
         }
         for never in ["lamp/socket", "memory/call", "actions/call", "apps/deploy"] {
             assert!(Allow::built_in().service(never).is_none(), "{never}");
+        }
+    }
+
+    #[test]
+    fn light_request_is_a_command_never_listed_and_a_bad_command_is_refused() {
+        let allow = Allow::built_in();
+        let command = allow
+            .command("light/request")
+            .expect("the kit's light claim");
+        assert_eq!(command.service, "light/request");
+        assert_eq!(command.grant, Grant::Light);
+        assert!(allow.topic("light/request").is_none());
+        let every = grants(&[
+            "light", "body", "look", "speak", "agent", "camera", "air", "sound",
+        ]);
+        for topic in allow.listed(&every, false) {
+            assert_ne!(topic.name, "light/request");
+        }
+        assert!(!allow.may_publish("clap", "light/request"));
+        assert!(allow.command("body/mood").is_none());
+        let with = |text: &str| {
+            format!(
+                "[[service]]\nname = \"light/request\"\nop = \"light\"\ngrant = \"light\"\n{text}"
+            )
+        };
+        for (text, says) in [
+            (
+                "[[command]]\nname = \"light/command\"\nservice = \"nosuch\"\ngrant = \"light\"\n",
+                "not a service",
+            ),
+            (
+                "[[command]]\nname = \"voice/heard\"\nservice = \"light/request\"\ngrant = \"light\"\n",
+                "never allowed",
+            ),
+            (
+                "[[command]]\nname = \"Light/x\"\nservice = \"light/request\"\ngrant = \"light\"\n",
+                "name rule",
+            ),
+            (
+                "[[command]]\nname = \"light/x\"\nservice = \"light/request\"\ngrant = \"zzz\"\n",
+                "not a grant",
+            ),
+        ] {
+            let refused = Allow::parse(&with(text)).unwrap_err();
+            assert!(refused.contains(says), "{text}: {refused}");
         }
     }
 }

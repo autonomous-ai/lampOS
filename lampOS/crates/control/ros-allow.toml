@@ -136,3 +136,10 @@ grant = "agent"
 name = "think/fast"
 op = "think.fast"            # NEW door op (T7): lamp-tasks' think socket; no op for it today
 grant = "agent"
+
+# Commands: a client's publish on the topic is not put on the bus; it is the call of the service (the kit's lamp.light()
+# publishes a claim on light/request). Never listed, never subscribed.
+[[command]]
+name = "light/request"
+service = "light/request"
+grant = "light"
