@@ -236,6 +236,7 @@ try those on a lamp.
 
   THE SIMULATED LAMP
      has      room/presence, voice/say, body/mood and body/gesture, the ring's word on lights,
-              think fast and think slow, with made-up answers
-     has not  a camera, ears or motion, lm deploy, Physical Skills: nothing moves or speaks
+              think fast and think slow, with made-up answers; lm deploy, run on your laptop
+     has not  a camera, ears or motion, Physical Skills: nothing moves or speaks, and a busy
+              body never drops: two moves at once both play
 ```
