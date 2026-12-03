@@ -141,6 +141,20 @@ def test_every_output_block_says_it_is_what_the_command_prints():
     assert not unlabelled, unlabelled
 
 
+def test_the_repository_front_page_is_this_start_page():
+    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the lamp's video.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
+    front = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(front)
+    page = (GUIDE.parents[2] / "README.md").read_text()
+    assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 lampOS/dev/root_readme.py"
+    assert page.startswith("https://github.com/user-attachments/assets/")  # GitHub plays only its own uploads
+    for target in re.findall(r"\]\((lampOS/dev/[^)#]*)", page):
+        assert (GUIDE.parents[2] / target).exists(), target
+
+
 def test_every_console_block_says_how_it_is_checked():
     # The start page keeps one, lm doctor, which only reads; the rest went with Part 1's pages.
     steps = console_steps(GUIDE)
