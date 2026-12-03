@@ -556,7 +556,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
     }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
-        let result = developer.change(false, &mut |args| match args {
+        let mut act = |args: &[&str]| match args {
             ["active", unit] => {
                 let states = run.world.systemd.states(&[(*unit).to_owned()])?;
                 let state = states
@@ -580,12 +580,13 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
                 Ok(true)
             }
             _ => Err("unsupported developer lifecycle action".into()),
-        });
-        if let Err(why) = result {
-            // Recovery is optional to the update, not to closing the kit.
-            // Try every closure even if change failed before its rollback,
-            // retain the debt, and let a fixing build be fetched and applied.
-            let closure = developer.close_for_update(&mut |unit| run.world.systemd.stop(unit));
+        };
+        // Recovery is optional to the update, not to closing the kit. A
+        // failed change closes only the kit, even before its rollback: both
+        // choices, Bridge, and Control restarted without its door unless the
+        // change already did. Eyes and Tasks are never stopped (#9438). The
+        // debt is retained and a fixing build can be fetched and applied.
+        if let Err((why, closure)) = developer.recover_for_update(&mut act) {
             let line = match closure {
                 Ok(()) => format!("kit recovery deferred; kit closed; continuing update: {why}"),
                 Err(error) => format!(
