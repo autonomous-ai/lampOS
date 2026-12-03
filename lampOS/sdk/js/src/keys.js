@@ -36,6 +36,12 @@ export function home() {
   return process.env.LAMPOS_HOME || join(homedir(), '.config', 'lampos');
 }
 
+// A name or address of this computer itself: where one host and port is one lamp (the container or its relay).
+export function isLoopback(host) {
+  const name = String(host).replace(/^\[|\]$/g, '').toLowerCase();
+  return name === 'localhost' || name === '::1' || name.startsWith('127.');
+}
+
 export class Keyring {
   constructor(folder = home()) { this.folder = folder; }
 
@@ -71,8 +77,9 @@ export class Keyring {
   }
 
   remember(pairing) {
-    // A lamp that restarted has a new id at the same host and port: the old pairing there is dead and `hello` would pick it.
-    const kept = Object.fromEntries(Object.entries(this.pairings()).filter(([, old]) => old.host !== pairing.host || old.port !== pairing.port));
+    // A virtual lamp that restarted has a new id at the same loopback address: the old pairing there is dead and `hello` would pick it.
+    // On a LAN an address is not a lamp (DHCP gives it to another lamp later): both pairings stay.
+    const kept = Object.fromEntries(Object.entries(this.pairings()).filter(([, old]) => !isLoopback(pairing.host) || old.host !== pairing.host || old.port !== pairing.port));
     const pairings = { ...kept, [pairing.lamp]: pairing };
     this.ownFolder();
     const path = join(this.folder, 'lamps.json');

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Lamp, SPEAKER_RATES, wavSamples } from './client.js';
 import { find } from './discovery.js';
-import { Keyring } from './keys.js';
+import { Keyring, isLoopback } from './keys.js';
 import { PORT } from './schema.js';
 import { fake } from './fake.js';
 
@@ -75,7 +75,7 @@ async function main() {
     const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name });
     console.log(`paired with ${pairing.lamp} (${pairing.name}) as ${pairing.client}: ${pairing.grants.join(', ')}`);
     for (const old of Object.values(before)) {
-      if (old.host === host && old.port === port && old.lamp !== pairing.lamp) console.log(`replaced the old pairing with ${old.lamp} (the same address, ${host}:${port})`);
+      if (isLoopback(host) && old.host === host && old.port === port && old.lamp !== pairing.lamp) console.log(`replaced the old pairing with ${old.lamp} (the same address, ${host}:${port})`);
     }
   } else if (command === 'fake') {
     return fake({ every: Number(values.every ?? 10), cycles: values.cycles === undefined ? undefined : Number(values.cycles), everything: Boolean(values.everything), hands: Boolean(values.hands) });

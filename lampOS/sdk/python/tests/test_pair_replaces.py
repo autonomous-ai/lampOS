@@ -22,6 +22,18 @@ def test_remember_drops_the_old_pairing_at_the_same_address_only(tmp_path):
     assert set(ring.pairings()) == {"new", "elsewhere", "elsewhere-host"}
 
 
+def test_on_a_lan_two_lamps_at_one_address_are_both_kept(tmp_path):
+    # DHCP: lamp A was at .10, comes back at .11, and lamp B gets .10. B's pairing must not delete A's.
+    ring = Keyring(tmp_path)
+    ring.remember(pairing("lamp-a", host="192.168.1.10", port=7731))
+    ring.remember(pairing("lamp-b", host="192.168.1.10", port=7731))
+    assert set(ring.pairings()) == {"lamp-a", "lamp-b"}
+    for loopback in ("127.0.0.1", "localhost", "::1"):  # the virtual lamp's own addresses replace
+        ring.remember(pairing("old-" + loopback, host=loopback, port=7731))
+        ring.remember(pairing("new-" + loopback, host=loopback, port=7731))
+    assert {"new-127.0.0.1", "new-localhost", "new-::1", "lamp-a", "lamp-b"} == set(ring.pairings())
+
+
 def test_the_cli_says_which_pairing_it_replaced(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("LAMPOS_HOME", str(tmp_path))
 

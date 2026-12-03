@@ -103,6 +103,9 @@ test('keyring.remember drops the old pairing at the same address and keeps the o
   ring.remember(one('old')); ring.remember(one('elsewhere', '127.0.0.1', 7800)); ring.remember(one('other-host', '10.0.0.5'));
   ring.remember(one('new'));
   assert.deepEqual(Object.keys(ring.pairings()).sort(), ['elsewhere', 'new', 'other-host']);
+  // On a LAN an address is not a lamp (DHCP): two lamps at one address are both kept.
+  ring.remember(one('lamp-a', '192.168.1.10')); ring.remember(one('lamp-b', '192.168.1.10'));
+  assert.ok('lamp-a' in ring.pairings() && 'lamp-b' in ring.pairings());
   rmHome(home, { recursive: true, force: true });
 });
 
