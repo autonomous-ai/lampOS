@@ -1,1 +1,101 @@
-The `lamp` library and `lm`, its command: the guide is the start page, [../README.md](../README.md).
+# The Python library
+
+`import lamp`: install it and turn the kit on with [Set up](../README.md#1-set-up).
+
+## A first program
+
+```python
+import lamp
+
+try:
+    with lamp.connect():                                # your lamp: LAMP, from Set up
+        print(lamp.latest("room/presence"))             # is someone at the desk?
+        lamp.gesture("nod")                             # a nod, waited for until it has played
+        with lamp.light("warm", 3) as glow:             # the ring warm while this block runs
+            print("the ring shows it:", glow.shown)
+            print(lamp.say("Hello from my laptop!"))    # said word for word; its outcome
+except lamp.LampError as error:                         # no lamp, a nod dropped, no word in time
+    raise SystemExit(f"no hello: {error}")
+```
+
+```text
+{'someone': False, 'nobody_s': 4410}
+the ring shows it: True
+{'outcome': 'spoken'}
+```
+
+- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it.
+- `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
+  heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
+- An asleep lamp drops what it's asked (`the body dropped nod: the lamp is asleep`): say "Hey
+  Lamp", then try again.
+
+## Calls at a glance
+
+| Call | What it does |
+|---|---|
+| `lamp.connect()` | Connects to the lamp in `LAMP`, or the one named; `with` closes it |
+| `lamp.gesture("nod")` | One of the body's own gestures, waited for until played |
+| `lamp.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
+| `lamp.light(colour, level, seconds=None)` | The ring's light, ten colours, levels 1 to 5, given back after; `glow.shown` |
+| `lamp.say(text)` | Words aloud, as written; returns the outcome |
+| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, in about a second; `persona=False` for a plain model call |
+| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes, then its answer |
+| `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
+| `lamp.latest(topic)` | A topic's kept value |
+| `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
+| `lamp.flush()` | Waits until all published so far has gone out |
+| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy` |
+| `lamp.call(service, request)` | Any service, with its answer |
+| `lamp.topics()`, `lamp.services()` | What this lamp has |
+| `lamp.thumbnail(frame)` | A camera frame as a small grey picture, 30 rows of 40, pure Python |
+
+## What raises, what returns
+
+| When | You get |
+|---|---|
+| the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
+| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `refused`, `muted`) |
+| a gesture the body hasn't, a frame past a joint's reach, a colour or level the ring hasn't | `ValueError` at once, nothing sent |
+| a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
+| a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
+| no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
+
+All of them but `ValueError` are a `lamp.LampError`.
+
+## Moves and gestures
+
+| A move | What the body takes |
+|---|---|
+| frames | each `[head pitch, head roll, base yaw, shoulder, elbow]`, degrees from standing (pitch up, yaw to the lamp's right); the first and the last all 0 |
+| step | `step_ms` between frames: 40 to 1000 ms, 600 unless given |
+| length | (frames − 1) × step: 1.5 to 10 s overall |
+| name | 1 to 32 of a-z, 0-9, - and _; reuse it: the body keeps 64 names until it restarts |
+
+The body keeps each joint within its reach; this lamp's is in `body/limits`, and a frame past it
+is refused before anything is sent. To give way to talk, ask as a skill:
+`lamp.move(frames, priority="skill", source="skill:my-show")`.
+
+| Gesture | About | What it looks like |
+|---|---|---|
+| `nod` | 3 s | the head down and up again: yes |
+| `headshake` | 5 s | the base turns side to side, the head rocking with it: no |
+| `greeting` | 5 s | it rises and lifts its head: hello |
+| `laugh` | 4.5 s | the head tips back and bobs, the arm sinking a little |
+| `shy` | 6 s | the head ducks and turns a little away |
+| `stretching` | 6.5 s | it stretches up tall, the head lifted |
+
+A folded lamp's first request may be dropped with "a hand holds it": stand the lamp up first;
+don't resend in a loop.
+
+## Light
+
+`with lamp.light("warm", 3):` holds a light until the block ends; `seconds=3` gives it back after
+three seconds. The newest light shows; another may outrank it. `light/drawn` is what the ring
+shows; `light/state` is the person's own setting.
+
+## Your own topics
+
+`lamp.publish` queues and returns; `lamp.flush()` waits until it has gone out (before a readback,
+or ending at once). `latest=True` keeps the newest value for whoever listens later, and the topic
+stays after your program ends; an event topic leaves about 10 s after its last publisher.
