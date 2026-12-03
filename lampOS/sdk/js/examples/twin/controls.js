@@ -16,7 +16,7 @@
 // that pressed, under its row and nowhere else: not in the log, not on disk, not in the checklist's export.
 // `hint` (optional, a string of at most 200 characters) is said under the row on the page, in `textContent`; `hintReal`,
 // when the page drives a real lamp (`describe('real')`), replaces it. For a row with an effect the label doesn't say.
-// `ctx.audio(what, wav)` sends a sound this app made to the page that pressed, if that page turned "Hear the lamp in this page" on, and
+// `ctx.audio(what, wav)` sends a sound this app made to the page that pressed, if that page turned "Sound" on, and
 // returns the bytes sent (0 when it is off; undefined with no page): a stand-in hum or a clip's own audio, never the microphone's.
 // A refusal comes back as the lamp's own words; a value outside its field is refused here, before any call.
 import { randomBytes } from 'node:crypto';
@@ -110,8 +110,8 @@ export function humWav(ms = 600) {
   return wav;
 }
 // What a row says about the sound it made for this page (`ctx.audio` is the server's: the bytes sent, 0 when this page has not
-// turned "Hear the lamp in this page" on, undefined where there is no page, as in a test of the row alone).
-const heard = (sent, kind) => (sent === undefined ? '' : sent > 0 ? `  // audio: ${sent.toLocaleString('en-US')} bytes to this page${kind ? ` (${kind})` : ''}` : "  // no sound sent: turn on 'Hear the lamp in this page'");
+// turned "Sound" on, undefined where there is no page, as in a test of the row alone).
+const heard = (sent, kind) => (sent === undefined ? '' : sent > 0 ? `  // audio: ${sent.toLocaleString('en-US')} bytes to this page${kind ? ` (${kind})` : ''}` : "  // no sound sent: turn on 'Sound'");
 // Takes this run's scratch clip off the lamp, if this run put it there (the end of a run, or the row).
 export async function cleanScratch(lamp) {
   let removed = false;
@@ -254,7 +254,7 @@ export const CONTROLS = [
   { id: 'hold_light_stop', group: 'Light', ops: [], shows: [], label: 'Stop the held light', fields: [],
     run: async () => { const was = held !== null; held?.stop(); held = null; return `held.stop() (${was ? 'a held light ended' : 'none was held'})`; } },
   { id: 'say', group: 'Voice', needs: ['speak'], ops: ['say'], shows: ['lamp.said'], label: 'Say', fields: [text('text', 200, 'Hello, I am the virtual lamp.', { defaultReal: 'Hello from the try-it page.' })],
-    hint: "spoken by your browser when 'Hear the lamp in this page' is on (the lamp's real voice sounds different; the stand-in voice may speak it too)", hintReal: "a real lamp says it through its own speaker",
+    hint: "spoken by your browser when 'Sound' is on (the lamp's real voice sounds different; the stand-in voice may speak it too)", hintReal: "a real lamp says it through its own speaker",
     run: async ({ lamp }, a) => { await lamp.say(a.text); return `lamp.say(${q(a.text)})`; } },
   // The computer's own turn: the lamp's voice takes the prompt as if it were said to it; `done` follows, and
   // ending it gives the turn back (with none of this computer's, the lamp's own `busy` shows).
