@@ -45,15 +45,42 @@ test('the twin tells the page whether a real voice runs behind its speaker', () 
 test('the sound starts on, says plainly that a click unlocks it, and the first click or key anywhere does what the button does', () => {
   assert.match(source, /let on = available;/, 'sound starts on');
   assert.match(source, /'on, click anywhere to hear the lamp'/, 'until the first gesture the button says so');
-  assert.match(source, /addEventListener\('pointerdown', first, true\);\s*window\.addEventListener\('keydown', first, true\);/, 'the first click or key anywhere');
-  assert.match(source, /if \(on && !unlocked\) enable\(\);/);
+  assert.match(source, /addEventListener\('pointerup', first, true\);\s*window\.addEventListener\('keydown', first, true\);/, 'the first click, tap or key anywhere');
+  assert.match(source, /if \(!on \|\| unlocked\) return;\s*if \(await enable\(\)\)/);
   assert.match(source, /if \(!on \|\| !unlocked \|\| typeof text/, 'no browser speech before the gesture');
 });
 
-test('a real voice is told to the page only with --real-voice and a key for it', async () => {
+test('a real voice is told to the page only with --real-voice and the keys its route needs', async () => {
   const { voiceKeySet } = await import('../examples/twin/virtual-lamp.js');
-  assert.equal(voiceKeySet('keys file: x (absent)\nmain.gemini: not set\nown.deepseek: not set\nown.deepseek_url: not set\nown.openai: not set\nrelay.key: not set\n'), false);
-  assert.equal(voiceKeySet('own.deepseek_url: set\nrelay.key: not set\n'), false, 'a url alone is not a key');
-  assert.equal(voiceKeySet('relay.key: set (file)\n'), true);
-  assert.equal(voiceKeySet('main.gemini: not set\nown.elevenlabs: set (env)\n'), true);
+  const keys = (...set) => ['main.gemini', 'own.deepseek', 'own.deepseek_url', 'own.deepgram', 'own.elevenlabs', 'own.openai', 'relay.key'].map((k) => `${k}: ${set.includes(k) ? 'set (file)' : 'not set'}`).join('\n');
+  // --real-voice (Live) needs the Gemini key and nothing else.
+  assert.equal(voiceKeySet(keys('main.gemini'), 'live'), true);
+  assert.equal(voiceKeySet(keys('relay.key'), 'live'), false, 'relay-only with --real-voice has no voice');
+  assert.equal(voiceKeySet(keys(), 'live'), false);
+  // --real-voice=second needs the relay key, or deepseek + deepgram + (elevenlabs or openai).
+  assert.equal(voiceKeySet(keys('relay.key'), 'second'), true);
+  assert.equal(voiceKeySet(keys('main.gemini'), 'second'), false, 'Gemini-only with =second has no voice');
+  assert.equal(voiceKeySet(keys('own.deepgram'), 'second'), false, 'a lone own.deepgram is not a route');
+  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram'), 'second'), false, 'no speech key');
+  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram', 'own.openai'), 'second'), true);
+  assert.equal(voiceKeySet(keys('own.deepseek', 'own.deepgram', 'own.elevenlabs'), 'second'), true);
+  assert.equal(voiceKeySet('own.deepseek_url: set\nrelay.key: not set\n', 'second'), false, 'a url alone is not a key');
+  assert.equal(voiceKeySet('', 'second'), false, 'a failed voice-keys call is no voice');
+});
+
+test('the sound unlocks on the pointer RELEASE (a touch press is not an activation), leaves Escape alone, stays armed until the audio really runs, and a start gives way to Off', () => {
+  assert.match(source, /addEventListener\('pointerup', first, true\)/);
+  assert.doesNotMatch(source, /addEventListener\('pointerdown', first/);
+  assert.match(source, /event\.type === 'keydown' && event\.key === 'Escape'\)\) return;/);
+  assert.match(source, /if \(context\.state !== 'running'\) throw new Error/, 'on only when the browser really started its audio');
+  assert.match(source, /if \(await enable\(\)\) \{\s*window\.removeEventListener\('pointerup', first, true\)/, 'the listeners go only after a good start');
+  assert.match(source, /off: \(\) => \{ if \(unlocked\) set\(false\); \},/, 'a connect before the first unlock does not turn the default off');
+  assert.match(source, /turn \+= 1;\s*if \(window\.twinAudio\?\.speakerOnly/, 'an Off press ends a start that is still waiting');
+});
+
+test('no word in the page, the rows or the README still names the old button', () => {
+  for (const [name, text] of [['controls.js', readFileSync(new URL('../examples/twin/controls.js', import.meta.url), 'utf8')], ['README.md', readFileSync(new URL('../README.md', import.meta.url), 'utf8')]]) {
+    assert.doesNotMatch(text, /turn(ed)? on ['"]Hear the lamp in this page['"]|when 'Hear the lamp in this page' is on/, `${name} says the old button name`);
+  }
+  assert.match(readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /"Sound: on, click anywhere to hear the lamp"/);
 });
