@@ -1,3 +1,11 @@
+## 2026-12-03 — find needs the label first (#9437)
+
+- #9577 at 693626a3ff fixes Reviewer's P2: match the lamp label and export
+  LAMP before lm find; lm doctor follows. Checklist remains 160 words.
+- Source confirms _find uses LAMP before Avahi. Diff and Markdown order/link
+  checks pass. Fresh READ ASK on PR and Queue; Reviewer notified. No network
+  or lamp check claimed.
+
 ## 2026-12-03 — organisers only; teams use README (#9437)
 
 - Folded the owner's README-only direction into #9577, new head 9bf558bf4a.
