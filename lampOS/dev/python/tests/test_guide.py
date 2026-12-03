@@ -1,5 +1,6 @@
 """The guide (lampOS/dev/README.md), run as a newcomer runs it, against a fake bridge that acts like
-a lamp: every `$ lm ...` line in its console blocks, and its first program.
+a lamp: every `$ lm ...` line in its console blocks, and its first program (the page's first Python
+block: presence, a nod, a light and a hello).
 
 A console block's marker says how it is checked: `<!-- checked: fake -->` blocks speak, move or
 publish, so they run on the fake bridge only, and print exactly what the guide shows;
@@ -24,7 +25,7 @@ from typing import Any
 import pytest
 
 import lamp
-from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, lamp_bridge
+from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
 from lamp import _version, cli
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"
@@ -63,9 +64,11 @@ def console_steps(page: Path) -> list[tuple[str, str, str]]:
 
 def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     """A fake bridge with what the guide uses: presence and the joints saying something, the body
-    nodding and moving, think fast's line, and think slow's task (#9433's shapes)."""
+    nodding and moving, the ring's word on a light, think fast's line, and think slow's task
+    (#9433's shapes)."""
     bridge = lamp_bridge()
     FakeBody(bridge)
+    FakeRing(bridge)
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.remove_service("think/fast")
     bridge.add_service("think/fast", lambda request: {"text": "Welcome back! Your desk missed you."})
@@ -156,14 +159,17 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
     return time.monotonic() - started
 
 
-def quiet_bridge() -> FakeBridge:
-    """A lamp that says its kept presence, then nothing."""
-    bridge = lamp_bridge()
-    bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
-    return bridge
+def lights(bridge: FakeBridge) -> list[tuple[str, bool]]:
+    """Each light/request: its colour, and whether it asks (a give-back asks until now)."""
+    now = bridge.kept["expression/state"]["stamp"]["at_us"]
+    return [
+        (request["light"]["colour"], request["claim"]["until_us"] > now + 100_000)
+        for topic, request in bridge.published
+        if topic == "light/request"
+    ]
 
 
-def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkeypatch):
+def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(capsys, monkeypatch):
     bridge, stop = guide_bridge()
     try:
         took = run_first_program(bridge, monkeypatch)
@@ -171,40 +177,45 @@ def test_the_guides_first_program_listens_5_s_says_hello_and_ends(capsys, monkey
         stop.set()
         bridge.close()
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "{'someone': False, 'nobody_s': 4410}"
-    assert lines[-1] == "{'outcome': 'spoken'}"
-    assert 5 <= took < 7
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
+    assert lines == ["{'someone': False, 'nobody_s': 4410}", "the ring shows it: True", "{'outcome': 'spoken'}"]
+    assert bridge.calls == [("body/mood", {"gesture": "nod"}), ("voice/say", {"text": "Hello from my laptop!", "exact": True})]
+    assert lights(bridge) == [("warm", True), ("warm", False)]  # asked, then given back at the block's end
+    assert took < 5
     assert bridge.violations == []
 
 
-def test_the_first_program_ends_when_the_lamp_goes_quiet(capsys, monkeypatch):
-    # Builder #3's control (#9427): one kept value, then silence. Before, it never ended.
-    bridge = quiet_bridge()
+def test_the_first_program_goes_on_while_the_lamp_says_nothing_of_presence(capsys, monkeypatch):
+    # Builder #3's control (#9427), for the program as it is now: a lamp whose eyes say nothing
+    # yet. It reads no presence and goes on, never waiting for ever.
+    bridge, stop = guide_bridge()
+    stop.set()  # the joints and presence silent
+    del bridge.kept["room/presence"]
     try:
         took = run_first_program(bridge, monkeypatch)
     finally:
         bridge.close()
-    assert capsys.readouterr().out.splitlines() == [
-        "{'someone': False, 'nobody_s': 4410}",
-        "(the lamp went quiet)",
-        "{'outcome': 'spoken'}",
-    ]
-    assert 2 <= took < 3.5
-    assert bridge.calls == [("voice/say", {"text": "Hello from my laptop!", "exact": True})]
+    assert capsys.readouterr().out.splitlines() == ["None", "the ring shows it: True", "{'outcome': 'spoken'}"]
+    assert took < 5
 
 
-def test_the_first_program_never_says_hello_after_a_disconnect(capsys, monkeypatch):
-    # Tests' point (#9427): the connection drops while it listens; it ends, saying why.
-    bridge = quiet_bridge()
-    threading.Timer(0.5, bridge.drop_clients).start()
+def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monkeypatch):
+    # Tests' point (#9427): the connection drops while it waits on the lamp; it ends, saying why.
+    bridge, stop = guide_bridge()
+    bridge.remove_service("body/mood")
+
+    def mood(request):  # the lamp goes as the body is asked for the nod
+        threading.Timer(0.05, bridge.drop_clients).start()
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
     try:
         with pytest.raises(SystemExit) as ended:
             run_first_program(bridge, monkeypatch)
     finally:
+        stop.set()
         bridge.close()
-    assert str(ended.value.code).startswith("no hello: the lamp's bridge at ws://127.0.0.1:")
-    assert bridge.calls == []
+    assert str(ended.value.code).startswith("no hello: ")
+    assert [service for service, _ in bridge.calls] == ["body/mood"]  # no hello
 
 
 if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts
