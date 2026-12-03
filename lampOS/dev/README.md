@@ -137,7 +137,7 @@ there: they need a lamp.
 4. [See you](showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
 5. [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
 6. [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
-7. [Look this way](examples/turn_to_face.py): it turns toward your face.
+7. [Look this way](examples/turn_to_face.py): it turns toward your face while you talk with it.
 8. [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
 9. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
 10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.

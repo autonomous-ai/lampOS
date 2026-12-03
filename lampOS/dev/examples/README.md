@@ -10,7 +10,7 @@ Use an awake, standing lamp with clear space; keep privacy settings unchanged.
 
 | Program | Run | What to expect |
 |---|---|---|
-| [Look this way](turn_to_face.py) | `python turn_to_face.py` | Follow one nearby face after three agreeing observations; clear the gaze on loss or exit while connected. |
+| [Look this way](turn_to_face.py) | `python turn_to_face.py` | Follow one nearby face after three agreeing observations; clear the gaze on loss or exit while connected. The body looks only while the lamp listens or speaks: start it, then talk to the lamp ("Hey Lamp, …") within about an arm's length (your face at least 15% of its picture's height). It prints `looking toward face …` and `… gaze cleared` as it goes; Ctrl-C ends it quietly. |
 | [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second yaw/arm gesture; wait up to 20 seconds for completion. Reuse the name `kit-curious`. |
 | [Light that listens](sound_light.py) | `python sound_light.py` | Smooth room loudness into brightness levels 1–3, preserving colour and ignoring the lamp’s own voice. |
 | [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | A six-second demo: continuous presence, one nod request, then a stretch invitation. Omit the flag for 50 minutes. |
