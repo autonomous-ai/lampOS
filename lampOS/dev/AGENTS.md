@@ -135,7 +135,8 @@ doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel c
 
 ## Test on `lm sim`
 
-The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s).
+The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s;
+`lamp.say` takes about as long as saying the line, 4 s for a short sentence).
 From 0.1.50, it serves Mirror in 3D: run `lm mirror` to open it. Nothing moves or speaks in
 the room. Read what your program prints and what the calls return.
 
