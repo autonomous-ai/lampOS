@@ -220,6 +220,22 @@ reference are Builder #3's.
   character Rust's `is_control` calls a control) go to the body as its arbitration reads them;
   `lm move --priority/--source` too. A wait with a source takes no event that names another
   source. Why a move dropped is read within the move's own time.
+- **The owner's walk through the guide (0.1.48, 3 Dec evening):** `lamp.think_fast(..., say=True)` and
+  `lm fast --say` have the lamp say the answer, word for word through voice/say, once it is had
+  (a say not made is a warning in the library, exit 1 in lm); by default nothing is said.
+  `lamp.think_slow(..., say=True)` and `lm slow --say` send think/slow's `say: true` (#9418's
+  {task, say?} contract: the lamp says the finished answer as its task news does, at a quiet
+  moment with someone there), only when asked; a bridge from before it refuses the field
+  ("expected {task: string}") before handing anything over, and the task goes again as
+  {task}, its lamp saying the answer anyway; `lm slow` notes that a lamp from before the 3 Dec
+  evening build says it, --say or not. lm sim's agent takes `say` and keeps each in
+  `FakeAgent.says`. A command that takes nothing else takes the lamp plainly (`lm doctor
+  lamp-340d`: doctor, mirror, ls, apps, skill ls, as find and forward did), two lamps said a
+  usage error. `lm skill ls` says in a line that it lists skills pushed from a laptop, not the
+  lamp's own. `lm call skills`, a group, lists its services and how to call one. `lm doctor` on
+  a Mac under tmux or SSH (TMUX, SSH_CONNECTION, SSH_TTY) with No route to host gives the SSH
+  tunnel (`ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>`, then LAMP=127.0.0.1:8765); the
+  tests run as a shell under neither.
 - **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
   lamp's library (serverInfo's `library_version`, else its /pip/ wheel's name, as `lm doctor`
   reads it) is older than this one, `lamp.deploy` and `lm deploy` send this library's package and
