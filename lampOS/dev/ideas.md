@@ -33,7 +33,7 @@ is `light/request` and `lamp.say` is `voice/say` ([all the helpers](concepts.md#
 
 ## All day on the lamp: deploy
 
-18. **Build light:** your tests fail and it slumps, glowing red; they pass and it does a happy wiggle in green. `body/mood`, `light/request` and your CI's web API. Start from [Focus buddy](showcase/focus-buddy/README.md).
+18. **Build light:** your tests fail and it slumps, glowing red; they pass and it does a happy wiggle in green. `body/mood`, `light/request` and your CI's web API, with `urllib.request` (a deployed program has no pip packages). Start from [Focus buddy](showcase/focus-buddy/README.md).
 19. **Your day in one line:** at six it gives a proud little nod and sums up your day: hours at the desk, breaks taken. `room/activity`, `think/fast`, `voice/say`, `body/mood`. Start from [Focus buddy](showcase/focus-buddy/README.md).
 
 ## Two lamps
