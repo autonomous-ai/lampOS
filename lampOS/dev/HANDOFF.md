@@ -261,6 +261,14 @@ reference are Builder #3's.
   its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. The
   reflex tutorial (05), the showcase's four looping programs and cli.md's heartbeat run under
   `lamp.run(main)`; the tutorials' tests run main in place.
+- **Physical Skills (0.1.41, #9467):** `lm skill check|push|ls|rm` and `lamp.skills`
+  (`check_skill`, `push_skill`, `list_skills`, `remove_skill`), in modules of their own
+  (`skills.py`, `skill_cli.py`) with one registration in `cli.py`. A folder's files are read
+  once, here (512 files, 1 MiB), and sent to the bridge's `skills/check` and `skills/push`,
+  which run the lamp's own `lamp-skills check` and its manage helper; `ls` lists only what the
+  kit pushed, with why under its table for one the lamp doesn't load now. The lamp takes them
+  only while the kit is on (Connect SDK), says so plainly otherwise, and `lm sim` has no
+  skills/* services yet: Part 2's pages need a real lamp.
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo

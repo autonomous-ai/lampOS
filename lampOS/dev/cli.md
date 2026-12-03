@@ -255,6 +255,23 @@ $ lm rm heartbeat
 removed heartbeat
 ```
 
+## `skill` · Put a Physical Skill on the lamp
+
+Checks, pushes, lists and removes a Physical Skill: a folder with `SKILL.md`, `skill.toml` and what they name, at most 512 files and 1 MiB. `check` runs the lamp's own `lamp-skills check` on it, with the lamp's own settings, and puts nothing on the lamp; `push` puts it on while the kit is on, and it stays when the kit goes off; `ls` and `rm` see only the skills the kit pushed, and `ls` says why, under its table, for one the lamp doesn't load now. Not ready or refused, `check` and `push` say why (`lm: ...`) and exit 1. It needs a real lamp: `lm sim` doesn't run skills yet. [Part 2](tutorials/skills/01-on-your-lamp.md) walks six. **Host capture, kit 0.1.41:** the real bridge, `lamp-skills` and its manage helper on a laptop, 3 December; not a lamp.
+
+```console
+$ lm skill check pep-talk
+pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
+$ lm skill push pep-talk
+pushed pep-talk 1.0.0 (on)
+  it moves the lamp's body; changes the light; speaks and plays sounds
+$ lm skill ls
+name      version  on   function  pushed
+pep-talk  1.0.0    yes  pep_talk  9 s ago
+$ lm skill rm pep-talk
+removed pep-talk
+```
+
 ## Output and exit status
 
 Use `--json` for machine-readable **JSON Lines**: one JSON document per line,
