@@ -199,14 +199,15 @@ def _setting(setting: object) -> str | None:
 
 MOST_HELP_BYTES, MOST_HELP_LINES, MOST_HELP_LANGUAGES = 300, 3, 8
 _HELP_REFUSED = set('<>`*[]{}"\u201c\u201d')
-_LANG_FIRST = re.compile(r"^[a-z]{2,3}$")
-_LANG_REST = re.compile(r"^[a-z0-9]{2,8}$")
+_LANG_FIRST = re.compile(r"[a-z]{2,3}")
+_LANG_REST = re.compile(r"[a-z0-9]{2,8}")
 
 
 def _language_ok(key: str) -> bool:
     """A language key as the Store takes it (`app_help::language_ok`): `en`, `vi`, `pt-br`, `zh-hant`."""
     first, *rest = key.split("-")
-    return bool(_LANG_FIRST.match(first)) and len(rest) <= 2 and all(_LANG_REST.match(part) for part in rest)
+    # fullmatch, not `$`: Python's `$` also matches before a trailing newline, which the Store refuses
+    return bool(_LANG_FIRST.fullmatch(first)) and len(rest) <= 2 and all(_LANG_REST.fullmatch(part) for part in rest)
 
 
 def _help_errors(help_: object) -> list[str]:
