@@ -13,12 +13,12 @@ SHORT = {"SETTLE_MIN, FOCUS_MIN, BREAK_MIN": "0.05, 0.15, 0.05",  # 3 s, 9 s, 3 
 
 
 def phases(fake):
-    return [p["phase"] for p in published(fake, "focus/state")]
+    return [p["phase"] for p in published(fake, "demo/focus/state")]
 
 
 def rounds(fake):
     """The minutes of each round begun, in order."""
-    return [p.get("minutes") for p in published(fake, "focus/state") if p["phase"] == "focus"]
+    return [p.get("minutes") for p in published(fake, "demo/focus/state") if p["phase"] == "focus"]
 
 
 def test_a_whole_round(fake, run):
@@ -62,7 +62,7 @@ def test_its_stretch_gives_way_when_someone_starts_talking(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
     with lamp.connect() as laptop:
-        laptop.publish("focus/start", {"minutes": 0.1})
+        laptop.publish("demo/focus/start", {"minutes": 0.1})
     program.wait_for(lambda: states(fake, "focus-buddy") == ["began"], timeout=15, what="the stretch under way")
     fake.set_voice("listening")
     program.wait_for(lambda: "dropped" in states(fake, "focus-buddy"), timeout=3, what="the stretch giving way")
@@ -74,8 +74,8 @@ def test_its_stretch_gives_way_when_someone_starts_talking(fake, run):
 def test_a_round_asked_from_the_laptop(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect() as laptop:  # as a developer's lm pub focus/start '{"minutes": 0.1}' does
-        laptop.publish("focus/start", {"minutes": 0.1})
+    with lamp.connect() as laptop:  # as a developer's lm pub demo/focus/start '{"minutes": 0.1}' does
+        laptop.publish("demo/focus/start", {"minutes": 0.1})
         program.wait_for(lambda: "focus" in phases(fake), timeout=5, what="a round started")
         program.wait_for(lambda: moves(fake, "focus-buddy"), timeout=12, what="its stretch, nobody needed")
 
@@ -85,8 +85,8 @@ def test_rounds_asked_are_taken_in_order_the_newest_last(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
     with lamp.connect() as laptop:
-        laptop.publish("focus/start", {"minutes": 10})
-        laptop.publish("focus/start", {"minutes": 25})
+        laptop.publish("demo/focus/start", {"minutes": 10})
+        laptop.publish("demo/focus/start", {"minutes": 25})
         program.wait_for(lambda: rounds(fake), timeout=5, what="a round begun")
         time.sleep(2.5)
     assert rounds(fake)[-1] == 25 and rounds(fake) in ([25], [10, 25]), rounds(fake)
@@ -98,11 +98,11 @@ def test_a_wrong_round_is_said_and_let_go(fake, run):
     with lamp.connect() as laptop:
         for wrong in ({"minutes": "oops"}, {"minutes": -1}, {"minutes": 0}, {"minutes": True}, {"minutes": 1e9},
                       {"minutes": None}, {"seconds": 30}, ["minutes", 5], "25"):
-            laptop.publish("focus/start", wrong)
+            laptop.publish("demo/focus/start", wrong)
         time.sleep(2.5)
         assert rounds(fake) == [] and program.alive(), program.lines
-        assert sum("focus/start takes" in line for line in program.lines) == 9
-        laptop.publish("focus/start", {"minutes": 0.1})  # and a right one still works
+        assert sum("demo/focus/start takes" in line for line in program.lines) == 9
+        laptop.publish("demo/focus/start", {"minutes": 0.1})  # and a right one still works
         program.wait_for(lambda: rounds(fake) == [0.1], timeout=5, what="the right round")
 
 
@@ -111,8 +111,8 @@ def test_a_thousand_rounds_asked_keep_only_the_newest(fake, run):
     time.sleep(3)
     with lamp.connect() as laptop:
         for n in range(1000):
-            laptop.publish("focus/start", {"minutes": 1 + n % 50})
-        laptop.publish("focus/start", {"minutes": 0.2})
+            laptop.publish("demo/focus/start", {"minutes": 1 + n % 50})
+        laptop.publish("demo/focus/start", {"minutes": 0.2})
         program.wait_for(lambda: rounds(fake) and rounds(fake)[-1] == 0.2, timeout=10, what="the newest round")
         time.sleep(2.5)
     assert rounds(fake)[-1] == 0.2 and len(rounds(fake)) < 20, rounds(fake)  # not one round for each asked

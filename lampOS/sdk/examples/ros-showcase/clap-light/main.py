@@ -1,6 +1,7 @@
-"""Clap twice for light: two quick claps switch the lamp's light on or off. It hears a clap in the room's
+"""Clap twice for light: two quick claps switch the lamp's light between its bright look and a dim one. It hears a clap in the room's
 loudness (ears/level, 10 a second): a tenth of a second or two well over the room's quiet, with quiet just
-before and after, as a clap is and talk rarely is. A loud clap or a knock (ears/sudden) counts too."""
+before and after, as a clap is and talk rarely is. A loud clap or a knock (ears/sudden) counts too. The light is a
+claim of its own on the ring (it gives way to talk, and never changes the person's saved light)."""
 import queue
 import time
 
@@ -28,6 +29,7 @@ def sudden(m):
 
 
 first = last = -9.0                  # when the first clap of a pair came; when the last clap came
+bright, glow = True, None            # which look the lamp shows now; the claim that shows it
 try:
     lamp.connect()
     lamp.subscribe("ears/sudden", sudden)
@@ -41,9 +43,9 @@ try:
             continue
         last = at
         if 0.2 <= at - first <= 1.2:  # the second clap of a pair
-            light = lamp.latest("light/state")       # your light, as it is now
-            lamp.publish("light/command", {"on": not light["on"], "colour": light["colour"], "level": light["level"]})
-            print("light", "off" if light["on"] else "on")
+            bright = not bright                      # a newer light of the same owner gives the older back
+            glow = lamp.light("warm", 5 if bright else 1, source="skill:clap-light", wait=False)
+            print("light", "bright" if bright else "dim")
             first = -9.0
         else:
             first = at

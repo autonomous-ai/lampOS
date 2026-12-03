@@ -6,6 +6,16 @@ import time
 
 from conftest import calls, published
 
+def dim_or_bright(claim):
+    """clap-light's two looks, as claims on the ring (a claim to give the light back is no look): its own, warm,
+    level 1 (dim) or 5 (bright), as a skill's, so it gives way to talk."""
+    if not claim["light"]["on"]:
+        return "released"
+    assert claim["light"]["colour"] == "warm" and claim["claim"]["priority"] == "skill"
+    assert claim["claim"]["source"].startswith("skill:clap-light")
+    return {1: "dim", 5: "bright"}[claim["light"]["level"]]
+
+
 NOD = {"gesture": "nod", "source": "skill:hello-nod", "priority": "skill"}
 
 
@@ -64,20 +74,20 @@ def test_clap_light_toggles_on_a_pair_of_sudden_claps_only(fake, run):
     time.sleep(0.4)
     fake.clap(peak_db=-45)
     time.sleep(1.5)
-    assert published(fake, "light/command") == []
+    assert published(fake, "light/request") == []
     assert program.alive()
     fake.clap()
     time.sleep(0.4)
     fake.clap()
-    program.wait_for(lambda: published(fake, "light/command"), timeout=3, what="the light")
-    assert published(fake, "light/command") == [{"on": False, "colour": "orange", "level": 2}]
+    program.wait_for(lambda: published(fake, "light/request"), timeout=3, what="the light")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")] == ["dim"]
     time.sleep(1.5)
     fake.clap()
     time.sleep(0.5)
     fake.clap()
-    program.wait_for(lambda: len(published(fake, "light/command")) == 2, timeout=3, what="the light back on")
-    assert published(fake, "light/command")[-1] == {"on": True, "colour": "orange", "level": 2}
-    assert program.said("light off") and program.said("light on")
+    program.wait_for(lambda: "bright" in [dim_or_bright(c) for c in published(fake, "light/request")], timeout=3, what="the light back")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")][:2] == ["dim", "bright"]
+    assert program.said("light dim") and program.said("light bright")
 
 
 def test_clap_light_hears_claps_in_the_rooms_level(fake, run):
@@ -88,14 +98,14 @@ def test_clap_light_hears_claps_in_the_rooms_level(fake, run):
     fake.clap_level(18)
     time.sleep(0.5)
     fake.clap_level(14, tenths=2)  # a softer one, across two tenths
-    program.wait_for(lambda: published(fake, "light/command"), timeout=3, what="the light")
-    assert published(fake, "light/command") == [{"on": False, "colour": "orange", "level": 2}]
+    program.wait_for(lambda: published(fake, "light/request"), timeout=3, what="the light")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")] == ["dim"]
     time.sleep(1.5)
     fake.clap_level(20)
     time.sleep(0.6)
     fake.clap_level(20)
-    program.wait_for(lambda: len(published(fake, "light/command")) == 2, timeout=3, what="the light back on")
-    assert published(fake, "light/command")[-1] == {"on": True, "colour": "orange", "level": 2}
+    program.wait_for(lambda: "bright" in [dim_or_bright(c) for c in published(fake, "light/request")], timeout=3, what="the light back")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")][:2] == ["dim", "bright"]
 
 
 def test_talk_the_lamps_own_voice_and_lone_or_soft_claps_switch_nothing(fake, run):
@@ -121,7 +131,7 @@ def test_talk_the_lamps_own_voice_and_lone_or_soft_claps_switch_nothing(fake, ru
     time.sleep(2)
     fake.clap_level(18)
     time.sleep(1.5)
-    assert published(fake, "light/command") == [], program.lines
+    assert published(fake, "light/request") == [], program.lines
     assert program.alive()
 
 
@@ -130,10 +140,10 @@ def test_a_loud_clap_heard_both_ways_counts_once(fake, run):
     time.sleep(2)
     fake.loud_clap()  # in the level, and as ears/sudden 300 ms after it began: one clap, not a pair
     time.sleep(2)
-    assert published(fake, "light/command") == [], program.lines
+    assert published(fake, "light/request") == [], program.lines
     fake.loud_clap()
     time.sleep(0.5)
     fake.loud_clap()
-    program.wait_for(lambda: published(fake, "light/command"), timeout=3, what="the light")
+    program.wait_for(lambda: published(fake, "light/request"), timeout=3, what="the light")
     time.sleep(1.5)
-    assert published(fake, "light/command") == [{"on": False, "colour": "orange", "level": 2}]  # once, not twice
+    assert [dim_or_bright(c) for c in published(fake, "light/request")] == ["dim"]  # once, not twice

@@ -113,11 +113,7 @@ def fake(request, tmp_path, monkeypatch):
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result(30)
 
     monkeypatch.setattr(door_testing, "_ros_fake_bridge", lambda: lamp)
-    # ros_namespace=False: two of the kit's programs publish where our door's rule (docs/ros-door.md, "Writing": only
-    # app/<client id>/ or demo/) refuses them: focus-buddy (focus/state, focus/start) and clap-light (light/command, an
-    # actuator topic: services are the way). Their behaviour is tested here as the kit wrote it; on a real door they
-    # need those names changed (see the T18b note).
-    doors = door_testing.FakeLamp(ros=True, grants=GRANTS, ros_namespace=False)
+    doors = door_testing.FakeLamp(ros=True, grants=GRANTS)
     on_loop(doors.__aenter__())
     lamp.home = tmp_path / "lampos-home"
     lamp.home.mkdir()

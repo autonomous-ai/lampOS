@@ -14,3 +14,12 @@ From a 15-line reflex to a program that lives on the lamp all day. Each folder h
 [Set up](../README.md#1-set-up), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
 
 Each program sends all its moves under one fixed name, its own: the body keeps at most 64 move names until it restarts, and drops a new name past that. A changed move under a known name simply replaces it.
+
+## What is changed from the kit's six programs (ours vs the kit's)
+
+The programs are the kit's, run over our door (`import lamp` became `import lampos.ros as lamp`, and you pair first: `lamp pair`, grants with `bus`). Beyond that, only what our door's rules ([docs/ros-door.md](../../../docs/ros-door.md)) need:
+
+- **focus-buddy:** its topics are `demo/focus/state` and `demo/focus/start` (the kit's: `focus/state`, `focus/start`). A program publishes only under `app/<id>/` or `demo/`. Its docstring and card say `lamp pub` / `lamp echo` and an installed app, not `lm deploy` / `lm apps` / `lm logs` (no `deploy` on our door).
+- **clap-light:** it toggles a dim and a bright warm look of its own with `lamp.light(...)` (a temporary claim as a skill's), where the kit's set your saved light by publishing `light/command`. That topic is an actuator, not publishable here: a kit program that sets the saved light cannot here, it asks a temporary light. Its test counts the claims it asks (level 1, then 5), not the saved light. Its card says `lamp pub` for the claps example.
+- **hello-nod, see-you, little-dance, plan-evening:** nothing changed in the code beyond the import. `lamp.light()` asks on `light/request`, the one topic outside `app/`/`demo/` our door takes a publish on (it turns it into its light service call: the door's command topic); the fake door passes it as the kit's bridge does until the real door has it.
+- **Their tests:** run through the fake door (`FakeLamp(ros=True)`: pairing, then the kit's fake lamp behind it), each program in a subprocess with `LAMPOS_HOME` set and no `LAMP`; the namespace rule is on, as on a real door.

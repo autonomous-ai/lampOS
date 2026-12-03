@@ -3,10 +3,9 @@
 - After 25 minutes of focus it stretches itself, looking up, and its light lifts a moment: break time.
 - Take a break and come back: a small, proud wiggle and a warm glow. Then the next round.
 It never speaks, and its moves give way the moment someone talks to the lamp. When the connection to the
-lamp is lost it ends (exit code 3), and a deployed program is started again.
-Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
-Deploy it from the repository root: lm deploy lampOS/dev/showcase/focus-buddy, then lm apps and
-lm logs focus-buddy -f."""
+lamp is lost it ends (exit code 3), and an installed app is started again.
+Start a round now from your laptop: lamp pub demo/focus/start '{"minutes": 25}'
+On your own lamp it needs an app folder of its own (app.json with the grants bus, look, body, light) and lamp app push."""
 import math
 import sys
 import time
@@ -15,7 +14,7 @@ import lampos.ros as lamp
 
 SETTLE_MIN, FOCUS_MIN, BREAK_MIN = 2, 25, 2                  # settling in, a round of focus, a real break
 BREAK_WAIT_MIN, LONG_AWAY_MIN, GONE_S = 10, 45, 120           # no break taken; a new start; unseen = gone
-ROUND_MIN = (0.1, 180)                                       # the rounds focus/start may ask for, in minutes
+ROUND_MIN = (0.1, 180)                                       # the rounds demo/focus/start may ask for, in minutes
 AT_DESK = ("at_desk", "leaning_in", "head_down")              # room/activity's states at the desk
 STRETCH = [[0, 0, 0, 0, 0], [0, 0, 0, 5, 5], [4, 0, 0, 10, 10], [6, 0, 0, 10, 10], [4, 0, -4, 5, 5], [0, 0, 0, 0, 0]]
 PROUD = [[0, 0, 0, 0, 0], [0, 0, 6, 4, 4], [3, 0, -6, 4, 4], [0, 0, 6, 4, 4], [0, 0, 0, 0, 0]]  # (pitch: + is up)
@@ -65,19 +64,19 @@ def move(frames, step_ms):
 
 
 def ask(message):
-    """A round asked on focus/start, {"minutes": 0.1 to 180}: the newest wins; anything else is let go."""
+    """A round asked on demo/focus/start, {"minutes": 0.1 to 180}: the newest wins; anything else is let go."""
     minutes = message.get("minutes") if isinstance(message, dict) else None
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not math.isfinite(minutes) \
             or not ROUND_MIN[0] <= minutes <= ROUND_MIN[1]:
         if not (isinstance(message, dict) and message.get("ready")):  # not our own hello, which made the topic
-            print(f'focus/start takes {{"minutes": {ROUND_MIN[0]} to {ROUND_MIN[1]}}}, not {str(message)[:80]}', flush=True)
+            print(f'demo/focus/start takes {{"minutes": {ROUND_MIN[0]} to {ROUND_MIN[1]}}}, not {str(message)[:80]}', flush=True)
         return
     asked["minutes"] = float(minutes)
 
 
 def tell(phase, **more):
     print(time.strftime("%H:%M:%S"), phase, *(f"{k}={v}" for k, v in more.items()), flush=True)
-    lamp.publish("focus/state", dict(phase=phase, **more))
+    lamp.publish("demo/focus/state", dict(phase=phase, **more))
 
 
 def main():
@@ -87,8 +86,8 @@ def main():
             lamp.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
         except lamp.UnknownTopic:                         # a lamp (or the sim) without it: do without
             print("this lamp has no", name, flush=True)
-    lamp.publish("focus/start", {"ready": True})          # makes our command topic, then listens to it
-    lamp.subscribe("focus/start", ask, timeout=5)
+    lamp.publish("demo/focus/start", {"ready": True})          # makes our command topic, then listens to it
+    lamp.subscribe("demo/focus/start", ask, timeout=5)
     phase, since, last_here, here_since, focus_min, by_ask = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
     tell(phase)
     while not conn.closed:                                # its senses stop coming when the connection goes
