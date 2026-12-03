@@ -1,8 +1,8 @@
-# Developer kit v1 · lampos-kit 0.1.33
+# Developer kit v1 · lampos-kit
 
 Build a lamp program on your laptop, see its inputs in Mirror, then run it on
 the lamp. This first version brings the bridge, Mirror, the Python library and
-`lm`, think fast, think slow, and deploy together.
+`lm`, think fast, think slow, deploy and the generated reference together.
 
 ## Install and connect
 
@@ -11,19 +11,19 @@ network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
 kit. Teams do not need shell access. The organiser's fallback is
 `sudo lamp-setup kit on` on the lamp; see the [runbook](HACKATHON.md).
 
+Install the library with the one line in [the start page](README.md#1-set-up),
+using its virtual environment setup. In that active environment:
+
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.33/lampos_kit-0.1.33-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
 lm mirror
 ```
 
-Replace `lamp-xxxx` with the physical label. Expect `lm 0.1.33 (lampos-kit)`.
-The release wheel is published when the library lands; if the asset is not yet
-available, ask the organiser. Installation needs internet access or the
+Replace `lamp-xxxx` with the physical label. Compare `lm --version` with the
+start page’s current version. If the download fails, ask the organiser.
+Installation needs internet access or the
 organiser's cached wheel and dependencies. The Python import remains `lamp`;
 PyPI's unrelated package named `lamp` is not this kit.
 
@@ -37,6 +37,7 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Body and light helpers | `lamp.move` and `lamp.gesture` wait for body completion by default and report supplied refusal reasons. `lamp.light(colour, level)` borrows the ring, released by its context manager or duration. |
 | Think fast | Ask the lamp's configured chat model for a short answer. `lamp.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
 | Think slow | Give the lamp's agent a task with `lamp.think_slow(task, on_step=print)`. It follows the task to its final answer; progress appears when the agent reports it. |
+| Generated reference | Browse [topic fields and service shapes](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/reference). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `lm`. |
 
 The [quick card](QUICKCARD.md) has ten copyable calls. The
@@ -60,9 +61,11 @@ Deploy accepts a Python file or a folder whose default entry is `main.py`, up
 to 5 MiB. A program can use `lamp.connect()` without a host: its `LAMP` points
 to the local lamp. `lamp.deployed()` returns its app name from `LAMP_APP`.
 
-An exit 0 means **finished**: it stays finished, including after a lamp restart,
-until `lm start` or another deploy. A failure restarts after 1, 2, 4 … up to 30
-seconds; a run of at least 30 seconds resets that delay. Use
+An exit 0 means **finished** and stops automatic restarts in the current bridge
+session. After the bridge saves the finished record, that state survives restart
+until `lm start` or another deploy. If saving fails or shutdown interrupts it,
+the program may start again. A failure restarts after 1, 2, 4 … up to 30 seconds;
+a run of at least 30 seconds resets that delay. Use
 `lm deploy team.py --always` only when it should restart even after exit 0.
 `lm logs team -f --seconds 10` follows logs for a bounded window;
 `lm rm team` stops and removes the deployed program.
@@ -89,11 +92,11 @@ seconds; a run of at least 30 seconds resets that delay. Use
   unavailable fast socket on that test lamp. Those results are not a claim
   that v1 has passed the release recheck; organisers must verify their chosen
   build. A quick slow task may finish without progress lines.
-- **Topics:** a client-created topic leaves the channel list about ten seconds
-  after its last publisher leaves. Latest retention is not durable storage.
-- **Coming later:** the skills framework, simulator and generated reference.
+- **Topics:** a client-created event topic leaves the channel list about ten
+  seconds after its last publisher leaves. A declared latest topic keeps its
+  channel and value after the publisher leaves; this is not durable storage.
+- **Coming later:** the skills framework and simulator.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
-library version, `lm doctor` output and exact error. Release publication,
-clean-laptop installation, venue access and human timing remain checks for the
+library version, `lm doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
 actual released build; these notes alone do not certify them.

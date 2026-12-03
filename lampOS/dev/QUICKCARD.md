@@ -1,14 +1,14 @@
 # Lamp teams · quick card
 
-**Core kit · lampos-kit 0.1.33 · Python 3.10+ · laptop development + deploy**
+**Core kit · lampos-kit · Python 3.10+ · laptop development + deploy**
 
 **Connect.** Join the organiser's LAN. Match `lamp-xxxx` to your lamp's label.
-Turn on **Connect SDK** in the app; in v1 it also enables the kit. In your macOS/Linux terminal:
+Turn on **Connect SDK** in the app; in v1 it also enables the kit.
+Before handing out a lamp, the organiser sets it to stand at **full height (100%)** in the app.
+Install the library with the one line in [the start page](README.md#1-set-up),
+using its virtual environment setup. In that active environment:
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.33/lampos_kit-0.1.33-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
@@ -50,9 +50,9 @@ with lamp.connect(timeout=5):
 raises `ServiceError` with its reason. Use an awake, standing lamp with clear
 space; ask the organiser about a refusal instead of resending. Reuse move names.
 Light levels are 1–5; the block gives the temporary light back. Observe
-`light/drawn`; `light/state` is the lasting setting. Latest topics keep a value
-for late listeners, but leave the channel list about 10 seconds after their last
-publisher leaves. A latest result of `None` means no sample. A quiet listen can raise `Timeout`
+`light/drawn`; `light/state` is the lasting setting. Latest topics keep their channel and value
+for late listeners after the publisher leaves. Client-created event topics leave
+the channel list about 10 seconds after their last publisher leaves. A latest result of `None` means no sample. A quiet listen can raise `Timeout`
 before five seconds.
 
 Fast returns text; slow returns a final answer, with progress when available.
@@ -65,4 +65,5 @@ Do not send keys, camera/audio recordings or private task text.
 [Full runbook](HACKATHON.md) · [Start and tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md).
 **Deploy:** `lm deploy team.py`, then `lm apps` and `lm logs team`.
 See [v1 notes](RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
-**Coming later:** skills framework, simulator and generated reference.
+The generated reference is included in v1.
+**Coming later:** skills framework and simulator.

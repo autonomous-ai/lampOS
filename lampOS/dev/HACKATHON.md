@@ -1,8 +1,8 @@
 # Lamp hackathon · 4 December 2026
 
-**First-release kit:** bridge, Mirror, lampos-kit **0.1.33**, laptop programs,
-topics/services, moves/light, think fast and think slow, and deploy. **Coming later:**
-the skills framework, the simulator and generated reference. No team needs those
+**First-release kit:** bridge, Mirror, lampos-kit, laptop programs,
+topics/services, moves/light, think fast and think slow, deploy and generated reference. **Coming later:**
+the skills framework and the simulator. No team needs those
 components for this track.
 
 **Teams:** keep the [one-page quick card](QUICKCARD.md) beside your laptop.
@@ -26,8 +26,11 @@ then freeze the downloads. This draft does not designate a release.
   Confirm the running bridge with Mirror and the connection check below.
   **Organiser fallback only:** if the app path is unavailable, the authorised
   organiser can run `sudo lamp-setup kit on` on the lamp. Use
-  `sudo lamp-setup kit check` to inspect that fallback flag; the flag check alone
+  `sudo lamp-setup kit check` to inspect the same developer setting; that check alone
   does not prove that the bridge is running.
+- [ ] **Before handing out a lamp, set it to stand at full height (100%) in the app.**
+  Fifth’s lamp-52e6 run (#9495) refused moves and nods at 60% with “not standing”;
+  they played at 100%.
 - [ ] **Run `lm mirror` from a connected laptop.** It opens the lamp's IP
   URL; allow the browser's local-network prompt. Confirm Mirror shows the assigned
   lamp and changing joint values.
@@ -35,10 +38,10 @@ then freeze the downloads. This draft does not designate a release.
   around an awake, standing lamp. A `sent` reply alone does not prove motion.
 - [ ] **Label each lamp and matching card with its `.local` name.** Record its
   table/team. Confirm the physical label before running any program.
-- [ ] **Prepare downloads.** Confirm the `lampos-kit-0.1.33` GitHub release wheel
-  is published before distributing the card; publication follows the library landing.
+- [ ] **Prepare downloads.** Use the release wheel named by the start page’s install step
+  and verify the installation before distributing the card.
   Cache that exact wheel, its dependencies and the starter ZIP. Supply the starter
-  ZIP as `examples/` in the team's folder. Use the release-wheel install line below;
+  ZIP as `examples/` in the team's folder. Use that one install line;
   PyPI's unrelated `lamp` is not this client. Rehearse on a clean laptop and
   pre-download if installation cannot fit the ten-minute track.
 - [ ] **Check fast and slow availability.** Test actual fast and slow answers with the core bridge/client.
@@ -60,7 +63,7 @@ The program row reflects the first-release scope; the gesture list can vary by b
 
 | Item | What to plan for |
 | --- | --- |
-| Programs | Run on the team laptop with Python 3.10+ and lampos-kit 0.1.33. Deploy is included; lamp-side Python and packages differ from the laptop (see release notes). Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
+| Programs | Run on the team laptop with Python 3.10+ and lampos-kit. Deploy is included; lamp-side Python and packages differ from the laptop (see release notes). Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
 | Named gestures | Familiar examples are `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`; check `body/limits.gestures` for the current lamp's list. |
 | Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
 | Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
@@ -83,20 +86,17 @@ separate local-network prompt too.
 **0–2 minutes:** join the organiser's LAN. Match your lamp's physical label and
 card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
 
-**2–5 minutes:** install the `lampos-kit` GitHub release wheel, matching the start guide.
-`import lamp` and `lm` are unchanged. Extract the starter ZIP as `examples/`.
+**2–5 minutes:** make a working folder, then install the library with the one line
+in [the start page](README.md#1-set-up), using its virtual environment setup.
+Keep that environment active. Extract the starter ZIP as `examples/` in your
+working folder. `import lamp` and `lm` are unchanged.
 
 ```sh
-mkdir -p lamp-hackathon
-cd lamp-hackathon
-python3 -m venv .venv
-source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.33/lampos_kit-0.1.33-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 ```
 
-Check `lm --version`: this track expects `lm 0.1.33 (lampos-kit)`. If the
-download is not yet published or the version differs, ask the organiser.
+Check `lm --version` against the start page’s current version. If the
+download fails or the version differs, ask the organiser.
 Without a lamp, prepare Python and read the [tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/tutorials/README.md);
 use an assigned lamp or the organiser's spare for the connection check. The
 simulator is coming later and is not the fallback for this release.
@@ -135,7 +135,7 @@ joint's `reach: {low, high}` in counts; check your assigned lamp's values.
 These are the observed lamp's limits, not a promise for every lamp. Reuse the move name like a file name, and run one copy at a time.
 Change one small pose value and
 explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/examples/README.md)
-has seven more programs. SDK 0.1.33's `lamp.move` waits by default and reports the
+has seven more programs. `lamp.move` waits by default and reports the
 body's refusal reason; `lamp.gesture("nod")` also waits. For temporary colour use
 `lamp.light("blue", 3, seconds=2)` inside a connection; `light/drawn` shows the
 ring, while `light/state` is the lasting setting. For your own topic,
@@ -149,7 +149,7 @@ remote work may continue. Stop programs before changing lamps.
 | Symptom | Next step |
 |---|---|
 | Python: `No route to host` on macOS | Enable Local Network for the app launching Python; retry on the same LAN. Browser/curl access does not prove Python's permission. |
-| Slow `pip install` | Check internet access to the GitHub release download; ask the organiser for the cached release wheel and dependencies. If the asset is not published yet, ask when it will be available. Stay in the venv. |
+| Slow `pip install` | Check internet access to the GitHub release download; ask the organiser for the cached release wheel and dependencies. Stay in the venv. |
 | `UnknownTopic` after publishing | Allow the bridge's 2-second rescan, check `lamp.topics()`, then retry the subscription once. Do not repeat an actuator command. |
 | Fast unavailable; memory fails | Ask the organiser whether `think.sock` is installed. `memory/call` is not open in this cut. Continue with the first-program track. |
 | Blank Mirror | Allow the browser's local-network prompt and reload; then ask the organiser to check the bridge/Mirror and browser graphics support. |
