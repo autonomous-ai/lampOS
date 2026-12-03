@@ -2475,7 +2475,10 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   a summary rests on takes it (`days::erase`): a forget of an item, of the
   exchange or kept thing under it, an item closing on its day or fading, an
   item giving way at the cap; `forget_all` and `forget_person` take the
-  person's summary and jobs. The next night writes it again without what
+  person's summary and jobs. A summary resting on a row an older build
+  forgot (one with no summaries, after a put-back or a rollback) goes at
+  start-up and before `summary` or `summary_prepare` tells it
+  (`summaries::stale`). The next night writes it again without what
   went. Nothing is spoken or shown; the voice's journal has counts only.
 - **Off:** no summary op is sent, the day order is as before and no call is
   held; with no summary rows every answer is byte for byte as before. An
