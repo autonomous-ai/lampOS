@@ -1,32 +1,19 @@
 # Read camera and microphone data
 
-## Goal
-
-Inspect one camera frame and one audio block without displaying, saving or playing their contents.
-
-**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
-
 ## Background
 
-`camera/jpeg` is an event stream of base64 JPEGs in JSON. It has no retained latest value; wait for one new frame with a bounded listener. Audio topics carry an `audio` header plus base64 PCM samples. Topic names are discovered; not every lamp has `mic1/audio`.
+`camera/jpeg` carries new base64 JPEGs; audio topics carry a header and base64 PCM.
+This program decodes one of each and prints counts, without saving or playing their contents.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Camera/audio permission for this developer lamp. Keep privacy controls as found. This page only reads and prints byte counts.
+Finish [Topics](02-topics.md). Use a lamp whose camera/audio you may read; leave privacy
+controls unchanged. Connect SDK does not grant camera permission or override microphone privacy.
+Open Mirror’s Camera pane; keep Sound **Listen** off so room audio stays off your laptop speakers.
 
-Enabling the independent developer kit does not grant a camera permit or override microphone privacy. A connected bridge alone does not establish that either stream is available.
+## Inspect one frame and block
 
-If you later extend this into a camera-following program, `body/gaze` does nothing while the lamp is folded, even when its reply says `sent: true`. Complete setup and check that it is awake and standing before asking it to gaze. Reading a camera frame does not establish that the body can move; this read-only tutorial does not stand the lamp up.
-
-## Tasks
-
-### 1. Prepare
-
-Open Mirror’s Camera pane, but leave its Sound **Listen** button off. The Python program below prints counts, never the image, PCM samples or transcript.
-
-### 2. Run the program
-
-Save this as `07-camera-and-mic.py` in your working folder, then run `.venv/bin/python 07-camera-and-mic.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+Save as `07-camera-and-mic.py`; run `.venv/bin/python 07-camera-and-mic.py`.
 
 ```python
 import base64
@@ -58,9 +45,7 @@ with lamp.connect(timeout=5):
     print("PCM bytes:", len(pcm))
 ```
 
-### 3. Check the result
-
-Expected output (device-dependent fields are shown in angle brackets):
+## Check
 
 ```text
 JPEG bytes: <positive count>
@@ -70,12 +55,14 @@ Channels: <device channels>
 PCM bytes: <positive count>
 ```
 
-Counts and rates depend on the lamp. If no camera frame arrives within three seconds, the program raises `lamp.Timeout` and closes the connection; check whether the camera is available and enabled without changing its privacy setting. This chooses mic2 when advertised, otherwise mic1; an advertised but silent stream times out rather than silently changing microphones. In Mirror, the **Camera** pane displays the JPEG. Keep **Listen** off for this tutorial: it would play room audio on your laptop. `camera/image` is a lamp-side file reference; its path is not a file on your laptop. A frame read or successful base64 decode does not prove its age, visible scene, or image quality.
+Counts and rates vary. The program chooses mic2 if advertised, otherwise mic1.
+A silent advertised stream times out after three seconds rather than switching microphones.
+Check availability without changing privacy settings.
 
-## Summary
+JPEG is an event stream, not a retained latest image. `camera/image` is a lamp-side
+file reference, not a laptop path. Decoding does not prove capture age or image quality.
 
-You discovered available sources and decoded their wire format without retaining room recordings.
+If you later add gaze, a folded lamp does not move even when `body/gaze` reports
+`sent: true`. Finish standing setup first; this read-only lesson does not stand it up.
 
-## Next steps
-
-Continue with [think fast](08-think-fast.md).
+Next → [Ask the fast model](08-think-fast.md)

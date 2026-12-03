@@ -1,30 +1,18 @@
 # See and listen to topics
 
-## Goal
-
-Read three joint-state messages and ask for the latest one.
-
-**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
-
 ## Background
 
-A topic is a named stream. Joint positions arrive without asking the body to move. A new listener may receive a kept value first; it is not proof of new physical motion.
-
-Topics have two kinds: **latest** keeps the newest value for later listeners; **event** carries messages as they happen. `lamp.latest()` reads a kept value when available; it does not turn an event stream into a retained topic. [Publish](04-publish.md) shows how to choose the kind for a topic you create.
+A topic is a named stream: **latest** keeps its newest value; **event** carries messages as they happen.
+Reading joint states does not move the lamp, and a kept value does not prove fresh motion.
 
 ## Before you start
 
-Finish [Connect](01-connect.md). Keep Mirror open. This page only reads.
+Finish [Connect](01-connect.md). In Mirror, filter `body/joint_states` and open its row.
+This lesson only reads.
 
-## Tasks
+## Read three samples
 
-### 1. Prepare
-
-In Mirror, filter `body/joint_states`. Its row should show a JSON object; keep the pane visible while the Python listener runs.
-
-### 2. Run the program
-
-Save this as `02-topics.py` in your working folder, then run `.venv/bin/python 02-topics.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+Save as `02-topics.py`; run `.venv/bin/python 02-topics.py`.
 
 ```python
 import lamp
@@ -40,9 +28,7 @@ with lamp.connect(timeout=5):
     print("Latest available:", newest is not None)
 ```
 
-### 3. Check the result
-
-Expected output (device-dependent fields are shown in angle brackets):
+## Check
 
 ```text
 Joint topic: True
@@ -52,12 +38,12 @@ Sample 3 joints: 5
 Latest available: True
 ```
 
-In Mirror, type `body/joint_states` into **Filter topics** and expand its row. Positions are radians from each encoder’s centre (count 2048), paired with the message’s `name` array; do not assume the order used by `lamp.move`. Mirror’s Lamp pane converts these into degrees from standing, using its joint signs and standing offsets from `body/limits`. `lamp.move` also takes degrees from standing. Merely converting the raw radians to degrees will not reproduce the Lamp pane’s angles; compare the raw message in the Topics pane instead. If the topic is absent or silent, `UnknownTopic`/`Timeout` is a useful diagnosis: confirm the bridge/body are running. `latest()` can return `None`; it does not create a measurement.
+Compare the raw JSON in Mirror’s Topics pane. Positions are radians from encoder
+centre (2048), ordered by the message’s `name` array. Mirror’s Lamp pane and
+`lamp.move` use degrees from standing with joint signs and offsets; converting raw
+radians alone will not match them.
 
-## Summary
+`UnknownTopic` or `Timeout` means you should check the bridge/body.
+`latest()` may return `None`; it does not create a measurement or retain event topics.
 
-A topic listener receives messages; `latest()` gives a cached/kept or next available value. Neither is a command.
-
-## Next steps
-
-Continue with [services](03-services.md).
+Next → [Say one word and request one nod](03-services.md)
