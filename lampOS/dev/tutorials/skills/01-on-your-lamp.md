@@ -47,6 +47,6 @@ removed pep-talk
 
 With nothing of that name pushed, it says `no skill pep-talk pushed from the developer kit` and exits 1.
 
-In the app, your lamp's **Skills** page turns any skill on or off, yours included.
+The app has no switch to turn off a skill you pushed: to stop one, take it off with `lm skill rm`.
 
 Next → [Your first Physical Skill](02-first-skill.md)
