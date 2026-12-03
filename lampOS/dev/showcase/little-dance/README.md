@@ -1,6 +1,6 @@
 # A little dance
 
-**Level 3 · Intermediate · `lamp.move`** · `little-dance/main.py`, 85 lines
+**Level 3 · Intermediate · `lamp.move`** · `little-dance/main.py`, 92 lines
 
 ## What you'll see the lamp do
 
@@ -8,7 +8,7 @@ Play music near the lamp while you're at the desk. After about ten seconds it jo
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/classes`, `ears/level`, `room/presence`, `voice/state`, `body/gesture`), a move made for each song (`lamp.move_counts`) asked as a skill's on `body/mood`, a beat found in the room's loudness.
+`lamp.subscribe` (`ears/classes`, `ears/level`, `room/presence`, `voice/state`), a move made for each song, asked as a skill's with `lamp.move` (it waits for the body's word: over, or dropped and why), a beat found in the room's loudness.
 
 ## Run it
 
@@ -29,7 +29,6 @@ from collections import deque
 
 import lamp
 
-lamp.connect()
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
 seen = {}                        # the newest presence and voice state, with when they came
@@ -50,13 +49,6 @@ def recent(samples, seconds=8.0):
     return kept if kept and now - kept[-1][0] <= 1.5 else []
 
 
-lamp.subscribe("ears/level", hear)
-lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
-lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
-lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
-lamp.subscribe("body/gesture", lambda m: print("  body:", m["state"], m.get("why", "")) if m.get("name") == "little-dance" else None)
-
-
 def beat_seconds(loudness):
     """The beat: the time (0.4 to 1 s) at which the rises in loudness best repeat; 0.6 s if none does."""
     times, levels = zip(*loudness)
@@ -75,49 +67,64 @@ def beat_seconds(loudness):
 
 
 def sway(beat, size):
-    """Side to side, reaching a side on each beat with a bob of the head and arm, back up through the middle."""
+    """Side to side, reaching a side on each beat with a bob (the arm dips, the head lifts), back through the middle."""
     step = beat / 2 if beat >= 0.6 else beat         # a quick beat is danced at half time
     yaw, bob = 5 + 5 * size, 3 + 3 * size            # degrees from standing (pitch: + is up; yaw: + is right)
     frames = [[0, 0, 0, 0, 0]]
     for i in range(int(9 / (2 * step))):             # 9.5 s at most: the body takes 1.5 to 10
-        frames += [[0, 0, 0, 0, 0], [-bob, 0, yaw if i % 2 else -yaw, -bob / 2, -bob / 2]]
+        frames += [[0, 0, 0, 0, 0], [bob, 0, yaw if i % 2 else -yaw, -bob / 2, -bob / 2]]
     return frames + [[0, 0, 0, 0, 0]], round(step * 1000)
 
 
-moves, rest_until = 0, 0.0                           # moves danced to this song; resting until
-while True:
-    time.sleep(0.5)
-    heard = [is_music for _, is_music in recent(music)]
-    if len(heard) < 8 or not any(heard[-8:]):        # 4 s without music, or the ears went quiet: a new song next
-        moves = 0
-    presence, at = seen.get("presence", ({}, 0.0))
-    someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-    resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
-    loudness = recent(loud)
-    if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
-        continue                                     # fresh music, someone here, nobody talking with the lamp
-    if moves >= 3 or time.monotonic() < rest_until:
-        continue                                     # a few bars a song, with a rest between
-    size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]
-    beat = beat_seconds(loudness)
-    frames, step_ms = sway(beat, size)
-    print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
-    lamp.call("body/mood", {"move": {"name": "little-dance", "step_ms": step_ms, "frames": lamp.move_counts(frames)},
-                            "source": "skill:little-dance", "priority": "skill"})   # a skill's: it gives way to talk
-    moves, rest_until = moves + 1, time.monotonic() + len(frames) * step_ms / 1000 + random.uniform(15, 35)
+def dance_when_it_fits():
+    lamp.connect()
+    lamp.subscribe("ears/level", hear)
+    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
+    lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
+    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
+    while True:
+        time.sleep(0.5)
+        heard = [is_music for _, is_music in recent(music)]
+        if len(heard) < 8 or not any(heard[-8:]):    # 4 s without music, or the ears went quiet: a new song next
+            moves = 0
+        presence, at = seen.get("presence", ({}, 0.0))
+        someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
+        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        loudness = recent(loud)
+        if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
+            continue                                 # fresh music, someone here, nobody talking with the lamp
+        if moves >= 3 or time.monotonic() < rest_until:
+            continue                                 # a few bars a song, with a rest between
+        size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]
+        beat = beat_seconds(loudness)
+        frames, step_ms = sway(beat, size)
+        print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
+        try:                                         # a skill's: it gives way the moment someone talks
+            lamp.move(frames, step_ms=step_ms, name="little-dance", source="skill:little-dance", priority="skill")
+            print("  danced")
+        except lamp.LampError as e:                  # the body dropped it, and says why: the dance stops there
+            print("  the dance stopped:", e)
+        moves, rest_until = moves + 1, time.monotonic() + random.uniform(15, 35)
+
+
+try:
+    dance_when_it_fits()
+except KeyboardInterrupt:                            # Ctrl-C: a quiet end
+    pass
 ```
 
 ## How it works
 
 1. `ears/classes` scores each half second for music: of the last 8 s, 80% must be music, the newest under 1.5 s old, with someone seen in the last 3 s and the voice resting; a sense gone quiet ends the song.
 2. The beat is the lag (0.4 to 1 s) at which rises in `ears/level`'s loudness repeat best; the loudness over the room's quiet sets the size.
-3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`): the moment someone starts talking to the lamp, the dance gives way.
+3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`) with `lamp.move`, which waits until it has played: the moment someone starts talking to the lamp, the dance gives way, and `lamp.move` says why ("ended: by conversation").
 
 ## Try changing
 
 - A style of your own: a shoulder bounce (the frames' last two numbers) instead of the sway.
 - A shy dancer: only after 20 s of music, and only the first song in an hour.
 
-*Its moves bob the head down: a standing lamp's head may have no room to lift.*
+*Its moves lift the head on each beat and dip the arm: a standing lamp's head lifts about 13 degrees and dips only about 1 (its `body/limits`), so a bob down would hardly show.*
 
 Its tests, on the kit's fake bridge: `../tests/test_little_dance.py` (`pytest tests` in the showcase folder).

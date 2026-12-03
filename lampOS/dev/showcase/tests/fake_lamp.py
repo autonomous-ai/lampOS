@@ -1,6 +1,7 @@
-"""A fake lamp for the showcase programs: the kit's own FakeBridge (lampOS/dev/python/tests/fake_bridge.py,
-or $LAMP_PYTHON_SOURCE/tests) with the topics and services a lamp's bridge serves, in the shapes a V2 lamp
-sends, and a body that holds a request to the rules body.md gives:
+"""A fake lamp for the showcase programs: the kit's own fake bridge (lamp.testing.FakeBridge, the one lm sim
+serves, from the lampos-kit installed) with the topics and services a lamp's bridge serves, in the shapes a
+V2 lamp sends, a product lamp's body/limits (lamp.testing.LIMITS: lamp-dbda's, its head lifting 13 degrees
+and dipping 1), and a body that holds a request to the rules body.md gives:
 
 - a sent move: reach, speed, 1.5 to 10 s, the first and last frame standing ("Moves from files");
 - who asks: only `source` and `priority` beside a gesture or a move, the priority one of person, safety,
@@ -10,42 +11,36 @@ sends, and a body that holds a request to the rules body.md gives:
   while the conversation's own play on ("Who may ask over whom").
 
 It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a lamp does.
+Each takes a lamp's time, as lm sim's parts do: the body's own gestures lamp.testing.GESTURE_SECONDS, a move
+its frames, a say SAY_SECONDS and SAY_SECONDS_A_CHARACTER a character; none with ``fast``.
 A test drives the room (presence, activity, sound, music, air) and reads what a program did:
 ``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
 
 from __future__ import annotations
 
-import importlib.util
 import math
-import os
 import random
 import threading
 import time
-from pathlib import Path
 from typing import Any
 
-_KIT = Path(os.environ.get("LAMP_PYTHON_SOURCE") or Path(__file__).resolve().parents[2] / "python")
-_spec = importlib.util.spec_from_file_location("kit_fake_bridge", _KIT / "tests" / "fake_bridge.py")
-_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_module)
-FakeBridge = _module.FakeBridge
+from lamp.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
 
 STORE = "0123456789abcdef0123456789abcdef"
 # A sent move's reach in counts (pitch, roll, yaw, shoulder, elbow) and top speeds in counts a second.
 REACH = (200, 200, 250, 350, 350)
 SPEEDS = (900, 1300, 1000, 800, 800)
-CLIPS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "acknowledge": 2.0, "curious": 3.0, "happy": 4.0}
+CLIPS = GESTURE_SECONDS  # the body's own gestures, as long as lm sim plays them: nod 3.1 s, ...
 PRIORITIES = ("person", "safety", "conversation", "skill", "idle")
 MOOD_FIELDS = {"gesture", "mood", "level", "move", "source", "priority"}
 TALKING = ("listening", "thinking", "speaking")
 
 
 class FakeLamp(FakeBridge):
-    def __init__(self, *, time_scale: float = 1.0, think_fast_text: str = "Good work today. Rest well.",
+    def __init__(self, *, fast: bool = False, think_fast_text: str = "Good work today. Rest well.",
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
                  slow_delay: float = 2.0) -> None:
-        super().__init__()
-        self.time_scale = time_scale  # gestures and says take their time divided by this
+        super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
         self.slow_delay = slow_delay
@@ -63,15 +58,18 @@ class FakeLamp(FakeBridge):
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
         self.says: list[str] = []
+        self.said_at: list[float] = []  # when each began to be said
         self.say_outcome: dict[str, Any] | None = None  # a test may make the voice refuse every say
         self.not_rendered = 0  # this many says are refused first, as a slow speech service refuses
         self.answer_mid_move = False  # think slow answers 0.15 s after a move has begun (the reviewer's probe)
+        self.drop_why: str | None = None  # the body drops every gesture and move, saying this (asleep, say)
         latest = {
             "room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
             "light/state": "lamp_msgs/Light", "light/command": "lamp_msgs/Light",
             "expression/state": "lamp_msgs/ExpressionState", "voice/state": "lamp_msgs/VoiceState",
             "air/state": "lamp_msgs/AirState", "ears/level": "lamp_msgs/RoomSound",
             "ears/classes": "lamp_msgs/SoundClasses", "voice/mute": "lamp_msgs/VoiceMute",
+            "body/limits": "lamp_msgs/BodyLimits",
         }
         for topic, schema in latest.items():
             self.add_topic(topic, schema, kind="latest")
@@ -149,6 +147,7 @@ class FakeLamp(FakeBridge):
         sitting = int(now - self.sitting_since) if self.sitting_since else 0
         activity = {"state": self.activity, "for_s": sitting, "sitting_s": sitting, "baseline": sitting > 120}
         self.kept.update({
+            "body/limits": LIMITS,
             "room/presence": presence, "room/activity": activity, "light/state": dict(self.light),
             "light/command": dict(self.light), "voice/state": {"state": self.voice}, "voice/mute": {"muted": False},
             "expression/state": {"stamp": {"clock_id": self.clock_id, "at_us": int((now - self.boot) * 1e6),
@@ -212,6 +211,7 @@ class FakeLamp(FakeBridge):
             why = check_move(name, frames, step)
         if why is None and self._playing is not None:
             why = "dropped: another gesture plays"
+        why = why or self.drop_why
         threading.Thread(target=self._play, args=(name, seconds, why, priority), daemon=True).start()
         return {"sent": True}
 
@@ -223,7 +223,7 @@ class FakeLamp(FakeBridge):
         playing = {"name": name, "priority": priority, "ended": False}
         self._playing = playing
         self._gesture(name, "began")
-        time.sleep(seconds / self.time_scale)
+        time.sleep(0 if self.fast else seconds)
         if not playing["ended"]:  # one a conversation ended said so already
             self._playing = None
             self._gesture(name, "over")
@@ -244,8 +244,9 @@ class FakeLamp(FakeBridge):
         if not text or len(text.encode()) > 900 or any(not c.isprintable() for c in text):
             return {"outcome": "refused", "why": "no text, over 900 bytes, or a control character"}
         self.says.append(text)
+        self.said_at.append(time.monotonic())
         self.emit("voice/said", {"text": text, "final": True})
-        time.sleep(min(3.0, 0.06 * len(text.split())) / self.time_scale)
+        time.sleep(0 if self.fast else SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))  # as lm sim says it
         return {"outcome": "spoken"}
 
     def _think_fast(self, request: dict[str, Any]) -> dict[str, Any]:

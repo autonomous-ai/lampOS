@@ -1,12 +1,15 @@
 """Run a showcase program against the fake lamp, as a developer runs it: python main.py, with LAMP set.
 
 The programs are the showcase's own folders (showcase/<name>/main.py). Every program a test starts must
-not have crashed: a traceback in its output fails the test, whatever the test asserted."""
+not have crashed: a traceback in its output fails the test, whatever the test asserted; nor asked a joint
+past where it reaches on a product lamp (the kit's warning, "past its reach on this lamp"). The fake lamp
+takes a lamp's time, as lm sim does; a test marked ``fast`` has it take none."""
 
 from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -64,6 +67,11 @@ class Program:
     def alive(self) -> bool:
         return self.process.poll() is None
 
+    def interrupt(self) -> int:
+        """Ctrl-C, as a developer stops it: its exit code."""
+        self.process.send_signal(signal.SIGINT)
+        return self.ends(10)
+
     def said(self, text: str) -> bool:
         return any(text in line for line in self.lines)
 
@@ -79,9 +87,13 @@ class Program:
                 self.process.kill()
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "fast: the fake lamp's gestures, moves and says take no time")
+
+
 @pytest.fixture
-def fake():
-    lamp = FakeLamp()
+def fake(request):
+    lamp = FakeLamp(fast=request.node.get_closest_marker("fast") is not None)
     yield lamp
     lamp.close()
     assert lamp.violations == []
@@ -101,6 +113,7 @@ def run(fake, tmp_path):
         program.stop()
     for program in started:
         assert not program.crashed(), f"{program.name} crashed:\n" + "\n".join(program.lines[-30:])
+        assert not program.said("past its reach"), f"{program.name} asked past a joint's reach:\n" + "\n".join(program.lines)
 
 
 def calls(lamp: FakeLamp, service: str) -> list:
