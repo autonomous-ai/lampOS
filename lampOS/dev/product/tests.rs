@@ -206,6 +206,286 @@ fn developer_product_unit_uses_validated_connect_sdk_setting_and_no_provider_key
     assert!(crate::install::RESET_PLAN.contains("\"/etc/lampOS/kit\""));
 }
 
+/// The `[Service]` lines of each product unit (`deploy/product/*.service`),
+/// by file name, comments and blank lines left out.
+fn product_services() -> Vec<(String, Vec<String>)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    let mut units = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_none_or(|extension| extension != "service")
+        {
+            continue;
+        }
+        let mut inside = false;
+        let mut lines = Vec::new();
+        for line in fs::read_to_string(&path).unwrap().lines().map(str::trim) {
+            if line.starts_with('[') {
+                inside = line == "[Service]";
+            } else if inside && !line.is_empty() && !line.starts_with('#') {
+                lines.push(line.to_owned());
+            }
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        units.push((name, lines));
+    }
+    units.sort();
+    units
+}
+
+/// Every value `key=` sets in `lines`, each list split into its words.
+fn values<'a>(lines: &'a [String], key: &str) -> Vec<&'a str> {
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .flat_map(str::split_whitespace)
+        .collect()
+}
+
+/// A unit's path as systemd takes it: no `-` or `+` before it, and the
+/// specifiers the product's units use for folders filled in.
+fn system_path(path: &str) -> String {
+    path.trim_start_matches(['-', '+'])
+        .replace("%S", "/var/lib")
+        .replace("%t", "/run")
+        .replace("%E", "/etc")
+        .trim_end_matches('/')
+        .to_owned()
+}
+
+/// What the bridge runs, a program anyone on the lamp's network deploys
+/// included, runs as `lampos`, as lamp-cloud, lamp-control, lamp-tasks and
+/// other parts do (#9418). So nothing another part keeps is in its view:
+/// every other product unit's `StateDirectory=`, `ConfigurationDirectory=`,
+/// private `RuntimeDirectory=` (no access for others), credentials (the
+/// files `LoadCredential=` reads and systemd's folder for them),
+/// `ReadWritePaths=` and `EnvironmentFile=`, the folders the tmpfiles make
+/// private, all the factory reset wipes and the agents' homes and keys are
+/// each under one of the bridge's `InaccessiblePaths=-…`, but what the
+/// bridge itself uses (`kept`) and the system's own folders (`whole`). Read
+/// from every unit file, so a new part's state is held to it too.
+#[test]
+fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
+    // What the bridge itself uses, and all under it, with why.
+    let kept = [
+        (
+            "/run/lampos-bus",
+            "the bus: every topic it serves, every publish",
+        ),
+        (
+            "/run/lampos-tasks",
+            "lamp-tasks' sockets: tasks/call, think/fast and think/slow",
+        ),
+        ("/run/lampos-actions", "actions/call and actions/tools"),
+        ("/run/lampos-skills", "skills/call and skills/tools"),
+        ("/run/lampos-say", "voice/say"),
+        ("/run/lampos-schedule", "schedule/call"),
+        ("/run/lampos-body", "body/mood and body/gaze"),
+        (
+            "/run/lampos-eyes",
+            "eyes/who, and camera/jpeg from the eyes' sight file",
+        ),
+        (
+            "/etc/systemd/system",
+            "the units, any user's to read: its condition reads the Connect SDK setting there",
+        ),
+        (
+            "/var/lib/lampOS/skills",
+            "the lamp's skills, read only: a skill pushed from the kit is checked against them",
+        ),
+        (
+            "/var/lib/lampOS/skills-dev",
+            "the skills pushed before, read only, for the same check",
+        ),
+        (
+            "/opt/lampOS",
+            "the lamp's programs, root's and read only: the bridge's own and lamp-setup's",
+        ),
+        ("/usr/local/libexec", "programs, root's and read only"),
+        (
+            "/run/resolvconf",
+            "the resolver's settings, for a deployed program to look up a name",
+        ),
+    ];
+    // Folders other parts may write that hold the whole system, not one
+    // part's state: only each itself; anything a unit names under one is held.
+    let whole = ["/etc", "/run", "/tmp", "/var/lib/lampOS"];
+
+    let units = product_services();
+    let bridge = &units.iter().find(|(name, _)| name == BRIDGE).unwrap().1;
+    let hidden: Vec<String> = values(bridge, "InaccessiblePaths")
+        .into_iter()
+        .map(|path| {
+            assert!(
+                path.starts_with('-'),
+                "InaccessiblePaths={path}: write -{path}, so a lamp without it still starts the bridge"
+            );
+            system_path(path)
+        })
+        .collect();
+    let own: Vec<String> = values(bridge, "StateDirectory")
+        .into_iter()
+        .map(|folder| format!("/var/lib/{folder}"))
+        .collect();
+
+    let mut private: Vec<(String, String)> = Vec::new();
+    for (name, lines) in &units {
+        if name == BRIDGE {
+            continue;
+        }
+        let dynamic = lines.iter().any(|line| line == "DynamicUser=yes");
+        for folder in values(lines, "StateDirectory") {
+            let root = if dynamic {
+                "/var/lib/private"
+            } else {
+                "/var/lib"
+            };
+            private.push((format!("{root}/{folder}"), format!("{name}'s state")));
+        }
+        for folder in values(lines, "ConfigurationDirectory") {
+            private.push((format!("/etc/{folder}"), format!("{name}'s settings")));
+        }
+        let mode = values(lines, "RuntimeDirectoryMode")
+            .last()
+            .map_or(0o755, |mode| u32::from_str_radix(mode, 8).unwrap());
+        if mode & 0o007 == 0 {
+            for folder in values(lines, "RuntimeDirectory") {
+                private.push((format!("/run/{folder}"), format!("{name}'s {mode:04o}")));
+            }
+        }
+        let mut credentials = false;
+        for key in ["LoadCredential", "LoadCredentialEncrypted"] {
+            for value in values(lines, key) {
+                credentials = true;
+                // `ID:PATH`; a PATH that is not absolute names a credential, not a file.
+                if let Some((_, path)) = value.split_once(':')
+                    && path.starts_with('/')
+                {
+                    private.push((path.to_owned(), format!("{name}'s {key}=")));
+                }
+            }
+        }
+        for key in [
+            "SetCredential",
+            "SetCredentialEncrypted",
+            "ImportCredential",
+        ] {
+            credentials |= !values(lines, key).is_empty();
+        }
+        if credentials {
+            let folder = format!("/run/credentials/{name}");
+            private.push((folder, format!("{name}'s credentials")));
+        }
+        for key in ["ReadWritePaths", "EnvironmentFile"] {
+            for value in values(lines, key) {
+                private.push((system_path(value), format!("{name}'s {key}=")));
+            }
+        }
+    }
+    let tmpfiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/lampos.conf");
+    for line in fs::read_to_string(tmpfiles).unwrap().lines() {
+        if let ["d", path, mode, ..] = line.split_whitespace().collect::<Vec<_>>()[..]
+            && u32::from_str_radix(mode, 8).is_ok_and(|mode| mode & 0o007 == 0)
+        {
+            private.push((path.to_owned(), format!("lampos.conf's {mode}")));
+        }
+    }
+    let plan: serde_json::Value = serde_json::from_str(crate::install::RESET_PLAN).unwrap();
+    for path in plan["wipe"].as_array().unwrap() {
+        private.push((path.as_str().unwrap().to_owned(), "the reset's".into()));
+    }
+    for path in [
+        crate::openclaw_install::PLACE,
+        crate::hermes_install::PLACE,
+        crate::hermes_gateway::KEY_DIR,
+        crate::agent_ns::wrapper::HOMES,
+    ] {
+        private.push((path.to_owned(), "an agent's home or key".into()));
+    }
+
+    let under =
+        |path: &str, folder: &str| path == folder || path.starts_with(&format!("{folder}/"));
+    let open: Vec<String> = private
+        .iter()
+        .filter(|(path, _)| {
+            !own.iter().any(|own| under(path, own))
+                && !whole.contains(&path.as_str())
+                && !kept.iter().any(|(kept, _)| under(path, kept))
+                && !hidden.iter().any(|hidden| under(path, hidden))
+        })
+        .map(|(path, why)| format!("{path} ({why})"))
+        .collect();
+    assert!(
+        open.is_empty(),
+        "{BRIDGE} can reach another part's state: add InaccessiblePaths=-PATH for each\n{}",
+        open.join("\n")
+    );
+    for (path, why) in kept {
+        assert!(
+            !hidden
+                .iter()
+                .any(|hidden| under(path, hidden) || under(hidden, path)),
+            "{path} is hidden from the bridge, which uses it: {why}"
+        );
+    }
+    // Read, not given: a walk that found nothing would pass on nothing.
+    for known in [
+        "/var/lib/lampos-cloud",
+        "/var/lib/lampos-control",
+        "/var/lib/lampos-tasks",
+        "/run/credentials/lamp-cloud.service",
+        "/etc/lampOS/setup/backend.json",
+        "/run/lampos-photos",
+    ] {
+        assert!(private.iter().any(|(path, _)| path == known), "{known}");
+    }
+    assert!(private.len() > 100, "{}", private.len());
+}
+
+/// What the bridge runs is held to limits, the bridge with it (#9418): 1 GiB
+/// of memory, 512 tasks and two cores together, a program past the memory
+/// killed alone, Unix and IP sockets only, and the kernel's settings,
+/// modules, control groups, clock and realtime out of reach. No system-call
+/// filter: one could break what a developer's Python does.
+#[test]
+fn the_bridge_and_what_it_runs_are_held_to_limits() {
+    let units = product_services();
+    let bridge = &units.iter().find(|(name, _)| name == BRIDGE).unwrap().1;
+    for set in [
+        "MemoryMax=1G",
+        "OOMPolicy=continue",
+        "TasksMax=512",
+        "CPUQuota=200%",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        "ProtectKernelTunables=yes",
+        "ProtectKernelModules=yes",
+        "ProtectControlGroups=yes",
+        "RestrictSUIDSGID=yes",
+        "LockPersonality=yes",
+        "RestrictRealtime=yes",
+        "ProtectClock=yes",
+        "NoNewPrivileges=yes",
+        "ProtectSystem=strict",
+        "ProtectHome=yes",
+        "PrivateTmp=yes",
+    ] {
+        let key = &set[..=set.find('=').unwrap()];
+        let found: Vec<&str> = bridge
+            .iter()
+            .map(String::as_str)
+            .filter(|line| line.starts_with(key))
+            .collect();
+        assert_eq!(found, [set], "{key} once");
+    }
+    assert!(
+        !bridge
+            .iter()
+            .any(|line| line.starts_with("SystemCallFilter="))
+    );
+}
+
 #[test]
 fn developer_already_off_failed_stray_bridge_stop_keeps_retry_debt() {
     let (_root, p) = lamp();

@@ -31,6 +31,17 @@ its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
 left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
 design says.
 
+Under the product unit (`deploy/product/lamp-bridge.service`, #9438) the
+paths of every other part's state, settings and credentials are hidden from
+the bridge and all it runs, a deployed app included (`InaccessiblePaths=`);
+it keeps the bus, the sockets its services call, the eyes' sight file, its
+own store, the lamp's skills folders (read only) and the Connect SDK setting
+its condition reads. Together they have at most 1 GiB of memory (an app past
+it is ended alone, and the bridge starts it again), 512 tasks and two of the
+lamp's 8 cores, and Unix and IP sockets only. lamp-update's test
+`the_bridge_reaches_no_other_parts_state_config_or_credentials` holds every
+product unit's paths to it.
+
 ## What is done
 
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
