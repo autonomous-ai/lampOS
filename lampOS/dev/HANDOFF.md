@@ -261,9 +261,14 @@ reference are Builder #3's.
   `lamp.testing.SimApps` serves apps/deploy, start, stop, remove, list and logs as
   dev/bridge/src/apps.rs does (its name rule, 5 MiB, plain relative paths, the entry among the
   files, restart on-failure or always, the last 200 lines, a failed program again after 1 s
-  doubling to 30 s, a finished one kept so, SIGTERM then SIGKILL 2 s later to its group), each
+  doubling to 30 s, a finished one kept so), each
   program run for real as `python -I -u` with LAMP the simulated lamp's and LAMP_APP its name,
-  its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. The
+  its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. However a
+  program ends (a stop, a removal, a redeploy, the simulated lamp's end or its own exit), all of
+  its process group ends with it, as the bridge's end_group: SIGTERM, SIGKILL 2 s later to what
+  is left, and it is stopped or finished, or started again, only once none of the group is left;
+  some of it outliving SIGKILL keeps it stopping, and a stop, start, redeploy or removal fails,
+  saying so (0.1.45, Tests' P2 on #9519: a child that ignored SIGTERM outlived `lm stop`). The
   reflex tutorial (05), the showcase's four looping programs and cli.md's heartbeat run under
   `lamp.run(main)`; the tutorials' tests run main in place.
 - **Physical Skills (0.1.41, #9467):** `lm skill check|push|ls|rm` and `lamp.skills`
