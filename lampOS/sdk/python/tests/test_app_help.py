@@ -42,6 +42,8 @@ def test_the_stores_refusals_come_in_the_stores_words(tmp_path):
     assert any("help.en: 1 to 300 bytes" in e for e in errors({"en": "x" * 301}))
     assert any("at most 3 lines" in e for e in errors({"en": "a\nb\nc\nd"}))
     assert any("is not a language key" in e for e in errors({"en": "hi", "EN-us": "hi"}))
+    assert any("is not a language key" in e for e in errors({"en": "hi", "vi\n": "hi"}))  # `$` would let a trailing newline through
+    assert any("is not a language key" in e for e in errors({"en": "hi", "pt-br\n": "hi"}))
     assert not errors({"en": "It doesn't need anything."})  # an apostrophe passes
     assert not errors({})  # empty is no help
 
