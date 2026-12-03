@@ -43,6 +43,7 @@ import struct
 import threading
 import time
 import logging
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 from websockets.sync.server import ServerConnection, serve
 
-from .client import COLOURS, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
+from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
 NO_ANSWER = object()  # a service handler's return for a call it never answers
@@ -365,11 +366,15 @@ class FakeBridge:
                 self.clients.remove(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
 
-    def _violation(self, client: Client, text: str) -> None:
+    def _violation(self, client: Client, text: str, said: str | None = None) -> None:
+        """Keep a client's break of the spec, and tell the client in an error status: in the
+        bridge's own words where it has some (``said``, from dev/bridge/src client.rs), else
+        ``text``. ``said`` empty sends no status, as the bridge sends none."""
         with self.lock:
             if self.record:
                 self.violations.append(text)
-        client.json({"op": "status", "level": 2, "message": text})
+        if said != "":
+            client.json({"op": "status", "level": 2, "message": text if said is None else said})
 
     def _on_text(self, client: Client, text: str) -> None:
         try:
@@ -407,10 +412,12 @@ class FakeBridge:
             sub, channel = each.get("id"), each.get("channelId")
             if not isinstance(sub, int) or not isinstance(channel, int):
                 self._violation(client, f"a subscription without integer ids: {each}")
-            elif sub in client.subscriptions or sub in client.ended:
+            elif sub in client.subscriptions:
+                self._violation(client, f"subscription id {sub} used twice", f"subscription {sub} is in use already")
+            elif sub in client.ended:
                 self._violation(client, f"subscription id {sub} used twice")
             elif channel not in self.channels:
-                self._violation(client, f"subscribe to unknown channel {channel}")
+                self._violation(client, f"subscribe to unknown channel {channel}", f"there is no channel {channel}")
             elif channel in client.subscriptions.values():
                 self._violation(client, f"a second subscription to channel {channel}")
             else:
@@ -510,9 +517,9 @@ class FakeBridge:
             encoding = data[13 : 13 + length].decode()
             service = self.services.get(service_id)
             failure = {"op": "serviceCallFailure", "serviceId": service_id, "callId": call_id}
-            if service is None:
-                self._violation(client, f"a call to unknown service {service_id}")
-                client.json(dict(failure, message="no such service"))
+            if service is None:  # the bridge fails the call, and says nothing else
+                self._violation(client, f"a call to unknown service {service_id}", "")
+                client.json(dict(failure, message="there is no such service"))
                 return
             if encoding not in self.encodings:
                 self._violation(client, f"a call in an encoding not offered: {encoding}")
@@ -635,6 +642,16 @@ def lamp_bridge(**options: Any) -> FakeBridge:
     return bridge
 
 
+def mirror_pages() -> Path | None:
+    """Mirror's built pages for lm sim: the wheel's lamp/mirror, else a lampOS checkout's
+    dev/mirror/dist; None when neither is here."""
+    here = Path(__file__).resolve().parent
+    for pages in (here / "mirror", here.parents[2] / "mirror" / "dist"):
+        if (pages / "index.html").is_file():
+            return pages
+    return None
+
+
 def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
     """room/presence said again every second, as the eyes say it (at least every 1 s): the kept
     value, a program's own publish included, so listen("room/presence", timeout=3), the guide's
@@ -655,11 +672,27 @@ def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
 SAY_SECONDS, SAY_SECONDS_A_CHARACTER = 1.0, 0.06
 
 
+# The voice's own checks of a say (crates/voice say.rs parse_from), in its words.
+SAY_FIELDS = ("note", "text", "from", "sound", "clip", "recording", "cue")
+SAY_ONE_OF = "exactly one of note, text, from, sound, clip, recording and cue"
+SAY_WORDS = "note or text is 1 to 900 bytes, with no control characters"
+
+
 def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
-    """voice/say, answered once said, in a lamp's time; at once when the bridge is fast."""
-    text = request.get("text")
-    if not bridge.fast and isinstance(text, str):
-        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))
+    """voice/say as the voice answers it. A request without exactly one of its fields, or with
+    empty, long or control-character text, is refused in the voice's words. Otherwise it is said
+    in a lamp's time, or at once on a fast bridge."""
+    given = [field for field in SAY_FIELDS if request.get(field) is not None]
+    if len(given) != 1:
+        return {"outcome": "refused", "why": SAY_ONE_OF}
+    words = request[given[0]]
+    if given[0] in ("note", "text") and not (
+        isinstance(words, str) and words.strip() and len(words.encode()) <= 900
+        and not any(unicodedata.category(char) == "Cc" for char in words)
+    ):
+        return {"outcome": "refused", "why": SAY_WORDS}
+    if not bridge.fast and isinstance(words, str):
+        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words))
     return {"outcome": "spoken"}
 
 
@@ -736,7 +769,8 @@ class FakeBody:
     unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH). A move with a frame past a
     joint's reach (body/limits' where it says one, else the product's, PRODUCT_REACH) is dropped as
     it is read, as a lamp's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
-    lm sim played a yaw of 341 counts that a lamp refuses past 250)."""
+    lm sim played a yaw of 341 counts that a lamp refuses past 250). So is a gesture it hasn't:
+    body/limits' names, else the product's six (GESTURES)."""
 
     def __init__(
         self,
@@ -855,10 +889,11 @@ class FakeBody:
             self.asked.append(request)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
-        known = (self.bridge.kept.get("body/limits") or {}).get("gestures")
-        if request.get("gesture") is not None and known and name not in known:
-            # #9484 (first/kit-drop-why at 9582b16a8f): a name the body hasn't is dropped as it is
-            # read, at once, its message as the body's own test has it.
+        # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
+        # lm sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
+        # body's reason (first/kit-drop-why at 9582b16a8f).
+        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
+        if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
             return {"sent": True}
