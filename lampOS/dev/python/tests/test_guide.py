@@ -150,8 +150,9 @@ def test_the_repository_front_page_is_this_start_page():
     spec.loader.exec_module(front)
     page = (GUIDE.parents[2] / "README.md").read_text()
     assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 lampOS/dev/root_readme.py"
-    # The banner: a GIF, which plays by itself; GitHub shows only its own uploads.
-    assert page.startswith("![The lamp, moving and lighting up](https://github.com/user-attachments/assets/")
+    # The banner: a GIF in the repository, which plays by itself.
+    assert page.startswith(f"![The lamp, moving and lighting up]({front.GIF})")
+    assert (GUIDE.parents[2] / front.GIF).stat().st_size < 10_000_000
     for target in re.findall(r"\]\((lampOS/dev/[^)#]*)", page):
         assert (GUIDE.parents[2] / target).exists(), target
 
