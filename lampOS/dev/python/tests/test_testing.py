@@ -153,3 +153,88 @@ def test_lm_fake_says_its_address_as_json_and_a_port_in_use_plainly(capsys, monk
         assert cli.main(["fake", "--port", str(port)]) == 1
     out, err = capsys.readouterr()
     assert out == "" and err.startswith(f"lm: no pretend lamp on port {port}: "), err
+
+
+def test_a_plain_publish_on_a_topic_declared_latest_is_kept(bridge, conn):
+    # Builder #4's P2 on #9506 at 27b9bbe718: the fake kept a value only for a publisher that said
+    # lamp_kind latest; the bridge (client.rs at 9df893894e) takes a topic declared latest as
+    # latest without it. A new listener got someone=True, the value from before.
+    said = {"someone": False, "nobody_s": 10, "by": "face"}
+    conn.publish("room/presence", said)
+    conn.flush()
+    until(lambda: ("room/presence", said) in bridge.published)
+    with lamp.connect(f"127.0.0.1:{bridge.port}") as later:
+        assert later.latest("room/presence", timeout=2) == said
+
+
+def test_a_topic_a_program_made_stays_while_latest_and_goes_while_event():
+    # As the bridge at a605cf6700: once no client publishes on a topic a client made, it goes at a
+    # rescan past 10 s (here 0.3 s), unless it was declared latest, a program's state, which stays
+    # with its value; a later publisher makes it again.
+    bridge = lamp_bridge(unpublished_for=0.3, rescan=0.05)
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as publisher:
+            publisher.publish("team/state", {"score": 3}, latest=True)
+            publisher.publish("team/beep", {"n": 1})
+            publisher.flush()
+            until(lambda: len(bridge.published) == 2)
+        time.sleep(0.6)
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as later:
+            names = [each["topic"] for each in later.topics()]
+            assert "team/state" in names and "team/beep" not in names
+            assert later.latest("team/state", timeout=2) == {"score": 3}
+            later.publish("team/beep", {"n": 2})
+            later.flush()
+            until(lambda: "team/beep" in [each["topic"] for each in later.topics()])
+    finally:
+        bridge.close()
+
+
+def test_lm_fake_keeps_nothing_of_what_it_was_sent(capsys, monkeypatch):
+    # Builder #4's P2 on #9506 at 27b9bbe718: lm fake, meant to run until Ctrl-C, kept every
+    # message and call it was ever sent (32 payloads of 256 KiB, all kept, with no client left).
+    from lamp import cli
+
+    made: list = []
+    real = lamp.testing.lamp_bridge
+
+    def kept_hold_of(**options):
+        made.append(real(**options))
+        return made[-1]
+
+    def a_program_then_ctrl_c(seconds):
+        bridge = made[0]
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as program:
+            for n in range(8):
+                program.publish("team/blob", {"n": n, "data": "x" * 65536})
+            program.call("voice/say", {"text": "hi"})
+            program.gesture("nod")
+            program.flush()
+        until(lambda: not bridge.clients)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(lamp.testing, "lamp_bridge", kept_hold_of)
+    monkeypatch.setattr(cli, "time", types.SimpleNamespace(sleep=a_program_then_ctrl_c))
+    assert cli.main(["fake"]) == 0
+    bridge = made[0]
+    assert (bridge.record, bridge.published, bridge.calls, bridge.ops, bridge.violations) == (False, [], [], [], [])
+    capsys.readouterr()
+
+
+def test_a_bridge_that_records_nothing_keeps_nothing_in_its_parts():
+    bridge = lamp_bridge(record=False)
+    body, agent = FakeBody(bridge), FakeAgent(bridge)
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as program:
+            program.gesture("nod")
+            assert program.think_slow("Plan my evening", timeout=10)
+        assert (body.asked, agent.requests, bridge.calls, bridge.ops) == ([], [], [], [])
+    finally:
+        bridge.close()
+
+
+def until(ready, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not ready():
+        assert time.monotonic() < deadline, "waited in vain"
+        time.sleep(0.01)
