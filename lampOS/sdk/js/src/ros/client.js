@@ -146,6 +146,9 @@ export class Ros {
     this.idle = [];
     this.gone = null;
     this.closing = false;
+    // `ros.trace = (event) => ...` sees every frame: { at (performance.now(), ms), dir: 'out' | 'in', data, isBinary }, `out` as it is handed to the
+    // socket, `in` as it is received, before anything is read of it. For a latency probe (examples/ros-latency.js); null costs nothing.
+    this.trace = null;
     this.advertised = false;
     this.offered = false;
     this.ready = new Promise((resolve) => { this.becameReady = resolve; });
@@ -360,6 +363,7 @@ export class Ros {
   write(data) {
     if (this.gone) throw this.gone;
     if (this.ws.readyState !== WebSocket.OPEN) throw new NotConnected('the connection to the lamp is not open');
+    this.trace?.({ at: performance.now(), dir: 'out', data, isBinary: typeof data !== 'string' });
     this.sending += 1;
     this.ws.send(data, (error) => {
       this.sending -= 1;
@@ -369,6 +373,7 @@ export class Ros {
   }
 
   onMessage(data, isBinary) {
+    this.trace?.({ at: performance.now(), dir: 'in', data, isBinary });
     try {
       if (isBinary) this.onBinary(wire.serverBinary(data));
       else this.onText(wire.parseText(data.toString()));
@@ -381,7 +386,7 @@ export class Ros {
   onText(message) {
     debug.frame('<-', message);
     switch (message.op) {
-      case 'serverInfo': this.info = message; break;
+      case 'serverInfo': this.info = message; this.serverInfoAt ??= performance.now(); break;
       case 'status': this.said.push({ at: Date.now(), level: message.level, text: String(message.message ?? '') }); if (this.said.length > 64) this.said.shift(); break;
       case 'advertise': for (const channel of message.channels ?? []) this.onAdvertise(channel); this.advertised = true; this.maybeReady(); break;
       case 'unadvertise': for (const id of message.channelIds ?? []) this.onUnadvertise(id); break;

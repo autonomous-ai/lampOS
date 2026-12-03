@@ -689,6 +689,8 @@ The calls, each as the Python SDK's `lampos.ros` (the same names in camelCase, t
 - Errors, all `LampError`s with a `code`: `RosError`, `NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService`, `ServiceError`.
 - `wire`: the Foxglove v1 frame codec the layer uses.
 
+`examples/ros-latency.js` measures the layer on a lamp: connect, a subscribe's first message, the steady rate and largest gap of `body/joint_states` and `room/presence`, a service call's round trip, and a publish on `demo/ping` read back on a second connection; each min / median / max over `--runs` (20), with its boundaries printed under the table. It is silent (`body/gaze` and `light/request`) unless you add `--speak`. `ros.trace = (event) => ...` is the hook it reads frames through.
+
 In tests, `FakeLamp` from `lampos/testing` answers the op `ros` as a kit-style bridge: `await fake.connectRos()` returns a connected `ros`; `fake.ros.publish(topic, message)`, `fake.ros.service(name, handler)`, `fake.ros.calls(name)` and `fake.ros.heard(topic)` drive and read it. Its default grants include `bus`; without it the op is refused `no_grant`, as on a lamp.
 
 ## Reference

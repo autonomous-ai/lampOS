@@ -29,7 +29,9 @@ const OWN = /^(app|demo)\/[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 const nowNs = () => BigInt(Date.now()) * 1_000_000n;
 
 export class RosBridge {
-  constructor({ topics = DEFAULT_TOPICS, services = DEFAULT_SERVICES } = {}) {
+  // `streams`: { topic: hz }, topics the lamp's own part says that often (`{ 'body/joint_states': 20 }`): what a rate probe measures.
+  constructor({ topics = DEFAULT_TOPICS, services = DEFAULT_SERVICES, streams = {} } = {}) {
+    this.timers = [];
     this.channels = new Map();   // topic -> { id, topic, schemaName, kind, kept }
     this.nextChannel = 1;
     this.handlers = new Map();   // service name -> { id, handler }
@@ -39,7 +41,18 @@ export class RosBridge {
     this.called = [];            // { name, request }
     for (const [topic, [schemaName, kind, kept]] of Object.entries(topics)) this.addTopic(topic, schemaName, kind, kept);
     for (const name of services) this.service(name, name === 'dev/echo' ? (request) => request : () => ({}));
+    for (const [topic, hz] of Object.entries(streams)) this.stream(topic, hz);
   }
+
+  // Says a little different message on `topic` `hz` times a second, until close().
+  stream(topic, hz) {
+    let n = 0;
+    const timer = setInterval(() => { n += 1; this.publish(topic, { name: ['base_yaw'], position: [Math.sin(n / 10)], n }); }, 1000 / hz);
+    timer.unref();
+    this.timers.push(timer);
+  }
+
+  close() { for (const timer of this.timers.splice(0)) clearInterval(timer); }
 
   addTopic(topic, schemaName = 'json', kind = 'event', kept = null) {
     const known = this.channels.get(topic);

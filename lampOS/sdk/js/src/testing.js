@@ -671,6 +671,7 @@ export class FakeLamp {
   async stop() {
     // A test may have dropped or closed it already (a lease held on a dead
     // socket): that must not mask the test's own result.
+    this.ros.close();
     try {
       for (const lamp of this.connected ?? []) await lamp.close().catch(() => {});
       this.connected = [];

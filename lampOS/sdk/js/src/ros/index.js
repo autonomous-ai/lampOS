@@ -30,7 +30,10 @@ export * as wire from './wire.js';
 // Connects as `Lamp.connect(lamp, options)` does (the pairing hello), then switches the connection to the bus with op `ros`. With `lamp`
 // an already connected `Lamp`, its connection is the one switched: it can no longer be used for control requests.
 export async function connect(lamp, options = {}) {
-  const { timeout = 5000, ...rest } = options;
+  // `timing`, an object the call fills (performance.now() ms): start (before the socket opens), hello (the pairing's hello answered),
+  // rosSent, rosOk (the lamp's ok of `ros`) and serverInfo (the first serverInfo frame received): for a latency probe.
+  const { timeout = 5000, timing = null, ...rest } = options;
+  if (timing) timing.start = performance.now();
   let connection = lamp;
   if (!(lamp instanceof Lamp)) {
     // `lamp` is a pairing's id, a kept host or an address, or nothing (then `LAMP`, else the only pairing): see door.js.
@@ -38,24 +41,29 @@ export async function connect(lamp, options = {}) {
     const [pairing, address] = choose(keyring, lamp ?? null, rest.host ?? null);
     connection = await Lamp.connect(pairing ? pairing.lamp : lamp, { ...rest, keyring, host: address ?? undefined });
   }
+  if (timing) timing.hello = performance.now();
   const { ws } = connection;
   ws.removeAllListeners('message');
   const id = connection.nextId;
   connection.nextId += 1;
   // Every frame after the answer (serverInfo, the channels) is held until the bus layer is attached: none is lost between.
   const held = [];
-  const hold = (data, isBinary) => held.push([data, isBinary]);
+  const hold = (data, isBinary) => {
+    if (timing && timing.serverInfo === undefined && !isBinary && data.toString().includes('"serverInfo"')) timing.serverInfo = performance.now();
+    held.push([data, isBinary]);
+  };
   const answer = new Promise((resolve, reject) => {
     ws.once('close', () => reject(new Error('the connection closed before the lamp answered ros')));
     ws.on('message', (data, isBinary) => {
       if (!isBinary) {
         let frame = null;
         try { frame = JSON.parse(data.toString()); } catch { /* not for this */ }
-        if (frame?.re === id) { resolve(frame); return; }
+        if (frame?.re === id) { if (timing) timing.rosOk = performance.now(); resolve(frame); return; }
       }
       hold(data, isBinary);
     });
   });
+  if (timing) timing.rosSent = performance.now();
   ws.send(JSON.stringify({ id, op: 'ros' }));
   let reply;
   let timer;
@@ -66,5 +74,7 @@ export async function connect(lamp, options = {}) {
   ws.removeAllListeners('message');
   const ros = new Ros(ws, { lamp: connection });
   for (const [data, isBinary] of held) ros.onMessage(data, isBinary);
-  return ros.open(timeout);
+  await ros.open(timeout);
+  if (timing && timing.serverInfo === undefined) timing.serverInfo = ros.serverInfoAt;
+  return ros;
 }
