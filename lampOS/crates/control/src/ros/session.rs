@@ -155,43 +155,26 @@ where
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         ctx,
     };
-    session.channels = session.list();
-    let mut again = tokio::time::interval(reread);
-    again.tick().await;
-    if session.hello().await.is_ok() {
-        loop {
-            tokio::select! {
-                _ = &mut write => break,
-                incoming = stream.next() => {
-                    heard.touch();
-                    let sent = match incoming {
-                        Some(Ok(Message::Text(text))) => session.text(text.as_str()).await,
-                        Some(Ok(Message::Binary(data))) => session.binary(&data).await,
-                        Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                        Some(Ok(_)) => Ok(()),
-                    };
-                    if sent.is_err() {
-                        break;
-                    }
-                }
-                _ = again.tick() => {
-                    if session.read_again().await.is_err() {
-                        break;
-                    }
-                }
-            }
-            while session.tasks.try_join_next().is_some() {}
+    // The writer is polled beside the reading, never only between two of its
+    // steps: a step that waits for room in the queue (a status for each of
+    // thousands of entries) is waiting on the writer.
+    let written = {
+        let read = session.serve(&mut stream, &heard, reread);
+        tokio::pin!(read);
+        tokio::select! {
+            _ = &mut write => true,
+            () = &mut read => false,
         }
-    }
+    };
     // Every subscription, call and publisher ends with the connection.
     session.tasks.abort_all();
     drop(session);
     drop(out);
-    if tokio::time::timeout(DRAIN_WITHIN, &mut write)
-        .await
-        .is_err()
-    {
-        // The writer is dropped with the sink: the socket closes.
+    // A writer that has ended is never polled again; one that has not is
+    // given a moment to write what waits. Past it, it is dropped with the
+    // sink: the socket closes.
+    if !written {
+        let _ = tokio::time::timeout(DRAIN_WITHIN, &mut write).await;
     }
 }
 
@@ -208,6 +191,43 @@ impl Session {
 
     async fn status(&self, level: u8, message: &str) -> Result<(), Ended> {
         self.protocol(wire::status(level, message)).await
+    }
+
+    /// `hello`, then what the client says and the list read again, until the
+    /// client or the queue is gone.
+    async fn serve<R>(&mut self, stream: &mut R, heard: &Heard, reread: Duration)
+    where
+        R: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+            + Unpin,
+    {
+        self.channels = self.list();
+        let mut again = tokio::time::interval(reread);
+        again.tick().await;
+        if self.hello().await.is_err() {
+            return;
+        }
+        loop {
+            tokio::select! {
+                incoming = stream.next() => {
+                    heard.touch();
+                    let sent = match incoming {
+                        Some(Ok(Message::Text(text))) => self.text(text.as_str()).await,
+                        Some(Ok(Message::Binary(data))) => self.binary(&data).await,
+                        Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                        Some(Ok(_)) => Ok(()),
+                    };
+                    if sent.is_err() {
+                        return;
+                    }
+                }
+                _ = again.tick() => {
+                    if self.read_again().await.is_err() {
+                        return;
+                    }
+                }
+            }
+            while self.tasks.try_join_next().is_some() {}
+        }
     }
 
     /// `serverInfo`, then every channel and service this client's grants list.
@@ -643,8 +663,14 @@ mod tests {
         let (near, far) = tokio::io::duplex(1 << 20);
         let mut server = WebSocketStream::from_raw_socket(near, Role::Server, None).await;
         let client = WebSocketStream::from_raw_socket(far, Role::Client, None).await;
+        let ctx = ctx(grants, private, router);
+        let task = tokio::spawn(async move { run(&mut server, ctx).await });
+        (client, task)
+    }
+
+    fn ctx(grants: &[&str], private: Arc<AtomicBool>, router: Says) -> Ctx {
         let flag = private.clone();
-        let ctx = Ctx {
+        Ctx {
             client: "clap".into(),
             grants: grants
                 .iter()
@@ -661,9 +687,7 @@ mod tests {
             )),
             bus: None,
             reread: Duration::from_millis(40),
-        };
-        let task = tokio::spawn(async move { run(&mut server, ctx).await });
-        (client, task)
+        }
     }
 
     async fn frame(client: &mut Client) -> Message {
@@ -688,6 +712,41 @@ mod tests {
             .iter()
             .map(|c| c["topic"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    /// One frame asking more than the queue holds (a refusal for each
+    /// entry) is answered whole to a client that reads.
+    #[tokio::test]
+    async fn more_refusals_than_the_queue_holds_all_reach_a_client_that_reads() {
+        let (mut client, _task) = start(&[], Arc::default()).await;
+        for _ in 0..3 {
+            frame(&mut client).await;
+        }
+        let asked = writer::QUEUED + 76;
+        let subscriptions: Vec<Value> = (0..asked)
+            .map(|id| json!({"id": id, "channelId": 999_999}))
+            .collect();
+        let ask = json!({"op": "subscribe", "subscriptions": subscriptions});
+        client.send(Message::text(ask.to_string())).await.unwrap();
+        for _ in 0..asked {
+            assert_eq!(json_frame(&mut client).await["op"], "status");
+        }
+    }
+
+    /// A client that takes nothing: the writer's timeout ends the session,
+    /// which returns without polling the finished writer again. Waits the
+    /// door's own [`writer::WRITE_TIMEOUT`].
+    #[tokio::test]
+    async fn a_writer_that_times_out_ends_the_session_without_a_panic() {
+        let (near, far) = tokio::io::duplex(64);
+        let mut server = WebSocketStream::from_raw_socket(near, Role::Server, None).await;
+        let ctx = ctx(&[], Arc::default(), Says::default());
+        let task = tokio::spawn(async move { run(&mut server, ctx).await });
+        tokio::time::timeout(writer::WRITE_TIMEOUT + Duration::from_secs(5), task)
+            .await
+            .expect("the session ends")
+            .expect("and does not panic");
+        drop(far);
     }
 
     #[tokio::test]
