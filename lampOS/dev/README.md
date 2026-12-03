@@ -42,9 +42,27 @@ Anything not `ok` comes with its fix.
 ```mermaid
 flowchart LR
   P["Your program<br/>(laptop or on the lamp)"] -- "listens to topics" --> T["Topics<br/>room/presence, body/joint_states, …"]
-  P -- "calls services" --> S["Services<br/>voice/say, body/gesture, …"]
+  P -- "publishes its own" --> T
+  P -- "calls services" --> S["Services<br/>voice/say, body/mood, …"]
   T -. "the lamp tells" .- L(("Your lamp"))
   S -. "the lamp does" .- L
+```
+
+For example, a program that greets whoever arrives:
+
+```mermaid
+flowchart LR
+  subgraph lamp["Your lamp"]
+    eyes["lamp-eyes"]
+    voice["lamp-voice"]
+    body["lamp-body"]
+    tasks["lamp-tasks<br/>(OpenClaw, Hermes, …)"]
+  end
+  eyes -- "tells: room/presence" --> P["Your program"]
+  P -- "asks: body/mood (nod)" --> body
+  P -- "asks: voice/say" --> voice
+  P -- "asks: think/slow" --> tasks
+  P == "publishes: greeter/count" ==> O["Mirror, or another program"]
 ```
 
 - **Programs:** your code, in any language. Python has the kit's library; Rust, JavaScript or anything else can talk to the lamp's bridge directly (WebSocket, JSON; see [Reference](reference/)). A program listens to topics and calls services, on your laptop, or on the lamp for Python.
