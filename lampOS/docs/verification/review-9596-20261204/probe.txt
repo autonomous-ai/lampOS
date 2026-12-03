@@ -1,0 +1,7 @@
+Saved code startup: this lamp has no ears/level: it hears loud claps and knocks only
+Exact two-clap shell block: light off
+Say 1: 50 characters, expected 4.00s, measured 4.010s
+Say 2: 50 characters, expected 4.00s, measured 4.003s
+Gesture kept existing LAMP: Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+Only owned PIDs stopped

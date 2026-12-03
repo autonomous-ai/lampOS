@@ -1,3 +1,7 @@
+## 2026-12-04 — Read final Mac-drive guide fixes
+
+READ-OK [#9596](https://github.com/autonomous-ai/lampOS/pull/9596) at 8d7f020a3d46cbfa8d10c7fbd674c064b57e104b, only the commits after train1429 35574e0218. Ten-file prose/comment delta: save-code/run instructions, preserve LAMP, sim topics/timing and another-terminal guidance. All Python fences and executable AST unchanged; 15 focused checks pass (4 Ctrl-C cases deliberately excluded), 30 links pass, copied clap code plus its exact injection block work. Sim say measured 4.010/4.003 s for 50 characters; custom move completes with inherited endpoint. [Independent evidence](verification/review-9596-20261204/README.md). No row needed or physical claim.
+
 ## 2026-12-04 — Ideas marked for the released simulator
 
 Prepared fourth/kit-ideas-sim at fef54c8055dadce500cd8ac5a078f4ecb02ecc35 for #9418: six short tags (12, 14–18) and a legend; original wording preserved. Checked all 20 ideas against their named interfaces and linked starters. The released 0.1.51 wheel adds room/stood_up beyond the branch source, so Lunch fortune was qualified with the ordinary published departure path. Actual lm sim probes pass for movement, knock fallback, fast/slow speech/light and deployed urllib fail/pass handling; 1 ideas test and 22 links pass. [Complete audit and evidence](verification/ideas-sim-20261204/README.md). No lamp touched; PR and READ ASK follow on #9075.
