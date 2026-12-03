@@ -51,6 +51,7 @@ pub mod protocol;
 pub mod push;
 pub mod pushed_moves;
 pub mod rate;
+pub mod ros_door;
 pub mod runs;
 pub mod server;
 pub mod services;

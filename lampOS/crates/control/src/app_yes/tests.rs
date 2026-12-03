@@ -396,12 +396,12 @@ fn the_apps_grant_list_is_the_doors_plain_grants() {
         .filter(|grant| **grant != crate::protocol::Grant::Agent)
         .map(|grant| json!(grant).as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(GRANTS[15], lamp_skills::app_package::REMEMBER_GRANT);
+    assert_eq!(GRANTS[16], lamp_skills::app_package::REMEMBER_GRANT);
     // `remember` and Lamp Doctor's two are apps' own, no computer's.
-    for own in &GRANTS[15..] {
+    for own in &GRANTS[16..] {
         assert!(crate::protocol::Grant::from_wire(own).is_none(), "{own}");
     }
-    let mut apps: Vec<String> = GRANTS[..15]
+    let mut apps: Vec<String> = GRANTS[..16]
         .iter()
         .map(|grant| (*grant).to_owned())
         .collect();

@@ -27,7 +27,7 @@
       "format": "date-time"
     },
     "grant": {
-      "description": "What a paired client may do. body: gestures, moves, look, joints; light; speak: say and sound; look: presence events; hear: registered phrases; sound: sound classes; skills: its own skills put on the lamp, which run on their own after it goes; air: the air sensor's readings (get air, air.changed); device: the lamp's own processor, memory, disk and temperatures (get device); camera: the camera's pictures (camera.snapshot, camera.stream) and a person's pose in a picture of the computer's own (pose), never while the lamp is private; microphone: the microphone's sound (microphone.stream), never while the lamp is private; speaker: sound played through the lamp's speaker, any sound and not only the lamp's own voice (speaker.stream), never while the lamp is private; notes: its own small key/value notes kept on the lamp (notes.set, notes.get, notes.delete, notes.list), gone with its revoke; speech: every line the lamp says out loud (lamp.said), which can be personal, never what a person says to it; volume: the speaker's volume alone (volume, get volume, volume.changed), never a sound, which speak gives too; agent: tasks started on the lamp's own agent (agent.task, task.progress, task.done), given only by the owner in the app, which is the owner's consent, and never by default.",
+      "description": "What a paired client may do. body: gestures, moves, look, joints; light; speak: say and sound; look: presence events; hear: registered phrases; sound: sound classes; skills: its own skills put on the lamp, which run on their own after it goes; air: the air sensor's readings (get air, air.changed); device: the lamp's own processor, memory, disk and temperatures (get device); camera: the camera's pictures (camera.snapshot, camera.stream) and a person's pose in a picture of the computer's own (pose), never while the lamp is private; microphone: the microphone's sound (microphone.stream), never while the lamp is private; speaker: sound played through the lamp's speaker, any sound and not only the lamp's own voice (speaker.stream), never while the lamp is private; notes: its own small key/value notes kept on the lamp (notes.set, notes.get, notes.delete, notes.list), gone with its revoke; speech: every line the lamp says out loud (lamp.said), which can be personal, never what a person says to it; volume: the speaker's volume alone (volume, get volume, volume.changed), never a sound, which speak gives too; agent: tasks started on the lamp's own agent (agent.task, task.progress, task.done), given only by the owner in the app, which is the owner's consent, and never by default; bus: the ROS-style session (op ros, docs/ros-door.md), the topics and services the lamp lists for it, never the camera, the microphone or what is heard, given only by the owner and never by default.",
       "enum": [
         "body",
         "light",
@@ -44,7 +44,8 @@
         "notes",
         "speech",
         "volume",
-        "agent"
+        "agent",
+        "bus"
       ]
     },
     "part": {
@@ -285,6 +286,9 @@
         },
         {
           "$ref": "#/$defs/agent.task"
+        },
+        {
+          "$ref": "#/$defs/ros"
         }
       ]
     },
@@ -1226,6 +1230,23 @@
         "id",
         "op",
         "text"
+      ],
+      "additionalProperties": false
+    },
+    "ros": {
+      "description": "Switches this connection to the ROS-style session (docs/ros-door.md): after hello and the ok, the connection speaks Foxglove's WebSocket protocol (foxglove.websocket.v1, JSON text frames) and no door op. Needs bus, and no lease. Refused no_hello before hello, no_grant without bus, off with the layer off (LAMP_CONTROL_ROS), rate past 4 ros connections of one pairing. Answered with ros: the protocol, the grants held and the caps (the same as hello's limits.ros). On the app socket the grants are the manifest's.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "ros"
+        }
+      },
+      "required": [
+        "id",
+        "op"
       ],
       "additionalProperties": false
     },
@@ -2440,6 +2461,48 @@
           },
           "required": [
             "pixels"
+          ]
+        },
+        "ros": {
+          "type": "object",
+          "description": "The ROS-style session's caps (docs/ros-door.md), so an SDK keeps under them: connections of one pairing at once, subscriptions, the bytes queued for one connection before a slow reader is dropped, the ping every so many seconds, the quiet time before a connection with no frame is closed, and a stalled write's time.",
+          "properties": {
+            "protocol": {
+              "const": "foxglove.websocket.v1"
+            },
+            "connections": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "subscriptions": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "queued_max_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "ping_every_s": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "quiet_max_s": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "write_stall_s": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "protocol",
+            "connections",
+            "subscriptions",
+            "queued_max_bytes",
+            "ping_every_s",
+            "quiet_max_s",
+            "write_stall_s"
           ]
         }
       }

@@ -228,6 +228,7 @@ pub fn op_name(op: &Op) -> &'static str {
         Op::NotesList { .. } => "notes.list",
         Op::TurnStart { .. } => "turn.start",
         Op::AgentTask { .. } => "agent.task",
+        Op::Ros {} => "ros",
         Op::TurnEnd {} => "turn.end",
         Op::ListenSet { .. } => "listen.set",
         Op::Stop {} => "stop",
@@ -269,6 +270,7 @@ pub fn went(op: &Op) -> &'static str {
         }
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
         Op::AgentTask { .. } => "the lamp's agent, by lamp-tasks' app.sock",
+        Op::Ros {} => "the door's own ROS-style session (no part)",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
         Op::CameraSnapshot {} => "the eyes' newest frame, by sight.jpg",
         Op::CameraStream { .. } => "the eyes, by sight.jpg or their frames socket",

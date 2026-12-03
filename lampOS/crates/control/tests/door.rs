@@ -4974,3 +4974,119 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
     }
     let _ = std::fs::remove_dir_all(&tasks);
 }
+
+/// `paired` after the door's one pairing try a second has passed.
+async fn paired_after(lamp: &Lamp, grants: Value, seed: u8) -> Socket {
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    paired(lamp, grants, seed).await
+}
+
+/// `paired_hello` after the door's one pairing try a second has passed.
+async fn paired_hello_after(lamp: &Lamp, grants: Value, seed: u8) -> (Socket, Value) {
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    paired_hello(lamp, grants, seed).await
+}
+
+/// The ROS-style session over the real TLS door (docs/ros-door.md, T5):
+/// `ros` before `hello` is `no_hello`, without `bus` `no_grant`, with the
+/// layer off (the default) `off`; with `bus` and the layer on it is answered
+/// ok and the connection then says `serverInfo` and reads no door op. The
+/// lamp's `hello` tells the caps.
+#[tokio::test]
+async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothing_else_does() {
+    // Off by default: with the grant, the layer says off.
+    let off = lamp("ros-off").await;
+    let mut on_off = paired(&off, json!(["bus"]), 31).await;
+    let refused = send(&mut on_off, json!({"id": 3, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "off", "{refused}");
+
+    let lamp = lamp_built("ros-on", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    // Before hello.
+    let mut early = connect(&lamp, "/v1").await.unwrap();
+    let _welcome = next(&mut early).await;
+    let refused = send(&mut early, json!({"id": 1, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "no_hello", "{refused}");
+    // Without the grant.
+    let mut light = paired_after(&lamp, json!(["light"]), 32).await;
+    let refused = send(&mut light, json!({"id": 3, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+    assert!(refused["error"]["why"].as_str().unwrap().contains("bus"));
+    // With it: ok, then the lamp's serverInfo, and no door op is read.
+    let (mut bus, hello) = paired_hello_after(&lamp, json!(["bus", "look"]), 33).await;
+    assert_eq!(hello["limits"]["ros"]["protocol"], "foxglove.websocket.v1");
+    assert_eq!(hello["limits"]["ros"]["connections"], 4);
+    let ok = send(&mut bus, json!({"id": 4, "op": "ros"})).await;
+    assert_eq!(ok["ok"], true, "{ok}");
+    assert_eq!(ok["re"], 4);
+    assert_eq!(ok["ros"]["protocol"], "foxglove.websocket.v1");
+    assert_eq!(ok["ros"]["grants"], json!(["bus", "look"]));
+    assert_eq!(ok["ros"]["caps"], hello["limits"]["ros"]);
+    let info = next(&mut bus).await;
+    assert_eq!(info["op"], "serverInfo", "{info}");
+    bus.send(Message::text(
+        json!({"id": 5, "op": "get", "what": "joints"}).to_string(),
+    ))
+    .await
+    .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(400), next(&mut bus))
+            .await
+            .is_err(),
+        "a door op on a ros connection is read by nobody"
+    );
+}
+
+/// One pairing holds 4 `ros` connections at once: the 5th is told `rate`
+/// with a `retry_ms`, stays an ordinary connection, and takes the place one
+/// of the four gives back.
+#[tokio::test]
+async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() {
+    let lamp = lamp_built("ros-cap", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    // Room for the four held ros connections and more from this one address
+    // (the door's own per-address bound is a different limit).
+    lamp.shared.set_limits(server::Limits {
+        handshake: server::HANDSHAKE_WITHIN,
+        total: 32,
+        per_peer: 12,
+        quiet: server::QUIET_MAX,
+        hello: server::HELLO_WITHIN,
+    });
+    let mut held = Vec::new();
+    for n in 0..4 {
+        let mut socket = paired_after(&lamp, json!(["bus"]), 41).await;
+        let ok = send(&mut socket, json!({"id": 10 + n, "op": "ros"})).await;
+        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
+        assert_eq!(next(&mut socket).await["op"], "serverInfo");
+        held.push(socket);
+    }
+    let mut fifth = paired_after(&lamp, json!(["bus"]), 41).await;
+    let refused = send(&mut fifth, json!({"id": 20, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "rate", "{refused}");
+    assert!(refused["error"]["retry_ms"].as_u64().unwrap() > 0);
+    // It is still an ordinary connection, and another pairing has its own 4.
+    let mut other = paired_after(&lamp, json!(["bus"]), 42).await;
+    assert_eq!(
+        send(&mut other, json!({"id": 21, "op": "ros"})).await["ok"],
+        true
+    );
+    // A place given back is taken.
+    drop(held.pop());
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let again = send(&mut fifth, json!({"id": 22, "op": "ros"})).await;
+        if again["ok"] == true {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "no place came back: {again}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}

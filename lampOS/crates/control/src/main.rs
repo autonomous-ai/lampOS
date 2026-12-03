@@ -64,6 +64,10 @@ const QUIET_RUNS_ENVIRONMENT: &str = "LAMP_CONTROL_QUIET_RUNS";
 /// `on` makes a new computer's pairing glow once on the ring (a soft pulse,
 /// docs/control.md, "Pairing, once per computer"); off unless given.
 const PAIR_CUE_ENVIRONMENT: &str = "LAMP_CONTROL_PAIR_CUE";
+/// `on` lets a paired computer or an app with the `bus` grant switch its
+/// connection to the ROS-style session (`ros`, docs/ros-door.md); off unless
+/// given: `ros` is then refused `off`.
+const ROS_ENVIRONMENT: &str = "LAMP_CONTROL_ROS";
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -265,6 +269,16 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     if rates_off {
         door = door.with_rates_off();
     }
+    let ros = std::env::var(ROS_ENVIRONMENT).as_deref() == Ok("on");
+    door = door.with_ros(ros);
+    eprintln!(
+        "lamp-control: {}",
+        if ros {
+            "the ROS-style session is on for computers and apps with the bus grant (LAMP_CONTROL_ROS=on)"
+        } else {
+            "the ROS-style session is off: ros is refused (LAMP_CONTROL_ROS)"
+        }
+    );
     // Skill push: on with the manage helper's socket, the packages kept in
     // the state folder for it.
     let manage = option(arguments, "--manage-socket").map(PathBuf::from);
