@@ -42,6 +42,17 @@
 //! a call that timed out, is applied as an empty proposal, which closes the
 //! job with nothing kept, so nothing is retried in a loop. Nothing of it is
 //! ever said or shown: the module has no speech, ring or bus of its own.
+//!
+//! With [`ANY_QUIET_ENVIRONMENT`] on too (#9396, a proposal), the hours
+//! are dropped: at any hour, once a day has ended, at the first look where
+//! the quiet, the slide and the budget hold, the budget counted per local
+//! day with the same caps; weekly chapters follow the same gate. From the
+//! thread's first look the voice also asks Days who talked on days not yet
+//! passed (`nightly_pending`, ids and days only) and merges it, so a
+//! restart loses no day; with no answer it asks again at each later look,
+//! and an older memory's `unknown_op` leaves the list as this run hears
+//! it. Off, the hours hold and Days is not asked.
+//!
 //! Off, none of it runs and [`stir`] and [`privacy`] are one atomic load. The day's words are held only for the call and never
 //! journalled: the journal has counts per kind and reason, never text or a
 //! person's id.
@@ -70,6 +81,10 @@ pub const FEELINGS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_FEELINGS";
 /// theirs naming a day or span is told their chapters of it
 /// ([`chapters_on`]).
 pub const CHAPTERS_ENVIRONMENT: &str = "LAMP_MEMORY_WEEKLY_CHAPTERS";
+/// The night at any quiet window after a day ends, and who talked rebuilt
+/// from Days at the thread's start (#9396): `on` only, with [`ENVIRONMENT`]
+/// on; off unless set.
+pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -233,6 +248,10 @@ pub trait Memory: Send {
     fn weekly(&mut self, _line: &Value) -> Option<Value> {
         None
     }
+    /// `nightly_pending` (#9396); none unless Days has it.
+    fn pending(&mut self, _line: &Value) -> Option<Value> {
+        None
+    }
 }
 
 /// Days on its socket.
@@ -245,6 +264,9 @@ impl Memory for Socket {
         crate::tools::exchange(&self.0, line, MEMORY_WAIT)
     }
     fn weekly(&mut self, line: &Value) -> Option<Value> {
+        crate::tools::exchange_up_to(&self.0, line, MEMORY_WAIT, MOST_PREPARE_BYTES)
+    }
+    fn pending(&mut self, line: &Value) -> Option<Value> {
         crate::tools::exchange_up_to(&self.0, line, MEMORY_WAIT, MOST_PREPARE_BYTES)
     }
 }
@@ -536,6 +558,10 @@ pub struct Night<M, L, K> {
     pub chapters: bool,
     /// (the week's Monday, person) waiting for a chapter.
     weeks: BTreeSet<(i64, String)>,
+    /// [`ANY_QUIET_ENVIRONMENT`]: off by default.
+    pub any_quiet: bool,
+    /// Days answered `nightly_pending` (or has no such op): not asked again.
+    rebuilt: bool,
     /// The lamp's stirs at the last look.
     seen_stirs: u64,
     runtime: tokio::runtime::Runtime,
@@ -564,6 +590,8 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             after: None,
             chapters: false,
             weeks: BTreeSet::new(),
+            any_quiet: false,
+            rebuilt: false,
             seen_stirs: 0,
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
@@ -590,8 +618,11 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     /// `person` talked at `at_unix_ms`: their day waits for a pass. Only a
     /// known person's id ([`lamp_msgs::known::is_person_id`]).
     pub fn note(&mut self, person: &str, at_unix_ms: u64) {
+        self.note_day(person, self.local.day(at_unix_ms));
+    }
+
+    fn note_day(&mut self, person: &str, day: i64) {
         if lamp_msgs::known::is_person_id(person) {
-            let day = self.local.day(at_unix_ms);
             self.pending.insert((day, person.to_owned()));
             if self.chapters {
                 self.weeks.insert((monday_of(day), person.to_owned()));
@@ -622,6 +653,50 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         }
     }
 
+    /// With [`ANY_QUIET_ENVIRONMENT`], at each look until Days answers:
+    /// Days' known persons' days not yet passed (`nightly_pending`) join
+    /// the list, so a restart loses no day. Only days within [`DAYS_BACK`].
+    /// No answer (Days not listening yet, at boot) leaves it owed for the
+    /// next look; `ok:true` or an older memory's `unknown_op` ends it, the
+    /// latter adding nothing. Off, Days is not asked.
+    pub fn rebuild(&mut self) {
+        if !self.any_quiet || self.rebuilt {
+            return;
+        }
+        let Some(answer) = self
+            .memory
+            .pending(&json!({"op":"nightly_pending","days_back":DAYS_BACK}))
+        else {
+            return;
+        };
+        if answer["ok"] != true && answer["error"] != "unknown_op" {
+            return;
+        }
+        self.rebuilt = true;
+        let Some(listed) = answer["pending"]
+            .as_array()
+            .filter(|_| answer["ok"] == true)
+        else {
+            return (self.log)(
+                "nightly: the memory gave no pending days; who talked is this run's",
+            );
+        };
+        let today = self.local.day((self.clock)());
+        let before = self.pending.len();
+        for item in listed {
+            let (Some(person), Some(name)) = (item["person"].as_str(), item["day"].as_str()) else {
+                continue;
+            };
+            if let Some(day) = (today - DAYS_BACK..=today).find(|day| day_name(*day) == name) {
+                self.note_day(person, day);
+            }
+        }
+        (self.log)(&format!(
+            "nightly: {} person-days waiting from the memory",
+            self.pending.len() - before
+        ));
+    }
+
     /// How many person-weeks wait for a chapter.
     pub fn weeks_waiting(&self) -> usize {
         self.weeks.len()
@@ -636,10 +711,17 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
 
     /// One look: at most one batch prepared, asked and applied.
     pub fn step(&mut self) -> Step {
+        self.rebuild();
         let now = (self.clock)();
         let today = self.local.day(now);
         self.take_heard(now, today);
-        if !(NIGHT_FROM_HOUR..NIGHT_UNTIL_HOUR).contains(&self.local.hour_of_day(now)) {
+        // With any_quiet, any hour: only days before today are passed.
+        // HOOK (#9396, #9372): with LAMP_DESK_OWNER_HOLD on, an any_quiet
+        // look should also wait while someone is at the desk
+        // (`crate::at_desk`), once #9372 merges; not wired yet.
+        if !self.any_quiet
+            && !(NIGHT_FROM_HOUR..NIGHT_UNTIL_HOUR).contains(&self.local.hour_of_day(now))
+        {
             return Step::Waiting;
         }
         if today != self.night {
@@ -921,6 +1003,7 @@ pub fn start_from_environment() {
         Err(error) => return said(&error.to_string()),
     };
     let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
+    let any_quiet = switched_on(std::env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
     start(
@@ -929,6 +1012,7 @@ pub fn start_from_environment() {
         local,
         Switches::from_environment(),
         chapters,
+        any_quiet,
     );
 }
 
@@ -963,7 +1047,14 @@ pub fn relay_of(config: &crate::second_config::SecondConfig) -> Result<Relay, St
     .map_err(|error| error.to_string())
 }
 
-fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chapters: bool) {
+fn start(
+    socket: &Path,
+    model: Relay,
+    local: LocalTime,
+    switches: Switches,
+    chapters: bool,
+    any_quiet: bool,
+) {
     LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let mut night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
@@ -975,10 +1066,18 @@ fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chap
     };
     night.switches = switches;
     night.chapters = chapters;
+    night.any_quiet = any_quiet;
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-nightly".into())
         .spawn(move || night.run());
     match spawned {
+        Ok(_) if any_quiet => eprintln!(
+            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_NIGHTLY_ANY_QUIET)",
+            QUIET_FOR.as_secs() / 60,
+            if switches.patterns { "on" } else { "off" },
+            if switches.feelings { "on" } else { "off" },
+            if chapters { "on" } else { "off" },
+        ),
         Ok(_) => eprintln!(
             "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY)",
             QUIET_FOR.as_secs() / 60,
