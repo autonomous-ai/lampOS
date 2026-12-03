@@ -47,7 +47,7 @@ flowchart LR
   S -. "the lamp does" .- L
 ```
 
-- **Programs:** your Python code, on your laptop or deployed to the lamp. It listens to topics and calls services.
+- **Programs:** your code, in any language. Python has the kit's library; Rust, JavaScript or anything else can talk to the lamp's bridge directly (WebSocket, JSON; see [Reference](reference/)). A program listens to topics and calls services, on your laptop, or on the lamp for Python.
 - **Topics tell:** the lamp says what it senses and does, such as `room/presence`. Programs can publish their own.
 - **Services do:** you ask, it answers, such as `voice/say`.
 - **Moves and gestures:** the body plays its own gestures and your moves, and says when each is done.
