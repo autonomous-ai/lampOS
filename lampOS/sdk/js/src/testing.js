@@ -435,6 +435,11 @@ const notGranted = (missing) => {
   return missing.some((g) => g === 'camera' || g === 'microphone') ? `${said} (only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)` : said;
 };
 
+// Whether a text frame is a door request ({ id: 3, op: 'ros' }) and not a Foxglove frame (which never has a numeric `id` at its top).
+function doorRequest(data) {
+  try { const frame = JSON.parse(data.toString()); return Number.isInteger(frame?.id) && typeof frame.op === 'string'; } catch { return false; }
+}
+
 export class FakeLamp {
   static async start(options = {}) {
     const fake = new FakeLamp(options);
@@ -1102,7 +1107,8 @@ export class FakeLamp {
     });
     ws.on('message', (data, isBinary) => {
       // After op `ros` the connection speaks Foxglove v1 (src/ros/wire.js), text and binary, never the control protocol.
-      if (this.ros.has(ws)) return this.ros.message(ws, data, isBinary);
+      // (A door request still answers: it has a numeric `id` at its top, which no Foxglove frame has; `lamp.ros()` asked twice, the second refused.)
+      if (this.ros.has(ws) && (isBinary || !doorRequest(data))) return this.ros.message(ws, data, isBinary);
       // A speaker stream's frame: binary, never a request.
       if (isBinary) return this.speakerFrame(ws, data);
       let request;
@@ -1133,17 +1139,6 @@ export class FakeLamp {
       if (request.op === 'light') {
         const refusal = lightRefusal(request);
         if (refusal) return this.refuse(ws, id, 'bad_request', refusal);
-      }
-      // `ros`: after a proven hello, the switch to the bus (the answer is the last control frame on this connection).
-      if (request.op === 'ros') {
-        if (!client) return this.refuse(ws, id, 'no_hello', 'hello first');
-        if (id === null) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
-        // As lamp-control's door: no `bus` grant, no bus (the owner ticks it for this computer in the app).
-        if (!(this.clients.get(client)?.grants ?? []).includes('bus')) return this.refuse(ws, id, 'no_grant', 'the ros op needs the bus grant');
-        this.requests.push(request);
-        this.ok(ws, id, { protocol: 'foxglove.websocket.v1' });
-        this.ros.attach(ws);
-        return undefined;
       }
       if (request.op === 'pair' && this.appWs.has(ws)) return this.refuse(ws, id, 'bad_request', "this socket is not for pairing: it is an app's");
       if (request.op === 'pair' && this.localWs.has(ws)) return this.refuse(ws, id, 'bad_request', "this socket is not for pairing: it is a skill run's");
@@ -1897,10 +1892,10 @@ export class FakeLamp {
         return undefined;
       }
       case 'ros':
-        // As lamp-control's gate says ok (the layer on, `bus` held, checked above). The fake does not switch the
-        // connection to Foxglove frames: it answers and goes on taking door ops. `refuseNext('ros', 'off', ...)`
-        // stands for the layer off, 'rate' for 4 held.
+        // As lamp-control's gate says ok (the layer on, `bus` held, checked above), and the connection is the bus's from then on: Foxglove
+        // frames (src/ros/fake.js) and no door op. `refuseNext('ros', 'off', ...)` stands for the layer off, 'rate' for 4 held.
         this.ok(ws, id, { ros: { protocol: 'foxglove.websocket.v1', grants: [...this.grants].sort(), caps: {protocol: 'foxglove.websocket.v1', connections: 4, subscriptions: 64, queued_max_bytes: 8388608, ping_every_s: 20, quiet_max_s: 120, write_stall_s: 10} } });
+        this.ros.attach(ws);
         return undefined;
       case 'turn.end': {
         const started = this.turns.get(client);
