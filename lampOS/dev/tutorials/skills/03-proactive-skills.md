@@ -55,6 +55,21 @@ body = { gesture = "nod" }
 light = { colour = "warm", level = 3, for = "20s" }
 ```
 
+How it starts itself: each part in turn, or nothing happens.
+
+```text
+  room/presence ──▶ [[trigger]]   someone appears after 5 minutes or more away,
+                      │           at most once in 30 minutes (cooldown)
+                      ▼
+                    [[while]]     voice/state is resting: nobody is talking with the lamp
+                      │
+                      ▼
+                    [ask]         the lamp may still hold back what it starts itself
+                      │
+                      ▼
+                    [[do]]        a nod and a warm glow, all at once
+```
+
 Check and push it:
 
 ```sh
