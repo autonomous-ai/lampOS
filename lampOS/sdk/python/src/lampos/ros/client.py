@@ -245,8 +245,8 @@ class Lamp:
             except (OSError, WebSocketException, ValueError) as e:
                 raise NotConnected(
                     f"could not connect to the lamp's bridge at {url}: {e}; "
-                    "check LAMP, then run lm doctor with the same address; "
-                    "for lm sim, keep it running and copy its export LAMP line"
+                    "is this computer paired with it (lamp pair), and is developer access on in the app? "
+                    "`lamp hello` shows what the pairing says"
                 ) from e
             if self._ws.subprotocol != wire.SUBPROTOCOL:
                 self._ws.close()
@@ -935,7 +935,7 @@ class Lamp:
     ) -> Any:
         """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
         lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
-        to the lamp's right), ``step_ms`` apart, and wait until it has played, as ``lm move`` does.
+        to the lamp's right), ``step_ms`` apart, and wait until it has played, as ``lamp move`` does.
 
         Sent to body/mood in the body's encoder counts. The body plays a move only as it plays its own gestures: one
         that begins and ends standing ([0, 0, 0, 0, 0]), lasts 1.5 to 10 s, has frames 40 to 1,000
@@ -2906,7 +2906,7 @@ FEATURES = {
         "this lamp's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
     ),
     "topics.lamp_kind": (
-        "publish(latest=True) and lm pub --latest make a topic that keeps its newest message",
+        "publish(latest=True) and lamp pub --latest make a topic that keeps its newest message",
         "this lamp's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
     ),
 }
