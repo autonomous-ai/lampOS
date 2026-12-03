@@ -1,3 +1,7 @@
+## 2026-12-04 — Read Linux kit test claim
+
+READ-OK [#9598](https://github.com/autonomous-ai/lampOS/pull/9598) at ceb80ebd5b3824de8a201b6172113b174c7efd54, no row needed. Read the one-line checklist diff and [run 47169110286](https://github.com/autonomous-ai/lampOS/actions/runs/47169110286) logs: Ubuntu 24.04 / Python 3.10.22 and 3.12.16 both succeed, each with library 484, tutorials 33, examples 114 plus 20 subtests, showcase 49. Suites use checkout source through PYTHONPATH; published 0.1.51 wheel CLI smoke separately passes sim/doctor/nod/publish/echo/Mirror on both. Windows and real-network Linux lm find remain unverified. No blocker; no new tests or device action for this evidence-only doc read.
+
 ## 2026-12-04 — Read final Mac-drive guide fixes
 
 READ-OK [#9596](https://github.com/autonomous-ai/lampOS/pull/9596) at 8d7f020a3d46cbfa8d10c7fbd674c064b57e104b, only the commits after train1429 35574e0218. Ten-file prose/comment delta: save-code/run instructions, preserve LAMP, sim topics/timing and another-terminal guidance. All Python fences and executable AST unchanged; 15 focused checks pass (4 Ctrl-C cases deliberately excluded), 30 links pass, copied clap code plus its exact injection block work. Sim say measured 4.010/4.003 s for 50 characters; custom move completes with inherited endpoint. [Independent evidence](verification/review-9596-20261204/README.md). No row needed or physical claim.
