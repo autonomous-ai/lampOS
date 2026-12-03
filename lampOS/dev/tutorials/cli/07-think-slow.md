@@ -37,7 +37,6 @@ Sunny tomorrow, 24 C.
 
 A lamp as shipped sends no steps, only states and the answer.
 `--say` has the lamp say the answer when it's quiet and someone is there.
-A lamp from before the 3 Dec evening build says it anyway. A `note:` line says so first.
 Ctrl-C or `--timeout` (600 s) ends your wait, not the task. Don't send it again.
 
 **Which agent is yours?** On a lamp, run `lm call tasks/call '{"op":"targets"}' --json`.
