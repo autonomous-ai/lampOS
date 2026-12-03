@@ -1,6 +1,6 @@
 # Shipping a ROS-style app to a real lamp: the check, by hand
 
-What `scripts/ship-check.sh` of the app template must prove for an app with the `bus` grant (the example is `sdk/examples/ros-hello`), run once on the fake lamp to be sure each command exists and says what is written here. On a real lamp the build must have the ROS layer on (`LAMP_CONTROL_ROS=on`) and installed apps on (`LAMP_STORE_APPS=on`, else a push is refused); with it off, `ros` is refused `off` at the door and every step below that uses the layer fails with that one word.
+What `scripts/ship-check.sh` of the app template must prove for an app with the `bus` grant (the example is `sdk/examples/ros-hello`), run once on the fake lamp to be sure each command exists and says what is written here. On a real lamp the build must have the ROS layer on (`LAMP_CONTROL_ROS=on`); with it off, `ros` is refused `off` at the door and every step below that uses the layer fails with that one word.
 
 Setup: `LAMPOS_HOME` a folder of your own, paired with the lamp, with the grants `skills`, `bus`, `light` (and `look` to see presence).
 
@@ -9,7 +9,7 @@ Setup: `LAMPOS_HOME` a folder of your own, paired with the lamp, with the grants
 | 0 hello | `lamp hello` | grants include `skills` and `bus`; stop with a clear word if either is missing |
 | 1 check | `lamp app check sdk/examples/ros-hello` | `ok, an app (format 2)` (two warnings: README.md and tests/ are not packed) |
 | 2 pack | `lamp app pack sdk/examples/ros-hello -o ros-hello.tar` | `ros-hello 1.0.0, N bytes, sha256 ... (unsigned)` |
-| 3 push | `lamp app push ros-hello.tar` | `ros-hello 1.0.0 pushed, running` (`app.push` is 1 each 10 s and 20 an hour) |
+| 3 push | `lamp app push ros-hello.tar` | `ros-hello 1.0.0 pushed, running` (a lamp takes one push every 10 s) |
 | 4 list | `lamp app list` | `ros-hello  1.0.0  running` |
 | 5 ros | `lamp ls`; `lamp call light/request '{"colour":"warm","level":1,"for_ms":500}'`; `lamp hz room/presence --seconds 3` | topics and services are the allow-list's only (no `voice/heard`, no `memory/*`); the call answers `ok: true`; the rate is about 1 a second on a lamp (the layer repeats the few state topics) |
 | 6 latency | `python sdk/python/examples/ros_latency.py --runs 10` | a table of connect, first_msg, gap_max, service, readback (ms); `--speak` only if the lamp may talk |
