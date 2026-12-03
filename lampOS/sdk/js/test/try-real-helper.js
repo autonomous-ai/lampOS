@@ -2,16 +2,15 @@
 // machine): a real run of try.js against the fake lamp, a raw page socket, and the secrets to look for.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 
 const tryJs = new URL('../examples/twin/try.js', import.meta.url).pathname;
-const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
-export async function run(t, { args = [], env = {}, home }) {
+// The twin binds a port of its own (`--twin-port 0`) and prints it: a port probed here and bound later could be taken in between.
+export async function run(t, { args = [], env = {}, home, twinPort = '0' }) {
   const glb = join(home, 'lamp.glb');
   writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
-  const child = spawn(process.execPath, [tryJs, '--real', '--twin-port', String(await freePort()), '--glb', glb, ...args], {
+  const child = spawn(process.execPath, [tryJs, '--real', '--twin-port', twinPort, '--glb', glb, ...args], {
     env: { ...process.env, HOME: home, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const out = { text: '' };
@@ -21,10 +20,12 @@ export async function run(t, { args = [], env = {}, home }) {
   // A test that failed leaves try.js running: end it as a user would (SIGTERM takes its twin down too), and only then kill.
   t.after(async () => { child.kill('SIGTERM'); await Promise.race([ended0, new Promise((r) => setTimeout(r, 10000))]); child.kill('SIGKILL'); });
   const ended = new Promise((resolve) => child.on('close', (code) => resolve(code)));
+  // The timer is cleared however the wait ends: one left running keeps the test process alive after the child has gone.
+  let timer;
   const url = await Promise.race([
-    new Promise((resolve) => { const timer = setInterval(() => { const m = /(http:\/\/[\d.a-z]+:\d+)\/\?t=(\S+)/.exec(out.text); if (m) { clearInterval(timer); resolve({ base: `http://127.0.0.1:${new URL(m[1]).port}`, token: m[2] }); } }, 50); }),
+    new Promise((resolve) => { timer = setInterval(() => { const m = /(http:\/\/[\d.a-z]+:\d+)\/\?t=(\S+)/.exec(out.text); if (m) resolve({ base: `http://127.0.0.1:${new URL(m[1]).port}`, token: m[2] }); }, 50); }),
     ended.then((code) => { throw new Error(`ended ${code}: ${out.text}`); }),
-  ]);
+  ]).finally(() => clearInterval(timer));
   return { child, out, ended, ...url };
 }
 
