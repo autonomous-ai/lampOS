@@ -4616,6 +4616,7 @@ mod tests {
             told: Arc::new(Mutex::new(BTreeSet::new())),
             stopping: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(None)),
+            still: None,
         };
         for id in 1..=3 {
             let wanted = Wanted {

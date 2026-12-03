@@ -11905,7 +11905,13 @@ immutable persisted task field, exposed only when true in `list` items and
 `get_task.task`. Missing/false preserves ordinary product news and legacy store
 behavior. It survives restart and participates in request-id replay equality;
 it does not alter the launch prompt, its prepared digest, agent selection,
-authority, observations, on-demand reads or cleanup. Voice skips all unsolicited
+authority, observations or on-demand reads. A completed `no_news` task can give
+up the lamp's agent pane once its final observation is stored,
+without the ordinary 60-second untold-answer wait. Its lamp-owned agent may
+close then too. The answer remains readable after the next spoken task joins;
+no speech receipt is invented, and ordinary tasks still wait for their telling.
+Working tasks and needs-input observations do not gain an early pane release.
+Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
 the answer once. See [the slow bridge contract](../dev/think-slow.md). Existing
 unmarked jobs are not migrated. A newer bridge retries once without the flag only
