@@ -1,11 +1,15 @@
 # Developer think/fast endpoint
 
-`lamp-tasks serve` offers `/run/lampos-tasks/think.sock` only with
-`LAMP_TASKS_THINK=on` exactly. Unset, `off`, `true`, `1`, and other values
-leave it off: no token read, HTTP client, runtime thread, directory or socket.
-This is a developer endpoint, not a product default. The developer lifecycle
-owns installing/removing its enabling drop-in and restarting Tasks. No unit or
-product configuration is changed by this module.
+`lamp-tasks serve` offers `/run/lampos-tasks/think.sock` only when Tasks is
+enabled and the shared `lamp_msgs::kit::on()` check accepts the app's Connect
+SDK setting: `/etc/systemd/system/lamp-control.service.d/developer.conf`, a
+root-owned regular0644 file containing exactly
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`, in a root-owned0755 folder.
+Missing or invalid means off: no token read, HTTP client, runtime thread,
+directory or socket. The former `/etc/lampOS/kit/on` and `LAMP_TASKS_THINK`
+environment opt-in cannot enable this lane. #9438 handles app toggles and
+reader restarts; `lamp-setup kit on|off` is an organiser path to the same
+choice. No new app setting or user SSH is required.
 
 The socket is a Unix stream, owned by the Tasks service user (`lampos`), mode
 0600 in its private 0700 runtime directory. The developer bridge runs as the
@@ -24,8 +28,12 @@ Send one UTF-8 JSON line, terminated by LF, on a fresh connection:
 {"prompt":"Answer this short question.","system":"Be concise."}
 ```
 
-`prompt` is a required nonblank string. `system` is optional. Unknown fields and
-duplicate fields are rejected. One response line is returned, then the
+`prompt` is a required nonblank string. `system` is optional. `persona` is an
+optional boolean, default `true`; null, strings and numbers are rejected. With
+persona on, messages are the lamp persona, then the caller's optional system,
+then the prompt. For a bare call use `{"prompt":"…","persona":false}`: only the
+caller's system and prompt are sent. The bridge forwards the field unchanged.
+Unknown and duplicate fields are rejected. One response line is returned, then the
 connection is closed; extra lines are not processed:
 
 ```json
@@ -51,9 +59,38 @@ expired overall/write deadline may close without a complete response.
 Tasks posts to
 `http://127.0.0.1:7741/v1/deepseek/chat/completions`, with
 `model: "deepseek-flash"` (the shared voice/agent default), `stream: false`, and
-only the supplied system/user messages. There are no tools or conversation
+the composed persona/system/user messages. There are no tools or conversation
 history. The local client cannot select an address, model, key or extra model
 parameters. Proxies, redirects and HTTP retries are disabled.
+
+Tasks marks fast requests with the local-only `x-lamp-think-fast: 1` header.
+After choosing the actual route, lamp-cloud sends `thinking: {"type":"disabled"}`
+only to DeepSeek (including its relay fallback). Own-key models on other routes
+receive no thinking extension; ordinary agent requests stay unchanged. The
+marker never reaches the provider. An older forwarder ignores the marker, so
+both Tasks and lamp-cloud need this update to disable DeepSeek thinking.
+
+The default persona comes from the same shared character fragments as Voice
+(`crates/msgs/src/persona.rs`). Voice's full built-in prompts retain their
+existing bytes. Fast omits live-conversation, function, camera, hand-over and
+care instructions and ends with “You answer in words only and can't act here.”
+It uses the current setup language and owner-chosen character. It never reads
+or adds the owner's setup name, even when one is configured: kit programs get
+the lamp's character, not the owner's identity. No name credential or runtime
+name handoff is added. Voice's arbitrary private `instruction_file` override
+is a full live-session prompt and is not imported into this words-only lane.
+
+Each persona request reads the small local `/etc/lampOS/setup/language` and
+`/etc/lampOS/setup/character` files anew. The existing `LAMP_LANGUAGE_FILE`
+path can override the first; relative paths are ignored. Reads accept only
+regular non-symlink files, at most 1024 bytes each; invalid, missing or
+unreadable values are omitted/defaulted using the shared validation. There is
+no cached persona. `persona:false` performs neither read. The shared Connect SDK
+setting still gates the whole endpoint.
+
+An older Tasks build does not understand an explicit `persona` field and may
+return `invalid_request`; omission on that build retains its old bare behavior.
+There is no silent retry that changes the requested persona semantics.
 
 Only when enabled, Tasks reads the local forwarder token from
 `hermes_config::TOKEN_PATH` (`/var/lib/lampos-cloud/hermes-token`) at startup,
@@ -67,6 +104,10 @@ retried after submission; after a timeout, the caller must not assume the
 provider did no work.
 
 ## Bounds and cancellation
+
+Think fast shares the forwarder's limit with the agent: 4 requests at once and
+60 starts per minute. It can therefore return `backend_error` while think slow
+runs, even when its own client limit has room.
 
 | Resource | Bound |
 | --- | --- |
@@ -94,7 +135,8 @@ client threads, unbounded channels or blocking network calls are used.
 `cargo test --locked --offline -p lamp-tasks --lib think::tests -- --nocapture`
 uses only local HTTP stubs and synthetic tokens. It checks exact-off behavior,
 input and response bounds, malformed/partial input, missing/unsafe tokens,
-valid payload and Bearer injection, fixed provider errors/refusals, timeout,
+default/bare message order, exclusion of configured owner names, safe bounded setup reads,
+valid payload and Bearer/thinking-marker injection, fixed provider errors/refusals, timeout,
 overload, cancellation, socket permissions and replacement-safe cleanup.
 It prints first and repeated Unix-connect-to-full-reply timings and the cost
 of independent intake during a slow stub request. These are host stub

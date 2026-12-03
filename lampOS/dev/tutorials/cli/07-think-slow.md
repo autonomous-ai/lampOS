@@ -3,14 +3,14 @@
 ## Background
 
 Think slow hands a task to the lamp's agent, a brain that can use tools. It works for
-seconds to minutes: you see its steps as it goes, then its answer.
+seconds to minutes: you see its states as it goes, then its answer.
 
 ```text
   YOUR LAPTOP                YOUR LAMP
  ┌─────────────┐   TASK    ┌──────────────────────────────────────┐
  │ lm slow "…" │──────────▶│ bridge ──▶ lamp-tasks ──▶ ITS AGENT  │
  │             │◀──────────│                │          OpenClaw   │
- └─────────────┘  STEPS,   │                │          or Hermes  │
+ └─────────────┘  STATES,  │                │          or Hermes  │
                   ANSWER   └────────────────┼─────────────────────┘
                                             │ BY VOICE, THROUGH HARNESS
                                             ▼
@@ -39,8 +39,8 @@ step 2: Writing the answer
 Sunny tomorrow, 24 C.
 ```
 
-Expected, from `lm sim`: its states, its steps, then its answer. On a lamp the steps are the
-agent's own words, and a quick task may show none. The agent can use tools, and the lamp may
+Expected, from `lm sim`: its states, its steps, then its answer. A lamp as shipped sends no
+steps: you see its states, then its answer. The agent can use tools, and the lamp may
 say the answer aloud. Ctrl-C or the timeout (`--timeout`, 600 s) ends your wait, not the
 task: don't send it again.
 

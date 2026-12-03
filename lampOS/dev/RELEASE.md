@@ -36,7 +36,7 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Python + `lm` | Write reflexes with `lamp.listen`; read `lamp.latest`; keep your own state with `lamp.publish(..., latest=True)`. Event topics do not retain a value. |
 | Body and light helpers | `lamp.move` and `lamp.gesture` wait for body completion by default and report supplied refusal reasons. `lamp.light(colour, level)` borrows the ring, released by its context manager or duration. |
 | Think fast | Ask the lamp's configured chat model for a short answer. `lamp.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
-| Think slow | Give the lamp's agent a task with `lamp.think_slow(task, on_step=print)`. It follows the task to its final answer; progress appears when the agent reports it. |
+| Think slow | Give the lamp's agent a task with `lamp.think_slow(task, on_step=print)`. It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
 | Generated reference | Browse [topic fields and service shapes](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/reference). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `lm`. |
 
@@ -90,7 +90,7 @@ a run of at least 30 seconds resets that delay. Use
   RC2 testing found an intermittent tutorial-04 topic readback failure and an
   unavailable fast socket on that test lamp. Those results are not a claim
   that v1 has passed the release recheck; organisers must verify their chosen
-  build. A quick slow task may finish without progress lines.
+  build. A lamp as shipped sends no think slow steps.
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.

@@ -3,7 +3,7 @@
 ## Background
 
 `lamp.think_slow` hands a task to the lamp's agent, OpenClaw or Hermes, which can use tools.
-It works for seconds to minutes: you get its steps as it goes, then its answer.
+It works for seconds to minutes, then answers; `on_step` gets its steps, where the lamp sends them.
 
 ## Before you start
 
@@ -41,8 +41,8 @@ Step: <agent progress text>
 Final: <final answer>
 ```
 
-The steps are the agent's own words; a quick task may show none. `lm sim` prints three steps,
-then `Final: Sunny tomorrow, 24 C.` On a lamp, the lamp may also say the answer aloud.
+Those steps are `lm sim`'s: it prints three, then `Final: Sunny tomorrow, 24 C.` A lamp as shipped
+sends no steps, so there you see only `Final:` and the answer, which it may also say aloud.
 
 Ctrl-C or the timeout ends your wait, not the task: don't send it again.
 
