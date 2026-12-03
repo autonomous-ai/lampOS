@@ -1,6 +1,6 @@
 """A fake lamp for the showcase programs: the kit's own fake bridge (lamp.testing.FakeBridge, the one lm sim
 serves, from the lampos-kit installed) with the topics and services a lamp's bridge serves, in the shapes a
-V2 lamp sends, a product lamp's body/limits (lamp.testing.LIMITS: lamp-dbda's, its head lifting 13 degrees
+V2 lamp sends, a product lamp's body/limits (lamp.testing.LIMITS: a real lamp's, its head lifting 13 degrees
 and dipping 1), and a body that holds a request to the rules body.md gives:
 
 - a sent move: reach, speed, 1.5 to 10 s, the first and last frame standing ("Moves from files");
