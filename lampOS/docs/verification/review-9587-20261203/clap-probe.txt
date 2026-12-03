@@ -1,0 +1,3 @@
+Exact added shell block: PASS, light off printed
+this lamp has no ears/level: it hears loud claps and knocks only
+light off

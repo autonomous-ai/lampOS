@@ -1,0 +1,4 @@
+READ-OK df16e825d1a7428776b0ef9a78f17c2b82a83f04 no row needed
+Fourth, 23:40 GMT+7: read the full 17-file Markdown diff against lamp-voice 7714596e05. No blocker.
+All 36 existing fenced code/output/command blocks are byte-identical; the sole added block is the clap simulator command. Ran that exact shell block with this head's library 0.1.49 and `lm sim`: `light off` printed. Only owned child PIDs stopped.
+Exact-head checks: tutorials 33, library guide 9 and showcase card/source equality 6 pass (48 total; four separate Ctrl-C tests intentionally deselected). All 33 local links/anchors pass. Reviewed the shortened prose against its programs, including persona/say, older-lamp speech warning, task wait cancellation and datagram versus gesture completion. No runtime edits or physical result claimed.

@@ -1,3 +1,7 @@
+## 2026-12-03 — Read Part 3 and Part 4 trim for train 1427
+
+[READ-OK #9587](https://github.com/autonomous-ai/lampOS/pull/9587#issuecomment-7385241865) at exact df16e825d1a7428776b0ef9a78f17c2b82a83f04, no row needed. Full 17-file prose diff read; all 36 existing fenced blocks byte-identical to base 7714596e05. The added clap shell block ran successfully on the exact head's 0.1.49 simulator and printed light off. Tutorials 33, guide 9, card/source equality 6 pass (48 total; four Ctrl-C tests deliberately excluded); 33 local links/anchors pass. No runtime edits or physical claim; only own child PIDs stopped. [Verdict and test/probe evidence](verification/review-9587-20261203/README.md). First notified that the requested last read is posted.
+
 ## 2026-12-03 — Knock thought example and guide carry
 
 Opened [#9589](https://github.com/autonomous-ai/lampOS/pull/9589), head 4fffc8b71e48fcf96ba7407869a1f06a8e68f887, on train1427 c08a3725bf for #9418. Eight files: new knock example/tests, table row, and the simulator/light guide lines the train still lacked. Queue #9075 and PR READ ASKs posted. Train1427 remains the prerequisite; own review range c08a3725bf..4fffc8b71e.
