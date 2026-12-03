@@ -80,10 +80,11 @@ topic in `left-out.json`. It exports none of their payload fields and creates
 no receipt replay, even if a recording includes extra fields.
 
 The canonical finite operation vocabulary is `ActionServer::operation`.
-For Tasks it includes `remote_default` and `remote_default_clear`: recognized
-request codes that the owner refuses on the public `request.sock` route with
-`untrusted`, observed as `refused/not_allowed` after the final reply attempt.
-These two fixed names add no request content or privilege; trusted Voice,
+For Tasks it includes `remote_default`, `remote_default_clear` and `stop`
+(a person's stop of a running agent task, #8995): recognized request codes
+that the owner refuses on the public `request.sock` route with `untrusted`,
+observed as `refused/not_allowed` after the final reply attempt.
+These fixed names add no request content or privilege; trusted Voice,
 app and update routes still emit no receipts. A failed final write still
 takes precedence as `failed/io`. An older qualification auditor may safely
 reject these newly recognized names as invalid; use the auditor built from
