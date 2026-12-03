@@ -35,8 +35,8 @@ with lamp.connect(timeout=5):
 Answer: Hello
 ```
 
-`Hello` is requested, not guaranteed. The fake fixture returns it exactly; a real model
-may differ. `ServiceError` can mean an unavailable socket/provider; `Timeout` means the
+`Hello` is requested, not guaranteed: a real model may differ, and `lm sim` always
+answers `Time for a short walk.` `ServiceError` can mean an unavailable socket/provider; `Timeout` means the
 host deadline expired. This program sends no speech.
 
 [Recorded runs](VERIFICATION.md) include RC2 without the endpoint and one RC3 answer in
