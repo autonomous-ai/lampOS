@@ -101,26 +101,7 @@ impl Camera {
         };
         let device = std::env::var("LAMP_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
         let (format, device, rate) = input_of(format, &device);
-        // ffmpeg under a shell that watches lamp-sim: when lamp-sim goes (even
-        // killed), the camera closes with it. Its frames, JPEG after JPEG, go to
-        // the standard output.
-        let script = "ffmpeg -loglevel error -nostdin -f \"$FORMAT\" $RATE -i \"$DEVICE\" \
-             -vf fps=6,scale=320:-1 -q:v 5 -f mjpeg - & F=$!; \
-             while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do sleep 1; done; \
-             kill $F 2>/dev/null; rm -f \"$SIGHT\"";
-        let mut child = match crate::keys::command("sh")
-            .args(["-c", script])
-            .env("FORMAT", format)
-            .env("DEVICE", &device)
-            .env("RATE", rate)
-            .env("SIGHT", &self.sight)
-            .env("OWNER", std::process::id().to_string())
-            .process_group(0)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        {
+        let mut child = match ffmpeg_command(format, &device, rate, &self.sight).spawn() {
             Ok(child) => child,
             Err(error) => {
                 eprintln!("lamp-sim: no camera: {error}");
@@ -172,6 +153,31 @@ impl Drop for Camera {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// The host camera's ffmpeg under a shell that watches lamp-sim: when lamp-sim goes (even killed), the camera closes with it. Its
+/// pictures, JPEG after JPEG, go to the standard output. ffmpeg runs 10 nicer (`nice`): a picture is never worth the real voice's
+/// capture loop on a busy computer, where a hold-up of 30 ms ends the voice. The device and the format reach the shell as environment
+/// values, never as text of the script, so a value can't break out of it.
+fn ffmpeg_command(format: &str, device: &str, rate: &str, sight: &Path) -> std::process::Command {
+    let script = "${NICE:-} ffmpeg -loglevel error -nostdin -f \"$FORMAT\" $RATE -i \"$DEVICE\" \
+         -vf fps=6,scale=320:-1 -q:v 5 -f mjpeg - & F=$!; \
+         while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do sleep 1; done; \
+         kill $F 2>/dev/null; rm -f \"$SIGHT\"";
+    let mut command = crate::keys::command("sh");
+    command
+        .args(["-c", script])
+        .env("FORMAT", format)
+        .env("DEVICE", device)
+        .env("RATE", rate)
+        .env("SIGHT", sight)
+        .env("OWNER", std::process::id().to_string())
+        .env("NICE", "nice -n 10")
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    command
 }
 
 /// Reads the camera's JPEGs from `out` until it ends, and writes each, warped
@@ -265,6 +271,46 @@ fn warped(jpeg: &[u8], model: &Model, warp: &Warp) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The camera's ffmpeg runs 10 nicer than lamp-sim, so a picture cannot take the CPU from the real voice's capture loop: a stub
+    /// `ffmpeg` first on the PATH says its own niceness.
+    #[test]
+    fn the_cameras_ffmpeg_runs_ten_nicer_than_lamp_sim() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_root().join(format!("lsm-camera-nice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let stub = dir.join("ffmpeg");
+        std::fs::write(&stub, "#!/bin/sh\nps -o ni= -p $$ > \"$NICE_NOTE\"\n").unwrap();
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let note = dir.join("ni");
+        let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+        let mut child = ffmpeg_command("v4l2", "/dev/video-test", "", &dir.join("sight.jpg"))
+            .env("PATH", path)
+            .env("NICE_NOTE", &note)
+            .spawn()
+            .unwrap();
+        child.wait().unwrap();
+        let ps = |pid: u32| -> i32 {
+            let out = std::process::Command::new("ps")
+                .args(["-o", "ni=", "-p", &pid.to_string()])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+        };
+        let mine = ps(std::process::id());
+        let theirs: i32 = std::fs::read_to_string(&note)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            theirs,
+            (mine + 10).min(19),
+            "ffmpeg is 10 nicer than lamp-sim"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_frame_runs_from_its_start_to_its_end_and_a_cut_one_waits() {
