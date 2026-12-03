@@ -36,8 +36,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pill[data-phase="open"] i { background: var(--good); box-shadow: 0 0 6px var(--good); }
 .pill[data-phase="closed"] i { background: var(--bad); }
 .pill[data-phase="closed"] { color: #fecaca; }
+.pill[data-phase="refused"] i { background: var(--bad); }
+.pill[data-phase="refused"] { color: #fecaca; border-color: #7f1d1d; }
+#lamp-mirror { color: var(--accent); text-decoration: none; border-color: #6e5426; }
+#lamp-mirror:hover { border-color: var(--accent); }
+#lamp-mirror[hidden] { display: none; }
 #server, #counts { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #server { max-width: 34vw; }
+#server[data-level="2"] { white-space: normal; max-width: 46vw; }
 #server[data-level="1"] { color: var(--warn); }
 #server[data-level="2"] { color: var(--bad); }
 
@@ -136,7 +142,7 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 /* Narrower laptops: the right column takes a little less, and the header gives way */
 @media (max-width: 1100px) {
   #grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  #server { display: none; }
+  #server:not([data-level="2"]) { display: none; }       /* (a refusal's why stays said) */
   #camera-frame { max-height: 28vh; }
   .topic-head { grid-template-columns: minmax(130px, 40%) 64px minmax(0, 1fr); }
 }

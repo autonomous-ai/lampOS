@@ -1,0 +1,86 @@
+# Connect SDK is the kit switch; the organiser CLI writes the same setting.
+# The read-only Setup check validates ownership, mode, type and content.
+[Unit]
+Description=lampOS developer bridge (lamp-bridge)
+PartOf=lampos.target
+ConditionPathExists=/var/lib/lampos-setup/done
+ConditionPathExists=/etc/systemd/system/lamp-control.service.d/developer.conf
+After=local-fs.target network-online.target lamp-eyes.service lamp-tasks.service
+# After the parts whose runtime folders it hides (below), so each folder is there to hide when it starts.
+After=lamp-control.service lamp-npu.service lamp-peek.service lamp-services.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=lampos
+Group=lampos
+Slice=lampos-parts.slice
+Nice=10
+Environment=LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps
+StateDirectory=lampos-bridge
+StateDirectoryMode=0700
+# The first bridge binary is usable by hand; the product unit gates launch.
+ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
+# Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
+# processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
+ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-bridge
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+# What the bridge runs, a program anyone on the lamp's network deploys included, runs as lampos, as lamp-cloud,
+# lamp-control, lamp-tasks and other parts do. So the paths of every other part's state, settings and credentials
+# are hidden here. It keeps the bus (above), the sockets its services call (/run/lampos-say, -body, -actions,
+# -skills, -schedule, -eyes, -tasks for tasks/call, think/fast and think/slow), the eyes' sight file, its own store,
+# the lamp's skills folders (read only) and the Connect SDK setting its condition reads. `-`: a path a lamp doesn't
+# have fails nothing. lamp-update's test the_bridge_reaches_no_other_parts_state_config_or_credentials holds every
+# product unit's paths, the private tmpfiles folders and the reset's to this list.
+# The lamp's settings and keys, its Wi-Fi, and every part's credentials (systemd's copies, one folder a unit).
+InaccessiblePaths=-/etc/lampOS -/etc/wpa_supplicant -/run/credentials
+# Each part's state. The eyes' is written %S/lampos-eyes (%S is /var/lib), as lamp-seen writes it, so no file names
+# that folder whole (the voice's nothing_but_the_reset_names_the_print).
+InaccessiblePaths=-%S/lampos-eyes -/var/lib/lampos-body -/var/lib/lampos-cloud -/var/lib/lampos-control
+InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-npu -/var/lib/lampos-output-caps -/var/lib/lampos-peek
+InaccessiblePaths=-/var/lib/lampos-policy -/var/lib/lampos-schedule -/var/lib/lampos-seen -/var/lib/lampos-services
+InaccessiblePaths=-/var/lib/lampos-setup -/var/lib/lampos-skills-state -/var/lib/lampos-tasks -/var/lib/lampos-update
+InaccessiblePaths=-/var/lib/lamp-selftest -/var/lib/lampos-apps-state -/var/lib/lampos-apps-staging -/var/lib/private
+InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/lampOS/voice -/var/lib/lampOS/consent -/var/lib/lampOS/light
+# The lamp's agents: their homes and their gateways' keys.
+InaccessiblePaths=-/var/lib/lampos-openclaw -/var/lib/lampos-hermes -/var/lib/lampos-hermes-gateway -/var/lib/lampos-agents
+# Private runtime folders: lamp-control's and the Store apps' door, the NPU's, peek's, seen's, the linked services',
+# the voice's, waking's and the records'; the photos, attachments, the eyes' kept sitting and frame link, the camera
+# helper's door, the app's skill-making door, and the servo port's and camera's locks.
+InaccessiblePaths=-/run/lampos-control -/run/lampos-apps -/run/lampos-npu -/run/lampos-peek -/run/lampos-seen
+InaccessiblePaths=-/run/lampos-services -/run/lampos-voice -/run/lampos-waking -/run/lamp-records -/run/lampos-photos
+InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-eyes-frames -/run/lampos-eyes-camera
+InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks
+# Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (lamp-tasks is held at 2.1 GB, the
+# Store's apps at 256 MB), 512 tasks as lamp-tasks (the bridge's up to 256 topic threads and its apps), and two of the
+# lamp's 8 cores. OOMPolicy=continue leaves surviving processes running after an OOM kill; it does not
+# select which process is killed or give each app a separate budget. Restart= covers the bridge itself.
+MemoryMax=1G
+OOMPolicy=continue
+TasksMax=512
+CPUQuota=200%
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# No ProtectKernelTunables=, as in the agents' units, whose programs the lamp already starts the same way: on some
+# kernels its mounts over /proc keep a user namespace from mounting a /proc of its own. Those files are root's to
+# write, and the bridge and its programs are never root. No RestrictSUIDSGID=: lamp-bus gives each topic folder it
+# makes the bus root's set-group-ID bit, which that filter refuses, so no client's new topic could be made.
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+ProtectClock=yes
+
+[Install]
+WantedBy=lampos.target

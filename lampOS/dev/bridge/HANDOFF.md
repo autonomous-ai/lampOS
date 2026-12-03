@@ -31,6 +31,28 @@ its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
 left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
 design says.
 
+Under the product unit (`deploy/product/lamp-bridge.service`, #9438) the
+direct paths to other parts' state, settings and credentials are hidden from
+the bridge and all it runs, a deployed app included (`InaccessiblePaths=`);
+it keeps the bus, the sockets its services call, the eyes' sight file, its
+own store, the lamp's skills folders (read only) and the Connect SDK setting
+its condition reads. Together they share at most 1 GiB of memory, 512 tasks
+and two of the lamp's 8 cores, and Unix and IP sockets only.
+`OOMPolicy=continue` leaves survivors running after an OOM kill; it does not
+choose the victim or provide per-app memory isolation. lamp-update's test
+`the_bridge_reaches_no_other_parts_state_config_or_credentials` holds every
+product unit's paths to it. The unit gives `--app-namespaces`: each deployed
+program runs in a user, mount and PID namespace of its own with its own
+`/proc` (`apps::NAMESPACE_FLAGS`, util-linux's `unshare`, as the lamp's agents
+are started), its ids mapped to themselves, so its `/proc` lists only its own
+processes; `unshare` is the child the bridge sees and its group's leader, and
+the bootstrap, the namespace's pid 1, runs the program as its child, passes a
+stop's signals on and ends with the program's code (128 + N for signal N, told
+as that signal). Its logs, stop, restart and pidfile work as before. Tested on
+Linux by `a_program_in_namespaces_of_its_own_sees_only_its_own_processes`
+(skipped where a user can't make the namespaces, as on macOS).
+See the [lifecycle boundary](../../docs/developer-kit-product.md).
+
 ## What is done
 
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but

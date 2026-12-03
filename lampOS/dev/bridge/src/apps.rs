@@ -13,6 +13,16 @@
 //! the app's own folder, so a short bootstrap puts the two folders on
 //! `sys.path` and runs the entry as `__main__`.
 //!
+//! With [`AppsConfig::namespaces`] (the product's unit: `--app-namespaces`)
+//! each app runs in a user, mount and PID namespace of its own, with its own
+//! `/proc` (util-linux's `unshare`, [`NAMESPACE_FLAGS`], as the lamp's agents
+//! are started): its ids mapped to themselves, so it reaches the bridge, the
+//! network and its own folder as before, and its `/proc` lists only its own
+//! processes. The bootstrap, the namespace's first process there, runs the
+//! program as its child, passes each stopping signal on to it, takes back
+//! every process left to it, and ends with the program's code, or 128 + N
+//! for a program ended by signal N, which the bridge tells as that signal.
+//!
 //! Each app is supervised: started again after a failure (an exit code other
 //! than 0, a signal) after 1 s, doubling to 30 s (back to 1 s after a run of
 //! 30 s or more). One that exits 0 has done its work: it is `finished`, not
@@ -119,8 +129,50 @@ const KEPT_LINES: usize = 200;
 /// Runs the entry as `__main__` with the app's folder and the library first
 /// on the path (`-I` ignores `PYTHONPATH` and leaves the app's folder off):
 /// the launch the library's own tests run (first/kit-python's HANDOFF). The
-/// folders and the entry come as arguments, never inside the code.
-const BOOT: &str = "import runpy, sys\napp, lib, entry = sys.argv[1:4]\nsys.argv = [entry]\nsys.path[:0] = [app, lib]\nrunpy.run_path(entry, run_name='__main__')\n";
+/// folders and the entry come as arguments, never inside the code. As the
+/// first process of a PID namespace (pid 1, [`AppsConfig::namespaces`]),
+/// which the kernel spares every signal it has no handler for, it runs the
+/// program as its child instead: SIGTERM then ends the program as anywhere.
+const BOOT: &str = "\
+import os, runpy, signal, sys
+app, lib, entry = sys.argv[1:4]
+if os.getpid() == 1:
+    child = os.fork()
+    if child:
+        def forward(sig, frame):
+            try:
+                os.kill(child, sig)
+            except ProcessLookupError:
+                pass
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT, signal.SIGUSR1, signal.SIGUSR2):
+            signal.signal(sig, forward)
+        while True:
+            pid, status = os.wait()
+            if pid == child:
+                code = os.waitstatus_to_exitcode(status)
+                os._exit(code if code >= 0 else 128 - code)
+sys.argv = [entry]
+sys.path[:0] = [app, lib]
+runpy.run_path(entry, run_name='__main__')
+";
+/// util-linux's `unshare`, as the lamp's agents are started (lamp-update's
+/// `openclaw_install::NS_FLAGS`).
+const UNSHARE: &str = "/usr/bin/unshare";
+/// An app's own namespaces ([`AppsConfig::namespaces`]): a user namespace
+/// with its own ids mapped to themselves (no capability once it runs), a
+/// mount namespace with its own `/proc`, and a PID namespace whose first
+/// process is the bootstrap; `unshare` stays its parent (`--kill-child`:
+/// killing `unshare`, which the bridge's group kill does, ends it all).
+pub const NAMESPACE_FLAGS: [&str; 8] = [
+    "--map-current-user",
+    "--mount",
+    "--pid",
+    "--fork",
+    "--kill-child",
+    "--mount-proc",
+    "--propagation",
+    "private",
+];
 
 /// The lamp library's files, built in from `dev/python` (`build.rs`).
 mod built {
@@ -148,6 +200,11 @@ pub struct AppsConfig {
     /// The library's `pyproject.toml`, which names its distribution and its
     /// version (`crate::version`).
     pub pyproject: Option<Vec<u8>>,
+    /// Each app in a user, mount and PID namespace of its own, with its own
+    /// `/proc` ([`NAMESPACE_FLAGS`]): on in the product's unit
+    /// (`--app-namespaces`); off, an app runs as the bridge's own child, as
+    /// on a desktop. On, an app that can't be put in them doesn't start.
+    pub namespaces: bool,
 }
 
 impl Default for AppsConfig {
@@ -157,6 +214,7 @@ impl Default for AppsConfig {
             python: "python3".into(),
             library: built_library(),
             pyproject: built::PYPROJECT.map(<[u8]>::to_vec),
+            namespaces: false,
         }
     }
 }
@@ -1280,7 +1338,7 @@ async fn supervise(
             exit = child.wait() => {
                 let exit = exit.ok();
                 finished = !always && exit.is_some_and(|exit| exit.success());
-                exited(&log, &status, exit);
+                exited(&log, &status, exit, shared.config.apps.namespaces);
                 false
             }
             () = until_unwanted(&mut wanted) => true,
@@ -1309,7 +1367,12 @@ async fn supervise(
         }
         if stopped {
             let exit = tokio::time::timeout(GONE_WITHIN, child.wait()).await;
-            exited(&log, &status, exit.ok().and_then(Result::ok));
+            exited(
+                &log,
+                &status,
+                exit.ok().and_then(Result::ok),
+                shared.config.apps.namespaces,
+            );
         }
         drain(readers).await;
         let _ = fs::remove_file(pidfile(&root, &name));
@@ -1641,9 +1704,18 @@ async fn gone_within(group: Pid, child: &mut Option<&mut Child>, within: Duratio
     }
 }
 
-fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
-    let config = &shared.config.apps;
-    Command::new(&config.python)
+/// What runs the app `name` from `entry`: `python3` with the bootstrap, in
+/// its folder, in namespaces of its own when `config` says (`unshare` then
+/// the parent the bridge sees, the group's leader).
+fn command(config: &AppsConfig, name: &str, entry: &str) -> Command {
+    let mut command = if config.namespaces {
+        let mut command = Command::new(UNSHARE);
+        command.args(NAMESPACE_FLAGS).arg("--").arg(&config.python);
+        command
+    } else {
+        Command::new(&config.python)
+    };
+    command
         .arg("-I")
         .arg("-u")
         .arg("-c")
@@ -1651,7 +1723,12 @@ fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
         .arg(config.root.join(name))
         .arg(config.root.join(LIBRARY))
         .arg(entry)
-        .current_dir(config.root.join(name))
+        .current_dir(config.root.join(name));
+    command
+}
+
+fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
+    command(&shared.config.apps, name, entry)
         .env("LAMP", shared.lamp_address())
         .env("LAMP_APP", name)
         .stdin(Stdio::null())
@@ -1662,10 +1739,26 @@ fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
         .spawn()
 }
 
-fn exited(log: &Log, status: &Mutex<Status>, exit: Option<std::process::ExitStatus>) {
+/// How a run ended: its exit code, or the signal that ended it. In its own
+/// namespaces the program's ending comes as the bootstrap's code, 128 + N
+/// for signal N (a namespace's first process can't end by a signal it
+/// passes on), told as that signal, as for an app run as the bridge's child.
+fn ending(exit: Option<std::process::ExitStatus>, namespaces: bool) -> (Option<i32>, Option<i32>) {
     use std::os::unix::process::ExitStatusExt;
     let code = exit.and_then(|exit| exit.code());
-    let signal = exit.and_then(|exit| exit.signal());
+    match code {
+        Some(code) if namespaces && (129..=192).contains(&code) => (None, Some(code - 128)),
+        _ => (code, exit.and_then(|exit| exit.signal())),
+    }
+}
+
+fn exited(
+    log: &Log,
+    status: &Mutex<Status>,
+    exit: Option<std::process::ExitStatus>,
+    namespaces: bool,
+) {
+    let (code, signal) = ending(exit, namespaces);
     let text = match (code, signal) {
         (Some(code), _) => format!("exited with code {code}"),
         (None, Some(signal)) => format!("ended by signal {signal}"),
@@ -2038,5 +2131,49 @@ mod tests {
         assert_eq!(says(&root.join(".replaced-app")).as_deref(), Some("old"));
         assert_eq!(says(&root.join("app")).as_deref(), Some("new"));
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_app_runs_in_namespaces_of_its_own_only_when_the_config_says() {
+        use std::ffi::OsStr;
+        let mut config = AppsConfig {
+            root: PathBuf::from("/var/lib/lampos-bridge/apps"),
+            ..AppsConfig::default()
+        };
+        let plain = command(&config, "hello", "main.py");
+        assert_eq!(plain.as_std().get_program(), "python3");
+        let plain_args: Vec<&OsStr> = plain.as_std().get_args().collect();
+        config.namespaces = true;
+        let own = command(&config, "hello", "main.py");
+        assert_eq!(own.as_std().get_program(), UNSHARE);
+        let args: Vec<&OsStr> = own.as_std().get_args().collect();
+        let flags = NAMESPACE_FLAGS.len();
+        assert_eq!(args[..flags], NAMESPACE_FLAGS.map(OsStr::new));
+        assert_eq!(
+            args[flags..flags + 2],
+            [OsStr::new("--"), OsStr::new("python3")]
+        );
+        // Past `unshare`'s own, the same run as a plain one, in the same folder.
+        assert_eq!(args[flags + 2..], plain_args[..]);
+        assert_eq!(
+            own.as_std().get_current_dir(),
+            Some(Path::new("/var/lib/lampos-bridge/apps/hello"))
+        );
+    }
+
+    #[test]
+    fn in_namespaces_an_ending_past_128_is_the_signal_it_names() {
+        use std::os::unix::process::ExitStatusExt;
+        // A wait status: an exit code c is c << 8, a signal s is s.
+        let exit = |raw| Some(std::process::ExitStatus::from_raw(raw));
+        assert_eq!(ending(exit(143 << 8), true), (None, Some(15)));
+        assert_eq!(ending(exit(130 << 8), true), (None, Some(2)));
+        assert_eq!(ending(exit(143 << 8), false), (Some(143), None));
+        assert_eq!(ending(exit(128 << 8), true), (Some(128), None));
+        assert_eq!(ending(exit(3 << 8), true), (Some(3), None));
+        assert_eq!(ending(exit(0), true), (Some(0), None));
+        // `unshare` itself ended by a signal (the group's SIGKILL).
+        assert_eq!(ending(exit(9), true), (None, Some(9)));
+        assert_eq!(ending(None, true), (None, None));
     }
 }
