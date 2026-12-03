@@ -1,6 +1,6 @@
 # Build for your lamp
 
-Make your lamp sense, move, light up, talk and think, with a few lines of code.
+Make your lamp sense, move, light up, talk and think, with or without code.
 
 <a id="1-set-up"></a>
 
@@ -33,8 +33,6 @@ ok    think fast is on: lm fast, lamp.think_fast
 ok    lampos-kit 0.1.39 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
-
-Anything not `ok` comes with its fix.
 
 ## How your lamp works
 
@@ -90,7 +88,17 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 6. [Think](tutorials/cli/06-think.md): ask the fast model and the slow agent.
 7. [Mirror](tutorials/cli/07-mirror.md): watch the lamp live in your browser.
 
-## Part 2: Code
+## Part 2: Skills
+
+New behaviours with two small files and no code: write them on your laptop, push them, and they
+run on the lamp.
+
+1. Skills on your lamp: list them, run one, remove one.
+2. Your first skill: a pep talk, started by voice.
+3. A skill that starts itself: a welcome when you arrive.
+4. A skill that thinks slow: "plan my evening", by the lamp's agent.
+
+## Part 3: Code
 
 Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
 language: others talk to the lamp's bridge directly (WebSocket, JSON).
@@ -105,9 +113,9 @@ language: others talk to the lamp's bridge directly (WebSocket, JSON).
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
 9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
-## Part 3: Programs
+## Part 4: Programs
 
-Six complete programs, simple to advanced. Read them, run them, change them.
+Complete programs, simple to advanced. Read them, run them, change them.
 
 1. [Hello nod](showcase/hello-nod/README.md): a 15-line reflex. Back at your desk: a small nod and a warm glow.
 2. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
@@ -116,15 +124,21 @@ Six complete programs, simple to advanced. Read them, run them, change them.
 5. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
 6. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
-## Going further
+Smaller ones, one idea each:
 
-- **Run it on the lamp:** save the [first program](python/README.md#a-first-program) as `hello.py`,
-  then `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
-- **No lamp yet?** Run `lm sim`.
+- [Look this way](examples/turn_to_face.py): it turns toward your face.
+- [A curious look](examples/new_gesture.py): a gesture of your own.
+- [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
+- [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
+- [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
 
-## How-to guides
+## Deploy on your lamp
 
-[The cookbook](examples/): small whole programs to run and change.
+When it works, put it on the lamp: it runs there, no laptop needed.
+
+1. **A skill:** `lm skill push pep-talk` ([Part 2](#part-2-skills)).
+2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
+3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then deploy to it the same way.
 
 ## Concepts
 

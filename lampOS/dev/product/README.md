@@ -5,7 +5,6 @@ Setup and update already share its lock and durable file helpers, so this
 adds no runtime service, SDK or provider dependency. The implementation and
 its tests live here under dev/; the host crates contain only product hooks.
 
-See [the lifecycle contract](../../docs/developer-kit-product.md) and
-[its Vietnamese version](../../docs/vi/developer-kit-product_vi.md). Bridge
+See [the lifecycle contract](../../docs/developer-kit-product.md). Bridge
 and Mirror are owned separately; product wiring names lamp-bridge and does
 not depend on their source directory.
