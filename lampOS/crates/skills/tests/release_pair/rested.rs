@@ -653,6 +653,7 @@ impl Fixture {
                         why: None,
                         by: None,
                         mark: None,
+                        reason: None,
                     };
                     let sent = self.body.publish_json(monotonic_us(), &over).unwrap();
                     assert_eq!(

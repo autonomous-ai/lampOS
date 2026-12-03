@@ -2302,9 +2302,15 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         }
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // The kit's crates under `dev/` (lamp-bridge) are parts too.
+    let kit = fs::read_dir(crates.join("../dev"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().join("Cargo.toml").is_file());
     let mut readers = Vec::new();
-    for entry in fs::read_dir(&crates).unwrap() {
-        let folder = entry.unwrap().path();
+    for entry in fs::read_dir(&crates).unwrap().flatten().chain(kit) {
+        let folder = entry.path();
         let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
         // lamp-msgs only names it, for the others to read.
         if name == "msgs" || !folder.join("src").is_dir() {
@@ -3986,4 +3992,28 @@ fn the_privacy_look_is_wiped_by_the_reset() {
     )
     .unwrap();
     assert_eq!(config.privacy_light, look);
+}
+
+#[test]
+fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+    ] {
+        let plan: Plan = serde_json::from_str(source).unwrap();
+        plan.check().unwrap();
+        let root = Root::new();
+        let kit = root.0.join("etc/lampOS/kit");
+        fs::create_dir_all(&kit).unwrap();
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            fs::write(kit.join(name), "kit state").unwrap();
+        }
+        assert!(plan.wipe.contains(&Path::new("/etc/lampOS/kit").to_owned()));
+        for path in &plan.wipe {
+            reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
+        }
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            assert!(!kit.join(name).exists());
+        }
+    }
 }

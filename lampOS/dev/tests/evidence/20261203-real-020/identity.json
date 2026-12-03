@@ -1,0 +1,45 @@
+{
+  "schema": "lamp-kit-run-identity/1",
+  "date": "2026-12-03",
+  "source_head": "cae700cfc00f9fff3f34276d113986d89cbc76c1",
+  "installed_distribution": "0.1.20",
+  "websockets": "15.0.1",
+  "matching_installed_source_files": 8,
+  "initial_version": {
+    "bridge_commit": "cae700cfc0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "current_version": {
+    "bridge_commit": "ca04d9d001",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.20"
+  },
+  "host_tests": {
+    "passed": 28,
+    "seconds": 5.81,
+    "junit_sha256": "164db22914f623bcdb4c35e798cf4ffeb0c5e3e4544e1706884ce986ad10e25d"
+  },
+  "tutorial_head": "60bd72ec3d3bae90f07103e930505b43e9da7380",
+  "limits": [
+    "Loopback tunnel, not direct LAN/mDNS",
+    "Bridge advanced between initial install/read-only and subsequent probes; each later receipt records its own version",
+    "No independent ARM64 binary hash attestation",
+    "No browser UI available locally; Mirror checks assigned to Mac3",
+    "No privacy/settings/product-service changes",
+    "No image/audio payloads or generated answer text retained"
+  ],
+  "source_hashes": {
+    "app-lifecycle.json": "93ca18a8069158dfef3b3abe8e1f9355cf2f98dfa7b6725131a6b281f2e6b1fe",
+    "slow.json": "208a21fe4f76028f63d00299f4a1a692120ea17a604f9d659d0ce0ad94a5e22e",
+    "cli-slow.json": "98f96dced7af44f0aedee64b2ce6dedee8be442c227459a8913e06174ec7775d",
+    "read-surfaces.json": "72beeeefef4cd1f36838b00347d5fc6db7861882ea42f5c0bab6466bf89aa253",
+    "read-only.json": "46ab1f6335a37a6298a782604ea608656255d669bdaef8bc8721e7f515b1fbd3",
+    "lifecycle-probe.py": "07c3ca8a1f54febbcf4f632c69f2e63e024195b829bf3b571f51e411c548122b",
+    "slow-probe.py": "295836df0e12c5884b1feb81f90a22013402a3ccfaea5485dc2fea415767cff4",
+    "cli-slow-probe.py": "c82c2e4755555c130cdb4a09f5a9cdc991974ff0b40f6b767571283a27c144c2",
+    "read-surface-probe.py": "99cafec2f59462edca7cc16863866ec6c758a62e5c24e59392b660c057e12e5e"
+  },
+  "limitations_note": "Slow tasks were submitted under the actuation lock with no explicit speech/motion call; autonomous Task news/acoustic output was not independently observed. Browser UI unavailable. The read-only page receipt lacks its own before/after bridge version pair; do not assign it an exact runtime head from adjacent checks."
+}

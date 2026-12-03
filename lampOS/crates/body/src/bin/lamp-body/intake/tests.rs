@@ -184,9 +184,11 @@ fn mood_socket_refuses_invalid_unknown_and_unplayable_commands_once() {
             .door
             .mood(&mut buffer, &moves, &mut sent, true, None)
             .unwrap();
+        // A well-formed ask of a gesture this body doesn't have is told back
+        // on `body/gesture` (#9484); its receipt is the same refusal.
         assert!(matches!(
             intake.heard,
-            Heard::Dropped(_) | Heard::Refused(_, _)
+            Heard::Dropped(_) | Heard::Refused(_, _) | Heard::Unknown(_)
         ));
         assert!(intake.selection.is_none());
         test.receipt(

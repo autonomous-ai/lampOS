@@ -6370,6 +6370,7 @@ impl StandInBody {
                         why: by.map(|_| "dropped: busy, skill".to_owned()),
                         by: by.map(str::to_owned),
                         mark: None,
+                        reason: None,
                     },
                 );
             };
@@ -9344,6 +9345,7 @@ body = { gesture = "nod" }
         heat_stop: 69,
         stands,
         app_reach: false,
+        gestures: Vec::new(),
     };
     let ask = "My arm is not folded all the way down. Please fold it gently down, and I will start by myself.";
     let refused = |program: &ToolProgram| {

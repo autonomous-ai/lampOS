@@ -29,13 +29,10 @@
 //!   it changed the voice is restarted when it rests between turns (5 s, at
 //!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
-//!   lamp-control's drop-in ([`CONTROL_DROPIN`], `LAMP_CONTROL=on`). On:
-//!   written and answered, then, once no update is at work (no quiet: its
-//!   restart makes no sound), `systemctl daemon-reload` and a restart of
-//!   [`CONTROL_UNIT`] ([`restart_control_when_unlocked`]). Off: the door is
-//!   closed before the answer ([`close_before_answer`]): the drop-in goes and
-//!   lamp-control is restarted, not stopped, so it comes back with the door
-//!   shut and still serves the voice's yes records, skill runs and apps;
+//!   write and answer On, then restart [`CONTROL_UNIT`] when unlocked.
+//!   Off closes before answering. The independent kit flag and its readers
+//!   are untouched. Control is restarted so
+//!   its local product sockets remain available with the network door shut;
 //! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
 //!   lamp-peek's drop-in ([`MONITOR_DROPIN`], `LAMP_PEEK=monitor`), as
 //!   developer access: on is written, answered, then [`PEEK_UNIT`] is
@@ -131,7 +128,7 @@ pub const EARS_UNIT: &str = "lamp-ears.service";
 pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// lamp-control's drop-in while developer access is on.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
-/// What the drop-in holds, exactly.
+/// Connect SDK only. The independent kit flag is never read or written here.
 pub const CONTROL_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_CONTROL=on\n";
 /// The unit started and stopped with the owner's dev monitor (#5883).
 pub const PEEK_UNIT: &str = "lamp-peek.service";
@@ -1423,12 +1420,30 @@ pub const MONITOR_MAY_STAY_OPEN: &str =
 pub trait Systemd {
     /// `systemctl` with `args`; why not, when it failed.
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String>;
+    /// Whether a reader needs restoration if this transition stops it.
+    fn active(&mut self, _unit: &str) -> Result<bool, String> {
+        Err("service state query is unavailable".into())
+    }
 }
 
 /// The real one: `/usr/bin/systemctl`.
 pub struct Systemctl;
 
 impl Systemd for Systemctl {
+    fn active(&mut self, unit: &str) -> Result<bool, String> {
+        let output = std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=ActiveState", "--value", unit])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!("cannot read {unit} state: {}", output.status));
+        }
+        match String::from_utf8_lossy(&output.stdout).trim() {
+            "active" | "reloading" | "activating" => Ok(true),
+            "inactive" | "failed" | "deactivating" => Ok(false),
+            _ => Err(format!("unknown active state for {unit}")),
+        }
+    }
     fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
         match std::process::Command::new("/usr/bin/systemctl")
             .args(args)

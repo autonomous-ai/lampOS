@@ -1,0 +1,152 @@
+{
+  "schema": "lamp-kit-rc028-probe/1",
+  "started_at": "2026-12-03T03:06:41.955098+07:00",
+  "client": "0.1.28",
+  "checks": [
+    {
+      "row_ids": [
+        "L-lamp.client.connect"
+      ],
+      "elapsed_ms": 16.312,
+      "result": {
+        "connected": true,
+        "services": 20
+      }
+    },
+    {
+      "row_ids": [
+        "L-Lamp.__init__"
+      ],
+      "elapsed_ms": 17.228,
+      "result": {
+        "topics": 130
+      }
+    },
+    {
+      "row_ids": [
+        "L-lamp.client.app_files",
+        "L-lamp.client.app_name"
+      ],
+      "elapsed_ms": 0.697,
+      "result": {
+        "file_count": 2,
+        "entry": "main.py",
+        "bytes": 147,
+        "derived_name": "heartbeat",
+        "deployed_name_override": "tests-rc028-logs"
+      }
+    },
+    {
+      "row_ids": [
+        "C-logs"
+      ],
+      "elapsed_ms": 5499.725,
+      "result": [
+        {
+          "argv": [
+            "lm",
+            "logs",
+            "tests-rc028-logs",
+            "-f",
+            "--seconds",
+            "2"
+          ],
+          "exit": 0,
+          "elapsed_s": 3.046,
+          "startup_seen": true,
+          "stdout_lines": 3,
+          "stderr_bytes": 0
+        },
+        {
+          "argv": [
+            "lm",
+            "logs",
+            "tests-rc028-logs",
+            "--seconds",
+            "2"
+          ],
+          "exit": 0,
+          "elapsed_s": 2.261,
+          "startup_seen": true,
+          "stdout_lines": 3,
+          "stderr_bytes": 0
+        },
+        {
+          "argv": [
+            "lm",
+            "logs",
+            "tests-rc028-logs"
+          ],
+          "exit": 0,
+          "elapsed_s": 0.193,
+          "startup_seen": true,
+          "stdout_lines": 3,
+          "stderr_bytes": 0
+        }
+      ]
+    },
+    {
+      "row_ids": [
+        "L-Lamp.publish",
+        "L-lamp.client.topic_problem"
+      ],
+      "elapsed_ms": 485.582,
+      "result": {
+        "own_topic": "tests/rc028/b47a51a6222444cea83476542d849155",
+        "nonce_readback": true,
+        "invalid_topic_rejected_locally": true
+      }
+    },
+    {
+      "row_ids": [
+        "L-lamp.subscribe",
+        "L-lamp.close"
+      ],
+      "elapsed_ms": 23.67,
+      "result": {
+        "joint_count": 5,
+        "module_default_closed": true,
+        "callback_received": true
+      }
+    },
+    {
+      "row_ids": [
+        "L-lamp.wire.client_message_data",
+        "L-lamp.wire.service_call_request",
+        "L-lamp.wire.message_data",
+        "L-lamp.wire.service_call_response"
+      ],
+      "elapsed_ms": 0.004,
+      "result": {
+        "invocations": {
+          "client_message_data": 2,
+          "service_call_request": 3,
+          "message_data": 2,
+          "service_call_response": 3
+        },
+        "boundary": "observed wrappers in actual own-topic publish/readback and app request/response; no raw wire payload retained"
+      }
+    }
+  ],
+  "mutations": "own temporary heartbeat app and isolated tests/rc028 nonce topic only; lock held",
+  "no_explicit_actuation": true,
+  "version_before": {
+    "bridge_commit": "a2b058ec15",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.28"
+  },
+  "passed": true,
+  "cleanup": {
+    "removed": true,
+    "own_app_absent": true,
+    "other_app_names_preserved": true
+  },
+  "version_after": {
+    "bridge_commit": "a2b058ec15",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.28"
+  },
+  "finished_at": "2026-12-03T03:06:48.119003+07:00"
+}

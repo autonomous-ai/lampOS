@@ -50,6 +50,9 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+/// The independent root-controlled kit choice, shared by runtime readers.
+pub mod kit;
+
 mod expression;
 pub use expression::*;
 mod controls;
@@ -447,6 +450,26 @@ pub struct JointLimits {
     pub folded: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stand: Option<u16>,
+    /// How far a move may take it from the pose a standing lamp is in (a
+    /// folded lamp's home for the head and the base), in counts each side:
+    /// what a move sent to the body is held to as the body takes it
+    /// (`--reach`, the base's yaw at most 250) or, with the app's reach, as
+    /// it begins. One past it is refused or dropped, saying why, though
+    /// `min` and `max` may be wider (they bound the body's own looks).
+    /// Absent where nothing but `min` and `max` holds a move, and from a
+    /// body before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<JointReach>,
+}
+
+/// How far a move may take one joint from the pose, each side, in counts
+/// ([`JointLimits::reach`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JointReach {
+    /// Toward fewer counts (the head's pitch: up).
+    pub low: u16,
+    /// Toward more counts.
+    pub high: u16,
 }
 
 /// What the body may do, joint by joint (`body/limits`): its bounds, the
@@ -474,6 +497,12 @@ pub struct BodyLimits {
     /// not the fold to the stand. Absent (false) from a body that says nothing of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub app_reach: bool,
+    /// The names the body plays as gestures (`{"gesture": NAME}` on its mood
+    /// socket): its own clips and its `--moves`. Another name is dropped as
+    /// it is read, `body/gesture`'s `reason` `not a gesture this body has`
+    /// (#9484). Empty from a body before it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gestures: Vec<String>,
 }
 
 impl BodyLimits {
@@ -495,6 +524,12 @@ impl BodyLimits {
             }
             if !(inside(joint.home) && inside(joint.folded) && inside(joint.stand)) {
                 return invalid(format!("{}: a pose past 4095", joint.name));
+            }
+            if joint
+                .reach
+                .is_some_and(|reach| reach.low > 4_095 || reach.high > 4_095)
+            {
+                return invalid(format!("{}: a reach past 4095", joint.name));
             }
         }
         if !(self.speed.is_finite() && self.speed >= 0.0 && self.acceleration.is_finite()) {
@@ -2429,7 +2464,8 @@ pub enum GestureState {
 /// Under `lamp-body --arbitration on`, a gesture dropped or ended also says
 /// whose it was, why, and who holds the body, so the asker that lost is
 /// told (#940); each is left out when not known, and with the switch off
-/// the message is as before.
+/// the message is as before but for `reason`: a gesture dropped or ended
+/// says it whatever the switches, the body's plain words for the kit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BodyGesture {
     pub name: String,
@@ -2450,6 +2486,13 @@ pub struct BodyGesture {
     /// (#8999).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
+    /// Why it was dropped or ended, in the body's plain words, whatever its
+    /// switches (`a hand holds it`, `paused`, `asleep`, `a move this body
+    /// cannot play: …`, `ended by a hand`): what a kit's program reads, before
+    /// `why`. None for `began` and `over`, and from a body before it. Last,
+    /// so the rest of the message is as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl BodyGesture {
@@ -4094,6 +4137,65 @@ mod tests {
     }
 
     #[test]
+    fn the_body_limits_say_each_joints_move_reach_where_it_has_one() {
+        let joint = |name: &str, reach| JointLimits {
+            name: name.into(),
+            min: 1_564,
+            max: 2_524,
+            home: Some(2_044),
+            folded: None,
+            stand: None,
+            reach,
+        };
+        let limits = BodyLimits {
+            joints: vec![
+                joint(
+                    "base_yaw",
+                    Some(JointReach {
+                        low: 250,
+                        high: 250,
+                    }),
+                ),
+                joint("head_roll", None),
+            ],
+            speed: 300.0,
+            acceleration: 60.0,
+            force: None,
+            heat_stop: 70,
+            stands: false,
+            app_reach: false,
+            gestures: Vec::new(),
+        };
+        round_trip(
+            &limits,
+            "{\"joints\":[{\"name\":\"base_yaw\",\"min\":1564,\"max\":2524,\"home\":2044,\
+             \"reach\":{\"low\":250,\"high\":250}},{\"name\":\"head_roll\",\"min\":1564,\
+             \"max\":2524,\"home\":2044}],\"speed\":300.0,\"acceleration\":60.0,\"heat_stop\":70,\
+             \"stands\":false}",
+        );
+        assert!(limits.check().is_ok());
+        let mut past = limits.clone();
+        past.joints[0].reach = Some(JointReach {
+            low: 4_096,
+            high: 0,
+        });
+        assert!(past.check().is_err());
+        let mut named = limits.clone();
+        named.gestures = vec!["nod".into(), "wiggle".into()];
+        let json = serde_json::to_value(&named).unwrap();
+        assert_eq!(json["gestures"], serde_json::json!(["nod", "wiggle"]));
+        assert_eq!(serde_json::from_value::<BodyLimits>(json).unwrap(), named);
+        // A body before it says no reach and no gestures: read as none.
+        let before: BodyLimits = serde_json::from_str(
+            "{\"joints\":[{\"name\":\"base_yaw\",\"min\":1564,\"max\":2524}],\
+             \"speed\":300.0,\"acceleration\":60.0,\"heat_stop\":70,\"stands\":false}",
+        )
+        .unwrap();
+        assert_eq!(before.joints[0].reach, None);
+        assert!(before.gestures.is_empty());
+    }
+
+    #[test]
     fn a_body_gesture_says_its_name_and_what_became_of_it() {
         for (state, word) in [
             (GestureState::Began, "began"),
@@ -4108,6 +4210,7 @@ mod tests {
                     why: None,
                     by: None,
                     mark: None,
+                    reason: None,
                 },
                 &format!("{{\"name\":\"nod\",\"state\":\"{word}\"}}"),
             );
@@ -4122,9 +4225,37 @@ mod tests {
                 why: Some("dropped: busy, skill".into()),
                 by: Some("skill:stretch-break".into()),
                 mark: None,
+                reason: None,
             },
             "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
              \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",
+        );
+        // A drop or an end says its reason whatever the switches, last: with
+        // the switch off, the rest as before.
+        round_trip(
+            &BodyGesture {
+                name: "nod".into(),
+                state: GestureState::Dropped,
+                source: None,
+                why: None,
+                by: None,
+                mark: None,
+                reason: Some("a hand holds it".into()),
+            },
+            "{\"name\":\"nod\",\"state\":\"dropped\",\"reason\":\"a hand holds it\"}",
+        );
+        round_trip(
+            &BodyGesture {
+                name: "dance_groove".into(),
+                state: GestureState::Dropped,
+                source: Some("skill:dance".into()),
+                why: Some("dropped: busy, skill".into()),
+                by: Some("skill:stretch-break".into()),
+                mark: None,
+                reason: Some("busy, skill".into()),
+            },
+            "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
+             \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\",\"reason\":\"busy, skill\"}",
         );
         assert!(
             !first_topics()
