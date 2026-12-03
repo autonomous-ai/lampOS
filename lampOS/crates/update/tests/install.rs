@@ -1,6 +1,9 @@
 //! `lamp-update install` onto a blank lamp made of files, with a channel
 //! and a machine of the test's own: no network, no systemd, no lamp
 //! (docs/install.md, task #811).
+#[path = "../../test-support/repo_file.rs"]
+mod repo_file;
+
 use lamp_update::{
     fetch::{Channel, Fetch},
     install::{self, Host, Install, PRODUCT, SETTINGS},
@@ -9943,7 +9946,13 @@ fn the_resolver_options_line_is_kept_once_and_names_no_server() {
 fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // The Reviewer-lead's HOLD on #6386: China's resolvers only on a lamp
     // placed in China, never from the image.
-    let imager = include_str!("../../../../scripts/imager/build-orangepi-v2.sh");
+    // Read at run time, not `include_str!`: the script is outside lampOS/,
+    // so a lampOS-only copy must still build and run this crate's tests
+    // (`repo_file`, #9220): skipped there, failing in CI.
+    let Some(script) = repo_file::path("scripts/imager/build-orangepi-v2.sh") else {
+        return;
+    };
+    let imager = fs::read_to_string(&script).unwrap();
     assert!(
         imager.contains(install::NAME_SERVERS_IMAGE),
         "the image's line"

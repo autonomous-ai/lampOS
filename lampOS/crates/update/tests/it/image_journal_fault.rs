@@ -13,7 +13,7 @@ use std::{
 const UNIT: &str = "lamp-voice.service";
 
 fn rootfs() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp/rootfs")
+    crate::repo_file::root().join("robots/lamp/rootfs")
 }
 
 /// The lamp's folders for one test, and a `bin` whose `journalctl` prints
@@ -147,6 +147,10 @@ fn names(folder: &Path) -> Vec<String> {
 /// exit-note.conf of the image's names it.
 #[test]
 fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let text = fs::read_to_string(
         rootfs().join("etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"),
     )
@@ -177,6 +181,10 @@ fn the_voice_runs_the_fault_keep_at_its_stop_from_a_drop_in_of_its_own() {
 /// says where.
 #[test]
 fn a_fault_keeps_the_units_last_lines_and_a_success_nothing() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new(300, 40);
     for result in [None, Some("success")] {
         lamp.stop(result);
@@ -205,6 +213,10 @@ fn a_fault_keeps_the_units_last_lines_and_a_success_nothing() {
 /// keeps again.
 #[test]
 fn a_crash_loop_stops_at_5_files_a_boot_of_64_kb_each() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new(300, 1000);
     for _ in 0..5 {
         lamp.stop(Some("signal"));
@@ -232,6 +244,10 @@ fn a_crash_loop_stops_at_5_files_a_boot_of_64_kb_each() {
 /// an earlier boot keeps nothing from the next.
 #[test]
 fn a_boot_the_owner_forgot_keeps_no_fault() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new(10, 10);
     fs::create_dir_all(&lamp.keep).unwrap();
     fs::write(lamp.keep.join(".forgotten-boot"), "boot-1").unwrap();
@@ -246,6 +262,10 @@ fn a_boot_the_owner_forgot_keeps_no_fault() {
 /// A journal that gives nothing keeps no empty file.
 #[test]
 fn nothing_read_keeps_nothing() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     let lamp = Lamp::new(0, 10);
     lamp.stop(Some("signal"));
     assert_eq!(lamp.kept(), Vec::<String>::new());
@@ -257,6 +277,10 @@ fn nothing_read_keeps_nothing() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_faults_lines_are_kept_72_hours_at_most() {
+    // Outside lampOS/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
     use std::time::{Duration, SystemTime};
     let lamp = Lamp::new(10, 10);
     lamp.stop(Some("signal"));
