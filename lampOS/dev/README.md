@@ -12,7 +12,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 **2. Install,** in a fresh environment:
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
+python3 -m venv --clear .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
 ```
 
