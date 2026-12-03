@@ -853,8 +853,8 @@ def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_
     assert str(raised.value) == (
         "could not connect to the lamp's bridge at ws://lamp-zzzz.local:8765: "
         "[Errno 8] nodename nor servname provided, or not known; "
-        "check LAMP, then run lm doctor with the same address; "
-        "for lm sim, keep it running and copy its export LAMP line"
+        "is this computer paired with it (lamp pair), and is developer access on in the app? "
+        "`lamp hello` shows what the pairing says"
     )
 
 
