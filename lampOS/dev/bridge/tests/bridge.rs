@@ -446,7 +446,10 @@ fn fill_queue(path: &Path) -> Vec<UnixDatagram> {
 /// A stream socket at `path` that answers each connection with what
 /// `answer` makes of the line it read, then closes; each line read goes to
 /// the test.
-fn fake_stream(path: &Path, answer: fn(&str) -> String) -> std::sync::mpsc::Receiver<String> {
+fn fake_stream(
+    path: &Path,
+    answer: impl Fn(&str) -> String + Send + 'static,
+) -> std::sync::mpsc::Receiver<String> {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(path).unwrap();
     let (tell, told) = std::sync::mpsc::channel();
@@ -1198,4 +1201,106 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
         began_final.elapsed().as_secs_f64() * 1000.0
     );
     public_worker.abort();
+}
+
+/// #9433's HOLD: Tasks answers a confirm `uncertain` when its store's
+/// receipt is late, and the confirm may have committed. The bridge sends the
+/// very same guarded line again, as Voice does (`ASK_AGAIN`), and Tasks gives
+/// back what was done; still unsure after three sends, the job keeps its
+/// watcher as `unknown`. Either way the job is followed to its final words,
+/// never failed so that a second submit could start it twice.
+#[tokio::test]
+async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
+    // Each store's Tasks answers this many confirms `uncertain` first.
+    for (store, unsure) in [
+        ("88888888888888888888888888888888", 1),
+        ("99999999999999999999999999999999", u32::MAX),
+    ] {
+        let lamp = Lamp::start(|_, _| {}).await;
+        let sockets = Sockets::under(&lamp.run);
+        let _read = fake_stream(&sockets.tasks.join("request.sock"), move |line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            let mut answer = match request["op"].as_str().unwrap() {
+                "status" => json!({"summary":{"session_id":"66666666666666666666666666666666"}}),
+                "get_task" => json!({"task":{"id":42,"dispatch":{"state":"accepted"}},
+                    "observations":[{"id":1,"digest":"answer-digest","state":"idle"}]}),
+                "get_observation" => {
+                    json!({"id":42,"observation":{"id":1,"digest":"answer-digest"},
+                        "data":{"state":"idle","answer":"Tomorrow will be sunny."}})
+                }
+                other => panic!("unexpected {other}"),
+            };
+            answer["ok"] = json!(true);
+            answer["store_id"] = json!(store);
+            answer["revision"] = json!(0);
+            format!("{answer}\n")
+        });
+        let confirms = AtomicU32::new(0);
+        let trusted = fake_stream(&sockets.tasks.join("voice.sock"), move |line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            let mut reply = match request["op"].as_str().unwrap() {
+                "prepare" => json!({"id":42,"prepared_digest":"prepared-digest"}),
+                // lamp-tasks' answer when its store's receipt is late.
+                "confirm" if confirms.fetch_add(1, Ordering::Relaxed) < unsure => {
+                    let late =
+                        json!({"ok":false,"error":"uncertain","message":"No receipt arrived."});
+                    return format!("{late}\n");
+                }
+                // The same line again: what was done, as Tasks gives it back.
+                "confirm" => json!({"id":42,"queued":true}),
+                other => panic!("unexpected {other}"),
+            };
+            reply["ok"] = json!(true);
+            reply["store_id"] = json!(store);
+            reply["revision"] = json!(1);
+            format!("{reply}\n")
+        });
+        let mut observer = Client::connect(&lamp).await;
+        observer.subscribe(81, "think/slow/events").await;
+        // A response on this connection establishes that subscribe was handled.
+        observer
+            .call("think/fast", json!({"prompt":"barrier"}))
+            .await
+            .unwrap_err();
+        let mut caller = Client::connect(&lamp).await;
+        let began = Instant::now();
+        let admitted = caller
+            .call("think/slow", json!({"task":"Check tomorrow's weather"}))
+            .await;
+        let admission_ms = began.elapsed().as_secs_f64() * 1000.0;
+        assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
+        let first = trusted.recv_timeout(WAIT).unwrap();
+        assert!(first.contains(r#""op":"confirm""#), "{first}");
+        if unsure == 1 {
+            // The committed confirm given back: an ordinary admission.
+            assert_eq!(admitted, Ok(json!({"task_id":"42","store":store})));
+            assert_eq!(trusted.recv_timeout(WAIT).unwrap(), first);
+        } else {
+            // Still unsure after three sends: this exact job, still watched.
+            let why = admitted.unwrap_err();
+            assert!(
+                why.contains(&format!("confirmation outcome unknown for {store}:42")),
+                "{why}"
+            );
+            for _ in 1..3 {
+                assert_eq!(trusted.recv_timeout(WAIT).unwrap(), first);
+            }
+        }
+        // Never a fourth send, nor a line with a fresh guard.
+        assert!(trusted.recv_timeout(Duration::from_millis(200)).is_err());
+        let mut states = Vec::new();
+        let event = loop {
+            let event = observer.data(81).await;
+            if event["store"] == store && event["task_id"] == "42" {
+                if event["state"] == "finished" {
+                    break event;
+                }
+                states.push(event["state"].clone());
+            }
+        };
+        assert_eq!(states, [if unsure == 1 { "queued" } else { "unknown" }]);
+        assert_eq!(event["answer"], "Tomorrow will be sunny.");
+        assert_eq!(event["untrusted"], true);
+        eprintln!("slow uncertain confirm unsure={unsure} admission_ms={admission_ms:.2}");
+    }
 }
