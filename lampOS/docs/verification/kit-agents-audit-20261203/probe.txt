@@ -1,0 +1,39 @@
+Shell syntax and stale filename/version checks passed
+$ python -m lamp doctor
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.50
+ok    the lamp: 127.0.0.1:49730
+ok    the address is 127.0.0.1
+ok    127.0.0.1:49730 takes connections
+ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 15 topics, 12 services
+ok    think fast is on: lm fast, lamp.think_fast
+all good: lm ls lists what the lamp has
+
+$ python greet.py
+{'someone': True, 'nobody_s': 0, 'by': 'face'}
+shown: True
+{'outcome': 'spoken'}
+
+$ python -m lamp deploy heartbeat.py
+deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
+started heartbeat; lm logs heartbeat -f shows what it says
+
+$ python -m lamp apps
+name       state        pid    restarts  last exit
+heartbeat  running 0 s  29856  0
+
+$ python -m lamp logs heartbeat
+[bridge] deployed
+[bridge] started, pid 29856
+Heartbeat
+
+$ python -m lamp mirror --no-open
+http://127.0.0.1:49730/
+
+Mirror page and 3D model served from released wheel
+$ python -m lamp stop heartbeat
+stopped heartbeat
+
+$ python -m lamp rm heartbeat
+removed heartbeat
+
+Owned sim exit: -15

@@ -1,3 +1,7 @@
+## 2026-12-03 — Kit agent brief and concepts aligned with 0.1.50
+
+Prepared fourth/kit-agents-audit at fb1e4d914d086b747f5c325be07fa86220ca893d from lamp-voice c6b575df3a, aligned with #9590 bd1ae3dba8, for #9418. Two docs only: Python/venv setup, bundled 3D Mirror, deployment imports and heartbeat file, fast/slow speech opt-ins, and accurate sent/deploy diagrams. Released-wheel checks: 40 focused tests plus the page's pytest example pass; own-sim example/deploy/Mirror smoke passes; all 20 local links pass. [Commands, probe and evidence](verification/kit-agents-audit-20261203/README.md). No lamp touched or browser rendering claimed. PR and READ ASK follow on #9075.
+
 ## 2026-12-03 — Read Part 3 and Part 4 trim for train 1427
 
 [READ-OK #9587](https://github.com/autonomous-ai/lampOS/pull/9587#issuecomment-7385241865) at exact df16e825d1a7428776b0ef9a78f17c2b82a83f04, no row needed. Full 17-file prose diff read; all 36 existing fenced blocks byte-identical to base 7714596e05. The added clap shell block ran successfully on the exact head's 0.1.49 simulator and printed light off. Tutorials 33, guide 9, card/source equality 6 pass (48 total; four Ctrl-C tests deliberately excluded); 33 local links/anchors pass. No runtime edits or physical claim; only own child PIDs stopped. [Verdict and test/probe evidence](verification/review-9587-20261203/README.md). First notified that the requested last read is posted.
