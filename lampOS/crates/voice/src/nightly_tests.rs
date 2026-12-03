@@ -138,9 +138,11 @@ fn input(person: &str, job: &str, first: u64, last: u64, more: bool) -> Value {
 
 /// Answers after `delay` with `text` and `tokens`; `during` runs as the
 /// call starts; `dropped` is set when a call in flight is cancelled.
+/// `replies`, when set, are given in order before `text`.
 struct FakeModel {
     delay: Duration,
     text: String,
+    replies: Arc<Mutex<VecDeque<String>>>,
     tokens: Option<u64>,
     calls: Arc<AtomicUsize>,
     asked: Arc<Mutex<Vec<(String, String)>>>,
@@ -152,6 +154,7 @@ impl FakeModel {
         Self {
             delay: Duration::from_millis(5),
             text: text.into(),
+            replies: Arc::default(),
             tokens: None,
             calls: Arc::default(),
             asked: Arc::default(),
@@ -178,12 +181,18 @@ impl Model for FakeModel {
         if let Some(during) = &self.during {
             during();
         }
+        let text = self
+            .replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| self.text.clone());
         async move {
             let mut guard = Guard(self.dropped.clone(), false);
             tokio::time::sleep(self.delay).await;
             guard.1 = true;
             Some(Reply {
-                text: self.text.clone(),
+                text,
                 tokens: self.tokens,
             })
         }
@@ -515,6 +524,129 @@ fn an_unread_reply_is_applied_empty_once_and_never_asked_again() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(memory.applied()[0]["proposal"], json!({}));
     assert!(logged.lock().unwrap().iter().all(|l| !l.contains("tea")));
+}
+
+#[test]
+fn with_retry_once_a_failed_call_is_asked_again_after_the_next_quiet_and_a_good_reply_applied() {
+    // Days gives the same job back while it is not applied.
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering(PROPOSAL);
+    *model.replies.lock().unwrap() = VecDeque::from(["I think they like tea.".to_owned()]);
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    assert_eq!(night.step(), Step::Retrying(Emptied::Unread));
+    // Nothing applied: the day still waits, as after an interrupted call.
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.waiting(), 1);
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let applied = memory.applied();
+    assert_eq!(applied.len(), 1);
+    assert_eq!(applied[0]["job"], "n1");
+    assert_eq!(
+        applied[0]["proposal"],
+        serde_json::from_str::<Value>(PROPOSAL).unwrap()
+    );
+    let afters: Vec<Value> = memory
+        .prepared()
+        .iter()
+        .map(|l| l["after_id"].clone())
+        .collect();
+    assert_eq!(afters, vec![json!(0), json!(0)]);
+    // One journal line for the retry, counts only.
+    let logged = logged.lock().unwrap();
+    assert!(
+        logged[0].starts_with(
+            "nightly: the model's reply did not read; asked once more after the next quiet; tonight 1 of 16 calls"
+        ),
+        "{logged:?}"
+    );
+    for line in logged.iter() {
+        for word in [SECRET, "tea", ANNA, "n1"] {
+            assert!(!line.contains(word), "{word} in {line}");
+        }
+    }
+}
+
+#[test]
+fn with_retry_once_a_second_failure_closes_the_job_empty_and_no_third_call() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let mut model = FakeModel::answering(PROPOSAL);
+    model.delay = Duration::from_secs(30);
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    night.bounds.timeout = Duration::from_millis(100);
+    assert_eq!(night.step(), Step::Retrying(Emptied::TimedOut));
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.step(), Step::Emptied(Emptied::TimedOut));
+    let applied = memory.applied();
+    assert_eq!(applied.len(), 1);
+    assert_eq!(applied[0]["job"], "n1");
+    assert_eq!(applied[0]["proposal"], json!({}));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(memory.prepared().len(), 2);
+    let logged = logged.lock().unwrap();
+    assert!(
+        logged[0].starts_with(
+            "nightly: the model's call timed out; asked once more after the next quiet;"
+        ),
+        "{logged:?}"
+    );
+    assert!(
+        logged[1].starts_with("nightly: the model's call timed out; applied empty;"),
+        "{logged:?}"
+    );
+}
+
+#[test]
+fn with_retry_once_the_retry_is_still_bound_by_the_nights_caps() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering("not json");
+    let calls = model.calls.clone();
+    let (mut night, _) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    night.retry_once = true;
+    night.bounds.calls = 1;
+    assert_eq!(night.step(), Step::Retrying(Emptied::Unread));
+    // The night's one call is spent: the retry is not made tonight, the
+    // job waits in Days and the day for the next night.
+    assert_eq!(night.step(), Step::Spent);
+    assert_eq!(night.step(), Step::Spent);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(memory.applied().is_empty());
+    assert_eq!(night.waiting(), 1);
+}
+
+#[test]
+fn without_the_retry_switch_a_failed_call_closes_the_job_at_once_as_before() {
+    let memory = FakeMemory::with(vec![
+        input(ANNA, "n1", 1, 2, false),
+        input(ANNA, "n1", 1, 2, false),
+    ]);
+    let model = FakeModel::answering("not json");
+    let calls = model.calls.clone();
+    let (mut night, logged) = night(memory.clone(), anna_yesterday(), model, NIGHT_MS);
+    assert!(!night.retry_once);
+    assert_eq!(night.step(), Step::Emptied(Emptied::Unread));
+    assert_eq!(night.step(), Step::NoWork);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(memory.applied()[0]["proposal"], json!({}));
+    assert!(logged.lock().unwrap()[0].starts_with(
+        "nightly: the model's reply did not read; applied empty; tonight 1 of 16 calls"
+    ));
 }
 
 #[test]
