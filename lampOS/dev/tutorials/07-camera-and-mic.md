@@ -10,6 +10,7 @@ This program decodes one of each and prints counts, without saving or playing th
 Finish [Topics](02-topics.md). Use a lamp whose camera/audio you may read; leave privacy
 controls unchanged. Connect SDK does not grant camera permission or override microphone privacy.
 Open Mirror’s Camera pane; keep Sound **Listen** off so room audio stays off your laptop speakers.
+`lm sim` has no camera or microphone: this step needs a lamp.
 
 ## Inspect one frame and block
 
