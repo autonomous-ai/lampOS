@@ -32,6 +32,7 @@ pub mod ping;
 pub mod privacy_light;
 pub mod reports;
 pub mod schedule;
+pub mod scorecard;
 pub mod seal;
 pub mod services;
 pub mod settings;

@@ -2373,6 +2373,7 @@ dependencies = [
  "bytes",
  "curve25519-dalek",
  "futures-util",
+ "jiff",
  "jiff-tzdb",
  "lamp-actions",
  "lamp-apps",

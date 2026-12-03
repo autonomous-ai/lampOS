@@ -261,6 +261,16 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
+    // The nightly scorecard's uploader (#9115): only with
+    // LAMP_SCORECARD_UPLOAD=on and the reports' gates, the person's choice
+    // read at each send.
+    let scorecard = (lamp_cloud::scorecard::on_from_environment()
+        && reports::on_from_environment())
+    .then(|| std::env::var_os("STATE_DIRECTORY"))
+    .flatten()
+    .and_then(|state| {
+        lamp_cloud::scorecard::Real::product(Path::new(&state), bus.clone(), &key, &account)
+    });
     // The heartbeat's OpenClaw, Hermes and Harness versions (#8881): only
     // with LAMP_BEAT_ENGINES=on, read from lamp-update's kept status.
     let beat_bus = ping::engines_on().then(|| bus.clone()).flatten();
@@ -416,6 +426,7 @@ fn main() -> ExitCode {
             alerts_state,
         )
     });
+    let scorecard = scorecard.map(|real| (real, accounts_tx.subscribe()));
     let (identity_tx, me) = watch::channel(lamp.identity());
     let looking = Real {
         places: lamp.places.clone(),
@@ -547,6 +558,19 @@ fn main() -> ExitCode {
                 None => std::future::pending().await,
             }
         };
+        let scoring = async move {
+            match scorecard {
+                Some((real, accounts)) => {
+                    lamp_cloud::scorecard::run(
+                        lamp_cloud::scorecard::Uploader::new(lamp_cloud::scorecard::ROOT),
+                        real,
+                        accounts,
+                    )
+                    .await
+                }
+                None => std::future::pending().await,
+            }
+        };
         let mut said_wipes = |line: &str| say(line);
         let wiping = async move {
             match wiping {
@@ -590,6 +614,7 @@ fn main() -> ExitCode {
             () = reporting => false,
             () = telling => false,
             () = energy => false,
+            () = scoring => false,
         }
     });
     if stopped {

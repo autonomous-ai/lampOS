@@ -248,6 +248,11 @@ ProtectSystem=strict
 # lamp-control's admin socket, while developer access is on; and lamp-voice's say socket, for
 # the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
 ReadWritePaths=/run/lampos-bus /run/lampos-actions -/run/lampos-photos -/run/lampos-attachments -/run/lampos-skills -/run/lampos-app-make -/run/lampos-services -/run/lampos-tasks -/run/lampos-control -/run/lampos-say -/var/lib/lampos-apps-staging
+# The nightly scorecard (#9115, LAMP_SCORECARD_UPLOAD=on): the uploader writes only identity.json
+# (a temporary file renamed in that folder) and uploads/; the collector's days/ is read-only to it.
+# `-`: a lamp without the collector's folder still starts.
+ReadWritePaths=-/var/lib/lampos-scorecard
+ReadOnlyPaths=-/var/lib/lampos-scorecard/days
 ProtectHome=yes
 PrivateTmp=yes
 # No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,

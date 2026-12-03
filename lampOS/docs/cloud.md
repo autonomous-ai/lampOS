@@ -3951,6 +3951,57 @@ adds the key itself (`lamp_cloud::hermes_llm`).
   - **Logs:** one line a search, of the engine, the count and why an
     engine failed; never the query, the token or the key.
 
+## The nightly scorecard upload (#9115, `LAMP_SCORECARD_UPLOAD`)
+
+Off unless `LAMP_SCORECARD_UPLOAD=on`, with `LAMP_CLOUD=on` and
+`LAMP_REPORTS=on` (`lamp_cloud::scorecard`). The lamp-side collector keeps
+one immutable `days/YYYY-MM-DD/measurements.json` per completed local day in
+`/var/lib/lampos-scorecard`; this part sends those files, and owns two
+things there:
+
+- `identity.json`: `{"schema":"lamp-scorecard-identity/1","lampId":"lamp-XXXX"}`,
+  the lamp's hostname and nothing else (no key, account or cloud id),
+  `lampos:lampos` 0644, written as `.identity.json.tmp` renamed into place,
+  at start and after each sign-in. Not written when the folder isn't there.
+- `uploads/` (0700): `YYYY-MM-DD.json` (0600) per finished night,
+  `{"night","state":"stored"|"refused","code","at"}`, and `window.json`,
+  this window's tries, kept before each send so a restart adds none.
+
+It never writes under `days/` (read-only in its unit) or the collector's
+ledger; every write goes through one guard (`scorecard::writable`).
+
+**When.** 03:00–06:00 local, after 20 minutes looked at every second with
+no gap: the voice resting and the room quiet (said within 3 s), the voice's
+privacy lease permitting the microphones, nothing heard or said, no touch,
+pet, gesture, held control or hand, the clock synchronized and reports on.
+The gate is looked at again before each night is read and before it is sent;
+activity or a privacy close stops the pass.
+
+**Consent.** The reports choice is read from its files at the start of a
+pass, before each read and right before each send. Off: nothing is sent and
+`uploads/` is deleted (also checked once a minute outside the window). A
+night whose local date is on or before the day of the latest "on" (the
+choice's own time, in the lamp's zone) is never sent; a choice whose time
+can't be read sends nothing. Bytes read before the choice changed are
+dropped, not sent.
+
+**Sending.** `POST /api/v1/ai/scorecard/measurements?night=YYYY-MM-DD` above
+the backend's origin, `Authorization: Bearer` with the lamp's key,
+`Content-Type: application/json`, the file's bytes as they are (a regular
+file, no link, at most 256 KiB). Oldest night first; at most 2 tries of a
+night and 6 sends in one window.
+
+| Answer | Uploader does |
+|---|---|
+| `200` with `enabled: true` | `stored`, final |
+| `200` with `enabled: false` | keep, no state; nothing more this window |
+| `400`, `413`, `415` | `refused`, final; only the code is logged |
+| `401` (`no_account` too), `429` (its `Retry-After` kept), `5xx`, no network | keep; a `5xx` or no network gets its second try after 30 s, the rest wait for the next window |
+
+A state whose night the collector's retention removed is deleted. The
+journal names the night's date and the status code only, never a file's
+contents.
+
 ## Not yet known, for the backend (#1396)
 
 - Whether the backend's `connected` comes from MQTT, the ping, or both, and
