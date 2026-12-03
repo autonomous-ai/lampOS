@@ -59,6 +59,10 @@ COPY lampOS/sdk/python/src ./sdk/python/src
 COPY lampOS/sdk/python/README.md ./sdk/python/README.md
 COPY lampOS/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach-map-4ace-v2.json
 COPY lampOS/crates ./crates
+# The developer kit's bridge (dev/bridge, a workspace member: cargo reads its manifest) and the page it embeds (dev/mirror/dist, built by Mirror's own tools; without it the bridge
+# serves a one-line page, see its build.rs).
+COPY lampOS/dev/bridge ./dev/bridge
+COPY lampOS/dev/mirror/dist ./dev/mirror/dist
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
@@ -67,11 +71,11 @@ ARG JOBS=2
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
-    find crates deploy skills docs sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+    find crates dev deploy skills docs sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
  && if [ -f target/.src.sum ]; then \
       LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
     else \
-      find crates deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
+      find crates dev deploy skills docs sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-actions -p lamp-schedule \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
