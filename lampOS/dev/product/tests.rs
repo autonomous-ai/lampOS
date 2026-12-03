@@ -280,6 +280,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         ),
         ("/run/lampos-actions", "actions/call and actions/tools"),
         ("/run/lampos-skills", "skills/call and skills/tools"),
+        (
+            "/run/lampos-skills-manage",
+            "skills/push, list and remove: root's skills helper takes the kit's three requests alone, while the kit is on",
+        ),
         ("/run/lampos-say", "voice/say"),
         ("/run/lampos-schedule", "schedule/call"),
         ("/run/lampos-body", "body/mood and body/gaze"),

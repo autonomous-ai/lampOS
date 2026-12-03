@@ -69,10 +69,13 @@ Bridge's `lamp/socket` reaches only the kit's own stream sockets, the ones its
 other services call (`voice/say`, `actions/call`, `skills/call`,
 `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); any other path is
 refused before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
-settings change, apps and skills manage) are hidden from the unit too, and the
-updater crate's test requires every product socket unit's listening path to be
-hidden. A later Bridge `skills/*` that asks the skills manage helper must
-un-hide that helper's folder.
+settings change and apps manage) are hidden from the unit too, and the updater
+crate's test requires every product socket unit's listening path to be hidden
+or kept for a reason. One is kept: the skills manage helper's
+`/run/lampos-skills-manage`, which Bridge's `skills/push`, `skills/list` and
+`skills/remove` ask. That helper takes only the kit's three requests from the
+bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
+the developer kit").
 
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced

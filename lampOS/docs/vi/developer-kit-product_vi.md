@@ -66,10 +66,13 @@ namespace không đặc quyền mount `/proc` riêng.
 socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
 `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
 đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
-động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app và skill) cũng bị ẩn khỏi
-unit, và test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit
-sản phẩm đều bị ẩn. `skills/*` sau này của Bridge, khi gọi helper quản lý skill,
-phải bỏ ẩn thư mục của helper đó.
+động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app) cũng bị ẩn khỏi unit, và
+test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit sản phẩm
+đều bị ẩn hoặc được giữ lại kèm lý do. Chỉ một đường dẫn được giữ lại:
+`/run/lampos-skills-manage` của helper quản lý skill, nơi `skills/push`,
+`skills/list` và `skills/remove` của Bridge gọi tới. Helper đó chỉ nhận từ
+bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
+"Skills pushed from the developer kit").
 
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
