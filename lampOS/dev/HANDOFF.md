@@ -220,6 +220,14 @@ reference are Builder #3's.
   character Rust's `is_control` calls a control) go to the body as its arbitration reads them;
   `lm move --priority/--source` too. A wait with a source takes no event that names another
   source. Why a move dropped is read within the move's own time.
+- **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
+  lamp's library (serverInfo's `library_version`, else its /pip/ wheel's name, as `lm doctor`
+  reads it) is older than this one, `lamp.deploy` and `lm deploy` send this library's package and
+  the websockets it runs on (their .py files, about 1 MB) in the program's folder, which the
+  bridge's BOOT puts on sys.path before its own library (`sys.path[:0] = [app, lib]`, since
+  the bridge's first apps, 2 Dec), so the program imports them; not with a program that has a `lamp` or
+  `websockets` folder of its own, nor past 5 MiB, and `lm deploy` says which in one line. A lamp
+  that says nothing of its library (lm sim) gets the program alone.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then

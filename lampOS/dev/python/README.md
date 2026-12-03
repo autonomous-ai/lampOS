@@ -47,7 +47,7 @@ the ring shows it: True
 | `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `lamp.flush()` | Waits until all published so far has gone out |
-| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy` |
+| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy`; a lamp with an older library gets this one with it (`["library"]` says which) |
 | `lamp.call(service, request)` | Any service, with its answer |
 | `lamp.topics()`, `lamp.services()` | What this lamp has; `lamp.features()`, what its bridge says it does |
 | `lamp.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |

@@ -443,7 +443,7 @@ def _doctor(args: argparse.Namespace) -> int:
             check(False, f"{DISTRIBUTION} {__version__} here is older than your lamp's {theirs}", upgrade)
             code = FAILED
         elif _version_key(__version__) > _version_key(theirs):
-            check(True, f"{DISTRIBUTION} {__version__} here is newer than your lamp's {theirs}: what you deploy runs {theirs}", note=True)
+            check(True, f"{DISTRIBUTION} {__version__} here is newer than your lamp's {theirs}: lm deploy takes it along", note=True)
         else:
             check(True, f"{DISTRIBUTION} {__version__} here, as on your lamp")
     if asleep:
@@ -573,23 +573,7 @@ def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
     (metadata's ``library_version``, with ``library`` its distribution, as the bridge's
     version.rs gives them and GET /version too; an earlier draft's ``lamp_library`` after), or as
     the wheel it serves at /pip/ is named; None from a bridge that says none of these."""
-    metadata = lamp.server_info.get("metadata") or {}
-    named, said = metadata.get("library"), metadata.get("library_version")
-    if isinstance(said, str) and said and named in (None, DISTRIBUTION):
-        return said
-    said = metadata.get("lamp_library")
-    if isinstance(said, str) and said:
-        return said
-    import urllib.request
-
-    try:  # never through a proxy: the lamp is on this network
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(f"http://{_hostport(address, port)}/pip/", timeout=3) as page:
-            text = page.read(65536).decode("utf-8", "replace")
-    except Exception:  # no such page, an older bridge: it says nothing
-        return None
-    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*)-py3-none-any\.whl", text)
-    return wheel.group(1) if wheel else None
+    return client.lamps_library(lamp.server_info.get("metadata") or {}, _hostport(address, port))
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -1077,6 +1061,11 @@ def _deploy(args: argparse.Namespace) -> int:
         _print_json(done)
     else:
         print(f"deployed {name}: {len(files)} file{'s' if len(files) != 1 else ''}, {_size(size)}, runs {entry}", flush=True)
+        library = done.get("library") or {}
+        if library.get("shipped"):
+            print(f"shipped {DISTRIBUTION} {library['shipped']} with the program; the lamp has {library['lamp']}", flush=True)
+        elif library.get("why"):
+            print(f"runs with the lamp's {DISTRIBUTION} {library['lamp']}, older than this {__version__}: {library['why']}", flush=True)
     # Its files are there; whether it runs is the bridge's answer to start it, said as it is.
     trouble = _not_running(done.get("started"), name)
     if trouble is not None:
