@@ -593,7 +593,7 @@ answers `refused`, "apps are off on this lamp", and without its apps helper,
 
 ## The ROS-style bus: `lampos.ros`
 
-The lamp's topics and services, as the kit's `lamp` library gives them, with this SDK's pairing: no address to type. It needs the `bus` grant (the owner ticks it for this computer in the app) and a lamp with the layer on (`LAMP_CONTROL_ROS=on`; else `ros` is refused `off`); what you may read or call is what your pairing's other grants allow (see [docs/ros-door.md](../../docs/ros-door.md)). A kit program ports by changing `import lamp` to `import lampos.ros as lamp`.
+The lamp's topics and services, as the kit's `lamp` library gives them, with this SDK's pairing: no address to type. It needs the `bus` grant (the owner ticks it for this computer in the app) and a lamp with the layer on (`LAMP_CONTROL_ROS=on`, off by default on a real lamp, on in the virtual lamp, whose `pair` gives `bus`; else `ros` is refused `off`); what you may read or call is what your pairing's other grants allow (see [docs/ros-door.md](../../docs/ros-door.md)). A kit program ports by changing `import lamp` to `import lampos.ros as lamp`.
 
 ```python
 import lampos.ros as lamp
