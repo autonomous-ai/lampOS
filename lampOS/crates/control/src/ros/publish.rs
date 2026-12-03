@@ -43,6 +43,11 @@ pub const MOST_PER_SECOND: u32 = 20;
 pub const MOST_TOPICS: usize = 16;
 /// Channels one connection may hold advertised at once.
 pub const MOST_CHANNELS: usize = 16;
+/// The most different topics one pairing may name in all, however many it
+/// holds at once: each makes a folder on the bus (in memory, under /run) that
+/// outlives the connection, so a client naming a new one a second would fill
+/// the lamp's memory.
+pub const MOST_EVER: usize = 64;
 /// The largest message, in bytes of JSON.
 pub const MOST_MESSAGE_BYTES: usize = 64 * 1024;
 
@@ -76,6 +81,8 @@ pub enum Refused {
     /// [`MOST_TOPICS`] topics for the pairing, or [`MOST_CHANNELS`] for the
     /// connection, are advertised already.
     TooMany,
+    /// [`MOST_EVER`] different topics named by this pairing already.
+    TooManyEver,
     /// A channel the client never advertised.
     Unknown(u32),
     /// A channel id advertised already.
@@ -109,6 +116,10 @@ impl fmt::Display for Refused {
             Self::TooMany => write!(
                 f,
                 "{MOST_TOPICS} topics for a pairing and {MOST_CHANNELS} channels for a connection, the most at once"
+            ),
+            Self::TooManyEver => write!(
+                f,
+                "{MOST_EVER} different topics for a pairing, in all, until the lamp restarts: use one you have"
             ),
             Self::Unknown(channel) => write!(f, "channel {channel} was not advertised"),
             Self::Duplicate(channel) => write!(f, "channel {channel} is advertised already"),
@@ -146,6 +157,8 @@ fn well_formed(name: &str) -> bool {
 struct Pairing {
     /// Each topic held advertised, its kind and how many channels hold it.
     topics: HashMap<String, (Kind, usize)>,
+    /// Every topic this pairing has named since the lamp started.
+    ever: std::collections::HashSet<String>,
     /// Messages left, refilled [`Publish::per_second`] a second.
     tokens: f64,
     at: Instant,
@@ -223,6 +236,7 @@ impl Publish {
             .entry(pairing.to_owned())
             .or_insert_with(|| Pairing {
                 topics: HashMap::new(),
+                ever: std::collections::HashSet::new(),
                 tokens: f64::from(self.per_second),
                 at: Instant::now(),
             });
@@ -235,6 +249,12 @@ impl Publish {
         }
         if state.topics.len() >= self.most_topics {
             return Err(Refused::TooMany);
+        }
+        if !state.ever.contains(topic) {
+            if state.ever.len() >= MOST_EVER {
+                return Err(Refused::TooManyEver);
+            }
+            state.ever.insert(topic.to_owned());
         }
         state.topics.insert(topic.to_owned(), (kind, 1));
         Ok(())
@@ -260,6 +280,7 @@ impl Publish {
             .entry(pairing.to_owned())
             .or_insert_with(|| Pairing {
                 topics: HashMap::new(),
+                ever: std::collections::HashSet::new(),
                 tokens: rate,
                 at: Instant::now(),
             });
@@ -440,6 +461,48 @@ mod tests {
 
     fn door(root: &Root) -> Arc<Publish> {
         Publish::new(Allow::built_in(), Some(root.bus()))
+    }
+
+    /// One pairing naming a new topic, publishing and letting it go, again and
+    /// again, makes a folder on the bus each time that stays: its different
+    /// topics in all are held to [`MOST_EVER`], the same name again costing
+    /// nothing.
+    #[test]
+    fn a_pairing_naming_new_topics_one_after_another_is_stopped_at_the_most_ever() {
+        let root = Root::new("churn");
+        let door = Publish::with_limits(Allow::built_in(), Some(root.bus()), 10_000, MOST_TOPICS);
+        let mut refused_at = None;
+        for n in 0..(MOST_EVER + 8) {
+            let mut client = door.client("p1", "c_ab12");
+            let topic = format!("app/c_ab12/t{n}");
+            match client.advertise(1, &topic, Some(Wanted::Event)) {
+                Ok(()) => {
+                    client.publish(1, br#"{"n": 1}"#).unwrap();
+                    client.unadvertise(1).unwrap();
+                }
+                Err(Refused::TooManyEver) => {
+                    refused_at = Some(n);
+                    break;
+                }
+                Err(other) => panic!("{topic}: {other}"),
+            }
+        }
+        assert_eq!(refused_at, Some(MOST_EVER));
+        // A name it has used is still its own, and another pairing has its own count.
+        let mut again = door.client("p1", "c_ab12");
+        again
+            .advertise(1, "app/c_ab12/t0", Some(Wanted::Event))
+            .unwrap();
+        let mut other = door.client("p2", "c_cd34");
+        other
+            .advertise(1, "app/c_cd34/t0", Some(Wanted::Event))
+            .unwrap();
+        let made = root
+            .tree()
+            .iter()
+            .filter(|path| path.ends_with("/declaration"))
+            .count();
+        assert_eq!(made, MOST_EVER, "folders made on the bus");
     }
 
     #[test]
