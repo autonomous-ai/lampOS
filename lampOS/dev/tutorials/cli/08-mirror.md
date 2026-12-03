@@ -33,4 +33,4 @@ On a Mac, the browser needs Local Network permission too.
 
 All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../reference/README.md).
 
-Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md)
+Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md); no lamp? [Part 3: Code your lamp](../01-connect.md)
