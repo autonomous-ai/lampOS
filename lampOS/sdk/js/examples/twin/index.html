@@ -273,8 +273,10 @@ for (const name of model.chain) {
   // The thumb cannot enter the shaded part: whatever moves it (a drag, an arrow key, a typed value) is held inside what the reach map
   // allows this joint now, here and again at the server (the second wall).
   const held = () => {
-    // Held only where the map says a range (cut to the body's reach); without one the page only warns, as before.
-    const kept = clampToRange(Number(slider.value), Array.isArray(reachNow?.ranges?.[name]) ? allowedNow(name) : null);
+    // Held only where the map says a range, cut to the body's reach (the map's range alone where the two do not meet); without
+    // one the page only warns, as before.
+    const map = reachNow?.ranges?.[name];
+    const kept = clampToRange(Number(slider.value), Array.isArray(map) ? allowedNow(name) ?? map : null);
     if (kept !== Number(slider.value)) slider.value = kept;
     return kept;
   };
@@ -535,14 +537,11 @@ let reachNow = null;
 // The base's yaw and the head's roll: the map judges them from its turn runs, and only at a pose inside it.
 const TURNS = ['yaw', 'roll'];
 // What a joint may take now: the reach the body enforces for this page (`get body`), cut to what the reach map allows at this pose.
-// Either alone where the other says nothing; null where they do not meet.
+// Either alone where the other says nothing; null where they do not meet (reach.js, `allowedRange`).
 function allowedNow(name) {
-  const own = bodyReach?.reachOf(limits[name]);
   const map = reachNow?.ranges?.[name];
-  if (!Array.isArray(map)) return own ? [own.min, own.max] : null;
-  if (!own) return map;
-  const [lo, hi] = [Math.max(map[0], own.min), Math.min(map[1], own.max)];
-  return lo <= hi ? [lo, hi] : null;
+  if (!bodyReach) return Array.isArray(map) ? map : null;
+  return bodyReach.allowedRange(bodyReach.reachOf(limits[name]), map);
 }
 function showReach(name) {
   const row = rows[name];
@@ -554,7 +553,7 @@ function showReach(name) {
   // A pose outside the map: the folded rest is one (the map's lamp has its head resting on its arm), on a real lamp as here.
   const outside = reachNow.ranges && reachNow.ranges.pitch === null;
   if (!mapped) {
-    row.reach.textContent = !reachNow.ranges ? '' : outside && TURNS.includes(name) ? 'free here: the map judges a turn with the arm up' : 'not in the map: free';
+    row.reach.textContent = !reachNow.ranges ? '' : outside && reachNow.turns && TURNS.includes(name) ? 'free here: the map judges a turn with the arm up' : 'not in the map: free';
     return;
   }
   if (!range) {

@@ -104,7 +104,7 @@ const ringShows = () => {
   } catch { return null; /* no ring file yet, or half written: the one colour shows */ }
 };
 // With a reach map, every state carries what the map allows each joint now, for the page to draw beside the sliders.
-const withReach = (state) => (reachMaps ? { ...state, reach: { on: true, virtual: options.fake === true, shrink: reachShrink, name: reachMaps[reachAt].name, label: reachMaps[reachAt].map.label ?? '', choices: reachMaps.map((m) => ({ name: m.name, label: m.map.label ?? m.name })), ranges: rangesDeg(reachMapNow(), state.joints, { shrink: reachShrink }) } } : state);
+const withReach = (state) => (reachMaps ? { ...state, reach: { on: true, virtual: options.fake === true, shrink: reachShrink, name: reachMaps[reachAt].name, label: reachMaps[reachAt].map.label ?? '', turns: Boolean(reachMapNow().turn), choices: reachMaps.map((m) => ({ name: m.name, label: m.map.label ?? m.name })), ranges: rangesDeg(reachMapNow(), state.joints, { shrink: reachShrink }) } } : state);
 const withRing = (state) => withReach(withRingShows(state));
 const withRingShows = (state) => {
   if (!ringFile) return state;

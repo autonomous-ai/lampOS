@@ -33,6 +33,15 @@ export function reachOf(limit) {
   return limit.pose ? { min: Math.max(limit.min, limit.pose.min), max: Math.min(limit.max, limit.pose.max) } : { min: limit.min, max: limit.max };
 }
 
+// What a joint may take now: the body's reach (`reachOf`) cut to the reach map's range `[low, high]` at this pose. Either alone where
+// the other says nothing; null where neither says, or they do not meet.
+export function allowedRange(own, map) {
+  if (!Array.isArray(map)) return own ? [own.min, own.max] : null;
+  if (!own) return map;
+  const [lo, hi] = [Math.max(map[0], own.min), Math.min(map[1], own.max)];
+  return lo <= hi ? [lo, hi] : null;
+}
+
 // What the body will do with `deg`: held inside its reach. No limit known: as asked.
 export const clampTo = (limit, deg) => { const reach = reachOf(limit); return reach && finite(deg) ? Math.min(reach.max, Math.max(reach.min, deg)) : deg; };
 
