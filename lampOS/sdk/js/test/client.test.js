@@ -2253,3 +2253,17 @@ test('a lamp that nothing answers for is Unreachable, with the address and the l
       && error.message.includes('no answer from 127.0.0.1:1') && error.message.includes('lamp fake') && !error.message.includes('\n'),
   );
 });
+
+test('ros needs the bus grant and resolves the protocol and caps', async () => {
+  await withLamp({ grants: ['light'] }, async (lamp) => {
+    await assert.rejects(lamp.ros(), (error) => error instanceof byCode.no_grant && /bus/.test(error.why));
+  });
+  await withLamp({ grants: ['bus', 'look'] }, async (lamp, fake) => {
+    const answer = await lamp.ros();
+    assert.equal(answer.protocol, 'foxglove.websocket.v1');
+    assert.deepEqual(answer.grants, ['bus', 'look']);
+    assert.equal(answer.caps.connections, 4);
+    fake.refuseNext('ros', 'rate', 'this computer already holds 4 ros connections');
+    await assert.rejects(lamp.ros(), byCode.rate);
+  });
+});

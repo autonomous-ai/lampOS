@@ -5017,7 +5017,7 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
     // With it: ok, then the lamp's serverInfo, and no door op is read.
     let (mut bus, hello) = paired_hello_after(&lamp, json!(["bus", "look"]), 33).await;
     assert_eq!(hello["limits"]["ros"]["protocol"], "foxglove.websocket.v1");
-    assert_eq!(hello["limits"]["ros"]["connections"], 4);
+    assert_eq!(hello["limits"]["ros"]["connections"], server::PER_PEER_MAX);
     let ok = send(&mut bus, json!({"id": 4, "op": "ros"})).await;
     assert_eq!(ok["ok"], true, "{ok}");
     assert_eq!(ok["re"], 4);
@@ -5039,37 +5039,40 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
     );
 }
 
-/// One pairing holds 4 `ros` connections at once: the 5th is told `rate`
-/// with a `retry_ms`, stays an ordinary connection, and takes the place one
-/// of the four gives back.
+/// One pairing holds as many `ros` connections at once as the door holds of
+/// a peer (`PER_PEER_MAX`, the one number): the next is told `rate` with a
+/// `retry_ms`, stays an ordinary connection, and takes the place one gives
+/// back; another pairing has its own.
 #[tokio::test]
-async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() {
+async fn a_pairing_holds_its_ros_connections_and_the_next_waits_for_a_place() {
+    let most = server::PER_PEER_MAX;
     let lamp = lamp_built("ros-cap", Box::new(session::Unrouted), |door, _| {
         door.with_ros(true)
     })
     .await;
-    // Room for the four held ros connections and more from this one address
-    // (the door's own per-address bound is a different limit).
+    // Room for the held ros connections and more from this one address (the
+    // door's own per-address bound is a different limit).
     lamp.shared.set_limits(server::Limits {
         handshake: server::HANDSHAKE_WITHIN,
-        total: 32,
-        per_peer: 12,
+        total: 4 * most + 8,
+        per_peer: 2 * most + 4,
         quiet: server::QUIET_MAX,
         hello: server::HELLO_WITHIN,
     });
-    let mut held = Vec::new();
-    for n in 0..4 {
-        let mut socket = paired_after(&lamp, json!(["bus"]), 41).await;
-        let ok = send(&mut socket, json!({"id": 10 + n, "op": "ros"})).await;
-        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
-        assert_eq!(next(&mut socket).await["op"], "serverInfo");
-        held.push(socket);
+    let mut held = vec![paired(&lamp, json!(["bus"]), 41).await];
+    while held.len() < most {
+        held.push(hello_again(&lamp, 41).await);
     }
-    let mut fifth = paired_after(&lamp, json!(["bus"]), 41).await;
-    let refused = send(&mut fifth, json!({"id": 20, "op": "ros"})).await;
+    for (n, socket) in held.iter_mut().enumerate() {
+        let ok = send(socket, json!({"id": 10, "op": "ros"})).await;
+        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
+        assert_eq!(next(socket).await["op"], "serverInfo");
+    }
+    let mut next_one = hello_again(&lamp, 41).await;
+    let refused = send(&mut next_one, json!({"id": 20, "op": "ros"})).await;
     assert_eq!(refused["error"]["code"], "rate", "{refused}");
     assert!(refused["error"]["retry_ms"].as_u64().unwrap() > 0);
-    // It is still an ordinary connection, and another pairing has its own 4.
+    // It is still an ordinary connection, and another pairing has its own.
     let mut other = paired_after(&lamp, json!(["bus"]), 42).await;
     assert_eq!(
         send(&mut other, json!({"id": 21, "op": "ros"})).await["ok"],
@@ -5079,7 +5082,7 @@ async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() 
     drop(held.pop());
     let until = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        let again = send(&mut fifth, json!({"id": 22, "op": "ros"})).await;
+        let again = send(&mut next_one, json!({"id": 22, "op": "ros"})).await;
         if again["ok"] == true {
             break;
         }

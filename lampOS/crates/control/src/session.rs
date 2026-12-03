@@ -2715,7 +2715,7 @@ mod tests {
         for off in [false, true] {
             let told = limits(None, off);
             assert_eq!(told["ros"], crate::ros_door::limits(), "rates off: {off}");
-            assert_eq!(told["ros"]["connections"], 4);
+            assert_eq!(told["ros"]["connections"], crate::server::PER_PEER_MAX);
         }
     }
 

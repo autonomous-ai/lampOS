@@ -1725,6 +1725,21 @@ class Lamp:
         reply = await self._act("agent.task", False, text=text)
         return {"task": reply.get("task"), "engine": reply.get("engine")}
 
+    # The ROS-style session (docs/ros-door.md, "Connecting").
+
+    async def ros(self) -> dict:
+        """Ask the lamp to switch THIS connection to its ROS-style session:
+        the reply is `{"protocol": "foxglove.websocket.v1", "grants": [...],
+        "caps": {...}}` (`topics` and `services`, counts, when the lamp says
+        them). After it the connection carries Foxglove's WebSocket frames
+        and no door op, so this `Lamp` is not used for door ops again (open
+        a second connection for them). Needs `bus`, which only the owner
+        gives in the app (an app's manifest asks it). Refused `no_grant`
+        without it, `off` unless the lamp has LAMP_CONTROL_ROS=on, `rate`
+        with a `retry_ms` when this pairing already holds 4 ros connections."""
+        reply = await self._act("ros", False)
+        return dict(reply["ros"]) if isinstance(reply.get("ros"), dict) else {}
+
     async def stop(self) -> dict:
         reply = await self._act("stop", False)
         if self._following is not None:

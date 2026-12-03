@@ -2745,7 +2745,7 @@ async fn connection<S>(
                                 let re = outcome.send.first().and_then(|reply| reply["re"].as_u64());
                                 let mut error = crate::protocol::Error::new(
                                     crate::protocol::ErrorCode::Rate,
-                                    "this computer already holds 4 ros connections",
+                                    "this computer already holds its most ros connections",
                                 );
                                 error.retry_ms = Some(crate::ros_door::RETRY_MS);
                                 outcome.send = vec![crate::protocol::refused(re, &error)];
