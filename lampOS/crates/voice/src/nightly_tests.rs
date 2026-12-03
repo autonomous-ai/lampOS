@@ -1181,3 +1181,5 @@ fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
     night.step();
     assert_eq!(older.pending_lines().len(), 1);
 }
+#[path = "nightly_summary_tests.rs"]
+mod summary;
