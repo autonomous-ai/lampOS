@@ -200,7 +200,16 @@ heartbeat  running 0 s  4242  0
 
 ## `logs` · Read app output
 
-Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C. In kit 0.1.28, `lm logs heartbeat -f --seconds 1` ends after one second even with `-f`; `--seconds 1` without `-f` also bounds following. Earlier kits could ignore `--seconds` when combined with `-f`. Older bridges without `apps/logs` support new lines only with `-f`. History/follow race qualification is separate from this positive capture. **Fake capture.**
+Prints up to 200 kept lines and exits; `-f` then follows until Ctrl-C.
+`lm logs heartbeat -f --seconds 1` sets a one-second follow/reconnect budget;
+`--seconds 1` without `-f` also enables bounded following. This is not a total
+command deadline: initial connection has its own budget, and fetching history
+from `apps/logs` has an independent default 30-second timeout. Startup/history
+can overrun the follow budget; if it has already elapsed, no lines may print.
+Earlier kits could ignore `--seconds` when combined with `-f`; the historical
+0.1.28 behavior includes the follow budget. Older bridges without `apps/logs`
+support new lines only with `-f`. History/follow race qualification is separate
+from this positive capture. **Fake capture.**
 
 ```console
 $ lm logs heartbeat
@@ -218,7 +227,8 @@ bridge source, not another live capture:
 ```
 
 These lines describe the app ending; an unbounded `lm logs NAME -f` continues
-following until Ctrl-C. Use `--seconds N` to bound the client wait.
+following until Ctrl-C. Use `--seconds N` for a follow/reconnect budget;
+startup and history retrieval may take longer, as described above.
 
 ## `stop` · Stop an app
 
@@ -260,6 +270,9 @@ Exit status is **0** when the CLI reports no error, **1** for a failed operation
 an unfinished one-shot command such as `call`, `move`, `slow` or `echo --once`.
 Ctrl-C ends continuous `echo`, `hz` and following `logs` streams with **0**;
 following logs includes `logs --seconds N`, with or without `-f`.
+Multi-target `find` returns process exit **0** when at least one lamp is found,
+even if other targets fail. With `--json`, inspect each result: a failed target
+can carry `"exit": 3` while the overall process exits 0.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples).
