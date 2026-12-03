@@ -392,6 +392,30 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
             private.push((path.to_owned(), format!("lampos.conf's {mode}")));
         }
     }
+    // Each socket unit's door (root's helpers: restart, Wi-Fi, own keys,
+    // settings, apps, skills; the camera's): none is the kit's to call.
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_none_or(|extension| extension != "socket")
+        {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        for line in fs::read_to_string(&path).unwrap().lines() {
+            for key in [
+                "ListenStream=",
+                "ListenDatagram=",
+                "ListenSequentialPacket=",
+            ] {
+                if let Some(door) = line.strip_prefix(key).filter(|door| door.starts_with('/')) {
+                    private.push((door.to_owned(), format!("{name}'s door")));
+                }
+            }
+        }
+    }
     let plan: serde_json::Value = serde_json::from_str(crate::install::RESET_PLAN).unwrap();
     for path in plan["wipe"].as_array().unwrap() {
         private.push((path.as_str().unwrap().to_owned(), "the reset's".into()));
@@ -438,6 +462,12 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
         "/run/credentials/lamp-cloud.service",
         "/etc/lampOS/setup/backend.json",
         "/run/lampos-photos",
+        "/run/lampos-keeper-restart/restart.sock",
+        "/run/lampos-setup-wifi/wifi.sock",
+        "/run/lampos-setup-keys/keys.sock",
+        "/run/lampos-setup-change/change.sock",
+        "/run/lampos-apps-manage/manage.sock",
+        "/run/lampos-skills-manage/manage.sock",
     ] {
         assert!(private.iter().any(|(path, _)| path == known), "{known}");
     }

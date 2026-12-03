@@ -504,7 +504,13 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - `actions/call` and `skills/call` fill in `"op":"call"` and `"args":{}` when
   left out and pass every other field as given. `actions/tools` and
   `skills/tools` fail `no such file` without a `tools.json`.
-- `lamp/socket` answers `{"lines": [...]}`, each line as JSON or else as a
+- `lamp/socket` reaches only the kit's own stream sockets
+  (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
+  `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
+  named exactly; any other path is refused before anything connects (the
+  laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
+  settings, apps and skills, are hidden from the unit too). It
+  answers `{"lines": [...]}`, each line as JSON or else as a
   string, with `"timed_out": true` when its wait ended after some lines (with
   none, the call fails); it takes `line` (JSON, or a string sent as it is),
   `timeout_ms` (5 s unless given, 10 min at most) and `lines` (the most to read,

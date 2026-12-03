@@ -963,7 +963,8 @@ async fn the_services_reach_the_lamps_sockets() {
     });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
-    let echo = lamp.run.join("x/echo.sock");
+    // One of the kit's sockets (`Sockets::streams`), the eyes' who.
+    let echo = sockets.who.clone();
     let echoed = fake_stream(&echo, |line| format!("{line}\nplain words\n"));
     let thought = fake_stream(&sockets.think_fast, |_| {
         "{\"text\":\"Hello there.\"}\n".into()
@@ -1022,7 +1023,7 @@ async fn the_services_reach_the_lamps_sockets() {
         Err("no such socket".to_owned())
     );
 
-    // lamp/socket: any stream socket, every reply line.
+    // lamp/socket: one of the kit's stream sockets, every reply line.
     assert_eq!(
         client
             .call(
@@ -1037,7 +1038,7 @@ async fn the_services_reach_the_lamps_sockets() {
         client
             .call(
                 "lamp/socket",
-                json!({"path": lamp.run.join("none.sock"), "line": {}})
+                json!({"path": sockets.actions.join("call.sock"), "line": {}})
             )
             .await,
         Err("no such socket".to_owned())
@@ -1091,7 +1092,7 @@ async fn the_services_reach_the_lamps_sockets() {
 async fn the_bridge_fails_a_call_it_cannot_carry() {
     let lamp = Lamp::start(|_, _| {}).await;
     // A socket that takes the line and never answers.
-    let silent = lamp.run.join("x/silent.sock");
+    let silent = lamp.run.join("lampos-schedule/call.sock");
     std::fs::create_dir_all(silent.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(&silent).unwrap();
     thread::spawn(move || {
@@ -1218,6 +1219,69 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
     assert!(told, "told once that messages were dropped");
 }
 
+/// `lamp/socket` reaches only the kit's own sockets (`Sockets::streams`):
+/// root's helpers, which restart the lamp or change its Wi-Fi, keys,
+/// settings, apps or skills, are refused before anything connects to them,
+/// as is a kit socket's path that climbs out with `..` (the laptop team's
+/// read of #9438, 3 Dec). A kit socket still answers.
+#[tokio::test]
+async fn lamp_socket_reaches_only_the_kits_sockets() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let helpers = [
+        "lampos-keeper-restart/restart.sock",
+        "lampos-setup-wifi/wifi.sock",
+        "lampos-setup-keys/keys.sock",
+        "lampos-setup-change/change.sock",
+        "lampos-apps-manage/manage.sock",
+        "lampos-skills-manage/manage.sock",
+    ];
+    let told: Vec<_> = helpers
+        .iter()
+        .map(|helper| fake_stream(&lamp.run.join(helper), |_| "{\"ok\":true}\n".into()))
+        .collect();
+    let schedule = fake_stream(&lamp.run.join("lampos-schedule/call.sock"), |_| {
+        "{\"ok\":true}\n".into()
+    });
+    let mut client = Client::connect(&lamp).await;
+    let climbing = format!(
+        "{}/lampos-schedule/../lampos-setup-keys/keys.sock",
+        lamp.run.display()
+    );
+    for path in helpers
+        .iter()
+        .map(|helper| lamp.run.join(helper).display().to_string())
+        .chain([climbing])
+    {
+        let refused = client
+            .call(
+                "lamp/socket",
+                json!({"path": path, "line": {"restart": true}}),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            refused.contains("lamp/socket reaches only the kit's sockets"),
+            "{path}: {refused}"
+        );
+    }
+    for (helper, told) in helpers.iter().zip(&told) {
+        assert!(
+            told.recv_timeout(Duration::from_millis(100)).is_err(),
+            "{helper} was reached"
+        );
+    }
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": lamp.run.join("lampos-schedule/call.sock"), "line": {"op": "status"}})
+            )
+            .await,
+        Ok(json!({"lines": [{"ok": true}]}))
+    );
+    assert_eq!(schedule.recv_timeout(WAIT).unwrap(), r#"{"op":"status"}"#);
+}
+
 /// The same for replies (the reviewers on #9431 at `1e77fb21b7`): a client
 /// that calls, one call at a time, for replies of 1 MiB and reads nothing
 /// has no more of them wait than its budget and its calls' 16 places allow,
@@ -1227,7 +1291,7 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
 async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
     const CALLS: usize = 40;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("x/big.sock");
+    let big = lamp.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |_| format!("{}\n", "a".repeat(1024 * 1024 - 1)));
     let mut client = Client::connect(&lamp).await;
     for _ in 0..CALLS {
@@ -1565,7 +1629,7 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
 async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     const MOST: usize = 1024 * 1024;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("x/big.sock");
+    let big = lamp.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |line| {
         if line.contains("exactly") {
             // One line, its line end the last of the 1,048,576 bytes.
@@ -1602,7 +1666,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("x/echo.sock");
+    let echo = lamp.run.join("lampos-eyes/who.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();

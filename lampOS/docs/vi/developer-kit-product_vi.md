@@ -62,6 +62,15 @@ Không đặt `RestrictSUIDSGID` vì thư mục topic của bus cần bit set-gr
 Không đặt `ProtectKernelTunables` vì mount `/proc` của nó có thể ngăn user
 namespace không đặc quyền mount `/proc` riêng.
 
+`lamp/socket` của Bridge chỉ tới được các stream socket của chính kit, những
+socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
+`skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
+đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
+động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app và skill) cũng bị ẩn khỏi
+unit, và test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit
+sản phẩm đều bị ẩn. `skills/*` sau này của Bridge, khi gọi helper quản lý skill,
+phải bỏ ẩn thư mục của helper đó.
+
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
 trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
