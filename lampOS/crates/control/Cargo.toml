@@ -53,6 +53,8 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "crypt
 # and its grants read as lamp-skills and the voice do (`task::folder_sha256`,
 # `load_with`), one definition.
 lamp-skills = { path = "../skills" }
+# The ROS-style door's allow-list (`ros-allow.toml`, `ros/allow.rs`).
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [dev-dependencies]
 # The end-to-end test's client: TLS pinned to the lamp's certificate.
@@ -64,7 +66,6 @@ lamp-voice = { path = "../voice" }
 # The services' grants (`protocol::SERVICE_CODES`) held to lamp-services'
 # catalog, so a new service can't be missed (#6432).
 lamp-services = { path = "../services" }
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [lints]
 workspace = true
