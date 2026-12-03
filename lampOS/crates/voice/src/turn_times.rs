@@ -4,7 +4,8 @@
 //! finished, when the model's first output came and what it was, when a
 //! function was called and our answer sent, when the model's first audio
 //! came, and when the first sound was handed to the speaker. Then medians
-//! for turns with a function call and for plain ones.
+//! for turns with a function call and for plain ones. A qualified mic2 capture span
+//! also bounds the time from the last voiced block to the first speaker write.
 //!
 //! It reads the session records (`<session>/metadata/events-*.jsonl`) and,
 //! if given, the provider worker's first-output files
@@ -85,6 +86,7 @@ pub struct Turn {
     pub run: PathBuf,
     pub turn: u64,
     pub endpoint_us: u64,
+    pub last_speech_capture_us: Option<[u64; 2]>,
     pub first_output: Option<(String, u64)>,
     pub calls: Vec<Call>,
     pub first_audio_us: Option<u64>,
@@ -127,8 +129,19 @@ impl Turn {
             .map(|at| (at - self.endpoint_us) as f64 / 1_000.0)
     }
 
-    /// The row printed for it, every time in milliseconds after the end of
-    /// speech was decided.
+    /// Conservative latency bounds from the last VAD speech block at mic2
+    /// to the first accepted speaker write, in the same monotonic clock.
+    fn source_to_first_write_ms(&self) -> Option<[f64; 2]> {
+        let [from, to] = self.last_speech_capture_us?;
+        let write = self.first_sound_us?;
+        if self.cut || from > to || to > self.endpoint_us || write < self.endpoint_us {
+            return None;
+        }
+        Some([(write - to) as f64 / 1000.0, (write - from) as f64 / 1000.0])
+    }
+
+    /// Stage times in milliseconds after the endpoint decision. The optional
+    /// source range begins at capture of the last voiced block.
     pub fn row(&self) -> Value {
         let call = self
             .calls
@@ -158,6 +171,7 @@ impl Turn {
             "lead_in": lead_in,
             "audio_before_answer": audio_before_answer,
             "first_sound_ms": self.after(self.first_sound_us),
+            "source_to_first_write_ms": self.source_to_first_write_ms(),
             "outcome": self.outcome,
             "cut": self.cut,
             "first_of_run": self.first_of_run,
@@ -181,15 +195,30 @@ pub fn turns(events: &[(PathBuf, Value)], first: &[(PathBuf, Value)]) -> Vec<Tur
         if event["kind"] == "local_endpoint"
             && let (Some(turn), Some(at)) = (number(event, "turn"), number(event, "at_us"))
         {
-            let entry = by_turn
+            let bounds = event["last_speech_capture_us"].as_array().and_then(|v| {
+                let [from, to] = v.as_slice() else {
+                    return None;
+                };
+                let range = [from.as_u64()?, to.as_u64()?];
+                (range[0] <= range[1] && range[1] <= at).then_some(range)
+            });
+            by_turn
                 .entry((folder.clone(), turn))
+                .and_modify(|entry| {
+                    if at < entry.endpoint_us {
+                        entry.endpoint_us = at;
+                        entry.last_speech_capture_us = bounds;
+                    } else if at == entry.endpoint_us && entry.last_speech_capture_us != bounds {
+                        entry.last_speech_capture_us = None;
+                    }
+                })
                 .or_insert_with(|| Turn {
                     run: folder.clone(),
                     turn,
                     endpoint_us: at,
+                    last_speech_capture_us: bounds,
                     ..Turn::default()
                 });
-            entry.endpoint_us = entry.endpoint_us.min(at);
         }
     }
     // A request the microphone heard (`prefix_first_host_read_us`), admitted
@@ -475,6 +504,7 @@ pub fn summary(turns: &[Turn]) -> Value {
             "first_audio_ms": of("function", "first_audio_ms"),
             "first_sound_ms": of("function", "first_sound_ms"),
         },
+        "source_timed_turns": turns.iter().filter(|t| t.source_to_first_write_ms().is_some()).count(),
         "by_idle": by_idle(&rows),
         "boundary": "from the voice's end-of-speech decision (local_endpoint) to the first write the speaker accepted (speaker_first_write); acoustic onset unmeasured; calls only where a first-output file has voice_tool_call lines",
     })
@@ -501,6 +531,34 @@ mod tests {
             PathBuf::from("/f"),
             json!({"event":"voice_tool_call","request":request,"name":name,"called_us":called_us,"sent_us":sent_us}),
         )
+    }
+
+    #[test]
+    fn last_voiced_source_bounds_measure_to_the_first_write_or_remain_unknown() {
+        let event = |body| (PathBuf::from("run"), body);
+        let endpoint = |bounds| {
+            event(json!({"kind":"local_endpoint", "turn":1, "at_us":90_000,
+            "last_speech_capture_us":bounds}))
+        };
+        let sound = event(json!({"kind":"speaker_first_write","turn":1,"at_us":102_000}));
+        let run = |ep| turns(&[ep, sound.clone()], &[]).remove(0).row();
+        let row = run(endpoint(json!([9_000, 21_000])));
+        assert_eq!(row["source_to_first_write_ms"], json!([81.0, 93.0]));
+        assert_eq!(row["first_sound_ms"], json!(12.0));
+        for bad in [
+            Value::Null,
+            json!([21, 9]),
+            json!([90_000, 100_000]),
+            json!([1]),
+            json!(33),
+        ] {
+            assert!(run(endpoint(bad))["source_to_first_write_ms"].is_null());
+        }
+        let rows = turns(
+            &[endpoint(json!([1, 2])), endpoint(json!([2, 3])), sound],
+            &[],
+        );
+        assert!(rows[0].source_to_first_write_ms().is_none());
     }
 
     #[test]

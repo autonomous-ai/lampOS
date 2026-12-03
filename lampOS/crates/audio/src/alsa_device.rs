@@ -33,18 +33,43 @@ fn state(state: State) -> DeviceState {
     }
 }
 
-/// The PCM, and the `avail_min` installed on it.
-pub struct AlsaCapture(PCM, i64);
+/// PCM, installed `avail_min`, and the optional direct hardware clock descriptor.
+pub struct AlsaCapture {
+    pcm: PCM,
+    avail_min: i64,
+    mic2: Option<crate::mic2_clock::Mic2Clock>,
+    clock_fd: Option<i32>,
+}
+
+#[allow(unsafe_code)]
+fn link_clock(fd: i32) -> Option<([u64; 6], u64)> {
+    unsafe extern "C" {
+        fn lamp_capture_link(fd: i32, out: *mut u64) -> i32;
+    }
+    let mut observation = [0; 7];
+    // The PCM owns this descriptor for the call. The helper writes seven u64s.
+    if unsafe { lamp_capture_link(fd, observation.as_mut_ptr()) } == 1 {
+        let [app, link, host, error, delay, report, trigger] = observation;
+        Some(([app, link, host, error, delay, report], trigger))
+    } else {
+        None
+    }
+}
 
 impl CaptureDevice for AlsaCapture {
     fn open(name: &str) -> Result<Self, DeviceFault> {
         PCM::new(name, Direction::Capture, true)
-            .map(|pcm| Self(pcm, 1))
+            .map(|pcm| Self {
+                pcm,
+                avail_min: 1,
+                mic2: (name == "plug:device_micro2").then(Default::default),
+                clock_fd: None,
+            })
             .map_err(fault)
     }
 
     fn configure(&mut self, config: CaptureConfig) -> Result<CaptureFormat, ConfigureError> {
-        let pcm = &self.0;
+        let pcm = &self.pcm;
         let failed = |error: alsa::Error| ConfigureError::Fault(fault(error));
         let hardware = HwParams::any(pcm).map_err(failed)?;
         hardware.set_access(Access::RWInterleaved).map_err(failed)?;
@@ -85,28 +110,62 @@ impl CaptureDevice for AlsaCapture {
             software.set_tstamp_mode(false).map_err(failed)?;
         }
         pcm.sw_params(&software).map_err(failed)?;
-        self.1 = 1;
+        self.avail_min = 1;
         let installed = pcm.sw_params_current().map_err(failed)?;
         format.monotonic_status_timestamps = installed.get_tstamp_mode().map_err(failed)?
             && installed.get_tstamp_type().map_err(failed)? == TstampType::Monotonic;
+        self.clock_fd = if self.mic2.is_some() && format.monotonic_status_timestamps && {
+            // A plug's advertised capabilities need not match its slave.
+            // Inspect the actual chain and ask the slave descriptor itself.
+            alsa::Output::buffer_open().ok().is_some_and(|mut out| {
+                pcm.dump(&mut out).is_ok()
+                    && out.buffer_string(|bytes| {
+                        std::str::from_utf8(bytes).is_ok_and(crate::mic2_clock::supported_chain)
+                    })
+            })
+        } {
+            use alsa::poll::Descriptors;
+            pcm.get().ok().and_then(|fds| match fds.as_slice() {
+                [one] => Some(one.fd),
+                _ => None,
+            })
+        } else {
+            None
+        };
         Ok(format)
     }
 
     fn start(&mut self) -> Result<(), DeviceFault> {
-        self.0.start().map_err(fault)
+        if let Some(clock) = self.mic2.as_mut() {
+            *clock = Default::default();
+        }
+        self.pcm.start().map_err(fault)
     }
 
     fn read(&mut self, into: &mut [i16]) -> Result<usize, DeviceFault> {
-        self.0
+        self.pcm
             .io_i16()
             .and_then(|reader| reader.readi(into))
             .map_err(fault)
     }
 
     fn status(&mut self) -> Result<CaptureStatus, DeviceFault> {
-        let status = self.0.status().map_err(fault)?;
+        let status = self.pcm.status().map_err(fault)?;
         let stamp = status.get_htstamp();
+        let mut link_query_cpu_ns = None;
+        let link = self.clock_fd.and_then(|fd| {
+            let start = crate::capture::thread_cpu_ns();
+            let cursor = link_clock(fd).and_then(|(raw, trigger)| {
+                self.mic2
+                    .as_mut()?
+                    .observe(raw, trigger, status.get_avail())
+            });
+            link_query_cpu_ns = Some(crate::capture::thread_cpu_ns().saturating_sub(start));
+            cursor
+        });
         Ok(CaptureStatus {
+            link,
+            link_query_cpu_ns,
             state: state(status.get_state()),
             monotonic_us: timestamp_us(stamp.tv_sec, stamp.tv_nsec),
             available: status.get_avail(),
@@ -115,7 +174,7 @@ impl CaptureDevice for AlsaCapture {
     }
 
     fn discard(&mut self) -> Result<(), DeviceFault> {
-        self.0.drop().map_err(fault)
+        self.pcm.drop().map_err(fault)
     }
 
     /// `avail_min` set to `frames` (only when it changes, so once for a
@@ -133,17 +192,17 @@ impl CaptureDevice for AlsaCapture {
     ) -> Option<Result<Woken, DeviceFault>> {
         use alsa::poll::{Descriptors, Flags, pollfd};
         let frames = i64::try_from(frames.max(1)).unwrap_or(i64::MAX);
-        if frames != self.1 {
-            let installed = self.0.sw_params_current().and_then(|software| {
+        if frames != self.avail_min {
+            let installed = self.pcm.sw_params_current().and_then(|software| {
                 software.set_avail_min(frames)?;
-                self.0.sw_params(&software)
+                self.pcm.sw_params(&software)
             });
             if let Err(error) = installed {
                 return Some(Err(fault(error)));
             }
-            self.1 = frames;
+            self.avail_min = frames;
         }
-        let mut fds = match self.0.get() {
+        let mut fds = match self.pcm.get() {
             Ok(pcm) if !pcm.is_empty() => pcm,
             Ok(_) => return None,
             Err(error) => return Some(Err(fault(error))),
@@ -159,7 +218,7 @@ impl CaptureDevice for AlsaCapture {
         if let Err(error) = alsa::poll::poll(&mut fds, timeout_ms) {
             return Some(Err(fault(error)));
         }
-        let samples = match self.0.revents(&fds[..count]) {
+        let samples = match self.pcm.revents(&fds[..count]) {
             Ok(flags) => flags.intersects(Flags::IN | Flags::ERR | Flags::HUP),
             Err(error) => return Some(Err(fault(error))),
         };

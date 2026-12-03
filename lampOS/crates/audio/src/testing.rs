@@ -16,6 +16,7 @@ use std::{
 };
 
 struct CaptureScript {
+    link: Option<[u64; 4]>,
     format: CaptureFormat,
     state: DeviceState,
     /// Samples the next reads will return, oldest first.
@@ -74,6 +75,7 @@ impl CaptureControl {
     /// Make `name` openable. Names are process-wide; use one per test.
     pub fn register(name: &str) -> Self {
         let control = Self(Arc::new(Mutex::new(CaptureScript {
+            link: None,
             format: CaptureFormat {
                 rate: 16_000,
                 channels: 1,
@@ -106,6 +108,10 @@ impl CaptureControl {
     /// What `configure` will report as installed.
     pub fn set_format(&self, format: CaptureFormat) {
         self.script().format = format;
+    }
+    #[cfg(test)]
+    pub(crate) fn set_link(&self, link: Option<[u64; 4]>) {
+        self.script().link = link;
     }
     /// Samples the microphone has "captured" and not yet handed over.
     pub fn push(&self, samples: &[i16]) {
@@ -271,8 +277,10 @@ impl CaptureDevice for ScriptedCapture {
         self.failing("status")?;
         let script = self.0.script();
         Ok(CaptureStatus {
+            link_query_cpu_ns: None,
+            link: script.link,
             state: script.state,
-            monotonic_us: None,
+            monotonic_us: script.link.map(|obs| obs[2] / 1000),
             available: script.queued.len() as i64,
             delayed: script.queued.len() as i64,
         })

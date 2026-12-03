@@ -1112,6 +1112,7 @@ impl Peers {
                         reference: Default::default(),
                         samples: vec![if speech { 2_000 } else { 7 }; 160],
                         timing: CaptureTiming {
+                            capture_span_us: None,
                             first_read_started_at_us: at,
                             last_read_started_at_us: at,
                             successful_reads: 1,

@@ -17,6 +17,8 @@ pub mod device;
 pub mod drift;
 pub mod duplex;
 pub mod evidence;
+#[cfg(any(target_os = "linux", test))]
+mod mic2_clock;
 #[cfg(unix)]
 pub mod notice;
 pub mod ownership;

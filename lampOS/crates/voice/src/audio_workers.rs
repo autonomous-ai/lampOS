@@ -47,6 +47,94 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
+
+/// One minute of completed 10 ms mic2 blocks, with empty/partial reads in the CPU total.
+#[derive(Default)]
+struct Mic2ReadCounts {
+    reads: u64,
+    blocks: u64,
+    queries: u64,
+    qualified: u64,
+    stamped: u64,
+    query_cpu_ns: u64,
+    read_cpu_ns: u64,
+}
+
+impl Mic2ReadCounts {
+    fn read(&mut self, elapsed: u64, timing: Option<&lamp_audio::capture::ReadTiming>) {
+        self.reads += 1;
+        self.read_cpu_ns += elapsed;
+        if let Some(timing) = timing {
+            self.blocks += 1;
+            if let Some(ns) = timing.link_query_cpu_ns {
+                self.queries += 1;
+                self.query_cpu_ns += ns;
+            }
+            self.qualified += u64::from(timing.qualified_source_cursor);
+            self.stamped += u64::from(timing.capture_span_us.is_some());
+        }
+    }
+}
+#[cfg(test)]
+#[test]
+fn mic2_owner_counts_partial_reads_unqualified_queries_and_completed_stamps() {
+    use lamp_audio::capture::{ReadTiming, SampleSpan};
+    let mut counts = Mic2ReadCounts::default();
+    counts.read(11, None);
+    let mut status = ReadTiming {
+        link_query_cpu_ns: None,
+        qualified_source_cursor: false,
+        capture_span_us: None,
+        first_read_started_at_us: 0,
+        last_read_started_at_us: 0,
+        read_completed_at_us: 0,
+        successful_reads: 1,
+        alsa_status_monotonic_us: None,
+        status_observed_at_us: 0,
+        available_frames: 0,
+        delayed_frames: 0,
+    };
+    counts.read(20, Some(&status));
+    status.link_query_cpu_ns = Some(3);
+    counts.read(21, Some(&status));
+    status.qualified_source_cursor = true;
+    counts.read(22, Some(&status));
+    status.capture_span_us = Some(SampleSpan {
+        boot: None,
+        epoch: 1,
+        sequence: 3,
+        from_us: 10,
+        to_us: 23,
+    });
+    counts.read(23, Some(&status));
+    assert_eq!(
+        (
+            counts.reads,
+            counts.blocks,
+            counts.queries,
+            counts.qualified,
+            counts.stamped
+        ),
+        (5, 4, 3, 2, 1)
+    );
+    assert_eq!((counts.query_cpu_ns, counts.read_cpu_ns), (9, 97));
+}
+
+impl std::fmt::Display for Mic2ReadCounts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} reads, {} blocks, {} link queries, {} qualified cursors, {} stamped blocks, {} query CPU ns, {} total read CPU ns",
+            self.reads,
+            self.blocks,
+            self.queries,
+            self.qualified,
+            self.stamped,
+            self.query_cpu_ns,
+            self.read_cpu_ns
+        )
+    }
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 /// The capture device of the board's own entry points. Off Linux there is no sound card: it is the
 /// bus microphone, which refuses any device name but `bus:mic1`.
@@ -810,6 +898,7 @@ fn capture_loop<D: CaptureDevice>(
     let mut stalls = crate::stalls::Stalls::from_environment("capture");
     // With LAMP_CAPTURE_STAGES=on, each stage's thread CPU time, a line a
     // minute.
+    let mut mic2_counts = (device == "plug:device_micro2").then(Mic2ReadCounts::default);
     let mut cost = crate::stage_cost::StageCost::new(crate::stage_cost::on());
     if wait {
         eprintln!(
@@ -1275,8 +1364,25 @@ fn capture_loop<D: CaptureDevice>(
         }
         let read = if microphone.is_running() {
             let from = cost.now();
+            let read_start = mic2_counts
+                .as_ref()
+                .map(|_| lamp_audio::capture::thread_cpu_ns());
             let read = microphone.try_read();
+            let read_elapsed =
+                read_start.map(|start| lamp_audio::capture::thread_cpu_ns().saturating_sub(start));
             cost.stage(Stage::Read, from);
+            if let (Some(counts), Some(elapsed)) = (&mut mic2_counts, read_elapsed) {
+                let timing = read
+                    .as_ref()
+                    .ok()
+                    .and_then(|f| f.as_ref())
+                    .map(|f| &f.timing);
+                counts.read(elapsed, timing);
+                if counts.blocks == 6_000 {
+                    eprintln!("lamp-voice: mic2 source clock: {counts}");
+                    *counts = Mic2ReadCounts::default();
+                }
+            }
             match read {
                 Ok(frame) => frame,
                 Err(error) if started && gone(&error).is_some() => {
@@ -1478,6 +1584,7 @@ fn capture_loop<D: CaptureDevice>(
                 frame_sequence: frame.sequence,
                 read_completed_at_us: frame.timing.read_completed_at_us,
                 timing: CaptureTiming {
+                    capture_span_us: frame.timing.capture_span_us,
                     first_read_started_at_us: frame.timing.first_read_started_at_us,
                     last_read_started_at_us: frame.timing.last_read_started_at_us,
                     successful_reads: frame.timing.successful_reads,

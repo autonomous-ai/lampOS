@@ -102,11 +102,7 @@ impl StageCost {
         if !self.on {
             return 0;
         }
-        let time = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
-        u64::try_from(time.tv_sec)
-            .unwrap_or(0)
-            .saturating_mul(1_000_000_000)
-            .saturating_add(u64::try_from(time.tv_nsec).unwrap_or(0))
+        lamp_audio::capture::thread_cpu_ns()
     }
 
     /// A pass begins: the wait since the last one's work is counted.
