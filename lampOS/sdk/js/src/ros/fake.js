@@ -55,8 +55,11 @@ const nowNs = () => BigInt(Date.now()) * 1_000_000n;
 
 export class RosBridge {
   // `streams`: { topic: hz }, topics the lamp's own part says that often (`{ 'body/joint_states': 20 }`): what a rate probe measures.
-  constructor({ topics = DEFAULT_TOPICS, services = DEFAULT_SERVICES, streams = {} } = {}) {
+  // `offerServices` false: no advertiseServices frame at all (a door before nine's change, with no service granted); a test sends it later with
+  // offerServices(). An empty `services` list is still offered, as an empty frame.
+  constructor({ topics = DEFAULT_TOPICS, services = DEFAULT_SERVICES, streams = {}, offerServices = true } = {}) {
     this.timers = [];
+    this.offering = offerServices;
     this.channels = new Map();   // topic -> { id, topic, schemaName, kind, kept }
     this.nextChannel = 1;
     this.handlers = new Map();   // service name -> { id, handler }
@@ -158,7 +161,13 @@ export class RosBridge {
     this.sessions.set(ws, { subs: new Map(), own: new Map() });
     this.send(ws, wire.serverInfo({ name: 'fake lamp-bridge (sdk js testing.js)', session: `fake-${this.sessions.size}`, metadata: { bus_root: '/fake' } }));
     this.send(ws, wire.advertise([...this.channels.values()]));
-    this.send(ws, wire.advertiseServices([...this.handlers.values()]));
+    if (this.offering) this.send(ws, wire.advertiseServices([...this.handlers.values()]));
+  }
+
+  // Every service now, to every connection (from here on each new connection is told them too).
+  offerServices() {
+    this.offering = true;
+    for (const ws of this.sessions.keys()) this.send(ws, wire.advertiseServices([...this.handlers.values()]));
   }
 
   detach(ws) { this.sessions.delete(ws); }
