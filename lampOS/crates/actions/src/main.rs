@@ -25,6 +25,7 @@ const HELP: &str = "The lamp's executive: carries out what the voice's model ask
   LAMP_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
   LAMP_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
   LAMP_SCHEDULE_TOOLS=on enables six reminder tools; LAMP_SCHEDULE_SOCKET is an absolute socket path (default /run/lampos-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
+  LAMP_QUIET_HOURS=on, with LAMP_OUTPUT_CAPS=on, keeps the person's quiet hours in LAMP_OUTPUT_CAPS_DIR/quiet-window (quiet_get/quiet_put) and says them on quiet/window; any other value says 21:00 to 06:00, on, and leaves the file unread.\n\
   LAMP_VOLUME_KEPT=on keeps the person's volume in LAMP_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
   LAMP_SHORT_DONE=on tells the model to say only a word or two after a light or volume change it asked for.\n\
   LAMP_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
@@ -139,7 +140,14 @@ fn main() -> ExitCode {
         arguments.caps_dir.as_deref(),
         arguments.bus.as_deref(),
     ) {
-        Ok(config) => config,
+        // The person's quiet hours, kept beside the caps, only with their
+        // own switch (#8866).
+        Ok(config) => config.map(|config| lamp_actions::caps_service::Config {
+            quiet_hours: lamp_actions::quiet::switched_on(
+                std::env::var_os(lamp_actions::quiet::ENVIRONMENT).as_deref(),
+            ),
+            ..config
+        }),
         Err(error) => {
             eprintln!("lamp-actions: invalid output cap configuration: {error}");
             return ExitCode::from(2);

@@ -636,6 +636,7 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
     let config = Config {
         directory: root.join("caps"),
         bus_root: root.join("bus"),
+        quiet_hours: false,
     };
     // A store a later build wrote, in the caps' own folder.
     drop(lamp_actions::caps::Controller::open(&config.directory, Some(1_800_000_000_000)).unwrap());

@@ -238,6 +238,7 @@ impl Running {
         let config = Config {
             directory: home.path().join("caps"),
             bus_root: root.clone(),
+            quiet_hours: false,
         };
         if restored {
             assert!(caps_enabled);
