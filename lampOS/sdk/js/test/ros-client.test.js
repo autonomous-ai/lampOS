@@ -178,7 +178,7 @@ test('when the connection ends, a call, a listener and the next call say NotConn
 });
 
 test('the control protocol still works on a plain connection beside, and ros.close() ends the ros one', async (t) => {
-  const { fake, ros } = await start(t, { grants: ['light', 'speak'] });
+  const { fake, ros } = await start(t, { grants: ['light', 'speak', 'bus'] });
   const plain = await fake.connect();
   await plain.say('hello');
   assert.deepEqual(fake.asked('say'), [{ text: 'hello' }]);

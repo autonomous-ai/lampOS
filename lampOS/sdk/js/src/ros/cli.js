@@ -59,7 +59,7 @@ const TEXTS = {
   slow: "think slow: a task for the lamp's agent, each step, then its answer",
   move: 'play a move: frames of degrees from standing, and say whether it played',
 };
-const SPECS = {
+export const SPECS = {
   ls: { options: { topics: { type: 'boolean' }, services: { type: 'boolean' } }, positionals: [] },
   echo: { options: { once: { type: 'boolean' }, timeout: { type: 'string' } }, positionals: ['topic'] },
   hz: { options: { window: { type: 'string' }, seconds: { type: 'string' }, timeout: { type: 'string' } }, positionals: ['topic'] },
