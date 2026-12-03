@@ -9,9 +9,21 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
 
 ## What it shows
 
-- **Header:** "Mirror · host:port" (editable: type another and press Enter, which sets `?lamp=`), connected,
-  connecting or "disconnected, retrying in N s" (it reconnects by itself, 0.5 s doubling to 5 s), the bridge's
-  name, and how many topics and services there are. The default address is the page's own host and port.
+- **Header:** "Mirror · host:port", connected, connecting or "disconnected, retrying in N s" (it reconnects by
+  itself, 0.5 s doubling to 5 s), the bridge's name, and how many topics and services there are. The default
+  address is the page's own host and port. A lamp's bridge takes a page's WebSocket only from its own page (opened at
+  its own address or name and port) and from pages on this computer (loopback; its origin check, #9502), so the
+  address is editable two ways (`src/address.ts`): on a page served by a lamp, another lamp's address and Enter
+  open that lamp's own Mirror (`http://<lamp>:8765/`, the bridge's port when none is typed), and a `?lamp=` naming
+  another lamp is not tried: the header says "refused", why, and links that lamp's own Mirror. On a page from this
+  computer (`localhost`, `127.x`, `::1`: the dev server, a tunnel, a fake bridge), Enter reads the lamp here with
+  `?lamp=`, as before. A lamp that turns a connection down anyway (a page opened by a name the lamp doesn't know, or
+  at a forwarded port) is said in the header, "refused, trying again in 30 s", with why, not retried in silence: a
+  browser hides the 403 (the socket closes before it opened), so a lamp whose page still answers an opaque fetch,
+  twice in a row, is taken to have refused it. Once is not enough: Chrome says a failed connection a second or two
+  late, and a lamp (or a fake) starting is up by then, its page answering; the next try opens. Only before the
+  page's first connection: a lamp that took it once takes it again (a page's origin doesn't change), so a lamp
+  away or restarting later is retried as before, with no look at its page (and no line for it in the console).
 - **The lamp:** lamp-school's 3D lamp (`lampOS/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
   the lamp shows (`src/fresh.ts` ShownLight): `light/drawn` (what the ring drew, a program's `light/request` glow
@@ -110,8 +122,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
 
 - `npm ci`, then `npm run build`: `tsc --noEmit` (lamp-school's lamp modules included) and `vite build` into
   `dist/`, which is committed so the Rust build needs no Node. The build is reproducible (a rebuild leaves `git
-  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,387,991 bytes (`mirror.js`
-  748,834, `lamp.glb` 626,784, `mirror.css` 8,229, `index.html` 4,144).
+  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,390,743 bytes (`mirror.js`
+  751,191, `lamp.glb` 626,784, `mirror.css` 8,575, `index.html` 4,193).
 - `npm run model` only to remake `public/lamp.glb`: it fetches lamp-school's pinned 22 MB model through
   lamp-school's own `place()` into `.model/` (gitignored) and reduces it (meshoptimizer, 1.5 mm, normals
   weighted 0.1: 22,256 triangles, 612 KB, hard to tell from the full model on the page; numbers for other
@@ -129,15 +141,21 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
   channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
   this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
-  127.0.0.1, never from another origin. It serves `dist/`, so build first.
+  127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal. It
+  serves `dist/`, so build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
-  reading of the bridge's statuses (a stand-in WebSocket and a test clock), with no browser (`tests/unit/`, 38 tests;
+  reading of the bridge's statuses and refusals, and the header's address (a stand-in WebSocket and a test clock),
+  with no browser (`tests/unit/`, 45 tests;
   the Reviewer's #9470 probes among them: a refused row closed, or its topic taken back, sets no timer over 1.6 s
   and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again; and,
   from the HOLD at f1d26101b4, a refusal for room 5,001 ms, 6 s or 60 s after the subscribe, for one batch or two, and
   a topic's own refusal 6 s late, still have it asked for again, while a topic heard from is left).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Nineteen tests, all passing on 3 Dec. `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
+  Twenty-two tests, all passing on 3 Dec. `tests/switch.spec.ts` (#9502): served by lamp-a.localhost (the browser
+  reaches it on loopback, but it is no loopback name to the bridge, as a lamp's address is not), a typed
+  lamp-b.localhost opens that lamp's own Mirror, connected; `?lamp=lamp-b…` on lamp A's page says refused and why,
+  links B's Mirror and opens no WebSocket; from 127.0.0.1, `?lamp=` reads another fake, and one with
+  `--own-origin-only` is said to have turned the page down. `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
   under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
   topics read at load (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
   a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s

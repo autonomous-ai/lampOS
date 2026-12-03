@@ -25,7 +25,8 @@ as always). --without TOPIC starts a bridge that never has that topic (a microph
 it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-capacity TOPIC holds back the first
 subscribe to it and says, --late-by seconds later (6 by default), lamp-bridge's "256 subscriptions are held already,
 the most", which names no subscription, as a refusal can come late. As lamp-bridge does (dev/bridge/src/origin.rs),
-a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403.
+a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403;
+--own-origin-only takes its own page's only, to show a page what a lamp's refusal looks like.
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
   npm run build && .venv/bin/python dev/fake_bridge.py [--port 8765] [--host 127.0.0.1]
@@ -150,6 +151,7 @@ class Bridge:
         self.refuse_subscribe: dict[str, int] = {}  # --refuse-subscribe: topic -> refusals left
         self.late_capacity: dict[str, int] = {}  # --late-capacity: topic -> late refusals left
         self.late_by = 6.0
+        self.own_origin_only = False  # --own-origin-only: no loopback page either, only its own
         self.camera_age = 0.0
         self.drawn = True  # --no-drawn: light/drawn is not said (a page may still publish it)
         self.services = {
@@ -203,7 +205,7 @@ class Bridge:
 
     def process_request(self, connection: ServerConnection, request: Request) -> Response | None:
         if request.headers.get("Upgrade", "").lower() == "websocket":
-            if not allowed(request.headers.get("Origin"), request.headers.get("Host", "")):
+            if not allowed(request.headers.get("Origin"), request.headers.get("Host", ""), loopback=not self.own_origin_only):
                 return connection.respond(403, "this bridge takes browser connections only from its own pages and local tools\n")
             return None
         path = request.path.split("?", 1)[0]
@@ -489,7 +491,7 @@ class Bridge:
                 (7.0, tasks), (30.0, schedule), (0.5, controls), (1.0, classes), (9.0, did), (1.0, voice), (1 / 92, privacy)]
 
 
-def allowed(origin: str | None, host: str) -> bool:
+def allowed(origin: str | None, host: str, loopback: bool = True) -> bool:
     """Whether a WebSocket upgrade from a page of `origin` is taken, at the bridge reached as `host` (host:port), as
     lamp-bridge's dev/bridge/src/origin.rs takes it: no origin (no browser), this machine's loopback at any port, or
     the bridge's own address and port."""
@@ -503,7 +505,7 @@ def allowed(origin: str | None, host: str) -> bool:
         name, port = rest, ""
     name = name.strip("[]").rstrip(".").lower()
     try:
-        if name == "localhost" or ipaddress.ip_address(name).is_loopback:
+        if loopback and (name == "localhost" or ipaddress.ip_address(name).is_loopback):
             return True
     except ValueError:
         pass
@@ -542,6 +544,7 @@ async def main() -> None:
     ask.add_argument("--late-capacity", action="append", default=[], help="refuse the first subscribe to this topic for room, late")
     ask.add_argument("--late-by", type=float, default=6.0, help="seconds a --late-capacity refusal comes after the subscribe")
     ask.add_argument("--lamp-rates", action="store_true", help="the camera at a real lamp's 1.67 a second, not 5")
+    ask.add_argument("--own-origin-only", action="store_true", help="take a browser's WebSocket only from its own page")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -557,6 +560,7 @@ async def main() -> None:
     bridge.refuse_subscribe = {topic: 2 for topic in args.refuse_subscribe}
     bridge.late_capacity = {topic: 1 for topic in args.late_capacity}
     bridge.late_by = args.late_by
+    bridge.own_origin_only = args.own_origin_only
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.6 if args.lamp_rates else 0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,

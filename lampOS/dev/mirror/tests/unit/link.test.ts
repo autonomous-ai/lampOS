@@ -34,7 +34,7 @@ class FakeSocket {
   }
 }
 Object.assign(globalThis, { window: globalThis, WebSocket: FakeSocket });
-const { Link } = await import('../../src/link.ts');
+const { Link, REFUSED_WHY } = await import('../../src/link.ts');
 
 /** A link to a bridge with these channels, connected, with a clock the test moves. */
 function connected(channels: [number, string][]) {
@@ -289,4 +289,65 @@ test("a topic's own refusal, said late: the subscription not heard from is refus
   assert.equal(link.refusalOf('air/state')?.why, 'air/state: the feed could not be opened');
   later(1000); mock.timers.tick(1000);
   assert.equal(subscribed(socket).length, 2);
+});
+
+// #9502: a lamp's bridge turns a page of another address down with a 403, which a browser hides (a close 1006
+// before the socket opened). The lamp's own page answering tells that from a lamp not there.
+
+test('a lamp that turned the page down twice in a row is said to have, with why, and tried again only after a long wait', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => true });
+  const states: string[] = [];
+  link.onState = (state) => states.push(`${state.phase} ${state.retryInMs ?? ''} ${state.why === REFUSED_WHY ? 'why' : ''}`.trim());
+  const turnedDown = async () => {
+    FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+    await new Promise((done) => setImmediate(done));
+  };
+  await turnedDown();                                             // (once may be a lamp starting: tried again soon)
+  mock.timers.tick(500);
+  await turnedDown();
+  assert.deepEqual(states, ['closed 500', 'connecting', 'refused 30000 why']);
+  assert.match(link.state.why ?? '', /^the lamp turned this page down: it takes only its own page/);
+  mock.timers.tick(29_999);
+  assert.equal(link.state.phase, 'refused');
+  mock.timers.tick(1);
+  FakeSocket.last!.open();                                        // (taken, after all: a lamp of another rule)
+  assert.equal(link.state.phase, 'open');
+});
+
+test('a lamp starting, its page up a moment after its WebSocket failed, is not said to have refused', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => true });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual([link.state.phase, link.state.why], ['closed', 'no answer']);
+  mock.timers.tick(500);
+  FakeSocket.last!.open();
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });         // (and lost later: an ordinary loss, no probe)
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['closed', 'no answer', 500]);
+});
+
+test('a lamp that took the page once is not looked into when it is away later: a restart, never a refusal', async () => {
+  let probes = 0;
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => { probes += 1; return true; } });
+  FakeSocket.last!.open();
+  for (let lost = 0; lost < 3; lost += 1) {
+    FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual([link.state.phase, link.state.why], ['closed', 'no answer']);
+    mock.timers.tick(5000);
+  }
+  assert.equal(probes, 0);
+});
+
+test('a lamp not there is still "no answer", retried soon', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => false });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['closed', 'no answer', 500]);
+});
+
+test('a lamp that never can take the page is not tried at all', () => {
+  const before = FakeSocket.last;
+  const link = new Link('ws://lamp-b:8765/', { refused: 'lamp-b takes only its own page' });
+  assert.equal(FakeSocket.last, before, 'no socket opened');
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['refused', 'lamp-b takes only its own page', undefined]);
 });
