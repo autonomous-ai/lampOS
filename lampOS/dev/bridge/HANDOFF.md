@@ -519,7 +519,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
   `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
   named exactly; any other path is refused before anything connects (the
   laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
-  settings, apps and skills, are hidden from the unit too). It
+  settings and apps, are hidden from the unit too; the skills manage helper's
+  folder stays open for `skills/push`, `skills/list` and `skills/remove`, and
+  `lamp/socket` refuses its socket all the same). It
   answers `{"lines": [...]}`, each line as JSON or else as a
   string, with `"timed_out": true` when its wait ended after some lines (with
   none, the call fails); it takes `line` (JSON, or a string sent as it is),
