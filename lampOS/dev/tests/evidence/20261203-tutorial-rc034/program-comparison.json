@@ -1,0 +1,60 @@
+{
+  "previous_tutorial": "d376bd6c603eead79f155bec6f736379390edcb3",
+  "current_tutorial": "be1a00ad28a8a922960fe6399ec5cf7c1e66a974",
+  "rows": [
+    {
+      "page": "01-connect.md",
+      "previous_program_sha256": "e9c904867c0ad52f74eb3f50aa0d2499e8fc07928edb5ac2a36fccb26c8fc023",
+      "current_program_sha256": "e9c904867c0ad52f74eb3f50aa0d2499e8fc07928edb5ac2a36fccb26c8fc023",
+      "same_program": true
+    },
+    {
+      "page": "02-topics.md",
+      "previous_program_sha256": "f7e1c45e67eeb1e342e60f57494a911fb7c880a8bdad4d5faa2f990027077fed",
+      "current_program_sha256": "f7e1c45e67eeb1e342e60f57494a911fb7c880a8bdad4d5faa2f990027077fed",
+      "same_program": true
+    },
+    {
+      "page": "03-services.md",
+      "previous_program_sha256": "b4ed6bc336c231556011915a370f0981df3aea22098599462eca3457ae065fbc",
+      "current_program_sha256": "b4ed6bc336c231556011915a370f0981df3aea22098599462eca3457ae065fbc",
+      "same_program": true
+    },
+    {
+      "page": "04-publish.md",
+      "previous_program_sha256": "4bfdc961928ba3fc7a2ef2992b9ea38d46917a16c69bc06de1ab237b131be724",
+      "current_program_sha256": "4bfdc961928ba3fc7a2ef2992b9ea38d46917a16c69bc06de1ab237b131be724",
+      "same_program": true
+    },
+    {
+      "page": "05-reflex.md",
+      "previous_program_sha256": "83fc6dbad0d4e8ca7c0823afa4310274dc1e004bbea0982a16c8ac4bf90d3d3e",
+      "current_program_sha256": "83fc6dbad0d4e8ca7c0823afa4310274dc1e004bbea0982a16c8ac4bf90d3d3e",
+      "same_program": true
+    },
+    {
+      "page": "06-move.md",
+      "previous_program_sha256": "5e743976dac36e7809369edccf731197f4c5d17782acaaca8ca8dcc605f44aee",
+      "current_program_sha256": "5e743976dac36e7809369edccf731197f4c5d17782acaaca8ca8dcc605f44aee",
+      "same_program": true
+    },
+    {
+      "page": "07-camera-and-mic.md",
+      "previous_program_sha256": "67ebbfc653629e2c1ee6a396024d83312e8a6aef2a7dee60cc08985a4727f27a",
+      "current_program_sha256": "67ebbfc653629e2c1ee6a396024d83312e8a6aef2a7dee60cc08985a4727f27a",
+      "same_program": true
+    },
+    {
+      "page": "08-think-fast.md",
+      "previous_program_sha256": "f6e0186ec6ecd083299c39263bb5566fe222084c0ea40b98e4b3c31ce004e87d",
+      "current_program_sha256": "f6e0186ec6ecd083299c39263bb5566fe222084c0ea40b98e4b3c31ce004e87d",
+      "same_program": true
+    },
+    {
+      "page": "09-think-slow.md",
+      "previous_program_sha256": "6c153f76ae53818669aa99194798472d5397bfb3a627b3f9a4b7cea73e414052",
+      "current_program_sha256": "a2676ad131159a573b43df7743bac93a66f017eb4bda3d2210df8847396ce07d",
+      "same_program": false
+    }
+  ]
+}

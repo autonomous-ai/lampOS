@@ -1,0 +1,43 @@
+{
+  "schema": "lamp-tutorial-compatibility/1",
+  "tutorial_head": "be1a00ad28a8a922960fe6399ec5cf7c1e66a974",
+  "library_source": "27b9bbe7180ed688eb29d9fc37e610cfae7ffa97",
+  "library_version": "0.1.34",
+  "tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "31",
+    "time": "6.130",
+    "timestamp": "2026-12-03T06:41:01.252339+07:00",
+    "hostname": "m0.local"
+  },
+  "device_run": false,
+  "page_hashes": {
+    "01-connect.md": "c186b88ad646694b398861aa950cfb5452aa9624215488e18721b0f0f510bf24",
+    "08-think-fast.md": "13f06f01cda4e2debf76f2a70932507c969eed90a0c3e1d1056885013524402c",
+    "09-think-slow.md": "ece1a2b8895b817df72a6ccee64ec88f2bb4b97eb8bfbe0f9dde62905930dca6",
+    "05-reflex.md": "b53413a9e54e7ec3fcfbecc2d00095083bc0bd069e767396f0e5e0dba8a0d139",
+    "02-topics.md": "aa8620410bc7152fac131a350b41aaced2148624ce8e3ac27b7fa0426d562381",
+    "06-move.md": "8b545e7ba30f712becbedcf67002824a24ea334aa5b1f576940959e5d87b902b",
+    "04-publish.md": "c48e8c6f9d2ebb3cd5641ea5d771137f2d74ecdd0549b8223e4578732f33c841",
+    "07-camera-and-mic.md": "e716fa5e8aa3d9fd4f13eb683de1b48a3adb7d79bf8e560e662e9c5e80979221",
+    "03-services.md": "7997937f99e8ac08f5295313eea1f5829af2d53a043bcce59cfb2fb9699a0dd8"
+  },
+  "earlier_gate_with_assigned_bridge_fixtures": {
+    "source": "147f2417c3c24deea6c76fcc053723fc62710f08",
+    "tests": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "0",
+      "tests": "31",
+      "time": "6.191",
+      "timestamp": "2026-12-03T06:39:33.212108+07:00",
+      "hostname": "m0.local"
+    }
+  },
+  "tested_tutorial_head": "c7de950f732488b612bd3102ad2626fedd227e6b",
+  "programs_unchanged_after_install_prose_update": true
+}

@@ -1,0 +1,1429 @@
+{
+  "schema": "lamp-tutorial-device/1",
+  "tutorial_head": "be1a00ad28a8a922960fe6399ec5cf7c1e66a974",
+  "client_version": "0.1.34",
+  "websockets": "16.1.1",
+  "python": "3.12.10",
+  "bridge_before": {
+    "bridge_commit": "147f2417c3",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.33"
+  },
+  "rows": [
+    {
+      "page": "01-connect.md",
+      "page_sha256": "c186b88ad646694b398861aa950cfb5452aa9624215488e18721b0f0f510bf24",
+      "program_sha256": "e9c904867c0ad52f74eb3f50aa0d2499e8fc07928edb5ac2a36fccb26c8fc023",
+      "started_utc": "2026-12-03T00:06:33.499478+00:00",
+      "status": "PASS",
+      "output": [
+        "Connected",
+        "Topics: 184",
+        "Services: 20",
+        "Closed"
+      ],
+      "elapsed_ms": 47.824,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "02-topics.md",
+      "page_sha256": "aa8620410bc7152fac131a350b41aaced2148624ce8e3ac27b7fa0426d562381",
+      "program_sha256": "f7e1c45e67eeb1e342e60f57494a911fb7c880a8bdad4d5faa2f990027077fed",
+      "started_utc": "2026-12-03T00:06:33.985682+00:00",
+      "status": "PASS",
+      "output": [
+        "Joint topic: True",
+        "Sample 1 joints: 5",
+        "Sample 2 joints: 5",
+        "Sample 3 joints: 5",
+        "Latest available: True"
+      ],
+      "elapsed_ms": 186.363,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "03-services.md",
+      "page_sha256": "7997937f99e8ac08f5295313eea1f5829af2d53a043bcce59cfb2fb9699a0dd8",
+      "program_sha256": "b4ed6bc336c231556011915a370f0981df3aea22098599462eca3457ae065fbc",
+      "started_utc": "2026-12-03T00:06:34.603125+00:00",
+      "status": "PASS",
+      "output": [
+        "Speech outcome: spoken",
+        "Nod datagram sent: True"
+      ],
+      "elapsed_ms": 1422.317,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "04-publish.md",
+      "page_sha256": "c48e8c6f9d2ebb3cd5641ea5d771137f2d74ecdd0549b8223e4578732f33c841",
+      "program_sha256": "4bfdc961928ba3fc7a2ef2992b9ea38d46917a16c69bc06de1ab237b131be724",
+      "started_utc": "2026-12-03T00:06:39.240113+00:00",
+      "status": "PASS",
+      "output": [
+        "Read back my fresh message",
+        "Topic: tutorial/hello/run_2ed3423b"
+      ],
+      "elapsed_ms": 76.908,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "05-reflex.md",
+      "page_sha256": "b53413a9e54e7ec3fcfbecc2d00095083bc0bd069e767396f0e5e0dba8a0d139",
+      "program_sha256": "83fc6dbad0d4e8ca7c0823afa4310274dc1e004bbea0982a16c8ac4bf90d3d3e",
+      "started_utc": "2026-12-03T00:06:39.750928+00:00",
+      "status": "PASS",
+      "output": [
+        "Waiting for empty, then occupied (up to 60 seconds)",
+        "One nod requested"
+      ],
+      "elapsed_ms": 52055.049,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "06-move.md",
+      "page_sha256": "8b545e7ba30f712becbedcf67002824a24ea334aa5b1f576940959e5d87b902b",
+      "program_sha256": "5e743976dac36e7809369edccf731197f4c5d17782acaaca8ca8dcc605f44aee",
+      "started_utc": "2026-12-03T00:07:32.229133+00:00",
+      "status": "PASS",
+      "output": [
+        "Body reported tutorial-turn complete"
+      ],
+      "elapsed_ms": 2073.878,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "07-camera-and-mic.md",
+      "page_sha256": "e716fa5e8aa3d9fd4f13eb683de1b48a3adb7d79bf8e560e662e9c5e80979221",
+      "program_sha256": "67ebbfc653629e2c1ee6a396024d83312e8a6aef2a7dee60cc08985a4727f27a",
+      "started_utc": "2026-12-03T00:07:37.518233+00:00",
+      "status": "PASS",
+      "output": [
+        "JPEG bytes: 18226",
+        "Audio topic: mic2/audio",
+        "Sample rate: 16000",
+        "Channels: 1",
+        "PCM bytes: 640"
+      ],
+      "elapsed_ms": 628.357,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "08-think-fast.md",
+      "page_sha256": "13f06f01cda4e2debf76f2a70932507c969eed90a0c3e1d1056885013524402c",
+      "program_sha256": "f6e0186ec6ecd083299c39263bb5566fe222084c0ea40b98e4b3c31ce004e87d",
+      "started_utc": "2026-12-03T00:07:38.544611+00:00",
+      "status": "PASS",
+      "output": [
+        "Answer: <text discarded>"
+      ],
+      "output_lengths": [
+        14
+      ],
+      "elapsed_ms": 1176.257,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    },
+    {
+      "page": "09-think-slow.md",
+      "page_sha256": "ece1a2b8895b817df72a6ccee64ec88f2bb4b97eb8bfbe0f9dde62905930dca6",
+      "program_sha256": "a2676ad131159a573b43df7743bac93a66f017eb4bda3d2210df8847396ce07d",
+      "started_utc": "2026-12-03T00:07:40.121923+00:00",
+      "status": "PASS",
+      "output": [
+        "Step: <text discarded>",
+        "Final: <text discarded>"
+      ],
+      "output_lengths": [
+        43,
+        117
+      ],
+      "elapsed_ms": 3004.481,
+      "runner_exit": 0,
+      "stderr_chars": 0
+    }
+  ],
+  "events": [
+    {
+      "topic": "voice/line",
+      "phase": "01",
+      "elapsed_ms": 350.734,
+      "metadata": {
+        "request": 1872,
+        "by": "lamp",
+        "source": "reply",
+        "text_is_requested_hello": false,
+        "text_chars": 33
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "01",
+      "elapsed_ms": 360.836,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "03",
+      "elapsed_ms": 1360.936,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "voice/line",
+      "phase": "03",
+      "elapsed_ms": 1943.61,
+      "metadata": {
+        "by": "skill",
+        "source": "exact",
+        "text_is_requested_hello": true,
+        "text_chars": 5
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "03",
+      "elapsed_ms": 2759.281,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "03",
+      "elapsed_ms": 2772.596,
+      "metadata": {
+        "name": "nod",
+        "state": "began"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "03",
+      "elapsed_ms": 3784.539,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "03",
+      "elapsed_ms": 4808.328,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "04",
+      "elapsed_ms": 5831.188,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "04",
+      "elapsed_ms": 5852.428,
+      "metadata": {
+        "name": "nod",
+        "state": "over"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 6859.086,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 7862.442,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 8885.64,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 9909.13,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 10932.515,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 11955.57,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 12979.552,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 14002.177,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 15027.098,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 16050.723,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 17075.376,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 18101.258,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 19123.892,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 20148.108,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 21151.772,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 22175.416,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 23201.6,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 24222.09,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 25246.209,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 26269.822,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 27294.263,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 28318.403,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 29343.775,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 30363.435,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 31387.592,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 32410.187,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 33435.052,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 34458.836,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 35459.932,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 36482.121,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 37506.543,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 38530.014,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 39553.591,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 40579.186,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 41600.587,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 42625.019,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 43648.993,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 44671.155,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 45697.267,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 46700.915,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 47722.65,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "05",
+      "elapsed_ms": 47851.228,
+      "metadata": {
+        "name": "idle",
+        "state": "began"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 48750.039,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 49771.834,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 50792.737,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 51817.081,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 52844.469,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 53848.04,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 54849.263,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 55872.286,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 56897.608,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "05",
+      "elapsed_ms": 57809.098,
+      "metadata": {
+        "name": "idle",
+        "state": "over"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "05",
+      "elapsed_ms": 57919.478,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "05",
+      "elapsed_ms": 58549.694,
+      "metadata": {
+        "name": "nod",
+        "state": "began"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 58944.504,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "06",
+      "elapsed_ms": 59007.424,
+      "metadata": {
+        "name": "nod",
+        "state": "dropped"
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "06",
+      "elapsed_ms": 59030.127,
+      "metadata": {
+        "name": "tutorial-turn",
+        "state": "began"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 59967.349,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 60990.902,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "body/gesture",
+      "phase": "06",
+      "elapsed_ms": 61030.947,
+      "metadata": {
+        "name": "tutorial-turn",
+        "state": "over"
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 62014.54,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 63037.516,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "06",
+      "elapsed_ms": 64061.235,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "07",
+      "elapsed_ms": 65094.547,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "08",
+      "elapsed_ms": 66108.138,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 67132.418,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 68156.715,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 69182.443,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 70208.078,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 71231.442,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 72233.828,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 73233.726,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 74260.645,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 75282.432,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 78016.846,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    },
+    {
+      "topic": "light/drawn",
+      "phase": "09",
+      "elapsed_ms": 79042.025,
+      "metadata": {
+        "colour": "orange",
+        "level": 2,
+        "on": true
+      }
+    }
+  ],
+  "joint_summaries": {
+    "setup": {
+      "samples": 1,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8406214717613314,
+          "max": 0.8406214717613314,
+          "first": 0.8406214717613314,
+          "last": 0.8406214717613314
+        },
+        "elbow": {
+          "min": 0.7209709703062513,
+          "max": 0.7209709703062513,
+          "first": 0.7209709703062513,
+          "last": 0.7209709703062513
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.49394181369917645,
+          "max": -0.49394181369917645,
+          "first": -0.49394181369917645,
+          "last": -0.49394181369917645
+        }
+      }
+    },
+    "01": {
+      "samples": 6,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8406214717613314,
+          "max": 0.8406214717613314,
+          "first": 0.8406214717613314,
+          "last": 0.8406214717613314
+        },
+        "elbow": {
+          "min": 0.7209709703062513,
+          "max": 0.7209709703062513,
+          "first": 0.7209709703062513,
+          "last": 0.7209709703062513
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.49394181369917645,
+          "max": -0.49394181369917645,
+          "first": -0.49394181369917645,
+          "last": -0.49394181369917645
+        }
+      }
+    },
+    "02": {
+      "samples": 8,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8406214717613314,
+          "max": 0.842155452549217,
+          "first": 0.8406214717613314,
+          "last": 0.842155452549217
+        },
+        "elbow": {
+          "min": 0.7209709703062513,
+          "max": 0.722504951094137,
+          "first": 0.7209709703062513,
+          "last": 0.722504951094137
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.49394181369917645,
+          "max": -0.49394181369917645,
+          "first": -0.49394181369917645,
+          "last": -0.49394181369917645
+        }
+      }
+    },
+    "03": {
+      "samples": 58,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.765456413154935,
+          "max": 0.961805954004297,
+          "first": 0.8498253564886452,
+          "last": 0.8820389530342436
+        },
+        "elbow": {
+          "min": 0.6227961998815703,
+          "max": 0.9157865303677277,
+          "first": 0.7271068934577939,
+          "last": 0.7746602978822488
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5307573526084318,
+          "max": -0.45099035163837853,
+          "first": -0.49394181369917645,
+          "last": -0.500077736850719
+        }
+      }
+    },
+    "04": {
+      "samples": 6,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8820389530342436,
+          "max": 0.8835729338221293,
+          "first": 0.8820389530342436,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7746602978822488,
+          "max": 0.7746602978822488,
+          "first": 0.7746602978822488,
+          "last": 0.7746602978822488
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5184855063053467,
+          "max": -0.500077736850719,
+          "first": -0.500077736850719,
+          "last": -0.5184855063053467
+        }
+      }
+    },
+    "05": {
+      "samples": 656,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8237476830945893,
+          "max": 0.8835729338221293,
+          "first": 0.8835729338221293,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7470486437003072,
+          "max": 0.7746602978822488,
+          "first": 0.7746602978822488,
+          "last": 0.7715923363064775
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.521553467881118,
+          "max": -0.5184855063053467,
+          "first": -0.5184855063053467,
+          "last": -0.521553467881118
+        }
+      }
+    },
+    "06": {
+      "samples": 66,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.030679615757712823,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8835729338221293,
+          "max": 0.8835729338221293,
+          "first": 0.8835729338221293,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7715923363064775,
+          "max": 0.7715923363064775,
+          "first": 0.7715923363064775,
+          "last": 0.7715923363064775
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5338253141842031,
+          "max": -0.521553467881118,
+          "first": -0.521553467881118,
+          "last": -0.5292233718205462
+        }
+      }
+    },
+    "07": {
+      "samples": 13,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8835729338221293,
+          "max": 0.8835729338221293,
+          "first": 0.8835729338221293,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7715923363064775,
+          "max": 0.7715923363064775,
+          "first": 0.7715923363064775,
+          "last": 0.7715923363064775
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5292233718205462,
+          "max": -0.5292233718205462,
+          "first": -0.5292233718205462,
+          "last": -0.5292233718205462
+        }
+      }
+    },
+    "08": {
+      "samples": 20,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8835729338221293,
+          "max": 0.8835729338221293,
+          "first": 0.8835729338221293,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7715923363064775,
+          "max": 0.7715923363064775,
+          "first": 0.7715923363064775,
+          "last": 0.7715923363064775
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5292233718205462,
+          "max": -0.5292233718205462,
+          "first": -0.5292233718205462,
+          "last": -0.5292233718205462
+        }
+      }
+    },
+    "09": {
+      "samples": 165,
+      "joints": {
+        "base_yaw": {
+          "min": 0.0046019423636569235,
+          "max": 0.0046019423636569235,
+          "first": 0.0046019423636569235,
+          "last": 0.0046019423636569235
+        },
+        "shoulder": {
+          "min": 0.8835729338221293,
+          "max": 0.8835729338221293,
+          "first": 0.8835729338221293,
+          "last": 0.8835729338221293
+        },
+        "elbow": {
+          "min": 0.7715923363064775,
+          "max": 0.7715923363064775,
+          "first": 0.7715923363064775,
+          "last": 0.7715923363064775
+        },
+        "head_roll": {
+          "min": -0.009203884727313847,
+          "max": -0.009203884727313847,
+          "first": -0.009203884727313847,
+          "last": -0.009203884727313847
+        },
+        "head_pitch": {
+          "min": -0.5307573526084318,
+          "max": -0.5292233718205462,
+          "first": -0.5292233718205462,
+          "last": -0.5307573526084318
+        }
+      }
+    }
+  },
+  "observer_errors": [],
+  "transport": "held localhost tunnel",
+  "browser": "not exercised by this exact-Python batch; earlier browser receipts remain separate",
+  "assigned_window": {
+    "start": "2026-12-03T07:05:00+07:00",
+    "end": "2026-12-03T07:30:00+07:00"
+  },
+  "install_route": "GitHub release wheel 0.1.34 per lead; tutorial prose names forthcoming 0.1.35; lead explicitly authorizes 0.1.34 for this run",
+  "lock_acquired_utc": "2026-12-03T00:06:33.264914+00:00",
+  "limits": {
+    "joints": [
+      {
+        "name": "base_yaw",
+        "min": 1564,
+        "max": 2524,
+        "home": 2044
+      },
+      {
+        "name": "shoulder",
+        "min": 1628,
+        "max": 3061,
+        "folded": 2048,
+        "stand": 2641
+      },
+      {
+        "name": "elbow",
+        "min": 1628,
+        "max": 2999,
+        "folded": 2048,
+        "stand": 2579
+      },
+      {
+        "name": "head_roll",
+        "min": 2046,
+        "max": 2048,
+        "home": 2047
+      },
+      {
+        "name": "head_pitch",
+        "min": 1864,
+        "max": 2029,
+        "home": 2014
+      }
+    ],
+    "speed": 300.0,
+    "acceleration": 1800.0,
+    "force": 600,
+    "heat_stop": 69,
+    "stands": true
+  },
+  "lesson06_preparation": {
+    "shoulder_counts": 2624.0,
+    "reported_stand": 2641,
+    "standing_threshold_met": true,
+    "physical_space_unobserved": true
+  },
+  "bridge_after": {
+    "bridge_commit": "147f2417c3",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.33"
+  },
+  "identity_stable": true,
+  "finished_utc": "2026-12-03T00:07:53.174481+00:00",
+  "elapsed_s": 79.911,
+  "lock_released": true
+}

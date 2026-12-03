@@ -1,0 +1,39 @@
+{
+  "schema": "lamp-tutorial-compatibility/1",
+  "tutorial_head": "d376bd6c603eead79f155bec6f736379390edcb3",
+  "library_source": "95e769fbcbe531cfdda04b6ef2fe72f897f3aa1a",
+  "library_version": "0.1.32",
+  "tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "31",
+    "time": "6.617",
+    "timestamp": "2026-12-03T04:31:48.054547+07:00",
+    "hostname": "m0.local"
+  },
+  "pip_check": "PASS",
+  "source_files": {
+    "__init__.py": "e2782bceb1cbf060e3b0d6e5c12c5a577f5f1ede47f209d9751aaa10958fa090",
+    "__main__.py": "c9c7facd85d14213568219c266dccf3acd7091f5618cbdcbc2924007c1b18fde",
+    "_version.py": "00d74dfa8fb1a76c27e7caacde1e073d46f6b9b6db8f555b72cc1c0485a0c752",
+    "cli.py": "816fdf4507e046af0e9f90d2cf5e74da7561ea3c7c55d78831020c5c70154062",
+    "client.py": "f4aee8a4e8be077f094ab9e8735514556c39c6736e218e863b77b4ae837c03b6",
+    "errors.py": "50b1a066020a5e38d7fdd14fbb6c975a44f41f2a34bdbafc52486fe2e8ede574",
+    "jpeg.py": "9010a563c96ec8e22f3a0a895b4fc2ec4da5ea8ba18f16e24f05c3385ddc67f1",
+    "wire.py": "e452c5fb615688fda7051cc6301ea4c76bfb0e76f210d05ea84992b9a31a40bd"
+  },
+  "page_hashes": {
+    "01-connect.md": "1d76fbd978875d2dc949ba137e2f79711035a02eb988908525a7c47c2e5e8686",
+    "02-topics.md": "ebd2656b952a6b60c10a60d4c57a6a26dbe6dc97b868870310ff90d0ce90717f",
+    "03-services.md": "84c5f90b296d5b4e7841361975f2b5e2c249e5a325f6caf8897ceaaf63feba04",
+    "04-publish.md": "25a8a31bee6c11cf600efe8923ff1740e61c57eca1e4ccede6b954a45f766a00",
+    "05-reflex.md": "eea05915f4480d3fb996eaddd6910b70fd28db6309486254fc72fd31f0f14b7c",
+    "06-move.md": "6161e98b8dbc21cfcda39a49e323ced0fa38c1a31db5a04e9c0ff54227813145",
+    "07-camera-and-mic.md": "f9331ef6d4ea1665108f5dbcd2a93dd52c11706482c6bf9ef163b29b7ca16bcb",
+    "08-think-fast.md": "5ca04bef932148b56dc12d666a2ea7a25a3dbc3fd740e4fe35210bc840316ba3",
+    "09-think-slow.md": "3f6502a5ab1d5e3e301f2b5cc5c2abfba26ad8da7a3fff79352a55a9d9bca1a8"
+  },
+  "device_run": false
+}

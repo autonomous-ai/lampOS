@@ -1,0 +1,14 @@
+{
+  "schema": "lamp-tutorial-preflight/1",
+  "attempts": [
+    {
+      "at": "2026-12-03T07:05:00+07:00",
+      "outcome": "lock busy; identity147f2417c3 passed; no tutorial or observer started"
+    },
+    {
+      "outcome": "lock busy after prescribed20s wait; no tutorial or observer started",
+      "time_precision": "after initial07:05 acquisition and20s wait; exact retry timestamp not captured"
+    }
+  ],
+  "holder": "first builder: RC3 install (147f2417c3) + tutorial04 check, until07:05 07:03"
+}

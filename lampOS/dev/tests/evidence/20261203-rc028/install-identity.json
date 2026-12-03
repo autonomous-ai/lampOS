@@ -1,0 +1,30 @@
+{
+  "version": {
+    "bridge_commit": "a2b058ec15",
+    "bridge_version": "0.1.0",
+    "library": "lampos-kit",
+    "library_version": "0.1.28"
+  },
+  "client": "0.1.28",
+  "websockets": "15.0.1",
+  "installed_package_hashes": {
+    "_version.py": "7b2d5f6fcbe67915a9755098d77e06e8bd68ffd4298907df42e8582344090cb2",
+    "client.py": "b9883443b5be757041357e3102b34d2c5b173ee8c6d67bb2c7b3d8a982cc8257",
+    "jpeg.py": "6b3ad70c52c59f74e4b0b5c75a0ba9e7188486837dab054cdf8f0613a1cc0f9f",
+    "__init__.py": "729f381fcff19ed74007ca40734c733ecdd83b29d8c9e850078ca779e94ce50a",
+    "wire.py": "e452c5fb615688fda7051cc6301ea4c76bfb0e76f210d05ea84992b9a31a40bd",
+    "cli.py": "a04b569e776f816faa01a7c2dfea960514993b830c2426fb81ae6fe5d06ef3aa",
+    "errors.py": "50b1a066020a5e38d7fdd14fbb6c975a44f41f2a34bdbafc52486fe2e8ede574",
+    "__main__.py": "c9c7facd85d14213568219c266dccf3acd7091f5618cbdcbc2924007c1b18fde"
+  },
+  "matches_a2b_source": {
+    "_version.py": true,
+    "client.py": true,
+    "jpeg.py": true,
+    "__init__.py": true,
+    "wire.py": true,
+    "cli.py": true,
+    "errors.py": true,
+    "__main__.py": true
+  }
+}

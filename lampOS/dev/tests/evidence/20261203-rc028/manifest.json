@@ -1,0 +1,22 @@
+{
+  "schema": "lamp-kit-rc028-archive/1",
+  "sha256": {
+    "probe.py": "627493566f88873b7c65f32565f30d407c66526189a8eca0da77943b3cbb2cd7",
+    "probe.json": "290605438078ae00a14b3c39bf34b9cca2c909bc5e135108fc03438f915598ce",
+    "install-identity.json": "02f29169b373de4a52dbfa42de963da0bcc29862cd3216a18fda3e23f9f78369",
+    "heartbeat/main.py": "167dc4bc8177472b4faf940f8e428331b20cb51e4a40edc0c99bc8d120079dc5",
+    "heartbeat/helper.py": "5e4971923f7874996d5831465b662700490cd7704d1564510c98dc64b2888c56"
+  },
+  "integration_source": "a2b058ec15a05161f3ae4ac767074eb53dd20fce",
+  "limits": [
+    "HTTP/WebSocket tunnel used; direct LAN/mDNS not tested.",
+    "Installed binary SHA not read; before/after bridge identity is /version.",
+    "All eight installed Python files match a2b source; fresh lamp shelf install and pip check passed.",
+    "No explicit speech/motion/light/model request. Own app removed and other app names preserved.",
+    "Isolated nonce event topic remains in bus census; no sensor/actuator topic published.",
+    "Wire helper counters prove execution on this request/readback path, not exhaustive protocol coverage.",
+    "app_name derives heartbeat locally; deployed name was overridden as tests-rc028-logs.",
+    "elapsed_ms for grouped wire counters is assertion time only, not wire latency.",
+    "First log-follow cold process 3.046s includes process setup/handshake/drain; two-second request is not an exact two-second process guarantee."
+  ]
+}
