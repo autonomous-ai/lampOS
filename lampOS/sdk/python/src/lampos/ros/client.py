@@ -148,6 +148,23 @@ _MOST_MOVE_NAMES = 64
 _MANY_MOVE_NAMES = (9, _MOST_MOVE_NAMES)
 _move_names: set[str] = set()  # the names this program has sent moves of
 _move_names_lock = threading.Lock()
+
+
+def _forked() -> None:
+    """In a child of os.fork (multiprocessing's fork): its own run and light numbers, no light
+    owners and no locks of its parent's. Copied, the child named its lights as its parent and its
+    siblings did, and one's give-back ended another's light (the Reviewer's HOLD on #9545 at
+    b5ca25d3e2, as the kit's own on #9583). A Lamp opened before the fork stays its parent's."""
+    global _RUN, _glow_numbers, _LAMPS, _SOURCES, _move_names_lock
+    _RUN = secrets.token_hex(3)
+    _glow_numbers = itertools.count(1)
+    _LAMPS = weakref.WeakSet()
+    _SOURCES = threading.Lock()
+    _move_names_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows, which has no fork
+    os.register_at_fork(after_in_child=_forked)
 _NAME_IS_KEPT = (
     "a move's name is like a file name: reuse it; changing the frames under the same name replaces "
     "the move"
