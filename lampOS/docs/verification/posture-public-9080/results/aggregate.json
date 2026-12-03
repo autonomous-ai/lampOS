@@ -1,0 +1,2356 @@
+{
+  "study": "#9080 public MultiPosture phase 1",
+  "provenance": {
+    "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+    "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+    "bytes": 9327935,
+    "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+    "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+    "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+  },
+  "split": {
+    "method": "Sort subject strings by SHA256(seed + subject), then first 7 train, next 3 development, last 3 test",
+    "seed": "multiposture-phase1-20261130:",
+    "train": [
+      "3",
+      "9",
+      "8",
+      "4",
+      "2",
+      "13",
+      "12"
+    ],
+    "development": [
+      "10",
+      "7",
+      "6"
+    ],
+    "test": [
+      "1",
+      "5",
+      "11"
+    ],
+    "unit": "Entire participant; no row or time split",
+    "session_handling": "No session IDs exist; all rows of a participant remain together",
+    "duplicate_policy": "Report coordinate duplicates and abort fitting on an identical 99-coordinate vector crossing partitions"
+  },
+  "model": {
+    "sign": 1,
+    "reference_degrees": 0.5175587681862066,
+    "threshold_degrees": 10,
+    "train_subjects": [
+      "3",
+      "9",
+      "8",
+      "4",
+      "2",
+      "13",
+      "12"
+    ],
+    "development_subjects": [
+      "10",
+      "7",
+      "6"
+    ],
+    "train_upright_medians": [
+      {
+        "subject": "3",
+        "n": 169,
+        "median_raw_theta": -1.3057690498818209
+      },
+      {
+        "subject": "9",
+        "n": 107,
+        "median_raw_theta": 0.6445138537509189
+      },
+      {
+        "subject": "8",
+        "n": 61,
+        "median_raw_theta": 5.337528472601671
+      },
+      {
+        "subject": "4",
+        "n": 168,
+        "median_raw_theta": 2.529682013984659
+      },
+      {
+        "subject": "2",
+        "n": 236,
+        "median_raw_theta": 0.5175587681862066
+      },
+      {
+        "subject": "13",
+        "n": 55,
+        "median_raw_theta": -3.150807045169824
+      },
+      {
+        "subject": "12",
+        "n": 91,
+        "median_raw_theta": -1.48715360812829
+      }
+    ],
+    "train_class_median_raw_theta": {
+      "TUP": 0.5175587681862066,
+      "TLF": 20.01830599360274,
+      "TLB": -16.310947684714908
+    },
+    "development_candidates": [
+      {
+        "threshold_degrees": 10,
+        "participant_balanced_error": 0.018167183316669,
+        "metrics": {
+          "n": 870,
+          "correct": 846,
+          "errors": 24,
+          "accuracy": 0.9724137931034482,
+          "numeric_computable": 859,
+          "numeric_computability_rate": 0.9873563218390805,
+          "confusion": {
+            "TUP": {
+              "TUP": 269,
+              "TLF": 1,
+              "TLB": 6,
+              "unknown": 0
+            },
+            "TLF": {
+              "TUP": 6,
+              "TLF": 444,
+              "TLB": 0,
+              "unknown": 11
+            },
+            "TLB": {
+              "TUP": 0,
+              "TLF": 0,
+              "TLB": 133,
+              "unknown": 0
+            }
+          },
+          "by_class": {
+            "TUP": {
+              "n": 276,
+              "correct": 269,
+              "errors": 7,
+              "recall": 0.9746376811594203
+            },
+            "TLF": {
+              "n": 461,
+              "correct": 444,
+              "errors": 17,
+              "recall": 0.9631236442516269
+            },
+            "TLB": {
+              "n": 133,
+              "correct": 133,
+              "errors": 0,
+              "recall": 1
+            }
+          },
+          "by_subject": [
+            {
+              "subject": "6",
+              "n": 420,
+              "accuracy": 0.9595238095238096,
+              "class_accuracy": {
+                "TUP": 0.9923664122137404,
+                "TLF": 0.942652329749104,
+                "TLB": 1
+              },
+              "balanced_accuracy": 0.9783395806542815
+            },
+            {
+              "subject": "7",
+              "n": 240,
+              "accuracy": 0.9833333333333333,
+              "class_accuracy": {
+                "TUP": 0.94,
+                "TLF": 0.9930555555555556,
+                "TLB": 1
+              },
+              "balanced_accuracy": 0.9776851851851852
+            },
+            {
+              "subject": "10",
+              "n": 210,
+              "accuracy": 0.9857142857142858,
+              "class_accuracy": {
+                "TUP": 0.968421052631579,
+                "TLF": 1,
+                "TLB": 1
+              },
+              "balanced_accuracy": 0.9894736842105263
+            }
+          ],
+          "participant_balanced_accuracy": 0.981832816683331,
+          "participant_accuracy_range": {
+            "n": 3,
+            "min": 0.9595238095238096,
+            "p05": 0.9619047619047619,
+            "q1": 0.9714285714285714,
+            "median": 0.9833333333333333,
+            "q3": 0.9845238095238096,
+            "p95": 0.9854761904761905,
+            "max": 0.9857142857142858
+          },
+          "forward_calls": {
+            "true_positive": 444,
+            "false_positive": 1,
+            "precision": 0.9977528089887641,
+            "recall": 0.9631236442516269
+          },
+          "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+        }
+      },
+      {
+        "threshold_degrees": 15,
+        "participant_balanced_error": 0.33954465252292565,
+        "metrics": {
+          "n": 870,
+          "correct": 617,
+          "errors": 253,
+          "accuracy": 0.7091954022988506,
+          "numeric_computable": 859,
+          "numeric_computability_rate": 0.9873563218390805,
+          "confusion": {
+            "TUP": {
+              "TUP": 276,
+              "TLF": 0,
+              "TLB": 0,
+              "unknown": 0
+            },
+            "TLF": {
+              "TUP": 169,
+              "TLF": 281,
+              "TLB": 0,
+              "unknown": 11
+            },
+            "TLB": {
+              "TUP": 73,
+              "TLF": 0,
+              "TLB": 60,
+              "unknown": 0
+            }
+          },
+          "by_class": {
+            "TUP": {
+              "n": 276,
+              "correct": 276,
+              "errors": 0,
+              "recall": 1
+            },
+            "TLF": {
+              "n": 461,
+              "correct": 281,
+              "errors": 180,
+              "recall": 0.6095444685466378
+            },
+            "TLB": {
+              "n": 133,
+              "correct": 60,
+              "errors": 73,
+              "recall": 0.45112781954887216
+            }
+          },
+          "by_subject": [
+            {
+              "subject": "6",
+              "n": 420,
+              "accuracy": 0.7119047619047619,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.6021505376344086,
+                "TLB": 0
+              },
+              "balanced_accuracy": 0.5340501792114695
+            },
+            {
+              "subject": "7",
+              "n": 240,
+              "accuracy": 0.5541666666666667,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.5277777777777778,
+                "TLB": 0.15217391304347827
+              },
+              "balanced_accuracy": 0.5599838969404186
+            },
+            {
+              "subject": "10",
+              "n": 210,
+              "accuracy": 0.8809523809523809,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.9736842105263158,
+                "TLB": 0.6883116883116883
+              },
+              "balanced_accuracy": 0.8873319662793347
+            }
+          ],
+          "participant_balanced_accuracy": 0.6604553474770744,
+          "participant_accuracy_range": {
+            "n": 3,
+            "min": 0.5541666666666667,
+            "p05": 0.5699404761904763,
+            "q1": 0.6330357142857144,
+            "median": 0.7119047619047619,
+            "q3": 0.7964285714285715,
+            "p95": 0.864047619047619,
+            "max": 0.8809523809523809
+          },
+          "forward_calls": {
+            "true_positive": 281,
+            "false_positive": 0,
+            "precision": 1,
+            "recall": 0.6095444685466378
+          },
+          "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+        }
+      },
+      {
+        "threshold_degrees": 20,
+        "participant_balanced_error": 0.4854506541688206,
+        "metrics": {
+          "n": 870,
+          "correct": 437,
+          "errors": 433,
+          "accuracy": 0.5022988505747127,
+          "numeric_computable": 859,
+          "numeric_computability_rate": 0.9873563218390805,
+          "confusion": {
+            "TUP": {
+              "TUP": 276,
+              "TLF": 0,
+              "TLB": 0,
+              "unknown": 0
+            },
+            "TLF": {
+              "TUP": 313,
+              "TLF": 137,
+              "TLB": 0,
+              "unknown": 11
+            },
+            "TLB": {
+              "TUP": 109,
+              "TLF": 0,
+              "TLB": 24,
+              "unknown": 0
+            }
+          },
+          "by_class": {
+            "TUP": {
+              "n": 276,
+              "correct": 276,
+              "errors": 0,
+              "recall": 1
+            },
+            "TLF": {
+              "n": 461,
+              "correct": 137,
+              "errors": 324,
+              "recall": 0.29718004338394793
+            },
+            "TLB": {
+              "n": 133,
+              "correct": 24,
+              "errors": 109,
+              "recall": 0.18045112781954886
+            }
+          },
+          "by_subject": [
+            {
+              "subject": "6",
+              "n": 420,
+              "accuracy": 0.49047619047619045,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.26881720430107525,
+                "TLB": 0
+              },
+              "balanced_accuracy": 0.4229390681003584
+            },
+            {
+              "subject": "7",
+              "n": 240,
+              "accuracy": 0.3333333333333333,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.20833333333333334,
+                "TLB": 0
+              },
+              "balanced_accuracy": 0.40277777777777773
+            },
+            {
+              "subject": "10",
+              "n": 210,
+              "accuracy": 0.719047619047619,
+              "class_accuracy": {
+                "TUP": 1,
+                "TLF": 0.8421052631578947,
+                "TLB": 0.3116883116883117
+              },
+              "balanced_accuracy": 0.7179311916154022
+            }
+          ],
+          "participant_balanced_accuracy": 0.5145493458311794,
+          "participant_accuracy_range": {
+            "n": 3,
+            "min": 0.3333333333333333,
+            "p05": 0.34904761904761905,
+            "q1": 0.4119047619047619,
+            "median": 0.49047619047619045,
+            "q3": 0.6047619047619047,
+            "p95": 0.6961904761904761,
+            "max": 0.719047619047619
+          },
+          "forward_calls": {
+            "true_positive": 137,
+            "false_positive": 0,
+            "precision": 1,
+            "recall": 0.29718004338394793
+          },
+          "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+        }
+      }
+    ],
+    "reference_type": "Label-informed training population median; no automatic or test-person calibration",
+    "provenance": {
+      "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+      "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+      "bytes": 9327935,
+      "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+      "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+      "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+    }
+  },
+  "inventory": {
+    "rows": 4794,
+    "participants": 13,
+    "participant_ids": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13"
+    ],
+    "columns": 102,
+    "coordinate_columns": 99,
+    "joints": [
+      "nose",
+      "left_eye_inner",
+      "left_eye",
+      "left_eye_outer",
+      "right_eye_inner",
+      "right_eye",
+      "right_eye_outer",
+      "left_ear",
+      "right_ear",
+      "mouth_left",
+      "mouth_right",
+      "left_shoulder",
+      "right_shoulder",
+      "left_elbow",
+      "right_elbow",
+      "left_wrist",
+      "right_wrist",
+      "left_pinky",
+      "right_pinky",
+      "left_index",
+      "right_index",
+      "left_thumb",
+      "right_thumb",
+      "left_hip",
+      "right_hip",
+      "left_knee",
+      "right_knee",
+      "left_ankle",
+      "right_ankle",
+      "left_heel",
+      "right_heel",
+      "left_foot_index",
+      "right_foot_index"
+    ],
+    "header": [
+      "subject",
+      "upperbody_label",
+      "lowerbody_label",
+      "nose_x",
+      "nose_y",
+      "nose_z",
+      "left_eye_inner_x",
+      "left_eye_inner_y",
+      "left_eye_inner_z",
+      "left_eye_x",
+      "left_eye_y",
+      "left_eye_z",
+      "left_eye_outer_x",
+      "left_eye_outer_y",
+      "left_eye_outer_z",
+      "right_eye_inner_x",
+      "right_eye_inner_y",
+      "right_eye_inner_z",
+      "right_eye_x",
+      "right_eye_y",
+      "right_eye_z",
+      "right_eye_outer_x",
+      "right_eye_outer_y",
+      "right_eye_outer_z",
+      "left_ear_x",
+      "left_ear_y",
+      "left_ear_z",
+      "right_ear_x",
+      "right_ear_y",
+      "right_ear_z",
+      "mouth_left_x",
+      "mouth_left_y",
+      "mouth_left_z",
+      "mouth_right_x",
+      "mouth_right_y",
+      "mouth_right_z",
+      "left_shoulder_x",
+      "left_shoulder_y",
+      "left_shoulder_z",
+      "right_shoulder_x",
+      "right_shoulder_y",
+      "right_shoulder_z",
+      "left_elbow_x",
+      "left_elbow_y",
+      "left_elbow_z",
+      "right_elbow_x",
+      "right_elbow_y",
+      "right_elbow_z",
+      "left_wrist_x",
+      "left_wrist_y",
+      "left_wrist_z",
+      "right_wrist_x",
+      "right_wrist_y",
+      "right_wrist_z",
+      "left_pinky_x",
+      "left_pinky_y",
+      "left_pinky_z",
+      "right_pinky_x",
+      "right_pinky_y",
+      "right_pinky_z",
+      "left_index_x",
+      "left_index_y",
+      "left_index_z",
+      "right_index_x",
+      "right_index_y",
+      "right_index_z",
+      "left_thumb_x",
+      "left_thumb_y",
+      "left_thumb_z",
+      "right_thumb_x",
+      "right_thumb_y",
+      "right_thumb_z",
+      "left_hip_x",
+      "left_hip_y",
+      "left_hip_z",
+      "right_hip_x",
+      "right_hip_y",
+      "right_hip_z",
+      "left_knee_x",
+      "left_knee_y",
+      "left_knee_z",
+      "right_knee_x",
+      "right_knee_y",
+      "right_knee_z",
+      "left_ankle_x",
+      "left_ankle_y",
+      "left_ankle_z",
+      "right_ankle_x",
+      "right_ankle_y",
+      "right_ankle_z",
+      "left_heel_x",
+      "left_heel_y",
+      "left_heel_z",
+      "right_heel_x",
+      "right_heel_y",
+      "right_heel_z",
+      "left_foot_index_x",
+      "left_foot_index_y",
+      "left_foot_index_z",
+      "right_foot_index_x",
+      "right_foot_index_y",
+      "right_foot_index_z"
+    ],
+    "provenance": {
+      "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+      "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+      "bytes": 9327935,
+      "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+      "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+      "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+    },
+    "documented_summary": {
+      "rows": 4800,
+      "joints": 11,
+      "input_dimensions": 33
+    },
+    "discrepancies": [
+      "CSV contains 4794 rows, six fewer than the rounded/published 4800; cause unknown",
+      "CSV retains 33 joints / 99 coordinate columns; the paper describes reducing these to 11 joints / 33 classifier inputs"
+    ],
+    "by_subject": [
+      {
+        "subject": "1",
+        "split": "test",
+        "rows": 540,
+        "upper": {
+          "TUP": 203,
+          "TLF": 163,
+          "TLB": 54,
+          "TLL": 60,
+          "TLR": 60
+        },
+        "lower": {
+          "LAP": 120,
+          "LWA": 120,
+          "LCS": 60,
+          "LCR": 61,
+          "LCL": 69,
+          "LLR": 59,
+          "LLL": 51
+        },
+        "first_exported_row": 1,
+        "last_exported_row": 540,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "2",
+        "split": "train",
+        "rows": 450,
+        "upper": {
+          "TUP": 236,
+          "TLF": 142,
+          "TLB": 12,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 120,
+          "LWA": 90,
+          "LCS": 60,
+          "LCR": 60,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 541,
+        "last_exported_row": 990,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "3",
+        "split": "train",
+        "rows": 480,
+        "upper": {
+          "TUP": 169,
+          "TLF": 240,
+          "TLB": 11,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 180,
+          "LWA": 60,
+          "LCS": 60,
+          "LCR": 60,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 991,
+        "last_exported_row": 1470,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "4",
+        "split": "train",
+        "rows": 480,
+        "upper": {
+          "TUP": 168,
+          "TLF": 205,
+          "TLB": 47,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 86,
+          "LWA": 183,
+          "LCS": 31,
+          "LCR": 60,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 1471,
+        "last_exported_row": 1950,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "5",
+        "split": "test",
+        "rows": 444,
+        "upper": {
+          "TUP": 141,
+          "TLF": 243,
+          "TLB": 0,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 30,
+          "LWA": 174,
+          "LCS": 60,
+          "LCR": 60,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 1951,
+        "last_exported_row": 2394,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "6",
+        "split": "development",
+        "rows": 480,
+        "upper": {
+          "TUP": 131,
+          "TLF": 279,
+          "TLB": 10,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 107,
+          "LWA": 133,
+          "LCS": 60,
+          "LCR": 60,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 2395,
+        "last_exported_row": 2874,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "7",
+        "split": "development",
+        "rows": 300,
+        "upper": {
+          "TUP": 50,
+          "TLF": 144,
+          "TLB": 46,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 90,
+          "LWA": 30,
+          "LCS": 60,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 2875,
+        "last_exported_row": 3174,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "8",
+        "split": "train",
+        "rows": 270,
+        "upper": {
+          "TUP": 61,
+          "TLF": 148,
+          "TLB": 1,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 90,
+          "LWA": 30,
+          "LCS": 30,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 3175,
+        "last_exported_row": 3444,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "9",
+        "split": "train",
+        "rows": 270,
+        "upper": {
+          "TUP": 107,
+          "TLF": 62,
+          "TLB": 41,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 60,
+          "LWA": 30,
+          "LCS": 60,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 3445,
+        "last_exported_row": 3714,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "10",
+        "split": "development",
+        "rows": 270,
+        "upper": {
+          "TUP": 95,
+          "TLF": 38,
+          "TLB": 77,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 60,
+          "LWA": 60,
+          "LCS": 30,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 3715,
+        "last_exported_row": 3984,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "11",
+        "split": "test",
+        "rows": 270,
+        "upper": {
+          "TUP": 108,
+          "TLF": 94,
+          "TLB": 8,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 60,
+          "LWA": 60,
+          "LCS": 30,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 3985,
+        "last_exported_row": 4254,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "12",
+        "split": "train",
+        "rows": 270,
+        "upper": {
+          "TUP": 91,
+          "TLF": 60,
+          "TLB": 59,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 60,
+          "LWA": 30,
+          "LCS": 60,
+          "LCR": 30,
+          "LCL": 60,
+          "LLR": 30,
+          "LLL": 0
+        },
+        "first_exported_row": 4255,
+        "last_exported_row": 4524,
+        "contiguous_subject_block": true
+      },
+      {
+        "subject": "13",
+        "split": "train",
+        "rows": 270,
+        "upper": {
+          "TUP": 55,
+          "TLF": 79,
+          "TLB": 76,
+          "TLL": 30,
+          "TLR": 30
+        },
+        "lower": {
+          "LAP": 90,
+          "LWA": 30,
+          "LCS": 30,
+          "LCR": 30,
+          "LCL": 30,
+          "LLR": 30,
+          "LLL": 30
+        },
+        "first_exported_row": 4525,
+        "last_exported_row": 4794,
+        "contiguous_subject_block": true
+      }
+    ],
+    "upper": {
+      "TUP": {
+        "rows": 1615,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 887,
+          "development": 276,
+          "test": 452
+        }
+      },
+      "TLF": {
+        "rows": 1897,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 936,
+          "development": 461,
+          "test": 500
+        }
+      },
+      "TLB": {
+        "rows": 442,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 247,
+          "development": 133,
+          "test": 62
+        }
+      },
+      "TLL": {
+        "rows": 420,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 210,
+          "development": 90,
+          "test": 120
+        }
+      },
+      "TLR": {
+        "rows": 420,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 210,
+          "development": 90,
+          "test": 120
+        }
+      }
+    },
+    "lower": {
+      "LAP": {
+        "rows": 1153,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 686,
+          "development": 257,
+          "test": 210
+        }
+      },
+      "LWA": {
+        "rows": 1030,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 453,
+          "development": 223,
+          "test": 354
+        }
+      },
+      "LCS": {
+        "rows": 631,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 331,
+          "development": 150,
+          "test": 150
+        }
+      },
+      "LCR": {
+        "rows": 571,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 300,
+          "development": 120,
+          "test": 151
+        }
+      },
+      "LCL": {
+        "rows": 609,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 330,
+          "development": 120,
+          "test": 159
+        }
+      },
+      "LLR": {
+        "rows": 419,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13"
+        ],
+        "by_split": {
+          "train": 210,
+          "development": 90,
+          "test": 119
+        }
+      },
+      "LLL": {
+        "rows": 381,
+        "participants": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "13"
+        ],
+        "by_split": {
+          "train": 180,
+          "development": 90,
+          "test": 111
+        }
+      }
+    },
+    "combinations": {
+      "TUP": {
+        "LAP": 349,
+        "LWA": 309,
+        "LCS": 178,
+        "LCR": 384,
+        "LCL": 395,
+        "LLR": 0,
+        "LLL": 0
+      },
+      "TLF": {
+        "LAP": 726,
+        "LWA": 663,
+        "LCS": 452,
+        "LCR": 48,
+        "LCL": 8,
+        "LLR": 0,
+        "LLL": 0
+      },
+      "TLB": {
+        "LAP": 78,
+        "LWA": 58,
+        "LCS": 1,
+        "LCR": 138,
+        "LCL": 167,
+        "LLR": 0,
+        "LLL": 0
+      },
+      "TLL": {
+        "LAP": 0,
+        "LWA": 0,
+        "LCS": 0,
+        "LCR": 1,
+        "LCL": 0,
+        "LLR": 419,
+        "LLL": 0
+      },
+      "TLR": {
+        "LAP": 0,
+        "LWA": 0,
+        "LCS": 0,
+        "LCR": 0,
+        "LCL": 39,
+        "LLR": 0,
+        "LLL": 381
+      }
+    },
+    "quality": {
+      "nonfinite_coordinates": {},
+      "exact_coordinate_duplicate_extra_rows": 0,
+      "unique_coordinate_vectors": 4794,
+      "cross_partition_duplicate_row_pairs": [],
+      "conflicting_label_duplicate_row_pairs": []
+    },
+    "semantics": {
+      "participant": "subject, numeric identifiers 1 through 13",
+      "session": null,
+      "timestamp": null,
+      "sampling_interval_seconds": null,
+      "exported_row_chronology": "undocumented",
+      "camera_id": null,
+      "visibility": null,
+      "setup_upright_prefix": null,
+      "coordinates": "Paper describes MediaPipe Pose Heavy World Landmarks, estimated metres around the hips. Raw CSV retains 33 joint triples. Physical depth accuracy and export preprocessing are unverified.",
+      "label_truth": "Manual upper/lower posture categories, not independent metric geometry, contact truth, or medical judgments"
+    },
+    "missing_target_annotations": [
+      "settled sitting",
+      "setup calibration",
+      "slouch/spinal curvature",
+      "forward head",
+      "neck flexion",
+      "chin-on-hand/contact",
+      "relaxed support",
+      "standing",
+      "turned away",
+      "occlusion/visibility",
+      "camera motion",
+      "five-minute persistence"
+    ]
+  },
+  "signed_rule": {
+    "train": {
+      "n": 2070,
+      "correct": 2037,
+      "errors": 33,
+      "accuracy": 0.9840579710144928,
+      "numeric_computable": 2070,
+      "numeric_computability_rate": 1,
+      "confusion": {
+        "TUP": {
+          "TUP": 870,
+          "TLF": 1,
+          "TLB": 16,
+          "unknown": 0
+        },
+        "TLF": {
+          "TUP": 16,
+          "TLF": 920,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "TLB": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 247,
+          "unknown": 0
+        }
+      },
+      "by_class": {
+        "TUP": {
+          "n": 887,
+          "correct": 870,
+          "errors": 17,
+          "recall": 0.9808342728297632
+        },
+        "TLF": {
+          "n": 936,
+          "correct": 920,
+          "errors": 16,
+          "recall": 0.9829059829059829
+        },
+        "TLB": {
+          "n": 247,
+          "correct": 247,
+          "errors": 0,
+          "recall": 1
+        }
+      },
+      "by_subject": [
+        {
+          "subject": "2",
+          "n": 390,
+          "accuracy": 0.9743589743589743,
+          "class_accuracy": {
+            "TUP": 0.9957627118644068,
+            "TLF": 0.9366197183098591,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9774608100580887
+        },
+        {
+          "subject": "3",
+          "n": 420,
+          "accuracy": 0.9952380952380953,
+          "class_accuracy": {
+            "TUP": 0.9881656804733728,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9960552268244576
+        },
+        {
+          "subject": "4",
+          "n": 420,
+          "accuracy": 0.9619047619047619,
+          "class_accuracy": {
+            "TUP": 0.9464285714285714,
+            "TLF": 0.9658536585365853,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9707607433217188
+        },
+        {
+          "subject": "8",
+          "n": 210,
+          "accuracy": 1,
+          "class_accuracy": {
+            "TUP": 1,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 1
+        },
+        {
+          "subject": "9",
+          "n": 210,
+          "accuracy": 0.9904761904761905,
+          "class_accuracy": {
+            "TUP": 0.9813084112149533,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9937694704049843
+        },
+        {
+          "subject": "12",
+          "n": 210,
+          "accuracy": 0.9952380952380953,
+          "class_accuracy": {
+            "TUP": 0.989010989010989,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9963369963369964
+        },
+        {
+          "subject": "13",
+          "n": 210,
+          "accuracy": 0.9904761904761905,
+          "class_accuracy": {
+            "TUP": 0.9636363636363636,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9878787878787879
+        }
+      ],
+      "participant_balanced_accuracy": 0.9888945764035764,
+      "participant_accuracy_range": {
+        "n": 7,
+        "min": 0.9619047619047619,
+        "p05": 0.9656410256410256,
+        "q1": 0.9824175824175825,
+        "median": 0.9904761904761905,
+        "q3": 0.9952380952380953,
+        "p95": 0.9985714285714286,
+        "max": 1
+      },
+      "forward_calls": {
+        "true_positive": 920,
+        "false_positive": 1,
+        "precision": 0.998914223669924,
+        "recall": 0.9829059829059829
+      },
+      "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+    },
+    "development": {
+      "n": 870,
+      "correct": 846,
+      "errors": 24,
+      "accuracy": 0.9724137931034482,
+      "numeric_computable": 859,
+      "numeric_computability_rate": 0.9873563218390805,
+      "confusion": {
+        "TUP": {
+          "TUP": 269,
+          "TLF": 1,
+          "TLB": 6,
+          "unknown": 0
+        },
+        "TLF": {
+          "TUP": 6,
+          "TLF": 444,
+          "TLB": 0,
+          "unknown": 11
+        },
+        "TLB": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 133,
+          "unknown": 0
+        }
+      },
+      "by_class": {
+        "TUP": {
+          "n": 276,
+          "correct": 269,
+          "errors": 7,
+          "recall": 0.9746376811594203
+        },
+        "TLF": {
+          "n": 461,
+          "correct": 444,
+          "errors": 17,
+          "recall": 0.9631236442516269
+        },
+        "TLB": {
+          "n": 133,
+          "correct": 133,
+          "errors": 0,
+          "recall": 1
+        }
+      },
+      "by_subject": [
+        {
+          "subject": "6",
+          "n": 420,
+          "accuracy": 0.9595238095238096,
+          "class_accuracy": {
+            "TUP": 0.9923664122137404,
+            "TLF": 0.942652329749104,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9783395806542815
+        },
+        {
+          "subject": "7",
+          "n": 240,
+          "accuracy": 0.9833333333333333,
+          "class_accuracy": {
+            "TUP": 0.94,
+            "TLF": 0.9930555555555556,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9776851851851852
+        },
+        {
+          "subject": "10",
+          "n": 210,
+          "accuracy": 0.9857142857142858,
+          "class_accuracy": {
+            "TUP": 0.968421052631579,
+            "TLF": 1,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9894736842105263
+        }
+      ],
+      "participant_balanced_accuracy": 0.981832816683331,
+      "participant_accuracy_range": {
+        "n": 3,
+        "min": 0.9595238095238096,
+        "p05": 0.9619047619047619,
+        "q1": 0.9714285714285714,
+        "median": 0.9833333333333333,
+        "q3": 0.9845238095238096,
+        "p95": 0.9854761904761905,
+        "max": 0.9857142857142858
+      },
+      "forward_calls": {
+        "true_positive": 444,
+        "false_positive": 1,
+        "precision": 0.9977528089887641,
+        "recall": 0.9631236442516269
+      },
+      "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+    },
+    "test": {
+      "n": 1014,
+      "correct": 1000,
+      "errors": 14,
+      "accuracy": 0.9861932938856016,
+      "numeric_computable": 1014,
+      "numeric_computability_rate": 1,
+      "confusion": {
+        "TUP": {
+          "TUP": 448,
+          "TLF": 1,
+          "TLB": 3,
+          "unknown": 0
+        },
+        "TLF": {
+          "TUP": 10,
+          "TLF": 490,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "TLB": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 62,
+          "unknown": 0
+        }
+      },
+      "by_class": {
+        "TUP": {
+          "n": 452,
+          "correct": 448,
+          "errors": 4,
+          "recall": 0.9911504424778761
+        },
+        "TLF": {
+          "n": 500,
+          "correct": 490,
+          "errors": 10,
+          "recall": 0.98
+        },
+        "TLB": {
+          "n": 62,
+          "correct": 62,
+          "errors": 0,
+          "recall": 1
+        }
+      },
+      "by_subject": [
+        {
+          "subject": "1",
+          "n": 420,
+          "accuracy": 0.9809523809523809,
+          "class_accuracy": {
+            "TUP": 0.9852216748768473,
+            "TLF": 0.9693251533742331,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9848489427503601
+        },
+        {
+          "subject": "5",
+          "n": 384,
+          "accuracy": 0.9921875,
+          "class_accuracy": {
+            "TUP": 0.9929078014184397,
+            "TLF": 0.9917695473251029,
+            "TLB": null
+          },
+          "balanced_accuracy": 0.9923386743717713
+        },
+        {
+          "subject": "11",
+          "n": 210,
+          "accuracy": 0.9857142857142858,
+          "class_accuracy": {
+            "TUP": 1,
+            "TLF": 0.9680851063829787,
+            "TLB": 1
+          },
+          "balanced_accuracy": 0.9893617021276596
+        }
+      ],
+      "participant_balanced_accuracy": 0.9888497730832637,
+      "participant_accuracy_range": {
+        "n": 3,
+        "min": 0.9809523809523809,
+        "p05": 0.9814285714285714,
+        "q1": 0.9833333333333334,
+        "median": 0.9857142857142858,
+        "q3": 0.9889508928571429,
+        "p95": 0.9915401785714286,
+        "max": 0.9921875
+      },
+      "forward_calls": {
+        "true_positive": 490,
+        "false_positive": 1,
+        "precision": 0.9979633401221996,
+        "recall": 0.98
+      },
+      "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+    }
+  },
+  "unsigned_ablation_test": {
+    "n": 1014,
+    "correct": 938,
+    "errors": 76,
+    "accuracy": 0.9250493096646942,
+    "numeric_computable": 1014,
+    "numeric_computability_rate": 1,
+    "confusion": {
+      "TUP": {
+        "TUP": 448,
+        "TLF": 4,
+        "TLB": 0,
+        "unknown": 0
+      },
+      "TLF": {
+        "TUP": 10,
+        "TLF": 490,
+        "TLB": 0,
+        "unknown": 0
+      },
+      "TLB": {
+        "TUP": 0,
+        "TLF": 62,
+        "TLB": 0,
+        "unknown": 0
+      }
+    },
+    "by_class": {
+      "TUP": {
+        "n": 452,
+        "correct": 448,
+        "errors": 4,
+        "recall": 0.9911504424778761
+      },
+      "TLF": {
+        "n": 500,
+        "correct": 490,
+        "errors": 10,
+        "recall": 0.98
+      },
+      "TLB": {
+        "n": 62,
+        "correct": 0,
+        "errors": 62,
+        "recall": 0
+      }
+    },
+    "by_subject": [
+      {
+        "subject": "1",
+        "n": 420,
+        "accuracy": 0.8523809523809524,
+        "class_accuracy": {
+          "TUP": 0.9852216748768473,
+          "TLF": 0.9693251533742331,
+          "TLB": 0
+        },
+        "balanced_accuracy": 0.6515156094170268
+      },
+      {
+        "subject": "5",
+        "n": 384,
+        "accuracy": 0.9921875,
+        "class_accuracy": {
+          "TUP": 0.9929078014184397,
+          "TLF": 0.9917695473251029,
+          "TLB": null
+        },
+        "balanced_accuracy": 0.9923386743717713
+      },
+      {
+        "subject": "11",
+        "n": 210,
+        "accuracy": 0.9476190476190476,
+        "class_accuracy": {
+          "TUP": 1,
+          "TLF": 0.9680851063829787,
+          "TLB": 0
+        },
+        "balanced_accuracy": 0.6560283687943262
+      }
+    ],
+    "participant_balanced_accuracy": 0.7666275508610414,
+    "participant_accuracy_range": {
+      "n": 3,
+      "min": 0.8523809523809524,
+      "p05": 0.8619047619047618,
+      "q1": 0.8999999999999999,
+      "median": 0.9476190476190476,
+      "q3": 0.9699032738095238,
+      "p95": 0.9877306547619048,
+      "max": 0.9921875
+    },
+    "forward_calls": {
+      "true_positive": 490,
+      "false_positive": 66,
+      "precision": 0.8812949640287769,
+      "recall": 0.98
+    },
+    "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+  },
+  "heldout_all_class_calls": {
+    "signed": {
+      "TUP": {
+        "n": 452,
+        "calls": {
+          "TUP": 448,
+          "TLF": 1,
+          "TLB": 3,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.0022123893805309734
+      },
+      "TLF": {
+        "n": 500,
+        "calls": {
+          "TUP": 10,
+          "TLF": 490,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.98
+      },
+      "TLB": {
+        "n": 62,
+        "calls": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 62,
+          "unknown": 0
+        },
+        "forward_call_rate": 0
+      },
+      "TLL": {
+        "n": 120,
+        "calls": {
+          "TUP": 19,
+          "TLF": 94,
+          "TLB": 7,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.7833333333333333
+      },
+      "TLR": {
+        "n": 120,
+        "calls": {
+          "TUP": 68,
+          "TLF": 23,
+          "TLB": 29,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.19166666666666668
+      }
+    },
+    "unsigned": {
+      "TUP": {
+        "n": 452,
+        "calls": {
+          "TUP": 448,
+          "TLF": 4,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.008849557522123894
+      },
+      "TLF": {
+        "n": 500,
+        "calls": {
+          "TUP": 10,
+          "TLF": 490,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.98
+      },
+      "TLB": {
+        "n": 62,
+        "calls": {
+          "TUP": 0,
+          "TLF": 62,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 1
+      },
+      "TLL": {
+        "n": 120,
+        "calls": {
+          "TUP": 19,
+          "TLF": 101,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.8416666666666667
+      },
+      "TLR": {
+        "n": 120,
+        "calls": {
+          "TUP": 68,
+          "TLF": 52,
+          "TLB": 0,
+          "unknown": 0
+        },
+        "forward_call_rate": 0.43333333333333335
+      }
+    }
+  },
+  "feature_delta_degrees": {
+    "all_descriptive_after_freeze": {
+      "TUP": {
+        "n": 1615,
+        "min": -16.467333342527116,
+        "p05": -8.755947069757722,
+        "q1": -4.3050376139954265,
+        "median": 0.30832620264883226,
+        "q3": 4.918192923196036,
+        "p95": 8.480982730064937,
+        "max": 12.731961489261474
+      },
+      "TLF": {
+        "n": 1886,
+        "min": 9.493798440330567,
+        "p05": 10.612585630493506,
+        "q1": 15.19553348399878,
+        "median": 19.4720896596369,
+        "q3": 36.32407913078542,
+        "p95": 65.75376773794272,
+        "max": 89.4653422390105
+      },
+      "TLB": {
+        "n": 442,
+        "min": -40.69877835440303,
+        "p05": -31.753016120417897,
+        "q1": -21.06745714735247,
+        "median": -15.724132009365698,
+        "q3": -12.526300192977688,
+        "p95": -10.920627234224149,
+        "max": -10.514415190405845
+      },
+      "TLL": {
+        "n": 420,
+        "min": -38.45199460275332,
+        "p05": -34.935154002549986,
+        "q1": -4.39449446829321,
+        "median": 7.908410775465393,
+        "q3": 18.289901724006725,
+        "p95": 36.49817330950925,
+        "max": 41.68481323853858
+      },
+      "TLR": {
+        "n": 420,
+        "min": -33.04647756300988,
+        "p05": -27.279720360307333,
+        "q1": -2.601477919873796,
+        "median": 9.426146809788847,
+        "q3": 19.63696465314481,
+        "p95": 34.37304390673022,
+        "max": 39.57732818497646
+      }
+    },
+    "test": {
+      "TUP": {
+        "n": 452,
+        "min": -16.467333342527116,
+        "p05": -6.383108524107298,
+        "q1": -2.475501088461834,
+        "median": 1.3386367164430077,
+        "q3": 5.256838660215095,
+        "p95": 8.008457183300164,
+        "max": 12.731961489261474
+      },
+      "TLF": {
+        "n": 500,
+        "min": 9.493798440330567,
+        "p05": 10.618803919525526,
+        "q1": 16.038424539132937,
+        "median": 19.43124744745292,
+        "q3": 36.24321572094212,
+        "p95": 77.12065262829277,
+        "max": 83.18019477509444
+      },
+      "TLB": {
+        "n": 62,
+        "min": -39.48714141443261,
+        "p05": -25.264422476126292,
+        "q1": -17.39124677059423,
+        "median": -14.797473236606379,
+        "q3": -12.77093174114383,
+        "p95": -10.824517531933276,
+        "max": -10.56842609545439
+      },
+      "TLL": {
+        "n": 120,
+        "min": -17.123195267982727,
+        "p05": -10.94465283596237,
+        "q1": 12.262558904657567,
+        "median": 18.094295645321992,
+        "q3": 22.925043346247193,
+        "p95": 28.27780801566904,
+        "max": 30.92434332975496
+      },
+      "TLR": {
+        "n": 120,
+        "min": -28.797972169710746,
+        "p05": -25.456359192011007,
+        "q1": -4.754682914676068,
+        "median": 5.576881424945486,
+        "q3": 9.406690442924592,
+        "p95": 17.292637004196024,
+        "max": 24.766971961926536
+      }
+    }
+  },
+  "numeric_geometry": {
+    "computable_rows": 4783,
+    "total_rows": 4794,
+    "torso_length_source_units": {
+      "n": 4783,
+      "min": 0.24350001696362814,
+      "p05": 0.38088439560823184,
+      "q1": 0.4121164287102485,
+      "median": 0.4287037039969439,
+      "q3": 0.444646315319199,
+      "p95": 0.46492513466408003,
+      "max": 0.49114748172146083
+    },
+    "hip_midpoint_max_abs_source_units": {
+      "n": 4794,
+      "min": 0.0006710861343890502,
+      "p05": 0.0013480946887284419,
+      "q1": 0.0016066403186414243,
+      "median": 0.0019307297188788752,
+      "q3": 0.0023614914389327255,
+      "p95": 0.0029391051735728926,
+      "max": 0.0060640815645456
+    },
+    "visibility_coverage": null
+  },
+  "baseline": {
+    "automatic_settled_sitting": "not identifiable/evaluable as a temporal calibration task from this export",
+    "known_setup_step": "not provided",
+    "frame_label_TUP_available": true,
+    "reason": "No timestamps, session boundaries, settling labels, or separately verified initial upright samples. A stable geometry sample can represent a sustained forward or backward lean. Supervised frame classification does not validate enrollment.",
+    "first_20_exported_rows": [
+      {
+        "subject": "1",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -17.359733838518448,
+          "p05": -16.96507863994503,
+          "q1": -15.72800450201704,
+          "median": -14.148187832259625,
+          "q3": -12.477184960027135,
+          "p95": -10.505960468040668,
+          "max": -10.153649182503349
+        },
+        "prefix_iqr_degrees": 3.2508195419899053,
+        "label_informed_upright_median_degrees": -0.11658349191845173,
+        "prefix_minus_label_informed_upright_degrees": -14.031604340341174,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "2",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 8,
+          "TLB": 12,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -20.79784889117571,
+          "p05": -19.96565924728769,
+          "q1": -13.84983235042357,
+          "median": -11.371782051268807,
+          "q3": 47.872349092040025,
+          "p95": 48.14564968465636,
+          "max": 48.205054705192715
+        },
+        "prefix_iqr_degrees": 61.722181442463594,
+        "label_informed_upright_median_degrees": 0.5175587681862066,
+        "prefix_minus_label_informed_upright_degrees": -11.889340819455015,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "3",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 9,
+          "TLB": 11,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -15.189039186462795,
+          "p05": -14.731819417500462,
+          "q1": -12.491177424442668,
+          "median": -10.378450572233085,
+          "q3": 54.04798202288969,
+          "p95": 55.19423668184329,
+          "max": 58.02002303372119
+        },
+        "prefix_iqr_degrees": 66.53915944733237,
+        "label_informed_upright_median_degrees": -1.3057690498818209,
+        "prefix_minus_label_informed_upright_degrees": -9.072681522351264,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "4",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -13.781660292684773,
+          "p05": -12.498207857207586,
+          "q1": -11.302706122862622,
+          "median": -10.667125333958719,
+          "q3": -10.315434592699058,
+          "p95": -10.063143352295576,
+          "max": -9.996856422219638
+        },
+        "prefix_iqr_degrees": 0.9872715301635644,
+        "label_informed_upright_median_degrees": 2.529682013984659,
+        "prefix_minus_label_informed_upright_degrees": -13.196807347943377,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "5",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 20,
+          "TLB": 0,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": 14.965458288728994,
+          "p05": 16.309738181588912,
+          "q1": 17.015768863573097,
+          "median": 17.486194179157486,
+          "q3": 17.782074804485042,
+          "p95": 19.71281472673948,
+          "max": 19.869749776867472
+        },
+        "prefix_iqr_degrees": 0.7663059409119448,
+        "label_informed_upright_median_degrees": 4.873613652715061,
+        "prefix_minus_label_informed_upright_degrees": 12.612580526442425,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "6",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 10,
+          "TLB": 10,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -13.682658229385908,
+          "p05": -12.900647486608957,
+          "q1": -12.068119833617576,
+          "median": 2.943108191362535,
+          "q3": 17.842712446732943,
+          "p95": 80.7617596925995,
+          "max": 89.9829010071967
+        },
+        "prefix_iqr_degrees": 29.91083228035052,
+        "label_informed_upright_median_degrees": 2.073772564657238,
+        "prefix_minus_label_informed_upright_degrees": 0.8693356267052974,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "7",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -17.266369032157517,
+          "p05": -15.413109916434493,
+          "q1": -14.020173631993918,
+          "median": -13.037056122587384,
+          "q3": -11.054341496486147,
+          "p95": -10.265442842945953,
+          "max": -10.259604064710906
+        },
+        "prefix_iqr_degrees": 2.965832135507771,
+        "label_informed_upright_median_degrees": -5.2072126049112315,
+        "prefix_minus_label_informed_upright_degrees": -7.829843517676152,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "8",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 19,
+          "TLB": 1,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -27.64410556749493,
+          "p05": 36.482422063494056,
+          "q1": 42.81752274331294,
+          "median": 47.349895478840494,
+          "q3": 51.61741649625194,
+          "p95": 52.658676245880976,
+          "max": 53.04722291887776
+        },
+        "prefix_iqr_degrees": 8.799893752939,
+        "label_informed_upright_median_degrees": 5.337528472601671,
+        "prefix_minus_label_informed_upright_degrees": 42.012367006238826,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "9",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -19.064571465139913,
+          "p05": -18.878018020349977,
+          "q1": -18.547943031080766,
+          "median": -16.777016348649944,
+          "q3": -14.907992556951784,
+          "p95": -11.13138477916034,
+          "max": -10.021464563186811
+        },
+        "prefix_iqr_degrees": 3.639950474128982,
+        "label_informed_upright_median_degrees": 0.6445138537509189,
+        "prefix_minus_label_informed_upright_degrees": -17.421530202400863,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "10",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -34.82262759671935,
+          "p05": -34.319882209391174,
+          "q1": -22.254997591243505,
+          "median": -18.706254707399495,
+          "q3": -14.667227917543714,
+          "p95": -11.086729020962299,
+          "max": -10.350599416339481
+        },
+        "prefix_iqr_degrees": 7.587769673699791,
+        "label_informed_upright_median_degrees": -1.2009773108868464,
+        "prefix_minus_label_informed_upright_degrees": -17.50527739651265,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "11",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 12,
+          "TLB": 8,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -38.9695826462464,
+          "p05": -32.13989899463712,
+          "q1": -14.767645413473351,
+          "median": 32.317721544922264,
+          "q3": 36.651508931008564,
+          "p95": 38.075790156274564,
+          "max": 38.27340122327429
+        },
+        "prefix_iqr_degrees": 51.41915434448192,
+        "label_informed_upright_median_degrees": 0.7074464060183461,
+        "prefix_minus_label_informed_upright_degrees": 31.61027513890392,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "12",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -22.14872144373961,
+          "p05": -22.017725320652307,
+          "q1": -20.948052271485594,
+          "median": -20.186596778037273,
+          "q3": -19.489094930340535,
+          "p95": -13.433364021797127,
+          "max": -13.237054394708691
+        },
+        "prefix_iqr_degrees": 1.4589573411450587,
+        "label_informed_upright_median_degrees": -1.48715360812829,
+        "prefix_minus_label_informed_upright_degrees": -18.699443169908985,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      },
+      {
+        "subject": "13",
+        "exported_prefix_rows": 20,
+        "prefix_class_counts": {
+          "TUP": 0,
+          "TLF": 0,
+          "TLB": 20,
+          "TLL": 0,
+          "TLR": 0
+        },
+        "prefix_signed_theta_degrees": {
+          "n": 20,
+          "min": -40.18121958621683,
+          "p05": -38.061917804880615,
+          "q1": -28.586388977131175,
+          "median": -27.715064542512202,
+          "q3": -14.746834680499127,
+          "p95": -11.244130087109614,
+          "max": -10.971557043118471
+        },
+        "prefix_iqr_degrees": 13.839554296632048,
+        "label_informed_upright_median_degrees": -3.150807045169824,
+        "prefix_minus_label_informed_upright_degrees": -24.56425749734238,
+        "prefix_not_upright_rows": 20,
+        "purpose": "Post-freeze diagnostic only, never a calibration input or temporal observation"
+      }
+    ],
+    "prefix_non_upright_people": 13,
+    "prefix_entirely_non_upright_people": 13,
+    "all_participant_label_informed_upright_medians_degrees": {
+      "n": 13,
+      "min": -5.2072126049112315,
+      "p05": -3.973369269066387,
+      "q1": -1.3057690498818209,
+      "median": 0.5175587681862066,
+      "q3": 2.073772564657238,
+      "p95": 5.059179580669705,
+      "max": 5.337528472601671
+    },
+    "calibration_input_to_rule": "Training participants only; held-out TUP labels are used solely for evaluation and this post-freeze diagnostic"
+  },
+  "projection_demo": {
+    "synthetic": true,
+    "vectors_xyz": [
+      [
+        0,
+        -0.9396926207859084,
+        -0.3420201433256687
+      ],
+      [
+        0,
+        -0.9396926207859084,
+        0.3420201433256687
+      ]
+    ],
+    "orthographic_xy": [
+      [
+        0,
+        -0.9396926207859084
+      ],
+      [
+        0,
+        -0.9396926207859084
+      ]
+    ],
+    "signed_tilts_degrees": [
+      20,
+      -20
+    ],
+    "meaning": "These two ideal trunks have identical orthographic x/y and opposite depth tilts. This is not an evaluation of RGB, perspective geometry, learned depth, or the lamp pipeline."
+  },
+  "recommendation": "STOP progression to product posture implementation/enabling from this evidence. CONTINUE only a separately scoped feasibility design that can independently verify upright enrollment, desk-view visibility, and support/head negatives.",
+  "owner_corrections": {
+    "calibration": "Automatic from a settled sitting or a setup step; no opt-in prerequisite",
+    "wellbeing_budget": "At most 1/hour and 6/day group-wide, including silent straighten; later speech cannot evade the budget",
+    "scope": "Only authorized public-data phase 1; no product changes, lamp, recordings, restricted datasets, images/video downloads, credentials, uploads or commits"
+  },
+  "model_sha256": "c7df2112883c5a79074de41c564a7933ce9da961db1957bfbf44b6ec0fa0094c"
+}

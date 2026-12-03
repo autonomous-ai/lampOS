@@ -1,0 +1,849 @@
+{
+  "rows": 4794,
+  "participants": 13,
+  "participant_ids": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13"
+  ],
+  "columns": 102,
+  "coordinate_columns": 99,
+  "joints": [
+    "nose",
+    "left_eye_inner",
+    "left_eye",
+    "left_eye_outer",
+    "right_eye_inner",
+    "right_eye",
+    "right_eye_outer",
+    "left_ear",
+    "right_ear",
+    "mouth_left",
+    "mouth_right",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_pinky",
+    "right_pinky",
+    "left_index",
+    "right_index",
+    "left_thumb",
+    "right_thumb",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+    "left_heel",
+    "right_heel",
+    "left_foot_index",
+    "right_foot_index"
+  ],
+  "header": [
+    "subject",
+    "upperbody_label",
+    "lowerbody_label",
+    "nose_x",
+    "nose_y",
+    "nose_z",
+    "left_eye_inner_x",
+    "left_eye_inner_y",
+    "left_eye_inner_z",
+    "left_eye_x",
+    "left_eye_y",
+    "left_eye_z",
+    "left_eye_outer_x",
+    "left_eye_outer_y",
+    "left_eye_outer_z",
+    "right_eye_inner_x",
+    "right_eye_inner_y",
+    "right_eye_inner_z",
+    "right_eye_x",
+    "right_eye_y",
+    "right_eye_z",
+    "right_eye_outer_x",
+    "right_eye_outer_y",
+    "right_eye_outer_z",
+    "left_ear_x",
+    "left_ear_y",
+    "left_ear_z",
+    "right_ear_x",
+    "right_ear_y",
+    "right_ear_z",
+    "mouth_left_x",
+    "mouth_left_y",
+    "mouth_left_z",
+    "mouth_right_x",
+    "mouth_right_y",
+    "mouth_right_z",
+    "left_shoulder_x",
+    "left_shoulder_y",
+    "left_shoulder_z",
+    "right_shoulder_x",
+    "right_shoulder_y",
+    "right_shoulder_z",
+    "left_elbow_x",
+    "left_elbow_y",
+    "left_elbow_z",
+    "right_elbow_x",
+    "right_elbow_y",
+    "right_elbow_z",
+    "left_wrist_x",
+    "left_wrist_y",
+    "left_wrist_z",
+    "right_wrist_x",
+    "right_wrist_y",
+    "right_wrist_z",
+    "left_pinky_x",
+    "left_pinky_y",
+    "left_pinky_z",
+    "right_pinky_x",
+    "right_pinky_y",
+    "right_pinky_z",
+    "left_index_x",
+    "left_index_y",
+    "left_index_z",
+    "right_index_x",
+    "right_index_y",
+    "right_index_z",
+    "left_thumb_x",
+    "left_thumb_y",
+    "left_thumb_z",
+    "right_thumb_x",
+    "right_thumb_y",
+    "right_thumb_z",
+    "left_hip_x",
+    "left_hip_y",
+    "left_hip_z",
+    "right_hip_x",
+    "right_hip_y",
+    "right_hip_z",
+    "left_knee_x",
+    "left_knee_y",
+    "left_knee_z",
+    "right_knee_x",
+    "right_knee_y",
+    "right_knee_z",
+    "left_ankle_x",
+    "left_ankle_y",
+    "left_ankle_z",
+    "right_ankle_x",
+    "right_ankle_y",
+    "right_ankle_z",
+    "left_heel_x",
+    "left_heel_y",
+    "left_heel_z",
+    "right_heel_x",
+    "right_heel_y",
+    "right_heel_z",
+    "left_foot_index_x",
+    "left_foot_index_y",
+    "left_foot_index_z",
+    "right_foot_index_x",
+    "right_foot_index_y",
+    "right_foot_index_z"
+  ],
+  "provenance": {
+    "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+    "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+    "bytes": 9327935,
+    "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+    "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+    "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+  },
+  "documented_summary": {
+    "rows": 4800,
+    "joints": 11,
+    "input_dimensions": 33
+  },
+  "discrepancies": [
+    "CSV contains 4794 rows, six fewer than the rounded/published 4800; cause unknown",
+    "CSV retains 33 joints / 99 coordinate columns; the paper describes reducing these to 11 joints / 33 classifier inputs"
+  ],
+  "by_subject": [
+    {
+      "subject": "1",
+      "split": "test",
+      "rows": 540,
+      "upper": {
+        "TUP": 203,
+        "TLF": 163,
+        "TLB": 54,
+        "TLL": 60,
+        "TLR": 60
+      },
+      "lower": {
+        "LAP": 120,
+        "LWA": 120,
+        "LCS": 60,
+        "LCR": 61,
+        "LCL": 69,
+        "LLR": 59,
+        "LLL": 51
+      },
+      "first_exported_row": 1,
+      "last_exported_row": 540,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "2",
+      "split": "train",
+      "rows": 450,
+      "upper": {
+        "TUP": 236,
+        "TLF": 142,
+        "TLB": 12,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 120,
+        "LWA": 90,
+        "LCS": 60,
+        "LCR": 60,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 541,
+      "last_exported_row": 990,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "3",
+      "split": "train",
+      "rows": 480,
+      "upper": {
+        "TUP": 169,
+        "TLF": 240,
+        "TLB": 11,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 180,
+        "LWA": 60,
+        "LCS": 60,
+        "LCR": 60,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 991,
+      "last_exported_row": 1470,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "4",
+      "split": "train",
+      "rows": 480,
+      "upper": {
+        "TUP": 168,
+        "TLF": 205,
+        "TLB": 47,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 86,
+        "LWA": 183,
+        "LCS": 31,
+        "LCR": 60,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 1471,
+      "last_exported_row": 1950,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "5",
+      "split": "test",
+      "rows": 444,
+      "upper": {
+        "TUP": 141,
+        "TLF": 243,
+        "TLB": 0,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 30,
+        "LWA": 174,
+        "LCS": 60,
+        "LCR": 60,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 1951,
+      "last_exported_row": 2394,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "6",
+      "split": "development",
+      "rows": 480,
+      "upper": {
+        "TUP": 131,
+        "TLF": 279,
+        "TLB": 10,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 107,
+        "LWA": 133,
+        "LCS": 60,
+        "LCR": 60,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 2395,
+      "last_exported_row": 2874,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "7",
+      "split": "development",
+      "rows": 300,
+      "upper": {
+        "TUP": 50,
+        "TLF": 144,
+        "TLB": 46,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 90,
+        "LWA": 30,
+        "LCS": 60,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 2875,
+      "last_exported_row": 3174,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "8",
+      "split": "train",
+      "rows": 270,
+      "upper": {
+        "TUP": 61,
+        "TLF": 148,
+        "TLB": 1,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 90,
+        "LWA": 30,
+        "LCS": 30,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 3175,
+      "last_exported_row": 3444,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "9",
+      "split": "train",
+      "rows": 270,
+      "upper": {
+        "TUP": 107,
+        "TLF": 62,
+        "TLB": 41,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 60,
+        "LWA": 30,
+        "LCS": 60,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 3445,
+      "last_exported_row": 3714,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "10",
+      "split": "development",
+      "rows": 270,
+      "upper": {
+        "TUP": 95,
+        "TLF": 38,
+        "TLB": 77,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 60,
+        "LWA": 60,
+        "LCS": 30,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 3715,
+      "last_exported_row": 3984,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "11",
+      "split": "test",
+      "rows": 270,
+      "upper": {
+        "TUP": 108,
+        "TLF": 94,
+        "TLB": 8,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 60,
+        "LWA": 60,
+        "LCS": 30,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 3985,
+      "last_exported_row": 4254,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "12",
+      "split": "train",
+      "rows": 270,
+      "upper": {
+        "TUP": 91,
+        "TLF": 60,
+        "TLB": 59,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 60,
+        "LWA": 30,
+        "LCS": 60,
+        "LCR": 30,
+        "LCL": 60,
+        "LLR": 30,
+        "LLL": 0
+      },
+      "first_exported_row": 4255,
+      "last_exported_row": 4524,
+      "contiguous_subject_block": true
+    },
+    {
+      "subject": "13",
+      "split": "train",
+      "rows": 270,
+      "upper": {
+        "TUP": 55,
+        "TLF": 79,
+        "TLB": 76,
+        "TLL": 30,
+        "TLR": 30
+      },
+      "lower": {
+        "LAP": 90,
+        "LWA": 30,
+        "LCS": 30,
+        "LCR": 30,
+        "LCL": 30,
+        "LLR": 30,
+        "LLL": 30
+      },
+      "first_exported_row": 4525,
+      "last_exported_row": 4794,
+      "contiguous_subject_block": true
+    }
+  ],
+  "upper": {
+    "TUP": {
+      "rows": 1615,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 887,
+        "development": 276,
+        "test": 452
+      }
+    },
+    "TLF": {
+      "rows": 1897,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 936,
+        "development": 461,
+        "test": 500
+      }
+    },
+    "TLB": {
+      "rows": 442,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 247,
+        "development": 133,
+        "test": 62
+      }
+    },
+    "TLL": {
+      "rows": 420,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 210,
+        "development": 90,
+        "test": 120
+      }
+    },
+    "TLR": {
+      "rows": 420,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 210,
+        "development": 90,
+        "test": 120
+      }
+    }
+  },
+  "lower": {
+    "LAP": {
+      "rows": 1153,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 686,
+        "development": 257,
+        "test": 210
+      }
+    },
+    "LWA": {
+      "rows": 1030,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 453,
+        "development": 223,
+        "test": 354
+      }
+    },
+    "LCS": {
+      "rows": 631,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 331,
+        "development": 150,
+        "test": 150
+      }
+    },
+    "LCR": {
+      "rows": 571,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 300,
+        "development": 120,
+        "test": 151
+      }
+    },
+    "LCL": {
+      "rows": 609,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 330,
+        "development": 120,
+        "test": 159
+      }
+    },
+    "LLR": {
+      "rows": 419,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ],
+      "by_split": {
+        "train": 210,
+        "development": 90,
+        "test": 119
+      }
+    },
+    "LLL": {
+      "rows": 381,
+      "participants": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "13"
+      ],
+      "by_split": {
+        "train": 180,
+        "development": 90,
+        "test": 111
+      }
+    }
+  },
+  "combinations": {
+    "TUP": {
+      "LAP": 349,
+      "LWA": 309,
+      "LCS": 178,
+      "LCR": 384,
+      "LCL": 395,
+      "LLR": 0,
+      "LLL": 0
+    },
+    "TLF": {
+      "LAP": 726,
+      "LWA": 663,
+      "LCS": 452,
+      "LCR": 48,
+      "LCL": 8,
+      "LLR": 0,
+      "LLL": 0
+    },
+    "TLB": {
+      "LAP": 78,
+      "LWA": 58,
+      "LCS": 1,
+      "LCR": 138,
+      "LCL": 167,
+      "LLR": 0,
+      "LLL": 0
+    },
+    "TLL": {
+      "LAP": 0,
+      "LWA": 0,
+      "LCS": 0,
+      "LCR": 1,
+      "LCL": 0,
+      "LLR": 419,
+      "LLL": 0
+    },
+    "TLR": {
+      "LAP": 0,
+      "LWA": 0,
+      "LCS": 0,
+      "LCR": 0,
+      "LCL": 39,
+      "LLR": 0,
+      "LLL": 381
+    }
+  },
+  "quality": {
+    "nonfinite_coordinates": {},
+    "exact_coordinate_duplicate_extra_rows": 0,
+    "unique_coordinate_vectors": 4794,
+    "cross_partition_duplicate_row_pairs": [],
+    "conflicting_label_duplicate_row_pairs": []
+  },
+  "semantics": {
+    "participant": "subject, numeric identifiers 1 through 13",
+    "session": null,
+    "timestamp": null,
+    "sampling_interval_seconds": null,
+    "exported_row_chronology": "undocumented",
+    "camera_id": null,
+    "visibility": null,
+    "setup_upright_prefix": null,
+    "coordinates": "Paper describes MediaPipe Pose Heavy World Landmarks, estimated metres around the hips. Raw CSV retains 33 joint triples. Physical depth accuracy and export preprocessing are unverified.",
+    "label_truth": "Manual upper/lower posture categories, not independent metric geometry, contact truth, or medical judgments"
+  },
+  "missing_target_annotations": [
+    "settled sitting",
+    "setup calibration",
+    "slouch/spinal curvature",
+    "forward head",
+    "neck flexion",
+    "chin-on-hand/contact",
+    "relaxed support",
+    "standing",
+    "turned away",
+    "occlusion/visibility",
+    "camera motion",
+    "five-minute persistence"
+  ]
+}

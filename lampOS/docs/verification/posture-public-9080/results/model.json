@@ -1,0 +1,387 @@
+{
+  "sign": 1,
+  "reference_degrees": 0.5175587681862066,
+  "threshold_degrees": 10,
+  "train_subjects": [
+    "3",
+    "9",
+    "8",
+    "4",
+    "2",
+    "13",
+    "12"
+  ],
+  "development_subjects": [
+    "10",
+    "7",
+    "6"
+  ],
+  "train_upright_medians": [
+    {
+      "subject": "3",
+      "n": 169,
+      "median_raw_theta": -1.3057690498818209
+    },
+    {
+      "subject": "9",
+      "n": 107,
+      "median_raw_theta": 0.6445138537509189
+    },
+    {
+      "subject": "8",
+      "n": 61,
+      "median_raw_theta": 5.337528472601671
+    },
+    {
+      "subject": "4",
+      "n": 168,
+      "median_raw_theta": 2.529682013984659
+    },
+    {
+      "subject": "2",
+      "n": 236,
+      "median_raw_theta": 0.5175587681862066
+    },
+    {
+      "subject": "13",
+      "n": 55,
+      "median_raw_theta": -3.150807045169824
+    },
+    {
+      "subject": "12",
+      "n": 91,
+      "median_raw_theta": -1.48715360812829
+    }
+  ],
+  "train_class_median_raw_theta": {
+    "TUP": 0.5175587681862066,
+    "TLF": 20.01830599360274,
+    "TLB": -16.310947684714908
+  },
+  "development_candidates": [
+    {
+      "threshold_degrees": 10,
+      "participant_balanced_error": 0.018167183316669,
+      "metrics": {
+        "n": 870,
+        "correct": 846,
+        "errors": 24,
+        "accuracy": 0.9724137931034482,
+        "numeric_computable": 859,
+        "numeric_computability_rate": 0.9873563218390805,
+        "confusion": {
+          "TUP": {
+            "TUP": 269,
+            "TLF": 1,
+            "TLB": 6,
+            "unknown": 0
+          },
+          "TLF": {
+            "TUP": 6,
+            "TLF": 444,
+            "TLB": 0,
+            "unknown": 11
+          },
+          "TLB": {
+            "TUP": 0,
+            "TLF": 0,
+            "TLB": 133,
+            "unknown": 0
+          }
+        },
+        "by_class": {
+          "TUP": {
+            "n": 276,
+            "correct": 269,
+            "errors": 7,
+            "recall": 0.9746376811594203
+          },
+          "TLF": {
+            "n": 461,
+            "correct": 444,
+            "errors": 17,
+            "recall": 0.9631236442516269
+          },
+          "TLB": {
+            "n": 133,
+            "correct": 133,
+            "errors": 0,
+            "recall": 1
+          }
+        },
+        "by_subject": [
+          {
+            "subject": "6",
+            "n": 420,
+            "accuracy": 0.9595238095238096,
+            "class_accuracy": {
+              "TUP": 0.9923664122137404,
+              "TLF": 0.942652329749104,
+              "TLB": 1
+            },
+            "balanced_accuracy": 0.9783395806542815
+          },
+          {
+            "subject": "7",
+            "n": 240,
+            "accuracy": 0.9833333333333333,
+            "class_accuracy": {
+              "TUP": 0.94,
+              "TLF": 0.9930555555555556,
+              "TLB": 1
+            },
+            "balanced_accuracy": 0.9776851851851852
+          },
+          {
+            "subject": "10",
+            "n": 210,
+            "accuracy": 0.9857142857142858,
+            "class_accuracy": {
+              "TUP": 0.968421052631579,
+              "TLF": 1,
+              "TLB": 1
+            },
+            "balanced_accuracy": 0.9894736842105263
+          }
+        ],
+        "participant_balanced_accuracy": 0.981832816683331,
+        "participant_accuracy_range": {
+          "n": 3,
+          "min": 0.9595238095238096,
+          "p05": 0.9619047619047619,
+          "q1": 0.9714285714285714,
+          "median": 0.9833333333333333,
+          "q3": 0.9845238095238096,
+          "p95": 0.9854761904761905,
+          "max": 0.9857142857142858
+        },
+        "forward_calls": {
+          "true_positive": 444,
+          "false_positive": 1,
+          "precision": 0.9977528089887641,
+          "recall": 0.9631236442516269
+        },
+        "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+      }
+    },
+    {
+      "threshold_degrees": 15,
+      "participant_balanced_error": 0.33954465252292565,
+      "metrics": {
+        "n": 870,
+        "correct": 617,
+        "errors": 253,
+        "accuracy": 0.7091954022988506,
+        "numeric_computable": 859,
+        "numeric_computability_rate": 0.9873563218390805,
+        "confusion": {
+          "TUP": {
+            "TUP": 276,
+            "TLF": 0,
+            "TLB": 0,
+            "unknown": 0
+          },
+          "TLF": {
+            "TUP": 169,
+            "TLF": 281,
+            "TLB": 0,
+            "unknown": 11
+          },
+          "TLB": {
+            "TUP": 73,
+            "TLF": 0,
+            "TLB": 60,
+            "unknown": 0
+          }
+        },
+        "by_class": {
+          "TUP": {
+            "n": 276,
+            "correct": 276,
+            "errors": 0,
+            "recall": 1
+          },
+          "TLF": {
+            "n": 461,
+            "correct": 281,
+            "errors": 180,
+            "recall": 0.6095444685466378
+          },
+          "TLB": {
+            "n": 133,
+            "correct": 60,
+            "errors": 73,
+            "recall": 0.45112781954887216
+          }
+        },
+        "by_subject": [
+          {
+            "subject": "6",
+            "n": 420,
+            "accuracy": 0.7119047619047619,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.6021505376344086,
+              "TLB": 0
+            },
+            "balanced_accuracy": 0.5340501792114695
+          },
+          {
+            "subject": "7",
+            "n": 240,
+            "accuracy": 0.5541666666666667,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.5277777777777778,
+              "TLB": 0.15217391304347827
+            },
+            "balanced_accuracy": 0.5599838969404186
+          },
+          {
+            "subject": "10",
+            "n": 210,
+            "accuracy": 0.8809523809523809,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.9736842105263158,
+              "TLB": 0.6883116883116883
+            },
+            "balanced_accuracy": 0.8873319662793347
+          }
+        ],
+        "participant_balanced_accuracy": 0.6604553474770744,
+        "participant_accuracy_range": {
+          "n": 3,
+          "min": 0.5541666666666667,
+          "p05": 0.5699404761904763,
+          "q1": 0.6330357142857144,
+          "median": 0.7119047619047619,
+          "q3": 0.7964285714285715,
+          "p95": 0.864047619047619,
+          "max": 0.8809523809523809
+        },
+        "forward_calls": {
+          "true_positive": 281,
+          "false_positive": 0,
+          "precision": 1,
+          "recall": 0.6095444685466378
+        },
+        "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+      }
+    },
+    {
+      "threshold_degrees": 20,
+      "participant_balanced_error": 0.4854506541688206,
+      "metrics": {
+        "n": 870,
+        "correct": 437,
+        "errors": 433,
+        "accuracy": 0.5022988505747127,
+        "numeric_computable": 859,
+        "numeric_computability_rate": 0.9873563218390805,
+        "confusion": {
+          "TUP": {
+            "TUP": 276,
+            "TLF": 0,
+            "TLB": 0,
+            "unknown": 0
+          },
+          "TLF": {
+            "TUP": 313,
+            "TLF": 137,
+            "TLB": 0,
+            "unknown": 11
+          },
+          "TLB": {
+            "TUP": 109,
+            "TLF": 0,
+            "TLB": 24,
+            "unknown": 0
+          }
+        },
+        "by_class": {
+          "TUP": {
+            "n": 276,
+            "correct": 276,
+            "errors": 0,
+            "recall": 1
+          },
+          "TLF": {
+            "n": 461,
+            "correct": 137,
+            "errors": 324,
+            "recall": 0.29718004338394793
+          },
+          "TLB": {
+            "n": 133,
+            "correct": 24,
+            "errors": 109,
+            "recall": 0.18045112781954886
+          }
+        },
+        "by_subject": [
+          {
+            "subject": "6",
+            "n": 420,
+            "accuracy": 0.49047619047619045,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.26881720430107525,
+              "TLB": 0
+            },
+            "balanced_accuracy": 0.4229390681003584
+          },
+          {
+            "subject": "7",
+            "n": 240,
+            "accuracy": 0.3333333333333333,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.20833333333333334,
+              "TLB": 0
+            },
+            "balanced_accuracy": 0.40277777777777773
+          },
+          {
+            "subject": "10",
+            "n": 210,
+            "accuracy": 0.719047619047619,
+            "class_accuracy": {
+              "TUP": 1,
+              "TLF": 0.8421052631578947,
+              "TLB": 0.3116883116883117
+            },
+            "balanced_accuracy": 0.7179311916154022
+          }
+        ],
+        "participant_balanced_accuracy": 0.5145493458311794,
+        "participant_accuracy_range": {
+          "n": 3,
+          "min": 0.3333333333333333,
+          "p05": 0.34904761904761905,
+          "q1": 0.4119047619047619,
+          "median": 0.49047619047619045,
+          "q3": 0.6047619047619047,
+          "p95": 0.6961904761904761,
+          "max": 0.719047619047619
+        },
+        "forward_calls": {
+          "true_positive": 137,
+          "false_positive": 0,
+          "precision": 1,
+          "recall": 0.29718004338394793
+        },
+        "caution": "Descriptive correlated-frame results on staged labels; no independent-frame intervals, exposure-time rates, or nudge-quality claim"
+      }
+    }
+  ],
+  "reference_type": "Label-informed training population median; no automatic or test-person calibration",
+  "provenance": {
+    "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+    "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+    "bytes": 9327935,
+    "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+    "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+    "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+  }
+}
