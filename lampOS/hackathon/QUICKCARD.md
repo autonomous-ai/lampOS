@@ -15,11 +15,33 @@ lm doctor
 lm mirror
 ```
 
+It prints:
+
+```text
+lm 0.1.46 (lampos-kit)
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
+ok    the lamp: lamp-xxxx.local
+ok    lamp-xxxx.local is 192.168.1.42
+ok    192.168.1.42:8765 takes connections
+ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
+ok    think fast is on: lm fast, lamp.think_fast
+ok    lampos-kit 0.1.46 here, as on your lamp
+all good: lm ls lists what the lamp has
+http://192.168.1.42:8765/
+```
+
 If the release download is unavailable, ask the organiser.
 `doctor` explains connection failures. `mirror` opens the lamp's IP URL in your
 browser. On macOS, allow **Local Network** for your terminal/IDE and browser;
 quit and reopen the terminal app after changing its permission. `lm ls` lists
-topics; `lm ls --services` lists services. Their counts vary.
+topics and services; add `--topics` or `--services` for one kind. Their counts vary.
+
+**No lamp yet?** Run `lm sim` in a second terminal and use the `export LAMP=…` line it
+prints. The ten calls, deploy, and Parts 1 and 3 of the start page work on it, but nothing
+moves, speaks, sees or hears: its think answers are samples, and it plays moves a lamp
+refuses, so keep the base within ±22°. Play the room yourself:
+`lm pub room/presence '{"someone": false}' --latest`. Physical Skills (Part 2) need a lamp
+with Connect SDK on.
 
 **Ten calls.** Put one chosen row inside the connection below, indented four
 spaces. Save as `team.py`, then run `python team.py`. Do not run all rows at once.
@@ -28,6 +50,7 @@ spaces. Save as `team.py`, then run `python team.py`. Do not run all rows at onc
 import time
 import lamp
 
+# a move's frames: degrees from standing, as pitch, roll, base yaw, shoulder, elbow
 frames = [[0]*5, [0, 0, 3, 0, 0], [0]*5]  # small base turn, then home
 with lamp.connect(timeout=5):
     print(lamp.topics())  # replace this line with one row below
@@ -56,7 +79,7 @@ the channel list about 10 seconds after their last publisher leaves. A latest re
 before five seconds.
 
 Fast returns text; slow returns a final answer, with progress when available.
-Both need configured lamp services. Task news may also announce. Ctrl-C stops
+Both need configured lamp services. The lamp may also say a slow answer aloud. Ctrl-C stops
 local waiting; submitted speech, motion or a remote task may continue.
 
 **Help.** Stop the program and visit the organiser/help desk named on your lamp
@@ -64,8 +87,8 @@ card. Bring the lamp label, `lm --version`, `lm doctor` output and exact error.
 Do not send keys, camera/audio recordings or private task text.
 [Full runbook](HACKATHON.md) · [Start and tutorials](../dev/README.md).
 **Deploy:** `lm deploy team.py`, then `lm apps` and `lm logs team`.
-See [v1 notes](../dev/RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
-The generated reference is included in v1.
-**Physical Skills, no code:** Part 2 of the start page; `lm skill push NAME` puts one on the lamp.
-**No lamp?** Run `lm sim` and use the `export LAMP=…` line it prints: Parts 1 and 3 of the start page work on it
-(nothing moves, speaks, sees or hears). Part 2's Physical Skills need a lamp with Connect SDK on.
+See [v1 notes](../dev/RELEASE.md#deploy-a-program) for the restart policy and
+[known limits](../dev/RELEASE.md#known-limits-and-checks-before-use) for the lamp's packages.
+Every topic's and service's fields: [the reference](../dev/reference/).
+**Physical Skills, no code:** Part 2 of the start page; `lm skill push my-skill` puts the
+skill folder `my-skill` on the lamp.
