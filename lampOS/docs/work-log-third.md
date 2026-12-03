@@ -1,3 +1,15 @@
+## 2026-12-03 — CLI interruption and discovery-budget HOLD
+
+- #9446 07b9d95b84 corrects Tests c7363136490: exit 130 for interrupted
+  one-shot commands, 0 for stopped streams, accepted work may continue;
+  find --seconds is one per-lamp lookup/address budget, with OS lookup overrun.
+- Released 0.1.34 source 27b9bbe718: 18 focused CLI tests pass in 2.03s,
+  54 deselected. Executable/capture fences unchanged; diff check passes.
+  Fresh READ ASK; no new wheel/device/model or 0.1.35 execution claim.
+- Tests' #9429 1c6dfaacb1 READ-OK c7363135951 retains two nonblocking
+  wording notes (presence hold and sound-light writer check timing).
+  Evidence /private/tmp/third-cli-hold-20261203.
+
 ## 2026-12-03 — system disk cleanup within Third ownership
 
 - System disk had about 205 MiB free. Third's only large Cargo target (48.4 GiB)
