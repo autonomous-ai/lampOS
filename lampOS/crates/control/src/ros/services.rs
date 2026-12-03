@@ -150,6 +150,8 @@ struct Inner {
     /// Each connection's lease, by the address of its door (the session
     /// hands the same one to every call of its connection).
     leases: Mutex<HashMap<usize, Arc<tokio::sync::Mutex<Lease>>>>,
+    /// Each connection's light claims by owner (`claim.source`).
+    lights: Mutex<HashMap<usize, HashMap<String, Held>>>,
     lease_for: Duration,
     renew_below: Duration,
 }
@@ -184,6 +186,7 @@ impl Services {
             inner: Arc::new(Inner {
                 engines: Mutex::new(HashMap::new()),
                 leases: Mutex::new(HashMap::new()),
+                lights: Mutex::new(HashMap::new()),
                 lease_for,
                 renew_below,
             }),
@@ -315,44 +318,7 @@ impl Services {
             .and_then(Value::as_u64)
             .unwrap_or(LIGHT_DEFAULT_MS)
             .clamp(1, LIGHT_MOST_MS);
-        let mut op = json!({"op": "light", "for_ms": for_ms});
-        if let Some(pixels) = request.get("pixels") {
-            op["pixels"] = hex_pixels(pixels).ok_or("pixels are lists of [r, g, b] of 0 to 255")?;
-            for key in ["brightness", "fade_ms"] {
-                if let Some(value) = request.get(key) {
-                    op[key] = value.clone();
-                }
-            }
-        } else if let Some(rgb) = request.get("rgb") {
-            op["rgb"] = rgb.clone();
-            for key in ["brightness", "fade_ms"] {
-                if let Some(value) = request.get(key) {
-                    op[key] = value.clone();
-                }
-            }
-        } else {
-            let light = request
-                .get("light")
-                .and_then(Value::as_object)
-                .ok_or("light is {on, colour, level}")?;
-            if light.get("on").and_then(Value::as_bool) == Some(false) {
-                return Err(
-                    "a light is asked for with a colour and a level, and lapses by itself".into(),
-                );
-            }
-            let colour = light
-                .get("colour")
-                .and_then(Value::as_str)
-                .ok_or("light.colour is one of the ten colours")?;
-            op["colour"] = json!(colour);
-            op["level"] = light.get("level").cloned().unwrap_or(json!(3));
-            let pattern = request
-                .get("pattern")
-                .and_then(|pattern| pattern.as_str().or_else(|| pattern.get("kind")?.as_str()));
-            if let Some(pattern) = pattern {
-                op["pattern"] = json!(pattern);
-            }
-        }
+        let op = light_op(&request, for_ms)?;
         sent(&ops.op(op).await)
     }
 
@@ -442,6 +408,107 @@ impl Services {
             }
         });
         events
+    }
+
+    /// One message published on the command topic `light/request` (the kit's
+    /// `lamp.light()` claims its light so): turned into the door's `light`,
+    /// fire and forget. `now_us` is the lamp's clock now, the clock the
+    /// claim's `until_us` is on. A claim has an owner (`claim.source`); the
+    /// door keeps one light for the client, the newest, so an owner's release
+    /// gives back the light of another owner still held (the newest left),
+    /// and the last release lets the light lapse at once. A refusal (rate,
+    /// quiet hours, private ...) is the `Err`, for a status frame, and the
+    /// claim is not held.
+    pub async fn light_claim(
+        &self,
+        ops: &dyn DoorOps,
+        message: &Value,
+        now_us: u64,
+    ) -> Result<(), String> {
+        let claimed = claim_to_light(message, now_us)?;
+        let me = key(ops);
+        match claimed {
+            Claimed::Set {
+                source,
+                until_us,
+                op,
+            } => {
+                {
+                    let mut lights = self
+                        .inner
+                        .lights
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    let held = lights.entry(me).or_default();
+                    held.retain(|_, claim| claim.until_us > now_us);
+                    if !held.contains_key(&source) && held.len() >= MOST_LIGHT_OWNERS {
+                        return Err(format!(
+                            "{MOST_LIGHT_OWNERS} light owners at once, the most: {source} is one too many"
+                        ));
+                    }
+                    let order = held.values().map(|claim| claim.order).max().unwrap_or(0) + 1;
+                    held.insert(
+                        source.clone(),
+                        Held {
+                            until_us,
+                            op: op.clone(),
+                            order,
+                        },
+                    );
+                }
+                let reply = ops.op(op).await;
+                if let Some(refusal) = Refusal::of(&reply) {
+                    if let Some(held) = self
+                        .inner
+                        .lights
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_mut(&me)
+                    {
+                        held.remove(&source);
+                    }
+                    return Err(refusal.failure());
+                }
+                Ok(())
+            }
+            Claimed::Release { source } => {
+                let next = {
+                    let mut lights = self
+                        .inner
+                        .lights
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    let held = lights.entry(me).or_default();
+                    let gone = held.remove(&source);
+                    held.retain(|_, claim| claim.until_us > now_us);
+                    let newest = held.values().max_by_key(|claim| claim.order).map(|claim| {
+                        let mut op = claim.op.clone();
+                        op["for_ms"] =
+                            json!(((claim.until_us - now_us) / 1000).clamp(1, LIGHT_MOST_MS));
+                        op
+                    });
+                    match (newest, gone) {
+                        // Another owner still holds: its light is asked again.
+                        (Some(op), _) => Some(op),
+                        // The last one let go: its light lapses at once.
+                        (None, Some(gone)) => {
+                            let mut op = gone.op;
+                            op["for_ms"] = json!(1);
+                            Some(op)
+                        }
+                        // Nothing was held by that owner: nothing to give back.
+                        (None, None) => None,
+                    }
+                };
+                match next {
+                    Some(op) => {
+                        let reply = ops.op(op).await;
+                        Refusal::of(&reply).map_or(Ok(()), |refusal| Err(refusal.failure()))
+                    }
+                    None => Ok(()),
+                }
+            }
+        }
     }
 
     /// The connection's lease, and the others' that have run out forgotten.
@@ -614,6 +681,116 @@ fn outcome_of(done: &Value) -> Value {
         },
         _ => with_why("unsaid", why),
     }
+}
+
+/// Light owners one connection may hold at once.
+const MOST_LIGHT_OWNERS: usize = 16;
+
+/// A light claim held for its owner.
+struct Held {
+    until_us: u64,
+    /// The door's `light` op that asked for it.
+    op: Value,
+    order: u64,
+}
+
+/// A kit light claim, as the door has it.
+#[derive(Debug, PartialEq)]
+pub enum Claimed {
+    /// A light to ask the door for, held by `source` until `until_us` on the
+    /// lamp's clock.
+    Set {
+        source: String,
+        until_us: u64,
+        op: Value,
+    },
+    /// `source` gives its light back (`light.on` false, or its time is up).
+    Release { source: String },
+}
+
+/// The kit's `LightRequest` as published on `light/request`: `{claim:
+/// {source, priority, clock_id, until_us}, light: {on, colour, level},
+/// pattern?, fade_ms?, pixels?}` as a door `light` op for what is left of
+/// `until_us` at `now_us` (the lamp's clock; at most 30 s, at least 1 ms), or
+/// the release of its owner. The claim's `priority` and `clock_id` are the
+/// door's to decide and are not passed.
+pub fn claim_to_light(message: &Value, now_us: u64) -> Result<Claimed, String> {
+    let message = message
+        .as_object()
+        .ok_or("a light claim is a JSON object")?;
+    let claim = message
+        .get("claim")
+        .and_then(Value::as_object)
+        .ok_or("claim is {source, priority, clock_id, until_us}")?;
+    let source = claim
+        .get("source")
+        .and_then(Value::as_str)
+        .filter(|source| !source.is_empty() && source.len() <= 96)
+        .ok_or("claim.source names the light's owner")?
+        .to_owned();
+    let until_us = claim
+        .get("until_us")
+        .and_then(Value::as_u64)
+        .ok_or("claim.until_us is when the light lapses, on the lamp's clock")?;
+    let off = message
+        .get("light")
+        .and_then(|light| light.get("on"))
+        .and_then(Value::as_bool)
+        == Some(false);
+    if off || until_us <= now_us {
+        return Ok(Claimed::Release { source });
+    }
+    let for_ms = ((until_us - now_us) / 1000).clamp(1, LIGHT_MOST_MS);
+    let op = light_op(message, for_ms)?;
+    Ok(Claimed::Set {
+        source,
+        until_us,
+        op,
+    })
+}
+
+/// The door's `light` op for a kit light request (`light` `{colour, level}` and
+/// `pattern`, or `pixels`, or `rgb`), asked for `for_ms`.
+fn light_op(request: &Map<String, Value>, for_ms: u64) -> Result<Value, String> {
+    let mut op = json!({"op": "light", "for_ms": for_ms});
+    if let Some(pixels) = request.get("pixels") {
+        op["pixels"] = hex_pixels(pixels).ok_or("pixels are lists of [r, g, b] of 0 to 255")?;
+        for key in ["brightness", "fade_ms"] {
+            if let Some(value) = request.get(key) {
+                op[key] = value.clone();
+            }
+        }
+    } else if let Some(rgb) = request.get("rgb") {
+        op["rgb"] = rgb.clone();
+        for key in ["brightness", "fade_ms"] {
+            if let Some(value) = request.get(key) {
+                op[key] = value.clone();
+            }
+        }
+    } else {
+        let light = request
+            .get("light")
+            .and_then(Value::as_object)
+            .ok_or("light is {on, colour, level}")?;
+        if light.get("on").and_then(Value::as_bool) == Some(false) {
+            return Err(
+                "a light is asked for with a colour and a level, and lapses by itself".into(),
+            );
+        }
+        let colour = light
+            .get("colour")
+            .and_then(Value::as_str)
+            .ok_or("light.colour is one of the ten colours")?;
+        op["colour"] = json!(colour);
+        op["level"] = light.get("level").cloned().unwrap_or(json!(3));
+        let pattern = request
+            .get("pattern")
+            .and_then(|pattern| pattern.as_str().or_else(|| pattern.get("kind")?.as_str()));
+        if let Some(pattern) = pattern {
+            op["pattern"] = json!(pattern);
+        }
+    }
+    Ok(op)
 }
 
 /// A `body/mood`, `body/gaze` or `light/request` answer: `{"sent":true}`,
@@ -1011,6 +1188,163 @@ mod tests {
         .unwrap();
         assert_eq!(answer["sent"], false);
         assert_eq!(answer["why"], "quiet hours");
+    }
+
+    fn claim(source: &str, until_us: u64, light: Value) -> Value {
+        json!({
+            "claim": {"source": source, "priority": "skill", "clock_id": "c", "until_us": until_us},
+            "light": light,
+        })
+    }
+
+    #[test]
+    fn a_kit_claim_becomes_a_door_light_for_what_is_left_of_its_time() {
+        let on = json!({"on": true, "colour": "blue", "level": 4});
+        let mut message = claim("skill:a", 5_000_000, on.clone());
+        message["pattern"] = json!({"kind": "breathe"});
+        assert_eq!(
+            claim_to_light(&message, 2_000_000),
+            Ok(Claimed::Set {
+                source: "skill:a".into(),
+                until_us: 5_000_000,
+                op: json!({"op": "light", "colour": "blue", "level": 4, "pattern": "breathe", "for_ms": 3000}),
+            })
+        );
+        // More than the door's 30 s is 30 s; less than a millisecond is 1.
+        let Ok(Claimed::Set { op, .. }) = claim_to_light(&claim("a", 900_000_000, on.clone()), 0)
+        else {
+            panic!("a set");
+        };
+        assert_eq!(op["for_ms"], json!(30_000));
+        let Ok(Claimed::Set { op, .. }) =
+            claim_to_light(&claim("a", 1_000_500, on.clone()), 1_000_000)
+        else {
+            panic!("a set");
+        };
+        assert_eq!(op["for_ms"], json!(1));
+        // Pixels are the door's #rrggbb.
+        let mut pixels = claim("a", 2_000_000, json!({"on": true}));
+        pixels["pixels"] = json!([[255, 0, 16]]);
+        let Ok(Claimed::Set { op, .. }) = claim_to_light(&pixels, 1_000_000) else {
+            panic!("a set");
+        };
+        assert_eq!(op["pixels"], json!(["#ff0010"]));
+    }
+
+    #[test]
+    fn a_claim_whose_time_is_up_or_that_says_off_is_its_owners_release() {
+        let on = json!({"on": true, "colour": "red", "level": 2});
+        assert_eq!(
+            claim_to_light(&claim("a", 1_000_000, on.clone()), 1_000_000),
+            Ok(Claimed::Release { source: "a".into() })
+        );
+        assert_eq!(
+            claim_to_light(&claim("a", 1, on), 9_000_000),
+            Ok(Claimed::Release { source: "a".into() })
+        );
+        assert_eq!(
+            claim_to_light(&claim("a", 9_000_000, json!({"on": false})), 1),
+            Ok(Claimed::Release { source: "a".into() })
+        );
+        for bad in [
+            json!("x"),
+            json!({"light": {"on": true, "colour": "red"}}),
+            json!({"claim": {"until_us": 5}, "light": {"on": true, "colour": "red"}}),
+            json!({"claim": {"source": "a"}, "light": {"on": true, "colour": "red"}}),
+            json!({"claim": {"source": "", "until_us": 5}, "light": {"on": true, "colour": "red"}}),
+            claim("a", 9_000_000, json!({"on": true})),
+        ] {
+            assert!(claim_to_light(&bad, 1).is_err(), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn each_owner_has_its_light_and_a_release_gives_back_the_one_that_is_left() {
+        let fake = Arc::new(Fake::default());
+        let door = services(&fake);
+        let red = json!({"on": true, "colour": "red", "level": 2});
+        let blue = json!({"on": true, "colour": "blue", "level": 4});
+        let say = |d: &Door, m: Value, now: u64| {
+            let (fake, services) = (d.0.clone(), d.1.clone());
+            async move { services.light_claim(&*fake, &m, now).await }
+        };
+        assert_eq!(
+            say(&door, claim("a", 11_000_000, red), 1_000_000).await,
+            Ok(())
+        );
+        assert_eq!(
+            say(&door, claim("b", 21_000_000, blue), 2_000_000).await,
+            Ok(())
+        );
+        let lights = fake.asked("light");
+        assert_eq!(lights.len(), 2);
+        assert_eq!(lights[0]["colour"], "red");
+        assert_eq!(lights[1]["colour"], "blue");
+        assert_eq!(lights[1]["for_ms"], json!(19_000));
+        // The newer owner lets go at 3 s: the older's light is asked again,
+        // for what is left of it.
+        let off = json!({"on": false});
+        assert_eq!(
+            say(&door, claim("b", 21_000_000, off.clone()), 3_000_000).await,
+            Ok(())
+        );
+        let lights = fake.asked("light");
+        assert_eq!(lights.len(), 3);
+        assert_eq!(lights[2]["colour"], "red");
+        assert_eq!(lights[2]["for_ms"], json!(8000));
+        // The last lets go: its light lapses at once (1 ms), as it was.
+        assert_eq!(
+            say(&door, claim("a", 11_000_000, off.clone()), 4_000_000).await,
+            Ok(())
+        );
+        let lights = fake.asked("light");
+        assert_eq!(lights.len(), 4);
+        assert_eq!(
+            (lights[3]["colour"].clone(), lights[3]["for_ms"].clone()),
+            (json!("red"), json!(1))
+        );
+        // One that held nothing gives back nothing.
+        assert_eq!(
+            say(&door, claim("never", 11_000_000, off), 5_000_000).await,
+            Ok(())
+        );
+        assert_eq!(fake.asked("light").len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_claim_the_lamp_refuses_is_the_error_and_is_not_held() {
+        let fake = Arc::new(Fake::default());
+        fake.refuse("light", "quiet_hours", "quiet hours until 07:00");
+        let door = services(&fake);
+        let red = json!({"on": true, "colour": "red", "level": 2});
+        let refused = door
+            .1
+            .light_claim(&*door.0, &claim("a", 11_000_000, red), 1_000_000)
+            .await;
+        assert_eq!(refused, Err("quiet_hours: quiet hours until 07:00".into()));
+        // Not held: its release asks for nothing.
+        let off = claim("a", 11_000_000, json!({"on": false}));
+        assert_eq!(door.1.light_claim(&*door.0, &off, 2_000_000).await, Ok(()));
+        assert_eq!(fake.asked("light").len(), 1);
+        // And no more than 16 owners at once.
+        let fake = Arc::new(Fake::default());
+        let door = services(&fake);
+        for n in 0..MOST_LIGHT_OWNERS {
+            let on = json!({"on": true, "colour": "red", "level": 1});
+            let message = claim(&format!("o{n}"), 11_000_000, on);
+            assert_eq!(
+                door.1.light_claim(&*door.0, &message, 1_000_000).await,
+                Ok(())
+            );
+        }
+        let on = json!({"on": true, "colour": "red", "level": 1});
+        let message = claim("one-more", 11_000_000, on);
+        assert!(
+            door.1
+                .light_claim(&*door.0, &message, 1_000_000)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
