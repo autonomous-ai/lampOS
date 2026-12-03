@@ -1,4 +1,4 @@
-"""A pretend lamp on this computer, for programs, tests and lm fake: no lamp needed.
+"""The simulated lamp, on this computer, for programs, tests and lm sim: no lamp needed.
 
 FakeBridge is the server side of Foxglove's WebSocket protocol v1 with JSON payloads, as
 lampOS/dev's DESIGN gives the lamp's bridge, in-process on a local port. It is written from the
@@ -8,13 +8,17 @@ framing, so the two check each other: whatever a client does against the spec is
 with some of a lamp's topics (room/presence, body/joint_states, air/state ...) and services
 (voice/say, body/mood, think/fast); FakeBody plays gestures and moves on it and says so on
 body/gesture, with the lamp's body/limits and clock; FakeRing says the ring's word on each light.
+It takes a lamp's time, as two Mac 3 teams found a real lamp did (3 Dec): a gesture its clip's 3 to
+6.5 s, a move its frames' time, a folded lamp 6.6 s more to stand first; a say about 0.06 s a
+character and 1 s; think slow its progress over a few seconds. ``fast=True`` (on the bridge, which
+its parts follow) is the quick one, for unit tests.
 
     from lamp.testing import FakeBody, FakeRing, lamp_bridge
 
     bridge = lamp_bridge()
     FakeBody(bridge)
     FakeRing(bridge)
-    lamp.connect(f"127.0.0.1:{bridge.port}")   # or lm fake, and export LAMP as it says
+    lamp.connect(f"127.0.0.1:{bridge.port}")   # or lm sim, and export LAMP as it says
 
 Moved from the library's tests (tests/fake_bridge.py and tests/conftest.py), which import it
 from here, so what a program runs against is what the library is tested against.
@@ -102,6 +106,7 @@ class FakeBridge:
         record: bool = True,
         unpublished_for: float = 10.0,
         rescan: float = 2.0,
+        fast: bool = False,
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
@@ -114,9 +119,10 @@ class FakeBridge:
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
         self.clients: list[Client] = []
-        # What the clients did, for a test to read: kept only while ``record`` (lm fake runs
+        # What the clients did, for a test to read: kept only while ``record`` (lm sim runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
         self.record = record
+        self.fast = fast  # quick, for unit tests; else a lamp's time, which its parts follow
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the lamp hears it
@@ -300,7 +306,7 @@ class FakeBridge:
                 client.json(
                     {
                         "op": "serverInfo",
-                        "name": "fake lamp-bridge",
+                        "name": "simulated lamp-bridge",
                         "capabilities": self.capabilities,
                         "supportedEncodings": self.encodings,
                         "metadata": self.metadata,
@@ -582,10 +588,23 @@ def lamp_bridge(**options: Any) -> FakeBridge:
     bridge.add_topic("voice/heard", "lamp_msgs/Speech", kind="event")
     bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
     if "services" in bridge.capabilities:
-        bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+        bridge.add_service("voice/say", lambda request: _say(bridge, request))
         bridge.add_service("body/mood", lambda request: {"sent": True})
         bridge.add_service("think/fast", _think_fast)
     return bridge
+
+
+# A say on a lamp, answered once said: about 1 s and 0.06 s a character (Mac 3, 3 Dec: 13.7 s for
+# a two-sentence plan, 4.6 s for a short line).
+SAY_SECONDS, SAY_SECONDS_A_CHARACTER = 1.0, 0.06
+
+
+def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
+    """voice/say, answered once said, in a lamp's time; at once when the bridge is fast."""
+    text = request.get("text")
+    if not bridge.fast and isinstance(text, str):
+        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))
+    return {"outcome": "spoken"}
 
 
 def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
@@ -614,6 +633,12 @@ def expression(asleep: bool) -> dict[str, Any]:
     }
 
 
+# How long the body's own gestures take, as crates/body's clips play them (src/clips/data.rs): a
+# folded lamp stands first, 6.6 s more (Mac 3, 3 Dec: stretching 13.1 s, its 6.5 s and the stand).
+GESTURE_SECONDS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "laugh": 4.4, "shy": 6.0, "stretching": 6.5}
+STAND_UP_SECONDS = 6.6
+
+
 class FakeBody:
     """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
@@ -622,12 +647,17 @@ class FakeBody:
     only under the body's arbitration, and, from #9484's body on, "reason", last, whatever its
     switches (lamp_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
     joints and whether the lamp sleeps are kept values, as a lamp keeps them: body/limits,
-    body/joint_states, expression/state and expression/sleep_claim (night-sleep on)."""
+    body/joint_states, expression/state and expression/sleep_claim (night-sleep on). Each takes a
+    lamp's time (GESTURE_SECONDS, a move's frames, a folded lamp's stand first) unless the bridge,
+    or ``fast``, is fast. Its body/limits, as a product lamp's today, name no gestures and no reach
+    unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH)."""
 
     def __init__(
         self,
         bridge: FakeBridge,
         *,
+        fast: bool | None = None,
+        folded: bool = False,
         drop: bool = False,
         why: str | None = None,
         reason: str | None = None,
@@ -639,6 +669,8 @@ class FakeBody:
         limits: dict[str, Any] = LIMITS,
     ) -> None:
         self.bridge = bridge
+        self.fast = bridge.fast if fast is None else fast
+        self.folded = folded  # stands up first, at its first gesture or move
         self.drop, self.why, self.reason, self.silent, self.after = drop, why, reason, silent, after
         self.fields: dict[str, Any] | None = None  # a drop's message past name and state, exactly, when set
         self.stale = stale  # an earlier send of the same name is told of first: its over
@@ -654,6 +686,19 @@ class FakeBody:
         bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
         bridge.remove_service("body/mood")
         self.mood_id = bridge.add_service("body/mood", self._mood)
+        if not self.fast:  # the lamp's clock goes on, said every 200 ms, as Expression says it
+            threading.Thread(target=self._clock, name="simulated lamp clock", daemon=True).start()
+
+    def _clock(self) -> None:
+        began = time.monotonic()
+        while not self.bridge._closed.wait(0.2):
+            with self.bridge.lock:
+                state = self.bridge.kept.get("expression/state")
+                if not isinstance(state, dict):
+                    continue
+                stamp = dict(state["stamp"], at_us=5_000_000_000 + int((time.monotonic() - began) * 1e6), seq=state["stamp"]["seq"] + 1)
+                said = dict(state, stamp=stamp)
+            self.bridge.emit("expression/state", said, keep=True)
 
     def known_to(self, conn: Lamp) -> FakeBody:
         """Wait until a connection made before the body came sees it: its body/mood and topics."""
@@ -667,7 +712,9 @@ class FakeBody:
         return self
 
     def sleeps(self, asleep: bool) -> None:
-        self.bridge.kept["expression/state"] = expression(asleep)
+        with self.bridge.lock:
+            stamp = self.bridge.kept["expression/state"]["stamp"]
+            self.bridge.kept["expression/state"] = dict(expression(asleep), stamp=stamp)
 
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.bridge.record:
@@ -688,10 +735,24 @@ class FakeBody:
             self.bridge.emit("body/gesture", {"name": name, "state": "began"})
             self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         elif name and not self.silent:
-            threading.Thread(target=self._play, args=(name,), daemon=True).start()
+            threading.Thread(target=self._play, args=(name, request), daemon=True).start()
         return {"sent": True}
 
-    def _play(self, name: str) -> None:
+    def _takes(self, name: str, request: dict[str, Any]) -> float:
+        """How long the body plays it, a folded lamp's stand first: none when fast."""
+        if self.fast:
+            return 0.0
+        move = request.get("move")
+        if isinstance(move, dict) and isinstance(move.get("frames"), list) and isinstance(move.get("step_ms"), int):
+            seconds = max(0, len(move["frames"]) - 1) * move["step_ms"] / 1000
+        else:
+            seconds = GESTURE_SECONDS.get(name, 3.0)
+        if self.folded:
+            self.folded = False
+            seconds += STAND_UP_SECONDS
+        return seconds
+
+    def _play(self, name: str, request: dict[str, Any]) -> None:
         if self.stale:
             self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         time.sleep(self.after)
@@ -703,36 +764,97 @@ class FakeBody:
             self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
-        time.sleep(self.after)
+        time.sleep(self.after + self._takes(name, request))
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         self.told.set()
 
 
-class FakeRing:
-    """The ring's word on each light asked for on light/request (lamp-voice; lamp_msgs LightReached,
-    #1146, and LightOutranked, #940): light/reached {source, light} once it has shown it on resting
-    frames for 350 ms (here 50 ms), or light/outranked {source, by} when it holds it under another;
-    events, kept nowhere, said for a request that holds, never for one given back. ``says``:
-    "reached", "outranked" (by ``by``) or None, as while the lamp talks."""
+# The person's own light, the ring's base setting (light/state), as the reference's example says it;
+# what the ring shows said every RING_TICK s (1.2 a second on a lamp), light/reached again every
+# RING_REPEAT of them (about 4 s).
+BASE_LIGHT = {"on": True, "colour": "orange", "level": 2}
+RING_TICK, RING_REPEAT = 0.8, 5
 
-    def __init__(self, bridge: FakeBridge, says: str | None = "reached", by: str = "skill:dance") -> None:
+
+class FakeRing:
+    """The ring (lamp-voice's ring worker) and its word on each light asked for on light/request:
+    it holds one request a claim's source, a give-back (until now) letting it go and a renewal
+    keeping its place, and shows the newest of the highest priority held, else the person's own
+    light (light/state); light/drawn says what it shows. Its word on a request that holds, never
+    on a give-back: light/reached {source, light} once it shows it on resting frames for 350 ms
+    (lamp_msgs LightReached, #1146), said again about every 4 s while it does, or
+    light/outranked {source, by} when it holds it under another (LightOutranked, #940).
+    ``says``: "reached" (the ring's own word, as it holds them), "outranked" (always, by ``by``)
+    or None, as while the lamp talks. Fast (the bridge's, or ``fast``): its word in 50 ms, and
+    not again."""
+
+    PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
+
+    def __init__(
+        self, bridge: FakeBridge, says: str | None = "reached", by: str = "skill:dance", *, fast: bool | None = None
+    ) -> None:
         self.bridge, self.says, self.by = bridge, says, by
+        self.fast = bridge.fast if fast is None else fast
+        self._lock = threading.Lock()
+        self._held: dict[str, tuple[int, int, dict[str, Any], int]] = {}  # source: priority, place, light, until
+        self._places = itertools.count(1)
         bridge.add_topic("light/reached", "lamp_msgs/LightReached", kind="event")
         bridge.add_topic("light/outranked", "lamp_msgs/LightOutranked", kind="event")
+        bridge.add_topic("light/state", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        bridge.add_topic("light/drawn", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.on_publish.append(self._heard)
+        if not self.fast:
+            threading.Thread(target=self._showing, name="simulated ring", daemon=True).start()
+
+    def _now(self) -> int:
+        state = self.bridge.kept.get("expression/state")
+        return state["stamp"]["at_us"] if isinstance(state, dict) else 0
+
+    def _shown(self, now: int) -> tuple[str, dict[str, Any]] | None:
+        """What it shows of what is held, dropping what has lapsed: under the lock."""
+        self._held = {source: held for source, held in self._held.items() if held[3] > now}
+        if not self._held:
+            return None
+        source, (_, _, light, _) = max(self._held.items(), key=lambda each: (each[1][0], each[1][1]))
+        return source, light
 
     def _heard(self, topic: str, request: Any) -> None:
-        if topic != "light/request" or not isinstance(request, dict) or not self.says:
+        if topic != "light/request" or not isinstance(request, dict):
             return
-        claim, now = request.get("claim") or {}, self.bridge.kept["expression/state"]["stamp"]["at_us"]
-        if claim.get("until_us", 0) <= now + 100_000:  # given back (asked until now): nothing said
+        claim, light = request.get("claim") or {}, request.get("light")
+        source, until, now = claim.get("source"), claim.get("until_us", 0), self._now()
+        with self._lock:
+            if until <= now + 100_000:  # given back (asked until now): nothing said
+                self._held.pop(source, None)
+                holds = False
+            else:
+                priority = self.PRIORITIES.index(claim["priority"]) if claim.get("priority") in self.PRIORITIES else 0
+                place = self._held[source][1] if source in self._held else next(self._places)  # a renewal keeps it
+                self._held[source] = (priority, place, light, until)
+                holds = True
+            shown = self._shown(now)
+        self.bridge.emit("light/drawn", shown[1] if shown else self.bridge.kept["light/state"], keep=True)
+        if not holds or not self.says:
             return
-        said = (
-            ("light/reached", {"source": claim.get("source"), "light": request.get("light")})
-            if self.says == "reached"
-            else ("light/outranked", {"source": claim.get("source"), "by": self.by})
-        )
-        threading.Timer(0.05, self.bridge.emit, said).start()
+        if self.says == "outranked":
+            said = ("light/outranked", {"source": source, "by": self.by})
+        elif shown is not None and shown[0] == source:
+            said = ("light/reached", {"source": source, "light": light})
+        else:
+            said = ("light/outranked", {"source": source, "by": shown[0] if shown else self.by})
+        threading.Timer(0.05 if self.fast else 0.35, self.bridge.emit, said).start()
+
+    def _showing(self) -> None:
+        """What it shows, said about every 0.8 s as the lamp does (1.2 a second), and light/reached
+        again about every 4 s while a light of a program shows."""
+        tick = 0
+        while not self.bridge._closed.wait(RING_TICK):
+            tick += 1
+            with self._lock:
+                shown = self._shown(self._now())
+            self.bridge.emit("light/drawn", shown[1] if shown else self.bridge.kept["light/state"], keep=True)
+            if shown is not None and tick % RING_REPEAT == 0 and self.says == "reached":
+                self.bridge.emit("light/reached", {"source": shown[0], "light": shown[1]})
 
 
 # think/slow's answers, as the lamp's agent gives them on the bridge.
@@ -740,6 +862,10 @@ class FakeRing:
 STORE = "0123456789abcdef0123456789abcdef"
 ANSWER = "Sunny tomorrow, 24 C."
 EVENTS = "think/slow/events"
+# What the lamp's agent says as it works, the bridge's progress lines (lampOS/dev/bridge slow.rs),
+# about one a second.
+PROGRESS = ("Reading the request", "Looking it up", "Writing the answer")
+AGENT_PACE = 1.0
 
 
 class FakeAgent:
@@ -763,8 +889,12 @@ class FakeAgent:
         delay: float = 0.0,
         other_store_first: bool = False,
         uncertain: bool = False,
+        fast: bool | None = None,
     ) -> None:
         self.bridge = bridge
+        # Fast: at once, its steps tasks/step's (call, reply). Else as the lamp's agent: queued,
+        # starting, a progress line about every second (kind progress, about), then its end.
+        self.fast = bridge.fast if fast is None else fast
         self.end = end  # the final state: finished, failed, stopped, needs_input or unknown
         self.error = error
         self.answer = answer
@@ -787,6 +917,30 @@ class FakeAgent:
         if self.uncertain:
             raise RuntimeError(f"confirmation outcome unknown for {STORE}:42; listen for its events before resubmitting")
         return {"task_id": "42", "store": STORE}
+
+    def _as_the_agent(self, emit: Callable[[dict[str, Any]], None]) -> None:
+        """The task as a lamp's agent goes, over a few seconds: queued, starting, a progress line
+        about every second as the bridge says them (kind progress, its changes counted from 0, the
+        agent's own words in about), then its end."""
+        emit(self._event("queued"))
+        if self.other_store_first:  # the same number in another store: never this task's
+            emit(self._event("finished", store="f" * 32, answer="Another store's task 42: not this answer.", untrusted=True))
+        time.sleep(AGENT_PACE / 2)
+        emit(self._event("starting"))
+        for n, about in enumerate(PROGRESS):
+            time.sleep(AGENT_PACE)
+            step = {"task": 42, "store_id": STORE, "kind": "progress", "n": n, "run": 1, "tool": "",
+                    "at_unix_ms": int(time.time() * 1000), "about": about, "untrusted": True}
+            emit(self._event("working", untrusted=True, step=step))
+        if not self.ends:
+            return
+        time.sleep(AGENT_PACE / 2 + self.delay)
+        if self.end == "finished":
+            emit(self._event("finished", answer=self.answer, untrusted=True))
+        elif self.error:
+            emit(self._event(self.end, error=self.error))
+        else:
+            emit(self._event(self.end))
 
     def _event(self, state: str, *, store: str = STORE, task_id: str = "42", **more: Any) -> dict[str, Any]:
         return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
@@ -813,6 +967,9 @@ class FakeAgent:
         time.sleep(0.01)  # the bridge says queued once it has answered
         if self.uncertain:
             emit(self._event("unknown", error="agent handoff outcome is uncertain; do not blindly resubmit"))
+            return
+        if not self.fast:
+            self._as_the_agent(emit)
             return
         emit(self._event("queued"))
         emit(self._event("queued", task_id="41"))  # another task's

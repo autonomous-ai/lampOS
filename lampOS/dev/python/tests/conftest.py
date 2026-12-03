@@ -30,8 +30,14 @@ from lamp.testing import (  # noqa: F401
     FakeBridge,
     FakeRing,
     expression,
-    lamp_bridge,
 )
+from lamp.testing import lamp_bridge as _lamp_bridge
+
+
+def lamp_bridge(**options: Any) -> FakeBridge:
+    """lamp.testing's, quick (fast=True) unless asked otherwise: the tests' own, and the
+    tutorials', which load this file by its path."""
+    return _lamp_bridge(**{"fast": True, **options})
 
 
 class FakeApps:

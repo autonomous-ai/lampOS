@@ -30,7 +30,7 @@ def test_the_module_functions_use_the_first_connection(bridge):
 
 
 def test_a_second_lamp_is_its_own_connection_and_leaves_the_default(bridge):
-    second_bridge = lamp_bridge()
+    second_bridge = lamp_bridge(fast=True)
     try:
         first = lamp.connect("127.0.0.1", bridge.port)
         other = lamp.connect("127.0.0.1", second_bridge.port)
