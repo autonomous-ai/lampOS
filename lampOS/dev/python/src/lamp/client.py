@@ -21,6 +21,7 @@ import math
 import numbers
 import os
 import re
+import secrets
 import socket
 import stat
 import sys
@@ -129,6 +130,10 @@ _LIGHT_SEEN = 2.0
 # Each light this program asks for without a source is the next of these (skill:NAME, then
 # skill:NAME#2 ...): the ring keeps one light a source, so lights never share one by default.
 _glow_numbers = itertools.count(1)
+# This run of the program, at random: a light's claim on the ring is named for its owner, this run
+# and its number, so two programs, or two runs of one, never share one (Builder #4's P2 on #9506
+# at 3a32103ada: two processes both said skill:move, and one's give-back took the other's light).
+_RUN = secrets.token_hex(3)
 # This program's connections, for one owner of a light per program (Lamp._held_elsewhere), and
 # the lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2
 # on #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
@@ -579,11 +584,12 @@ class Lamp:
         person: as a skill, it gives way to talk.
 
         The ring keeps one light a source, and shows the highest priority held, the newest of
-        equal priority. Each light is its own claim there, named for the program and numbered:
-        skill:NAME, then skill:NAME#2, #3 ... in turn, so lights held at once never take each
-        other's place (the newest shows, and releasing it shows the one under it again), and the
-        ring's word on a light, or its give-back however late, is that light's alone (Builder
-        #4's P2s on #9506). ``source`` is its owner here: unless given, each light is its own; a
+        equal priority. Each light is its own claim there, named for its owner (``source``, else
+        skill:NAME, the program's), this run of the program and the light's number, as
+        skill:my-show#3fa9c1-2, so lights held at once never take each other's place (the newest
+        shows, and releasing it shows the one under it again), and the ring's word on a light, or
+        its give-back however late, is that light's alone, whatever else runs (Builder #4's P2s
+        on #9506). ``source`` is its owner here: unless given, each light is its own; a
         light given an owner another light of this connection holds replaces that one, which is
         given back once this one is asked; one another connection of this program holds is a
         ValueError: one owner per program. The ring keeps 16 sources at once, the lamp's own
@@ -612,8 +618,7 @@ class Lamp:
             _check_source(source)
         # Its own claim on the ring, every light (the second reader's P2 on #9479; Builder #4's
         # P2s on #9506): the ring's words and a late give-back name one claim, never another's.
-        number = next(_glow_numbers)
-        claimed = f"skill:{program_move_name()}" + (f"#{number}" if number > 1 else "")
+        claimed = _claim_name(f"skill:{program_move_name()}" if source is None else source, next(_glow_numbers))
         owner = claimed if source is None else source
         glow = Glow(self, {"source": claimed, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds, owner)
         with self._cond:
@@ -2074,6 +2079,7 @@ class _Outbox:
         self._sending = False
         self._sending_number = 0  # the frame being written, while one is
         self._lost_from: int | None = None  # once closed: the first frame that never went out
+        self._queued = 0  # the number of the newest frame queued, gone out or not
         self._numbers = itertools.count(1)
         self._went_out = 0  # the number of the last frame handed whole to the network
 
@@ -2093,7 +2099,7 @@ class _Outbox:
                 if self._data < self._room:
                     break
                 self._cond.wait(_SLICE if left is None else min(left, _SLICE))
-            number = next(self._numbers)
+            number = self._queued = next(self._numbers)
             self._frames.append((None, 0, frame, number, marks))
             self._data += 1
             self._cond.notify_all()
@@ -2108,7 +2114,8 @@ class _Outbox:
                 return True  # the bridge never heard of it: neither goes
             if self._controls >= self._controls_room:
                 return False
-            self._frames.append((kind, key, frame, next(self._numbers), None))
+            self._queued = next(self._numbers)
+            self._frames.append((kind, key, frame, self._queued, None))
             self._controls += 1
             self._cond.notify_all()
             return True
@@ -2164,12 +2171,13 @@ class _Outbox:
             self._cond.notify_all()
 
     def newest(self) -> int:
-        """The number of the newest frame not gone out whole yet (queued, or being written); 0
-        when every one has."""
+        """The number of the newest frame queued so far, gone out or not; 0 for none: what a flush
+        waits to see settled. Never what is left in the queue, which a connection ending empties
+        (Reviewer-three's P2 on #9506 at 3a32103ada: a flush that looked just after the peer
+        went found nothing queued and said all had gone out): wait_settled says then whether
+        any of it was lost."""
         with self._cond:
-            if self._frames:
-                return self._frames[-1][3]
-            return self._sending_number if self._sending else 0
+            return self._queued
 
     def wait_settled(self, number: int, deadline: float | None) -> bool | None:
         """Wait until every frame up to ``number`` is settled: gone out whole, or taken back, as a
@@ -2267,6 +2275,15 @@ def _same_light(said: Any, asked: dict[str, Any]) -> bool:
     if not isinstance(said, dict):
         return False
     return all(said.get(key) == asked.get(key) for key in ("on", "colour", "level", "pattern"))
+
+
+def _claim_name(base: str, number: int) -> str:
+    """A light's claim on the ring: ``base`` (its owner, or skill:NAME), this run's nonce and the
+    light's number, as skill:red#3fa9c1-2, within the body's Source bounds (crates/body moves.rs:
+    1 to 64 bytes, no control characters): the base cut at a character's edge to leave room."""
+    tail = f"#{_RUN}-{number}"
+    room = _MOST_SOURCE_BYTES - len(tail.encode())
+    return base.encode()[:room].decode("utf-8", "ignore") + tail
 
 
 def _listed(names: Sequence[str]) -> str:
