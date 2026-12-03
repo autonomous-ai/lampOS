@@ -238,7 +238,8 @@ The launcher sets `LAMP_APP` to the deployed program's name; in Python,
 
 If it crashes, run `lm logs NAME` to see the error and `lm stop NAME` to stop
 the restarts. Fix the file, then deploy it again. Deploying the same name replaces
-the previous program. An endless loop also ends with `lm stop NAME`.
+the previous program. In `lm sim`, a redeploy or stop/start discards the previous
+run's pending restart delay. An endless loop also ends with `lm stop NAME`.
 If you interrupt a deploy, start, stop or removal, check `lm apps` before retrying:
 Ctrl-C stops your wait, and the lamp may still finish the request.
 

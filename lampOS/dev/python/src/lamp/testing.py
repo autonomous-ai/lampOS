@@ -1228,7 +1228,7 @@ class SimApps:
                 app = {"name": name, "kept": [], "process": None}
                 self._apps[name] = app
             app.update(entry=entry, always=restart == "always", state="stopped", pid=None, started=None,
-                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=0)
+                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=app.get("run", 0))
             self._say(app, "deployed", "bridge")
             self._start_now(app)
             return self._status(app)
@@ -1334,7 +1334,8 @@ class SimApps:
         if self.bridge._closed.wait(wait):
             return
         with self._lock:
-            if app.get("state") == "restarting" and app["wanted"] and self._apps.get(app["name"]) is app:
+            if (app.get("state") == "restarting" and app["wanted"] and app["run"] == run
+                    and self._apps.get(app["name"]) is app):
                 app["restarts"] += 1
                 self._start_now(app)
 

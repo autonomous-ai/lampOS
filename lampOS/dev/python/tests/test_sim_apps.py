@@ -250,3 +250,32 @@ def test_long_log_lines_are_read_in_bounded_chunks_without_losing_the_tail():
         assert ''.join(line for _, line in said) == raw.replace(b'\r', b'').replace(b'\n', b'').decode()
     finally:
         bridge.close()
+
+
+@pytest.mark.parametrize('action', ['redeploy', 'stop-start'])
+def test_a_replaced_crashing_run_cannot_restart_the_new_run_early(tmp_path, monkeypatch, action):
+    monkeypatch.setattr(lamp.testing, 'APP_FIRST_WAIT', 0.3)
+    path = tmp_path / 'crash.py'
+    path.write_text('raise SystemExit(1)\n')
+    bridge = lamp_bridge(fast=True)
+    SimApps(bridge)
+    try:
+        with lamp.connect(f'127.0.0.1:{bridge.port}') as conn:
+            conn.deploy(path)
+            until(lambda: conn.apps()[0]['state'] == 'restarting')
+            # Keep the old 0.3 s timer alive while the new run waits a full second. The old
+            # timer must not start that run early or create a second chain of restart timers.
+            monkeypatch.setattr(lamp.testing, 'APP_FIRST_WAIT', 1.0)
+            if action == 'redeploy':
+                conn.deploy(path)
+            else:
+                conn.stop_app('crash')
+                conn.start_app('crash')
+            until(lambda: conn.apps()[0]['state'] == 'restarting')
+            time.sleep(0.5)
+            assert conn.apps()[0]['restarts'] == 0
+            until(lambda: conn.apps()[0]['restarts'] == 1)
+            conn.stop_app('crash')
+            assert conn.apps()[0]['state'] == 'stopped'
+    finally:
+        bridge.close()
