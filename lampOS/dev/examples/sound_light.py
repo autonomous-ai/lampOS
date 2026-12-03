@@ -51,5 +51,5 @@ def main(address=None):
                 lamp.publish("light/command", original)  # Best effort; no atomic ownership token.
 
 
-if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+if __name__ == "__main__":  # Ctrl-C ends it quietly (exit 130), after the finally above
+    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))
