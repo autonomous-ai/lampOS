@@ -5004,6 +5004,8 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
         door.with_ros(true)
     })
     .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
     // Before hello.
     let mut early = connect(&lamp, "/v1").await.unwrap();
     let _welcome = next(&mut early).await;
@@ -5031,12 +5033,14 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
     ))
     .await
     .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(400), next(&mut bus))
-            .await
-            .is_err(),
-        "a door op on a ros connection is read by nobody"
-    );
+    // The session reads only Foxglove frames: whatever it says to a door
+    // op, it is no door reply (no `re`, no `ok`), and no door op was run.
+    if let Ok(told) = tokio::time::timeout(Duration::from_millis(400), next(&mut bus)).await {
+        assert!(
+            told.get("re").is_none() && told.get("ok").is_none(),
+            "a door op on a ros connection was answered as one: {told}"
+        );
+    }
 }
 
 /// One pairing holds as many `ros` connections at once as the door holds of
@@ -5050,6 +5054,8 @@ async fn a_pairing_holds_its_ros_connections_and_the_next_waits_for_a_place() {
         door.with_ros(true)
     })
     .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
     // Room for the held ros connections and more from this one address (the
     // door's own per-address bound is a different limit).
     lamp.shared.set_limits(server::Limits {
@@ -5130,6 +5136,8 @@ async fn a_ros_sessions_door_ops_run_as_its_client_through_the_doors_own_gates()
         |door, _| door.with_ros(true),
     )
     .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
     // `speak` and `bus`, not `body`.
     let _held = paired(&lamp, json!(["bus", "speak"]), 51).await;
     let keys = Ed25519KeyPair::from_seed_unchecked(&[51; 32]).unwrap();

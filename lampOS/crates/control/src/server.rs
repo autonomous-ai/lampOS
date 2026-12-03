@@ -279,6 +279,9 @@ pub struct Shared {
     refused_logged: Mutex<HashMap<std::net::IpAddr, Instant>>,
     /// The `ros` connections each pairing holds now (`crate::ros_door`).
     ros_places: crate::ros_door::Counts,
+    /// What a ROS-style session runs on, set once at start (`set_ros_layer`):
+    /// the feeds of the whole lamp, its bus and its service router.
+    ros_layer: OnceLock<crate::ros_door::Layer>,
     /// The manage helper's socket, root's, which installs, lists and
     /// removes pushed skills (`crate::push`).
     manage: Mutex<Option<PathBuf>>,
@@ -619,6 +622,7 @@ impl Shared {
             peers: Mutex::new(HashMap::new()),
             refused_logged: Mutex::new(HashMap::new()),
             ros_places: crate::ros_door::Counts::default(),
+            ros_layer: OnceLock::new(),
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
@@ -1049,6 +1053,7 @@ impl Shared {
                 peers: Mutex::new(HashMap::new()),
                 refused_logged: Mutex::new(HashMap::new()),
                 ros_places: crate::ros_door::Counts::default(),
+                ros_layer: OnceLock::new(),
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
@@ -1719,6 +1724,31 @@ impl Shared {
         *self.private.lock().expect("private") = Some(private);
     }
 
+    /// The ROS-style layer's own parts, once: its feeds (one for the lamp,
+    /// reading the privacy switch as the door does), the bus a client's own
+    /// topics go on, and the router of service calls.
+    pub fn set_ros_layer(
+        self: &Arc<Self>,
+        bus: Option<lamp_bus::Bus>,
+        router: Arc<dyn crate::ros::session::Router>,
+    ) {
+        let weak = Arc::downgrade(self);
+        let private: crate::ros::feeds::Private =
+            Arc::new(move || weak.upgrade().is_none_or(|shared| shared.is_private()));
+        let feeds = Arc::new(crate::ros::feeds::Feeds::new(
+            Arc::new(crate::ros::rules::AllowRules(
+                crate::ros::allow::Allow::built_in(),
+            )),
+            private.clone(),
+        ));
+        let _ = self.ros_layer.set(crate::ros_door::Layer {
+            feeds,
+            private,
+            bus,
+            router,
+        });
+    }
+
     fn is_private(&self) -> bool {
         self.private
             .lock()
@@ -1833,6 +1863,36 @@ impl Shared {
         if let Some(outbox) = waiting.outbox.upgrade() {
             let _ = outbox.send(crate::app_remember::answer_of(waiting.re, &went.outcome).into());
         }
+    }
+
+    /// What `ros::session::run` is given for `client`: its grants as the door
+    /// holds them now, the lamp's name, and the layer's parts; none while the
+    /// layer is not set up or its door ops could not be made.
+    fn ros_ctx(
+        &self,
+        client: &str,
+        ops: Option<crate::ros_door::ConnOps>,
+        quiet: Duration,
+    ) -> Option<crate::ros::session::Ctx> {
+        let layer = self.ros_layer.get()?;
+        let ops: Arc<dyn crate::ros::session::DoorOps> = Arc::new(ops?);
+        let (lamp, grants) = {
+            let door = self.door.lock().expect("door");
+            let grants = door.clients().get(client)?.grants.clone();
+            (door.lamp_name(), grants)
+        };
+        Some(crate::ros::session::Ctx {
+            client: client.to_owned(),
+            grants,
+            lamp,
+            quiet,
+            private: layer.private.clone(),
+            ops,
+            router: layer.router.clone(),
+            feeds: layer.feeds.clone(),
+            bus: layer.bus.clone(),
+            reread: crate::ros::channels::REREAD_EVERY,
+        })
     }
 
     /// A connection made inside the lamp for `client`'s ROS-style session,
@@ -2478,7 +2538,7 @@ async fn connection<S>(
     app: Option<crate::app_socket::AppPeer>,
     inside: Option<String>,
 ) where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
     let reporter = run.then(|| shared.action_reporter());
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
@@ -2882,12 +2942,13 @@ async fn connection<S>(
                     // session's (`crate::ros_door`): no door op is read on it
                     // again, and its place is given back when it ends.
                     if ros_place.is_some() {
-                        let lamp = shared.door.lock().expect("door").lamp_name();
                         let client = session.client().unwrap_or_default().to_owned();
                         let ops = shared
                             .conn_ops(&client, session.app_peer().cloned(), remote)
                             .await;
-                        crate::ros_door::hand_over(&mut socket, &lamp, quiet, ops).await;
+                        if let Some(ctx) = shared.ros_ctx(&client, ops, quiet) {
+                            crate::ros::session::run(&mut socket, ctx).await;
+                        }
                         break;
                     }
                     if session.client().is_some() {

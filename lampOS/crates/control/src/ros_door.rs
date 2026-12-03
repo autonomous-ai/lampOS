@@ -122,25 +122,32 @@ pub fn server_info(lamp: &str) -> Value {
     })
 }
 
-/// What the ROS-style session (h3's `ros::session`, ten's service router)
-/// runs door ops with: one connection's own door session, so every op passes
-/// the gates its client's own connection would (grants, leases, rates, quiet
-/// hours, safety). Replaced by `use ros::session::DoorOps` when that lands;
-/// the shape is the three builders' agreed one (doorops-seam-nine.md).
-pub trait DoorOps: Send + Sync {
-    /// One door request WITHOUT `id` and `re` ({"op":"say","text":..}); the
-    /// door's reply as the client would get it, without `re`:
-    /// {"ok":true,..} or {"ok":false,"error":{"code","why","retry_ms"?}}.
-    /// For `say`, `sound` and `look` the reply comes after the door's own
-    /// `done`, merged as `reply["done"] = {"how", "why"?, ..}`.
-    fn op(
-        &self,
-        request: Value,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send + '_>>;
-    /// The door's own events of this client that are not an op's reply
-    /// (`task.progress`, `task.done`, lease events), taken once; a second
-    /// call gets a receiver that is already closed.
-    fn events(&self) -> tokio::sync::mpsc::Receiver<Value>;
+pub use crate::ros::session::DoorOps;
+
+/// What a ROS-style session runs on besides its own connection, made once
+/// by `Shared::set_ros_layer`.
+pub struct Layer {
+    pub feeds: std::sync::Arc<crate::ros::feeds::Feeds>,
+    pub private: crate::ros::feeds::Private,
+    pub bus: Option<lamp_bus::Bus>,
+    pub router: std::sync::Arc<dyn crate::ros::session::Router>,
+}
+
+/// The router until the service router lands: every call fails, as the kit's
+/// service that is not there does.
+pub struct NotYet;
+
+impl crate::ros::session::Router for NotYet {
+    fn call<'a>(
+        &'a self,
+        _: &'a dyn DoorOps,
+        service: &'a str,
+        _: Value,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>>
+    {
+        let said = format!("{service}: not yet");
+        Box::pin(async move { Err(said) })
+    }
 }
 
 /// The longest an op's `done` is waited for after its reply, in seconds.
@@ -342,35 +349,6 @@ impl DoorOps for ConnOps {
             .expect("events")
             .take()
             .unwrap_or_else(|| tokio::sync::mpsc::channel(1).1)
-    }
-}
-
-/// Until the session of `crate::ros` is in place: the connection is the
-/// ROS-style session's from here, so this says `serverInfo` and holds it
-/// open, reading nothing it understands, until the client closes or says
-/// nothing for `quiet` (a ping or pong counts). No door op is read on it.
-pub async fn hand_over<S>(
-    socket: &mut tokio_tungstenite::WebSocketStream<S>,
-    lamp: &str,
-    quiet: std::time::Duration,
-    _ops: Option<ConnOps>,
-) where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
-    use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::Message;
-    if socket
-        .send(Message::text(server_info(lamp).to_string()))
-        .await
-        .is_err()
-    {
-        return;
-    }
-    loop {
-        match tokio::time::timeout(quiet, socket.next()).await {
-            Ok(Some(Ok(Message::Text(_) | Message::Ping(_) | Message::Pong(_)))) => {}
-            _ => return,
-        }
     }
 }
 
