@@ -50,3 +50,24 @@ test('a second listener on an event topic gets no old event', async (t) => {
   assert.deepEqual((await a.next()).value, { text: 'new' });
   await a.return();
 });
+
+test('a latest topic that goes and comes back empty gives a new listener nothing old (the Reviewer\'s second HOLD on #9545)', async (t) => {
+  const { fake, ros } = await start(t);
+  const until = async (check, what) => { for (let i = 0; i < 300 && !check(); i += 1) await sleep(10); assert.ok(check(), `never: ${what}`); };
+  fake.ros.addTopic('demo/reborn', 'json', 'latest', { generation: 'old' });
+  const a = await ros.listen('demo/reborn', { timeout: 300 });
+  assert.deepEqual((await a.next()).value, { generation: 'old' });
+  fake.ros.expire('demo/reborn');
+  await until(() => !ros.topics().some((x) => x.topic === 'demo/reborn'), 'gone');
+  fake.ros.addTopic('demo/reborn', 'json', 'latest');
+  await until(() => [...fake.ros.sessions.values()].some((s) => [...s.subs.values()].includes('demo/reborn')), 'subscribed again');
+  assert.equal(fake.ros.channels.get('demo/reborn').kept, null);
+  const b = await ros.listen('demo/reborn', { timeout: 300 });
+  await assert.rejects(b.next(), Timeout, 'the old generation\'s value is not given');
+  fake.ros.publish('demo/reborn', { generation: 'new' });
+  assert.deepEqual((await b.next()).value, { generation: 'new' });
+  assert.deepEqual((await a.next()).value, { generation: 'new' }, 'the first listener follows the topic back');
+  const c = await ros.listen('demo/reborn', { timeout: 300 });
+  assert.deepEqual((await c.next()).value, { generation: 'new' }, 'the new generation\'s kept value is given');
+  await a.return(); await b.return(); await c.return();
+});
