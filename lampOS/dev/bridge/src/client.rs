@@ -537,6 +537,17 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
+        // What stays on the lamp is told by the lamp's own parts alone: one
+        // a client wrote would be taken as theirs (the voice's "why did you
+        // do that?" reads what the lamp did).
+        if lamp_msgs::STAYS_ON_THE_LAMP.contains(&channel.topic.as_str()) {
+            let why = format!(
+                "{} stays on the lamp: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
         let bus = self.shared.config.bus.clone();
         let declared = bus.declaration(&channel.topic).ok().flatten();
         let undeclared = declared.is_none();
@@ -585,7 +596,11 @@ impl Client {
         // and one declared here would refuse them.
         let declare = channel.lamp_kind.is_some()
             && undeclared
-            && (new || self.shared.client_topics().is_made(&channel.topic));
+            && (new || self.shared.client_topics().is_made(&channel.topic))
+            // Nor one of the lamp's own topics that isn't on the bus yet
+            // (after a boot, or a part that is off): lamp-bus has no
+            // undeclare, so its own publisher would be refused for good.
+            && lamp_msgs::declaration_of(&channel.topic).is_none();
         // Each message reads the topic's subscribers again before it goes
         // (lamp-bus otherwise reads them at most every 200 ms): a reader the
         // bridge bound for any client's subscribe before this message hears
