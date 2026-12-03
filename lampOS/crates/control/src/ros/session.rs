@@ -372,6 +372,13 @@ impl Session {
                 let why = format!("channel {} is advertised already", channel.id);
                 return self.status(wire::ERROR, &why).await;
             }
+            if self.commands.len() >= publish::MOST_CHANNELS {
+                let why = format!(
+                    "{} command channels for a connection, the most at once",
+                    publish::MOST_CHANNELS
+                );
+                return self.status(wire::ERROR, &why).await;
+            }
             self.commands.insert(channel.id, channel.topic);
             return Ok(());
         }
@@ -808,6 +815,43 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("held by a subscription"),
+            "{told}"
+        );
+    }
+
+    /// A client may hold only [`publish::MOST_CHANNELS`] command channels: one
+    /// advertising `light/request` on a new channel number again and again
+    /// is told no from the 17th, and is not kept in memory past it.
+    #[tokio::test]
+    async fn command_channels_are_held_to_the_channel_cap_as_a_clients_own_are() {
+        let (mut client, _task) = start(&["light"], Arc::default()).await;
+        for _ in 0..3 {
+            frame(&mut client).await;
+        }
+        let ask = |id: u32| {
+            json!({"op": "advertise", "channels": [
+                {"id": id, "topic": "light/request", "encoding": "json"}]})
+        };
+        for id in 1..=publish::MOST_CHANNELS as u32 {
+            client
+                .send(Message::text(ask(id).to_string()))
+                .await
+                .unwrap();
+        }
+        client
+            .send(Message::text(
+                ask(publish::MOST_CHANNELS as u32 + 1).to_string(),
+            ))
+            .await
+            .unwrap();
+        let told = json_frame(&mut client).await;
+        assert_eq!(told["op"], "status", "{told}");
+        assert_eq!(told["level"], 2, "{told}");
+        assert!(
+            told["message"]
+                .as_str()
+                .unwrap()
+                .contains("command channels"),
             "{told}"
         );
     }
