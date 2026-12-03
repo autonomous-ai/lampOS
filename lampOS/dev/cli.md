@@ -228,7 +228,9 @@ started heartbeat; lm logs heartbeat -f shows what it says
 
 A program that fails starts again, after 1 second, then 2, 4, up to 30. One that ends with
 exit 0 is finished, until `lm start` or the next deploy; `--always` starts it again after any
-exit. In a deployed program, `lamp.deployed()` gives its name.
+exit. In a deployed program, `lamp.deployed()` gives its name. A lamp whose library is older than
+yours gets yours with the program, about 1 MB, and `lm deploy` says so in one line: `shipped
+lampos-kit 0.1.46 with the program; the lamp has 0.1.23`.
 
 ## `apps` · List deployed programs
 
