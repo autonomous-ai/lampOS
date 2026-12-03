@@ -3149,4 +3149,79 @@ mod tests {
         );
         assert!(!asked_in(&calls), "not asked about the greeting");
     }
+
+    /// Repeated reminder asks cannot outlive an active turn's talking guard.
+    #[test]
+    fn reminder_pause_waits_for_the_whole_turn_then_its_quiet_boundary() {
+        for reminder_at_a_pause in [false, true] {
+            let moment = crate::moment::Moment::start(
+                Never,
+                crate::moment::Options {
+                    by_rule: true,
+                    reminder_at_a_pause,
+                    ..crate::moment::Options::new(Duration::from_secs(1), None)
+                },
+            )
+            .unwrap();
+            let mut hello = Hello::start(Never, Options::new(Duration::from_secs(1), None))
+                .unwrap()
+                .with_moment(moment);
+            let begun = hello.started + Duration::from_secs(20);
+            let mut ask_id = 0;
+            let mut check = |hello: &mut Hello, elapsed_ms: u64, expected: &str| {
+                ask_id += 1;
+                let now = begun + Duration::from_millis(elapsed_ms);
+                let ask = lamp_msgs::SkillAsk {
+                    ask: ask_id,
+                    skill: "stretch-break".into(),
+                    act: crate::moment::REMINDER.into(),
+                    person: None,
+                    away_min: None,
+                    there_s: None,
+                };
+                assert!(hello.asked_moment(&ask, now));
+                let decided = hello
+                    .moment_turn(now, 1_800_000_000_000 + elapsed_ms, Room::Quiet, Some(true))
+                    .expect("each fresh reminder ask is decided immediately");
+                assert_eq!(decided.decision.ask, Some(ask_id));
+                assert_eq!(decided.decision.by, crate::policy::RULE);
+                assert_eq!(
+                    decided.decision.choice, expected,
+                    "pause={reminder_at_a_pause}, elapsed={elapsed_ms} ms"
+                );
+                assert_eq!(
+                    decided.line.guard,
+                    (expected == "wait").then_some(Hold::Talking)
+                );
+            };
+            hello.voice(Voice::Listening, begun);
+            hello.heard(begun + Duration::from_millis(500), Some(1));
+            for elapsed_ms in [500, 1500, 2500] {
+                check(&mut hello, elapsed_ms, "wait");
+            }
+            hello.voice(Voice::Thinking, begun + Duration::from_secs(3));
+            for elapsed_ms in [3500, 4500, 5500, 6500] {
+                check(&mut hello, elapsed_ms, "wait");
+            }
+            hello.voice(Voice::Speaking, begun + Duration::from_secs(7));
+            for elapsed_ms in [7500, 8500, 9500] {
+                check(&mut hello, elapsed_ms, "wait");
+            }
+            hello.voice(Voice::Resting, begun + Duration::from_secs(10));
+            check(&mut hello, 12_999, "wait");
+            check(
+                &mut hello,
+                13_000,
+                if reminder_at_a_pause {
+                    "say_now"
+                } else {
+                    "wait"
+                },
+            );
+            if !reminder_at_a_pause {
+                check(&mut hello, 24_999, "wait");
+                check(&mut hello, 25_000, "say_now");
+            }
+        }
+    }
 }

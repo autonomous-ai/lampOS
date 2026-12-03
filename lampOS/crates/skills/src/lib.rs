@@ -10289,6 +10289,39 @@ impl Engine {
     /// end still to come: once a reload or the trigger's own end has closed
     /// its watch, nothing would ever give back what it held.
     pub fn still(&self, run: &Run, now_us: u64) -> Option<Vec<Call>> {
+        let (skill, trigger) = self.pending_trigger(run, now_us)?;
+        let run_item = run.from.as_ref().and_then(|(_, item)| item.as_deref());
+        Self::conditions_hold(
+            seen!(self, skill),
+            &self.holding,
+            self.sooner,
+            skill,
+            now_us,
+        )
+        .then(|| {
+            calls_with(
+                seen!(self, skill),
+                &self.picked,
+                skill,
+                trigger,
+                now_us,
+                &Value::Null,
+                run_item,
+                self.desk_time.then_some(self.clock),
+            )
+        })
+    }
+
+    /// Whether a held reminder may ask the Policy again. Its original trigger,
+    /// item and definition must still hold, but transient `[[while]]` gates
+    /// (notably the lamp speaking) must not stop renewal of a Policy wait.
+    /// This grants no execution: a `say_now` still goes through [`Self::still`].
+    pub fn reminder_pending(&self, run: &Run, now_us: u64) -> bool {
+        self.pending_trigger(run, now_us)
+            .is_some_and(|(skill, _)| skill.policy == "reminder")
+    }
+
+    fn pending_trigger(&self, run: &Run, now_us: u64) -> Option<(&Skill, Option<&Trigger>)> {
         let skill = self.skills.iter().find(|skill| skill.name == run.skill)?;
         let trigger = run
             .from
@@ -10352,26 +10385,7 @@ impl Engine {
                 .any(|(index, trigger)| holds(index, trigger, None))
                 .then_some(None)?,
         };
-        let run_item = run.from.as_ref().and_then(|(_, item)| item.as_deref());
-        Self::conditions_hold(
-            seen!(self, skill),
-            &self.holding,
-            self.sooner,
-            skill,
-            now_us,
-        )
-        .then(|| {
-            calls_with(
-                seen!(self, skill),
-                &self.picked,
-                skill,
-                trigger,
-                now_us,
-                &Value::Null,
-                run_item,
-                self.desk_time.then_some(self.clock),
-            )
-        })
+        Some((skill, trigger))
     }
 
     /// Remember lost eligibility even between trigger-topic publications:

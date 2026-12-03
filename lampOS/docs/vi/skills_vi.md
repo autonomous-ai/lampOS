@@ -1,6 +1,6 @@
 # Kỹ năng vật lý: tạo bằng giọng nói
 
-Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. Toàn bộ thiết
+Trang này dịch phần kỹ năng tạo bằng giọng nói và cập nhật nhắc việc bên dưới. Toàn bộ thiết
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
 
@@ -8070,3 +8070,19 @@ trống đặt ở đầu). Hàm `desk_time` của giọng nói đi cùng công 
 
 Kiểm thử (`crates/skills/src/lib.rs`):
 `a_wellbeing_note_says_the_sitting_only_with_the_switch`.
+
+## Nhắc việc đang chờ qua một lượt hội thoại (#9186)
+
+Khi `LAMP_REMINDER_WAITS_FOR_POLICY=on`, một lời nhắc đã nhận `wait` được
+hỏi lại Policy mỗi 2 giây, kể cả khi điều kiện `[[while]]` như
+`voice/state == resting` đang sai vì đèn nghe, nghĩ hoặc nói. Trigger gốc,
+mục được chọn và phiên bản định nghĩa theo lịch vẫn phải hợp lệ; một trigger
+đã hủy hoặc hết hạn không gia hạn lần giữ. Tổng thời gian vẫn giới hạn
+120 giây tính từ lần hỏi đầu, không bắt đầu lại khi hỏi lại.
+
+Hỏi lại không cho phép thực thi. Khi nhận `say_now`, kỹ năng kiểm tra lại toàn
+bộ điều kiện `[[while]]` trước khi nhìn hoặc nói. Policy chỉ cho qua sau ít
+nhất 3 giây yên lặng; lần hỏi lại kế tiếp có thể thêm tối đa 2 giây theo chu kỳ,
+cộng thời gian xử lý. Vì vậy một lượt nói dài hơn 6 giây không tự làm mất
+lần giữ chỉ vì kỹ năng ngừng hỏi trong lúc đèn bận. Tắt công tắc giữ hành vi
+cũ. Đây là giới hạn logic; độ trễ âm thanh trên đèn vẫn cần đo riêng.
