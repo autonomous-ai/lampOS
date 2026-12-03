@@ -169,6 +169,8 @@ def no_default_lamp(monkeypatch):
     monkeypatch.setattr(lamp.client, "_RUN", "a1b2c3")  # this run's nonce, known to the tests
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
+    for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH
+        monkeypatch.delenv(each, raising=False)
     yield
     lamp.close()
     lamp._default = None

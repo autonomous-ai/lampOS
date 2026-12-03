@@ -1,7 +1,9 @@
 # The `lm` command
 
 Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
-set `LAMP`; `--lamp host[:port]` names another lamp for one command. The captures below are from
+set `LAMP`; `--lamp host[:port]` names another lamp for one command, and a command that takes
+nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`) takes the lamp plainly too:
+`lm doctor lamp-1a2b`. The captures below are from
 `lm sim`: on your lamp, addresses, counts and wording differ.
 
 ```sh
@@ -43,7 +45,8 @@ lamp-1a2b.local  192.168.1.42
 
 ## `doctor` · Check the connection path
 
-Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails.
+Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails;
+`lm doctor lamp-1a2b` checks that lamp.
 All `ok` means the way to the lamp works, not that every sensor or motor does.
 `--features` also lists what the bridge can do.
 
@@ -150,11 +153,13 @@ played nod
 ```
 
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
+A group's name, such as `lm call skills`, lists the services in it and how to call one.
 
 ## `fast` · Ask the voice model
 
 Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
-your own instructions; `--no-persona` makes it a plain model call.
+your own instructions; `--no-persona` makes it a plain model call. It only prints the answer;
+`--say` has the lamp say it too, once it is printed.
 
 ```sh
 lm fast 'Give me one short desk-break tip.'
@@ -187,7 +192,12 @@ step 0: Reading the request
 step 1: Looking it up
 step 2: Writing the answer
 Sunny tomorrow, 24 C.
+note: a lamp from before the 3 Dec evening build also says the answer aloud, --say or not
 ```
+
+`--say` has the lamp say the finished answer, as its task news says things: at a quiet moment,
+with someone there. Without it the lamp says nothing, except a lamp from before the 3 Dec
+evening build, which says every answer: the note says so once.
 
 ## `move` · Play your own poses
 
@@ -239,6 +249,22 @@ lm forward lamp-1a2b.local
 
 Keep it running, and paste the `export LAMP=127.0.0.1:…` line it prints into the other
 terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends it.
+
+## Under tmux or SSH on a Mac: an SSH tunnel
+
+macOS's Local Network can't be allowed for a tmux server, nor for what SSH starts, so there
+`lm doctor` says `No route to host`. With no terminal that reaches the lamp for `lm forward`,
+carry the lamp's port through SSH instead. In another terminal, with the lamp's address:
+
+```sh
+ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>
+```
+
+Keep it running, and in the first:
+
+```sh
+export LAMP=127.0.0.1:8765
+```
 
 ## `sim` · A simulated lamp, with no lamp
 
@@ -428,6 +454,7 @@ It prints:
 ```text
 name      version  on   function  pushed
 pep-talk  1.0.0    yes  pep_talk  9 s ago
+these are the skills pushed from a laptop: the lamp's own aren't listed here
 ```
 
 ```sh

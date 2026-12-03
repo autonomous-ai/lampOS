@@ -42,7 +42,9 @@ Final: <final answer>
 ```
 
 Those steps are `lm sim`'s: it prints three, then `Final: Sunny tomorrow, 24 C.` A lamp as shipped
-sends no steps, so there you see only `Final:` and the answer, which it may also say aloud.
+sends no steps, so there you see only `Final:` and the answer. Add `say=True` to have the lamp
+say it, at a quiet moment with someone there; a lamp from before the 3 Dec evening build says
+it anyway.
 
 Ctrl-C or the timeout ends your wait, not the task: don't send it again.
 
