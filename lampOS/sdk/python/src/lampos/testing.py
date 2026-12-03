@@ -32,6 +32,7 @@ import shutil
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import wave
@@ -569,6 +570,37 @@ ROS_ALLOWED_TOPICS = (
 )
 
 
+def _ros_presence_toggle(bridge: Any, every: float = 5.0) -> None:
+    """room/presence that really changes (eighth's T8 wishlist, not just repeated): someone
+    arrives and leaves every `every` seconds, `nobody_s` counting up while away, so a tutorial
+    that waits for a transition (not only a fresh kept value) sees one."""
+
+    def loop() -> None:
+        someone = True
+        nobody_s = 0
+        while not bridge._closed.wait(every):
+            someone = not someone
+            nobody_s = 0 if someone else nobody_s + int(every)
+            bridge.emit("room/presence", {"someone": someone, "nobody_s": nobody_s, "by": "face"}, keep=True)
+
+    threading.Thread(target=loop, name="simulated room presence", daemon=True).start()
+
+
+def _ros_repeat(bridge: Any, topic: str, every: float = 1.0) -> None:
+    """`topic`'s kept value said again every `every` s (as the kit's own `presence_said` does for
+    room/presence): a tutorial that reads a topic as a stream (body/joint_states) sees one, even
+    where nothing on the fake's own body is moving to produce fresh values."""
+
+    def loop() -> None:
+        while not bridge._closed.wait(every):
+            with bridge.lock:
+                kept = bridge.kept.get(topic)
+            if kept is not None:
+                bridge.emit(topic, kept)
+
+    threading.Thread(target=loop, name=f"simulated {topic}", daemon=True).start()
+
+
 def _ros_fake_bridge() -> Any:
     """The one bridge every "ros" connection of a `FakeLamp(ros=True)` is proxied to (T9, T16):
     `crates/control/ros-allow.toml`'s own topics (never the kit's `lamp_bridge()`'s `voice/heard`
@@ -592,6 +624,11 @@ def _ros_fake_bridge() -> Any:
     FakeAgent(bridge, fast=True)  # think/slow/events, think/slow
     bridge.add_service("voice/say", lambda request: _ros_say(bridge, request))
     bridge.add_service("think/fast", _ros_think_fast)
+    # Streaming (eighth's T8 wishlist): FakeBody(fast=True) never starts its own joints thread, so
+    # body/joint_states would otherwise sit at its one seeded value forever; room/presence's kept
+    # value alone never changes either. Both are read back over and over by a kit tutorial.
+    _ros_repeat(bridge, "body/joint_states", every=0.08)
+    _ros_presence_toggle(bridge)
 
     def gaze(request: Any) -> dict[str, Any]:
         at = request.get("at") if isinstance(request, dict) else None
