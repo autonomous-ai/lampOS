@@ -21,10 +21,10 @@
 //! with the door's `why`, in each service's own shape; what the client did
 //! wrong (no grant, the layer off, a bad request) fails the call.
 //!
-//! The body lease a `look` or a `move` needs is the lamp's to take, renew and
-//! give back: taken at the first such call, renewed while calls come, given
-//! back [`LEASE_IDLE`] after the last (and the door gives it back when the
-//! connection closes). One lost under a call is taken again once.
+//! The body lease a `look` or a `move` needs is the lamp's to take and renew:
+//! taken at the first such call, renewed while calls come, and left to run
+//! out by itself `LEASE_FOR` after the last (and the door ends it with the
+//! connection). One lost under a call is taken again once.
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
@@ -50,11 +50,9 @@ pub const NAMES: [&str; 6] = [
 pub const EVENTS_TOPIC: &str = "think/slow/events";
 
 /// How long a body lease is asked for at a time.
-const LEASE_FOR: Duration = Duration::from_secs(30);
+const LEASE_FOR: Duration = Duration::from_secs(20);
 /// A held lease is renewed once less than this is left.
-const RENEW_BELOW: Duration = Duration::from_secs(15);
-/// The lease is given back this long after the last body call.
-pub const LEASE_IDLE: Duration = Duration::from_secs(10);
+const RENEW_BELOW: Duration = Duration::from_secs(10);
 /// The most a `light` is asked for (the door's own).
 const LIGHT_MOST_MS: u64 = 30_000;
 /// A light with no time given is asked for this long.
@@ -137,79 +135,90 @@ impl Refusal {
     }
 }
 
-/// The body lease the services hold for the client.
+/// The body lease held for one connection: taken at its first body call,
+/// renewed while calls come, and left to run out by itself when they stop
+/// (the door also ends it with the connection).
 #[derive(Default)]
 struct Lease {
     id: Option<String>,
     until: Option<Instant>,
-    /// Counts the body calls: the idle release looks whether it is still the
-    /// last.
-    last: u64,
 }
 
 struct Inner {
-    ops: Arc<dyn DoorOps>,
-    lease: tokio::sync::Mutex<Lease>,
-    /// The engine of each task this connection started, for `store`.
+    /// The engine of each task started here, for `store`.
     engines: Mutex<HashMap<String, String>>,
-    news: mpsc::Sender<Value>,
-    pump: Mutex<Option<mpsc::Receiver<Value>>>,
-    idle: Duration,
+    /// Each connection's lease, by the address of its door (the session
+    /// hands the same one to every call of its connection).
+    leases: Mutex<HashMap<usize, Arc<tokio::sync::Mutex<Lease>>>>,
+    lease_for: Duration,
+    renew_below: Duration,
 }
 
-/// The services of one connection.
+/// The services of the door: one for every connection, the connection's own
+/// door given with each call.
 #[derive(Clone)]
 pub struct Services {
     inner: Arc<Inner>,
 }
 
+impl Default for Services {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Which connection a door is.
+fn key(ops: &dyn DoorOps) -> usize {
+    (ops as *const dyn DoorOps).cast::<()>() as usize
+}
+
 impl Services {
-    pub fn new(ops: Arc<dyn DoorOps>) -> Self {
-        Self::with_idle(ops, LEASE_IDLE)
+    pub fn new() -> Self {
+        Self::with_lease(LEASE_FOR, RENEW_BELOW)
     }
 
-    /// With the body lease given back `idle` after the last body call.
-    pub fn with_idle(ops: Arc<dyn DoorOps>, idle: Duration) -> Self {
-        let (news, own) = mpsc::channel(EVENTS_QUEUED);
+    /// With a body lease asked for `lease_for` at a time and renewed once
+    /// less than `renew_below` is left.
+    pub fn with_lease(lease_for: Duration, renew_below: Duration) -> Self {
         Self {
             inner: Arc::new(Inner {
-                ops,
-                lease: tokio::sync::Mutex::new(Lease::default()),
                 engines: Mutex::new(HashMap::new()),
-                news,
-                pump: Mutex::new(Some(own)),
-                idle,
+                leases: Mutex::new(HashMap::new()),
+                lease_for,
+                renew_below,
             }),
         }
     }
 
-    /// Call `service` with `request`, a JSON object. `Ok` is the answer, a
-    /// refusal of the lamp's included; `Err` is a call that failed, told to
-    /// the client as a `serviceCallFailure`.
-    pub async fn call(&self, service: &str, request: Value) -> Result<Value, String> {
+    /// Call `service` with `request`, a JSON object, through `ops`, the
+    /// calling connection's door. `Ok` is the answer, a refusal of the
+    /// lamp's included; `Err` is a call that failed, told to the client as a
+    /// `serviceCallFailure`.
+    pub async fn call(
+        &self,
+        ops: &dyn DoorOps,
+        service: &str,
+        request: Value,
+    ) -> Result<Value, String> {
         let Value::Object(request) = request else {
             return Err("the request is a JSON object".into());
         };
         match service {
-            "voice/say" => self.say(request).await,
-            "body/mood" => self.mood(request).await,
-            "body/gaze" => self.gaze(request).await,
-            "light/request" => self.light(request).await,
-            "think/fast" => self.think_fast(request).await,
-            "think/slow" => self.think_slow(request).await,
+            "voice/say" => self.say(ops, request).await,
+            "body/mood" => self.mood(ops, request).await,
+            "body/gaze" => self.gaze(ops, request).await,
+            "light/request" => self.light(ops, request).await,
+            "think/fast" => self.think_fast(ops, request).await,
+            "think/slow" => self.think_slow(ops, request).await,
             other => Err(format!("no service {other}")),
         }
-    }
-
-    async fn op(&self, request: Value) -> Value {
-        self.inner.ops.op(request).await
     }
 
     /// `voice/say`: `text` (said as written unless `exact` is false, then the
     /// voice rephrases it) or `cue: "hum"`. The kit's `priority`,
     /// `expires_in_ms`, `quiet` and `skill` are the door's to decide and are
     /// not passed.
-    async fn say(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn say(&self, ops: &dyn DoorOps, request: Map<String, Value>) -> Result<Value, String> {
         let door = if request.get("cue").and_then(Value::as_str) == Some("hum") {
             json!({"op": "sound", "name": "hum"})
         } else {
@@ -223,7 +232,7 @@ impl Services {
             }
             op
         };
-        let reply = self.op(door).await;
+        let reply = ops.op(door).await;
         if let Some(refusal) = Refusal::of(&reply) {
             return if refusal.is_now() {
                 let mut answer =
@@ -244,16 +253,16 @@ impl Services {
 
     /// `body/mood`: `gesture` (a name), `mood` (a feeling's name, with
     /// `level` 0 to 1) or `move` (`{step_ms, frames}`).
-    async fn mood(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn mood(&self, ops: &dyn DoorOps, request: Map<String, Value>) -> Result<Value, String> {
         if let Some(name) = request.get("gesture") {
             let name = name.as_str().ok_or("gesture is a name")?;
-            let reply = self.op(json!({"op": "gesture", "name": name})).await;
+            let reply = ops.op(json!({"op": "gesture", "name": name})).await;
             return sent(&reply);
         }
         if let Some(feeling) = request.get("mood") {
             let feeling = feeling.as_str().ok_or("mood is a name")?;
             let level = request.get("level").and_then(Value::as_f64).unwrap_or(0.5);
-            let reply = self
+            let reply = ops
                 .op(json!({"op": "express", "feeling": feeling, "strength": level.clamp(0.0, 1.0)}))
                 .await;
             return sent(&reply);
@@ -266,7 +275,10 @@ impl Services {
                 return Err("move is {step_ms, frames}".into());
             };
             let reply = self
-                .with_body_lease(json!({"op": "move", "step_ms": step_ms, "frames": frames}))
+                .with_body_lease(
+                    ops,
+                    json!({"op": "move", "step_ms": step_ms, "frames": frames}),
+                )
                 .await;
             return sent(&reply);
         }
@@ -276,7 +288,7 @@ impl Services {
     /// `body/gaze`: `face` an object (the lamp looks at the face it sees: it
     /// has no use for the kit's picture coordinates) or `null` (nothing to
     /// look at: nothing sent), or `yaw` and/or `pitch` in degrees.
-    async fn gaze(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn gaze(&self, ops: &dyn DoorOps, request: Map<String, Value>) -> Result<Value, String> {
         let at = if request.contains_key("yaw") || request.contains_key("pitch") {
             let degrees = |key: &str| request.get(key).and_then(Value::as_f64).unwrap_or(0.0);
             json!({"yaw": degrees("yaw"), "pitch": degrees("pitch")})
@@ -287,7 +299,9 @@ impl Services {
                 _ => return Err("face ({x, y, size, turned} or null), or yaw and pitch".into()),
             }
         };
-        let reply = self.with_body_lease(json!({"op": "look", "at": at})).await;
+        let reply = self
+            .with_body_lease(ops, json!({"op": "look", "at": at}))
+            .await;
         sent(&reply)
     }
 
@@ -295,7 +309,7 @@ impl Services {
     /// (and `pattern`), or `pixels`/`rgb`; `for_ms` for how long (10 s unless
     /// given, 30 s at most). The claim's source, priority and clock are the
     /// door's own: it stamps its own.
-    async fn light(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn light(&self, ops: &dyn DoorOps, request: Map<String, Value>) -> Result<Value, String> {
         let for_ms = request
             .get("for_ms")
             .and_then(Value::as_u64)
@@ -339,12 +353,16 @@ impl Services {
                 op["pattern"] = json!(pattern);
             }
         }
-        sent(&self.op(op).await)
+        sent(&ops.op(op).await)
     }
 
     /// `think/fast`: `prompt` and optional `system`; the answer is `{"text"}`
     /// or `{"error"}`, as the model gives it.
-    async fn think_fast(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn think_fast(
+        &self,
+        ops: &dyn DoorOps,
+        request: Map<String, Value>,
+    ) -> Result<Value, String> {
         let prompt = request
             .get("prompt")
             .and_then(Value::as_str)
@@ -353,7 +371,7 @@ impl Services {
         if let Some(system) = request.get("system").and_then(Value::as_str) {
             op["system"] = json!(system);
         }
-        let reply = self.op(op).await;
+        let reply = ops.op(op).await;
         match Refusal::of(&reply) {
             None => Ok(json!({"text": reply.get("text").cloned().unwrap_or(json!(""))})),
             Some(refusal) if refusal.is_now() => Ok(json!({"error": refusal.why})),
@@ -365,13 +383,17 @@ impl Services {
     /// `{"task_id","store"}`; the news of the task comes on
     /// [`EVENTS_TOPIC`] ([`Services::slow_events`]). `store` is the agent's
     /// name: the lamp numbers its tasks per agent.
-    async fn think_slow(&self, request: Map<String, Value>) -> Result<Value, String> {
+    async fn think_slow(
+        &self,
+        ops: &dyn DoorOps,
+        request: Map<String, Value>,
+    ) -> Result<Value, String> {
         let task = request
             .get("task")
             .and_then(Value::as_str)
             .filter(|task| !task.trim().is_empty())
             .ok_or("expected {task: string}")?;
-        let reply = self.op(json!({"op": "agent.task", "text": task})).await;
+        let reply = ops.op(json!({"op": "agent.task", "text": task})).await;
         if let Some(refusal) = Refusal::of(&reply) {
             return Err(refusal.failure());
         }
@@ -390,69 +412,70 @@ impl Services {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id.clone(), engine.clone());
-        let _ = self.inner.news.try_send(event(&id, &engine, "queued"));
         Ok(json!({"task_id": id, "store": engine}))
     }
 
     /// The news of this connection's slow tasks, as the kit's
     /// `think/slow/events` says it: `{"task_id","store","state",
     /// "completion":"unverified"}`, a working one with its `step`, a finished
-    /// one with its `answer` (untrusted text). Taken once; the channel ends
-    /// with the door's events.
-    pub fn slow_events(&self) -> Option<mpsc::Receiver<Value>> {
-        let mut own = self
-            .inner
-            .pump
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()?;
-        let mut door = self.inner.ops.events();
+    /// one with its `answer` (untrusted text). Made from `ops`' own events
+    /// (taken once, as the door gives them); the channel ends with them.
+    pub fn slow_events(&self, ops: &dyn DoorOps) -> mpsc::Receiver<Value> {
+        let mut door = ops.events();
         let (out, events) = mpsc::channel(EVENTS_QUEUED);
         let inner = self.inner.clone();
         tokio::spawn(async move {
-            let mut door_open = true;
             loop {
-                let next = tokio::select! {
-                    biased;
+                let door_event = tokio::select! {
                     () = out.closed() => return,
-                    own_next = own.recv() => match own_next {
-                        Some(next) => next,
+                    next = door.recv() => match next {
+                        Some(door_event) => door_event,
                         None => return,
                     },
-                    door_next = door.recv(), if door_open => match door_next {
-                        Some(door_event) => match inner.mapped(&door_event) {
-                            Some(next) => next,
-                            // Not a task of ours, or not news the kit has.
-                            None => continue,
-                        },
-                        None => {
-                            door_open = false;
-                            continue;
-                        }
-                    },
                 };
-                if out.send(next).await.is_err() {
+                // Not a task of ours, or not news the kit has: passed over.
+                if let Some(next) = inner.mapped(&door_event)
+                    && out.send(next).await.is_err()
+                {
                     return;
                 }
             }
         });
-        Some(events)
+        events
+    }
+
+    /// The connection's lease, and the others' that have run out forgotten.
+    fn lease_of(&self, ops: &dyn DoorOps) -> Arc<tokio::sync::Mutex<Lease>> {
+        let now = Instant::now();
+        let mut leases = self
+            .inner
+            .leases
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        leases.retain(|_, cell| {
+            Arc::strong_count(cell) > 1
+                || cell
+                    .try_lock()
+                    .map_or(true, |lease| lease.until.is_some_and(|until| until > now))
+        });
+        leases.entry(key(ops)).or_default().clone()
     }
 
     /// A door request that needs the body lease, with the lease taken (or
-    /// renewed) first and, once the call is over, given back after the idle
-    /// time. A lease the door says is lost is taken again, once.
-    async fn with_body_lease(&self, request: Value) -> Value {
+    /// renewed) first. It is never given back by the services: it runs out by
+    /// itself `LEASE_FOR` after the last call, and the door ends it with
+    /// the connection. A lease the door says is lost is taken again, once.
+    async fn with_body_lease(&self, ops: &dyn DoorOps, request: Value) -> Value {
+        let cell = self.lease_of(ops);
         for attempt in 0..2 {
-            if let Err(reply) = self.ensure_lease().await {
+            if let Err(reply) = self.ensure_lease(ops, &cell).await {
                 return reply;
             }
-            let reply = self.op(request.clone()).await;
+            let reply = ops.op(request.clone()).await;
             if attempt == 0 && Refusal::of(&reply).is_some_and(|refusal| refusal.lease_gone()) {
-                *self.inner.lease.lock().await = Lease::default();
+                *cell.lock().await = Lease::default();
                 continue;
             }
-            self.release_later().await;
             return reply;
         }
         unreachable!("the second attempt returns")
@@ -460,24 +483,30 @@ impl Services {
 
     /// The lease held and fresh, taken or renewed as it needs; or the door's
     /// refusal of it, as the call's reply.
-    async fn ensure_lease(&self) -> Result<(), Value> {
-        let mut lease = self.inner.lease.lock().await;
-        let for_ms = u64::try_from(LEASE_FOR.as_millis()).unwrap_or(30_000);
+    async fn ensure_lease(
+        &self,
+        ops: &dyn DoorOps,
+        cell: &tokio::sync::Mutex<Lease>,
+    ) -> Result<(), Value> {
+        let mut lease = cell.lock().await;
+        let for_ms = u64::try_from(self.inner.lease_for.as_millis()).unwrap_or(20_000);
         if let (Some(id), Some(until)) = (lease.id.clone(), lease.until) {
             let left = until.saturating_duration_since(Instant::now());
-            if left > RENEW_BELOW {
+            if left > self.inner.renew_below {
                 return Ok(());
             }
-            let renewed = self
-                .op(json!({"op": "lease.renew", "lease": id, "for_ms": for_ms}))
-                .await;
-            if Refusal::of(&renewed).is_none() {
-                lease.until = Some(Instant::now() + LEASE_FOR);
-                return Ok(());
+            if left > Duration::ZERO {
+                let renewed = ops
+                    .op(json!({"op": "lease.renew", "lease": id, "for_ms": for_ms}))
+                    .await;
+                if Refusal::of(&renewed).is_none() {
+                    lease.until = Some(Instant::now() + self.inner.lease_for);
+                    return Ok(());
+                }
             }
             *lease = Lease::default();
         }
-        let taken = self
+        let taken = ops
             .op(json!({"op": "lease.take", "parts": ["body"], "for_ms": for_ms, "why": "ros-style program"}))
             .await;
         if Refusal::of(&taken).is_some() {
@@ -489,32 +518,8 @@ impl Services {
             );
         };
         lease.id = Some(id.to_owned());
-        lease.until = Some(Instant::now() + LEASE_FOR);
+        lease.until = Some(Instant::now() + self.inner.lease_for);
         Ok(())
-    }
-
-    /// Give the lease back once no body call has come for the idle time.
-    async fn release_later(&self) {
-        let last = {
-            let mut lease = self.inner.lease.lock().await;
-            lease.last += 1;
-            lease.last
-        };
-        let inner = self.inner.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(inner.idle).await;
-            let mut lease = inner.lease.lock().await;
-            if lease.last != last {
-                return;
-            }
-            if let Some(id) = lease.id.take() {
-                lease.until = None;
-                let _ = inner
-                    .ops
-                    .op(json!({"op": "lease.release", "lease": id}))
-                    .await;
-            }
-        });
     }
 }
 
@@ -639,17 +644,16 @@ fn hex_pixels(pixels: &Value) -> Option<Value> {
     hex.map(|hex| json!(hex))
 }
 
-/// The session's router: the services of this connection. `ops` is the
-/// connection's own door ([`Services::new`] was given the same one: the lease
-/// the services hold must be given back through it after the call is over).
+/// The session's router: one for the whole door, the calling connection's own
+/// `ops` given with each call.
 impl Router for Services {
     fn call<'a>(
         &'a self,
-        _ops: &'a dyn DoorOps,
+        ops: &'a dyn DoorOps,
         service: &'a str,
         request: Value,
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>> {
-        Box::pin(Services::call(self, service, request))
+        Box::pin(Services::call(self, ops, service, request))
     }
 }
 
@@ -729,12 +733,18 @@ mod tests {
             .expect("the news goes on")
     }
 
-    fn services(fake: &Arc<Fake>) -> Services {
-        Services::with_idle(fake.clone(), Duration::from_millis(50))
+    /// The services, and the door of one connection to call them through.
+    struct Door(Arc<Fake>, Services);
+
+    fn services(fake: &Arc<Fake>) -> Door {
+        Door(
+            fake.clone(),
+            Services::with_lease(Duration::from_millis(300), Duration::from_millis(200)),
+        )
     }
 
-    async fn call(services: &Services, name: &str, request: Value) -> Result<Value, String> {
-        services.call(name, request).await
+    async fn call(door: &Door, name: &str, request: Value) -> Result<Value, String> {
+        door.1.call(&*door.0, name, request).await
     }
 
     #[tokio::test]
@@ -858,7 +868,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_body_lease_is_taken_once_renewed_never_doubled_and_given_back_when_idle() {
+    async fn the_body_lease_is_taken_once_held_for_the_calls_and_left_to_run_out() {
         let fake = Arc::new(Fake::default());
         let door = services(&fake);
         for _ in 0..3 {
@@ -874,15 +884,12 @@ mod tests {
             json!({"op": "look", "at": {"yaw": 10.0, "pitch": -5.0}})
         );
         assert_eq!(fake.asked("lease.take")[0]["parts"], json!(["body"]));
-        // Idle: given back (50 ms in this test).
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        assert_eq!(
-            fake.asked("lease.release"),
-            [json!({"op": "lease.release", "lease": "l_1"})]
-        );
-        // And taken again for the next.
+        // Idle past its time the lease runs out by itself, and is taken
+        // again for the next: never given back by the services.
+        tokio::time::sleep(Duration::from_millis(400)).await;
         let _ = call(&door, "body/gaze", json!({"face": {"x": 0.1, "y": 0.0}})).await;
         assert_eq!(fake.asked("lease.take").len(), 2);
+        assert!(fake.asked("lease.release").is_empty());
         assert_eq!(fake.asked("look")[3]["at"], json!("face"));
         assert_eq!(
             call(&door, "body/gaze", json!({"face": null})).await,
@@ -1043,8 +1050,7 @@ mod tests {
         let (door_events, events) = mpsc::channel(8);
         *fake.events.lock().unwrap() = Some(events);
         let door = services(&fake);
-        let mut news = door.slow_events().expect("the news, once");
-        assert!(door.slow_events().is_none());
+        let mut news = door.1.slow_events(&*door.0);
         assert_eq!(
             call(&door, "think/slow", json!({"task": "tidy my downloads"})).await,
             Ok(json!({"task_id": "7", "store": "openclaw"}))
@@ -1061,13 +1067,11 @@ mod tests {
             .send(json!({"ev": "task.done", "task": 7, "state": "finished", "result": "Moved 14 files."}))
             .await
             .unwrap();
-        let queued = next_news(&mut news).await;
-        assert_eq!(queued["state"], "queued");
+        let working = next_news(&mut news).await;
         assert_eq!(
-            (queued["task_id"].clone(), queued["store"].clone()),
+            (working["task_id"].clone(), working["store"].clone()),
             (json!("7"), json!("openclaw"))
         );
-        let working = next_news(&mut news).await;
         assert_eq!(working["state"], "working");
         assert_eq!(working["step"]["tool"], "files.list");
         assert_eq!(working["completion"], "unverified");
@@ -1105,7 +1109,7 @@ mod tests {
             "say",
             vec![json!({"ok": true, "done": {"how": "finished"}})],
         );
-        let router: Arc<dyn Router> = Arc::new(services(&fake));
+        let router: Arc<dyn Router> = Arc::new(Services::new());
         let ops: &dyn DoorOps = &*fake;
         let said = router.call(ops, "voice/say", json!({"text": "Hi"})).await;
         assert_eq!(said, Ok(json!({"outcome": "spoken"})));
@@ -1130,8 +1134,7 @@ mod tests {
         }
         assert!(fake.ops().is_empty(), "nothing reached the door");
         assert!(
-            services(&fake)
-                .call("voice/say", json!("not an object"))
+            call(&services(&fake), "voice/say", json!("not an object"))
                 .await
                 .is_err()
         );
