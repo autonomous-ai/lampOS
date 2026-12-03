@@ -43,8 +43,8 @@ all good: lm ls lists what the lamp has
 ```
 
 **No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
-line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills; the rest of this guide works on it.
+line it prints. `lm mirror` shows it in 3D. It is a simulated lamp: nothing moves or speaks,
+and it has no camera, microphone or Physical Skills; the rest of this guide works on it.
 
 ## How your lamp works
 

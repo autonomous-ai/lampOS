@@ -253,6 +253,17 @@ reference are Builder #3's.
   bridge's old parser ("expected {task: string}", exactly), it goes again as {task}, a
   `lamp.LampWarning` (in lm slow, a first `note:` line or `{"note"}`) said before; nothing else
   is resent. The tunnel hint keeps the lamp's own port.
+- **The simulated lamp in 3D (0.1.50, 3 Dec night):** the wheel carries Mirror's pages as
+  `lamp/mirror`, copied from `dev/mirror/dist` at build time (`setup.py`), not kept in `src/lamp`,
+  which the bridge builds into every lamp. `lm sim` serves them unless `--mirror DIR`, so
+  `lm mirror` shows the lamp in 3D with no clone. Its body says `body/joint_states` 12.5 times a
+  second, moving through each gesture and move. A Mirror change takes a new library version.
+- **Mac 3 test drivers (0.1.50, 3 Dec night):** lm sim's body drops a gesture it doesn't have, with
+  the body's reason. Its voice refuses a say as the voice does: exactly one of note, text, from,
+  sound, clip, recording and cue; text 1 to 900 bytes. Its bridge answers an unknown channel, a
+  subscription id in use and an unknown service in lamp-bridge's words. `lm echo --seconds` ends
+  after that long. `lm sim --drop` drops every gesture and move, to test a program's
+  `except lamp.ServiceError`.
 - **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
   lamp's library (serverInfo's `library_version`, else its /pip/ wheel's name, as `lm doctor`
   reads it) is older than this one, `lamp.deploy` and `lm deploy` send this library's package and

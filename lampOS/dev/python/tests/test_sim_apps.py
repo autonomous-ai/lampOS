@@ -197,14 +197,22 @@ def test_a_program_on_the_simulated_lamp_hears_the_first_clap_published(capsys):
 
 
 def test_lm_mirror_finds_a_page_on_the_simulated_lamp(tmp_path, capsys):
-    """The Mac 3 builder, 3 Dec: lm mirror on lm sim opened "not here", a 404. It says Mirror comes
-    with a real lamp and what to use; given a Mirror build, it serves that as the bridge does."""
+    """The Mac 3 builder, 3 Dec: lm mirror on lm sim opened "not here", a 404. It serves the kit's
+    own Mirror (0.1.50), or a page saying why not; given a Mirror build, it serves that as the
+    bridge does."""
     from urllib.request import urlopen
 
     with simulated_lamp() as (_, at):
         assert cli.main(["mirror", "--no-open", "--lamp", at]) == 0
         page = urlopen(capsys.readouterr().out.strip(), timeout=5).read().decode()
+        assert page == (lamp.testing.mirror_pages() / "index.html").read_text()  # Mirror, in 3D
+    bridge = lamp_bridge()
+    bridge.front_page = cli._SIM_PAGE  # an install with no Mirror: why not, and what to do
+    try:
+        page = urlopen(f"http://127.0.0.1:{bridge.port}/", timeout=5).read().decode()
         assert "simulated lamp" in page and "lm echo" in page and "--mirror" in page
+    finally:
+        bridge.close()
     (tmp_path / "assets").mkdir()
     (tmp_path / "index.html").write_text("<title>Mirror</title>")
     (tmp_path / "assets" / "mirror.js").write_text("let mirror")

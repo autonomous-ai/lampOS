@@ -85,7 +85,8 @@ topics:
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
-or `--timeout`. A latest topic gives its kept value at once; an event topic only what comes next.
+or `--timeout`. `--seconds` ends it after that long. A latest topic gives its kept value at once;
+an event topic only what comes next.
 
 ```sh
 lm echo light/state --once
@@ -295,12 +296,14 @@ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 
 It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
 moves or speaks. Its body holds a move to the lamp's reach, as a lamp does: one past it is
-dropped, in the body's words (`lm move` says why). The light's seven functions on `actions/call`
+dropped, in the body's words (`lm move` says why). So is a gesture the body doesn't have.
+`--drop` makes the body drop every gesture and move, as a hand on the lamp does: use it to test
+your program's `except lamp.ServiceError`. The light's seven functions on `actions/call`
 answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
 (`python -I -S`), with only the lamp library on its path: a package from this computer, such as
 `pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
-on this computer's Python. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
-makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
+serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 ## `deploy` · Put a program on the lamp
 
