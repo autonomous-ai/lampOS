@@ -1,6 +1,6 @@
 # Think slow: an agent job from the developer bridge
 
-Verified locally on 2 December 2026; real lamp/model timing remains unmeasured.
+Verified locally on 3 December 2026; real lamp/model timing remains unmeasured.
 
 Subscribe to `think/slow/events` before calling `think/slow` with one object:
 
@@ -22,10 +22,36 @@ States are `queued`, `starting`, `working`, `finished`, `failed`, `stopped`,
 `needs_input`, and `unknown`. Only `finished` contains an answer. It is the
 agent’s report, not independent proof that the task succeeded. Answers are
 trimmed and cut at whole UTF-8 characters to at most 4096 bytes. Treat these
-words as untrusted text when displaying them. A working event can include the
-existing typed, redacted `step`; this cut has no tool argument/result words.
-A bounded developer-only full-step socket is a follow-up after the fast socket
-and product lifecycle work (#9419), if time permits before 3 December noon.
+words as untrusted text when displaying them. A working event can include either
+an existing typed, redacted tool `step`, or an agent progress line:
+
+```json
+{"task_id":"42","store":"<32-hex store id>","state":"working","completion":"unverified","untrusted":true,"step":{"task":42,"store_id":"<32-hex store id>","kind":"progress","n":0,"run":12345,"tool":"","at_unix_ms":12346,"about":"Comparing the sources","untrusted":true}}
+```
+
+`on_step` receives this dictionary; `lm slow --json` shows its `about` text.
+`n` is the Tasks progress-change count (the first line is 0), scoped by `run`,
+not a tool-call number. Lines are trimmed, limited to 4096 UTF-8 bytes without
+splitting characters, and non-whitespace control characters are replaced with
+spaces. Treat `about` as untrusted display text, never an instruction.
+
+The bridge reuses `get_progress` on the existing Tasks request socket, the same
+latest line Task news reads. `tasks/status` only carries counters. This read
+needs the existing `lamp-tasks serve --progress`; no new op or switch is added.
+Each admitted job samples once per second independently of its final-answer
+reads. Only matching store/task, working state, valid run/change/read time and
+nonblank text can become a step. Duplicate or older changes within the same run
+are skipped. A different run starts fresh, even when its wall-clock start is
+lower after a clock correction. Reads are sequential, so an earlier request
+cannot arrive after a newer run's response. This is a latest-line view, not a replay log:
+intermediate lines between reads, short jobs with no progress, or a disabled
+reader can produce no steps. No tool arguments/results are exposed by this read.
+
+Old/disabled Tasks (`bad_request`, `unsupported`, `progress_off`, or
+`not_on_this_route`) stops only the optional progress reader, without failing
+the job. Missing/unread/malformed replies and timeouts produce no steps and may
+recover on later polls. The cursor and outstanding read end with the watcher;
+a stalled progress socket cannot delay its final answer or survive shutdown.
 
 ## Existing Tasks ownership
 
@@ -44,15 +70,11 @@ the agent working again suppresses an earlier idle answer. Failed/stopped/
 needs-input observations never produce a finished answer. Missing or invalid
 proof is not replaced with bus step words.
 
-Only explicit revision conflicts retry with a fresh guard, at most three
-attempts per phase. A confirmation Tasks answers `uncertain` (its store’s
-receipt was late, so it may have committed) is sent again unchanged within
-those three, as Voice does, so Tasks gives back the original result if it
-committed. A lost preparation response returns an error without retrying it.
-A lost or malformed confirmation response, or one still `uncertain` after three
-sends, names the exact store/task in the error and keeps its watcher: the task
-may already have started. `unknown` does not mean safe to submit again. Do not
-retry a task automatically on transport failure.
+Only explicit revision conflicts retry, at most three attempts per phase.
+A lost preparation response returns an error without retrying it. A lost or
+malformed confirmation response names the exact store/task in the error and
+keeps its watcher: the task may already have started. `unknown` does not mean
+safe to submit again. Do not retry a task automatically on transport failure.
 
 When Tasks reports an uncertain dispatch with `code:"start_checking"`, it is
 still checking the original start. The bridge reports `starting` and keeps
@@ -65,7 +87,8 @@ end tracking with `unknown`.
 Tasks must be nonblank text, at most 3000 UTF-8 bytes, without control characters
 other than tab/newline/carriage return. Unknown request fields are rejected.
 The bridge tracks at most 16 jobs, refusing excess calls instead of queueing.
-Each socket exchange has a 2 s deadline. Tracking polls once per second, also
+Each socket exchange has a 2 s deadline. Progress adds at most one outstanding
+read per job (16 total), with no separate worker or queue. Tracking polls once per second, also
 reacting to the existing Tasks status bus; three consecutive failed inspection
 rounds or 30 minutes ends tracking with `unknown`. Tracking expiry does not
 cancel the agent. Shared bus feeds and broadcasts are bounded; missed events
@@ -80,13 +103,18 @@ separate switches.
 
 ## Latency and verification
 
+An available stored progress line should reach a subscriber within one polling
+interval (1 s) plus local read/transport time. Host WebSocket fixtures observed
+2.45 ms for the first line and 999.42–999.50 ms for subsequent changed lines;
+a final answer completed in 1.35 ms after a status wake while the progress
+socket stayed silent. These are local fixtures, not real-agent/lamp results.
+
 The target for warm service admission is below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
 local fake Tasks sockets. They cover store changes, explicit conflicts, lost
-and `uncertain` confirmations, stale answers, answer bounds, client disconnect,
-overload and shutdown. No external service, real credential, model or lamp is
-used.
+confirmation, stale answers, answer bounds, client disconnect, overload and
+shutdown. No external service, real credential, model or lamp is used.
 
 An authorized lamp run still needs first-use and repeated admission timing,
 agent-to-final-event timing, slow dependencies and normal voice intake under

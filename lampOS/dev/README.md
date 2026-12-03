@@ -1,254 +1,163 @@
-# Build for your lamp, like ROS
+# Build for your lamp
 
-Like ROS, without the setup: no sourcing, no workspace, nothing to build. Python 3.10 or newer,
-and one install.
+Make your lamp sense, move, light up, talk and think, with or without code.
 
-In five minutes your lamp nods at your first command; in ten, it runs your first program. Each
-section has a goal, the steps with their exact commands and the output you'll see, and what's next.
+<a id="1-set-up"></a>
 
-## 1. Set up
+## Set up (5 minutes)
 
-**Goal:** `lm`, the lamp's command, and `lamp`, its Python library, on your laptop in a minute,
-from your lamp itself.
+**1. Python 3.10 or newer** (`python3 --version`; on a Mac, `brew install python@3.12`, then
+`python3.12` for `python3` below).
 
-Your lamp's name is on its label: `lamp-` and four letters or digits, `lamp-1a2b` here. Your
-laptop and your lamp share a network, and developer mode is on: turn it on in the app.
+**2. Install,** in a fresh environment:
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install --no-index --find-links http://lamp-1a2b.local:8765/pip/ --trusted-host lamp-1a2b.local --upgrade lampos-kit
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.43/lampos_kit-0.1.43-py3-none-any.whl
 ```
 
-That's all: your lamp serves its own library, so what you install is what it runs, and the same
-line upgrades it. Its name to pip is `lampos-kit`; in Python it is `import lamp`. No lamp yet?
-From GitHub, upgrading the same way:
+**3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
 
-```sh
-pip install --upgrade "https://github.com/autonomous-ai/lampOS/archive/refs/heads/first/kit-integration.zip#subdirectory=lampOS/dev/python"
-```
-
-**Next:** find your lamp.
-
-## 2. Find your lamp, and make it nod
-
-**Goal:** your lamp nods at your very first command.
-
-<!-- checked: fake -->
-```console
-$ lm find lamp-1a2b
-lamp-1a2b.local  192.168.1.42
-$ export LAMP=lamp-1a2b.local
-$ lm call body/mood '{"gesture": "nod"}'
-sent: true
-played nod
-```
-
-Your lamp just nodded: `sent` is the body taking it, `played` its word that it did. (On Windows,
-`set` for `export`; any `lm` command also takes `--lamp lamp-1a2b.local`.) At night your lamp
-sleeps and drops what it's asked, and `lm` says so: `the body dropped nod: the lamp is asleep`.
-Say "Hey Lamp" to wake it, then try again. Not found, or no nod? `lm doctor` checks each step,
-and says how to fix it:
+**4. Check:** your lamp's name is on its label. On a Mac, first allow your terminal under System
+Settings > Privacy & Security > Local Network, then quit and reopen it.
 
 <!-- checked: read-only -->
 ```console
+$ export LAMP=lamp-1a2b.local
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.23
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.43
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    lampos-kit 0.1.23 here, as on your lamp
+ok    think fast is on: lm fast, lamp.think_fast
+ok    lampos-kit 0.1.43 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
-**Learned:** `lm` reaches your lamp by its name. **Next:** look around.
+**No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
+line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
+microphone or Physical Skills; the rest of this guide works on it.
 
-## 3. See your lamp
+## How your lamp works
 
-**Goal:** see what the lamp sees and does, before any code.
-
-<!-- checked: fake -->
-```console
-$ lm mirror
-http://lamp-1a2b.local:8765/
-```
-
-That opens Mirror in your browser: the lamp in 3D moving as the real one moves, its camera live,
-what its microphone hears, and every topic's live value, with a box to publish and one to call a
-service. Watch the joint values and topic updates; don't move the lamp by hand to test the drawing.
-The same, from your terminal:
-
-<!-- checked: read-only -->
-```console
-$ lm ls --services
-actions/call
-actions/tools
-apps/deploy
-apps/list
-apps/logs
-apps/remove
-apps/start
-apps/stop
-body/gaze
-body/mood
-eyes/who
-lamp/socket
-memory/call
-schedule/call
-skills/call
-skills/tools
-tasks/call
-think/fast
-think/slow
-voice/say
-$ lm echo room/presence --once
-someone: false
-nobody_s: 4410
----
-$ lm hz body/joint_states --seconds 3
-average rate: 11.53 a second (window: 13)
-average rate: 12.00 a second (window: 25)
-average rate: 12.17 a second (window: 38)
-```
-
-`lm ls` lists the lamp's 118 topics and 20 services. `lm echo` prints a topic's messages as they
-come (Ctrl-C ends it): nobody has been at this desk for 4,410 seconds. `lm hz` says how often a
-topic speaks: the joints, twelve times a second.
-
-**Learned:** all the lamp does is topics, which tell, and services, which do. **Next:** code.
-
-## 4. Your first program
-
-**Goal:** ten lines that listen to the lamp for 5 seconds, say hello, and end.
-
-Save this as `hello.py`, then run `python hello.py`:
-
-```python
-import lamp
-
-with lamp.connect("lamp-1a2b.local"):                       # your lamp's name or address
-    try:
-        for presence in lamp.listen("room/presence", seconds=5, timeout=2):  # 5 s; 2 s quiet ends it
-            print(presence)                                 # is someone at the desk?
-    except lamp.Timeout:
-        print("(the lamp went quiet)")
-    except lamp.NotConnected as error:
-        raise SystemExit(f"no hello: {error}")
-    print(lamp.call("voice/say", {"text": "Hello from my laptop!"}))
-```
+Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
+`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk in two ways:
 
 ```text
-{'someone': False, 'nobody_s': 4410}
-{'someone': False, 'nobody_s': 4411}
-{'someone': False, 'nobody_s': 4412}
-{'someone': False, 'nobody_s': 4413}
-{'someone': False, 'nobody_s': 4414}
-{'someone': False, 'nobody_s': 4415}
-{'outcome': 'spoken'}
+  TOPICS: one program tells, any program listens
+
+     lamp-eyes ──▶ room/presence ──┬──▶ lamp-voice
+                                   └──▶ your program
+
+  SERVICES: one program asks, another does it and answers
+
+     your program ──── voice/say "Hi" ────▶ lamp-voice   (speaks "Hi")
+     your program ◀──────── "spoken" ────── lamp-voice
 ```
 
-`seconds=5` ends the listening after 5 seconds, and `timeout=2` sooner if the lamp goes quiet
-for 2; if the connection drops, the program says why and never says hello. The `with` block
-closes the connection however it ends, Ctrl-C too. A say's answer is its outcome: `spoken`, or
-`dropped`, `refused` or `muted`, with `why`.
+### How you build for it
 
-**Learned:** `connect`, `listen` and `call`, the heart of it. **Next:** the lamp's brains and body.
-
-## 5. Think, and move
-
-**Goal:** a line from the lamp's chat model, a task for its agent, and a move of your own.
-
-**Example output.** The model and the agent write their own words, so yours will differ:
-
-<!-- checked: fake -->
-```console
-$ lm fast "Greet someone who just sat down, in one short sentence."
-Welcome back! Your desk missed you.
-$ lm slow "Check tomorrow's weather here."
-queued
-starting
-working
-step 1: call web_search
-step 2: reply
-Sunny tomorrow, 24 C.
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
 ```
 
-**Think fast** is the chat model the voice uses: about a second, with no key on your laptop. It
-answers as the lamp; add your own instructions with `--system` (`system=`), and `--no-persona`
-(`persona=False`) makes it a plain model call, for JSON or labels.
-**Think slow** is the lamp's agent (OpenClaw or Hermes): seconds to minutes, its task's state
-as it changes (and every 10 s how long it has been at it), each step as it goes, then its answer.
+Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
+bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 
-A **move** of your own: a look to the right, then to the left, with the head up a little.
+- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
+- **Moves and gestures:** the body plays them and says when each is done.
+- **Light:** borrow the ring for a while, then give it back.
+- **Think fast:** a quick line from the lamp's chat model, in its character.
+- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you get its steps, then its answer.
+  By voice, the lamp can also hand work to Claude Code, Codex or OpenCode on your computer.
 
-<!-- checked: fake -->
-```console
-$ lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
-played move
-```
+More in [Concepts](concepts.md).
 
-Each frame is degrees from standing: head pitch (up), head roll, base yaw (to the lamp's right),
-shoulder and elbow, 600 ms apart (`--step-ms`), from standing back to standing in 1.5 to 10
-seconds. The body keeps each joint within its reach on your lamp: the base turns freely, the head
-nods only a little (a few degrees up, barely any down), and `lm move` says which frame asks a
-joint for more than it can do. `played` is the body's word once the move is over.
+## Part 1: CLI
 
-A move's name is like a file name: reuse it; changing the frames under the same name replaces the
-move. The body keeps 64 names until it restarts, and drops a new one past that, so `lm move` names
-its moves `move` (`--name` for another) and `lamp.move` names a program's after its file, the same
-each run. A program that should give way to talk asks as a skill: `--priority skill --source
-skill:my-show`, or `lamp.move(frames, priority="skill", source="skill:my-show")`.
+The easiest way to learn how your lamp works, with no coding: the `lm` command, about 5 minutes a step.
 
-**Learned:** reflexes are your code on topics; think fast and think slow are the lamp's two brains.
-**Next:** no lamp at hand?
+1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
+2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
+3. [Services](tutorials/cli/03-services.md): make it speak and nod.
+4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
+5. [Move and light](tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
+6. [Think fast](tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
+8. [Mirror](tutorials/cli/08-mirror.md): watch the lamp live in your browser.
 
-## 6. No lamp? The sim
+## Part 2: Physical Skills
 
-A simulated lamp that `lm` and `lamp` reach the same way is coming:
-[#9435](https://github.com/autonomous-ai/lampOS/issues/9435).
+Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its Physical
+Skills move, light up and speak in the room. Make one with two small files and no code: describe
+it, push it, and it runs on the lamp.
 
-## 7. Go further
+1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
+4. [Celebrate](tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+6. [Plan my evening](tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
-- [Tutorials](tutorials/): step by step, from your first topic to your first reflex.
-- [Cookbook](examples/): whole programs to run and change.
-- [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
-- [The `lm` reference](cli.md) and [the library's reference](reference/).
-- [Hackathon runbook](HACKATHON.md): organiser and team checklists.
+## Part 3: Code your lamp
 
-| You want | In Python | With `lm` |
-|---|---|---|
-| Every topic and service | `lamp.topics()`, `lamp.services()` | `lm ls` |
-| A topic's messages | `lamp.listen(topic)`, `lamp.subscribe(topic, fn)` | `lm echo topic` |
-| A topic's kept value | `lamp.latest(topic)` | `lm echo topic --once` |
-| How often a topic speaks | | `lm hz topic` |
-| Your own message on the bus | `lamp.publish(topic, message)` | `lm pub topic '{"n": 1}'` |
-| A service | `lamp.call(service, request)` | `lm call service '{...}'` |
-| Words aloud, as written | `lamp.say(text)` (again once, if not made in time) | `lm call voice/say '{"text": "..."}'` |
-| Think fast, as the lamp | `lamp.think_fast(prompt, system=None)`; `persona=False` for a plain model call | `lm fast "..."`, `--no-persona` |
-| Think slow | `lamp.think_slow(task, on_step=print)` | `lm slow "..."` |
-| A move, and whether it played | `lamp.move(frames, wait=True)` | `lm move '[[...]]'` |
-| Your program on the lamp | `lamp.deploy("hello.py")`, `lamp.logs("hello")` | `lm deploy hello.py`, `lm logs hello -f` |
-| To see it all | | `lm mirror` |
+Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
+language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference/wire.md)).
 
-Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
-all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed, 2 for a command it
-can't run, 3 when it can't reach the lamp, and 130 when Ctrl-C stopped it before it finished.
+1. [Connect](tutorials/01-connect.md): your first program.
+2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
+3. [Services](tutorials/03-services.md): say one word, request one nod.
+4. [Publish](tutorials/04-publish.md): your own topic, read back.
+5. [A reflex](tutorials/05-reflex.md): a nod when someone sits down.
+6. [A move](tutorials/06-move.md): three poses, in degrees from standing.
+7. [Camera and microphone](tutorials/07-camera-and-mic.md): frames and sound, without recording.
+8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
+9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
-## 8. Troubleshooting
+## Part 4: Build full programs
 
-Start with `lm doctor`: it checks each step to the lamp, and says how to fix the one that fails.
+Complete programs, simple to advanced. Read them, run them, change them. Stand the lamp fully
+(100% in the app) first: a partly standing lamp drops moves. On `lm sim`, 5, 6, 7 and 9 have nothing
+to sense: they need a lamp.
 
-1. **`error: externally-managed-environment`** from pip: make and activate the venv first (1).
-   **`lampos-kit ... here is older than your lamp's`**: run the install line again; it upgrades.
-2. **`... doesn't resolve`** or `nodename nor servname provided`: check the name on the lamp's
-   label, or use its address from your router's list of devices, as `--lamp 192.168.1.42`.
-3. **`No route to host`** on macOS: allow your terminal (or IDE) under System Settings > Privacy &
-   Security > Local Network, then open a new terminal. The browser asks on its own.
-4. **`no topic 'room/presense' on this lamp; did you mean 'room/presence'?`**: a typo; `lm ls`
-   lists them. A topic you just published shows up within 2 seconds.
-5. **`the body dropped ...: the lamp is asleep`**: say "Hey Lamp" to wake it, then try again.
-   Another reason, or **`outcome: dropped`** from a say: the lamp was busy (talking with someone,
-   held by a hand, or private); try again. **`... failed: no such socket`**: that part of the lamp
-   isn't running.
+1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+2. [A curious look](examples/new_gesture.py): a gesture of your own.
+3. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+5. [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
+6. [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
+7. [Look this way](examples/turn_to_face.py): it turns toward your face.
+8. [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
+9. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
-Foxglove also connects at `ws://lamp-1a2b.local:8765` (integration later).
+## Deploy on your lamp
+
+When it works, put it on the lamp: it runs there, no laptop needed.
+
+1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
+3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then deploy to it the same way.
+
+## Concepts
+
+[How a lamp program fits together](concepts.md): body, senses and brains, topics and services,
+in depth.
+
+## Reference
+
+- [The Python library](python/README.md): every call at a glance, what raises and what returns,
+  a first program.
+- [The `lm` command](cli.md): every command.
+- [Topics and services](reference/): every one, with its fields and an example.
+- [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.
