@@ -1138,12 +1138,14 @@ class FakeAgent:
 
 # An app's name, as the bridge takes it; the most its files may be, decoded; its kept lines; how a
 # failed one waits to start again (1 s, doubling to 30 s, back to 1 s after a run of 30 s); how long
-# its group has after SIGTERM before SIGKILL.
+# its group has after SIGTERM before SIGKILL, and after SIGKILL until none of it is left; how long
+# its last lines have to come in once it has ended.
 APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
 APP_MOST_BYTES = 5 * 1024 * 1024
 APP_KEPT_LINES = 200
 APP_LINE_BYTES = 16 * 1024
-APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN = 1.0, 30.0, 30.0, 2.0
+APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN, APP_GONE_WITHIN = 1.0, 30.0, 30.0, 2.0, 1.0
+APP_DRAIN_WITHIN = 0.5
 # How an app is run: its entry as __main__, its folder and the lamp library first on its path
 # (python -I leaves out PYTHON* and the folder, as the bridge's own BOOT does).
 _APP_BOOT = (
@@ -1163,14 +1165,19 @@ class SimApps:
     LAMP=127.0.0.1:<the simulated lamp's port> and LAMP_APP=<name>, in a process group of its own:
     its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
     out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
-    doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always". A
-    stop, a removal, a redeploy, and the simulated lamp's end, send its group SIGTERM, then
-    SIGKILL 2 s later."""
+    doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always".
+    However it ends (a stop, a removal, a redeploy, the simulated lamp's end, or its own exit),
+    all of its group ends with it, as the bridge's end_group: SIGTERM, then SIGKILL 2 s later to
+    what is left, and only once none of the group is left is it stopped or finished, or started
+    again. Some of a group outliving SIGKILL keeps it stopping, and a stop, start, redeploy or
+    removal fails, saying so, until that has ended."""
 
     def __init__(self, bridge: FakeBridge) -> None:
         self.bridge = bridge
         self.root = Path(tempfile.mkdtemp(prefix="lamp-sim-apps-"))
-        self._lock = threading.RLock()
+        self._lock = threading.RLock()  # the apps and their state, held a moment at a time
+        self._changing = threading.RLock()  # one deploy, start, stop or removal at a time, as the bridge's
+        self._closing = False
         self._apps: dict[str, dict[str, Any]] = {}
         for verb in ("deploy", "start", "stop", "remove", "list", "logs"):
             bridge.add_service(f"apps/{verb}", getattr(self, f"_{verb}"))
@@ -1214,44 +1221,69 @@ class SimApps:
                 raise RuntimeError(f"the files are over {APP_MOST_BYTES} bytes")
         if entry not in files:
             raise RuntimeError(f"the entry {entry} is not among the files")
-        with self._lock:
-            app = self._apps.get(name)
+        with self._changing:
+            self._open()
+            with self._lock:
+                app = self._apps.get(name)
             if app is not None:
-                self._end(app, wanted=False)  # the version that ran, all of its group
-            folder = self.root / name
-            shutil.rmtree(folder, ignore_errors=True)
-            for path, data in files.items():
-                (folder / path).parent.mkdir(parents=True, exist_ok=True)
-                (folder / path).write_bytes(data)
-            if app is None:  # the bridge makes the program's log channel, kept across redeploys
-                self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
-                app = {"name": name, "kept": [], "process": None}
-                self._apps[name] = app
-            app.update(entry=entry, always=restart == "always", state="stopped", pid=None, started=None,
-                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=app.get("run", 0))
-            self._say(app, "deployed", "bridge")
-            self._start_now(app)
-            return self._status(app)
+                try:
+                    self._end(app, wanted=False)  # the version that ran, all of its group
+                except RuntimeError as why:
+                    raise RuntimeError(f"nothing was replaced: {name} is not stopped: {why}") from None
+            with self._lock:
+                folder = self.root / name
+                shutil.rmtree(folder, ignore_errors=True)
+                for path, data in files.items():
+                    (folder / path).parent.mkdir(parents=True, exist_ok=True)
+                    (folder / path).write_bytes(data)
+                if app is None:  # the bridge makes the program's log channel, kept across redeploys
+                    self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
+                    app = {"name": name, "kept": [], "process": None}
+                    self._apps[name] = app
+                app.update(entry=entry, always=restart == "always", state="stopped", pid=None, started=None,
+                           restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=app.get("run", 0),
+                           stuck=None)
+                self._say(app, "deployed", "bridge")
+                self._start_now(app)
+                return self._status(app)
 
     def _start(self, request: Any) -> dict[str, Any]:
-        with self._lock:
+        with self._changing:
+            self._open()
             app = self._app(request)
-            app.update(wanted=True, wait=APP_FIRST_WAIT)
-            if app["process"] is None:
-                self._start_now(app)
-            return self._status(app)
+            self._settled(app)
+            with self._lock:
+                app.update(wanted=True, wait=APP_FIRST_WAIT)
+                left = app["process"] is not None and app["state"] == "stopping"
+            if left:  # some of its last run's group outlived SIGKILL: tried once more, first
+                try:
+                    self._end(app, wanted=True)
+                except RuntimeError as why:
+                    raise RuntimeError(f"{app['name']} is not started: {why}; it starts once that has ended") from None
+            with self._lock:
+                if app["process"] is None:
+                    self._start_now(app)
+                return self._status(app)
 
     def _stop(self, request: Any) -> dict[str, Any]:
-        with self._lock:
+        with self._changing:
             app = self._app(request)
-            self._end(app, wanted=False)
-            return self._status(app)
+            try:
+                self._end(app, wanted=False)
+            except RuntimeError as why:
+                raise RuntimeError(f"{app['name']} is not stopped: {why}") from None
+            with self._lock:
+                return self._status(app)
 
     def _remove(self, request: Any) -> dict[str, Any]:
-        with self._lock:
+        with self._changing:
             app = self._app(request)
-            self._end(app, wanted=False)
-            del self._apps[app["name"]]
+            try:
+                self._end(app, wanted=False)
+            except RuntimeError as why:
+                raise RuntimeError(f"nothing was removed: {app['name']} is not stopped: {why}") from None
+            with self._lock:
+                del self._apps[app["name"]]
             shutil.rmtree(self.root / app["name"], ignore_errors=True)
             self.bridge.remove_topic(f"apps/{app['name']}/log")
             return {"name": app["name"], "removed": True}
@@ -1269,6 +1301,21 @@ class SimApps:
 
     def _status(self, app: dict[str, Any]) -> dict[str, Any]:
         return {key: app[key] for key in ("name", "state", "pid", "started", "restarts", "last_exit")}
+
+    def _open(self) -> None:
+        """Under the change lock: a deploy or start is refused once the simulated lamp is ending."""
+        if self._closing:
+            raise RuntimeError("the simulated lamp is stopping")
+
+    def _settled(self, app: dict[str, Any]) -> None:
+        """Wait, at most as long as ending a group takes, while its watcher ends all of its group
+        after its own exit: a start comes after that, as the bridge's does."""
+        until = time.monotonic() + APP_END_WITHIN + APP_GONE_WITHIN + 2 * APP_DRAIN_WITHIN + 1
+        while time.monotonic() < until:
+            with self._lock:
+                if app["state"] != "stopping" or app.get("stuck"):
+                    return
+            time.sleep(0.02)
 
     def _say(self, app: dict[str, Any], line: str, stream: str = "stdout") -> None:
         said = {"stream": stream, "line": line, "ts": time.time()}
@@ -1309,19 +1356,29 @@ class SimApps:
         pipe.close()
 
     def _watch(self, app: dict[str, Any], process: subprocess.Popen, run: int, readers: list[threading.Thread]) -> None:
-        """Its end, said as the bridge says it, and what follows: started again after a failure
-        (or after any exit, with restart "always"); finished after exit 0."""
+        """Its end, said as the bridge says it, and once none of its group is left, what follows:
+        started again after a failure (or after any exit, with restart "always"); finished after
+        exit 0."""
         began = time.monotonic()
         code = process.wait()
-        for reader in readers:
-            reader.join(0.5)  # its last lines first, as the bridge drains them
+        _drain(readers)  # its last lines first, as the bridge drains them
         with self._lock:
             if app.get("process") is not process or app["run"] != run:
-                return  # ended by a stop, a removal or a redeploy, which said so
-            signal_number = -code if code < 0 else None
-            self._say(app, f"ended by signal {signal_number}" if signal_number else f"exited with code {code}", "bridge")
-            app.update(process=None, pid=None, last_exit={"code": None if signal_number else code, "signal": signal_number, "at": time.time()})
-            if self.bridge._closed.is_set() or not app["wanted"]:
+                return  # ended by a stop, a removal or a redeploy, which says so
+            self._exited(app, run, code)
+            app["state"] = "stopping"
+        # However it ended, all of its group ends with it, before anything else of the app: a
+        # child it left running is never left behind, nor beside the next run.
+        gone = _end_group(process)
+        _drain(readers)
+        with self._lock:
+            if app.get("process") is not process or app["run"] != run:
+                return  # a stop, a removal or a redeploy took its end over, and says so
+            if not gone:
+                self._stuck(app, process)
+                return
+            app.update(process=None, pid=None, stuck=None)
+            if self._closing or self.bridge._closed.is_set() or not app["wanted"]:
                 app["state"] = "stopped"
                 return
             if code == 0 and not app["always"]:
@@ -1335,44 +1392,118 @@ class SimApps:
             return
         with self._lock:
             if (app.get("state") == "restarting" and app["wanted"] and app["run"] == run
-                    and self._apps.get(app["name"]) is app):
+                    and self._apps.get(app["name"]) is app and not self._closing):
                 app["restarts"] += 1
                 self._start_now(app)
 
+    def _exited(self, app: dict[str, Any], run: int, code: int) -> None:
+        """Under the lock: its process's end, said as the bridge says it, once a run."""
+        if app.get("said") == run:
+            return
+        app["said"] = run
+        signal_number = -code if code < 0 else None
+        self._say(app, f"ended by signal {signal_number}" if signal_number else f"exited with code {code}", "bridge")
+        app["last_exit"] = {"code": None if signal_number else code, "signal": signal_number, "at": time.time()}
+
+    def _stuck(self, app: dict[str, Any], process: subprocess.Popen) -> str:
+        """Under the lock: some of its group outlived SIGKILL, as a process stuck in the kernel
+        would. It stays stopping, the group still its own, and the next stop, start, redeploy,
+        removal or end tries again. Why, said."""
+        why = f"pid {process.pid}'s process group is not all ended after SIGKILL"
+        app.update(process=process, pid=process.pid, state="stopping", stuck=why)
+        self._say(app, why, "bridge")
+        return why
+
     def _end(self, app: dict[str, Any], *, wanted: bool) -> None:
-        """Stop it and all of its group: SIGTERM, then SIGKILL 2 s later, as the bridge does."""
+        """Stop it, all of its group, as the bridge's end_group: SIGTERM, then SIGKILL 2 s later to
+        what is left, and stopped only once none of the group is left. Some of it outliving
+        SIGKILL keeps it stopping, and raises RuntimeError with why."""
         with self._lock:
             app["wanted"] = wanted
-            process, app["process"] = app.get("process"), None
+            process, app["process"] = app.get("process"), None  # its end is this one's from here
             if app.get("state") == "restarting":
                 app["state"] = "stopped"
-        if process is None:
-            return
+            if process is None:
+                return
+            run, app["state"] = app["run"], "stopping"
+        gone = _end_group(process)
+        try:
+            code = process.wait(APP_GONE_WITHIN) if gone else process.poll()
+        except subprocess.TimeoutExpired:
+            code = None
         with self._lock:
-            app["state"] = "stopping"
-        for kill in (signal.SIGTERM, signal.SIGKILL):
-            try:
-                os.killpg(process.pid, kill)
-            except (ProcessLookupError, PermissionError):
-                break
-            try:
-                process.wait(APP_END_WITHIN)
-                break
-            except subprocess.TimeoutExpired:
-                continue
-        code = process.poll()
-        with self._lock:
-            signal_number = -code if code is not None and code < 0 else None
-            self._say(app, f"ended by signal {signal_number}" if signal_number else f"exited with code {code}", "bridge")
-            app.update(state="stopped", pid=None, last_exit={"code": None if signal_number else code, "signal": signal_number, "at": time.time()})
+            if code is not None:
+                self._exited(app, run, code)
+            if not gone:
+                raise RuntimeError(self._stuck(app, process))
+            app.update(state="stopped", pid=None, stuck=None)
 
     def close(self) -> None:
-        """The simulated lamp ends: every program with it, and their folders."""
-        with self._lock:
-            apps = list(self._apps.values())
-        for app in apps:
+        """The simulated lamp ends: every program with it, all of each one's group, at once, and
+        their folders. No deploy or start is taken from then on."""
+        with self._changing:
+            with self._lock:
+                self._closing = True
+                apps = list(self._apps.values())
+            enders = [threading.Thread(target=self._end_quietly, args=(app,), daemon=True) for app in apps]
+            for ender in enders:
+                ender.start()
+            for ender in enders:
+                ender.join()
+            shutil.rmtree(self.root, ignore_errors=True)
+
+    def _end_quietly(self, app: dict[str, Any]) -> None:
+        try:
             self._end(app, wanted=False)
-        shutil.rmtree(self.root, ignore_errors=True)
+        except RuntimeError:
+            pass  # some of its group outlived SIGKILL: its log says so
+
+
+def _group_left(group: int) -> bool:
+    """Whether some process of the group ``group`` is left that may be signalled, as the bridge's
+    group_left (on Linux, one that has ended but is not yet reaped counts)."""
+    try:
+        os.killpg(group, 0)
+    except OSError:  # none is left, or none this user may signal
+        return False
+    return True
+
+
+def _end_group(process: subprocess.Popen) -> bool:
+    """End the process group ``process`` leads, all of it, as the bridge's end_group does:
+    SIGTERM, and SIGKILL to what is left after APP_END_WITHIN; then wait, at most
+    APP_GONE_WITHIN, until none of it is left. Its leader is reaped meanwhile, or it would stay
+    the group's last member. Whether none of it is left."""
+    group = process.pid  # started in a session of its own, its group's id is its pid
+    if _gone_within(group, process, 0):
+        return True
+    for kill, within in ((signal.SIGTERM, APP_END_WITHIN), (signal.SIGKILL, APP_GONE_WITHIN)):
+        try:
+            os.killpg(group, kill)
+        except OSError:
+            pass
+        if _gone_within(group, process, within):
+            return True
+    return False
+
+
+def _gone_within(group: int, process: subprocess.Popen, within: float) -> bool:
+    """Whether none of the group ``group`` is left within ``within`` seconds."""
+    until = time.monotonic() + within
+    while True:
+        process.poll()  # reaps the leader, unless its watcher is reaping it already
+        if not _group_left(group):
+            return True
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.02)
+
+
+def _drain(readers: list[threading.Thread]) -> None:
+    """A program's last lines, for at most APP_DRAIN_WITHIN in all."""
+    until = time.monotonic() + APP_DRAIN_WITHIN
+    for reader in readers:
+        reader.join(max(0.0, until - time.monotonic()))
 
 
 def _plain_path(path: str) -> bool:

@@ -334,3 +334,108 @@ def test_sim_app_changes_wait_for_an_inflight_stop(tmp_path, monkeypatch, next_a
     finally:
         finish.set()
         bridge.close()
+
+
+# Tests' HOLD on #9519 (3 Dec, 12:21): a program's child that ignores SIGTERM outlived lm stop and the
+# simulated lamp's end, and the program's own exit, as its group was taken for ended once its leader
+# was. The bridge ends all of a group however the app ends (apps.rs, end_group); so does lm sim.
+CHILD = (
+    "import os, signal, sys, time\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    "with open(sys.argv[1], 'a') as proof:\n"
+    "    proof.write(f'{os.getpid()}\\n')\n"
+    "time.sleep(60)\n"
+)
+
+
+def family(proof: Path, then: str) -> str:
+    """A program that starts a child which ignores SIGTERM, waits until the child is up, then `then`."""
+    return (
+        "import subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {CHILD!r}, {str(proof)!r}])\n"
+        f"while str(child.pid) not in open({str(proof)!r}).read().split():\n"
+        "    time.sleep(0.01)\n"
+        f"{then}\n"
+    )
+
+
+def children(proof: Path) -> list[int]:
+    until(lambda: proof.read_text().split())
+    return [int(pid) for pid in proof.read_text().split()]
+
+
+def gone(pid: int) -> bool:
+    """No process `pid` runs: none is left, or one ended and not yet reaped by whoever adopted it."""
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return True
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return not state or state.startswith("Z")
+
+
+@pytest.mark.parametrize("ending", ["stop", "exit 0", "exit 1", "remove", "redeploy", "close"])
+def test_all_of_a_programs_group_ends_with_it(tmp_path, monkeypatch, ending):
+    monkeypatch.setattr(lamp.testing, "APP_END_WITHIN", 0.3)  # SIGKILL 0.3 s after SIGTERM, here
+    proof = tmp_path / "children"
+    proof.write_text("")
+    then = {"exit 0": "raise SystemExit(0)", "exit 1": "raise SystemExit(1)"}.get(ending, "time.sleep(60)")
+    request = {"name": "family", "entry": "main.py", "files": {"main.py": base64.b64encode(family(proof, then).encode()).decode()}}
+    bridge = lamp_bridge(fast=True)
+    apps = SimApps(bridge)
+    closed = False
+    try:
+        apps._deploy(request)
+        [child] = children(proof)
+        if ending == "stop":
+            stopped = apps._stop({"name": "family"})
+            assert (stopped["state"], stopped["pid"]) == ("stopped", None)
+        elif ending == "exit 0":
+            until(lambda: apps._list({})[0]["state"] == "finished")
+        elif ending == "exit 1":  # started again 1 s later: its child ended before that
+            until(lambda: apps._list({})[0]["state"] == "restarting")
+        elif ending == "remove":
+            assert apps._remove({"name": "family"}) == {"name": "family", "removed": True}
+        elif ending == "redeploy":
+            assert apps._deploy(request)["state"] == "running"
+        else:
+            bridge.close()
+            closed = True
+        assert gone(child), f"{ending}: its child outlived the program's end"
+        if ending in ("exit 0", "exit 1"):
+            lines = [each["line"] for each in apps._logs({"name": "family"})["lines"]]
+            assert lines.count(f"exited with code {ending[-1]}") == 1, lines
+    finally:
+        if not closed:
+            bridge.close()
+        for pid in [int(pid) for pid in proof.read_text().split()]:
+            if not gone(pid):
+                os.kill(pid, signal.SIGKILL)
+
+
+def test_a_group_some_of_which_outlives_sigkill_keeps_its_program_stopping(monkeypatch):
+    # As the bridge's: never said stopped, nor started or removed, while any of its group is left.
+    monkeypatch.setattr(lamp.testing, "APP_END_WITHIN", 0.1)
+    monkeypatch.setattr(lamp.testing, "APP_GONE_WITHIN", 0.1)
+    program = base64.b64encode(b"import time\nprint('on', flush=True)\ntime.sleep(60)\n").decode()
+    bridge = lamp_bridge(fast=True)
+    apps = SimApps(bridge)
+    left = lamp.testing._group_left
+    try:
+        pid = apps._deploy({"name": "stuck", "entry": "main.py", "files": {"main.py": program}})["pid"]
+        monkeypatch.setattr(lamp.testing, "_group_left", lambda group: True)  # as a process stuck in the kernel
+        why = f"pid {pid}'s process group is not all ended after SIGKILL"
+        with pytest.raises(RuntimeError, match=re.escape(f"stuck is not stopped: {why}")):
+            apps._stop({"name": "stuck"})
+        assert (apps._list({})[0]["state"], apps._list({})[0]["pid"]) == ("stopping", pid)
+        with pytest.raises(RuntimeError, match=re.escape(f"stuck is not started: {why}; it starts once that has ended")):
+            apps._start({"name": "stuck"})
+        with pytest.raises(RuntimeError, match=re.escape(f"nothing was removed: stuck is not stopped: {why}")):
+            apps._remove({"name": "stuck"})
+        assert why in [each["line"] for each in apps._logs({"name": "stuck"})["lines"]]
+        monkeypatch.setattr(lamp.testing, "_group_left", left)  # it has ended
+        stopped = apps._stop({"name": "stuck"})
+        assert (stopped["state"], stopped["pid"]) == ("stopped", None)
+    finally:
+        monkeypatch.setattr(lamp.testing, "_group_left", left)
+        bridge.close()
