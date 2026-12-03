@@ -459,6 +459,13 @@ impl FaceCache {
         *self.cold_at.lock().unwrap() = Some(at);
     }
 
+    /// For tests: a known face was matched `ago` before now, its sighting
+    /// ended then ([`Self::room_told`]).
+    #[cfg(test)]
+    pub(crate) fn matched_ago(&self, ago: Duration) {
+        *self.last_seen_until.lock().unwrap() = Instant::now().checked_sub(ago);
+    }
+
     /// A refresh read the eyes' known file as `mark` ([`KnownMark::read`]),
     /// at `at`, after `token` began: a change from the last refresh's mark,
     /// whoever wrote it, makes the cache cold (#2807: a face remembered
