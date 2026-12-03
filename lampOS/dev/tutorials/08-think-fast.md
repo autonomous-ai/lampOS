@@ -1,19 +1,17 @@
-# Ask the fast model
+# Think fast
 
 ## Background
 
-Think fast asks the lamp’s chat model for one text answer; it does not run tools or speak it.
-It uses the lamp’s character plus your system instructions; use `persona=False` for a plain model request.
+`lamp.think_fast` asks the lamp's chat model for one quick answer, in the lamp's character.
+You get text back: nothing is spoken, and no tools are used.
 
 ## Before you start
 
-Finish [Services](03-services.md). Ask the organizer to confirm the fast model is ready.
-A listed service or installed laptop library does not establish a working lamp-side endpoint.
-Keep slow network/model calls out of per-sample topic loops.
+Finish [Services](03-services.md). `lm doctor` says whether think fast is on.
 
 ## Ask for one word
 
-Save as `08-think-fast.py`; run `.venv/bin/python 08-think-fast.py`.
+Save as `08-think-fast.py`; run `python 08-think-fast.py`.
 
 ```python
 import lamp
@@ -35,11 +33,8 @@ with lamp.connect(timeout=5):
 Answer: Hello
 ```
 
-`Hello` is requested, not guaranteed: a real model may differ, and `lm sim` always
-answers `Time for a short walk.` `ServiceError` can mean an unavailable socket/provider; `Timeout` means the
-host deadline expired. This program sends no speech.
+A real model may word it differently; `lm sim` always answers `Time for a short walk.`
+Add `persona=False` for a plain model answer. With think fast off, the call raises `ServiceError`.
+An answer takes about a second: keep it out of a loop that handles every message.
 
-[Recorded runs](VERIFICATION.md) include RC2 without the endpoint and one RC3 answer in
-1.18 seconds. Neither that observation nor the roughly one-second design target is a latency guarantee.
-
-Next → [Follow a slow task](09-think-slow.md)
+Next → [Think slow](09-think-slow.md)

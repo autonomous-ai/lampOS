@@ -125,9 +125,11 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them. Stand the lamp fully
-(100% in the app) first: a partly standing lamp drops moves. On `lm sim`, 5, 6, 7 and 9 have nothing
-to sense: they need a lamp.
+Complete programs, simple to advanced. Read them, run them, change them: clone this repository,
+or copy a program from its page. Stand the lamp fully (100% in the app) first: a partly standing
+lamp drops moves. On `lm sim` you play the room yourself
+([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
+there: they need a lamp.
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.

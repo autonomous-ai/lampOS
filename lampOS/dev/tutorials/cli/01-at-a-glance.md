@@ -8,7 +8,7 @@ Start by checking the connection and discovering what your lamp offers.
 Install and connect using [the start page](../../README.md#1-set-up). Keep that virtual
 environment active and `LAMP` set in each terminal. Commands below use that lamp.
 
-Find the lamp by the name on its label (replace `lamp-1a2b` with yours):
+Find the lamp by the name on its label (replace `lamp-1a2b` with yours; on `lm sim`, skip this one):
 
 ```console
 $ lm find lamp-1a2b

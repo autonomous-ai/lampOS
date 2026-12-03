@@ -1,19 +1,18 @@
-# Say one word and request one nod
+# Services
 
 ## Background
 
-A service accepts a request and returns a response.
-Speech reports playback outcome; the raw body service reports delivery, not completed motion.
+A service takes a request and answers. `voice/say` answers when the line is spoken;
+`body/mood` answers when the request is sent, not when the nod ends.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a lamp you may speak through and move, with clear space, standing fully (100% in the app): a
-partly standing lamp drops moves.
-Check `voice/say` and `body/mood` in Mirror’s service list; do not also press Call.
+Finish [Topics](02-topics.md). Stand the lamp fully (100% in the app) with clear space around
+it: a partly standing lamp drops moves.
 
-## Send each request once
+## Say one word, request one nod
 
-Save as `03-services.py`; run `.venv/bin/python 03-services.py`.
+Save as `03-services.py`; run `python 03-services.py`.
 
 ```python
 import lamp
@@ -40,16 +39,12 @@ Speech outcome: spoken
 Nod datagram sent: True
 ```
 
-Listen and watch the lamp separately. `sent: true` does not establish a completed nod.
-Muted, dropped or refused speech stops this program before the nod.
-Ctrl-C or closing Python does not retract an accepted request.
+A muted lamp, or one that refuses the line, stops the program before the nod. Ctrl-C doesn't
+take back a request the lamp already has.
 
-To wait for a gesture, use `lamp.gesture("nod", timeout=20)` instead of the raw call.
-It waits for matching began/over events; a drop raises `ServiceError` with the reason,
-and missing completion raises `Timeout`. Do not send both calls for one nod.
+- **Wait for the nod to end:** `lamp.gesture("nod", timeout=20)` in place of the `body/mood`
+  call. A drop raises `ServiceError` with the body's reason.
+- **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it
+  back. The saved light setting stays as it was.
 
-For temporary light, use `lamp.light("warm", 2, seconds=2)` within a connection.
-Its `Glow` can be released early with `release()` or a context manager; higher-priority
-light may win. It does not change the saved light setting.
-
-Next → [Publish your own topic](04-publish.md)
+Next → [Publish](04-publish.md)
