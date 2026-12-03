@@ -1,4 +1,4 @@
-# Developer kit v1 · lampos-kit 0.1.36
+# Developer kit v1 · lampos-kit
 
 Build a lamp program on your laptop, see its inputs in Mirror, then run it on
 the lamp. This first version brings the bridge, Mirror, the Python library and
@@ -11,19 +11,19 @@ network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
 kit. Teams do not need shell access. The organiser's fallback is
 `sudo lamp-setup kit on` on the lamp; see the [runbook](HACKATHON.md).
 
+Install the library with the one line in [the start page](README.md#1-set-up),
+using its virtual environment setup. In that active environment:
+
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.36/lampos_kit-0.1.36-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
 lm mirror
 ```
 
-Replace `lamp-xxxx` with the physical label. Expect `lm 0.1.36 (lampos-kit)`.
-The 0.1.36 release wheel is published on GitHub; if the download fails, ask the
-organiser. Installation needs internet access or the
+Replace `lamp-xxxx` with the physical label. Compare `lm --version` with the
+start page’s current version. If the download fails, ask the organiser.
+Installation needs internet access or the
 organiser's cached wheel and dependencies. The Python import remains `lamp`;
 PyPI's unrelated package named `lamp` is not this kit.
 
