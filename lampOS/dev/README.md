@@ -141,7 +141,8 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 It runs on the lamp, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
+2. **A program:** save [heartbeat.py](cli.md#deploy--put-a-program-on-the-lamp), then
+   `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
 3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
 ## Concepts
