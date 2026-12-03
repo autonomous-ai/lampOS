@@ -2518,6 +2518,43 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     forms, a yes to an offer and to none, a yes after a second offer, a no,
     a yes after a no and a second offer, a correction after a yes);
     `remember::tests` for the observation pass's bare answers, on and off.
+- **A keep's relative day words get their date** (#9377,
+  `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
+  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  said, so days later the lamp still spoke of "tomorrow". With the switch,
+  every `remember`'s text, as `remember::request` sends it (the one place
+  a keep's text is written from, on either memory), goes through
+  `remember::dates::keep_text`: each clear relative day word keeps its
+  words and gains its date in parentheses, from the lamp's local day at
+  the moment it is kept (`wall_ms` in `wall_zone`, the system zone), in
+  the phrase's own language: "tomorrow (Thu 3 Dec)", "next week (Mon 7
+  Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
+  Sáu 11/12)".
+  - **Dated:** today, tonight, tomorrow, the day after tomorrow,
+    yesterday; "this", "next" or "on" before a weekday; this weekend; next
+    week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
+    clear time position: after sáng/trưa/chiều/tối/đêm, or before a
+    speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
+    after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
+    writes the name Mai in lower case too; "mai mốt" (some day) and "mai
+    đi ..." stay as said (`dates::mai_is_tomorrow`); ngày kia, hôm qua;
+    "thứ hai" to "thứ bảy" and "chủ nhật" with
+    "tuần sau", "tuần tới", "tuần này" or "này" after them, or "vào"
+    before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
+    sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
+    on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
+    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
+    week is Monday to Sunday.
+  - **Left as said:** unclear words (soon, later, some day, sắp, lát
+    nữa), a word already followed by "(", a keep with none, and a "this",
+    "on" or "vào" weekday in a line with a past word (went, last, met, đã,
+    rồi, trước: "went to the dentist on Friday" is no coming Friday). Off,
+    the text is byte for byte as before. With the switch a kept thing is
+    shown to the session in its dated words, as the store has it, so a
+    correction or a "said again" matches it.
+  - Tests: `remember::dates::tests` (the English and Vietnamese table for
+    Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
+    lamp's local day against UTC).
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not
