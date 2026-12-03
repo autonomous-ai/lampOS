@@ -779,6 +779,23 @@ another face alone, a gap over 1.5 s, or the eyes starting again keeps the
 line the room's; everything else of the carry stands. It is for the carry
 only: it names no face, moves no known file and runs no forget or yes.
 
+**A track never brings back a name the eyes removed** (#9112, carried over
+from #9134). A box keeping its id is no proof it is still the same person:
+the next sitter can take the chair without the eyes seeing a gap. So the
+same track is a candidate only while the sight lookup still pairs the person
+with a face (`second_provider::own_track_face` returns nothing without that
+pair), with `LAMP_FACE_STICKY` on or off. Before this, with the switch on and
+STICKY off, once the eyes let A's name go with `f1` still in view, the track
+gave A back: the next line went on in A's conversation, and with
+`LAMP_SESSION_PERSON` or `LAMP_CONVERSATION_CARRIED_MEMORY` A's `recall` and
+`remember` ran for whoever sat there. Now that line is the room's, whatever
+those two switches say. The cost: the covered-face line of 18 Nov above is
+the room's again, as with the switch off. A fresh match names A or B on the
+same id as before (`person_scope_seen.rs`:
+`a_removed_name_on_the_same_track_never_reaches_the_previous_persons_memory`,
+`a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person`,
+`a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_memory`).
+
 **The room's lines of the same conversation** (`LAMP_CONVERSATION_ROOM_LINES_TOLD=on`,
 #4339): a line still split off to the room's thread was unknown to the
 person's next turn (lamp-3e83, 30 Oct: a web search answered in the room's
@@ -5660,7 +5677,9 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   (#7869) carries a line on the owner's box once the eyes let the name go.
   With STICKY the eyes keep the name on that box and let go only on a new
   id or nobody near for 30 s, so its carry is off (`Engine::holding_sticky`); its switch is to be
-  removed once STICKY is the default.
+  removed once STICKY is the default. With STICKY off it also needs the
+  eyes still to pair the person with a face: a track alone never brings back
+  a removed name (#9112, "A track never brings back a name the eyes removed").
 
 **T9, a carried line is journalled,** only with `LAMP_CARRIED_JOURNAL=on`
 (off unless set, on in the product unit by the owner's call on #7933, 20 Nov
@@ -5708,7 +5727,9 @@ One session person per conversation. It changes one thing:
 Everything else is as before: who a line is admitted for (the face cache,
 the 30 s hold only while no face is in view, the eyes' held name, another
 enrolled person taken on their takeover looks); a misread on their followed
-face stays theirs; forgets, corrections, rules and yeses need their mouth
+face stays theirs, but a name the eyes removed is never brought back from
+the same track for a session (#9112); forgets, corrections, rules and yeses
+need their mouth
 seen saying the line, or the single-item yes (#5627), as on a one-face line;
 the private read-backs' "owner alone in view" never counts a session as
 alone.
