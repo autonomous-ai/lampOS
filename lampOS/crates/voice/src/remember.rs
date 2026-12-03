@@ -14299,12 +14299,16 @@ fn ids(value: &Value, most: usize) -> Option<Vec<u64>> {
     Some(ids)
 }
 
+/// [`snapshot_ids_within`] at the plain note's [`NOTE_BYTES`], for the tests:
+/// the open reads with its own cap since the rich note (#9389).
+#[cfg(test)]
 fn snapshot_ids(snapshot: &Value, session: &str, scope: &str) -> Option<Vec<u64>> {
     snapshot_ids_within(snapshot, session, scope, NOTE_BYTES as usize)
 }
 
-/// [`snapshot_ids`] for a note of at most `most` bytes (a rich one's,
-/// #9389), whose `summary`, when it has one, is text.
+/// A session note's source ids, when it is valid for `session` and `scope`
+/// and at most `most` bytes (a rich one's, #9389), whose `summary`, when it
+/// has one, is text.
 fn snapshot_ids_within(
     snapshot: &Value,
     session: &str,
@@ -14364,7 +14368,7 @@ fn note_words(snapshot: &Value) -> Vec<(u64, Vec<String>)> {
         .collect()
 }
 
-/// The texts of a validated session note's facts, by id ([`snapshot_ids`]
+/// The texts of a validated session note's facts, by id ([`snapshot_ids_within`]
 /// checked them), as the note told them (#2510).
 fn note_texts(snapshot: &Value) -> Vec<(u64, String)> {
     let Some(quoted) = snapshot["note"]
