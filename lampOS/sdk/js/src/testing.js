@@ -451,6 +451,7 @@ export class FakeLamp {
   constructor({ code = '12345678', grants = ['body', 'light', 'speak', 'bus'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
     // The kit-style bus bridge a paired connection switches to with op `ros` (src/ros/fake.js): `fake.ros.publish`, `.service`, `.calls`.
     this.ros = new RosBridge(ros);
+    this.ros.command('light/request', (message, { ws }) => this.lightClaim(ws, message));
     // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
@@ -671,6 +672,7 @@ export class FakeLamp {
   async stop() {
     // A test may have dropped or closed it already (a lease held on a dead
     // socket): that must not mask the test's own result.
+    clearTimeout(this.claimTimer);
     try {
       for (const lamp of this.connected ?? []) await lamp.close().catch(() => {});
       this.connected = [];
@@ -742,6 +744,83 @@ export class FakeLamp {
 
   // The ring shows a computer's light while it lasts; with `pixels`, a computer's own colours (each `#rrggbb`,
   // as asked of the ring): the nearest named light beside them, and `shows.pixels` while it lasts (docs/control.md).
+  // The colour path of the `light` op, as lamp-control's parts.rs: the pattern checked first, then to the ring, which keeps its own
+  // one-pulse-a-minute (not said back). Null once shown, else why not. Shared by the op and by a claim on the bus's `light/request`.
+  lightColour(client, request) {
+    const [least, why] = PATTERN_LEAST_LEVEL[request.pattern] ?? [1, ''];
+    if (request.level < least) return why;
+    if (request.pattern === 'pulse') {
+      const now = this.clock();
+      if (now - (this.pulsed.get(client) ?? -PULSE_GAP_MS) < PULSE_GAP_MS) {
+        // The ring shows it without its pulse (ring_light.rs's start_moving starts it "as already played"): its colour and level steady,
+        // the old light replaced.
+        this.pulsesDropped.push({ client, request });
+      } else {
+        this.pulsed.set(client, now);
+        this.pulsesPlayed.push({ client, request });
+      }
+    }
+    this.show(request);
+    return null;
+  }
+
+  // A publish on the bus's command topic `light/request` (docs/ros-door.md, "One command topic"): `{ claim: { source, priority, clock_id,
+  // until_us }, light: { on, colour, level }, pattern? }` is turned into the `light` op: colour, level, pattern, `for_ms` = until_us less the
+  // lamp's now (the bus's expression/state stamp if it has one, else this computer's clock), 30 s at most; an until_us already past
+  // gives the claim back. Refused as the op is (no `light` grant, a refusal queued by `refuseNext('light')` or `refuses.light`, private,
+  // asleep, the pattern's least level, the schema's limits): the text said to the client as an error `status`, the connection staying.
+  // Taken, it is in `asked('light')` as an op is, and the ring's word on it is on `light/drawn`, as the lamp's ring says it. Null or why not.
+  lightClaim(ws, message) {
+    const client = this.clientOf.get(ws);
+    const held = this.clients.get(client)?.grants ?? [];
+    if (!held.includes('light')) return notGranted(['light']);
+    const claim = message?.claim;
+    const light = message?.light;
+    if (!claim || typeof claim !== 'object' || typeof claim.source !== 'string' || !Number.isInteger(claim.until_us) || !light || typeof light !== 'object') {
+      return 'a claim ({ source, priority, clock_id, until_us }) and a light ({ on, colour, level })';
+    }
+    const stamp = this.ros.channels.get('expression/state')?.kept?.stamp;
+    const nowUs = stamp && stamp.clock_id === claim.clock_id ? stamp.at_us : Date.now() * 1000;
+    const forMs = Math.min(30_000, Math.trunc((claim.until_us - nowUs) / 1000));
+    if (forMs <= 0) {          // already past: the claim is given back, and the ring says what it shows now
+      if (this.claim?.source === claim.source) this.releaseClaim();
+      return null;
+    }
+    const queued = this.refusals.get('light');
+    if (queued?.length) return queued.shift().why;
+    if ('light' in this.refuses) return this.refuses.light;
+    if (this.state.lamp.private) return 'the lamp is private';
+    if (this.state.lamp.asleep) return 'the lamp is asleep';
+    if (light.on === false) {   // an off light is the colour at nothing: the claim holds the ring dark for its time
+      this.claim = { source: claim.source, light: { on: false, colour: light.colour, level: light.level } };
+      this.requests.push({ op: 'light', id: null, claim: true, colour: light.colour, level: light.level, for_ms: forMs });
+      this.drawClaim(this.claim.light, forMs);
+      return null;
+    }
+    const request = { op: 'light', id: null, colour: light.colour, level: light.level, for_ms: forMs, ...(claim.pattern || message.pattern ? { pattern: message.pattern ?? claim.pattern } : {}) };
+    const why = lightRefusal(request) ?? this.lightColour(client, request);
+    if (why) return why;
+    this.requests.push(request);
+    this.claim = { source: claim.source, light: { on: true, colour: light.colour, level: light.level } };
+    this.drawClaim(this.claim.light, forMs);
+    return null;
+  }
+
+  // What the ring says it draws (`light/drawn`), now, and what it draws again when the claim ends: the person's light (`light/state`).
+  drawClaim(light, forMs) {
+    this.ros.publish('light/drawn', light);
+    clearTimeout(this.claimTimer);
+    this.claimTimer = setTimeout(() => this.releaseClaim(), forMs);
+    this.claimTimer.unref();
+  }
+
+  releaseClaim() {
+    clearTimeout(this.claimTimer);
+    this.claim = null;
+    const under = this.ros.channels.get('light/state')?.kept;
+    if (under) this.ros.publish('light/drawn', under);
+  }
+
   show(request, pixels = undefined) {
     if (pixels === undefined) {
       this.shown = { light: { on: true, colour: request.colour, level: request.level }, until: this.clock() + request.for_ms };
@@ -1582,26 +1661,11 @@ export class FakeLamp {
           this.show(request, given);
           return this.ok(ws, id, { to: 'ring', pixels: given.length });
         }
-        // As lamp-control's parts.rs: the pattern checked first, then to the
-        // ring, which keeps its own one-pulse-a-minute (not said back).
-        const [least, why] = PATTERN_LEAST_LEVEL[request.pattern] ?? [1, ''];
-        if (request.level < least) {
+        const why = this.lightColour(client, request);
+        if (why) {
           this.requests.pop();
           return this.refuse(ws, id, 'refused', why);
         }
-        if (request.pattern === 'pulse') {
-          const now = this.clock();
-          if (now - (this.pulsed.get(client) ?? -PULSE_GAP_MS) < PULSE_GAP_MS) {
-            // The ring shows it without its pulse (ring_light.rs's start_moving
-            // starts it "as already played"): its colour and level steady, the
-            // old light replaced.
-            this.pulsesDropped.push({ client, request });
-          } else {
-            this.pulsed.set(client, now);
-            this.pulsesPlayed.push({ client, request });
-          }
-        }
-        this.show(request);
         return this.ok(ws, id, { to: 'ring' });
       }
       case 'camera.snapshot':
