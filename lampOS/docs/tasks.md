@@ -9219,7 +9219,11 @@ The person can ask the lamp to stop work handed over that is still going
 (`voice/src/task_stop.rs`). The tasks part's half is its `stop` op. The
 voice declares `stop_agent_task` beside `tasks_now`, because it finds the
 work going in the same record. Without the switch it is not declared and
-never run. A "No" or "Never mind" to a task still waiting for its yes is
+never run. Its description tells the model to call it for a stop ask even
+when it is not sure any work is going, since the answer says "Nothing is
+running right now." then: without that, with nothing handed over, the
+model skipped the tool and asked back about an app's workout instead
+(#8995 B1, lamp-b028, 4 Dec 00:56). A "No" or "Never mind" to a task still waiting for its yes is
 unchanged: it drops that task, and the model is not called.
 
 - **A stop said over the lamp's answer, or just after it.** With
