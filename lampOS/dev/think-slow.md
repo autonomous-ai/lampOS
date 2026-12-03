@@ -106,9 +106,12 @@ fast endpoint docs for that same setting.
 
 ## Latency and verification
 
-On updated Tasks, the no-news choice adds no I/O, wait, polling or worker;
-Voice checks metadata already read and skips unnecessary result reads. The
-older-parser fallback adds one prepare exchange with the existing 2 s deadline. The target for warm service
+Voice checks no-news metadata before every unsolicited offer, including fixed
+still-working beats. Each due beat reads get_task once using the existing
+1.5-second socket deadline on the progress reader; no worker or polling loop is
+added, and voice intake does not wait for that reader. Missing or mismatched
+metadata suppresses the beat. The older-parser fallback adds one prepare
+exchange with the existing 2 s deadline. The target for warm service
 admission remains below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
