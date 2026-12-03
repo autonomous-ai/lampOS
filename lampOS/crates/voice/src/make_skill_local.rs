@@ -320,17 +320,17 @@ const AGENT_SERVICES_SCRIPT: &str =
 /// lamp's own [`crate::make_no_cannot::SCRIPT`], `AGENT_SERVICES_SCRIPT`
 /// or its like), or its code holds the `internet:` line
 /// ([`crate::make_no_cannot::says_needs_net`]; lamp-c0a4, 18 Nov 20:18:
-/// `print("internet: the current gold price")`). On a lamp whose agent
+/// `print("internet: the current gold price")`), or a `[[do]]` task's words
+/// are it ([`task_says_internet_line`]). On a lamp whose agent
 /// writes a web make as code ([`net_code_by`], #7742), what only the
 /// internet tells, never kept as DeepSeek's.
 fn web_task_for_agent(answer: &str) -> bool {
     let Ok(files) = made_skill::files(answer) else {
         return false;
     };
-    let service = files
-        .toml
-        .parse::<toml::Table>()
-        .ok()
+    let table = files.toml.parse::<toml::Table>().ok();
+    let service = table
+        .as_ref()
         .and_then(|table| table.get("grants").and_then(toml::Value::as_array).cloned())
         .into_iter()
         .flatten()
@@ -339,7 +339,8 @@ fn web_task_for_agent(answer: &str) -> bool {
     let says_net = files
         .scripts
         .iter()
-        .any(|(_, text)| says_internet_line(text));
+        .any(|(_, text)| says_internet_line(text))
+        || table.as_ref().is_some_and(task_says_internet_line);
     let hands_over = match files.scripts.as_slice() {
         [(_, text)] => {
             printed_only(text).is_some_and(|said| said.to_ascii_lowercase().contains("agent"))
@@ -359,6 +360,25 @@ fn web_task_for_agent(answer: &str) -> bool {
 fn says_internet_line(text: &str) -> bool {
     text.lines()
         .filter_map(quoted)
+        .any(crate::make_no_cannot::says_needs_net)
+}
+
+/// Whether a made skill's `table` has a `[[do]]` task whose words are the
+/// `internet:` line ([`crate::make_no_cannot::says_needs_net`]): DeepSeek's
+/// word that it needs the internet, written as the task instead of printed
+/// by its script (#8079, #8706's row on lamp-b028, 4 Dec 01:56: "Tell me
+/// when Bitcoin drops under ninety thousand" was answered on the clock with
+/// `task = { task = "internet: the Bitcoin price, under 90000", run =
+/// "scripts/main.py" }`, a script that said nothing, and kept as made).
+/// Read by [`web_task_for_agent`] and [`web_watch`] beside
+/// [`says_internet_line`].
+fn task_says_internet_line(table: &toml::Table) -> bool {
+    table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step.get("task")?.get("task")?.as_str())
         .any(crate::make_no_cannot::says_needs_net)
 }
 
@@ -386,8 +406,9 @@ fn printed_only(text: &str) -> Option<&str> {
 /// but a touch or a press, [`made_skill::trigger_starts`], as
 /// [`made_skill::SPEAKS_ON_ITS_OWN`] reads it) that reaches the web, with
 /// `net` among its grants, a script that fetches ([`fetches_web`]), or a
-/// script that says its `internet:` line ([`says_internet_line`], as
-/// [`web_task_for_agent`] reads one; #8706's re-row on lamp-c0a4, 30 Nov
+/// script or a `[[do]]` task that says its `internet:` line
+/// ([`says_internet_line`], [`task_says_internet_line`], as
+/// [`web_task_for_agent`] reads them; #8706's re-row on lamp-c0a4, 30 Nov
 /// 18:37: "Check the Bitcoin price this morning and turn blue if under
 /// 90000" was answered on the clock at 08:00 with `grants = []` and a
 /// script only `print("internet: the current Bitcoin price")`, and kept as
@@ -418,7 +439,8 @@ fn web_watch(answer: &str) -> Option<String> {
         .scripts
         .iter()
         .any(|(_, text)| says_internet_line(text));
-    if !net && !fetches && !says_net {
+    let task_net = task_says_internet_line(&table);
+    if !net && !fetches && !says_net && !task_net {
         return None;
     }
     let triggers: Vec<&toml::Value> = match table.get("trigger") {
@@ -450,6 +472,9 @@ fn web_watch(answer: &str) -> Option<String> {
     }
     if says_net {
         shape.push("a script that says its internet: line".to_owned());
+    }
+    if task_net {
+        shape.push("a task that says its internet: line".to_owned());
     }
     shape.push(match named.as_slice() {
         [] => "no grants".to_owned(),
@@ -18009,6 +18034,64 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             NOW,
             || None,
             Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8706's row on lamp-b028 (Hermes) at 43d97d4047, 4 Dec 01:56: "Tell
+    /// me when Bitcoin drops under ninety thousand" was answered by DeepSeek
+    /// as this skill.toml (as journaled), its `internet:` line the
+    /// `[[do]]` task's words, its script saying nothing (not journaled:
+    /// `pass` here), and kept as made: "no watch on the web". A task that
+    /// says its `internet:` line ([`task_says_internet_line`]) is held as a
+    /// script that says it is, so the middle form is told it runs on its own.
+    #[test]
+    fn a_watch_whose_task_says_its_internet_line_runs_on_its_own() {
+        lamp_c0a4_here(Some(true));
+        let draft = "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
+             [permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\ntopic = \"clock/local\"\n\
+             field = \"known\"\nequals = true\nrearm = \"ends\"\n\
+             during = { from = \"00:00\", to = \"23:59\" }\ncooldown = \"10m\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = { task = \"internet: the Bitcoin price, \
+             under 90000\", run = \"scripts/main.py\" }\n\n[rest]\nafter_ignored = 2\n```\n\n\
+             ```SKILL.md\n---\nname: bitcoin-price-alert\ndescription: Speaks up when Bitcoin \
+             falls under 90000.\n---\n\n# Bitcoin price alert\n\nIt checks the Bitcoin price.\n\
+             ```\n\n```scripts/main.py\npass\n```\n"
+            .to_owned();
+        assert_eq!(
+            web_watch(&draft).as_deref(),
+            Some("a trigger on clock/local, a task that says its internet: line, no grants")
+        );
+        assert!(web_task_for_agent(&draft), "{draft}");
+        let (root, keeping, _copy) = keeping_copied("task-internet-line");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        assert_eq!(
+            made_with_of(&keeping, "bitcoin-price-alert"),
+            None,
+            "{told}"
         );
         let sent = served.join().unwrap();
         assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");

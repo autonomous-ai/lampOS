@@ -7890,6 +7890,13 @@ the same code for both writers.
   made only asked for (30 Nov, C3; Sixth's P2 on #8706). `net_code_told`
   asks for a skill on a clock trigger whose script fetches the value,
   compares it with the mark and prints a line only once it has passed it.
+  **A watch whose task says its `internet:` line is held the same (#8079,
+  4 Dec).** On lamp-b028 (Hermes) at 43d97d4047, DeepSeek answered the ask
+  on the clock with the line as a `[[do]]` task's words (`task = { task =
+  "internet: the Bitcoin price, under 90000", run = "scripts/main.py" }`)
+  and a script that said nothing, and it was kept as made, no web watch.
+  `web_watch` and `web_task_for_agent` now read a task's words as they read
+  a script's (`task_says_internet_line`), so it is held as the watch.
   **DeepSeek's watch written as code is its `internet:` line
   (lamp-c0a4, 30 Nov).** On the product, every switch on and Hermes the
   lamp's agent, DeepSeek's first answer to the same ask, though told to

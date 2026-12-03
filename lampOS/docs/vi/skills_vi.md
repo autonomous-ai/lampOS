@@ -4034,6 +4034,14 @@ cả hai người viết.
   chỉ được tạo khi được hỏi (30/11, C3; P2 của Sixth trên #8706).
   `net_code_told` dặn một skill có trigger đồng hồ, script lấy giá trị, so
   với mốc và chỉ in một dòng khi đã vượt mốc.
+  **Việc theo dõi có task nói dòng `internet:` cũng được giữ như vậy
+  (#8079, 4/12).** Trên lamp-b028 (Hermes) ở 43d97d4047, DeepSeek trả lời
+  trên đồng hồ với dòng đó là lời của một task `[[do]]` (`task = { task =
+  "internet: the Bitcoin price, under 90000", run = "scripts/main.py" }`)
+  và một script không nói gì, và nó được giữ nguyên như đã tạo, không phải
+  việc theo dõi web. Giờ `web_watch` và `web_task_for_agent` đọc lời của
+  task như đọc script (`task_says_internet_line`), nên nó được giữ là việc
+  theo dõi.
   **Việc theo dõi DeepSeek viết thành code
   là dòng `internet:` của nó (lamp-c0a4, 30/11).** Trên sản phẩm, mọi công
   tắc bật và Hermes là agent của đèn, câu trả lời đầu tiên của DeepSeek
