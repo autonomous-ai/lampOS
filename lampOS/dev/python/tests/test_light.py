@@ -11,7 +11,7 @@ import time
 import pytest
 
 import lamp
-from lamp.testing import FakeBody, FakeRing
+from lamp.testing import FakeBody, FakeRing, lamp_bridge
 
 
 def asked(bridge) -> list[dict]:
@@ -352,6 +352,166 @@ def test_a_receipt_that_could_be_an_earlier_same_lights_is_not_known(bridge, con
     glow = conn.light("cyan", 4, seconds=5, source="skill:alone")
     assert (glow.shown, glow.outranked_by) == (False, "skill:dance")  # no earlier light of its source
 
+
+
+def late_receipt_of_the_first(bridge, source: str, *, at: int) -> list:
+    """Each light asked for under ``source``, as the fake hears it; when the ``at``-th comes, the
+    ring's receipt of the first, late (Builder #4's probe on #9506): after that request went out."""
+    requests: list = []
+
+    def heard(topic: str, payload) -> None:
+        if topic == "light/request" and payload["claim"]["source"] == source:
+            requests.append(payload)
+            if len(requests) == at:
+                bridge.emit("light/reached", {"source": source, "light": requests[0]["light"]})
+
+    bridge.on_publish.append(heard)
+    return requests
+
+
+@pytest.mark.parametrize("first, second", [(("red", 5), ("blue", 2)), (("warm", 3), ("red", 5))])
+def test_a_late_receipt_of_the_same_light_two_lights_ago_is_not_known(bridge, conn, monkeypatch, first, second):
+    # Builder #4's and Reviewer-three's P2s on #9506 at 27b9bbe718: red 5, blue 2, then red 5 again
+    # under one source (warm, red, warm), and only the first's receipt, late, after the third went
+    # out: the third said shown=True, with no receipt of its own (only the light just before it
+    # was kept).
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge, says=None)  # the ring says nothing of these: only the late receipt comes
+    until(lambda: "light/reached" in conn._channel_of)
+    requests = late_receipt_of_the_first(bridge, "skill:aba", at=3)
+    conn.light(*first, seconds=5, source="skill:aba", wait=False)
+    conn.light(*second, seconds=5, source="skill:aba", wait=False)
+    third = conn.light(*first, seconds=5, source="skill:aba")
+    assert [each["light"]["colour"] for each in requests] == [first[0], second[0], first[0]]
+    assert third.shown is None  # the first's receipt or the third's: not known
+    third.release()
+
+
+def test_what_another_connection_asked_under_a_source_is_known_too(bridge, conn, monkeypatch):
+    # The ring is the lamp's, whichever connection asked: red 5 on one, given back, then blue 2
+    # and red 5 on another, the first red's receipt late.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge, says=None)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    try:
+        until(lambda: "light/reached" in conn._channel_of and "light/reached" in other._channel_of)
+        late_receipt_of_the_first(bridge, "skill:moved", at=4)  # red, its give-back, blue, red
+        conn.light("red", 5, source="skill:moved", wait=False).release()
+        other.light("blue", 2, seconds=5, source="skill:moved", wait=False)
+        assert other.light("red", 5, seconds=5, source="skill:moved").shown is None
+    finally:
+        other.close()
+
+
+def test_a_source_whose_lights_were_let_go_of_proves_nothing(bridge, conn, monkeypatch):
+    # Builder #4's P2 on #9506: a missing history is no proof that a light is new. Past the bound,
+    # a source asked under again may have had the same light: its receipt is not known. A light
+    # of the program's own new source is still known, though the record was cut.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(lamp.client, "_ASKED_LIGHTS", 2)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge)  # says light/reached for each light it holds
+    until(lambda: "light/reached" in conn._channel_of)
+    assert conn.light("red", 5, seconds=5, source="skill:old").shown is True
+    for source in ("skill:one", "skill:two"):  # skill:old let go of, past the bound of 2
+        conn.light("green", 1, seconds=5, source=source, wait=False)
+    assert conn.light("red", 5, seconds=5, source="skill:old").shown is None  # maybe the first's
+    assert conn.light("red", 5, seconds=5).shown is True  # skill:move: never asked under before
+
+
+def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
+    # Builder #4's P2 on #9506 at 27b9bbe718: the check that no other connection held the source,
+    # and the taking of it, were two steps; two connections at once both passed the check (a
+    # barrier just after it), and both held skill:shared.
+    FakeBody(bridge).known_to(conn)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    checked = lamp.client.Lamp._held_elsewhere
+    together = threading.Barrier(2, timeout=1.0)
+
+    def check_then_meet(self, source):
+        checked(self, source)
+        try:
+            together.wait()  # both past the check at once, if they can be
+        except threading.BrokenBarrierError:
+            pass
+
+    monkeypatch.setattr(lamp.client.Lamp, "_held_elsewhere", check_then_meet)
+    held: list = []
+    refused: list = []
+
+    def take(connection, colour) -> None:
+        try:
+            held.append(connection.light(colour, 5, source="skill:shared", wait=False))
+        except ValueError as error:
+            refused.append(str(error))
+
+    try:
+        threads = [threading.Thread(target=take, args=each) for each in ((conn, "red"), (other, "blue"))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        assert len(held) == 1 and len(refused) == 1, (held, refused)
+        assert "holds a light of source 'skill:shared': one source per program" in refused[0]
+        held[0].release()
+    finally:
+        other.close()
+
+
+def test_a_give_back_goes_out_before_another_connection_takes_its_source(bridge, conn, monkeypatch):
+    # Reviewer-three's P2 on #9506 (replacement and release in order, across connections): red
+    # given back on one connection, its give-back slow to go out, and blue asked on another under
+    # the same source. Blue's request reached the bridge first, then red's give-back, which the
+    # ring takes as the source let go: blue gone while it said held.
+    FakeBody(bridge).known_to(conn)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    try:
+        red = conn.light("red", 5, source="skill:handed", wait=False)
+        until(lambda: len(asked(bridge)) == 1)
+        held = threading.Event()
+        send = conn._ws.send
+
+        def slow(frame, *args, **kwargs):
+            held.wait(5)  # the network, slow, on the first connection
+            return send(frame, *args, **kwargs)
+
+        monkeypatch.setattr(conn._ws, "send", slow)
+        releasing = threading.Thread(target=red.release)
+        releasing.start()
+        time.sleep(0.1)  # its give-back queued, not gone out
+        taken: list = []
+        taking = threading.Thread(target=lambda: taken.append(other.light("blue", 2, source="skill:handed", wait=False)))
+        taking.start()
+        time.sleep(0.3)
+        held.set()
+        releasing.join(3)
+        taking.join(3)
+        until(lambda: len(asked(bridge)) == 3)
+        said = [each["light"]["colour"] for each in asked(bridge)]
+        assert said == ["red", "red", "blue"], said  # red asked, red given back, then blue
+        assert taken and taken[0].held
+        taken[0].release()
+    finally:
+        other.close()
+
+
+def test_a_light_that_couldnt_be_asked_lets_its_source_go(bridge, conn):
+    # Taken before it is asked, so a failure to ask gives the source back, for the program's other
+    # connections too: here a lamp that says no clock.
+    FakeBody(bridge).known_to(conn)
+    clockless = lamp_bridge()
+    other = lamp.Lamp(f"ws://127.0.0.1:{clockless.port}")
+    try:
+        with pytest.raises(lamp.ServiceError, match="no clock"):
+            other.light("red", 5, source="skill:given-back", wait=False)
+        glow = conn.light("red", 5, source="skill:given-back", wait=False)
+        assert glow.held
+        glow.release()
+    finally:
+        other.close()
+        clockless.close()
 
 
 def test_replacements_of_one_source_go_out_in_order_whole(bridge, conn):

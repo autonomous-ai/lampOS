@@ -73,6 +73,7 @@ class Client:
         self.ended: set[int] = set()  # subscription ids the server dropped with their channel
         self.channels: dict[int, dict[str, Any]] = {}  # client channel id -> its advertisement
         self.refused: set[int] = set()  # client channel ids the bridge would not take
+        self.kinds: dict[int, str] = {}  # client channel id -> the kind it publishes as: latest or event
         self._lock = threading.Lock()
 
     def send(self, message: str | bytes) -> None:
@@ -98,6 +99,9 @@ class FakeBridge:
         pip_page: str | None = None,
         host: str = "127.0.0.1",
         port: int = 0,
+        record: bool = True,
+        unpublished_for: float = 10.0,
+        rescan: float = 2.0,
     ) -> None:
         self.capabilities = list(capabilities)
         self.encodings = list(encodings)
@@ -110,11 +114,20 @@ class FakeBridge:
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
         self.clients: list[Client] = []
+        # What the clients did, for a test to read: kept only while ``record`` (lm fake runs
+        # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
+        self.record = record
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the lamp hears it
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
+        # The topics clients made, as the bridge keeps them (a605cf6700): one nobody publishes on
+        # goes ``unpublished_for`` later, at a ``rescan``; one declared latest stays, with its value.
+        self.unpublished_for, self.rescan = unpublished_for, rescan
+        self._made: dict[str, str] = {}  # topic a client made -> its kind, latest or event
+        self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
+        self._closed = threading.Event()
         self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
         self._server = serve(
             self._handle,
@@ -130,6 +143,7 @@ class FakeBridge:
         self.port: int = self._server.socket.getsockname()[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
+        threading.Thread(target=self._rescanning, name="fake bridge rescan", daemon=True).start()
 
     # The lamp's side: what a test makes happen.
 
@@ -231,9 +245,40 @@ class FakeBridge:
             time.sleep(0.005)
 
     def close(self) -> None:
+        self._closed.set()
         self.drop_clients()
         self._server.shutdown()
         self._thread.join(3)
+
+    def rescan_once(self) -> None:
+        """As the bridge's rescan (lampOS/dev/bridge/src/lib.rs at a605cf6700): a topic a client
+        made that no client has published on for ``unpublished_for`` goes, unless it is latest, a
+        program's state, whose channel and value stay. A later publisher makes it again."""
+        now = time.monotonic()
+        with self.lock:
+            gone = [
+                topic
+                for topic, since in self._unpublished.items()
+                if now - since >= self.unpublished_for and self._made.get(topic) != "latest"
+            ]
+            for topic in gone:
+                del self._unpublished[topic]
+                self._made.pop(topic, None)
+                self.kept.pop(topic, None)
+                self.remove_topic(topic)
+
+    def _rescanning(self) -> None:
+        while not self._closed.wait(self.rescan):
+            self.rescan_once()
+
+    def _unpublishing(self, topics: set[str]) -> None:
+        """Clients stopped publishing on ``topics`` (unadvertised, or gone): those they made that
+        no client publishes on now are counted from now. Under the lock."""
+        for topic in topics:
+            if topic in self._made and not any(
+                each["topic"] == topic for client in self.clients for each in client.channels.values()
+            ):
+                self._unpublished.setdefault(topic, time.monotonic())
 
     # The server's side of the protocol.
 
@@ -278,10 +323,12 @@ class FakeBridge:
         finally:
             with self.lock:
                 self.clients.remove(client)
+                self._unpublishing({each["topic"] for each in client.channels.values()})
 
     def _violation(self, client: Client, text: str) -> None:
         with self.lock:
-            self.violations.append(text)
+            if self.record:
+                self.violations.append(text)
         client.json({"op": "status", "level": 2, "message": text})
 
     def _on_text(self, client: Client, text: str) -> None:
@@ -292,7 +339,8 @@ class FakeBridge:
             self._violation(client, f"not a JSON object with an op: {text[:80]!r}")
             return
         with self.lock:
-            self.ops.append(message)
+            if self.record:
+                self.ops.append(message)
             if op == "subscribe":
                 self._subscribe(client, message)
             elif op == "unsubscribe":
@@ -305,8 +353,12 @@ class FakeBridge:
                 self._client_advertise(client, message)
             elif op == "unadvertise":
                 for channel in message.get("channelIds", []):
-                    if client.channels.pop(channel, None) is None:
+                    advertised = client.channels.pop(channel, None)
+                    client.kinds.pop(channel, None)
+                    if advertised is None:
                         self._violation(client, f"unadvertise of unknown client channel {channel}")
+                    else:
+                        self._unpublishing({advertised["topic"]})
             else:
                 self._violation(client, f"unexpected op {op!r}")
 
@@ -352,6 +404,21 @@ class FakeBridge:
                 client.json({"op": "status", "level": 2, "message": why})
             else:
                 client.channels[cid] = channel
+                client.kinds[cid] = self._kind_of(channel)
+                self._unpublished.pop(channel["topic"], None)  # published on again
+
+    def _declared(self, topic: str) -> str | None:
+        """The kind the bus has ``topic`` as: its channel's lamp_kind, if there is one."""
+        return next((each.get("lamp_kind") for each in self.channels.values() if each["topic"] == topic), None)
+
+    def _kind_of(self, channel: dict[str, Any]) -> str:
+        """The kind a client channel publishes as, as lamp-bridge resolves it (client.rs advertise,
+        at 9df893894e): its own lamp_kind, else latest where the topic is declared latest (a
+        program's plain publish on room/presence: Builder #4's P2 on #9506), else event."""
+        asked = channel.get("lamp_kind")
+        if asked in ("latest", "event"):
+            return asked
+        return "latest" if self._declared(channel["topic"]) == "latest" else "event"
 
     def _kind_refused(self, channel: dict[str, Any]) -> str | None:
         """Why lamp-bridge refuses a client channel's ``lamp_kind`` (#9491, first/kit-topics at
@@ -362,7 +429,7 @@ class FakeBridge:
             return None
         if asked not in ("latest", "event"):
             return f"channel {channel['id']}: lamp_kind is latest or event, not {asked}"
-        declared = next((each.get("lamp_kind") for each in self.channels.values() if each["topic"] == channel["topic"]), None)
+        declared = self._declared(channel["topic"])
         if asked == "latest" and declared == "event":
             return f"{channel['topic']} is declared event: it keeps no value"
         if asked == "event" and declared == "latest":
@@ -387,13 +454,15 @@ class FakeBridge:
                 self._violation(client, "a published message that is not JSON")
                 return
             topic = advertised["topic"]
-            latest = advertised.get("lamp_kind") == "latest"  # a topic it keeps the newest of (#9491)
+            kind = client.kinds.get(channel, "event")  # latest: a topic it keeps the newest of (#9491)
             with self.lock:
-                self.published.append((topic, payload))
+                if self.record:
+                    self.published.append((topic, payload))
                 # The bridge puts it on the bus; its next rescan finds a new topic (here at once).
                 if not any(c["topic"] == topic for c in self.channels.values()):
-                    self.add_topic(topic, advertised["schemaName"], kind=advertised.get("lamp_kind"))
-            self.emit(topic, payload, keep=latest)
+                    self.add_topic(topic, advertised["schemaName"], kind=kind)
+                    self._made[topic] = kind
+            self.emit(topic, payload, keep=kind == "latest")
             for hear in list(self.on_publish):
                 hear(topic, payload)
         elif data[0] == 0x02 and len(data) >= 13:  # service call request
@@ -416,7 +485,8 @@ class FakeBridge:
                 client.json(dict(failure, message="not JSON"))
                 return
             with self.lock:
-                self.calls.append((service["name"], request))
+                if self.record:
+                    self.calls.append((service["name"], request))
             threading.Thread(
                 target=self._answer, args=(client, service, call_id, encoding, request), daemon=True
             ).start()
@@ -600,7 +670,8 @@ class FakeBody:
         self.bridge.kept["expression/state"] = expression(asleep)
 
     def _mood(self, request: dict[str, Any]) -> dict[str, Any]:
-        self.asked.append(request)
+        if self.bridge.record:
+            self.asked.append(request)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         known = (self.bridge.kept.get("body/limits") or {}).get("gestures")
@@ -706,10 +777,11 @@ class FakeAgent:
         bridge.add_service("think/slow", self._start)
 
     def _start(self, request: Any) -> dict[str, Any]:
-        self.requests.append(request)
+        if self.bridge.record:
+            self.requests.append(request)
         if not isinstance(request, dict) or set(request) != {"task"}:
             raise RuntimeError("expected {task: string}")
-        if EVENTS not in self.bridge.subscribed():
+        if EVENTS not in self.bridge.subscribed() and self.bridge.record:
             self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
         if self.uncertain:
