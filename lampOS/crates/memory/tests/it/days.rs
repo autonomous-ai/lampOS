@@ -4567,7 +4567,11 @@ fn threads_at(store: &mut Days, who: &Person, at: u64, count: usize, tag: &str) 
             )
             .unwrap();
         let job = store
-            .conversation_end(who, &format!("{tag}-{conversation}"), &[line])
+            .conversation_end(
+                who,
+                &format!("{}-{conversation}", tag.replace(' ', "-")),
+                &[line],
+            )
             .unwrap();
         let observations = (0..8.min(count - conversation * 8))
             .map(|n| Proposal {
