@@ -270,13 +270,17 @@ impl ClientTopics {
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
-/// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's.
+/// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
+/// each that stays on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
         topics
             .into_iter()
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
+            // What stays on the lamp is never a channel, so no client reads
+            // it, switched on or not (#7685, #7757).
+            .filter(|topic| !lamp_msgs::STAYS_ON_THE_LAMP.contains(&topic.name.as_str()))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {

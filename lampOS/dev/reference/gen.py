@@ -655,11 +655,17 @@ def check_examples(checks: list[tuple[str, str, object]]) -> None:
          + "\n".join(failed))
 
 
-# What the lamp did stays on the lamp (#7757): only the crates
-# `crates/msgs/tests/lamp_did_stays_home.rs` names may name its topic or type,
-# so the bridge's test leaves their examples out. gen.py still reads each one
-# back as its type before it writes the pages (`check_examples`).
-STAYS_HOME = ("lamp/did", "LampDid", "did_history", "DidHistory")
+# What stays on the lamp: what the lamp did (#7757) and a person's body
+# sounds (#7685). Only the crates their guards name
+# (`crates/msgs/tests/lamp_did_stays_home.rs`,
+# `crates/ears/tests/body_sounds_stay_home.rs`) may name a topic, type or
+# field of theirs, and the bridge is not one, so the bridge's test leaves
+# their examples out; these are the guards' own names. gen.py still reads
+# each one back as its type before it writes the pages (`check_examples`).
+STAYS_HOME = (
+    "lamp/did", "LampDid", "did_history", "DidHistory",
+    "ears/body", "BodySound", "BodyClass", "BodyScores", "throat_clear",
+)
 
 
 def reference_test(checks: list[tuple[str, str, object]]) -> str:
@@ -1408,6 +1414,10 @@ TOPIC_NOTES: dict[str, str] = {
                    "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
                    "program's `lamp.light()` included, which shows here only.",
+    "ears/body": "Never through the bridge: a person's body sounds stay on the lamp (#7685), so no client is "
+                 "told of this topic, even switched on. It is for the lamp's own skills.",
+    "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
+                "is told of this topic. It is for the lamp's own parts.",
 }
 
 # About how many topics a lamp lists (`lm ls`): 131 on the rc1 run, 3 Dec. It
@@ -1932,7 +1942,8 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `dev/bridge/tests/reference_examples.rs`, "
         "made with the pages, with `cargo test -p lamp-bridge`: the same read-back for every example but those of "
-        "what stays on the lamp (`STAYS_HOME`: `lamp/did` and its history, #7757, which only `gen.py` checks), so a "
+        "what stays on the lamp (`STAYS_HOME`: `lamp/did` and its history, #7757, and a person's body sounds, #7685, "
+        "which only `gen.py` checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
         "values the types' own code checks "
         "(a colour's name, a light's level) are written in `gen.py` (`EXAMPLES_OF_TYPES`), and a doc's words the "
