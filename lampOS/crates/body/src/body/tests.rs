@@ -24808,13 +24808,29 @@ fn on_the_app_reach_a_holders_look_turns_the_base_to_the_maps_turn_limits() {
 
 /// On lamp-75c9 (30 Nov) the v2 map's roll run at the stand went to 685 counts, under the roll servo's own stored limit (897, less
 /// the 20 count margin: 917): a holder's roll of -140 degrees was taken toward 733 and the own-range guard ended the run at 887. The
-/// map's turn run is held inside each servo's own window too: a roll asked past it stops at 917, and the run goes on.
+/// map's turn run is held inside each servo's own window and the +-90 roll cap: a roll asked past both stops at the nearer one
+/// (here the cap, 2_044 - 1_024 = 1_020, inside the servo's 917), and the run goes on.
 #[test]
 fn on_the_app_reach_a_holders_roll_stays_inside_the_servos_own_window() {
     let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (650.0, 2_700.0));
     let (held, stop) = held_turn_run(v2, Some([-140.0, 30.0, 20.0]), None);
     assert!(!matches!(stop, Stop::Window { .. }), "{stop:?}");
-    assert!(held[1] >= 917 && held[1] <= 920, "{held:?}");
+    assert!(held[1] >= 1_020 && held[1] <= 1_023, "{held:?}");
+}
+
+/// Our person's call after #9299's ROW (3 Dec 14:27): a holder's roll goes at most 90 degrees (1_024 counts) from the lamp's roll
+/// home, either way, whatever the map's roll run allows. With a run of 650..3_400 (past +-100 degrees) and the servo's own window
+/// 917..3_133, a roll of +100 is held at 2_044 + 1_024 = 3_068 and -100 at 1_020; +60 (2_727) is taken whole.
+#[test]
+fn on_the_app_reach_a_holders_roll_is_capped_at_90_degrees_from_home() {
+    let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (650.0, 3_400.0));
+    let (up, _) = held_turn_run(v2, Some([100.0, 30.0, 20.0]), None);
+    assert!(up[1].abs_diff(3_068) <= 3, "{up:?}");
+    let (down, _) = held_turn_run(v2, Some([-100.0, 30.0, 20.0]), None);
+    assert!(down[1].abs_diff(1_020) <= 3, "{down:?}");
+    let (inside, _) = held_turn_run(v2, Some([60.0, 30.0, 20.0]), None);
+    assert!(inside[1].abs_diff(2_727) <= 3, "{inside:?}");
+    assert_eq!(crate::body::TURN_ROLL_CAP_COUNTS, 1_024.0);
 }
 
 /// The Reviewer-lead's HOLD on #9299: the app's reach and the map's holding are on in the product, so the turn runs wait behind
