@@ -61,10 +61,33 @@ def _welcome(ws: Any, timeout: float) -> bytes:
     return unb64(first["nonce"], 32)
 
 
+def choose(keyring: Keyring, lamp: str | None, host: str | None) -> tuple[Any, str | None]:
+    """The pairing to use, and the address to dial instead of its kept one (or None).
+
+    Kit programs name a lamp by its host (`lamp.connect("lamp-xxxx.local")` or `LAMP=lamp-xxxx.local`); ours
+    are paired by id. So `lamp` is a pairing's id, else a pairing's kept host, else (with one pairing) an address
+    for that one: the pin still says it is that lamp. With nothing named, `LAMP` is that address, else the only pairing."""
+    pairings = keyring.pairings()
+    if host is None and lamp is None:
+        named = os.environ.get("LAMP", "").strip()
+        lamp = named or None
+    if lamp is not None:
+        if lamp in pairings:
+            return pairings[lamp], host
+        bare = lamp.rsplit(":", 1)[0] if lamp.count(":") == 1 else lamp
+        for each in pairings.values():
+            if each.host in (lamp, bare):
+                return each, host
+        if len(pairings) == 1:
+            return next(iter(pairings.values())), host or lamp
+        return None, host
+    return keyring.pairing(None), host
+
+
 def open_door(lamp: str | None = None, *, host: str | None = None, port: int | None = None, keyring: Keyring | None = None, timeout: float = 5.0) -> client.Lamp:
     """A paired computer's connection: TLS pinned to the lamp's certificate, `hello`, `ros`."""
     keyring = keyring or Keyring()
-    pairing = keyring.pairing(lamp)
+    pairing, host = choose(keyring, lamp, host)
     if pairing is None:
         raise NotPaired("no pairing here for that lamp: run `lamp pair` first")
     if not is_pin(pairing.fp):
