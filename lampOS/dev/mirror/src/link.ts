@@ -18,7 +18,9 @@ export type Channel = { id: number; topic: string; encoding: string; schemaName:
 export type ServiceSide = { encoding?: string; schemaName?: string; schemaEncoding?: string; schema?: string };
 export type Service = { id: number; name: string; type: string; request?: ServiceSide; response?: ServiceSide };
 export type ServerInfo = { name: string; capabilities: string[]; supportedEncodings?: string[]; sessionId?: string };
-export type LinkState = { phase: 'connecting' | 'open' | 'closed'; retryInMs?: number; why?: string };
+/** `refused`: the lamp is there and turned this page down (its origin, #9502), said with why; tried again only
+    after a long wait, or never when it never can be (`retryInMs` none). */
+export type LinkState = { phase: 'connecting' | 'open' | 'closed' | 'refused'; retryInMs?: number; why?: string };
 /** A message on a topic: the payload as JSON (or as text, if it is not JSON), how many bytes it was, and the time
     the bridge gave it (ns since 1970, by the lamp's clock: a bus message's sending time; for the bridge's camera/jpeg,
     the picture's capture time). */
@@ -37,6 +39,13 @@ const RETRY_FIRST_MS = 1000;
 const RETRY_MOST_MS = 30_000;
 /** The least a retry is set for, in ms: a timer is never set at no delay. */
 const RETRY_LEAST_MS = 50;
+/** A lamp that answers its page but turned this page's connection down is tried again this long after. */
+const REFUSED_RETRY_MS = 30_000;
+/** The longest a look at a lamp's page may take: its fetch is aborted then, as a page that did not answer. */
+export const PROBE_WITHIN_MS = 3000;
+/** Why, when a lamp's page answers and its WebSocket did not, twice in a row: the bridge's origin check
+    (dev/bridge/src/origin.rs) takes a page opened at its own address or name and port, or on this computer. */
+export const REFUSED_WHY = 'the lamp turned this page down: it takes only its own page, opened at its own address or name and port, and pages on this computer';
 /** How long a service call is waited for: deep_brain/ask answers at once, voice/say when the line is spoken. */
 const CALL_WAIT_MS = 30_000;
 const decoder = new TextDecoder();
@@ -81,6 +90,14 @@ export class Link {
   private pending = new Map<number, Pending>();
   private nextId = 1;
   private retries = 0;
+  /** Connections in a row that a lamp answering its page turned down: two say it refuses this page (one may be a
+      lamp starting, its page up a moment after its WebSocket failed). */
+  private turnedDown = 0;
+  /** Whether this lamp took this page's connection once: then it takes it again (a page's origin doesn't
+      change), and a connection that fails later is a lamp away or restarting, never looked into. */
+  private taken = false;
+  /** The newest try at a connection: a look at a lamp's page that ends after a newer try began counts for nothing. */
+  private attempt = 0;
   private timer = 0;
   private now: () => number;
   /** When this connection last sent each kind of request on a topic, for the statuses that answer them. */
@@ -89,11 +106,18 @@ export class Link {
   private refusals = new Map<string, { why: string; tries: number; retryAt: number; retriedAt: number }>();
   private retryTimer = 0;
 
-  /** `now`: the clock, in ms (a test's own). */
-  constructor(url: string, options: { now?: () => number } = {}) {
+  private probe: (url: string, signal: AbortSignal) => Promise<boolean>;
+
+  /** `now`: the clock, in ms (a test's own). `refused`: why this page can never read this lamp (a page of
+      another lamp's, foreignTo): no connection is tried, and the state says why. `probe`: whether a lamp's own
+      page answers (a fetch of it, let go when `signal` aborts), to tell a lamp that turned a connection down from
+      one that isn't there. */
+  constructor(url: string, options: { now?: () => number; refused?: string; probe?: (url: string, signal: AbortSignal) => Promise<boolean> } = {}) {
     this.url = url;
     this.now = options.now ?? (() => performance.now());
-    this.open();
+    this.probe = options.probe ?? pageAnswers;
+    if (options.refused) this.setState({ phase: 'refused', why: options.refused });
+    else this.open();
   }
 
   /** Reads a topic: `listener` has each message from now on (the topic's kept value first, if it has one). The answer
@@ -218,6 +242,7 @@ export class Link {
   }
 
   private open() {
+    const attempt = (this.attempt += 1);
     this.setState({ phase: 'connecting' });
     let socket: WebSocket;
     try {
@@ -228,8 +253,12 @@ export class Link {
     }
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
+    let opened = false;
     socket.onopen = () => {
+      opened = true;
+      this.taken = true;
       this.retries = 0;
+      this.turnedDown = 0;
       this.setState({ phase: 'open' });
     };
     socket.onmessage = (event: MessageEvent) => {
@@ -237,8 +266,39 @@ export class Link {
       else if (event.data instanceof ArrayBuffer) this.binary(event.data);
     };
     socket.onclose = (event: CloseEvent) => {
-      if (this.socket === socket) this.lost(event.reason || (event.code === 1006 ? 'no answer' : `closed (${event.code})`));
+      if (this.socket !== socket) return;
+      const why = event.reason || (event.code === 1006 ? 'no answer' : `closed (${event.code})`);
+      this.lost(why);                                // tried again as ever: a look at the lamp's page holds up nothing
+      if (!opened && !this.taken && event.code === 1006) this.look(attempt);
     };
+  }
+
+  /** A connection that never opened, with no word why (a browser hides a refused upgrade's 403): a look at the
+      lamp's own page tells a lamp that turned this page down (its page answers) from one not there (no answer).
+      Twice in a row is a refusal: once may be a lamp starting, its page up by the time a browser says a failed
+      connection, a second or two late. The look takes PROBE_WITHIN_MS at most, its fetch aborted then, and holds
+      up no retry; one that ends after a newer try began counts for nothing. */
+  private look(attempt: number) {
+    const abort = new AbortController();
+    let ended = false;
+    const end = (there: boolean) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      abort.abort();
+      if (attempt !== this.attempt) return;          // (a newer try began: not this look's to change)
+      this.turnedDown = there ? this.turnedDown + 1 : 0;
+      if (this.turnedDown >= 2) this.refuse();
+    };
+    const timer = window.setTimeout(() => end(false), PROBE_WITHIN_MS);
+    this.probe(this.url, abort.signal).then(end, () => end(false));
+  }
+
+  /** The lamp turned this page down twice in a row: said, with why, and tried again only after a long wait. */
+  private refuse() {
+    clearTimeout(this.timer);
+    this.setState({ phase: 'refused', retryInMs: REFUSED_RETRY_MS, why: REFUSED_WHY });
+    this.timer = window.setTimeout(() => this.open(), REFUSED_RETRY_MS);
   }
 
   /** The connection is gone: everything of it is forgotten, and it is tried again, a little later each time. */
@@ -491,4 +551,11 @@ export class Link {
       call.resolve(parse(new Uint8Array(data, 13 + length)));
     }
   }
+}
+
+/** Whether a lamp's own page answers at the address of its WebSocket: an opaque fetch (no-cors), which only a
+    lamp that is there and serving answers; let go when `signal` aborts. */
+function pageAnswers(url: string, signal: AbortSignal): Promise<boolean> {
+  const page = url.replace(/^ws(s?):\/\//i, 'http$1://');
+  return fetch(page, { mode: 'no-cors', cache: 'no-store', signal }).then(() => true, () => false);
 }

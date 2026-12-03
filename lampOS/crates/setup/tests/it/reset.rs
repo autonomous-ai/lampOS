@@ -1293,8 +1293,8 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
 /// lines and each product unit's `StateDirectory=`, is the reset's: the
 /// shipped plan wipes it, a folder above it, or what in it is the person's
 /// (its marker and journal count). So is each `/var/lib` path the product's
-/// files name, outside a comment, in any unit, drop-in or setting, a flag's or
-/// a switch's (`--dir /var/lib/lampOS/skills`):
+/// files name, outside a comment or InaccessiblePaths, in any unit, drop-in
+/// or setting, a flag's or a switch's (`--dir /var/lib/lampOS/skills`):
 /// a part can keep a store in a folder no tmpfiles line or `StateDirectory=`
 /// makes, as the skills made by voice are (the Queue, #4710, 1 Nov 02:4x).
 /// The rest is on [`KEPT`], each with why, and a path in a kept folder is
@@ -1392,18 +1392,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         "the product's files were walked: {files:?}"
     );
     for path in files {
-        for line in fs::read_to_string(&path).unwrap().lines() {
-            if line.trim_start().starts_with('#') {
-                continue;
-            }
-            for (at, _) in line.match_indices("/var/lib/") {
-                let named_path: String = line[at..]
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || "_.@-/".contains(*c))
-                    .collect();
-                named.push(named_path.trim_end_matches(['/', '.']).to_owned());
-            }
-        }
+        named.extend(product_file_data_paths(&fs::read_to_string(&path).unwrap()));
     }
     assert!(
         named.iter().any(|path| path == "/var/lib/lampOS/skills"),
@@ -1487,6 +1476,57 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         unnamed.is_empty(),
         "named in a crate's code, neither wiped by the product's reset plan nor forgotten by a code step nor kept for a reason: {unnamed:?}"
+    );
+}
+
+/// Paths named as data, not paths a systemd unit hides from its process.
+/// A hidden path named by another directive or file still counts as data.
+fn product_file_data_paths(text: &str) -> Vec<String> {
+    let mut named = Vec::new();
+    let mut hidden_continuation = false;
+    for line in text.lines() {
+        let line = line.trim_start();
+        if line.starts_with('#') {
+            continue;
+        }
+        let hidden = hidden_continuation
+            || line
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim_end() == "InaccessiblePaths");
+        hidden_continuation = hidden && line.trim_end().ends_with('\\');
+        if hidden {
+            continue;
+        }
+        for (at, _) in line.match_indices("/var/lib/") {
+            let named_path: String = line[at..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || "_.@-/".contains(*c))
+                .collect();
+            named.push(named_path.trim_end_matches(['/', '.']).to_owned());
+        }
+    }
+    named
+}
+
+#[test]
+fn reset_data_scan_excludes_hidden_paths_but_keeps_other_uses_of_them() {
+    let unit = r#"
+# /var/lib/commented
+InaccessiblePaths=-/var/lib/hidden /var/lib/shared \
+# A comment inside a continued directive.
+    -/var/lib/also-hidden
+  InaccessiblePaths = /var/lib/spaced-hidden
+ReadWritePaths=/var/lib/shared
+Environment=STORE=/var/lib/new-store
+ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
+"#;
+    assert_eq!(
+        product_file_data_paths(unit),
+        [
+            "/var/lib/shared",
+            "/var/lib/new-store",
+            "/var/lib/argument-store",
+        ]
     );
 }
 
@@ -4957,4 +4997,28 @@ fn the_privacy_look_is_wiped_by_the_reset() {
     )
     .unwrap();
     assert_eq!(config.privacy_light, look);
+}
+
+#[test]
+fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+    ] {
+        let plan: Plan = serde_json::from_str(source).unwrap();
+        plan.check().unwrap();
+        let root = Root::new();
+        let kit = root.0.join("etc/lampOS/kit");
+        fs::create_dir_all(&kit).unwrap();
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            fs::write(kit.join(name), "kit state").unwrap();
+        }
+        assert!(plan.wipe.contains(&Path::new("/etc/lampOS/kit").to_owned()));
+        for path in &plan.wipe {
+            reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
+        }
+        for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
+            assert!(!kit.join(name).exists());
+        }
+    }
 }
