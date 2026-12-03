@@ -226,6 +226,7 @@ async fn a_reminders_holding_words_grant_nothing_and_the_next_heard_request_stil
             text: "Let me think.".into(),
             late: false,
             late_by_ms: Some(0),
+            due_local: Vec::new(),
             also: Vec::new(),
             again: false,
             ids: Vec::new(),

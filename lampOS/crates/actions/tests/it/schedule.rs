@@ -1013,9 +1013,14 @@ fn all_adapter_hops_share_one_deadline_and_uncertain_call_is_not_reissued() {
             commit(1)
         }
     });
+    let began = Instant::now();
     let got = script
         .adapter()
         .call("set_timer", &json!({"text":"x","seconds":600}));
+    eprintln!(
+        "host delayed dependency fixture, Actions call to uncertain reply: elapsed={:?}, budget={DEADLINE:?}",
+        began.elapsed()
+    );
     assert_eq!(got["code"], "uncertain");
     assert_eq!(script.finish().len(), 2);
 }
@@ -1755,6 +1760,94 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
         ann,
     );
     assert_eq!(later["result"]["status"], "committed", "{later}");
+}
+
+#[test]
+fn repeated_calls_and_private_room_captures_reuse_the_same_series() {
+    let schedule = Schedule::new();
+    let actions = Actions::new(Some(schedule.adapter()));
+    let args = json!({"text":"Drink water","every":"daily","time":"09:00"});
+    let room = json!({"everyone":true});
+    let began = Instant::now();
+    let first = actions.call_as("repeat_reminder", args.clone(), room.clone());
+    let first_elapsed = began.elapsed();
+    let mut reused_elapsed = Vec::new();
+    assert_eq!(first["result"]["status"], "committed", "{first}");
+    for elapsed in [0, 21_000, 60_000] {
+        *schedule.clock.0.lock().unwrap() = sample(elapsed);
+        let began = Instant::now();
+        let again = actions.call_as("repeat_reminder", args.clone(), room.clone());
+        reused_elapsed.push(began.elapsed());
+        assert_eq!(again["result"]["status"], "already_set", "{again}");
+        assert_eq!(again["result"]["id"], first["result"]["id"]);
+        assert_eq!(
+            again["result"]["due_unix_ms"],
+            first["result"]["due_unix_ms"]
+        );
+        assert!(again["result"].get("same_words_set").is_none());
+    }
+    *schedule.clock.0.lock().unwrap() = sample(60_001);
+    let fresh = actions.call_as("repeat_reminder", args, room);
+    assert_eq!(fresh["result"]["status"], "committed", "{fresh}");
+    assert_ne!(fresh["result"]["id"], first["result"]["id"]);
+    eprintln!(
+        "host local socket fixture, ready Actions call to durable reply: first={first_elapsed:?}, reused={reused_elapsed:?}"
+    );
+}
+
+#[test]
+fn moving_a_recent_repeat_to_the_same_time_does_not_cancel_the_reused_id() {
+    let schedule = Schedule::new();
+    let actions = Actions::new(Some(schedule.adapter().with_moving(true)));
+    let first = actions.call(
+        "repeat_reminder",
+        json!({"text":"Go home","every":"daily","time":"16:00"}),
+    );
+    let moved = actions.call(
+        "move_reminder",
+        json!({"id":first["result"]["id"],"time":"16:00"}),
+    );
+    assert_eq!(moved["result"]["moved"], true, "{moved}");
+    assert_eq!(moved["result"]["id"], first["result"]["id"]);
+    assert_eq!(moved["result"]["old_id"], first["result"]["id"]);
+    let listed = actions.call("list_reminders", json!({}));
+    let items = listed["result"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{listed}");
+    assert_eq!(items[0]["id"], first["result"]["id"]);
+}
+
+#[test]
+fn a_reuse_reply_keeps_guard_checks_and_accepts_an_advanced_repeat_delivery_only() {
+    for valid in [true, false] {
+        let mut response = commit(7);
+        response["already_set"] = json!(true);
+        response["delivery"] = json!(2);
+        if !valid {
+            response["revision"] = json!(2);
+        }
+        let mut script = Script::new(vec![status(), response]);
+        let answer = script.adapter().call(
+            "repeat_reminder",
+            &json!({"text":"Water","every":"daily","time":"09:00"}),
+        );
+        if valid {
+            assert_eq!(answer["result"]["status"], "already_set", "{answer}");
+            assert_eq!(answer["result"]["delivery"], 2);
+        } else {
+            assert_eq!(answer["code"], "uncertain", "{answer}");
+        }
+        assert_eq!(script.finish().len(), 2);
+    }
+    for marker in [json!(true), json!(false), json!("true")] {
+        let mut response = commit(7);
+        response["already_set"] = marker;
+        let mut script = Script::new(vec![status(), response]);
+        let answer = script
+            .adapter()
+            .call("set_timer", &json!({"text":"Water","seconds":60}));
+        assert_eq!(answer["code"], "uncertain", "{answer}");
+        assert_eq!(script.finish().len(), 2);
+    }
 }
 
 /// The memory owner's option 2 (4 Nov, 29e7: "what reminders do I have?"

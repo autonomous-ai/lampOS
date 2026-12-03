@@ -193,6 +193,24 @@ committed work before making a new guarded request. The next mutation replaces
 the discarded cache on disk; reopening before then can report its drop again.
 An invalid active item still refuses the store even if its receipt is also bad.
 
+**Identical repeats within one minute (#9067).** Guarded `Set` coalesces a
+repeating request with the same trimmed text, exact setter (including room),
+and canonical repeat specification created within the inclusive 60-second
+window. Daily time/zone, weekly weekday/time/zone, or interval minutes/window/
+zone must match; generated occurrence dates and first interval times do not.
+The original item, creation time, delivery, snooze and cadence remain unchanged.
+The duplicate consumes its own revision and durable receipt and returns
+`already_set:true`; Actions reports `status:"already_set"`. Its exact receipt
+can replay after the minute ends without creating another item. The window is
+never renewed by a duplicate, and older duplicate rows are not merged.
+
+Optional creation boot identity/time provides same-boot elapsed age; legacy
+items and a later boot use nonnegative trusted wall age. That fallback cannot
+prove elapsed time across a reboot and wall-clock correction. Older readers
+can ignore this metadata and discard an unfamiliar reuse receipt while keeping
+the committed revision. A recent repeat moved to its existing specification
+does not cancel itself when the returned ID is its existing ID.
+
 Unknown enum/tag values in active persisted work are never guessed or mapped
 to a default. A reminder or timer this build can't read at `schema` 1 (an
 unknown repeat kind or weekday, a value of another type, a field twice, a
@@ -460,35 +478,50 @@ ahead, so the ones missed in between are stepped over, not delivered. The
 stored deadline is not rewritten by a scan (its receipt names it); only an
 acknowledgement moves it. With an untrusted wall clock nothing is stepped.
 
-**Too late to mean anything is dropped, never said** (#5258, #5219, the PM's
-yes on #5385, 5 Nov 18:29). On lamp-e82d a one-minute timer due 21:49:37
-rang into a sleep mute, was never proven said, and was offered again 18.4
-hours later as the lamp woke. Every scan (`Engine::tick`, which also runs
-before every request) drops a pending occurrence that is:
+**Short timers expire; one-time reminders wait** (#9067, 30 Nov).
+A timer set for at most `ROOM_TIMER_MS` (2 h) expires after
+`TIMER_TOO_LATE_MS` (10 min) past due. Exactly ten minutes late still rings.
+Longer relative requests are reminders for this rule. One-time reminders
+survive the former two-hour and earlier-local-day cutoffs, including a long
+mute, absence, shutdown or restart. They remain pending until said or
+explicitly cancelled; the store's capacity does not evict them.
 
-- a **timer** more than `TIMER_TOO_LATE_MS` (10 min) past due. A timer here
-  is one set for at most `ROOM_TIMER_MS` (2 h), a kitchen's or a roast's
-  (`Item::short_timer`); a longer one set from now ("in three weeks, renew
-  my prescription") is a reminder for this rule;
-- a **reminder** more than `REMINDER_TOO_LATE_MS` (2 h) past due, or due on
-  an earlier day than today in the lamp's zone (`time::earlier_day`): one
-  due at 23:50 is not said at 00:05. So a reminder due just before local
-  midnight (23:58) and offered after it (00:01) is dropped, however few
-  minutes late, since it is from an earlier day.
+A repeating occurrence missed during an observed closed slide, a chosen
+software mute or confirmed absence is skipped, keeping the original cadence.
+Voice persists its decision separately from its speech ledger, then asks
+Schedule for a guarded `skip_repeat` of the exact delivery through the fixed
+missed boundary. Retrying after return cannot advance through newer rounds.
+No spoken acknowledgement or said record is made. Unreadable switches,
+restart guards, missing eyes and stale presence are unknown, not absence.
+The existing two-hour/earlier-day stale-round fallback still applies to a
+repeat for which no qualified unavailable observation was recorded.
 
-Exactly 10 min or 2 h late is still said. Lateness is `late_by_ms` as `due`
-and `get` report it (a repeat's newest missed occurrence); one whose lateness
-is unknown (the wall clock not yet trusted) is never dropped. Only Schedule
-makes an occurrence due, so the rule covers the first offer after time off,
-a long mute or a sleep, and every later one: an attempt the voice holds or
-offers once more finds the item gone (`not_found`, or a stale delivery), as
-after a cancel. An occurrence the voice read for its offer (`get`, or the
-pending page it joins late ones from) before the cut-off is not dropped for
-`OFFERED_HOLD_MS` (1 min) after that read, so one rung at 9:59 late and
-acknowledged at 10:01 is kept as said (#5447's P3). Reads after the cut-off
-don't renew it, so a held or muted one is dropped at most a minute later.
-The hold is in memory only; a restart forgets it. No switch: like #5219's
-fix, it changes when an existing behaviour ends, not what the lamp does.
+The separate schema-2 journal keeps at most 64 unavailable intervals, 128
+exact skip intents and one positive Available span within 128 KiB. Clock
+qualification uses `list_set`'s timestamp and trust flag from the same sample.
+Adjacent RPC bounds, at most five seconds apart, allow 500 microseconds per
+second of slew and round coverage inward. Renewals extend monotonic history
+only; they never extrapolate wall coverage. Qualified prefixes remain fixed,
+and each new prefix uses rolling anchors rather than the first mute's offset.
+These are bounded clock assumptions, not proof against arbitrary clock steps
+hidden entirely inside or between samples.
+
+Unanchored history and unresolved tails become a bounded uncertainty marker,
+so repeated mute cycles cannot exhaust the journal and stop one-time work.
+A later qualified Available span permits the exact original or snoozed due
+timestamp it covers; it cannot replace an older pending round with the newest
+displayed recurrence. A detected clock-basis break, trust loss or another boot
+revokes old spans for new decisions without moving their saved data. Previously
+bound intents retain their exact occurrence and boundary. Schema-1 journal
+intents lacking provenance can be reconciled but gain no authority to send.
+An older Schedule without same-sample trust cannot qualify new coverage;
+unrelated one-time reminders remain eligible.
+
+Schedule's scan still owns timer expiry. Unknown lateness never expires a
+timer. A timer read for an offer before expiry has `OFFERED_HOLD_MS` (1 min)
+to finish and acknowledge; later reads do not renew this hold. The hold is
+in memory only, and a restart forgets it. See the
+[holder-run ROW](reminder-missed-rounds-row.md) for the product checks.
 
 A dropped one-off leaves the items; a dropped repeat goes on to its next
 occurrence still ahead, as an acknowledged one does. Schedule writes one line
@@ -502,16 +535,11 @@ theirs too. The drop clears the last mutation's exact-retry receipt when it
 names the dropped item as it was; a retry then meets the newer revision, a
 `conflict`, never a second item.
 
-Tests (`crates/schedule/tests/it/engine.rs`):
-`a_timer_ten_minutes_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped`,
-`a_reminder_due_before_local_midnight_is_dropped_after_it`,
-`a_timer_waiting_out_a_sleep_mute_is_dropped_not_rung_when_the_lamp_wakes`,
-`a_repeat_too_late_drops_only_that_occurrence`,
-`nothing_is_dropped_on_a_clock_not_yet_trusted` and
-`a_timer_offered_before_its_cut_off_and_acked_after_it_is_kept_as_said`; the line,
-`a_dropped_one_is_logged_by_kind_id_and_lateness_never_its_words`
-(`engine.rs`).
+Tests in `crates/schedule/tests/it/engine.rs` retain the timer-boundary,
+clock-trust, offered-hold and dropped-record checks. The #9067 tests cover
+one-time retention beyond two hours and midnight, duplicate creation and
+fixed-boundary repeat skipping; Voice tests cover durable skip recovery and
+availability without treating unknown as absent.
 
 Acknowledging a one-off removes it from the items and keeps it in the said
 record (below). Acknowledging a repeat advances to its
@@ -584,8 +612,9 @@ are rejected. Read operations need no guard:
 ```
 
 `list_set` is `list` whose items also say when each was set (`set_local`,
-`set_day`, and `set_unix_ms`, with the reply's `now_unix_ms` on the same
-clock; see the model tools below) and whether it was set by no one, the
+`set_day`, and `set_unix_ms`, with the reply's `now_unix_ms` and `wall_trusted`
+from the same clock sample; see the model tools below) and whether it was set
+by no one, the
 room's (`set_by_room`, never who set it; a move keeps the room's the room's,
 #8840), and whose first page has the said record
 (`said`, above). `{"op":"noticed"}` marks the reminders said late as noticed
@@ -630,6 +659,7 @@ not a sequence to replay with the illustrated revision:
 {"op":"cancel","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-44"},"id":1}
 {"op":"snooze","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"request-45"},"id":1,"delivery":2,"seconds":600}
 {"op":"ack","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"playout-46"},"id":1,"delivery":2}
+{"op":"skip_repeat","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"missed-47"},"id":1,"delivery":2,"through_unix_ms":1796011200000}
 ```
 
 Successful mutations return `ok:true`, `store_id`, and the committed revision,
@@ -639,6 +669,17 @@ the resolved `due_unix_ms` and canonical `local` value. Text must contain
 The byte bound is checked before surrounding whitespace is trimmed. Unicode is
 preserved and oversized text is not truncated. Confirm the resolved local time
 and recurrence to the person only after a successful durable response.
+
+`skip_repeat` is Voice's private missed-round operation, never a model tool.
+It requires the exact pending repeating delivery and a trusted fixed
+`through_unix_ms` between that delivery's effective due time and the current
+trusted time. It returns `skipped:true`, the next delivery and deadline after
+that boundary. It clears pending/snooze without a said record or played proof;
+a delayed retry can leave the next round already due. One-offs, stale
+deliveries and invalid boundaries are refused. An older Schedule refuses the
+new operation; Voice keeps its durable skip intent and does not substitute
+`ack`. The unchanged Get/List shape remains readable by both builds. Schedule
+must be updated first to retain one-time reminders under the new expiry rule.
 
 The most recent mutation's exact request and response survive a lost socket
 reply, process restart, and automatic due scans. Repeating that same request
@@ -747,7 +788,7 @@ are in [`actions/src/schedule.rs`](../crates/actions/src/schedule.rs):
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (`LAMP_SCHEDULE_MOVE=on`, #8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when lamp-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in lamp-schedule, so a store an older build reads is the same |
+| `move_reminder` (`LAMP_SCHEDULE_MOVE=on`, #8840) | `time`, and `id` or `text` | `day` (a one-time reminder only) | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one moved with no `day` its own date; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when lamp-actions stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A changed specification gets a new id; an identical recent repeat may reuse its existing id, in which case Actions skips cancellation. There is no edit op in lamp-schedule |
 
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
@@ -892,7 +933,7 @@ as they were, because the delivery ledger reads their items strictly (an
 older voice would refuse a field it doesn't know). An older Schedule
 service refuses `list_set` as `bad_request`; the adapter then asks the same
 `list` once (a read, nothing to repeat), and every other refusal is not
-asked again. Only Voice's `list_reminders` asks `list_set`: the app's
+asked again. Voice's `list_reminders` and missed-round worker ask `list_set`: the app's
 `schedule.list` (`crates/cloud`, `Adapter::call_plain`) asks plain `list`
 and its items carry no set time, so its contract is unchanged. `set_day` and `set_clock` are null, told as "I don't know
 when", when they can't be said: a zone this build can't name, or an older
@@ -1495,9 +1536,13 @@ boot, monotonic age at most three seconds, and source/typed sequence ordering.
 It fetches the exact pending occurrence and durably prepares its correlation
 before offering text. Offers last at most 750 ms from the observation preceding
 socket/storage work, bounded also by the original bus timestamp. Revalidation
-starts no sooner than 200 ms after the previous tick completes. Each tick shares
-a 250 ms socket request budget; storage and OS work can extend that interval,
-and slow storage cannot renew an old observation. Cancellation, snooze, changed store, lost freshness or a
+starts no sooner than 200 ms after the previous tick completes. Delivery shares
+a 250 ms socket request budget across its Get and durable preparation.
+When no offer is owned, background missed-round recovery has a separate
+250 ms budget before delivery takes its observation. It cannot spend delivery's
+budget, and it is deferred while an owned offer needs renewal. Storage and OS
+work can extend these intervals; slow storage cannot renew an old observation.
+Cancellation, snooze, changed store, lost freshness or a
 stalled consumer withdraws queued/current reminder audio through Voice's normal
 owner revocation. These are host targets and bounds, not measured acoustic stops.
 
@@ -1547,41 +1592,33 @@ written longest ago is forgotten first. The parent says
 `lamp-voice: Schedule consumer failed (<why>); due reminders wait for a
 restart` when the child is lost.
 
-How it is said: the provider is asked for one short natural sentence with the
-item's own words as data, never to count seconds, and not to call it a
-reminder or a timer unless its words do. Late by under three minutes it is
-said as on time (Schedule marks anything over one second `late`; a creature
-does not). Later, the delay is named once, plainly and with a short apology,
-in rounded words: `about 7 minutes`, `about 12 hours`, `about 3 days`
-(`provider_worker/reminder_policy.rs`). With no delay known it is never said
-as on time: it waits and is said as an overdue one is (below).
+How it is said (#9067): one short natural line, with the item's own words
+quoted as data and no apology. A clock reminder over two hours late includes
+its original local due date and time, supplied by Schedule rather than
+reconstructed from the provider host's clock. A short timer within its expiry
+may say how many whole minutes ago it went off. Unknown timing is never
+invented. Several due one-time reminders are joined, subject to the existing
+four-extra-item and 240-byte quoted-text limits; overflow remains pending.
+Both provider routes use the same checked note and the 1,024-byte wire cap.
+Older installed apology wording is never selected.
 
-A reminder due an hour or more ago (`reminders::OVERDUE_MS`), or due by an
-amount Schedule cannot give (no `late_by_ms` while the wall clock is not yet
-trusted, as in the first minute after a boot), is not told to an empty room.
-It begins only when someone is at the lamp, as for the news: the eyes'
-presence file says so, or something speech-long was heard within the last
-two minutes (a TV counts, as it does for the news). While it waits it holds
-no skill's ask. It is then said once, gently, as something asked for
-earlier ("You'd asked me to remind you to stretch, earlier."), with no delay
-named, and acknowledged as any other. While it waits the voice says once
-for each attempt (again after a withdraw and retry),
-`lamp-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp`.
-The consumer offers its oldest due item first, so newer due work waits
-behind it until someone comes. A timer or reminder set by voice is not held
-by this: asking for it is speech, which opens the two-minute window, so the
-overdue one is said in the first quiet second after the lamp answers, and the
-new one is not behind it when it comes due. Only an item set without
-speaking (from an app, or an agent's `schedule` call) can wait behind an
-overdue one while nobody is seen or heard (Nine and the reviewer on #1103).
+Every reminder waits for someone at the lamp. Fresh eyes establish presence
+after three seconds and absence after one second; stale, missing or unreadable
+eyes are unknown. The existing positive fallback remains: speech heard within
+two minutes counts as presence (including TV speech; this is not speaker
+qualification). Unknown holds work without discarding it. Confirmed absence
+lets missed repeating rounds pass durably, and a waiting one-time item does
+not hide later repeats from the bounded scan. The reminder still waits for
+local silence and the normal playback/privacy authority before it begins.
 
 **Due while the microphones are off (#1545).** A muted lamp opens no
 session (`service_waiting_for_privacy`), so a reminder that comes due while
 the privacy switch is closed, or the lamp is muted or asleep, is not said
 then: saying it would open a session while the person has said "don't
-listen" (the first builder's call on #1545). It waits, still offered by the
-consumer, and the muted wait says it is owed. The journal says once for
-each attempt
+listen" (the first builder's call on #1545). A one-time item remains owed;
+the consumer reports that observation separately from an offer that could
+be admitted. A repeating round is processed by the durable skip path. The
+journal says once for each owed occurrence
 `lamp-voice: a reminder is due while the microphones are off: it waits until they open`,
 the session's trace gets `reminder_owed_while_muted`, and the voice's
 health while it waits adds "a reminder is owed, to be said when they open"
@@ -1591,15 +1628,16 @@ mute, a hand, the restart guard, a switch that cannot be read): the same
 wait runs at every start of the voice while the switch is first read and
 once it has read open, and a reminder pending then is no mute's, so it gives
 no line that would later hold back the real one (the reviewer on #1551).
-When they open, it is the first turn the voice's loop may take, said as any
-late reminder is, and resolved `said`; one that waited an hour or more
-follows the one-hour rule above. A timer that waited more than 10 minutes, or
-a reminder more than 2 hours or past midnight, is no longer due when they
-open: Schedule dropped it (#5258, "Too late to mean anything" above). With `LAMP_REMINDER_PULSE=on` (and
+When they open and someone is present, a pending one-time reminder may take
+the first qualified quiet turn and is resolved `said` only by its actual
+completion proof. A missed repeat is skipped instead; its next round keeps
+its cadence. A short timer more than ten minutes late has expired, while a
+one-time reminder survives two hours and midnight. With `LAMP_REMINDER_PULSE=on` (and
 `LAMP_RING_ASLEEP=on`), the asleep face shows one soft pulse a minute while
 it is owed and the switch or a mute holds the microphones (not asleep), the
 first at its due time, for half an hour from then at most ([ring-choreography.md](ring-choreography.md), "The asleep face"). One cancelled meanwhile is withdrawn and
-never said, and the health stops saying it at once. On lamp-cb94 on 17
+never said. An idle worker tick clears its old owed observation; without a
+fresh observation the 750 ms lease also expires. On lamp-cb94 on 17
 October one came due 21 minutes into a mute, and nothing said it was owed.
 Tests:
 `coordinator::tests::reminders::a_reminder_due_while_muted_is_owed_once_and_no_turn_begins`,
@@ -1806,9 +1844,10 @@ item holds it, with the `held` line, so an attempt heard without proof is said
 twice at most; one said once more and never again is better than one never
 said. A play heard through gaps that wrote 80% or more of its words is no
 abandon: it counts as said (above). Neither a re-offer nor a held item
-outlives the cut-off for one too late to mean anything: Schedule drops it
-(10 min for a timer, 2 h or an earlier day for a reminder), and the attempt
-then finds the item gone.
+outlives a short timer's ten-minute cutoff; the attempt then finds it gone.
+One-time reminders have no age/day expiry. A repeat interrupted by a qualified
+unavailable interval is skipped through that interval without being recorded
+as spoken (#9067).
 
 **A ring the person stopped is held (`LAMP_RING_STOP_ENDS_IT`, off).** "Stop"
 said over a timer's ring, the head or the button cuts the reply as talk does

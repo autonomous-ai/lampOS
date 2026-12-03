@@ -46,3 +46,32 @@ fn list_defaults_are_bounded_and_roundtrip_preserves_request_identity() {
     );
     assert_eq!(Request::parse(&serde_json::to_vec(&r).unwrap()).unwrap(), r);
 }
+
+#[test]
+fn skip_repeat_is_guarded_and_keeps_its_fixed_unsigned_boundary() {
+    let request = Request::parse(br#"{"op":"skip_repeat","guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":7,"request_id":"skip-1"},"id":3,"delivery":2,"through_unix_ms":1791964800000}"#).unwrap();
+    assert_eq!(request.name(), "skip_repeat");
+    assert_eq!(request.guard().unwrap().revision, 7);
+    assert!(matches!(
+        request,
+        Request::SkipRepeat {
+            id: 3,
+            delivery: 2,
+            through_unix_ms: 1_791_964_800_000,
+            ..
+        }
+    ));
+    assert_eq!(
+        Request::parse(&serde_json::to_vec(&request).unwrap()).unwrap(),
+        request
+    );
+    let wire = serde_json::to_value(&request).unwrap();
+    for field in ["guard", "id", "delivery", "through_unix_ms"] {
+        let mut missing = wire.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(Request::parse(&serde_json::to_vec(&missing).unwrap()).is_err());
+    }
+    let mut negative = wire;
+    negative["through_unix_ms"] = serde_json::json!(-1);
+    assert!(Request::parse(&serde_json::to_vec(&negative).unwrap()).is_err());
+}

@@ -72,6 +72,7 @@ fn reminder(request: u64, handoff: &InputHandoff, text: &str) -> ProviderInput {
         text: text.into(),
         late: false,
         late_by_ms: Some(0),
+        due_local: Vec::new(),
         also: Vec::new(),
         again: false,
         ids: Vec::new(),
@@ -95,6 +96,10 @@ fn ordinary_written_wire_bytes_stay_exact_and_reminder_is_a_separate_variant() {
     let new = r#"{"kind":"reminder","request":7,"session":4,"privacy_generation":2,"text":"Tea","late":true,"late_by_ms":1200}"#;
     let input: ProviderInput = serde_json::from_str(new).unwrap();
     assert_eq!(serde_json::to_string(&input).unwrap(), new);
+    let mut timed: serde_json::Value = serde_json::from_str(new).unwrap();
+    timed["due_local"] = json!(["2026-11-30T15:00:00+07:00"]);
+    let input: ProviderInput = serde_json::from_value(timed.clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), timed);
     let mut value: serde_json::Value = serde_json::from_str(new).unwrap();
     value["look"] = json!(true);
     assert!(serde_json::from_value::<ProviderInput>(value).is_err());
@@ -199,6 +204,7 @@ fn reminder_preserves_authority_and_session_validation_before_policy() {
                 text: "Tea".into(),
                 late: false,
                 late_by_ms: None,
+                due_local: Vec::new(),
                 also: Vec::new(),
                 again: false,
                 ids: Vec::new(),
@@ -234,7 +240,7 @@ fn reminder_preserves_authority_and_session_validation_before_policy() {
 }
 
 #[test]
-fn reminder_text_is_quoted_data_and_lateness_is_preserved_with_no_picture() {
+fn reminder_text_is_quoted_without_a_spoken_delay_or_picture() {
     let _restore = RestoreRoom::quiet();
     let mut owner = controller();
     let mut handoff = InputHandoff::default();
@@ -251,6 +257,7 @@ fn reminder_text_is_quoted_data_and_lateness_is_preserved_with_no_picture() {
                 text: text.into(),
                 late: true,
                 late_by_ms: Some(7 * 60_000 + 20_000),
+                due_local: Vec::new(),
                 also: Vec::new(),
                 again: false,
                 ids: Vec::new(),
@@ -264,10 +271,8 @@ fn reminder_text_is_quoted_data_and_lateness_is_preserved_with_no_picture() {
     let note = &notes[0].2;
     let data: serde_json::Value =
         serde_json::from_str(note.split_once("Reminder data: ").unwrap().1).unwrap();
-    assert_eq!(
-        data,
-        json!({"text":text,"late":true,"late_by":"about 7 minutes"})
-    );
+    assert_eq!(data, json!({"text":text,"earlier":true}));
+    assert!(note.contains("Do not apologize."));
     assert!(note.len() < 2200);
     assert!(!handoff.submitted.unwrap().open);
 }
@@ -309,11 +314,11 @@ async fn an_older_reminder_tool_event_cannot_escape_after_a_new_reminder_replace
     handoff.reminders.enabled = true;
     handoff
         .reminders
-        .prepare(1, 1, "First", &[], false, None, false)
+        .prepare(1, 1, "First", &[], false, None, false, false, &[])
         .unwrap();
     handoff
         .reminders
-        .prepare(3, 1, "Second", &[], false, None, false)
+        .prepare(3, 1, "Second", &[], false, None, false, false, &[])
         .unwrap();
     let lineage = lamp_gemini::Lineage {
         request: RequestId::new(1).unwrap(),
@@ -375,6 +380,7 @@ impl LiveRig {
                 text: text.into(),
                 late: false,
                 late_by_ms: Some(0),
+                due_local: Vec::new(),
                 also: Vec::new(),
                 again: false,
                 ids: Vec::new(),

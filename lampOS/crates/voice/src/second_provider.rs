@@ -9858,6 +9858,7 @@ impl Engine {
                 text,
                 late,
                 late_by_ms,
+                due_local,
                 also,
                 again,
                 ids,
@@ -9871,7 +9872,9 @@ impl Engine {
                 // lamp says its reminders: standing by, Gemini says them once
                 // it is back.
                 let note = if self.reminders {
-                    crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, again)
+                    crate::provider_worker::reminder_note(
+                        &text, &also, late, late_by_ms, again, timer, &due_local,
+                    )
                 } else {
                     Err(ReminderDeferral::Disabled)
                 };

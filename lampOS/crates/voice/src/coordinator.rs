@@ -2535,7 +2535,17 @@ fn muted_wait_pulsing<
             // #1551).
             let pass = calls.owed.begin();
             let owed = match reminders.borrow_mut().as_mut() {
-                Some(reminders) if waiting.closed() => reminders.owed_while_muted(now),
+                Some(reminders) => {
+                    reminders.availability(
+                        crate::reminders::Availability::Unknown,
+                        reminder_wait_mute(waiting, slide.get()),
+                        now,
+                    );
+                    waiting
+                        .closed()
+                        .then(|| reminders.owed_while_muted(now))
+                        .flatten()
+                }
                 _ => None,
             };
             pass.done();
@@ -2686,6 +2696,43 @@ fn answer_muted_tap<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
 /// mute open is still a muted lamp (the reviewer on #1288).
 fn may_hear(allowed: bool, slide: Option<crate::privacy::PrivacyState>) -> bool {
     allowed && slide != Some(crate::privacy::PrivacyState::Muted)
+}
+
+/// Only an observed closed slide or a chosen software mute authorizes a
+/// missed-round decision. A device fault or unreadable switch is unknown.
+fn reminder_wait_mute(
+    waiting: crate::bus_out::Waiting,
+    slide: Option<crate::privacy::PrivacyState>,
+) -> Option<crate::reminders::Muted> {
+    use crate::{bus_out::Waiting, privacy::PrivacyState, reminders::Muted};
+    if slide == Some(PrivacyState::Muted) {
+        Some(Muted::Slide)
+    } else if slide == Some(PrivacyState::Allowed)
+        && matches!(waiting, Waiting::Muted | Waiting::Asleep)
+    {
+        Some(Muted::Software)
+    } else {
+        None
+    }
+}
+
+fn reminder_presence(
+    at_desk: Option<bool>,
+    said_at_us: Option<u64>,
+    now_us: u64,
+) -> crate::reminders::Availability {
+    use crate::reminders::Availability;
+    if crate::reminders::someone_here(
+        at_desk == Some(true),
+        said_at_us.filter(|at| *at <= now_us),
+        now_us,
+    ) {
+        Availability::Available
+    } else if at_desk == Some(false) {
+        Availability::Away
+    } else {
+        Availability::Unknown
+    }
 }
 
 /// Whether a hand's hold falls in the lamp's quiet hours now
@@ -8819,6 +8866,13 @@ fn conversation_with_gate_inner(
                                 // record (#1802).
                                 tell_eyes_no(eyes_link.as_mut(), "physical mute (privacy event)");
                                 record_mute_revocation(trace, revoked);
+                                if let Some(reminders) = reminders.as_mut() {
+                                    reminders.availability(
+                                        crate::reminders::Availability::Unknown,
+                                        Some(crate::reminders::Muted::Slide),
+                                        observed_at_us,
+                                    );
+                                }
                                 gap_ended(&gap_ride, trace, "read closed")?;
                                 record(
                                     trace,
@@ -8869,6 +8923,13 @@ fn conversation_with_gate_inner(
                     let revoked = revoke_for_mute(owner, reply, |snapshot| rig.publish(snapshot));
                     tell_eyes_no(eyes_link.as_mut(), "physical mute (privacy gate)");
                     record_mute_revocation(trace, revoked);
+                    if let Some(reminders) = reminders.as_mut() {
+                        reminders.availability(
+                            crate::reminders::Availability::Unknown,
+                            Some(crate::reminders::Muted::Slide),
+                            at_us,
+                        );
+                    }
                     gap_ended(&gap_ride, trace, "read closed")?;
                     record(
                         trace,
@@ -9482,6 +9543,13 @@ fn conversation_with_gate_inner(
                 }
                 publish?;
                 if muted {
+                    if let Some(reminders) = reminders.as_mut() {
+                        reminders.availability(
+                            crate::reminders::Availability::Unknown,
+                            Some(crate::reminders::Muted::Software),
+                            observed_at_us,
+                        );
+                    }
                     if let Some(walk) = onboarding.as_mut() {
                         walk.invalidate_privacy(
                             crate::onboarding::privacy::Invalidation::SoftwareMute,
@@ -9590,7 +9658,26 @@ fn conversation_with_gate_inner(
                 "service privacy freshness lost before next observation".into(),
             ));
         }
+        if let Some(presence) = presence.as_mut() {
+            presence.watch(clock);
+        }
         if let Some(reminders) = reminders.as_mut() {
+            let at_us = monotonic_us();
+            reminders.availability(
+                if can_open {
+                    reminder_presence(
+                        presence
+                            .as_ref()
+                            .and_then(|presence| presence.at_desk(at_us)),
+                        said_at_us,
+                        at_us,
+                    )
+                } else {
+                    crate::reminders::Availability::Unknown
+                },
+                (privacy_state == PrivacyState::Muted).then_some(crate::reminders::Muted::Slide),
+                at_us,
+            );
             reminders.poll(monotonic_us());
             if reply.as_ref().is_some_and(|current| {
                 current.reminder.is_some() && !reminders.active_valid(current.owner, monotonic_us())
@@ -14601,19 +14688,28 @@ fn conversation_with_gate_inner(
         } else {
             clock
         };
-        // A reminder due an hour ago or more, or by an unknown amount,
-        // waits for someone at the lamp and is never told to an empty room.
-        // While it waits it holds no skill's ask (the reviewer on #1103).
-        let someone_here = crate::reminders::someone_here(
+        // Every requested reminder waits for someone. Fresh confirmed
+        // absence lets a repeat's missed round pass; unknown eyes do not.
+        let availability = reminder_presence(
             presence
                 .as_ref()
-                .is_some_and(|presence| presence.present(clock)),
+                .and_then(|presence| presence.at_desk(reminder_now_us)),
             said_at_us,
-            clock,
+            reminder_now_us,
         );
+        let someone_here = availability == crate::reminders::Availability::Available;
         // A line heard after a reminder was said is the answer to it: one
         // said late no longer waits for one (29e7, 2 Nov).
         if let Some(reminders) = reminders.as_mut() {
+            reminders.availability(
+                if can_open {
+                    availability
+                } else {
+                    crate::reminders::Availability::Unknown
+                },
+                None,
+                reminder_now_us,
+            );
             reminders.heard(said_at_us);
         }
         // A late one also waits for a pause in the talk, a few minutes at
@@ -15827,9 +15923,6 @@ fn conversation_with_gate_inner(
                     last_publish = monotonic_us();
                 }
             }
-        }
-        if let Some(presence) = presence.as_mut() {
-            presence.watch(clock);
         }
         // Memory has forgotten someone, asked by the app or by voice: their
         // tone baseline goes too (`memory/forgot`).
@@ -18192,6 +18285,7 @@ fn commit_reminder_turn(
         text: offer.text.clone(),
         late: offer.late,
         late_by_ms: offer.late_by_ms,
+        due_local: offer.due_local.clone(),
         also: offer.also_texts(),
         again: offer.again,
         ids: if crate::service_records::reminder_rows::asked() {
@@ -20659,6 +20753,66 @@ fn handle_playback_gap(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_confirmed_absence_or_a_chosen_mute_can_skip_a_repeat() {
+        use crate::{
+            bus_out::Waiting,
+            privacy::PrivacyState,
+            reminders::{Availability, Muted},
+        };
+        assert_eq!(
+            super::reminder_wait_mute(Waiting::Switch, Some(PrivacyState::Muted)),
+            Some(Muted::Slide)
+        );
+        for waiting in [Waiting::Muted, Waiting::Asleep] {
+            assert_eq!(
+                super::reminder_wait_mute(waiting, Some(PrivacyState::Allowed)),
+                Some(Muted::Software)
+            );
+        }
+        for waiting in [
+            Waiting::Reading,
+            Waiting::Opening,
+            Waiting::Unreadable,
+            Waiting::RestartGuard,
+            Waiting::DeviceGone,
+        ] {
+            assert_eq!(super::reminder_wait_mute(waiting, None), None);
+            assert_eq!(
+                super::reminder_wait_mute(waiting, Some(PrivacyState::Allowed)),
+                None
+            );
+        }
+        assert_eq!(
+            super::reminder_wait_mute(Waiting::Switch, Some(PrivacyState::Stabilizing)),
+            None
+        );
+        assert_eq!(
+            super::reminder_presence(None, None, 1),
+            Availability::Unknown
+        );
+        assert_eq!(
+            super::reminder_presence(Some(false), None, 1),
+            Availability::Away
+        );
+        assert_eq!(
+            super::reminder_presence(Some(true), None, 1),
+            Availability::Available
+        );
+        assert_eq!(
+            super::reminder_presence(None, Some(1), 2),
+            Availability::Available
+        );
+        assert_eq!(
+            super::reminder_presence(Some(false), Some(1), crate::reminders::HEARD_WITHIN_US + 1),
+            Availability::Away
+        );
+        assert_eq!(
+            super::reminder_presence(None, Some(2), 1),
+            Availability::Unknown
+        );
+    }
+
     /// #4332: only a held turn whose lease, clipped to the last kept
     /// frame's, ends within the margin is cut ahead of it; with no turn the
     /// lease is the full 250 ms and nothing is cut.

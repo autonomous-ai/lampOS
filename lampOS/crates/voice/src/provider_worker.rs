@@ -999,6 +999,10 @@ pub enum ProviderInput {
         text: String,
         late: bool,
         late_by_ms: Option<u64>,
+        /// Schedule's local due times for clock reminders older than two
+        /// hours, aligned with `text` then `also`. Empty for older senders.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        due_local: Vec<Option<String>>,
         /// Others as late, said with it in one line (29e7, 2 Nov).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         also: Vec<String>,
@@ -1414,8 +1418,10 @@ pub(crate) fn reminder_note(
     late: bool,
     late_by_ms: Option<u64>,
     again: bool,
+    timer: bool,
+    due_local: &[Option<String>],
 ) -> std::result::Result<String, ReminderDeferral> {
-    reminder_policy::checked_note(text, also, late, late_by_ms, again)
+    reminder_policy::checked_note(text, also, late, late_by_ms, again, timer, due_local)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -6681,8 +6687,10 @@ impl InputHandoff {
                 text,
                 late,
                 late_by_ms,
+                due_local,
                 also,
                 again,
+                timer,
                 ..
             } => {
                 if self.submitted.is_some() {
@@ -6697,6 +6705,8 @@ impl InputHandoff {
                     late,
                     late_by_ms,
                     again,
+                    timer,
+                    &due_local,
                 ) {
                     Ok(note) => note,
                     Err(reason) => {

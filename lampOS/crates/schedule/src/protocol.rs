@@ -77,7 +77,8 @@ pub enum Request {
     /// the one-time reminders and timers already said that the line may
     /// see, newest first, from the store's said record (29e7, 2 Nov), as
     /// many as fit. Each item also has `set_unix_ms`, and the reply
-    /// `now_unix_ms`, the time it was read at.
+    /// `now_unix_ms`, the time it was read at, and `wall_trusted` from that
+    /// exact clock sample. An earlier Status reply cannot establish its trust.
     ListSet {
         #[serde(default)]
         after_id: u64,
@@ -135,6 +136,16 @@ pub enum Request {
         id: u64,
         delivery: u64,
     },
+    /// Skip a pending repeating occurrence through a fixed, already missed
+    /// wall-clock boundary. Advances its original cadence without recording
+    /// speech. Retries retain this boundary instead of skipping through the
+    /// time of the retry; an older server refuses this operation.
+    SkipRepeat {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+        through_unix_ms: u64,
+    },
 }
 
 const fn default_page_size() -> u16 {
@@ -148,7 +159,8 @@ impl Request {
             | Self::Cancel { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
-            | Self::Ack { guard, .. } => Some(guard),
+            | Self::Ack { guard, .. }
+            | Self::SkipRepeat { guard, .. } => Some(guard),
             _ => None,
         }
     }
@@ -165,6 +177,7 @@ impl Request {
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",
             Self::Ack { .. } => "ack",
+            Self::SkipRepeat { .. } => "skip_repeat",
         }
     }
 

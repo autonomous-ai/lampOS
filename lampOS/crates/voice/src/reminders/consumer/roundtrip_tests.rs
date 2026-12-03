@@ -85,9 +85,9 @@ struct Schedule {
     thread: Option<JoinHandle<()>>,
 }
 /// When the fixture's items fall due: a second after they are set, a timer,
-/// or for [`RoundtripFixture::of_reminders`], at 08:00, a reminder, which
-/// stays said late for up to two hours (#5258): a timer is dropped once it
-/// is ten minutes late.
+/// or for [`RoundtripFixture::of_reminders`], at 08:00, a one-time reminder
+/// that waits until it can be said. After two hours its line includes when
+/// it was due; a short timer is dropped once it is ten minutes late.
 fn due_when(reminders: bool) -> When {
     if reminders {
         When::At {
@@ -273,6 +273,9 @@ impl RoundtripFixture {
             transport::when_free(|| transport::test_pair(&self.directory.0.join("claim"))).unwrap();
         self.parent = Some(Reminders {
             transport,
+            availability: crate::reminders::availability::Mailbox::available_for_test(),
+            owed: None,
+            owed_key_told: None,
             offer: None,
             active: None,
             unadmitted: None,
@@ -324,11 +327,14 @@ impl RoundtripFixture {
             .read(&self.bus, CLOCK, monotonic_us())
             .unwrap();
         let path = self.schedule.as_ref().unwrap().socket.clone();
-        self.consumer
-            .as_mut()
-            .unwrap()
-            .tick(&path, Some(&due), now)
-            .unwrap();
+        let consumer = self.consumer.as_mut().unwrap();
+        consumer.tick(&path, Some(&due), now).unwrap();
+        // Mirror run's idle slot so a tick with no owed observation clears
+        // the parent's prior one, including while it is lent to muted_wait.
+        if consumer.outgoing.is_empty() {
+            let message = consumer.upcoming_owed().unwrap_or(FromWorker::Idle {});
+            consumer.push(message).unwrap();
+        }
         self.send_outgoing();
     }
 
@@ -447,6 +453,13 @@ impl RoundtripFixture {
     /// returned Settled message is allowed to clear the parent's active slot.
     pub(crate) fn settle_parent(&mut self) -> usize {
         self.parent().poll(monotonic_us());
+        self.receive_commands()
+    }
+
+    /// Drain explicitly after polling a parent lent to the coordinator too.
+    /// This applies real packets and returns their replies without making a
+    /// consumer tick implicitly consume completion or retirement evidence.
+    pub(crate) fn receive_commands(&mut self) -> usize {
         let mut count = 0;
         for _ in 0..QUEUE {
             let Some(command) = self.worker.as_mut().unwrap().receive::<ToWorker>().unwrap() else {
@@ -537,8 +550,11 @@ impl Drop for RoundtripFixture {
 #[test]
 fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_link() {
     let mut fixture = RoundtripFixture::of_reminders();
-    fixture.set_more(&["Call the plumber."]);
     let first = fixture.offer();
+    assert!(first.also.is_empty());
+    // Due clock reminders now join even before ten minutes. Add this one
+    // after the first offer so it is a later arrival, outside that batch.
+    fixture.set_more(&["Call the plumber."]);
     // Rung from the generic line, played whole: marked "rung, not told".
     fixture
         .consumer
@@ -555,6 +571,8 @@ fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_l
     fixture.send_outgoing();
     let next = fixture.offer();
     assert_ne!(next.token.key, first.token.key, "the next one goes on");
+    assert!(!next.rung_offline);
+    assert!(next.also.is_empty());
     // A restart: the marked one is offered again with no link, and the
     // voice sends it back to wait.
     fixture.restart_consumer();
@@ -590,4 +608,8 @@ fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_l
     fixture.parent().link_ready();
     fixture.settle_parent();
     assert_eq!(fixture.received().len(), told, "once");
+    assert!(
+        fixture.ack_requests().is_empty(),
+        "rung offline is not said"
+    );
 }

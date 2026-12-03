@@ -30,6 +30,9 @@ impl Test {
         let (transport, worker) = transport::test_pair(&directory.join("claim")).unwrap();
         let parent = Reminders {
             transport,
+            availability: availability::Mailbox::available_for_test(),
+            owed: None,
+            owed_key_told: None,
             offer: None,
             active: None,
             unadmitted: None,
@@ -104,10 +107,52 @@ fn offer() -> Offer {
         observed_at_us: AT,
         expires_at_us: AT + LEASE_US,
         also: Vec::new(),
+        due_local: Vec::new(),
         again: false,
         timer: false,
         rung_offline: false,
     }
+}
+
+#[test]
+fn muted_one_off_observation_owes_health_but_grants_no_speech() {
+    let mut test = Test::new();
+    test.parent
+        .availability(Availability::Unknown, Some(Muted::Software), AT);
+    test.send(
+        FromWorker::Owed {
+            key: offer().token.key,
+            observed_at_us: AT,
+            expires_at_us: AT + LEASE_US,
+        },
+        AT,
+    );
+    assert!(test.parent.offer(AT).is_none());
+    assert_eq!(test.parent.owed_while_muted(AT), Some(true));
+    assert_eq!(test.parent.owed_while_muted(AT + 1), Some(false));
+    test.send(FromWorker::Idle {}, AT + 2);
+    assert_eq!(
+        test.parent.owed_while_muted(AT + 2),
+        None,
+        "the child withdrew the owed observation before its lease expired"
+    );
+    assert_eq!(test.parent.owed_while_muted(AT + LEASE_US), None);
+    assert!(!matches!(test.command(), Some(ToWorker::Complete { .. })));
+}
+
+#[test]
+fn unknown_presence_blocks_new_admission_but_does_not_revoke_an_owned_reminder() {
+    let mut test = Test::new();
+    let first = offer();
+    test.offer(first.clone(), AT);
+    let (owner, privacy) = owner(1);
+    let _receipt = test.parent.admitted(first, owner, privacy, 1);
+    test.parent
+        .availability(Availability::Unknown, None, AT + 10);
+    assert!(test.parent.active_valid(owner, AT + 10));
+    assert!(test.parent.offer(AT + 10).is_none());
+    test.parent.availability(Availability::Away, None, AT + 20);
+    assert!(!test.parent.active_valid(owner, AT + 20));
 }
 
 /// #7642: an offer from a build before `timer` is a reminder's, and a
@@ -726,11 +771,33 @@ fn disabled_switch_never_opens_the_requested_ledger_or_consumer() {
 #[ignore = "host-only parent polling measurement; run alone with --ignored --exact --nocapture"]
 fn parent_poll_cost() {
     use serde_json::json;
-    fn measure(test: &mut Test) -> u64 {
+    fn measure(test: &mut Test, mode: &str, sample: u64) -> u64 {
+        let availability = mode.starts_with("availability_");
+        let now = if availability {
+            AT + sample * 250_000
+        } else {
+            AT
+        };
         let start = Instant::now();
-        test.parent.poll(AT);
+        if availability {
+            test.parent
+                .availability(Availability::Unknown, Some(Muted::Slide), now);
+        }
+        test.parent.poll(now);
         let nanos = start.elapsed().as_nanos().try_into().unwrap();
         assert!(!test.parent.failed);
+        if mode == "availability_replies" {
+            let Some(ToWorker::Availability { observation }) = test.command() else {
+                panic!("availability command must reach the cooperative child")
+            };
+            assert!(
+                test.worker
+                    .send(&FromWorker::AvailabilityKept {
+                        sequence: observation.sequence,
+                    })
+                    .unwrap()
+            );
+        }
         nanos
     }
     fn fill_offers(test: &mut Test) {
@@ -747,6 +814,8 @@ fn parent_poll_cost() {
         "idle",
         "incoming_offers_full",
         "outgoing_full_completion_waiting",
+        "availability_replies",
+        "availability_withheld",
     ] {
         let mut test = Test::new();
         if mode == "incoming_offers_full" {
@@ -775,13 +844,13 @@ fn parent_poll_cost() {
             }
             assert!(full);
         }
-        let first_ns = measure(&mut test);
+        let first_ns = measure(&mut test, mode, 0);
         let mut warm_ns = Vec::with_capacity(100);
-        for _ in 0..100 {
+        for sample in 1..=100 {
             if mode == "incoming_offers_full" {
                 fill_offers(&mut test);
             }
-            warm_ns.push(measure(&mut test));
+            warm_ns.push(measure(&mut test, mode, sample));
         }
         if mode == "outgoing_full_completion_waiting" {
             assert!(
@@ -800,14 +869,13 @@ fn parent_poll_cost() {
         "{}",
         json!({"measurement":"schedule_parent_poll","os":std::env::consts::OS,
         "arch":std::env::consts::ARCH,"samples_per_case":101,"cooperative_target_us":POLL_TARGET_US,
-        "boundary":"Instant immediately before Reminders::poll through return, including bounded datagram receive, JSON decoding, state checks and settlement encode/send. Idle and incoming first samples include claim receive; outgoing setup has already received it. Peer filling is outside timing. No child process, file/lock opening, Schedule I/O, ledger commit, provider, coordinator iteration, audio or device in the measured interval. Debug test binary; no hard deadline assertion.",
+        "boundary":"Instant immediately before Reminders::poll through return, including bounded datagram receive, JSON decoding, state checks and settlement encode/send. The availability cases also include the preceding availability observation and mailbox update; replies supplies acknowledgements, withheld never reads or acknowledges commands. Idle, incoming and availability first samples include claim receive; outgoing setup has already received it. Peer filling/acknowledgement is outside timing. No child process, file/lock opening, Schedule I/O, ledger commit, provider, coordinator iteration, audio or device in the measured interval. Debug test binary; no hard deadline assertion.",
         "cases":report})
     );
 }
 
-/// The first builder, 2026-10-16: a reminder due an hour ago or more is
-/// said only when someone is at the lamp, never into an empty room; one due
-/// less long ago, or not late, begins as before.
+/// All reminders now need someone at the lamp (#9067), including the older
+/// overdue case and an occurrence due just now. Unknown is not presence.
 #[test]
 fn an_overdue_reminder_begins_only_with_someone_at_the_lamp() {
     let late = |late: bool, late_by_ms: Option<u64>| Offer {
@@ -829,7 +897,8 @@ fn an_overdue_reminder_begins_only_with_someone_at_the_lamp() {
     }
     for begins in [late(false, Some(0)), late(true, Some(59 * 60_000))] {
         assert!(!begins.overdue());
-        assert!(begins.may_begin(false));
+        assert!(!begins.may_begin(false));
+        assert!(begins.may_begin(true));
     }
     assert!(late(true, Some(super::OVERDUE_MS)).overdue());
 }
@@ -861,7 +930,10 @@ fn someone_is_here_for_two_minutes_after_speech_and_the_wait_is_said_once() {
         late_by_ms: Some(0),
         ..offer()
     };
-    assert!(wait.may_begin(&on_time, false), "an on-time one begins");
+    assert!(
+        !wait.may_begin(&on_time, false),
+        "an on-time one waits for a person too"
+    );
 }
 
 /// 29e7, 2 Nov: a late one waits for a pause in the talk, three minutes at

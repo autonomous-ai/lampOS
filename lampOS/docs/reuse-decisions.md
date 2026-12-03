@@ -1625,6 +1625,22 @@ over. Atomic file replacement without syncing, and speech before saving its
 result, do not prove power-loss durability or heard-once delivery. EXT.16's
 unrequested wellbeing prompts remain excluded.
 
+**30 Nov, #9067: distinguish missed repeats from requested one-offs.**
+Third re-read V1 `system/schedule/runner.go` and `intent.go`: the minute poll,
+30-minute late-round cutoff, busy deferral, stable intent identity and atomic
+intent persistence. No V1 suite or device comparison ran for this read.
+Keep the existing Rust guarded Schedule mutations, Jiff recurrence, SQLite
+store and qualified speech-completion ledger. A separate bounded missed-round
+journal records an unavailable interval and fixed occurrence boundary; a new
+`skip_repeat` mutation advances cadence without pretending speech was heard.
+An exact repeat created within one minute reuses its item while persisting the
+new request's receipt. Per the owner's delegated decision on #9067, preserve
+one-time reminders beyond two hours and midnight, retain the ten-minute short
+timer expiry, and remove apology wording. These are deliberate policy changes,
+not claimed V1 parity. Unknown presence cannot authorize discarding. Local
+fault tests establish storage and ownership behavior; the holder's
+[ROW](reminder-missed-rounds-row.md) still establishes the spoken result.
+
 **Use familiar controls, make their limits explicit.** The published
 [HomePod guide](https://support.apple.com/en-nz/guide/homepod/apd82db5cb0d/homepod)
 describes named timers, remaining time and pause/resume; snooze there is an

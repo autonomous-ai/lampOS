@@ -969,6 +969,7 @@ mod reminder_tests {
                         text: "Tea".into(),
                         late: false,
                         late_by_ms: None,
+                        due_local: Vec::new(),
                         also: Vec::new(),
                         again: false,
                         ids: Vec::new(),

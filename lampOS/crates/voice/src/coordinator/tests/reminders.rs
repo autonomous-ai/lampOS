@@ -1652,6 +1652,15 @@ fn waiting_with_a_due_reminder(
             for look in 0..looks {
                 between(fixture, look);
                 gate(&mut |_| Ok(()))?;
+                // The real child drains the parent's availability/retirement
+                // packets between looks. The fixture must perform that IPC
+                // explicitly while its parent is lent to this wait.
+                reminders
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .poll(monotonic_us());
+                fixture.receive_commands();
             }
             Ok(WaitOutcome::Allowed)
         },
@@ -1677,8 +1686,8 @@ fn waiting_with_a_due_reminder(
 }
 
 /// #1545 (the first builder's product call, 16:47): a reminder due while
-/// the microphones are off waits, still offered. The trace says once that it
-/// is owed, no turn is begun and nothing is settled, and the health says it
+/// the microphones are off waits, without admission authority. The trace says
+/// once that it is owed, no turn begins or completes, and the health says it
 /// beside why the microphones are off. On lamp-cb94 on 17 October one came
 /// due 21 minutes into a mute and nothing said it was owed.
 #[test]
@@ -1700,13 +1709,29 @@ fn a_reminder_due_while_muted_is_owed_once_and_no_turn_begins() {
             .any(|kind| kind.starts_with("input_") || kind.starts_with("provider_")),
         "a muted lamp begins no turn: {kinds:?}"
     );
-    assert!(fixture.received().is_empty(), "nothing settled while muted");
+    assert!(
+        fixture.received().iter().all(|command| match command {
+            ToWorker::Availability { .. } => true,
+            ToWorker::Retire {
+                proof,
+                heard_some: false,
+                light_cut: false,
+                ..
+            } => matches!(
+                proof.basis,
+                lamp_schedule::delivery::RetirementBasis::NeverAdmitted {}
+            ),
+            _ => false,
+        }),
+        "only availability and a never-admitted retirement while muted"
+    );
+    assert!(fixture.ack_requests().is_empty());
     let owed = format!(
         "the microphones are off (the privacy switch); {}",
         crate::bus_out::OWED
     );
     assert_eq!(
-        said.first(),
+        said.iter().find(|(_, _, owed)| *owed),
         Some(&(lamp_msgs::Level::Ok, owed, true)),
         "{said:?}"
     );
@@ -1717,28 +1742,39 @@ fn a_reminder_due_while_muted_is_owed_once_and_no_turn_begins() {
         Some(&(lamp_msgs::Level::Ok, String::new(), false)),
         "{said:?}"
     );
-    // The same attempt in a later muted wait is not said again.
+    // The same occurrence in a later muted wait is not announced again.
     let (kinds, _) = muted_with_a_due_reminder(&mut fixture, 3, |fixture, _| fixture.tick());
     assert!(
         !kinds.iter().any(|kind| kind == "reminder_owed_while_muted"),
         "{kinds:?}"
     );
-    assert_eq!(
-        fixture.parent().offer(monotonic_us()).unwrap().token,
-        offer.token
+    assert!(fixture.parent().offer(monotonic_us()).is_none());
+    returned_to_desk(&mut fixture);
+    assert_eq!(fixture.offer().token.key, offer.token.key);
+}
+
+/// Send the same fresh positive observation as the active coordinator. A
+/// completed muted wait alone proves neither an open slide nor a person.
+fn returned_to_desk(fixture: &mut RoundtripFixture) {
+    fixture.parent().availability(
+        crate::reminders::Availability::Available,
+        None,
+        monotonic_us(),
     );
+    fixture.settle_parent();
+    fixture.tick();
 }
 
 /// #1545: once the microphones open, the owed reminder is the first thing
-/// the voice's own loop may say: the same attempt, still offered, nothing
-/// settled, and the turn's gate takes it as soon as nothing else holds the
-/// lamp. Its words are said as any late reminder's, with its lateness.
+/// the voice's own loop may say: the same pending occurrence receives a fresh
+/// attempt after the old unadmitted offer was retired. The turn's gate takes
+/// it once fresh positive availability is kept and nothing else holds it.
 #[test]
 fn on_unmute_the_owed_reminder_is_offered_to_the_first_turn() {
     let mut fixture = RoundtripFixture::new();
     let offer = fixture.offer();
     let _ = muted_with_a_due_reminder(&mut fixture, 4, |fixture, _| fixture.tick());
-    fixture.tick();
+    returned_to_desk(&mut fixture);
     let mut second_look = crate::second_look::SecondLook::default();
     let first = idle_reminder_offer(
         fixture.parent(),
@@ -1748,9 +1784,10 @@ fn on_unmute_the_owed_reminder_is_offered_to_the_first_turn() {
         monotonic_us(),
     )
     .expect("the owed reminder is offered to the first turn after unmute");
-    assert_eq!(first.token, offer.token);
+    assert_eq!(first.token.key, offer.token.key);
+    assert!(first.token.attempt > offer.token.attempt);
     assert_eq!(first.text, offer.text);
-    assert!(fixture.received().is_empty());
+    assert!(fixture.ack_requests().is_empty());
     assert!(fixture.pending());
     let said = commit_owed(&mut fixture, first.clone());
     assert!(
@@ -1818,7 +1855,7 @@ fn a_reminder_cancelled_while_muted_is_never_said() {
     let (opening, waited) = said.split_last().expect("the wait reported");
     assert!(!opening.2, "{said:?}");
     let owed: Vec<bool> = waited.iter().map(|(_, _, owed)| *owed).collect();
-    assert_eq!(owed.first(), Some(&true), "{said:?}");
+    assert!(owed.contains(&true), "{said:?}");
     assert_eq!(owed.last(), Some(&false), "{said:?}");
     assert!(!fixture.pending());
     fixture.settle_parent();
@@ -1873,14 +1910,18 @@ fn a_mute_past_an_hour_leaves_the_reminder_to_the_one_hour_rule() {
             .filter(|kind| *kind == "reminder_owed_while_muted")
             .count(),
         1,
-        "the same attempt, owed once: {kinds:?}"
+        "the same occurrence, owed once: {kinds:?}"
     );
+    let first_owed = said.iter().position(|(_, _, owed)| *owed).unwrap();
     assert!(
-        said.iter().rev().skip(1).all(|(_, _, owed)| *owed),
+        said[first_owed..said.len() - 1]
+            .iter()
+            .all(|(_, _, owed)| *owed),
         "{said:?}"
     );
+    returned_to_desk(&mut fixture);
     let late = fixture.offer();
-    assert_eq!(late.token, on_time.token);
+    assert_eq!(late.token.key, on_time.token.key);
     assert!(late.late, "{late:?}");
     assert!(
         late.late_by_ms
@@ -1967,6 +2008,12 @@ fn told_the_face(
                 fixture.tick();
                 gate(&mut |_| Ok(()))?;
                 told.push(owed.showing());
+                reminders
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .poll(monotonic_us());
+                fixture.receive_commands();
             }
             Ok(WaitOutcome::Allowed)
         },
@@ -1990,8 +2037,12 @@ fn the_muted_wait_tells_the_asleep_face_a_reminder_is_owed_only_while_it_may_pul
     let mut fixture = RoundtripFixture::new();
     let _offer = fixture.offer();
     let muted = told_the_face(&mut fixture, 4, muted_at_first);
-    assert!(muted[0].is_some(), "{muted:?}");
-    assert!(muted.iter().all(|since| *since == muted[0]), "{muted:?}");
+    assert!(muted[0].is_none(), "first the child must receive the close");
+    assert!(muted[1].is_some(), "{muted:?}");
+    assert!(
+        muted[1..].iter().all(|since| *since == muted[1]),
+        "{muted:?}"
+    );
     // The switch first read, not yet closed: nothing.
     let mut fixture = RoundtripFixture::new();
     let _offer = fixture.offer();
@@ -2011,7 +2062,7 @@ fn the_muted_wait_tells_the_asleep_face_a_reminder_is_owed_only_while_it_may_pul
         }
         (look == 0).then_some(Muted)
     });
-    assert!(cancelled[0].is_some(), "{cancelled:?}");
+    assert!(cancelled[1].is_some(), "{cancelled:?}");
     assert_eq!(cancelled.last(), Some(&None), "{cancelled:?}");
     // A switch that can't be read: closed and owed, but no pulse.
     let mut fixture = RoundtripFixture::new();
@@ -2035,9 +2086,15 @@ fn a_pulse_held_back_keeps_the_time_it_was_owed_from() {
         2 => Some(Unavailable),
         _ => None,
     });
-    let since = told[0];
+    let since = told[1];
     assert!(since.is_some(), "{told:?}");
-    assert_eq!(told, [since, since, None, None, since, since]);
+    assert_eq!(told[0], None);
+    assert_eq!(&told[2..4], &[None, None]);
+    assert!(told[4].is_none() || told[4] == since, "{told:?}");
+    assert_eq!(
+        told[5], since,
+        "the renewed observation keeps its first owed time"
+    );
 }
 
 /// The reviewer on #1581: the pulse is for something owed under the switch
@@ -2280,7 +2337,8 @@ fn four_overdue_reminders_as_the_microphones_open_mid_talk_are_one_line_at_a_pau
     };
     assert_eq!(also, offer.also_texts());
     let note =
-        crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, false).unwrap();
+        crate::provider_worker::reminder_note(&text, &also, late, late_by_ms, false, false, &[])
+            .unwrap();
     assert_eq!(note.matches("Reminder data:").count(), 1, "{note}");
     for said in std::iter::once(&offer.text).chain(&also) {
         assert!(note.contains(said.as_str()), "{said}: {note}");

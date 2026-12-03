@@ -13,6 +13,9 @@ use std::{
 const STORE: &str = "0123456789abcdef0123456789abcdef";
 const WALL: i64 = 1_791_964_800_000;
 
+#[path = "repeat_changes.rs"]
+mod repeat_changes;
+
 #[derive(Default)]
 struct Data {
     bytes: Option<Vec<u8>>,
@@ -876,7 +879,7 @@ fn pending_filter_and_page_bounds_are_explicit() {
 #[test]
 fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
     let mut e = open(Disk::default(), &now(0));
-    for _ in 0..8 {
+    for minute in 0..8 {
         let mut g = guard(&e);
         g.request_id = "x".repeat(64);
         let r = Request::Set {
@@ -885,7 +888,7 @@ fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
             text: "\"".repeat(300),
             when: When::Weekly {
                 weekday: lamp_schedule::time::Weekday::Monday,
-                time: "09:00".into(),
+                time: format!("09:{minute:02}"),
                 zone: Some("America/Argentina/ComodRivadavia".into()),
             },
         };
@@ -1865,8 +1868,8 @@ fn texts_of(said: &[Value]) -> Vec<&str> {
 /// The 29e7 sequence: four one-time reminders due while the microphones
 /// were closed, said late, then "what reminders did I set earlier?": the
 /// list has none set, and all four as said, waiting for an answer. On
-/// 29e7 they were 13 to 38 hours late, too late to be said now (#5258):
-/// here they are 15 minutes to two hours late.
+/// 29e7 they were 13 to 38 hours late; one-time reminders now stay due
+/// (#9067). This fixture keeps its original 15-minute to two-hour delays.
 #[test]
 fn four_late_reminders_said_are_kept_as_said_and_wait_for_an_answer() {
     let at = now(0);
@@ -2170,8 +2173,8 @@ fn list_set_says_when_each_was_set_to_the_millisecond() {
     assert_eq!(set, [WALL, WALL + 29_000]);
 }
 
-// #5258, #5219: a reminder or timer too late to mean anything is dropped,
-// never said, and the store keeps it as dropped late.
+// Short timers and repeating occurrences retain their late cutoff; one-time
+// clock and long relative reminders stay due until said or cancelled (#9067).
 
 use lamp_schedule::engine::{REMINDER_TOO_LATE_MS, TIMER_TOO_LATE_MS};
 
@@ -2212,7 +2215,7 @@ fn a_timer_ten_minutes_late_still_rings_and_one_a_second_more_is_dropped() {
 }
 
 #[test]
-fn a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped() {
+fn one_time_clock_and_long_relative_reminders_stay_due_beyond_two_hours() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     // 08:10 in the lamp's zone (now(0) is 08:00 UTC).
@@ -2234,27 +2237,28 @@ fn a_reminder_two_hours_late_still_rings_and_one_a_second_more_is_dropped() {
 
     let over = now(due_ms + REMINDER_TOO_LATE_MS + 1_000);
     e.tick(&over).unwrap();
-    assert_eq!(e.counts(&over).0, 1, "only the three-hour one is left");
-    let dropped = dropped_late(&disk);
-    assert_eq!(dropped.len(), 1);
-    assert_eq!(dropped[0]["id"], id);
-    assert_eq!(dropped[0]["timer"], false);
-    assert_eq!(dropped[0]["late_by_ms"], REMINDER_TOO_LATE_MS + 1_000);
+    assert_eq!(e.counts(&over).0, 2, "the one-time promise stays too");
+    assert!(dropped_late(&disk).is_empty());
+    assert_eq!(get(&mut e, &over, id)["state"], "pending");
 
     // The three-hour one half an hour late: a timer's ten minutes would
-    // have dropped it; a reminder's two hours keep it.
+    // have dropped it; a long relative reminder stays due without expiring.
     let half = now(3 * HOUR + 30 * 60_000);
     e.tick(&half).unwrap();
-    let oldest = due(&e, &half).oldest.unwrap();
-    assert_eq!(oldest.id, long);
-    assert_eq!(oldest.late_by_ms, Some(30 * 60_000));
+    let long = get(&mut e, &half, long);
+    assert_eq!(long["late_by_ms"], 30 * 60_000);
+    assert_eq!(long["state"], "pending");
+    drop(e);
+    let much_later = now(30 * 24 * HOUR);
+    let mut e = open(disk, &much_later);
+    assert_eq!(get(&mut e, &much_later, id)["state"], "pending");
+    assert_eq!(ack_all(&mut e, &much_later), 2);
+    assert_eq!(e.counts(&much_later).0, 0);
 }
 
-/// Due before midnight in the lamp's zone and offered after it: from an
-/// earlier day, it is dropped, however few minutes late. The same lateness
-/// before midnight is said. The lamp's zone, not UTC, draws the line.
+/// A one-time promise survives local midnight too, until said or cancelled.
 #[test]
-fn a_reminder_due_before_local_midnight_is_dropped_after_it() {
+fn a_one_time_reminder_due_before_local_midnight_is_kept_after_it() {
     let disk = Disk::default();
     // 15:00 in Ho Chi Minh City (now(0) is 08:00 UTC); midnight there is
     // 17:00 UTC.
@@ -2276,12 +2280,10 @@ fn a_reminder_due_before_local_midnight_is_dropped_after_it() {
     // 00:05 the next day: 25 and 15 minutes late, from yesterday.
     let after = now(9 * HOUR + 5 * 60_000);
     e.tick(&after).unwrap();
-    assert!(due(&e, &after).oldest.is_none());
-    let dropped: Vec<_> = dropped_late(&disk)
-        .iter()
-        .map(|d| (d["id"].as_u64().unwrap(), d["late_by_ms"].as_u64().unwrap()))
-        .collect();
-    assert_eq!(dropped, [(earlier, 25 * 60_000), (later, 15 * 60_000)]);
+    assert_eq!(due(&e, &after).pending, 2);
+    assert_eq!(get(&mut e, &after, earlier)["late_by_ms"], 25 * 60_000);
+    assert_eq!(get(&mut e, &after, later)["late_by_ms"], 15 * 60_000);
+    assert!(dropped_late(&disk).is_empty());
 }
 
 /// lamp-e82d (#5258): a one-minute timer due 21:49:37 rang into a sleep

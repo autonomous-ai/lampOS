@@ -6305,6 +6305,7 @@ async fn a_reminder_is_deferred_as_the_fixture_does() {
         text: "Tea".into(),
         late: false,
         late_by_ms: None,
+        due_local: Vec::new(),
         also: Vec::new(),
         again: false,
         ids: Vec::new(),
@@ -6347,6 +6348,7 @@ fn reminder(request: u64, text: &str) -> ProviderInput {
         text: text.into(),
         late: false,
         late_by_ms: None,
+        due_local: Vec::new(),
         also: Vec::new(),
         again: false,
         ids: Vec::new(),
@@ -6392,7 +6394,9 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
             "complete".into(),
         ]
     );
-    let note = crate::provider_worker::reminder_note("stretch", &[], false, None, false).unwrap();
+    let note =
+        crate::provider_worker::reminder_note("stretch", &[], false, None, false, false, &[])
+            .unwrap();
     assert_eq!(script.asked.lock().unwrap()[0][1], Message::user(note));
     engine.submit(reminder(2, "stretch"));
     assert_eq!(
