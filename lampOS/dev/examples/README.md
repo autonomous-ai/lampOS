@@ -16,6 +16,9 @@ Use an awake, standing lamp with clear space; keep privacy settings unchanged.
 | [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | A six-second demo: continuous presence, one nod request, then a stretch invitation. Omit the flag for 50 minutes. |
 | [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Record one minute of presence/joint payloads. Then run `python record_replay.py replay minute.json`. |
 
+Not Python? [hello.mjs](hello.mjs) is a whole program in Node with no packages (`node hello.mjs`):
+it lists, listens, says hello and publishes over [the bridge's wire](../reference/wire.md).
+
 Want a welcome, a clap switch or a spoken agent answer? Use
 [Hello nod](../showcase/hello-nod/README.md),
 [Clap twice for light](../showcase/clap-light/README.md) or

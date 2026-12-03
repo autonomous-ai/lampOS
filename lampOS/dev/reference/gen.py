@@ -1921,8 +1921,10 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "[think-slow.md](../think-slow.md).",
         f"- [services.md](services.md): every service of the bridge ({len(services['names'])}), its request and "
         "response, with an example each.",
+        "- [wire.md](wire.md): the bridge's wire, for a program in any language but Python: connect, listen, call, "
+        "publish, with a whole program in Node. Written by hand.",
         "",
-        "Both pages are made by `gen.py` from the lamp's own sources, read fresh each run: the declarations in "
+        "The first two pages are made by `gen.py` from the lamp's own sources, read fresh each run: the declarations in "
         "`crates/msgs` (evaluated by a small Rust program built against `lamp-msgs`), the message types and their doc "
         "comments, `docs/msgs.md`, the publisher and reader tables in `docs/bus.md`, and the bridge's "
         "`dev/bridge/src/services.rs`. A source that changed shape stops the run with why. Each service's request, "
