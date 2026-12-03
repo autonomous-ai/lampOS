@@ -29,7 +29,7 @@ lm skill ls
 It prints:
 
 ```text
-no skills pushed from the kit on this lamp: lm skill push puts one there
+no skills pushed from a laptop on this lamp (its own skills aren't listed here): lm skill push puts one there
 ```
 
 None yet; the next page pushes one.
