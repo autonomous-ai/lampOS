@@ -194,3 +194,32 @@ def test_a_program_on_the_simulated_lamp_hears_the_first_clap_published(capsys):
         assert cli.main(["pub", "ears/sudden", clap, "--lamp", at]) == 0
         assert next(iter(heard))["short"] is True
     assert "is new" not in capsys.readouterr().err
+
+
+def test_lm_mirror_finds_a_page_on_the_simulated_lamp(tmp_path, capsys):
+    """The Mac 3 builder, 3 Dec: lm mirror on lm sim opened "not here", a 404. It says Mirror comes
+    with a real lamp and what to use; given a Mirror build, it serves that as the bridge does."""
+    from urllib.request import urlopen
+
+    with simulated_lamp() as (_, at):
+        assert cli.main(["mirror", "--no-open", "--lamp", at]) == 0
+        page = urlopen(capsys.readouterr().out.strip(), timeout=5).read().decode()
+        assert "simulated lamp" in page and "lm echo" in page and "--mirror" in page
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<title>Mirror</title>")
+    (tmp_path / "assets" / "mirror.js").write_text("let mirror")
+    (tmp_path.parent / "secret").write_text("no")
+    bridge = lamp_bridge()
+    bridge.pages = tmp_path
+    try:
+        at = f"http://127.0.0.1:{bridge.port}"
+        assert urlopen(f"{at}/?lamp=x", timeout=5).read() == b"<title>Mirror</title>"
+        answer = urlopen(f"{at}/assets/mirror.js", timeout=5)
+        assert answer.read() == b"let mirror" and "javascript" in answer.headers["Content-Type"]
+        for gone in ("/nothing.js", "/../secret", "/%2e%2e/secret"):
+            with pytest.raises(OSError, match="404"):
+                urlopen(at + gone, timeout=5)
+    finally:
+        bridge.close()
+    assert cli.main(["sim", "--mirror", str(tmp_path / "assets")]) == 2  # no index.html there
+    assert "no Mirror build" in capsys.readouterr().err

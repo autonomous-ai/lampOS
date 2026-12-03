@@ -30,6 +30,7 @@ import base64
 import itertools
 import json
 import math
+import mimetypes
 import os
 import re
 import shutil
@@ -46,7 +47,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Response
 from websockets.sync.server import ServerConnection, serve
 
 from .client import COLOURS, Lamp
@@ -123,6 +126,8 @@ class FakeBridge:
         self.hello = hello
         self.metadata = dict(metadata or {})  # serverInfo's
         self.pip_page = pip_page  # what a plain GET of /pip/ answers, as the bridge serves its wheels
+        self.pages: Path | None = None  # a Mirror build's folder: served at /, as the bridge serves Mirror
+        self.front_page: str | None = None  # else what a plain GET of / answers
         self.lock = threading.RLock()
         self._ids = itertools.count(1)
         self.channels: dict[int, dict[str, Any]] = {}
@@ -307,6 +312,16 @@ class FakeBridge:
             return None
         if request.path == "/pip/" and self.pip_page is not None:
             response = connection.respond(200, self.pip_page)
+            response.headers["Content-Type"] = "text/html; charset=utf-8"
+            return response
+        path = request.path.split("?", 1)[0]
+        if self.pages is not None:
+            file = (self.pages / (path.lstrip("/") or "index.html")).resolve()
+            if file.is_file() and file.is_relative_to(self.pages.resolve()):
+                kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+                return Response(200, "OK", Headers({"Content-Type": kind}), file.read_bytes())
+        elif path == "/" and self.front_page is not None:
+            response = connection.respond(200, self.front_page)
             response.headers["Content-Type"] = "text/html; charset=utf-8"
             return response
         return connection.respond(404, "not here\n")
