@@ -818,15 +818,11 @@ mod tests {
         let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
         let mut paths = crate::Sockets::under(dir);
         paths.tasks = dir.to_owned();
-        Arc::new(Shared {
-            config: crate::Config::new(bus, paths),
-            channels: Mutex::new(crate::channels::Table::new()),
-            changed: watch::Sender::new(0),
-            feeds: crate::feeds::Feeds::default(),
-            slow: Jobs::default(),
-            session: "test".into(),
-            connections: AtomicUsize::new(0),
-        })
+        Arc::new(Shared::new(
+            crate::Config::new(bus, paths),
+            "test".into(),
+            "127.0.0.1:18765".into(),
+        ))
     }
 
     #[tokio::test]
