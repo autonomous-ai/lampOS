@@ -12,7 +12,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.49/lampos_kit-0.1.49-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
@@ -35,7 +35,7 @@ Not found on a Mac? Allow your terminal in System Settings > Privacy & Security 
 then reopen it.
 
 **No lamp?** Run `lm sim` in a second terminal and paste the `export LAMP=…` line it prints.
-Parts 1 and 3 work on it; Part 2 needs a lamp.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it; Part 2 needs a lamp.
 
 ## How your lamp works
 

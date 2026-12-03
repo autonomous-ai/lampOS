@@ -196,8 +196,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
     sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build as the lamp's page, for lm mirror "
-                     "(in the lampOS repository: lampOS/dev/mirror/dist)")
+    sim.add_argument("--drop", action="store_true",
+                     help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
+    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for lm mirror (default: the kit's own)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
@@ -209,6 +210,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
     echo.add_argument("--once", action="store_true", help="print one message, then end")
+    echo.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     echo.add_argument(
         "--timeout", type=_seconds, default=None,
         help="wait this long for the topic to appear and for each message, then end as a failure "
@@ -768,9 +770,8 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
 _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title>
 <body style="font: 16px/1.5 system-ui; max-width: 34em; margin: 3em auto; padding: 0 1em">
 <h1>The simulated lamp</h1>
-<p>It is running. Mirror, the live page, comes with a real lamp.</p>
+<p>It is running. This install has no Mirror, the 3D view: install the kit's wheel from GitHub, or run <code>lm sim --mirror DIR</code>.</p>
 <p>Watch a topic in your terminal: <code>lm echo room/presence</code>. List them all: <code>lm ls</code>.</p>
-<p>With the lampOS repository, Mirror works here too: <code>lm sim --mirror lampOS/dev/mirror/dist</code>.</p>
 """
 
 
@@ -791,7 +792,10 @@ def _sim(args: argparse.Namespace) -> int:
                      "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
-    testing.FakeBody(bridge)
+    if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
+        testing.FakeBody(bridge, drop=True, why="dropped: held by a hand", reason="a hand holds it")
+    else:
+        testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
@@ -800,8 +804,9 @@ def _sim(args: argparse.Namespace) -> int:
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
-    # What lm mirror opens (the Mac 3 builder, 3 Dec: "not here", a 404): Mirror from a build, else why not.
-    bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else None), _SIM_PAGE
+    # What lm mirror opens: Mirror, the kit's own unless --mirror, so it shows the lamp in 3D (the
+    # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
+    bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:
@@ -811,6 +816,7 @@ def _sim(args: argparse.Namespace) -> int:
             print(f"{_name()}: the simulated lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
+                  + ("; its body drops every gesture and move" if args.drop else "")
                   + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
@@ -881,13 +887,15 @@ def _echo(args: argparse.Namespace) -> int:
     # --once is one wait for one message, through a reconnect too; without it, --timeout is each
     # message's, and a reconnect's.
     until = time.monotonic() + timeout if args.once and timeout is not None else None
+    ends = None if args.seconds is None else time.monotonic() + args.seconds  # --seconds: a clean end
     runs: list[int] = []
 
     def echo(lamp: client.Lamp) -> int:
         # After a reconnect, --once's one wait goes on from where it was.
         wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
         runs.append(1)
-        with lamp.listen(args.topic, timeout=wait) as messages:
+        left = None if ends is None else max(0.01, ends - time.monotonic())
+        with lamp.listen(args.topic, seconds=left, timeout=wait) as messages:
             for message in messages:
                 if args.json:
                     _print_json(message)
@@ -898,7 +906,8 @@ def _echo(args: argparse.Namespace) -> int:
                     break
         return OK
 
-    return _streaming(args, echo, until=until, idle=None if args.once else timeout)
+    bound = min((each for each in (until, ends) if each is not None), default=None)
+    return _streaming(args, echo, until=bound, idle=None if args.once else timeout)
 
 
 def _hz(args: argparse.Namespace) -> int:
