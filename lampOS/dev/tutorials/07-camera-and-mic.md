@@ -1,20 +1,18 @@
-# Read camera and microphone data
+# Camera and microphone
 
 ## Background
 
-`camera/jpeg` carries new base64 JPEGs; audio topics carry a header and base64 PCM.
-This program decodes one of each and prints counts, without saving or playing their contents.
+`camera/jpeg` carries JPEG frames; `mic1/audio` and `mic2/audio` carry blocks of sound.
+This program reads one of each and prints its size. Nothing is saved or played.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a lamp whose camera/audio you may read; leave privacy
-controls unchanged. Connect SDK does not grant camera permission or override microphone privacy.
-Open Mirror’s Camera pane; keep Sound **Listen** off so room audio stays off your laptop speakers.
-`lm sim` has no camera or microphone: this step needs a lamp.
+Finish [Topics](02-topics.md). The lamp's privacy settings still apply: the kit doesn't turn a
+camera or microphone on. `lm sim` has no camera or microphone: this step needs a lamp.
 
-## Inspect one frame and block
+## Read one frame and one block
 
-Save as `07-camera-and-mic.py`; run `.venv/bin/python 07-camera-and-mic.py`.
+Save as `07-camera-and-mic.py`; run `python 07-camera-and-mic.py`.
 
 ```python
 import base64
@@ -56,14 +54,7 @@ Channels: <device channels>
 PCM bytes: <positive count>
 ```
 
-Counts and rates vary. The program chooses mic2 if advertised, otherwise mic1.
-A silent advertised stream times out after three seconds rather than switching microphones.
-Check availability without changing privacy settings.
+Sizes and rates vary. Both are event topics: you get frames from now on, not an old one.
+A camera or microphone that is off sends nothing, and the program ends with `Timeout`.
 
-JPEG is an event stream, not a retained latest image. `camera/image` is a lamp-side
-file reference, not a laptop path. Decoding does not prove capture age or image quality.
-
-If you later add gaze, a folded lamp does not move even when `body/gaze` reports
-`sent: true`. Finish standing setup first; this read-only lesson does not stand it up.
-
-Next → [Ask the fast model](08-think-fast.md)
+Next → [Think fast](08-think-fast.md)

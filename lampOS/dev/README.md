@@ -13,7 +13,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.43/lampos_kit-0.1.43-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.44/lampos_kit-0.1.44-py3-none-any.whl
 ```
 
 **3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
@@ -25,13 +25,13 @@ Settings > Privacy & Security > Local Network, then quit and reopen it.
 ```console
 $ export LAMP=lamp-1a2b.local
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.43
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.44
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
 ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.43 here, as on your lamp
+ok    lampos-kit 0.1.44 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -99,7 +99,7 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 
 Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its Physical
 Skills move, light up and speak in the room. Make one with two small files and no code: describe
-it, push it, and it runs on the lamp.
+it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't run skills yet.
 
 1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -125,9 +125,11 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them. Stand the lamp fully
-(100% in the app) first: a partly standing lamp drops moves. On `lm sim`, 5, 6, 7 and 9 have nothing
-to sense: they need a lamp.
+Complete programs, simple to advanced. Read them, run them, change them: clone this repository,
+or copy a program from its page. Stand the lamp fully (100% in the app) first: a partly standing
+lamp drops moves. On `lm sim` you play the room yourself
+([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
+there: they need a lamp.
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.
@@ -147,7 +149,7 @@ When it works, put it on the lamp: it runs there, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
-3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then deploy to it the same way.
+3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then `lm deploy` to it the same way (programs only: it doesn't run skills yet).
 
 ## Concepts
 

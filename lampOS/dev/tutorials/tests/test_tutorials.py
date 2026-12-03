@@ -216,7 +216,7 @@ def test_pages_have_short_background_next_link_and_valid_shell():
         assert "```text\n" in text
         next_link = re.search(r"^Next → \[.+\]\(([^)]+)\)\s*$", text, re.M)
         assert next_link and text.rstrip().endswith(next_link.group(0).strip())
-        assert (page.parent / next_link.group(1)).is_file()
+        assert (page.parent / next_link.group(1).split("#")[0]).is_file()
         program(page.stem)
         for shell in re.findall(r"^```sh\n(.*?)^```", text, re.M | re.S):
             subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
