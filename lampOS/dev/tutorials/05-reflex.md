@@ -11,6 +11,15 @@ Finish [Publish](04-publish.md). Use a lamp you may move, with clear space.
 Start the program, leave the desk until presence says empty, then return within 60 seconds.
 Stay away and quiet long enough for that transition; do not inject fake presence onto the lamp.
 
+On `lm sim` nobody leaves or returns. Play the room in a second terminal, then start the program
+within 5 seconds:
+
+```sh
+for s in false false false false false false true true; do
+  lm pub room/presence "{\"someone\":$s}" --latest; sleep 1
+done
+```
+
 ## React once
 
 Save as `05-reflex.py`; run `.venv/bin/python 05-reflex.py`.
