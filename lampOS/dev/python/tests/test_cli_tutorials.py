@@ -38,6 +38,7 @@ def tutorial_bridge(monkeypatch):
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
     FakeAgent(bridge)  # lm sim's agent: its states, three progress steps, then its answer
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
+    bridge.add_topic("light/state", "lamp_msgs/Light", kept={"on": False, "colour": "warm", "level": 1}, kind="latest")
     bridge.add_topic("demo/team_event", "json", kind="event")
     bridge.remove_service("think/fast")
 
@@ -46,9 +47,17 @@ def tutorial_bridge(monkeypatch):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
         return {"text": "Time for a short walk."}  # lm sim's answer
 
+    # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec).
+    said = {
+        ("light_colour", "blue"): "My light is blue now.",
+        ("light_colour", "warm"): "My light is warm white now.",
+        ("light_off", None): "My light is off.",
+    }
+
     def action(request):
-        assert request == {"name": "light_colour", "args": {"colour": "blue"}}
-        return {"ok": True, "result": {"result": "My light is blue now."}}
+        key = (request.get("name"), (request.get("args") or {}).get("colour"))
+        assert key in said, request
+        return {"ok": True, "result": {"result": said[key]}}
 
     bridge.add_service("think/fast", fast)
     bridge.add_service("actions/call", action)
