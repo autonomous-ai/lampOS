@@ -860,6 +860,9 @@ mod tests {
             (Look::Off, PrivacyLook::Off),
             (Look::Red, PrivacyLook::Red),
         ] {
+            // Polling also paints. The watcher can publish between the loop's
+            // look check and its step, so that step may already show this look.
+            let before = sink.0.borrow().len();
             keep(&path, look);
             let asked = std::time::Instant::now();
             while state.look() != painted {
@@ -871,11 +874,13 @@ mod tests {
                 fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
                 std::thread::sleep(Duration::from_millis(2));
             }
-            let before = sink.0.borrow().len();
             fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
             let frames = sink.0.borrow();
-            // A changed look is painted on the very next step.
-            assert_eq!(frames.len(), before + 1, "{look:?}");
+            // By this step the changed look has a write receipt, whether the
+            // polling step painted it or this final step did. Off deliberately
+            // does not write a redundant second black frame.
+            assert!(frames.len() > before, "{look:?}");
+            assert_eq!(state.said, Some(painted), "{look:?}");
             let last = frames.last().unwrap();
             match painted {
                 PrivacyLook::Dim => assert!((1..=4).contains(&last.peak())),
@@ -886,6 +891,41 @@ mod tests {
             assert!(ring.privacy_shown());
         }
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_look_painted_during_polling_needs_no_second_off_frame() {
+        let (mut state, mut ring, sink, mut link, mut controller) = live();
+        // The file watcher publishes only this atomic value. Drive that same
+        // boundary without wall-clock scheduling; the file-follow test above
+        // separately exercises the real watcher and atomic file replacement.
+        state.looks = Some(LookWatch {
+            current: Arc::new(AtomicU8::new(code(PrivacyLook::Red))),
+            going: Arc::new(AtomicBool::new(false)),
+            thread: None,
+        });
+        fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+        let before = sink.0.borrow().len();
+        assert_ne!(state.look(), PrivacyLook::Off, "poll still sees red");
+        state
+            .looks
+            .as_ref()
+            .unwrap()
+            .current
+            .store(code(PrivacyLook::Off), Ordering::Release);
+        fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+        assert_eq!(sink.0.borrow().len(), before + 1);
+        assert_eq!(state.said, Some(PrivacyLook::Off));
+        assert_eq!(sink.0.borrow().last(), Some(&EncodedFrame::black()));
+        assert!(ring.privacy_shown());
+        let painted = sink.0.borrow().len();
+        fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
+        assert_eq!(
+            sink.0.borrow().len(),
+            painted,
+            "Off remains dark without another write"
+        );
+        assert!(ring.privacy_shown());
     }
 
     #[test]
