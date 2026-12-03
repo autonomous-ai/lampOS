@@ -4595,7 +4595,11 @@ Người dùng có thể bảo đèn dừng một việc đã giao mà vẫn đa
 đó", "hủy cái bài thơ"). Đây là nửa của giọng nói (`voice/src/task_stop.rs`).
 Nửa của phần tasks là op `stop`. Giọng nói khai báo `stop_agent_task` bên
 cạnh `tasks_now`, vì nó tìm việc đang chạy trong cùng bản ghi đó. Không có
-công tắc thì hàm không được khai báo và không bao giờ chạy. Một tiếng "Không"
+công tắc thì hàm không được khai báo và không bao giờ chạy. Mô tả của hàm bảo
+model gọi nó cho một lời xin dừng ngay cả khi không chắc có việc nào đang
+chạy, vì câu trả lời khi đó là "Nothing is running right now.": thiếu dòng
+này, khi chưa giao việc gì, model bỏ qua hàm và hỏi lại về buổi tập của một
+app (#8995 B1, lamp-b028, 4 Dec 00:56). Một tiếng "Không"
 hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị bỏ, và model không
 được gọi.
 
