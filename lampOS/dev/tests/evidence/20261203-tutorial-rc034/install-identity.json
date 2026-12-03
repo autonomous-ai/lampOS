@@ -1,0 +1,53 @@
+{
+  "schema": "lamp-tutorial-install/1",
+  "library": "0.1.34",
+  "websockets": "16.1.1",
+  "python": "3.12.10",
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "install_command": "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.34/lampos_kit-0.1.34-py3-none-any.whl",
+  "direct_url": {
+    "archive_info": {
+      "hash": "sha256=d8e73c7e9db3dce22f3c77b04da2bc7e4b2427e456324346d6dfe8df5b619ae5",
+      "hashes": {
+        "sha256": "d8e73c7e9db3dce22f3c77b04da2bc7e4b2427e456324346d6dfe8df5b619ae5"
+      }
+    },
+    "url": "https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.34/lampos_kit-0.1.34-py3-none-any.whl"
+  },
+  "pip_check": "No broken requirements found.",
+  "installed_python_files": {
+    "__init__.py": "134b3e07b65d56f6605e26bb848f2b7be971097ea169a3da5283d1a5277c504a",
+    "__main__.py": "c9c7facd85d14213568219c266dccf3acd7091f5618cbdcbc2924007c1b18fde",
+    "_version.py": "559e801826d29972fab227da1c6a6a5ae6d54973b9fde45fba847c93ba9a9798",
+    "cli.py": "f43bf27d9743fab29a2f985169b78d0990c766ee9a50532fc3ac12355a41e0f5",
+    "client.py": "f36c3f0f65797706d6f9cc955f79c4ebfa322657923f9dc47737a5fbfafe3dde",
+    "errors.py": "50b1a066020a5e38d7fdd14fbb6c975a44f41f2a34bdbafc52486fe2e8ede574",
+    "jpeg.py": "e7623365690c043a3deb57a49b78fd74f6010f25fe626006708f0d454c486319",
+    "testing.py": "1c30dd0fc2cce0f3c9896ecc27ab3ec813ccacb421b6092afad4eed191cc9a52",
+    "wire.py": "e452c5fb615688fda7051cc6301ea4c76bfb0e76f210d05ea84992b9a31a40bd"
+  },
+  "assigned_bridge_source_comparison": {
+    "__init__.py": false,
+    "__main__.py": true,
+    "_version.py": false,
+    "cli.py": false,
+    "client.py": false,
+    "errors.py": true,
+    "jpeg.py": true,
+    "testing.py": "absent from integration source",
+    "wire.py": true
+  },
+  "assigned_bridge_source": "147f2417c3c24deea6c76fcc053723fc62710f08",
+  "release_source": "27b9bbe7180ed688eb29d9fc37e610cfae7ffa97",
+  "release_source_matches": {
+    "__init__.py": true,
+    "__main__.py": true,
+    "_version.py": true,
+    "cli.py": true,
+    "client.py": true,
+    "errors.py": true,
+    "jpeg.py": true,
+    "testing.py": true,
+    "wire.py": true
+  }
+}
