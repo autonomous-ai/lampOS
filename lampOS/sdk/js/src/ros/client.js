@@ -302,6 +302,11 @@ export class Ros {
     const why = topicProblem(topic);
     if (why !== null) throw new RangeError(why);
     const payload = encode(msg, 'the message');
+    // The door's limit on demo/ and app/ topics: it refuses a larger one with a status that names no topic, so it is said here, before sending.
+    const bytes = Buffer.byteLength(payload);
+    if ((topic.startsWith('demo/') || topic.startsWith('app/')) && bytes > MOST_PROGRAM_MESSAGE_BYTES) {
+      throw new RangeError(`${topic}: a message of ${bytes} bytes: ${MOST_PROGRAM_MESSAGE_BYTES} at most on demo/ and app/ topics`);
+    }
     this.checkOpen();
     let channel = this.publishing.get(topic);
     if (channel !== undefined && (this.latestKind.get(topic) ?? false) !== latest) {
@@ -479,6 +484,9 @@ export class Ros {
     this.openFailed?.(why);
   }
 }
+
+// The door's limit on a client's message on its own topics (docs/ros-door.md): demo/ and app/<id>/.
+export const MOST_PROGRAM_MESSAGE_BYTES = 16384;
 
 function encode(value, what) {
   let text;

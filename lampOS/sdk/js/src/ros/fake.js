@@ -290,7 +290,8 @@ export class RosBridge {
       const topic = session.own.get(frame.channel);
       if (!topic) { this.status(ws, wire.STATUS_ERROR, `channel ${frame.channel} was not advertised`); return; }
       if (isProgramTopic(topic) && frame.payload.length > MOST_PROGRAM_MESSAGE_BYTES) {
-        this.status(ws, wire.STATUS_ERROR, `${topic}: a message is at most ${MOST_PROGRAM_MESSAGE_BYTES} bytes (16 KB), not ${frame.payload.length}`);
+        // The door's own words (publish.rs, Refused::TooBig): they name no topic, so a client cannot tell which message by its text.
+        this.status(ws, wire.STATUS_ERROR, `a message of ${frame.payload.length} bytes: ${MOST_PROGRAM_MESSAGE_BYTES} at most`);
         return;
       }
       let message;

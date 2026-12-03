@@ -404,7 +404,8 @@ async function hz(context) {
 async function pub(context) {
   const { args, out, printJson, note, fail } = context;
   // The protocol never confirms a message: it is "sent" once it has gone out whole. A connection that fails first fails the command; so does a
-  // refusal the bridge says in a status (one naming the topic, within a moment).
+  // refusal the bridge says in a status within a moment: any warning or error, as this connection does nothing else (the door's refusals of a
+  // rate, a count or a size name no topic: sim-2's run of sync9 saw "sent" after one).
   const message = jsonArg(args.message, 'the message');
   const { topicProblem } = await import('./client.js');
   const why = topicProblem(args.topic);
@@ -417,7 +418,7 @@ async function pub(context) {
     const deadline = Date.now() + REFUSAL_WITHIN;
     let said = [];
     while (Date.now() < deadline && !said.length) {
-      said = ros.statuses(sentAt).filter((each) => each.level >= 1 && (each.text.includes(args.topic) || each.text.includes('not advertised'))).map((each) => each.text);
+      said = ros.statuses(sentAt).filter((each) => each.level >= 1).map((each) => each.text);
       await sleep(20);
     }
     if (made && !args.latest && !said.length) context.made = true;

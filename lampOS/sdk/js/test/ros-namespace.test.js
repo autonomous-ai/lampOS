@@ -206,14 +206,18 @@ test('point 9: a message on demo/ or app/<id>/ is at most 16384 bytes; larger is
   const a = await pairing();
   const fits = { s: 'x'.repeat(MOST_PROGRAM_MESSAGE_BYTES - 8) };       // {"s":"..."} is 8 bytes more than its text
   assert.equal(Buffer.byteLength(JSON.stringify(fits)), MOST_PROGRAM_MESSAGE_BYTES);
+  const big = { s: 'x'.repeat(MOST_PROGRAM_MESSAGE_BYTES) };
   a.publish('demo/big', fits);
-  a.publish('demo/big', { s: 'x'.repeat(MOST_PROGRAM_MESSAGE_BYTES) });
-  a.publish(`app/${clientOf(fake, a)}/big`, { s: 'x'.repeat(MOST_PROGRAM_MESSAGE_BYTES) });
+  // The client says it before sending (sim-2's run of sync9: the door's refusal names no topic, so the CLI printed "sent").
+  assert.throws(() => a.publish('demo/big', big), (e) => e instanceof RangeError && e.message === 'demo/big: a message of 16392 bytes: 16384 at most on demo/ and app/ topics');
+  assert.throws(() => a.publish(`app/${clientOf(fake, a)}/big`, big), RangeError);
+  // The fake refuses one sent anyway (a raw frame, as an older client would) in the door's own words, which name no topic.
+  a.write(wire.clientMessageData(a.publishing.get('demo/big'), JSON.stringify(big)));
   a.publish('demo/big', { s: 'after' });
   await a.flush();
   await until(() => fake.ros.heard('demo/big').length === 2, 'the two that fit');
   assert.deepEqual(fake.ros.heard('demo/big').map((m) => m.s.length), [MOST_PROGRAM_MESSAGE_BYTES - 8, 5]);
   assert.deepEqual(fake.ros.heard(`app/${clientOf(fake, a)}/big`), []);
-  await until(() => a.statuses().filter((s) => /a message is at most 16384 bytes/.test(s.text)).length === 2, 'two statuses');
+  await until(() => a.statuses().some((s) => s.text === 'a message of 16392 bytes: 16384 at most'), 'the door\'s words');
   assert.equal(a.closed, false);
 });

@@ -396,6 +396,19 @@ def test_a_latest_topic_that_goes_and_comes_back_empty_gives_a_new_listener_noth
             assert next(third) == {"generation": "new"}
 
 
+def test_a_message_over_16384_bytes_on_demo_or_app_is_refused_before_it_is_sent(bridge, conn):
+    # The door's limit (docs/ros-door.md); its refusal names no topic, so the client says it first.
+    fits = {"s": "x" * (16384 - 8)}
+    conn.publish("demo/big", fits)
+    with pytest.raises(ValueError, match=r"^demo/big: a message of 16385 bytes: 16384 at most on demo/ and app/ topics$"):
+        conn.publish("demo/big", {"s": "x" * (16384 - 7)})
+    with pytest.raises(ValueError, match="16384 at most"):
+        conn.publish("app/c_ab12/big", {"s": "x" * 20000})
+    conn.flush(timeout=3)
+    bridge.wait_for(lambda: bridge.published)
+    assert bridge.published == [("demo/big", fits)]
+
+
 def test_a_bridge_fault_raises_and_a_programs_own_answer_comes_back(bridge, conn):
     # The bridge says its own faults with serviceCallFailure, as the spec has it
     # ({"op": "serviceCallFailure", "serviceId", "callId", "message"}); a program's answer is

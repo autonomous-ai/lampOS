@@ -615,6 +615,18 @@ def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge,
     assert time.monotonic() - started < 2
 
 
+def test_pub_a_refusal_is_never_sent(capsys, bridge, at, monkeypatch):
+    # sim-2's run of sync9: the door refused a 16 KB+ message with a status that names no topic,
+    # and the CLI printed "sent" with exit 0. Over 16384 bytes is said before sending; any
+    # refusal the door says on this connection fails the command with its words.
+    code, out, err = lm(capsys, "pub", "demo/mine/big", json.dumps({"s": "x" * 16384}), "--lamp", at)
+    assert code != 0 and out == ""
+    assert err == "lamp: demo/mine/big: a message of 16392 bytes: 16384 at most on demo/ and app/ topics\n"
+    rate = "60 messages a second for a pairing, in all: again in 400 ms"
+    monkeypatch.setattr(bridge, "_kind_refused", lambda channel: rate if channel["topic"] == "demo/mine/fast" else None)
+    assert lm(capsys, "pub", "demo/mine/fast", '{"n": 1}', "--lamp", at) == (1, "", f"lamp: the bridge refused it: {rate}\n")
+
+
 def test_pub_latest_makes_a_topic_that_keeps_its_value(capsys, bridge, at):
     # #9491: lamp pub --latest, said on the advertise; refused where the bus declares an event.
     assert lm(capsys, "pub", "team/score", '{"n": 1}', "--latest", "--lamp", at) == (0, "sent on team/score\n", "")

@@ -427,8 +427,10 @@ class Lamp:
         connection publishes a topic as one kind. A topic programs made goes away about 10 s after
         none publishes it any more (each has ended, or let it go), and comes back with the next.
         It is queued and goes out in order; a connection that fails as it goes out ends, and the
-        next call says why (NotConnected). The protocol never confirms a message: one the bridge
-        refuses comes back as a status, logged on the ``lamp`` logger.
+        next call says why (NotConnected). A message on a ``demo/`` or ``app/`` topic is at most
+        16384 bytes as JSON, the door's limit: ValueError here for a larger one. The protocol never
+        confirms a message: one the bridge refuses comes back as a status, logged on the ``lamp``
+        logger.
         """
         self._publish(topic, msg, latest=latest)
 
@@ -439,6 +441,9 @@ class Lamp:
         if why is not None:
             raise ValueError(why)
         payload = _encode(msg, "the message")
+        if topic.startswith(_PROGRAM_SPACES) and len(payload) > MOST_PROGRAM_MESSAGE_BYTES:
+            # The door refuses it with a status that names no topic; said here, before it is sent.
+            raise ValueError(f"{topic}: a message of {len(payload)} bytes: {MOST_PROGRAM_MESSAGE_BYTES} at most on demo/ and app/ topics")
         with self._cond:
             self._check_open()
             self._require("clientPublish", "takes no messages from clients")
@@ -2883,6 +2888,11 @@ def _is_ip(text: str, version: int) -> bool:
 
 def _is_port(text: str) -> bool:
     return text.isdigit() and 0 < int(text) < 65536
+
+
+# The door's limit on a client's message on its own topics (docs/ros-door.md): demo/ and app/<id>/.
+MOST_PROGRAM_MESSAGE_BYTES = 16384
+_PROGRAM_SPACES = ("demo/", "app/")
 
 
 def _encode(value: Any, what: str) -> bytes:
