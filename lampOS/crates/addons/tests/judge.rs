@@ -105,6 +105,7 @@ fn glow(proposal: u64) -> AddonProposal {
 struct Privacy {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     saying: Option<std::thread::JoinHandle<()>>,
+    context: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Drop for Privacy {
@@ -112,6 +113,12 @@ impl Drop for Privacy {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         if let Some(saying) = self.saying.take() {
             let _ = saying.join();
+        }
+        if let Some(context) = self.context.take() {
+            let result = context.join();
+            if !std::thread::panicking() {
+                result.expect("the fixture state publisher stopped cleanly");
+            }
         }
     }
 }
@@ -217,6 +224,7 @@ fn calm(bus: &Bus, persons_light: bool, product: bool) -> Privacy {
     Privacy {
         stop,
         saying: Some(saying),
+        context: None,
     }
 }
 
@@ -620,9 +628,90 @@ enum Answer {
     None,
 }
 
+/// A say fixture keeps all of the calm voice's leased readings fresh until
+/// the policy decides. Each topic keeps one publisher: replacing voice/state's
+/// publisher would mean a voice restart and clear the judge's mute knowledge.
+fn calm_for_say(bus: &Bus) -> Privacy {
+    let mut guard = calm(bus, false, false);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+        .unwrap();
+    let mut mute = bus
+        .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+        .unwrap();
+    let mut room = bus
+        .publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "voice")
+        .unwrap();
+    let mut say = move || -> std::io::Result<()> {
+        let now = lamp_ipc::monotonic_us();
+        voice.publish_json(
+            now,
+            &VoiceState {
+                state: Voice::Resting,
+            },
+        )?;
+        mute.publish_json(
+            now,
+            &VoiceMute {
+                muted: false,
+                reason: None,
+                muted_by: None,
+                control: false,
+                hears_name: false,
+            },
+        )?;
+        room.publish_json(
+            now,
+            &RoomState {
+                state: Room::Quiet,
+                another_voice: None,
+            },
+        )?;
+        Ok(())
+    };
+    // Seed the retained values before the judge starts, then renew those same
+    // publisher boots. No new voice boot can race the judge's initial snapshot.
+    say().unwrap();
+    let stop = guard.stop.clone();
+    guard.context = Some(std::thread::spawn(move || {
+        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            say().expect("publish the say fixture's calm state");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }));
+    guard
+}
+
+/// The final subscription precedes the retained-state read. This marker is
+/// written after that read, so the quiet interval starts after the judge has
+/// actually observed the fixture's resting voice, not after a parent sleep.
+fn ready_for_say(bus: &Bus, root: &Path, judge: &mut Running) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    wait_for_inputs(bus, root, judge, deadline);
+    loop {
+        let journal = std::fs::read_to_string(root.join("judge.log")).unwrap_or_default();
+        if journal.contains("lamp-addons: judging addon/proposal;") {
+            return;
+        }
+        assert!(
+            judge.0.try_wait().unwrap().is_none(),
+            "the judge ended before reading its initial state; {journal}"
+        );
+        assert!(
+            Instant::now() < deadline,
+            "the judge never read its initial state; {journal}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// One say through the judge (#2530 part 2), with a stand-in policy that
 /// answers its ask: the ask it saw, and the judge's decision.
 fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
+    say_through_after(answer, Duration::ZERO)
+}
+
+fn say_through_after(answer: Answer, fixture_delay: Duration) -> (AddonAsk, AddonDecision) {
     let dir = tempfile::Builder::new()
         .prefix("ad")
         .tempdir_in("/tmp")
@@ -630,6 +719,7 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
     let bus = Bus::new(dir.path()).unwrap();
     let mut asks = bus.subscribe(AddonAsk::TOPIC, "policy").unwrap();
     let mut said = bus.subscribe(AddonDecision::TOPIC, "test").unwrap();
+    let _privacy = calm_for_say(&bus);
     let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-addons"));
     command
         .args([
@@ -644,12 +734,12 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
         .arg(dir.path())
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(dir.path().join("judge.log")).unwrap());
-    let _judge = Running(command.spawn().unwrap());
-    listening(&bus, dir.path());
-    let _privacy = calm(&bus, false, false);
-    // The voice has rested past the test's quiet, each reading still fresh
-    // (said once: a second publisher would be a restarted voice).
-    std::thread::sleep(Duration::from_millis(400));
+    let mut judge = Running(command.spawn().unwrap());
+    ready_for_say(&bus, dir.path(), &mut judge);
+    // The judge has observed rest; renewals preserve that first-rest time.
+    // The fixture keeps publishing while it waits. Product freshness
+    // limits still apply if either process stops being scheduled.
+    std::thread::sleep(Duration::from_millis(400) + fixture_delay);
     let proposal = lamp_ipc::monotonic_us();
     let say = AddonProposal {
         act: "say".into(),
@@ -669,7 +759,12 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
     let ask: AddonAsk = asks
         .recv(Duration::from_secs(5))
         .unwrap()
-        .expect("asked")
+        .unwrap_or_else(|| {
+            panic!(
+                "asked; judge journal:\n{}",
+                std::fs::read_to_string(dir.path().join("judge.log")).unwrap_or_default()
+            )
+        })
         .parse()
         .unwrap();
     let (choice, shadow) = match answer {
@@ -703,7 +798,12 @@ fn say_through(answer: Answer) -> (AddonAsk, AddonDecision) {
     let decision: AddonDecision = said
         .recv(Duration::from_secs(6))
         .unwrap()
-        .expect("decided")
+        .unwrap_or_else(|| {
+            panic!(
+                "decided; judge journal:\n{}",
+                std::fs::read_to_string(dir.path().join("judge.log")).unwrap_or_default()
+            )
+        })
         .parse()
         .unwrap();
     (ask, decision)
@@ -774,4 +874,12 @@ fn the_mute_grace_override_is_described_and_bounded_for_tests() {
             .unwrap();
         assert!(!output.status.success(), "{args:?}: {output:?}");
     }
+}
+
+#[test]
+fn a_say_fixture_keeps_its_state_fresh_past_the_one_shot_mute_lifetime() {
+    // The old one-shot mute is stale after 3 s. A delay must not turn this
+    // policy-routing fixture into an asleep-state test.
+    let (_, decision) = say_through_after(Answer::SayNow, Duration::from_millis(3_200));
+    assert_eq!(decision.choice, "kept", "{decision:?}");
 }
