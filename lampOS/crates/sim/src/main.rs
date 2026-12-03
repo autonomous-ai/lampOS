@@ -432,8 +432,14 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             "cannot listen on {listen}: {error} (another lamp-sim runs there? pick another with --listen 127.0.0.1:PORT)"
         )));
     }
-    let bus_root = dir.join("bus");
+    // In the runtime folder's memory when there is one, as a lamp's is (lamp_sim::real_voice::bus_root): a bus on a busy disk stalls every
+    // publish. A stale one of an earlier run of this lamp is removed here, and this run's goes on every way out of `run`; a killed run
+    // (SIGKILL) leaves a few small files in the runtime folder until that lamp's next run. `lamp-bus --root` finds it by this name.
+    let bus_root =
+        lamp_sim::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     let _ = std::fs::remove_dir_all(&bus_root);
+    let _ = std::fs::create_dir_all(bus_root.parent().unwrap_or(dir));
+    let _bus_guard = lamp_sim::real_voice::BusGuard::new(&bus_root);
     // `--real-voice`: the real lamp-voice on the Live route with the developer's Gemini key (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
