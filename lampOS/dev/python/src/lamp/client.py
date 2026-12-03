@@ -2172,7 +2172,7 @@ class _Inbox:
             if len(self._items) >= self._size:
                 self._items.popleft()
                 self.dropped += 1
-                if self.dropped == 1:
+                if self.dropped == 1 and self._size > 1:  # queue_size=1 asks for the newest only
                     log.warning(
                         "lamp: %s comes faster than it is read; the oldest messages are dropped "
                         "(queue_size=%d)",
