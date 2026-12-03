@@ -133,6 +133,19 @@ class SpeechTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     module.main("test", minutes=1 / 60)
 
+    def test_sitting_cli_says_why_without_a_traceback(self):
+        self.lamp.call.side_effect = lambda service, request, **kw: (
+            {"sent": True} if service == "body/mood" else {"outcome": "expired"})
+        module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, FACE), (3, FACE)])
+        with self.assertRaises(SystemExit) as stopped:
+            module.cli(["test", "--minutes", str(1 / 60)])
+        self.assertEqual(stopped.exception.code,
+                         "Stretch invitation was not spoken: {'outcome': 'expired'}")
+
+    def test_sitting_cli_returns_the_spoken_reply(self):
+        module = self.load("sitting_nudge", [(0, FACE), (1, FACE), (2, FACE), (3, FACE)])
+        self.assertEqual(module.cli(["test", "--minutes", str(1 / 60)]), {"outcome": "spoken"})
+
 
 if __name__ == "__main__":
     unittest.main()
