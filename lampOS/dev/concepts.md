@@ -239,6 +239,7 @@ made-up senses you publish yourself, and `lm deploy` works on it too. It can't t
 sensing, motion or timing: try those on a lamp.
 Use two terminals in the same folder, with the venv active in both. Paste the sim's printed
 `export LAMP=…` line into the second terminal; `51234` below is an example port.
+To play the room while a program runs, open a third terminal the same way.
 
 ```text
   TERMINAL 1                         TERMINAL 2
@@ -255,8 +256,9 @@ Use two terminals in the same folder, with the venv active in both. Paste the si
     (a clap; an event isn't kept)
 
   THE SIMULATED LAMP
-     has      room/presence, ears/sudden, voice/say, body/mood and body/gesture, the ring's word
-              on lights, think fast and think slow with made-up answers; lm deploy, run on your laptop
+     has      room/presence, room/stood_up, ears/sudden, voice/say, body/mood and body/gesture,
+              the ring's word on lights, think fast and think slow with made-up answers; lm deploy,
+              run on your laptop
      has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks; the
               body drops only what a lamp refuses (lm sim --drop: everything)
      Mirror   lm mirror opens its 3D page, served by lm sim from 0.1.50

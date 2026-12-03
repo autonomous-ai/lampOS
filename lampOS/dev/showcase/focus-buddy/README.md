@@ -18,7 +18,7 @@ From the repository root, put it on the lamp and follow its log. Ctrl-C stops fo
 lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
 ```
 
-In a second terminal, start a round now and watch its state:
+In another terminal (venv on, same `LAMP`), start a round now and watch its state:
 
 ```sh
 lm pub focus/start '{"minutes": 25}'

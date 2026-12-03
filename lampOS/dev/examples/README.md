@@ -28,7 +28,7 @@ from Node 22 or newer with no packages: `node hello.mjs`.
   `demo/replay/`, never on the original topics. Watch them in Mirror.
 - **Silence:** the face follower and room-loudness program stop when their input goes silent.
 
-Try Knock for a thought on `lm sim`. With the program running, send a knock from a second terminal:
+Try Knock for a thought on `lm sim`. With the program running, send a knock from another terminal (venv on, same `LAMP`):
 
 ```sh
 lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'

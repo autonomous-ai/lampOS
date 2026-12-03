@@ -18,7 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `lm sim`, send these from a second terminal while the program runs:
+On `lm sim`, send these from another terminal (venv on, same `LAMP`) while the program runs:
 
 ```sh
 lm pub room/presence '{"someone": false, "nobody_s": 90}'
