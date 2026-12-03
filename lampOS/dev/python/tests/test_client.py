@@ -328,7 +328,7 @@ def test_connecting_to_nothing_raises_not_connected_at_once():
 
 
 def test_a_server_without_the_foxglove_subprotocol_is_refused():
-    bridge = FakeBridge(subprotocol=None)
+    bridge = FakeBridge(fast=True, subprotocol=None)
     try:
         with pytest.raises(lamp.NotConnected, match="foxglove.websocket.v1"):
             lamp.connect("127.0.0.1", bridge.port, timeout=2)
@@ -337,7 +337,7 @@ def test_a_server_without_the_foxglove_subprotocol_is_refused():
 
 
 def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
-    bridge = FakeBridge(hello=False)
+    bridge = FakeBridge(fast=True, hello=False)
     try:
         started = time.monotonic()
         with pytest.raises(lamp.NotConnected, match="serverInfo"):
@@ -348,7 +348,7 @@ def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
 
 
 def test_a_bridge_without_client_publish_refuses_publish_clearly():
-    bridge = lamp_bridge(capabilities=("services",))
+    bridge = lamp_bridge(fast=True, capabilities=("services",))
     try:
         with lamp.connect("127.0.0.1", bridge.port) as conn:
             with pytest.raises(lamp.LampError, match="clientPublish"):
@@ -1026,7 +1026,7 @@ def flush_as_the_peer_goes(*, before_its_snapshot: bool) -> list:
         assert writer.wait(4)
         return next_frame(self)
 
-    bridge = lamp_bridge()
+    bridge = lamp_bridge(fast=True)
     conn = None
     try:
         with mock.patch.object(lamp.client._Outbox, "next", held_next):

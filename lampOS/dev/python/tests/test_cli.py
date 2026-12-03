@@ -39,7 +39,7 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
         f"ok    the lamp: {at}",
         "ok    the address is 127.0.0.1",
         f"ok    {at} takes connections",
-        "ok    the bridge answers: fake lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
+        "ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
         "ok    think fast is on: lm fast, lamp.think_fast",
         "all good: lm ls lists what the lamp has",
     ]
@@ -84,7 +84,7 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
-    other = FakeBridge(subprotocol=None)  # a WebSocket server, but not a Foxglove one
+    other = FakeBridge(fast=True, subprotocol=None)  # a WebSocket server, but not a Foxglove one
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{other.port}")
     finally:
@@ -104,7 +104,7 @@ def test_doctor_without_a_lamp_says_lm_find(capsys, monkeypatch):
 def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(capsys):
     # FT-5: the same install command kept an old copy. The lamp's own version, from its serverInfo
     # or the wheel its bridge serves at /pip/, against this one.
-    older = FakeBridge(metadata={"lamp_library": "0.1.999"})
+    older = FakeBridge(fast=True, metadata={"lamp_library": "0.1.999"})
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
     finally:
@@ -116,13 +116,13 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
         "lampos_kit-0.1.999-py3-none-any.whl"
     ) in out
     page = '<a href="/pip/lampos_kit-0.1.1-py3-none-any.whl#sha256=00">lampos_kit-0.1.1-py3-none-any.whl</a>'
-    serving = FakeBridge(pip_page=page)
+    serving = FakeBridge(fast=True, pip_page=page)
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{serving.port}")
     finally:
         serving.close()
     assert code == 0 and f"note  lampos-kit {lamp.__version__} here is newer than your lamp's 0.1.1: what you deploy runs 0.1.1" in out
-    same = FakeBridge(metadata={"lamp_library": lamp.__version__})
+    same = FakeBridge(fast=True, metadata={"lamp_library": lamp.__version__})
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
     finally:
@@ -650,7 +650,7 @@ def test_a_stream_keeps_its_own_bounds_when_the_bridge_is_gone(capsys, monkeypat
         ["echo", "voice/heard", "--once", "--timeout", "0.6"],
         ["echo", "voice/heard", "--timeout", "0.4"],  # each message's wait, a reconnect's too
     ):
-        gone = lamp_bridge()
+        gone = lamp_bridge(fast=True)
         apps = FakeApps(gone)
         apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
         apps.files["nudge"], apps.kept["nudge"] = {}, []
@@ -840,13 +840,13 @@ def test_doctor_reads_the_library_version_the_bridge_says(capsys):
     # "library_version" (dev/bridge/src/version.rs, and GET /version), not "lamp_library".
     said = {"bus_root": "/run/lampos-bus", "bridge_version": "0.1.0", "bridge_commit": "5b0fcfe07b",
             "library": "lampos-kit", "library_version": "0.1.999"}
-    older = FakeBridge(metadata=said)
+    older = FakeBridge(fast=True, metadata=said)
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
     finally:
         older.close()
     assert code == 1 and f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
-    same = FakeBridge(metadata=dict(said, library_version=lamp.__version__))
+    same = FakeBridge(fast=True, metadata=dict(said, library_version=lamp.__version__))
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
     finally:
@@ -859,7 +859,7 @@ def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(
     # and a live IPv6 address: find, doctor and mirror stopped at the A record and exited 3. They
     # try every address when the IPv4 ones fail, as connecting does. A real bridge on ::1.
     try:
-        bridge6 = FakeBridge(host="::1")
+        bridge6 = FakeBridge(fast=True, host="::1")
     except OSError:
         pytest.skip("no IPv6 loopback here")
     resolve = cli.socket.getaddrinfo

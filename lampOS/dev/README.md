@@ -6,7 +6,7 @@ install, with nothing else to set up or build.
 In five minutes your lamp nods at your first command; in ten, it runs your first program. Each
 section has a goal, the steps with their exact commands and sample output, and what's next.
 
-**First release:** the bridge, Mirror, lampos-kit **0.1.37**, topics, services, moves,
+**First release:** the bridge, Mirror, lampos-kit **0.1.38**, topics, services, moves,
 light, fast/slow thinking and the generated reference. Programs run on your laptop, or on
 the lamp itself with `lm deploy`. The skills framework and the simulator are **coming
 later**; they are not needed here.
@@ -32,22 +32,23 @@ You need Python 3.10 or newer: `python3 --version` says which you have. A Mac's 
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.37/lampos_kit-0.1.37-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.38/lampos_kit-0.1.38-py3-none-any.whl
 ```
 
 That's all: this release's library, from GitHub. Its name to pip is `lampos-kit`; in Python it is
-`import lamp`. `lm --version` should report `lm 0.1.37 (lampos-kit)`, and `lm doctor` says
+`import lamp`. `lm --version` should report `lm 0.1.38 (lampos-kit)`, and `lm doctor` says
 whether it is your lamp's: when it isn't, it gives the line for your lamp's.
 
-**No lamp yet?** `lm fake` starts a pretend lamp on this computer and prints the line to run,
-`export LAMP=127.0.0.1:PORT`; every `lm` command and program then uses it, until Ctrl-C. It has
-a lamp's topics, voice/say, a body (gestures and moves, said on body/gesture), the ring's word
-on each light, and think fast and slow; nothing moves or speaks. In your own tests the same is
-`lamp.testing`: `bridge = lamp_bridge()`, then `FakeBody(bridge)`, `FakeRing(bridge)` and
-`FakeAgent(bridge)`, and `lamp.connect(f"127.0.0.1:{bridge.port}")`. The bridge alone isn't a
-lamp: without `FakeBody`, `lamp.gesture` and `lamp.move` wait 2.5 s and raise "no body/gesture",
-and `lamp.light` raises "no clock" (`FakeBody` also says `expression/state`, the lamp's clock);
-without `FakeRing` a light's `shown` stays None; without `FakeAgent`, think slow has no agent.
+**No lamp yet?** Run `lm sim`: the simulated lamp on your computer, until Ctrl-C. It prints
+`export LAMP=127.0.0.1:PORT`; run that, and every `lm` command and program uses it. It has a
+lamp's topics, voice/say, a body, the ring and think fast and slow, and takes a lamp's time: a
+gesture 3 to 6.5 s (a folded lamp stands first, 6.6 s more), a say about 1 s and 0.06 s a
+character, think slow its steps over a few seconds. `lm sim --fast` answers at once. In your
+tests the same is `lamp.testing`: `bridge = lamp_bridge(fast=True)`, then `FakeBody(bridge)`,
+`FakeRing(bridge)` and `FakeAgent(bridge)`, and `lamp.connect(f"127.0.0.1:{bridge.port}")`.
+Without `FakeBody`, `lamp.gesture` and `lamp.move` raise "no body/gesture" and `lamp.light` "no
+clock"; without `FakeRing` a light's `shown` stays None; without `FakeAgent`, think slow has no
+agent.
 
 On a Mac, let your terminal reach the lamp: in System Settings > Privacy & Security > Local
 Network, turn on the app you start Python from (Terminal, VS Code, Cursor), then quit the app and
@@ -83,13 +84,13 @@ and says how to fix it:
 <!-- checked: read-only -->
 ```console
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.37
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.38
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
 ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.37 here, as on your lamp
+ok    lampos-kit 0.1.38 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -294,7 +295,7 @@ See [tutorial 4](tutorials/04-publish.md) for a complete program and readback.
 | A move, and whether it played | `lamp.move(frames)` (`wait=False` only sends) | `lm move '[[...]]'` |
 | One of the body's own gestures | `lamp.gesture("nod")` | `lm call body/mood '{"gesture": "nod"}'` |
 | To see it all | | `lm mirror` |
-| No lamp yet: a pretend one | `from lamp.testing import lamp_bridge, FakeBody, FakeRing, FakeAgent` | `lm fake` |
+| No lamp yet: the simulated lamp | `from lamp.testing import lamp_bridge, FakeBody, FakeRing, FakeAgent` | `lm sim` |
 
 Errors are `lamp.NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService` and `ServiceError`,
 all `lamp.LampError`; `lm` exits 0 when all went well, 1 when a call failed (a say the lamp

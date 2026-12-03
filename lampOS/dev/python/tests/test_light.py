@@ -510,7 +510,7 @@ def test_a_light_that_couldnt_be_asked_lets_its_source_go(bridge, conn):
     # Taken before it is asked, so a failure to ask gives the source back, for the program's other
     # connections too: here a lamp that says no clock.
     FakeBody(bridge).known_to(conn)
-    clockless = lamp_bridge()
+    clockless = lamp_bridge(fast=True)
     other = lamp.Lamp(f"ws://127.0.0.1:{clockless.port}")
     try:
         with pytest.raises(lamp.ServiceError, match="no clock"):

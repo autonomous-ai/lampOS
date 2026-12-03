@@ -64,7 +64,7 @@ def console_steps(page: Path) -> list[tuple[str, str, str]]:
 def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     """A fake bridge with what the guide uses: presence and the joints saying something, the body
     nodding and moving, think fast's line, and think slow's task (#9433's shapes)."""
-    bridge = lamp_bridge()
+    bridge = lamp_bridge(fast=True)
     FakeBody(bridge)
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.remove_service("think/fast")
@@ -158,7 +158,7 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
 
 def quiet_bridge() -> FakeBridge:
     """A lamp that says its kept presence, then nothing."""
-    bridge = lamp_bridge()
+    bridge = lamp_bridge(fast=True)
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     return bridge
 
