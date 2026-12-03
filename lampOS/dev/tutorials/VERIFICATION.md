@@ -475,3 +475,53 @@ own assets, observations and missing heard/said caption events. None of those
 reports is a new human or physical qualification from this edit. No device,
 browser, install, deployment or real-model run was performed for this validation;
 all earlier records above remain historical evidence with their original limits.
+
+
+## RC3 exact-program run — 3 December 2026, 07:06
+
+Tests ran the exact nine Python blocks at
+`be1a00ad28a8a922960fe6399ec5cf7c1e66a974` on bridge `147f2417c3`, using the
+lead's tunnel and a fresh GitHub **lampos-kit 0.1.34** wheel. The bridge's built-in
+library note is 0.1.33. The lead explicitly authorized 0.1.34 while the newly
+documented 0.1.35 wheel was pending; this is not a 0.1.35 install/runtime pass.
+The wheel digest matches GitHub, all nine installed Python files match release
+source `27b9bbe7180ed688eb29d9fc37e610cfae7ffa97`, and `pip check` passes.
+
+[Canonical receipt, probe and hashed evidence](https://github.com/autonomous-ai/lampOS/blob/2cde42bbddf4b2d87fa32b2f4d52e106267ae99b/lampOS/dev/tests/evidence/20261203-tutorial-rc034/report.md).
+Own lock held **07:06:33.265–07:07:53.174 GMT+7**, then released. Two earlier
+lock acquisitions stopped before any tutorial/observer while the holder's RC3
+install/check lock remained. No tutorial was retried; no SSH or settings change.
+
+All nine programs passed their own checks. Program-plus-cleanup times:
+01 47.824ms; 02 186.363ms; 03 1422.317ms; 04 76.908ms; 05 52055.049ms;
+06 2073.878ms; 07 628.357ms; 08 1176.257ms; 09 3004.481ms.
+The prior RC2 readback timeout and fast missing socket did not reproduce in this
+single run. The fast answer was nonempty; slow emitted one Step and one Final.
+Generated text was discarded, retaining prefixes/lengths only.
+
+**Delivery is not completed motion:** page 5 observed the real topic's
+empty-to-occupied condition without injection and requested a nod, but that nod
+began and then dropped during page 6, with no matching over. The runner advanced
+only 0.2 seconds after raw delivery, overlapping pending motion; the body supplied
+no reason. No human leave/return was staged or independently observed. This is
+not nine fully qualified human lessons or a completed physical reflex. Do not
+retry a dropped motion automatically. A future sequential physical walkthrough
+must let the prior body action finish before advancing; it is not this receipt.
+
+Page 3's nod began/over spans 3079.832ms. Page 6's named move spans 2000.820ms;
+66 joint samples cover its program and three-second tail, yaw span 1.494141°,
+not proof of physically reaching the requested 3°. Shoulder telemetry met the
+standing threshold; desk clearance was unobserved. There were 76 orange/level-2
+light/drawn events, no explicit light request. The known Hello matches one
+voice/line; an ambient reply is not attributed. No voice/said or independent
+hearing check. No task-news line during page 9 and its ten-second tail does not
+prove silence outside that window or qualify #9461.
+
+31 host tutorial tests pass in **6.14s** on the same installed 0.1.34 wheel and
+matching release fixtures. That gate ran at c7de950f73; the later install-version
+prose change preserved every Python block and test. Programs 01–08 match the
+RC2 programs; 09 only raises its deadline from 30 to 90 seconds. The current
+receipt-summary edits also leave programs/tests unchanged. No new browser,
+app-switch lifecycle, clean-OS/LAN-name, Windows/Linux, human timing or signed
+release qualification. Camera/PCM/heard transcripts were not retained. All
+historical entries above remain evidence only for their original versions.
