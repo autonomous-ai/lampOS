@@ -627,7 +627,7 @@ impl SttStream {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
-        let key_terms = super::key_terms::listening(&config.stt_key_terms);
+        let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
         // `LAMP_SECOND_FLUX=on`, in English.
         if flux::chosen(config) {
             return Ok(Self::start_flux(
@@ -919,7 +919,7 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
     };
     let asked = Instant::now();
-    let key_terms = super::key_terms::listening(&config.stt_key_terms);
+    let key_terms = super::key_terms::for_stream(&config.stt_key_terms).await;
     let on_flux = flux::chosen(config);
     let (address, (asking, ask)) = if on_flux {
         (

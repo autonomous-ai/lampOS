@@ -70,6 +70,8 @@
 //! asked something, or a read-back, a confirm or a held yes of any kind
 //! waits), no line is read for a skill at all, and the model reads it in
 //! context (`second_provider`'s `lamp_awaits_answer`).
+//! After an exact miss, [`SPEECH_ENVIRONMENT`] also allows a whole declared ask with one
+//! conservative transcription difference. Two different candidate skills never start by this rule.
 use crate::known_faces::lower_words;
 use crate::tools::skill_asked::{AROUND, REQUESTS, phrase_at};
 use serde_json::{Value, json};
@@ -92,6 +94,15 @@ pub fn on() -> bool {
 /// called by its exact name"; lamp-skills lists one with no asks by its
 /// name with none).
 pub const MADE: &str = "made:";
+
+/// The default-on speech hints and whole-line near matching of declared asks.
+pub const SPEECH_ENVIRONMENT: &str = "LAMP_SKILL_ASK_SPEECH";
+
+pub(crate) fn speech_on() -> bool {
+    std::env::var_os(SPEECH_ENVIRONMENT).as_deref() != Some(std::ffi::OsStr::new("off"))
+}
+
+mod speech;
 
 /// The id round 1's call is given when the heard words named its skill:
 /// the round's call loop knows it by it.
@@ -935,12 +946,7 @@ pub fn heard(settings: &crate::tools::Settings, heard: &str) -> Option<(String, 
     if !short(heard) {
         return None;
     }
-    let (functions, asks, taken) = functions(settings);
-    let read: Vec<&str> = functions.iter().map(String::as_str).collect();
-    let wanted = wanted(read.iter().copied(), &asks, &taken);
-    named_among(heard, &wanted)
-        .map(|function| call(settings.use_skill, function))
-        .or_else(|| shared_call(heard, &shared(&read, &asks, &taken, &wanted)))
+    Catalog::read(settings).call(settings.use_skill, heard, speech_on())
 }
 
 /// Whether `heard` is a line short enough to be a plain ask by a name.
@@ -1013,9 +1019,75 @@ fn functions(settings: &crate::tools::Settings) -> Read {
 /// A file's time and length as last changed, or none for no file.
 type Stamp = Option<(std::time::SystemTime, u64)>;
 
-/// The files' stamps, and the functions read then, each loosely and with
-/// its own name ([`wanted`]), and the phrases two give ([`shared`]).
-type Kept = (Vec<Stamp>, Vec<(String, String)>, Vec<Shared>);
+/// All three matchers are built from one reading of the eligible functions.
+struct Catalog {
+    wanted: Vec<(String, String)>,
+    shared: Vec<Shared>,
+    phrases: Vec<(Vec<String>, String)>,
+}
+
+impl Catalog {
+    fn read(settings: &crate::tools::Settings) -> Self {
+        let (functions, asks, taken) = functions(settings);
+        let functions: Vec<_> = functions.iter().map(String::as_str).collect();
+        Self::new(&functions, &asks, &taken)
+    }
+
+    fn new(functions: &[&str], asks: &BTreeMap<String, Vec<String>>, taken: &[String]) -> Self {
+        let wanted = wanted(functions.iter().copied(), asks, taken);
+        let shared = shared(functions, asks, taken, &wanted);
+        let phrases = given(functions, asks, taken)
+            .into_iter()
+            // A made skill's own name still requires its established exact-name match,
+            // even when its author also wrote the name in the list of asks.
+            .filter(|(phrase, function, _)| {
+                function
+                    .strip_prefix(MADE)
+                    .is_none_or(|name| loose(name) != *phrase)
+            })
+            .map(|(_, function, ask)| (lower_words(&ask), function.to_owned()))
+            .collect();
+        Self {
+            wanted: wanted
+                .into_iter()
+                .map(|(name, function)| (name, function.to_owned()))
+                .collect(),
+            shared,
+            phrases,
+        }
+    }
+
+    fn call(&self, use_skill: bool, heard: &str, speech: bool) -> Option<(String, Value)> {
+        let wanted: Vec<_> = self
+            .wanted
+            .iter()
+            .map(|(name, function)| (name.clone(), function.as_str()))
+            .collect();
+        let exact = |line: &str| {
+            named_among(line, &wanted)
+                .map(|f| call(use_skill, f))
+                .or_else(|| shared_call(line, &self.shared))
+        };
+        if let Some(found) = exact(heard) {
+            return Some(found);
+        }
+        if !speech {
+            return None;
+        }
+        let words = lower_words(heard);
+        let body = speech::after_greeting(&words);
+        if body.len() < words.len() {
+            let line = body.join(" ");
+            if let Some(found) = exact(&line) {
+                return ask_refused(&line).is_none().then_some(found);
+            }
+        }
+        let function = speech::unique(body, &self.phrases)?;
+        ask_refused(&body.join(" "))
+            .is_none()
+            .then(|| call(use_skill, function))
+    }
+}
 
 /// [`heard`], with the functions it matches kept while the files they are
 /// read from are unchanged ([`Heard::stamps`]): reading and parsing the
@@ -1024,7 +1096,7 @@ type Kept = (Vec<Stamp>, Vec<(String, String)>, Vec<Shared>);
 /// on #6782); kept, a line looks only at the files' times: 7 µs (34 µs).
 pub struct Heard {
     settings: crate::tools::Settings,
-    kept: std::sync::Mutex<Option<Kept>>,
+    kept: std::sync::Mutex<Option<(Vec<Stamp>, Catalog)>>,
 }
 
 impl Heard {
@@ -1045,32 +1117,12 @@ impl Heard {
             .kept
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if kept.as_ref().is_none_or(|(at, _, _)| *at != stamps) {
-            let (read, asks, taken) = functions(&self.settings);
-            let read: Vec<&str> = read.iter().map(String::as_str).collect();
-            let wanted = wanted(read.iter().copied(), &asks, &taken);
-            let shared = shared(&read, &asks, &taken, &wanted);
-            let wanted = wanted
-                .into_iter()
-                .map(|(name, function)| (name, function.to_owned()))
-                .collect();
-            *kept = Some((stamps, wanted, shared));
+        if kept.as_ref().is_none_or(|(at, _)| *at != stamps) {
+            *kept = Some((stamps, Catalog::read(&self.settings)));
         }
-        let (wanted, shared): (Vec<(String, &str)>, &[Shared]) = kept
-            .as_ref()
-            .map(|(_, wanted, shared)| {
-                (
-                    wanted
-                        .iter()
-                        .map(|(name, function)| (name.clone(), function.as_str()))
-                        .collect(),
-                    shared.as_slice(),
-                )
-            })
-            .unwrap_or_default();
-        named_among(heard, &wanted)
-            .map(|function| call(self.settings.use_skill, function))
-            .or_else(|| shared_call(heard, shared))
+        kept.as_ref()?
+            .1
+            .call(self.settings.use_skill, heard, speech_on())
     }
 
     /// [`names_made`] over the skills made on the lamp that [`Self::heard`]
@@ -1287,6 +1339,88 @@ mod tests {
                 "long":{"type":"boolean","description":"A long one."}}}},
             {"name":"light_scene","description":"A light scene."}],
           "core":["light_scene"]})
+    }
+
+    #[test]
+    fn desk_transcripts_only_run_a_whole_unambiguous_skill_ask() {
+        let mut tools = on_a_lamp();
+        tools["tools"].as_array_mut().unwrap().extend([
+            json!({"name":"evening_plan","description":"Plan the evening."}),
+            json!({"name":"pep_talk","description":"A pep talk."}),
+        ]);
+        tools["asks"] =
+            json!({"evening_plan":["plan my evening","plan my night"],"desk_check":["visit Anne"]});
+        let dir = skills_folder("desk-speech", tools.clone());
+        let settings = crate::tools::Settings {
+            skills: Some(dir.clone()),
+            ..Default::default()
+        };
+        let catalog = Catalog::read(&settings);
+        let cached = Heard::new(settings.clone());
+        for line in [
+            "A lamp. Play in my evening.",
+            "Hello? Playing my evening.",
+            "Hey, Lamp. Please plan my evenin.",
+            "HI LAMP, okay, playing my night!",
+        ] {
+            assert_eq!(
+                catalog.call(false, line, true),
+                Some(call(false, "evening_plan")),
+                "{line}"
+            );
+            assert_eq!(catalog.call(false, line, false), None, "{line}");
+            assert_eq!(cached.heard(line), heard(&settings, line), "{line}");
+        }
+        for line in [
+            "Hey, Lamp. Line by night.",
+            "what's the plan for tonight",
+            "play my music",
+            "plan my day",
+            "I wonder if you could help me plan my evening after the meeting",
+            "don't play in my evening",
+            "never plan my evenin",
+            "plan their evening",
+            "visit Anna",
+            "my evening plan was to call a friend",
+            "playing my evening instead please stop",
+            "play in my evening and play music",
+            "playing my evening tomorrow",
+            "evening my plan",
+        ] {
+            assert_eq!(catalog.call(false, line, true), None, "{line}");
+        }
+        for line in [
+            "pep talk",
+            "give me a pep talk",
+            "Hey Lamp, please give me a pep talk.",
+        ] {
+            for on in [false, true] {
+                assert_eq!(
+                    catalog.call(false, line, on),
+                    Some(call(false, "pep_talk")),
+                    "{line}"
+                );
+            }
+        }
+        // These are examples in pep-talk's description. They remain the model's to interpret.
+        for line in ["cheer me on", "I need a boost"] {
+            assert_eq!(catalog.call(false, line, true), None, "{line}");
+        }
+
+        // A new, similar skill makes the noisy line ambiguous; either exact ask still wins.
+        tools["asks"]["desk_check"] = json!(["pray my evening"]);
+        std::fs::write(dir.join(crate::tools::CATALOG_FILE), tools.to_string()).unwrap();
+        // "play" is one letter from both "plan" and "pray".
+        assert_eq!(cached.heard("play my evening"), None);
+        assert_eq!(
+            cached.heard("plan my evening"),
+            Some(call(false, "evening_plan"))
+        );
+        assert_eq!(
+            cached.heard("pray my evening"),
+            Some(call(false, "desk_check"))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// Twelve's P2 1 on #6782: a skill that takes a choice or a yes-or-no

@@ -30,6 +30,36 @@ pub const MOST_CHARS: usize = 64;
 /// How often the names are read again.
 pub const READ_EVERY: Duration = Duration::from_secs(60);
 
+// Registered only in the normal voice worker. The separate interruption listener keeps its
+// own hints. Read the effective catalogs at connection time, including after a kit push/remove.
+static SKILLS: OnceLock<crate::tools::Settings> = OnceLock::new();
+
+pub(super) async fn for_stream(fixed: &[String]) -> Vec<String> {
+    let settings = SKILLS.get().filter(|_| crate::skill_named::speech_on());
+    with_catalog(listening(fixed), settings.cloned()).await
+}
+
+async fn with_catalog(
+    mut terms: Vec<String>,
+    settings: Option<crate::tools::Settings>,
+) -> Vec<String> {
+    let Some(settings) = settings else {
+        return terms;
+    };
+    let asks = tokio::task::spawn_blocking(move || crate::tools::speech_asks(&settings))
+        .await
+        .unwrap_or_default();
+    extend(&mut terms, asks, |term| {
+        // Skill manifests accept digits in spoken phrases as well as letters and apostrophes.
+        (2..=8).contains(&term.split_whitespace().count())
+            && term.chars().count() <= MOST_CHARS
+            && term
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '’'))
+    });
+    terms
+}
+
 static NAMES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
 /// The names the lamp knows, as last read; none until
@@ -95,7 +125,15 @@ pub fn on(value: Option<&str>) -> bool {
 /// after, on a thread of their own: the setup name, and the agents' names
 /// when the worker hands work over (`staff`). Once a process; a second call
 /// changes nothing.
-pub fn start_from_environment(staff: bool) {
+pub fn start_from_environment(settings: &crate::tools::Settings) {
+    if crate::skill_named::speech_on() && (settings.skills.is_some() || settings.exec.is_some()) {
+        let _ = SKILLS.set(crate::tools::Settings {
+            skills: settings.skills.clone(),
+            exec: settings.exec.clone(),
+            ..Default::default()
+        });
+    }
+    let staff = settings.tasks.is_some();
     if !on(std::env::var(ENVIRONMENT).ok().as_deref()) || NAMES.get().is_some() {
         return;
     }
@@ -133,21 +171,29 @@ pub fn start_from_environment(staff: bool) {
 /// name, which the query gives first), each plain and at most
 /// [`MOST_CHARS`], at most [`MOST`] in all.
 pub fn gather(terms: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut kept: Vec<String> = Vec::new();
+    let mut kept = Vec::new();
+    extend(&mut kept, terms, plain);
+    kept
+}
+
+fn extend(
+    kept: &mut Vec<String>,
+    terms: impl IntoIterator<Item = String>,
+    valid: impl Fn(&str) -> bool,
+) {
     for term in terms {
         if kept.len() >= MOST {
             break;
         }
         let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
         let lower = term.to_lowercase();
-        if plain(&term)
+        if valid(&term)
             && lower != NAME.to_lowercase()
             && !kept.iter().any(|other| other.to_lowercase() == lower)
         {
             kept.push(term);
         }
     }
-    kept
 }
 
 /// A term Deepgram takes as meant: words of letters, with spaces, hyphens
@@ -165,6 +211,67 @@ fn plain(term: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_new_stream_gets_the_current_catalogs_declared_asks_only() {
+        let dir = std::env::temp_dir().join(format!("lamp-speech-asks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(crate::tools::CATALOG_FILE);
+        let settings = crate::tools::Settings {
+            skills: Some(dir.clone()),
+            ..Default::default()
+        };
+        let fixed = vec!["Stop".to_owned()];
+        std::fs::write(&file, serde_json::json!({
+            "tools":[{"name":"evening_plan", "description":"Description stays local."},{"name":"other"}],
+            "asks":{"evening_plan":["Plan my evening", "plan my night"],"other":["plan my evening","start round 2"]},
+            "when":{"other":"Private notes stay local."}
+        }).to_string()).unwrap();
+        // A made skill's triggers join this list only when the runtime enables made asks.
+        let declared = serde_json::json!({"made_asks":{"made-here":["start desk break"]}});
+        let original = std::fs::read(&file).unwrap();
+        std::fs::write(&file, declared.to_string()).unwrap();
+        crate::made_skill::set_asks_here(Some(false));
+        assert!(crate::tools::speech_asks(&settings).is_empty());
+        crate::made_skill::set_asks_here(Some(true));
+        assert_eq!(crate::tools::speech_asks(&settings), ["start desk break"]);
+        crate::made_skill::set_asks_here(None);
+        std::fs::write(&file, original).unwrap();
+        let terms = with_catalog(fixed.clone(), Some(settings.clone())).await;
+        assert_eq!(
+            terms,
+            ["Stop", "plan my evening", "plan my night", "start round 2"]
+        );
+        let url = super::super::stt::url(None, None, &terms, false).unwrap();
+        let sent: Vec<_> = url
+            .query_pairs()
+            .filter(|(k, _)| k == "keyterm")
+            .map(|(_, v)| v.into_owned())
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                "Lamp",
+                "Stop",
+                "plan my evening",
+                "plan my night",
+                "start round 2"
+            ]
+        );
+        assert_eq!(with_catalog(fixed.clone(), None).await, fixed);
+        let full: Vec<_> = (0..MOST).map(|i| format!("existing {i}")).collect();
+        assert_eq!(
+            with_catalog(full.clone(), Some(settings.clone())).await,
+            full
+        );
+        std::fs::write(&file, r#"{"asks":{"new_skill":["time to stretch"]}}"#).unwrap();
+        assert_eq!(
+            with_catalog(fixed.clone(), Some(settings.clone())).await,
+            ["Stop", "time to stretch"]
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(with_catalog(fixed.clone(), Some(settings)).await, fixed);
+    }
 
     #[test]
     fn the_units_words_come_first_then_the_names_the_lamp_knows() {
