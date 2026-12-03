@@ -375,6 +375,27 @@ def test_a_second_listener_and_a_callback_get_the_kept_value_first(bridge, conn)
     assert bridge.count("subscribe") == 1
 
 
+def test_a_latest_topic_that_goes_and_comes_back_empty_gives_a_new_listener_nothing_old(bridge, conn):
+    # The Reviewer's second HOLD on #9545 (the JS client kept the old value): the kept value goes with the
+    # topic's channel, so a topic back again gives a later listener only what it says from then on.
+    bridge.add_topic("demo/reborn", kept={"generation": "old"}, kind="latest")
+    until(lambda: "demo/reborn" in [t["topic"] for t in conn.topics()])
+    with conn.listen("demo/reborn", timeout=0.3) as first:
+        assert next(first) == {"generation": "old"}
+        bridge.remove_topic("demo/reborn")
+        bridge.kept.pop("demo/reborn", None)  # it expired: it comes back with nothing kept
+        until(lambda: "demo/reborn" not in [t["topic"] for t in conn.topics()])
+        bridge.add_topic("demo/reborn", kind="latest")
+        until(lambda: "demo/reborn" in [t["topic"] for t in conn.topics()])
+        with conn.listen("demo/reborn", timeout=0.3) as second:
+            with pytest.raises(lamp.Timeout):
+                next(second)  # the old generation's value is not given
+            bridge.emit("demo/reborn", {"generation": "new"}, keep=True)
+            assert next(second) == {"generation": "new"}
+        with conn.listen("demo/reborn", timeout=0.3) as third:
+            assert next(third) == {"generation": "new"}
+
+
 def test_a_bridge_fault_raises_and_a_programs_own_answer_comes_back(bridge, conn):
     # The bridge says its own faults with serviceCallFailure, as the spec has it
     # ({"op": "serviceCallFailure", "serviceId", "callId", "message"}); a program's answer is
