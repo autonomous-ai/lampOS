@@ -1,3 +1,15 @@
+## 2026-12-03 — hackathon morning checklist (#9437)
+
+- Claimed the lead's words-only follow-up; PR #9577 at 4e1195265c on
+  third/hackathon-morning-9437, based on origin/lamp-voice a8afb00cdf.
+- HACKATHON and QUICKCARD now require every assigned lamp and spare to run
+  17897+, Connect SDK on, standing 100%, laptop lm doctor, and one person's
+  voice tries of pep-talk and celebrate with the guide's expected results.
+- Mac validation: git diff --check passes; 18 relative links/anchors and all
+  five checklist rows pass; every fenced command/example/output is unchanged.
+- READ ASK on Queue #9075 to Reviewer and Tests; result on #9437. No runtime
+  change; no Rust/Go/web gates, hardware, venue or clean-install run claimed.
+
 ## 2026-12-03 — concise CLI track and separate event handouts
 
 - Owner/First's 08:13 structure: third/kit-docs-cli c35f5e42d7, one commit
