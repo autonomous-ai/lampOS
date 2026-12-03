@@ -58,14 +58,14 @@ Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears`
 
 ```text
   YOUR LAPTOP                                 YOUR LAMP
- ┌──────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program        │              │           ┌─▶ lamp-eyes    │
- │  lm      (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
- │  Mirror  (browser)   │              │           └─▶ lamp-body …  │
- └──────────────────────┘              └────────────────────────────┘
-            │                                        ▲
-            └────────────── lm deploy ───────────────┘
-                 your program then runs on the lamp, no laptop needed
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
 ```
 
 Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
