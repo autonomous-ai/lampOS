@@ -1268,6 +1268,7 @@ export class FakeLamp {
       'turn.start': ['speak', 'hear'], 'listen.set': ['hear'],
       // A task for the lamp's own agent: the owner's yes is the grant.
       'agent.task': ['agent'],
+      ros: ['bus'],
     }[op] ?? [];
   }
 
@@ -1793,6 +1794,12 @@ export class FakeLamp {
         this.tellClient(client, 'task.done', { task, state: 'finished', result: 'done in the fake' });
         return undefined;
       }
+      case 'ros':
+        // As lamp-control's gate says ok (the layer on, `bus` held, checked above). The fake does not switch the
+        // connection to Foxglove frames: it answers and goes on taking door ops. `refuseNext('ros', 'off', ...)`
+        // stands for the layer off, 'rate' for 4 held.
+        this.ok(ws, id, { ros: { protocol: 'foxglove.websocket.v1', grants: [...this.grants].sort(), caps: {protocol: 'foxglove.websocket.v1', connections: 4, subscriptions: 64, queued_max_bytes: 8388608, ping_every_s: 20, quiet_max_s: 120, write_stall_s: 10} } });
+        return undefined;
       case 'turn.end': {
         const started = this.turns.get(client);
         if (started === undefined) {

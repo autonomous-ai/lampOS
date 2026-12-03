@@ -437,7 +437,7 @@ A computer or an installed app can switch one connection to the lamp's ROS-style
 
 | Python | JavaScript | MCP tool | What it does | Grant | Limits | Answer | Refusals | Status |
 |---|---|---|---|---|---|---|---|---|
-| — | — | — | Op `ros`: after the ok the connection is the ROS-style session's | `bus` | 4 `ros` connections of one pairing at once; `hello`'s `limits.ros` lists the caps | `{"ros": {"protocol", "grants", "caps"}}` | `no_hello`, `no_grant` (no `bus`), `off` (`LAMP_CONTROL_ROS` is not on), `rate` (a 5th, with `retry_ms`) | Next build, off by default |
+| — | — | — | Op `ros`: after the ok the connection is the ROS-style session's | `bus` | as many `ros` connections of one pairing at once as the door holds of one computer (`PER_PEER_MAX`); `hello`'s `limits.ros` lists the caps | `{"ros": {"protocol", "grants", "caps"}}` | `no_hello`, `no_grant` (no `bus`), `off` (`LAMP_CONTROL_ROS` is not on), `rate` (one past the most, with `retry_ms`) | Next build, off by default |
 
 ### Device, volume, air, stop
 

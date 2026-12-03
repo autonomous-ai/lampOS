@@ -15,8 +15,9 @@ use std::sync::Mutex;
 
 /// The protocol the connection speaks after the ok.
 pub const PROTOCOL: &str = "foxglove.websocket.v1";
-/// The most `ros` connections one pairing holds at once.
-pub const PER_PAIRING: usize = 4;
+/// The most `ros` connections one pairing holds at once: the door's one
+/// number for connections of a peer (`server::PER_PEER_MAX`), never a second.
+pub const PER_PAIRING: usize = crate::server::PER_PEER_MAX;
 /// The most subscriptions one pairing holds (the bus holds 64 a topic).
 pub const SUBSCRIPTIONS_MAX: usize = 64;
 /// The frames queued for one connection, in bytes: a slower reader is dropped.
@@ -156,7 +157,7 @@ mod tests {
     /// A pairing holds at most [`PER_PAIRING`] places; one given back is
     /// taken again; another pairing has its own.
     #[test]
-    fn a_pairing_holds_four_places_and_gives_one_back_when_it_is_dropped() {
+    fn a_pairing_holds_its_places_and_gives_one_back_when_it_is_dropped() {
         let counts = Counts::default();
         let mut held: Vec<_> = (0..PER_PAIRING)
             .map(|_| counts.take("c_aa").expect("a place"))
@@ -177,7 +178,7 @@ mod tests {
     fn the_limits_hello_tells_are_the_constants() {
         let told = limits();
         assert_eq!(told["protocol"], PROTOCOL);
-        assert_eq!(told["connections"], 4);
+        assert_eq!(told["connections"], crate::server::PER_PEER_MAX);
         assert_eq!(told["subscriptions"], 64);
         assert_eq!(told["queued_max_bytes"], 8 * 1024 * 1024);
         assert_eq!(told["ping_every_s"], 20);

@@ -1471,6 +1471,7 @@ class FakeLamp:
             "listen.set": ["hear"],
             # A task for the lamp's own agent: the owner's yes is the grant.
             "agent.task": ["agent"],
+            "ros": ["bus"],
             "volume": ["volume"],
             "microphone.stream": ["microphone"],
             "speaker.stream": ["speaker"],
@@ -2172,6 +2173,11 @@ class FakeLamp:
             await self.done(started, "dropped", "dropped: ended by the computer")
         elif op == "agent.task":
             await self._agent_task(ws, client, request)
+        elif op == "ros":
+            # As lamp-control's gate says ok (the layer on, `bus` held, checked above). The fake does not switch the
+            # connection to Foxglove frames: it answers and goes on taking door ops.
+            # `refuse_next("ros", "off", ...)` stands for the layer off, `"rate"` for 4 held.
+            await self._ok(ws, id_, ros={"protocol": "foxglove.websocket.v1", "grants": sorted(self.grants), "caps": {"protocol": "foxglove.websocket.v1", "connections": 4, "subscriptions": 64, "queued_max_bytes": 8388608, "ping_every_s": 20, "quiet_max_s": 120, "write_stall_s": 10}})
         elif op == "listen.set":
             # As lamp-control: false holds this computer's mute (again,
             # nothing new); true lifts it, or says nothing was held.
