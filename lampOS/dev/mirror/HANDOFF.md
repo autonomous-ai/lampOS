@@ -9,9 +9,24 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
 
 ## What it shows
 
-- **Header:** "Mirror · host:port" (editable: type another and press Enter, which sets `?lamp=`), connected,
-  connecting or "disconnected, retrying in N s" (it reconnects by itself, 0.5 s doubling to 5 s), the bridge's
-  name, and how many topics and services there are. The default address is the page's own host and port.
+- **Header:** "Mirror · host:port", connected, connecting or "disconnected, retrying in N s" (it reconnects by
+  itself, 0.5 s doubling to 5 s), the bridge's name, and how many topics and services there are. The default
+  address is the page's own host and port. A lamp's bridge takes a page's WebSocket only from its own page (opened at
+  its own address or name and port) and from pages on this computer (loopback; its origin check, #9502), so the
+  address is editable two ways (`src/address.ts`): on a page served by a lamp, another lamp's address and Enter
+  open that lamp's own Mirror (`http://<lamp>:8765/`, the bridge's port when none is typed), and a `?lamp=` naming
+  another lamp is not tried: the header says "refused", why, and links that lamp's own Mirror. On a page from this
+  computer (`localhost`, `127.x`, `::1`: the dev server, a tunnel, a fake bridge), Enter reads the lamp here with
+  `?lamp=`, as before. A lamp that turns a connection down anyway (a page opened by a name the lamp doesn't know, or
+  at a forwarded port) is said in the header, "refused, trying again in 30 s", with why, not retried in silence: a
+  browser hides the 403 (the socket closes before it opened), so a lamp whose page still answers an opaque fetch,
+  twice in a row, is taken to have refused it. Once is not enough: Chrome says a failed connection a second or two
+  late, and a lamp (or a fake) starting is up by then, its page answering; the next try opens. Only before the
+  page's first connection: a lamp that took it once takes it again (a page's origin doesn't change), so a lamp
+  away or restarting later is retried as before, with no look at its page (and no line for it in the console).
+  The look holds up no retry: the connection is tried again as ever while it waits, its fetch is aborted after
+  3 s (`PROBE_WITHIN_MS`), and a look that ends after a newer try began counts for nothing (Tests' HOLD on #9514
+  at 7c32160db2: a page whose fetch never answered was never tried again).
 - **The lamp:** lamp-school's 3D lamp (`lampOS/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
   the lamp shows (`src/fresh.ts` ShownLight): `light/drawn` (what the ring drew, a program's `light/request` glow
@@ -21,10 +36,21 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   wrong field is passed over and the light before it stands. The chip names the light shown, its source
   (`data-source`) and whether it is current (`data-stale`; " · not current" and dimmed when not), looked at four
   times a second, so a light goes out of date with no message. Orbit and zoom with the mouse.
-- **Camera:** `camera/jpeg`, its rate, size and capture age. A picture is dimmed when it was captured more than 2 s
+- **What it reads (3 Dec, for a venue of 100 to 150 lamps on one Wi-Fi):** only what the page shows. Always the 3D
+  lamp's `body/joint_states` (12.5 a second; the drawing takes every one) and `body/limits`, the light
+  (`light/state`, `light/drawn`) and the captions (`voice/heard`, `voice/said`, `voice/state`); `camera/jpeg` only
+  while the camera's pane is open; a sound topic only while Listen is on; any other topic only while its row is open.
+  Measured against the fake bridge at a real lamp's rates (`--lamp-rates`: joints 12.5/s, the camera 1.67/s at about
+  5 KB, ears/level 10/s, voice/privacy 92/s): one tab reads 15.0 KiB/s with the camera open (11.3 KB/s of it the
+  camera) and 3.9 KiB/s with it closed, where it read 20.1 KiB/s before (every topic, 22 on the fake; about 143 KiB/s
+  on a real lamp's 118, the release-candidate run). On a real lamp (Tests, headless Chromium, #9490): 15.16 KiB/s a
+  tab with the camera open, 4.96 KiB/s closed. Text and pictures are drawn at most 5 times a second, each time the
+  newest that came.
+- **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
+  title, remembered in the browser). A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
-  the bridge puts in its frame (every topic but camera/jpeg, whose frame time is the capture time). A capture time
+  the bridge puts in its frame (every topic Mirror reads but camera/jpeg, whose frame time is the capture time). A capture time
   that is missing or not a time says "no capture time"; one ahead of the lamp's clock says so; before any message,
   this computer's clock is used and the note says so.
 - **Sound:** Listen plays a sound topic (default `mic1/audio`) through WebAudio at the header's rate and channels,
@@ -37,13 +63,33 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   marked "(not advertised)", the note says it is not advertised, nothing else is played, and it plays again when it
   is advertised again. Captions from `voice/heard` and `voice/said`
   (words still coming in italics, replaced as they grow), and `voice/state`.
-- **Topics:** every topic with its type, rate and latest value on one line; a click opens it as pretty JSON (long
-  strings such as base64 cut short); a filter. Sound topics are read only while open or listened to. A topic that
-  goes stays greyed with its last value, and is read again when it comes back.
-- **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a status
-  from the bridge that names the topic or its channel replaces it with "refused by the bridge: <why>", and the next
-  publish advertises the topic again. **Call a service** (pick one, JSON in, the reply and its time shown; examples
-  for `voice/say`, `body/mood`, `think/fast`, `think/slow` and others).
+- **Topics:** every topic the bridge advertises, with its type: the list needs only the channels, not their data.
+  A row is read while it is open (its rate, its latest value on one line and as pretty JSON, long strings such as
+  base64 cut short), and unsubscribed when it closes; a closed row of a topic another part reads (the joints, the
+  light, the camera, the captions) shows what comes at no cost (`Link.overhear`), and one nobody reads says "open to
+  read". A filter. A topic that
+  goes stays greyed with its last value, and is read again when it comes back. A subscription the bridge refused
+  says so in its row ("refused by the bridge: <why> · asked again in N s") and is asked for again after 1 s, 2 s,
+  4 s and so on, at most 30 s apart, until it is taken, while someone reads it and the bridge advertises it: a row
+  closed, or a topic taken back, cancels its retry (a topic advertised again is asked for afresh), and no retry
+  timer is ever set at no delay. A subscription is the bridge's only once a message came on it: none is taken for
+  bound by time, since a refusal can come late. "N subscriptions are held already, the most" names no subscription:
+  whenever it comes, every subscription not yet heard from is let go (with an unsubscribe, which the bridge takes
+  quietly for one it does not hold) and asked for again; one heard from is left. A topic's own refusal ("T: …") that
+  comes late is likewise taken for its subscription if that is not yet heard from (`src/link.ts` `answer`,
+  `refusalOf`, `retryLater`).
+- **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a
+  refusal replaces it with "refused by the bridge: <why>". A status is matched only to what it names, in
+  lamp-bridge's own words (dev/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
+  taken…" and "channel N is advertised already" name the page's own channel N (the channel is let go and advertised
+  anew with the next publish); "a message on T is not JSON" names a publish on T; "there is no channel N" names the
+  bridge's channel N, so a subscription, never a publish; "T: <why>" answers what the page sent on T in the last
+  5 s: a subscribe or else an advertise if it is an error, a publish if it is a warning, nothing if nothing was.
+  **Call a service** (pick one, JSON in, the reply and its time shown; examples for `voice/say`, `body/mood`,
+  `think/fast`, `think/slow` and others). The service chosen (the first offered until the person picks another) is
+  kept through a lost link; while it is not advertised, none is selected (it is listed "(not advertised)") and Call
+  refuses: "<service> is not advertised now: nothing was called".
+- **A lamp model that cannot be loaded** is said in the lamp's note in red, and stays said while the joints go on.
 
 ## Topics, fields and what Mirror sends (for the bridge's builder)
 
@@ -64,8 +110,8 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
 - `voice/heard`, `voice/said` (`lamp_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
 - `camera/jpeg` (`foxglove.CompressedImage`): `data` (base64), `format` and `timestamp` (capture time). Every message
   frame's time is read too: a bus message's sending time, by the lamp's clock (lamp-bridge `feeds.rs` `at_ns`).
-- The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes every non-sound
-  channel at once (one `subscribe` op per advertise), advertises a client channel (`encoding` json, `schemaName`
+- The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes only to what it
+  shows (above) and unsubscribes what it no longer shows, advertises a client channel (`encoding` json, `schemaName`
   the topic's or `json`) before its first publish, and calls services with encoding `json` (30 s timeout). It
   needs `clientPublish` and `services` in serverInfo's capabilities to publish and call.
 - The bridge must serve `index.html` at `/`, `assets/mirror.js` as `text/javascript` (a module script is refused
@@ -79,7 +125,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
 
 - `npm ci`, then `npm run build`: `tsc --noEmit` (lamp-school's lamp modules included) and `vite build` into
   `dist/`, which is committed so the Rust build needs no Node. The build is reproducible (a rebuild leaves `git
-  status` clean). Size: 1,381,090 bytes (`mirror.js` 742 KB, `lamp.glb` 627 KB, html and css 12 KB).
+  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,391,028 bytes (`mirror.js`
+  751,476, `lamp.glb` 626,784, `mirror.css` 8,575, `index.html` 4,193).
 - `npm run model` only to remake `public/lamp.glb`: it fetches lamp-school's pinned 22 MB model through
   lamp-school's own `place()` into `.model/` (gitignored) and reduces it (meshoptimizer, 1.5 mm, normals
   weighted 0.1: 22,256 triangles, 612 KB, hard to tell from the full model on the page; numbers for other
@@ -89,13 +136,37 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   (lamp-school degrees), `--light red,5` the light, and `--camera-age 3600` makes every capture an hour old. As
   lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
-  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic. It says `light/drawn` as
-  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). It serves `dist/`, so
-  build first.
-- `npm test`: Node's own tests of the player, the Listen button, the capture age and the refusal matcher, with no
-  browser (`tests/unit/`, 25 tests).
+  advertised and silent; `--without mic2/audio` starts a bridge that never has that topic; `--late-capacity
+  air/state` holds back the first subscribe to it and refuses it for room `--late-by` seconds later (6 by default). It says `light/drawn` as
+  `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). `voice/privacy` comes
+  92 a second, as on a lamp, and `--lamp-rates` sends the camera at a lamp's 1.67 a second, not 5.
+  `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
+  to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
+  channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
+  this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
+  127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal, and
+  `--hold-page S`, for its first S seconds, refuses browsers' WebSockets and never answers a page request. It
+  serves `dist/`, so build first.
+- `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
+  reading of the bridge's statuses and refusals, and the header's address (a stand-in WebSocket and a test clock),
+  with no browser (`tests/unit/`, 50 tests; a look at a lamp's page that never answers, aborted after 3 s with
+  the retries going on, and one that answers after a newer try began, changing nothing, among them;
+  the Reviewer's #9470 probes among them: a refused row closed, or its topic taken back, sets no timer over 1.6 s
+  and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again; and,
+  from the HOLD at f1d26101b4, a refusal for room 5,001 ms, 6 s or 60 s after the subscribe, for one batch or two, and
+  a topic's own refusal 6 s late, still have it asked for again, while a topic heard from is left).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Ten tests, all passing on 3 Dec. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
+  Twenty-three tests, all passing on 3 Dec. `tests/switch.spec.ts` (#9502): served by lamp-a.localhost (the browser
+  reaches it on loopback, but it is no loopback name to the bridge, as a lamp's address is not), a typed
+  lamp-b.localhost opens that lamp's own Mirror, connected; `?lamp=lamp-b…` on lamp A's page says refused and why,
+  links B's Mirror and opens no WebSocket; from 127.0.0.1, `?lamp=` reads another fake, and one with
+  `--own-origin-only` is said to have turned the page down; and one whose page never answers (`--hold-page 8`)
+  is tried again and again, each look at its page aborted, never said to have refused, and connected once it is
+  back (on 7c32160db2 it was tried once). `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
+  under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
+  topics read at load (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
+  a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s
+  with the newest shown. `tests/review.spec.ts` holds the Reviewer's six findings on #9432 and the
   team's light finding (TEAM-9): a burst of
   100 blocks rendered by Chrome's own OfflineAudioContext peaks at 0.25 for a 0.25 input (1.25 with the old cursor
   rewind) and a steady stream renders gapless; switching mic1 to mic2 loses nothing and keeps no old queue, sequence
@@ -107,7 +178,15 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   second (the state said every half second meanwhile), and 3 s after it is last said the ring is warm again (Mirror
   reading `light/state` only fails this); a null, an empty and a wrong drawn light leave the warm light current; the
   bridge gone, the warm light is said not to be current, and is current again when it is back; a drawn light alone,
-  never said again, turns "not current" with no message. `tests/mirror.spec.ts`:
+  never said again, turns "not current" with no message; and a code reader's batch on the integration (cae700cf),
+  each failing on the page before its fix: voice/say chosen with an edited request stays chosen through a bridge
+  restart and is called, is "(not advertised)" with Call refusing when the bridge comes back without it, and is
+  chosen again after; a lamp.glb answered 404 keeps "could not be loaded" in the note while the joints are read; a
+  refused subscribe to air/state is said in its row and taken on its third asking, and a refused subscribe to a
+  topic the page has just published on leaves the publish "sent"; and the fake refuses another origin with 403; and
+  a refused mic2/audio row closed before its retry sets no timer over the next 1.6 s (259 at no delay before the fix);
+  and air/state refused for room 6 s after its subscribe says so in its row and is then read (it stayed empty before).
+  `tests/mirror.spec.ts`:
   (1) connected, the model loads, the drawn pose moves more than 2 degrees
   between two screenshots that differ, the camera shows, `ears/level`'s value changes, rates show, a row opens,
   the filter works, `dev/echo` returns its request, a publish on `mirror/test` comes back as a topic, captions
@@ -123,8 +202,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
    `dev/fake_bridge.py`; keep it in step with the bridge when either changes.
 2. **On a real lamp, still to check:** that the drawn lamp's joint signs and zero match the real lamp's posture
    side by side (lamp-school's convention), Listen's sound against the mic's real rate and the 150 ms lead, and the
-   page's frame rate with all 118 topics read. Mirror subscribes to all non-sound topics; if that weighs on the lamp,
-   subscribe only to those on screen.
+   page's frame rate. Mirror subscribes on demand since #9490 (only what the page shows, above): Tests measured it on
+   a real lamp in headless Chromium at 15.16 KiB/s a tab with the camera open and 4.96 KiB/s with it closed.
 3. **Browsers:** only Chrome (headless, via Playwright) was run; try Safari and Firefox.
 4. Mirror replaces the stage's private `step` on its instance (`src/lamp.ts`), and reads `goal`, `pose`, `ring`
    and `sounds`. It throws a plain error if lamp-school renames them; a public `hold(pose, ring)` in `stage.ts`

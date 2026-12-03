@@ -7,8 +7,9 @@ use base64::Engine as _;
 use lamp_bus::{Bus, Header};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 /// The camera's channel: the bridge's own, never a bus topic.
@@ -24,6 +25,9 @@ pub const LATEST: &str = "latest";
 pub const EVENT: &str = "event";
 /// No declaration: a client cannot know whether the topic keeps a value.
 pub const UNKNOWN: &str = "unknown";
+/// The type a topic clients made is declared as, when a client asks for its
+/// kind: a program's JSON.
+pub const CLIENT_TYPE: &str = "kit/Json";
 
 /// Any JSON object: a bus topic's schema, since the bus compares type names
 /// only (Foxglove requires `"type": "object"` at a JSON schema's root; a
@@ -35,6 +39,8 @@ pub enum Source {
     Bus,
     Camera,
     Made(crate::feeds::Made),
+    /// A deployed app's lines, `apps/<name>/log`.
+    AppLog,
 }
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
@@ -142,13 +148,43 @@ impl Table {
             .filter(|channel| channel.source == Source::Bus)
             .map(|channel| channel.topic.clone())
             .collect();
+        // A bus topic named as one of the bridge's own channels is left out.
+        let made: BTreeSet<String> = self
+            .by_id
+            .values()
+            .filter(|channel| channel.source != Source::Bus)
+            .map(|channel| channel.topic.clone())
+            .collect();
         for found in found {
-            if !present.contains(&found.topic) {
+            if !present.contains(&found.topic) && !made.contains(&found.topic) {
                 self.add(found, PERMISSIVE, Source::Bus);
                 changed = true;
             }
         }
         changed
+    }
+
+    /// A channel of the bridge's own, an `event` one, unless one has the
+    /// topic already: whether it was added.
+    pub fn add_made(&mut self, topic: &str, source: Source) -> bool {
+        if self.by_id.values().any(|channel| channel.topic == topic) {
+            return false;
+        }
+        self.add(&Found::new(topic, UNDECLARED, EVENT), PERMISSIVE, source);
+        true
+    }
+
+    /// A channel of the bridge's own taken away: whether there was one.
+    pub fn remove_made(&mut self, topic: &str) -> bool {
+        let before = self.by_id.len();
+        self.by_id
+            .retain(|_, channel| channel.source == Source::Bus || channel.topic != topic);
+        self.by_id.len() != before
+    }
+
+    /// Whether a channel has `topic`.
+    pub fn has(&self, topic: &str) -> bool {
+        self.by_id.values().any(|channel| channel.topic == topic)
     }
 
     pub fn all(&self) -> Vec<Arc<Channel>> {
@@ -160,16 +196,91 @@ impl Table {
     }
 }
 
+/// The most topics clients brought onto the bus that are remembered: past
+/// it, the one nobody has published for longest is forgotten, and it is a
+/// channel again as long as the bus lists it.
+const MOST_MADE: usize = 1024;
+
+/// The topics clients publish on through the bridge, and those a client
+/// brought onto the bus (no such topic there before its advertise). A topic
+/// a client made is a channel while a client publishes on it, and for a
+/// while after the last one stops ([`crate::Config::unpublished_for`], an
+/// app's restart, say); then it is left out though the bus still lists it,
+/// until a client advertises it again. One that was on the bus before, or
+/// that something besides the bridge publishes, is never left out.
+#[derive(Default)]
+pub struct ClientTopics {
+    /// By topic, how many of its clients' channels publish on it now.
+    held: HashMap<String, usize>,
+    /// The topics a client made, and since when nobody publishes each.
+    made: HashMap<String, Option<Instant>>,
+}
+
+impl ClientTopics {
+    /// A client advertised `topic`, which the bus had no such topic before
+    /// when `new`.
+    pub fn advertised(&mut self, topic: &str, new: bool) {
+        *self.held.entry(topic.to_owned()).or_default() += 1;
+        if new || self.made.contains_key(topic) {
+            if !self.made.contains_key(topic) && self.made.len() >= MOST_MADE {
+                let oldest = self
+                    .made
+                    .iter()
+                    .filter_map(|(topic, since)| since.map(|since| (since, topic.clone())))
+                    .min();
+                if let Some((_, topic)) = oldest {
+                    self.made.remove(&topic);
+                }
+            }
+            self.made.insert(topic.to_owned(), None);
+        }
+    }
+
+    /// Whether clients made `topic` (the bus had no such topic before one
+    /// advertised it), while it is remembered.
+    pub fn is_made(&self, topic: &str) -> bool {
+        self.made.contains_key(topic)
+    }
+
+    /// A client's channel on `topic` stopped publishing: unadvertised, or
+    /// the client went.
+    pub fn released(&mut self, topic: &str, now: Instant) {
+        let Some(count) = self.held.get_mut(topic) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            self.held.remove(topic);
+            if let Some(since) = self.made.get_mut(topic) {
+                *since = Some(now);
+            }
+        }
+    }
+
+    /// The topics a client made that nobody has published on for `grace`.
+    pub fn unpublished(&self, now: Instant, grace: Duration) -> Vec<String> {
+        self.made
+            .iter()
+            .filter(|(_, since)| since.is_some_and(|since| now.duration_since(since) >= grace))
+            .map(|(topic, _)| topic.clone())
+            .collect()
+    }
+}
+
 /// Every topic under the bus root with its declared type, or [`UNDECLARED`];
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
-/// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's.
+/// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
+/// each that stays on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
         topics
             .into_iter()
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
+            // What stays on the lamp is never a channel, so no client reads
+            // it, switched on or not (#7685, #7757).
+            .filter(|topic| !lamp_msgs::STAYS_ON_THE_LAMP.contains(&topic.name.as_str()))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {

@@ -3521,6 +3521,36 @@ pub fn observe_with(observer: Observer) {
     let _ = OBSERVER.set(observer);
 }
 
+/// Only the exact value `on`, beside [`OBSERVE_ENVIRONMENT`] and
+/// `LAMP_CONVERSATION_SUMMARY` (#9399): each time the running summary folds
+/// a scope's exchanges, those of them in the writer's conversation go once
+/// to the observation pass, as a conversation's end does, so a long talk
+/// cut by a restart keeps what was observed before it. At the end only the
+/// exchanges not yet observed are sent. Off, nothing is sent at a fold.
+pub const OBSERVE_FOLDS_ENVIRONMENT: &str = "LAMP_MEMORY_OBSERVE_FOLDS";
+
+/// [`OBSERVE_FOLDS_ENVIRONMENT`], with the observation pass on.
+pub fn observe_folds_on() -> bool {
+    observe_on() && std::env::var(OBSERVE_FOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// The most folds of one conversation sent to the observation pass; the
+/// rest wait for its end.
+pub const OBSERVE_FOLDS_MOST: usize = 6;
+
+/// The running summary folded `requests` of scope `whose`
+/// (`conversation_summary`): with [`OBSERVE_FOLDS_ENVIRONMENT`], they go to
+/// the Days writer to be observed ([`DaysClient::folded`]). Never waits;
+/// whether it was queued.
+pub fn folded(whose: Option<&str>, requests: Vec<u64>) -> bool {
+    observe_folds_on()
+        && DAYS_MODE.get() == Some(&true)
+        && DAYS
+            .get()
+            .and_then(Option::as_ref)
+            .is_some_and(|client| client.folded(whose, requests))
+}
+
 /// The most the model may take for one conversation: the memory's own pass
 /// allows no more (`tidy::MAX_TIMEOUT_MS`).
 pub const OBSERVE_DEADLINE: Duration = Duration::from_secs(30);
@@ -10725,6 +10755,14 @@ enum DaysJob {
         person: String,
         id: u64,
     },
+    /// The running summary folded these requests of `person`'s scope
+    /// (`None`: the room's), with [`OBSERVE_FOLDS_ENVIRONMENT`]: those of the
+    /// conversation going on, not yet observed, go to the observation pass
+    /// ([`observe_fold`]).
+    Folded {
+        person: Option<String>,
+        requests: Vec<u64>,
+    },
     /// The memory probe's barrier ([`probe::drain`]): answered once every
     /// job queued before it is done, its store reply included. Absent from
     /// product builds.
@@ -10733,6 +10771,18 @@ enum DaysJob {
 }
 
 impl DaysClient {
+    /// The running summary folded `requests` of scope `whose`: they are
+    /// observed off the turn's path, on the writer's thread, at most once
+    /// ([`DaysJob::Folded`]). Never waits; whether it was queued.
+    pub fn folded(&self, whose: Option<&str>, requests: Vec<u64>) -> bool {
+        self.jobs
+            .try_send(DaysJob::Folded {
+                person: whose.map(str::to_owned),
+                requests,
+            })
+            .is_ok()
+    }
+
     pub fn new(socket: PathBuf) -> io::Result<Self> {
         Self::with_idle(socket, CONVERSATION_IDLE)
     }
@@ -14713,6 +14763,13 @@ struct Conversation {
     /// ([`job_replacing`]; Thirteen's P2 on #5592). Saving counts; a
     /// correction is never made from it.
     one_face: bool,
+    /// With [`OBSERVE_FOLDS_ENVIRONMENT`] (#9399): each exchange's id with
+    /// the request it was said in, the ids already given to the observation
+    /// pass at a fold (its end gives only the rest), and how many folds
+    /// were sent, at most [`OBSERVE_FOLDS_MOST`].
+    requests: Vec<(u64, u64)>,
+    observed: Vec<u64>,
+    folds: usize,
 }
 
 /// Whether request `request`'s line was seen spoken by `person`, a known
@@ -14756,6 +14813,9 @@ impl Conversation {
     /// ([`crate::memory_scope::one_face_record`]), which marks the whole
     /// conversation ([`Self::one_face`]).
     fn filed(&mut self, id: u64, request: u64) {
+        if request != 0 {
+            self.requests.push((id, request));
+        }
         if seen_by(self.person.as_deref(), request) {
             self.seen.push(id);
         }
@@ -14784,8 +14844,12 @@ impl Conversation {
             seen: std::mem::take(&mut self.seen),
             // Both pieces keep the mark: the talk goes on as it was.
             one_face: self.one_face,
+            // What a fold observed of it goes with it; the talk keeps its
+            // count of folds sent.
+            observed: std::mem::take(&mut self.observed),
             ..Conversation::default()
         };
+        self.requests.clear();
         self.kept.clear();
         self.lines.clear();
         self.follow = None;
@@ -14794,6 +14858,34 @@ impl Conversation {
 
     fn full(&self) -> bool {
         self.sources.len() == SOURCE_IDS
+    }
+
+    /// The ids of its exchanges said in `requests`, a fold of `person`'s
+    /// scope ([`DaysJob::Folded`]), not yet observed: none for another
+    /// scope's fold.
+    fn fold_ids(&self, person: Option<&str>, requests: &[u64]) -> Vec<u64> {
+        if self.person.as_deref() != person {
+            return Vec::new();
+        }
+        self.requests
+            .iter()
+            .filter(|(id, request)| {
+                requests.contains(request)
+                    && self.sources.contains(id)
+                    && !self.observed.contains(id)
+            })
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Its exchanges not yet observed at a fold, for its end: all of them
+    /// with none observed.
+    fn unobserved(&self) -> Vec<u64> {
+        self.sources
+            .iter()
+            .filter(|id| !self.observed.contains(id))
+            .copied()
+            .collect()
     }
 
     fn wait(&self, idle: Duration) -> Duration {
@@ -14853,6 +14945,108 @@ fn close_job(socket: &Path, person: Option<&str>, job: &str) -> bool {
         WRITER_DEADLINE,
     )
     .is_some_and(|answer| answer["ok"] == true)
+}
+
+/// The journal's lines for a fold sent to the observation pass, and one
+/// left for its conversation's end (#9399); counts only.
+pub const FOLD_OBSERVED: &str =
+    "lamp-voice provider: observation pass: a fold of the running summary was sent";
+pub const FOLD_LEFT: &str =
+    "lamp-voice provider: observation pass: a fold was left for its conversation's end";
+/// The journal's line for a conversation whose every exchange a fold
+/// observed: its end sends none again.
+pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
+
+/// With [`OBSERVE_FOLDS_ENVIRONMENT`] (#9399): the exchanges of the
+/// conversation going on that the running summary folded, `requests` of
+/// `person`'s scope, not observed before, are ended as a job of their own
+/// (`conversation_end` named `name`) and handed to the observation pass as
+/// the conversation's end hands its job: the same model, deadline, checks
+/// (`tidy_apply`) and forget count, so a forget said in the talk closes it
+/// unsent. On the writer's thread, never a turn's. At most
+/// [`OBSERVE_FOLDS_MOST`] a conversation; a fold past them, of an
+/// incomplete talk (`lost`), of the room's under
+/// `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, or given no job, is left for the end,
+/// which sends every exchange no fold observed. The journal has counts only.
+fn observe_fold(
+    socket: &Path,
+    name: &str,
+    conversation: &mut Conversation,
+    (person, requests): (Option<&str>, &[u64]),
+    context: &Mutex<DaysContext>,
+    lost: bool,
+) {
+    if OBSERVER.get().is_none() {
+        return;
+    }
+    let ids = conversation.fold_ids(person, requests);
+    if ids.is_empty() {
+        return;
+    }
+    let left = |why: &str| eprintln!("{FOLD_LEFT} (why={why} exchanges={})", ids.len());
+    if conversation.folds >= OBSERVE_FOLDS_MOST {
+        return left("most");
+    }
+    if conversation.overflow || conversation.incomplete || lost {
+        return left("incomplete");
+    }
+    if !needs_face::observes(person, needs_face::on()) {
+        return left("nobody_known");
+    }
+    conversation.folds += 1;
+    let answer = bounded_exchange_up_to(
+        socket,
+        &for_person(
+            json!({"op":"conversation_end","conversation":name,"source_ids":ids,"submit":false}),
+            person,
+        ),
+        WRITER_DEADLINE,
+        JOB_ANSWER_BYTES,
+    )
+    .filter(|answer| answer["ok"] == true);
+    let Some(answer) = answer else {
+        return left("no_job");
+    };
+    if answer["reason"] == "forgotten" {
+        conversation.observed.extend(&ids);
+        eprintln!("{END_ALL_FORGOTTEN}");
+        return;
+    }
+    let Some(input) = answer
+        .get("input")
+        .cloned()
+        .filter(|input| input["job"].is_string())
+    else {
+        return left("no_job");
+    };
+    conversation.observed.extend(&ids);
+    let shown = context
+        .lock()
+        .map(|context| context.shown_texts(person))
+        .unwrap_or_default();
+    let seen = conversation
+        .seen
+        .iter()
+        .filter(|id| ids.contains(id))
+        .copied()
+        .collect();
+    let forgets = conversation
+        .forgets
+        .unwrap_or_else(|| OBSERVE_FORGETS.load(Ordering::Acquire));
+    observe(
+        socket,
+        person.map(str::to_owned),
+        input,
+        forgets,
+        shown,
+        seen,
+        conversation.one_face,
+    );
+    eprintln!(
+        "{FOLD_OBSERVED} (exchanges={} folds={} most={OBSERVE_FOLDS_MOST})",
+        ids.len(),
+        conversation.folds
+    );
 }
 
 /// The observation thread: one job at a time, the model asked with
@@ -15223,6 +15417,17 @@ fn go_on_as(
         .iter()
         .filter_map(|id| new(*id))
         .collect();
+    // What a fold observed is never observed again under its new id (#9399).
+    conversation.observed = conversation
+        .observed
+        .iter()
+        .filter_map(|id| new(*id))
+        .collect();
+    conversation.requests = conversation
+        .requests
+        .iter()
+        .filter_map(|(id, request)| new(*id).map(|id| (id, *request)))
+        .collect();
     conversation.kept.clear();
     conversation.lines.clear();
     conversation.follow = None;
@@ -15428,6 +15633,7 @@ fn follow_face(
             .collect(),
         finished: conversation.finished,
         forgets: conversation.forgets,
+        observed: conversation.observed.clone(),
         ..Conversation::default()
     };
     let last = conversation.last_request.max(anchor);
@@ -15547,18 +15753,25 @@ fn days_writer(
         let forgets = ended
             .forgets
             .unwrap_or_else(|| OBSERVE_FORGETS.load(Ordering::Acquire));
-        let answer = bounded_exchange_up_to(
-            socket,
-            &for_person(
-                json!({
-                    "op":"conversation_end","conversation":format!("{prefix}-c{next:x}"),
-                    "source_ids":ended.sources,"submit":!observing
-                }),
-                ended.person.as_deref(),
-            ),
-            WRITER_DEADLINE,
-            JOB_ANSWER_BYTES,
-        );
+        // With `LAMP_MEMORY_OBSERVE_FOLDS`, only the exchanges no fold
+        // observed (#9399): every one with none.
+        let rest = ended.unobserved();
+        let answer = (!rest.is_empty())
+            .then(|| {
+                bounded_exchange_up_to(
+                    socket,
+                    &for_person(
+                        json!({
+                            "op":"conversation_end","conversation":format!("{prefix}-c{next:x}"),
+                            "source_ids":rest,"submit":!observing
+                        }),
+                        ended.person.as_deref(),
+                    ),
+                    WRITER_DEADLINE,
+                    JOB_ANSWER_BYTES,
+                )
+            })
+            .flatten();
         // Every exchange it named forgotten since: memory closed it with
         // nothing to observe (N12), said apart from a lost or refused end.
         let forgotten = answer
@@ -15598,6 +15811,10 @@ fn days_writer(
             });
         }
         if observing {
+            if rest.is_empty() {
+                eprintln!("{FOLDS_OBSERVED_ALL}");
+                return;
+            }
             let refused = answer
                 .as_ref()
                 .filter(|answer| answer["ok"] != true)
@@ -15689,6 +15906,8 @@ fn days_writer(
     // face saved and the lines kept before it.
     let follows = early.as_ref().filter(|early| early.follows);
     let mut forgets_seen = follows.map_or(0, |early| early.forgets.load(Ordering::Acquire));
+    // Folds handed to the writer, for each one's job name (#9399).
+    let mut folds = 0u64;
     loop {
         // With the lines heard kept, woken at least every `KEPT_FOR` to drop
         // the old ones.
@@ -15999,6 +16218,17 @@ fn days_writer(
                 if let Some(Ok(mut lines)) = lines_heard.map(Mutex::lock) {
                     lines.prune(Instant::now());
                 }
+            }
+            Ok(DaysJob::Folded { person, requests }) => {
+                folds = folds.saturating_add(1);
+                observe_fold(
+                    socket,
+                    &format!("{prefix}-f{folds:x}"),
+                    &mut conversation,
+                    (person.as_deref(), &requests),
+                    &hand_ons.context,
+                    lost.load(Ordering::Relaxed) != 0,
+                );
             }
             #[cfg(any(test, lamp_memory_probe))]
             Ok(DaysJob::Barrier(done)) => {
@@ -25968,6 +26198,116 @@ mod tests {
         assert_eq!(conversation.forgets, Some(0));
         assert_eq!(conversation.sources, [65]);
         assert!(!conversation.incomplete && !conversation.overflow);
+    }
+
+    /// `LAMP_MEMORY_OBSERVE_FOLDS` (#9399): a fold gives the conversation's
+    /// exchanges said in its requests, once; another scope's fold, or a
+    /// request never journalled (a held or carried line), gives none; the
+    /// end gives only the rest, and with nothing observed every exchange,
+    /// as with the switch off. A closed piece takes what was observed of it.
+    #[test]
+    fn a_fold_gives_its_exchanges_once_and_the_end_only_the_rest() {
+        let mut conversation = Conversation {
+            person: Some("p-a".into()),
+            ..Conversation::default()
+        };
+        let now = Instant::now();
+        // Exchange id 10 + n said in request n.
+        for request in 1..=9 {
+            conversation.add(10 + request, now, 0);
+            conversation.filed(10 + request, request);
+        }
+        assert_eq!(conversation.unobserved(), (11..=19).collect::<Vec<_>>());
+        // Request 99 was never journalled: a held or carried line.
+        let fold = [1, 2, 3, 99];
+        assert_eq!(conversation.fold_ids(Some("p-a"), &fold), [11, 12, 13]);
+        assert!(conversation.fold_ids(None, &fold).is_empty());
+        assert!(conversation.fold_ids(Some("p-b"), &fold).is_empty());
+        conversation.observed.extend([11, 12, 13]);
+        assert!(conversation.fold_ids(Some("p-a"), &fold).is_empty());
+        assert_eq!(
+            conversation.fold_ids(Some("p-a"), &[3, 4, 5]),
+            [14, 15],
+            "nothing twice"
+        );
+        assert_eq!(conversation.unobserved(), (14..=19).collect::<Vec<_>>());
+        // A piece closed at the bound takes what was observed of it.
+        let piece = conversation.close_piece();
+        assert_eq!(piece.unobserved(), (14..=19).collect::<Vec<_>>());
+        assert!(conversation.observed.is_empty() && conversation.requests.is_empty());
+    }
+
+    /// Without the observation pass's model (and so with
+    /// `LAMP_MEMORY_OBSERVE_FOLDS` off, whose folds are never queued), a fold
+    /// sends nothing and the end names every exchange, as before (#9399).
+    #[test]
+    fn without_a_model_a_fold_sends_nothing_and_the_end_is_as_before() {
+        let (socket, served) = memory("days-fold-no-model", 4, |request| {
+            match request["op"].as_str() {
+                Some("append_linked") => {
+                    json!({"ok":true,"id":if request["heard"] == "A" {1} else {2}})
+                }
+                _ => json!({"ok":true,"submitted":false,"reason":"model_unconfigured"}),
+            }
+        });
+        let (send, receive) = sync_channel(8);
+        let now = Instant::now();
+        for (request, heard) in [(1, "A"), (2, "B")] {
+            send.send(DaysJob::Exchange {
+                request,
+                at_unix_ms: NOW,
+                finished: now,
+                heard: heard.into(),
+                said: "answer".into(),
+                sources: vec![],
+                rules: vec![],
+                person: Some("p-a".into()),
+                forgotten: 0,
+                observe_forgets: 0,
+                keeper: None,
+            })
+            .unwrap();
+        }
+        send.send(DaysJob::Folded {
+            person: Some("p-a".into()),
+            requests: vec![1],
+        })
+        .unwrap();
+        send.send(DaysJob::End).unwrap();
+        send.send(DaysJob::Close("barrier".into(), None)).unwrap();
+        drop(send);
+        days_writer(
+            &socket,
+            "voice-test",
+            &receive,
+            Duration::from_secs(45),
+            &AtomicU64::new(0),
+            &Mutex::new(Current::default()),
+            &HandOns::default(),
+            None,
+        );
+        let read = served.join().unwrap();
+        std::fs::remove_file(socket).unwrap();
+        let ops: Vec<&str> = read.iter().map(|r| r["op"].as_str().unwrap()).collect();
+        assert_eq!(
+            ops,
+            [
+                "append_linked",
+                "append_linked",
+                "conversation_end",
+                "session_close"
+            ]
+        );
+        assert_eq!(read[2]["source_ids"], json!([1, 2]));
+        assert_eq!(read[2]["submit"], true);
+    }
+
+    /// With the switch off a fold is never queued for the writer (#9399).
+    #[test]
+    fn with_the_folds_switch_off_nothing_is_queued() {
+        assert_eq!(std::env::var(OBSERVE_FOLDS_ENVIRONMENT).ok(), None);
+        assert!(!observe_folds_on());
+        assert!(!folded(Some("p-a"), vec![1, 2, 3]));
     }
 
     #[test]

@@ -12,14 +12,25 @@ import threading
 import time
 
 import pytest
-from conftest import ANSWER, JOINTS, PRESENCE, STANDING, FakeAgent, FakeApps, FakeBody, lamp_bridge
-from fake_bridge import FakeBridge
+from conftest import FakeApps
 
 import lamp
+from lamp.testing import (
+    ANSWER,
+    JOINTS,
+    LIMITS,
+    LIMITS_WITH_REACH,
+    PRESENCE,
+    STANDING,
+    FakeAgent,
+    FakeBody,
+    FakeBridge,
+    lamp_bridge,
+)
 from lamp import cli
 
 
-def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
+def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
     code, out, _ = lm(capsys, "doctor", "--lamp", at)
     lines = out.splitlines()
     assert code == 0
@@ -28,11 +39,15 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, at):
         f"ok    the lamp: {at}",
         "ok    the address is 127.0.0.1",
         f"ok    {at} takes connections",
-        "ok    the bridge answers: fake lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
+        "ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 5 topics, 3 services",
+        "ok    think fast is on: lm fast, lamp.think_fast",
         "all good: lm ls lists what the lamp has",
     ]
     code, out, _ = lm(capsys, "doctor", "--json", "--lamp", at)
     assert code == 0 and all(each["ok"] for each in json.loads(out))
+    # Its probe asks the model nothing: no prompt, no system, no persona, which the lamp's think
+    # socket refuses before any model is asked ("invalid_request"); the socket being there is "on".
+    assert [request for service, request in bridge.calls if service == "think/fast"] == [{}, {}]
 
 
 def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):
@@ -65,11 +80,11 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
     code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: the bridge is off: turn on developer mode in the app" in out
+    assert "fix: check the address and turn on Connect SDK in the lamp's app; for lm sim or lm forward, keep it running and copy its export LAMP line" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
-    other = FakeBridge(subprotocol=None)  # a WebSocket server, but not a Foxglove one
+    other = FakeBridge(fast=True, subprotocol=None)  # a WebSocket server, but not a Foxglove one
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{other.port}")
     finally:
@@ -89,24 +104,25 @@ def test_doctor_without_a_lamp_says_lm_find(capsys, monkeypatch):
 def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(capsys):
     # FT-5: the same install command kept an old copy. The lamp's own version, from its serverInfo
     # or the wheel its bridge serves at /pip/, against this one.
-    older = FakeBridge(metadata={"lamp_library": "0.1.999"})
+    older = FakeBridge(fast=True, metadata={"lamp_library": "0.1.999"})
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
     finally:
         older.close()
     assert code == 1
     assert f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
-    assert (
-        "      fix: pip install --no-index --find-links http://127.0.0.1:%d/pip/ --trusted-host 127.0.0.1 --upgrade lampos-kit" % older.port
+    assert (  # the lamp's own version, from GitHub's release of it: the one install line
+        "      fix: pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.999/"
+        "lampos_kit-0.1.999-py3-none-any.whl"
     ) in out
     page = '<a href="/pip/lampos_kit-0.1.1-py3-none-any.whl#sha256=00">lampos_kit-0.1.1-py3-none-any.whl</a>'
-    serving = FakeBridge(pip_page=page)
+    serving = FakeBridge(fast=True, pip_page=page)
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{serving.port}")
     finally:
         serving.close()
     assert code == 0 and f"note  lampos-kit {lamp.__version__} here is newer than your lamp's 0.1.1: what you deploy runs 0.1.1" in out
-    same = FakeBridge(metadata={"lamp_library": lamp.__version__})
+    same = FakeBridge(fast=True, metadata={"lamp_library": lamp.__version__})
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
     finally:
@@ -287,7 +303,9 @@ def test_a_timeout_or_seconds_not_above_0_is_usage(capsys):
 
 
 def test_pub_puts_a_message_on_the_bus_and_bad_json_is_usage(capsys, bridge, at):
-    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", "")
+    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", (
+        "lm: my/hello is new: nobody listened to it yet, and one who does later won't get this message; "
+        "--latest keeps it for them\n"))
     bridge.wait_for(lambda: bridge.published == [("my/hello", {"n": 1})])
     code, out, err = lm(capsys, "pub", "my/hello", "{n: 1}", "--lamp", at)
     assert (code, out) == (2, "") and err.startswith("lm: the message is not JSON")
@@ -401,12 +419,20 @@ def test_move_says_when_the_body_dropped_it_and_why(capsys, bridge, at):
     body.why = "dropped: busy, conversation"
     code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
     assert (code, err) == (1, "lm: the body dropped move: busy, conversation\n")
-    body.why = None  # a new name past the body's 64 is dropped so, on a body before #8999
+    # #9484's body says a reason on every drop, whatever its switches: read first, and no guess.
+    body.why, body.reason = None, "a hand holds it"
+    code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, err) == (1, "lm: the body dropped move: a hand holds it\n")
+    body.why = "dropped: busy, skill"  # under its arbitration, both: the reason read first
+    body.reason = "busy, skill"
+    code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
+    assert (code, err) == (1, "lm: the body dropped move: busy, skill\n")
+    body.why = body.reason = None  # a new name past the body's 64 is dropped so, on a body before #8999
     code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
     assert (code, err) == (1, (
-        "lm: the body dropped move: the body gave no reason; if this name is new to it, it may keep 64 move names "
-        "already, and drop each new one: reuse a move's name, or restart the body (a restarted body starts folded, "
-        "and stands for its first gesture)\n"
+        "lm: the body dropped move: the body gave no reason; maybe this name is new to it and it keeps 64 move names "
+        "already, dropping each new one: if so, reuse a move's name, or restart the body (a restarted body starts "
+        "folded, and stands for its first gesture)\n"
     ))
     body.why = 'dropped: move "move": 64 moves of other names were sent already, none of a new name until the body restarts'
     code, _, err = lm(capsys, "move", LOOK, "--lamp", at)
@@ -471,14 +497,19 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     code, out, err = lm(capsys, "ls", "--lamp", f"127.0.0.1:{closed}")
     assert (code, out) == (3, "") and err.startswith("lm: could not connect to the lamp's bridge at ws://127.0.0.1:")
     assert err.count("\n") == 1  # one sentence
-    assert lm(capsys, "mirror", "--lamp", f"127.0.0.1:{closed}")[0] == 3
+    # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
+    assert lm(capsys, "mirror", "--no-open", "--lamp", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
+        f"lm: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
+        "browser may still open the page\n      fix: check the address and turn on Connect SDK in the lamp's app; "
+        "for lm sim or lm forward, keep it running and copy its export LAMP line\n"
+    ))
     monkeypatch.delenv("LAMP", raising=False)
     code, _, err = lm(capsys, "ls")
-    assert code == 2 and err == "lm: which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here\n"
+    assert code == 2 and err == "lm: which lamp? Give --lamp lamp-xxxx.local, or set LAMP; without a lamp, run lm sim and copy its export LAMP line\n"
     # RD-7: a --lamp that is no address is usage (2), not "can't connect" (3).
     for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
         code, out, err = lm(capsys, "ls", "--lamp", wrong)
-        assert (code, out) == (2, "") and err == f"lm: {wrong!r} is not a lamp's address: a name or an IP, with :port if it has its own\n"
+        assert (code, out) == (2, "") and err == f"lm: {wrong!r} is not a lamp's address: use a name or an IP, with :port if it has its own\n"
 
 
 def test_with_json_a_failure_is_json_too(capsys, bridge, at):
@@ -549,9 +580,10 @@ def test_find_on_a_mac_shows_the_systems_own_error_and_the_local_network_fix(cap
     monkeypatch.setattr(cli, "_on_macos", lambda: True)
     code, out, err = lm(capsys, "find", "127.0.0.1")
     assert (code, out) == (3, "")
-    assert err == (
-        "lm: 127.0.0.1 is 127.0.0.1, but 127.0.0.1:8765 is out of reach: No route to host\n"
-        "      fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network, then open a new terminal\n"
+    assert err == (  # an address said once (the Mac 3 tester: "192.0.2.10 is 192.0.2.10")
+        "lm: 127.0.0.1:8765 is out of reach: No route to host\n"
+        "      fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network, then quit the "
+        "app and open it again; a new tab or window isn't enough\n"
     )
 
 
@@ -588,7 +620,7 @@ def test_call_prints_a_whole_answer_each_item_a_line(capsys, bridge, at):
 
 
 def test_a_stream_reconnects_when_the_bridge_restarts(capsys, bridge, at, monkeypatch):
-    # The ROS developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
+    # A developer's run (2 Dec): a bridge restart ended every lm stream with exit 3; only
     # Mirror came back. lm echo (and hz, logs -f) connect again, and listen on.
     monkeypatch.setattr(cli, "_BACKOFF", (0.05, 0.1))
 
@@ -620,7 +652,7 @@ def test_a_stream_keeps_its_own_bounds_when_the_bridge_is_gone(capsys, monkeypat
         ["echo", "voice/heard", "--once", "--timeout", "0.6"],
         ["echo", "voice/heard", "--timeout", "0.4"],  # each message's wait, a reconnect's too
     ):
-        gone = lamp_bridge()
+        gone = lamp_bridge(fast=True)
         apps = FakeApps(gone)
         apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
         apps.files["nudge"], apps.kept["nudge"] = {}, []
@@ -720,11 +752,15 @@ def test_ctrl_c_before_a_one_shot_command_finished_is_never_success(capsys, brid
     monkeypatch.setattr(lamp.Lamp, "_ask", interrupted)
     code, out, err = lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--lamp", at)
     assert (code, out) == (130, "")
-    assert err == "lm: interrupted before it finished: what was already sent may still be done on the lamp\n"
+    assert err == "lm: interrupted before it finished: what was already sent may still be done on the lamp; check the lamp's state before trying again\n"
     code, out, _ = lm(capsys, "move", LOOK, "--json", "--lamp", at)
     assert code == 130 and json.loads(out)["exit"] == 130
     monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
     assert lm(capsys, "echo", "room/presence", "--lamp", at) == (0, "", "")
+    # echo --once waits for one message: stopped before it came, it didn't finish (the RC1
+    # developer's run: it exited 0).
+    code, out, err = lm(capsys, "echo", "room/presence", "--once", "--lamp", at)
+    assert (code, out) == (130, "") and err.startswith("lm: interrupted before a message arrived")
 
 
 def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):
@@ -752,3 +788,400 @@ def test_lm_fast_answers_as_the_lamp_unless_no_persona(capsys, bridge, at):
     assert bridge.calls[-1] == ("think/fast", {"prompt": "A warm hello"})
     assert lm(capsys, "fast", "Label: tea", "--no-persona", "--system", "One word.", "--lamp", at)[0] == 0
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label: tea", "system": "One word.", "persona": False})
+
+
+def test_lm_call_voice_say_waits_past_the_voices_own_expiry(capsys, bridge, at, monkeypatch):
+    # The kit reader's P2: lm call voice/say gave up at 30 s, the bridge's own expiry of a line.
+    waited: list[object] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append((service, timeout))
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--lamp", at)[0] == 0
+    assert lm(capsys, "call", "body/mood", '{"mood": "calm"}', "--lamp", at)[0] == 0
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--timeout", "5", "--lamp", at)[0] == 0
+    assert waited == [("voice/say", 35.0), ("body/mood", 30.0), ("voice/say", 5.0)]
+
+
+def a_lamp_that_answers_a_only(monkeypatch, slow: float = 0.0) -> None:
+    """lamp-1a2b.local is 127.0.0.1 to mDNS's A question (after ``slow`` s); the AAAA question waits
+    1 s, as a lamp that never answers it makes a Mac wait 5 s."""
+    resolve = socket.getaddrinfo
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            time.sleep(slow if family == socket.AF_INET else 1.0)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+
+
+def test_mirror_opens_a_local_lamp_by_its_address(capsys, bridge, monkeypatch):
+    # The laptop run: Chrome found no lamp-dbda.local (NXDOMAIN) where the same page by IP worked.
+    a_lamp_that_answers_a_only(monkeypatch)
+    started = time.monotonic()
+    code, out, _ = lm(capsys, "mirror", "--no-open", "--lamp", f"lamp-1a2b.local:{bridge.port}")
+    assert (code, out) == (0, f"http://127.0.0.1:{bridge.port}/\n")
+    assert time.monotonic() - started < 0.8  # IPv4 asked for first, alone
+
+
+def test_doctor_says_to_use_the_address_when_the_name_is_slow_to_look_up(capsys, bridge, monkeypatch):
+    a_lamp_that_answers_a_only(monkeypatch, slow=1.1)
+    code, out, _ = lm(capsys, "doctor", "--lamp", f"lamp-1a2b.local:{bridge.port}")
+    assert code == 0
+    assert "note  lamp-1a2b.local is 127.0.0.1, but looking it up took 1.1 s\n" in out
+    assert f"      fix: export LAMP=127.0.0.1:{bridge.port}, and open Mirror at http://127.0.0.1:{bridge.port}/\n" in out
+
+
+def test_doctor_reads_the_library_version_the_bridge_says(capsys):
+    # The Reviewer-lead's P3 (#9468): the bridge's serverInfo metadata says "library" and
+    # "library_version" (dev/bridge/src/version.rs, and GET /version), not "lamp_library".
+    said = {"bus_root": "/run/lampos-bus", "bridge_version": "0.1.0", "bridge_commit": "5b0fcfe07b",
+            "library": "lampos-kit", "library_version": "0.1.999"}
+    older = FakeBridge(fast=True, metadata=said)
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{older.port}")
+    finally:
+        older.close()
+    assert code == 1 and f"FAIL  lampos-kit {lamp.__version__} here is older than your lamp's 0.1.999" in out
+    same = FakeBridge(fast=True, metadata=dict(said, library_version=lamp.__version__))
+    try:
+        code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")
+    finally:
+        same.close()
+    assert code == 0 and f"ok    lampos-kit {lamp.__version__} here, as on your lamp" in out
+
+
+def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(capsys, monkeypatch):
+    # The Reviewer's P2 on #9468 at 9b1a604d37: IPv4 first, but a stale A record (nothing there)
+    # and a live IPv6 address: find, doctor and mirror stopped at the A record and exited 3. They
+    # try every address when the IPv4 ones fail, as connecting does. A real bridge on ::1.
+    try:
+        bridge6 = FakeBridge(fast=True, host="::1")
+    except OSError:
+        pytest.skip("no IPv6 loopback here")
+    resolve = cli.socket.getaddrinfo
+
+    def stale_a_live_aaaa(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            a = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))  # nothing listens there
+            aaaa = (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0))
+            return [a] if family == socket.AF_INET else [a, aaaa]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", stale_a_live_aaaa)
+    at = f"lamp-1a2b.local:{bridge6.port}"
+    try:
+        code, out, _ = lm(capsys, "find", at, "--json")
+        assert (code, json.loads(out)) == (0, [{"name": "lamp-1a2b.local", "address": "::1", "port": bridge6.port}])
+        code, out, _ = lm(capsys, "doctor", "--lamp", at)
+        assert code == 0 and f"ok    [::1]:{bridge6.port} takes connections" in out, out
+        assert lm(capsys, "mirror", "--no-open", "--lamp", at) == (0, f"http://[::1]:{bridge6.port}/\n", "")
+    finally:
+        bridge6.close()
+
+
+def test_find_starts_no_fallback_lookup_once_its_time_is_spent(capsys, monkeypatch):
+    # The Reviewer's P2 at 14a1f20240: lm find --seconds 0.08 took 0.295 s (0.094 s on 0.1.25),
+    # its fallback lookup started after the time was spent.
+    from test_client import the_budget_spent_on_ipv4
+
+    families = the_budget_spent_on_ipv4(monkeypatch)
+    started = time.monotonic()
+    code, out, err = lm(capsys, "find", "lamp-1a2b.local", "--seconds", "0.08")
+    assert (code, out) == (3, "") and "10.9.9.1:8765 doesn't answer within 0.08 s" in err
+    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+UNKNOWN = "[Errno 8] nodename nor servname provided, or not known"
+
+
+def unanswered_after(seconds: float):
+    """A name nobody answers, as a Mac's lookup fails one: after a while (about 5 s there)."""
+
+    def lookup(host, *args, **kwargs):
+        time.sleep(seconds)
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    return lookup
+
+
+def found_after(seconds: float, tried: list):
+    """A name found only after a while, and every connection recorded (none should be made)."""
+
+    def lookup(host, port, *args, **kwargs):
+        time.sleep(seconds)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+
+    def connect(address, *args, **kwargs):
+        tried.append(address)
+        raise TimeoutError("timed out")
+
+    return lookup, connect
+
+
+def test_doctor_says_a_name_doesnt_resolve_though_its_lookup_took_all_the_time(capsys, monkeypatch):
+    # The second reader's P2 on #9468 at 0f3be47d99, its probe: the A lookup fails after 3.2 s,
+    # past doctor's 3 s; its error was dropped, and doctor said "doesn't answer within 3 s", with
+    # "check that the lamp is on", where the name was the trouble.
+    monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(3.2))
+    code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-zzzz.local")
+    assert code == 3
+    assert f"FAIL  lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the lamp's label" in out
+    assert "doesn't answer" not in out
+
+
+def test_find_and_mirror_say_a_name_doesnt_resolve_though_its_lookup_took_all_the_time(capsys, monkeypatch):
+    monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(0.15))
+    code, out, err = lm(capsys, "find", "lamp-zzzz", "--seconds", "0.1")
+    assert (code, out) == (3, "")
+    assert err.startswith(f"lm: lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the lamp's label")
+    monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
+    code, out, err = lm(capsys, "mirror", "--no-open", "--lamp", "lamp-zzzz.local")
+    assert (code, out, err) == (3, "", f"lm: can't find the lamp lamp-zzzz.local: it doesn't resolve ({UNKNOWN}); {cli._UNRESOLVED_FIX}\n")
+
+
+def test_an_address_found_once_the_time_is_spent_is_said_never_tried(capsys, monkeypatch):
+    # The reader's second case: an A lookup answering only after the time was said as
+    # "10.9.9.1:8765 doesn't answer", an address never tried. Said as it is, with the address.
+    tried: list = []
+    lookup, connect = found_after(0.15, tried)
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(cli.socket, "create_connection", connect)
+    slow = r"lamp-1a2b\.local is 10\.9\.9\.1, but looking it up took 0\.\d s, all of the 0\.1 s given, so it wasn't tried"
+    fix = r"use its address, which needs no lookup: --lamp 10\.9\.9\.1, or export LAMP=10\.9\.9\.1"
+    code, out, err = lm(capsys, "find", "lamp-1a2b", "--seconds", "0.1")
+    assert (code, out) == (3, "") and re.fullmatch(f"lm: {slow}\n      fix: {fix}\n", err), err
+    monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
+    code, out, _ = lm(capsys, "doctor", "--lamp", "lamp-1a2b.local")
+    assert code == 3 and re.search(f"FAIL  {slow}\n      fix: {fix}\n", out), out
+    code, out, err = lm(capsys, "mirror", "--no-open", "--lamp", "lamp-1a2b.local")  # the name resolves: its page
+    assert (code, out) == (0, "http://10.9.9.1:8765/\n") and re.fullmatch(f"lm: {slow}\n      fix: {fix}\n", err), err
+    assert tried == []  # nothing was asked of the lamp
+
+
+def test_mirror_writes_an_ipv6_zone_as_a_browser_takes_it(capsys, monkeypatch):
+    # The reader's P3 on #9468: a link-local fallback printed http://[fe80::…%en0]:8765/, whose
+    # bare % no browser takes; RFC 6874 writes it %25.
+    def lookup(host, port, family=0, *args, **kwargs):
+        return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fe80::1%en0", port, 0, 4))]
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(cli.socket, "create_connection", lambda *args, **kwargs: socket.socket())
+    assert lm(capsys, "mirror", "--no-open", "--lamp", "lamp-1a2b.local") == (0, "http://[fe80::1%25en0]:8765/\n", "")
+
+
+def test_lm_await_body_and_find_seconds_say_what_they_do():
+    # The reader's P3s on #9468: _await_body's docstring sat below a statement, and find's
+    # --seconds help still said it was each lamp's port's time.
+    assert cli._await_body.__doc__ and cli._await_body.__doc__.startswith("Ask the body for a gesture or a move")
+    find = cli._parser()._subparsers._group_actions[0].choices["find"]
+    seconds = next(action for action in find._actions if "--seconds" in action.option_strings)
+    assert seconds.help == "the time for each lamp, its name's lookups and every address all told (default 3)"
+
+
+def test_lm_logs_follow_ends_after_its_seconds(capsys, bridge, at):
+    # The team's run: lm logs NAME -f --seconds 70 never ended; --seconds bounds -f.
+    apps = FakeApps(bridge)
+    apps.apps["nudge"] = {"name": "nudge", "state": "running", "pid": 4242, "started": 1.0, "restarts": 0, "last_exit": None}
+    apps.files["nudge"], apps.kept["nudge"] = {}, [{"line": "hi", "stream": "stdout", "ts": 1.0}]
+    bridge.add_topic("apps/nudge/log", "json", kind="event")
+    ended: list[tuple[int, str, str]] = []
+    started = time.monotonic()
+    running = threading.Thread(target=lambda: ended.append(lm(capsys, "logs", "nudge", "-f", "--seconds", "0.5", "--lamp", at)), daemon=True)
+    running.start()
+    running.join(5)
+    assert ended and ended[0][:2] == (0, "hi\n") and time.monotonic() - started < 2
+
+
+def test_lm_move_says_plainly_played_when_no_joint_was_driven_past_its_reach(capsys, bridge, at):
+    # The team's run: "played move, each joint as far as it reaches" for a 3° move, after a warning
+    # about the head's rest pose.
+    FakeBody(bridge)
+    bridge.kept["body/joint_states"] = dict(STANDING, position=[-0.0138, 0.7731, 0.6765, -0.0092, -0.5384])
+    assert lm(capsys, "move", LOOK, "--lamp", at) == (0, "played move\n", "")
+
+
+def test_lm_version_says_the_librarys(capsys):
+    with pytest.raises(SystemExit) as ended:
+        cli.main(["--version"])
+    assert ended.value.code == 0 and capsys.readouterr().out == f"lm {lamp.__version__} (lampos-kit)\n"
+
+
+
+def test_json_is_json_lines_version_and_a_failed_find_too(capsys, monkeypatch):
+    # The RC1 developer's run: --json --version printed text, and a failed --json find printed [].
+    assert lm(capsys, "--json", "--version") == (0, json.dumps({"lm": lamp.__version__, "distribution": "lampos-kit"}) + "\n", "")
+    monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(0))
+    code, out, err = lm(capsys, "find", "lamp-zzzz", "lamp-yyyy", "--json")
+    assert code == 3 and [json.loads(line) for line in out.splitlines()] == [
+        {"error": f"lamp-{each}.local doesn't resolve ({UNKNOWN})", "fix": cli._UNRESOLVED_FIX + cli._linux_mdns(f"lamp-{each}.local"), "exit": 3}
+        for each in ("zzzz", "yyyy")
+    ]
+    assert err.count("doesn't resolve") == 2
+
+
+def test_find_says_an_address_once(capsys, at):
+    # The Mac 3 tester: lm find 192.0.2.10 said "192.0.2.10 is 192.0.2.10".
+    assert lm(capsys, "find", at) == (0, f"{at}\n", "")
+    code, out, _ = lm(capsys, "find", at, "--json")
+    assert (code, json.loads(out)) == (0, [{"name": "127.0.0.1", "address": "127.0.0.1", "port": int(at.split(":")[1])}])
+
+
+def test_mirror_gives_the_page_by_address_where_python_cant_reach_the_lamp(capsys, monkeypatch):
+    # The Mac 3 tester's run (3 Dec, 03:55): Python there was held back by macOS's Local Network
+    # setting, which allows each app on its own; lm mirror exited 3, though the browser could open
+    # Mirror. The name resolves: its page by address, with why Python couldn't, and the fix.
+    def lookup(host, port, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", port))]
+
+    def no_route(*args, **kwargs):
+        raise OSError(errno.EHOSTUNREACH, "No route to host")
+
+    opened: list = []
+    monkeypatch.setattr(cli.socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(cli.socket, "create_connection", no_route)
+    monkeypatch.setattr(cli, "_on_macos", lambda: True)
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+    code, out, err = lm(capsys, "mirror", "--lamp", "lamp-dbda.local")
+    assert (code, out, opened) == (0, "http://192.0.2.10:8765/\n", ["http://192.0.2.10:8765/"])
+    assert err == (
+        "lm: Python here couldn't reach 192.0.2.10:8765: it is out of reach: No route to host; your browser may "
+        "still open the page\n      fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local "
+        "Network, then quit the app and open it again; a new tab or window isn't enough\n"
+    )
+    code, out, _ = lm(capsys, "mirror", "--json", "--lamp", "lamp-dbda.local")
+    said = json.loads(out)
+    assert code == 0 and said["mirror"] == "http://192.0.2.10:8765/" and "No route to host" in said["note"]
+    assert opened == ["http://192.0.2.10:8765/"]  # --json opens nothing
+
+
+def test_lm_takes_mirrors_address_for_the_lamp(capsys, bridge):
+    # The RC1 developer's run: --lamp http://host:8765/, the address Mirror opens at, exited 3.
+    code, out, _ = lm(capsys, "ls", "--topics", "--lamp", f"http://127.0.0.1:{bridge.port}/")
+    assert code == 0 and "room/presence" in out
+
+
+def test_doctor_says_a_hand_holds_the_lamp_and_whether_think_fast_runs(capsys, bridge, at):
+    # The RC1 developer's run: every move was dropped while the body felt a hand, and think fast's
+    # missing socket was found only by asking it a question.
+    FakeBody(bridge)
+    bridge.add_topic("body/hand", "lamp_msgs/Hand", kept={"pushed": True, "since_us": 4_000_000_000}, kind="latest")
+
+    def no_socket(request):
+        raise RuntimeError("no such socket")
+
+    bridge.remove_service("think/fast")
+    bridge.add_service("think/fast", no_socket)
+    code, out, _ = lm(capsys, "doctor", "--lamp", at)
+    assert code == 0
+    assert (
+        "note  think fast is off: the lamp's think socket isn't there, so lm fast and lamp.think_fast fail\n"
+        "      fix: think slow still answers: lm slow, lamp.think_slow\n"
+    ) in out
+    assert out.splitlines()[-3:] == [
+        "note  the body thinks a hand holds it: moves will be dropped until it lets go",
+        "      fix: let go of the lamp; if nobody holds it, move it gently back to standing",
+        "all good: lm ls lists what the lamp has",
+    ]
+    assert ("think/fast", {}) in bridge.calls  # asked nothing of the model: no prompt
+
+
+
+def test_call_on_body_mood_says_at_once_a_gesture_the_body_hasnt(capsys, bridge, at):
+    # #9484 (first/kit-drop-why at 9582b16a8f): a name the body hasn't, sent anyway, is dropped as
+    # it is read, its reason "not a gesture this body has" (it waited out the whole timeout).
+    FakeBody(bridge, limits=dict(LIMITS, gestures=["nod", "wiggle"]))
+    started = time.monotonic()
+    code, out, err = lm(capsys, "call", "body/mood", '{"gesture": "nosuchgesture"}', "--lamp", at)
+    assert (code, out, err) == (1, "sent: true\n", "lm: the body dropped nosuchgesture: not a gesture this body has\n")
+    assert time.monotonic() - started < 2
+
+
+def test_pub_latest_makes_a_topic_that_keeps_its_value(capsys, bridge, at):
+    # #9491: lm pub --latest, said on the advertise; refused where the bus declares an event.
+    assert lm(capsys, "pub", "team/score", '{"n": 1}', "--latest", "--lamp", at) == (0, "sent on team/score\n", "")
+    advertised = [each["channels"][0] for each in bridge.ops if each.get("op") == "advertise"]
+    assert advertised[-1]["topic"] == "team/score" and advertised[-1]["lamp_kind"] == "latest"
+    code, _, err = lm(capsys, "pub", "voice/heard", '{"text": "hi"}', "--latest", "--lamp", at)
+    assert (code, err) == (1, "lm: the bridge refused it: voice/heard is declared event: it keeps no value\n")
+
+
+
+def test_move_refuses_a_frame_past_a_joints_move_reach(capsys, bridge, at):
+    # #9484: where body/limits gives a joint's move reach, a frame past it is refused before
+    # anything is sent (exit 2), naming the joint and the degrees; the body would refuse it.
+    FakeBody(bridge, limits=LIMITS_WITH_REACH)
+    code, out, err = lm(capsys, "move", "[[0,0,0,0,0],[0,0,-25,0,0],[0,0,0,0,0]]", "--step-ms", "750", "--lamp", at)
+    assert (code, out) == (2, "")
+    assert err == (
+        "lm: frame 1 asks base_yaw for 25.0° left, farther than a move may take it on this lamp (22.0° left to "
+        "22.0° right from standing): the body refuses such a move, so it wasn't sent\n"
+    )
+    assert [service for service, _ in bridge.calls] == []
+
+
+
+def test_lm_call_fails_a_say_the_lamp_didnt_make(capsys, bridge, at):
+    # The RC2 auditor: lm call voice/say exited 0 when the answer said dropped. The answer is
+    # printed as it came, and a say not spoken is a failure (exit 1), saying why.
+    for outcome in ({"outcome": "dropped", "why": "busy, conversation"}, {"outcome": "muted"}, {"outcome": "expired"}):
+        bridge.remove_service("voice/say")
+        bridge.add_service("voice/say", lambda request, outcome=outcome: outcome)
+        code, out, err = lm(capsys, "call", "voice/say", '{"text": "Hi", "exact": true}', "--lamp", at)
+        why = f" ({outcome['why']})" if "why" in outcome else ""
+        assert (code, err) == (1, f"lm: the lamp didn't say it: {outcome['outcome']}{why}\n"), err
+        assert out.startswith(f"outcome: {outcome['outcome']}")
+    code, out, _ = lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--json", "--lamp", at)  # JSON Lines: the answer, then why
+    assert code == 1 and [json.loads(line) for line in out.splitlines()] == [
+        {"outcome": "expired"}, {"error": "the lamp didn't say it: expired", "exit": 1},
+    ]
+    bridge.remove_service("voice/say")
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+    assert lm(capsys, "call", "voice/say", '{"text": "Hi", "exact": true}', "--lamp", at) == (0, "outcome: spoken\n", "")
+
+
+@pytest.mark.parametrize('target', ['ws://[oops', 'ws://host:nope', 'http://host:65536', 'ftp://host', 'ws://'])
+def test_bad_url_gives_a_usable_address_hint(capsys, target):
+    code, out, err = lm(capsys, 'ls', '--lamp', target)
+    assert (code, out) == (2, '')
+    assert "use a name or an IP, with :port" in err
+
+
+def test_connection_failure_has_a_recovery_step(capsys):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        target = f'127.0.0.1:{sock.getsockname()[1]}'
+    code, out, err = lm(capsys, 'ls', '--lamp', target, '--json')
+    assert code == 3 and json.loads(out)['exit'] == 3
+    assert 'run lm doctor with the same address' in err
+    assert 'copy its export LAMP line' in err
+
+
+def test_busy_sim_port_says_how_to_start_another(capsys, at):
+    code, out, err = lm(capsys, 'sim', '--port', at.rsplit(':', 1)[1])
+    assert (code, out) == (1, '')
+    assert 'run lm sim without --port to choose a free port' in err
+
+
+@pytest.mark.parametrize('command,what', [('pub', 'message'), ('call', 'request')])
+@pytest.mark.parametrize('value', ['NaN', '{"n":Infinity}', '{"n":[-Infinity]}', '{"n":1e9999}'])
+def test_nonfinite_json_fails_before_connecting(capsys, monkeypatch, command, what, value):
+    monkeypatch.delenv('LAMP', raising=False)
+    code, out, err = lm(capsys, command, 'demo/test', value, '--json')
+    assert code == 2 and json.loads(out)['exit'] == 2
+    assert f'the {what} must be JSON: use finite numbers or null' in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize('command', ['pub', 'call'])
+def test_deep_json_is_a_usage_error_with_a_fix(capsys, monkeypatch, command):
+    monkeypatch.delenv('LAMP', raising=False)
+    code, out, err = lm(capsys, command, 'demo/test', '[' * 10000 + '0' + ']' * 10000)
+    assert (code, out) == (2, '')
+    assert 'use fewer nested arrays or objects' in err
+    assert 'Traceback' not in err

@@ -5920,6 +5920,14 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // A separate bounded lane; its guard joins on every exit, including errors.
+    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
+        Ok(running) => running,
+        Err(_) => {
+            eprintln!("tasks: think unavailable");
+            None
+        }
+    };
     let cancelled = stop.clone();
     // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
     // nothing is bound. A socket that can't be bound or no home leaves

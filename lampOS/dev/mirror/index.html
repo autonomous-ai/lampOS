@@ -12,6 +12,7 @@
   <header id="bar">
     <h1>Mirror <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The lamp's address (host:port)" title="The lamp's address: type another host:port and press Enter"></h1>
     <span id="link-state" class="pill" data-phase="connecting"><i></i><b>connecting</b></span>
+    <a id="lamp-mirror" class="pill" hidden></a>
     <span id="server" class="muted"></span>
     <span class="grow"></span>
     <span id="counts" class="muted"></span>
@@ -27,7 +28,7 @@
 
     <section id="side" class="pane-column">
       <div id="camera-pane" class="pane">
-        <div class="pane-title">Camera <span id="camera-note" class="muted">camera/jpeg</span></div>
+        <div class="pane-title">Camera <span id="camera-note" class="muted">camera/jpeg</span><span class="grow"></span><button id="camera-toggle" type="button" aria-pressed="true" title="The camera is read only while this pane is open">Close</button></div>
         <div id="camera-frame"><img id="camera" alt="The lamp's camera"><p id="camera-empty" class="muted">No picture yet</p></div>
       </div>
       <div id="sound-pane" class="pane">

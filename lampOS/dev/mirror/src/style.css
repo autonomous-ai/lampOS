@@ -36,8 +36,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pill[data-phase="open"] i { background: var(--good); box-shadow: 0 0 6px var(--good); }
 .pill[data-phase="closed"] i { background: var(--bad); }
 .pill[data-phase="closed"] { color: #fecaca; }
+.pill[data-phase="refused"] i { background: var(--bad); }
+.pill[data-phase="refused"] { color: #fecaca; border-color: #7f1d1d; }
+#lamp-mirror { color: var(--accent); text-decoration: none; border-color: #6e5426; }
+#lamp-mirror:hover { border-color: var(--accent); }
+#lamp-mirror[hidden] { display: none; }
 #server, #counts { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #server { max-width: 34vw; }
+#server[data-level="2"] { white-space: normal; max-width: 46vw; }
 #server[data-level="1"] { color: var(--warn); }
 #server[data-level="2"] { color: var(--bad); }
 
@@ -59,6 +65,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .overlay { position: absolute; z-index: 1; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
 #lamp-pane .pane-title { left: 0; top: 0; }
 #lamp-note[data-stale="true"] { color: var(--warn); }
+#lamp-note[data-error="true"] { color: var(--bad); }
 #lamp-pane[data-stale="true"] #joints, #lamp-pane[data-stale="true"] #light-chip { opacity: 0.45; }
 #joints { left: 10px; bottom: 8px; margin: 0; display: grid; grid-template-columns: auto auto; column-gap: 10px; font: 12px/1.5 var(--mono); }
 #joints dt { color: var(--muted); }
@@ -74,6 +81,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #camera:not([src]) { display: none; }
 #camera.stale { opacity: 0.35; filter: grayscale(0.6); }
 #camera-empty { position: absolute; margin: 0; }
+#camera-toggle { padding: 1px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+#camera-frame[hidden] { display: none; }
 
 /* Sound and captions */
 #sound-pane { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 170px; }
@@ -105,6 +114,8 @@ select:focus, input:focus, textarea:focus { outline: none; border-color: #46557e
 #topics { overflow-y: auto; flex: 1 1 0; min-height: 0; border-top: 1px solid var(--line); }
 .topic { border-bottom: 1px solid #191f33; }
 .topic.gone .topic-head { opacity: 0.45; }
+.topic.refused .rate, .topic.refused .preview { color: var(--warn); }
+.topic.unread .preview, .topic.unread .rate { color: var(--faint); font-style: italic; }
 .topic-head { width: 100%; display: grid; grid-template-columns: minmax(150px, 34%) 74px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; background: transparent; border: 0; border-radius: 0; padding: 5px 10px; }
 .topic-head:hover { background: #121830; border: 0; }
 .topic-head[aria-expanded="true"] { background: #131a31; }
@@ -131,7 +142,7 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 /* Narrower laptops: the right column takes a little less, and the header gives way */
 @media (max-width: 1100px) {
   #grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  #server { display: none; }
+  #server:not([data-level="2"]) { display: none; }       /* (a refusal's why stays said) */
   #camera-frame { max-height: 28vh; }
   .topic-head { grid-template-columns: minmax(130px, 40%) 64px minmax(0, 1fr); }
 }

@@ -14,6 +14,7 @@ import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
+import { foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -34,19 +35,36 @@ const asked = new URLSearchParams(window.location.search);
 const served = window.location.protocol.startsWith('http') && window.location.host;
 const address = asked.get('lamp')?.trim() || (served ? window.location.host : '127.0.0.1:8765');
 const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${address}/`;
-const link = new Link(url);
+// A page served by a lamp reads that lamp only: another lamp turns a page of another address down (#9502), so a
+// ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
+const foreign = foreignTo(window.location, asked.get('lamp'));
+const link = new Link(url, { refused: foreign ?? undefined });
 
 const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
 addressBox.size = Math.max(12, address.length);
+addressBox.title = servingLamp(window.location)
+  ? "Another lamp's address, then Enter: that lamp's own Mirror opens"
+  : "A lamp's address (host:port), then Enter: this page reads it";
 addressBox.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
-  const next = addressBox.value.trim();
-  if (!next || next === address) return;
+  const to = switchTo(window.location, address, addressBox.value);
+  if (!to) return;
+  if ('navigate' in to) {
+    window.location.href = to.navigate;              // (served by a lamp: the other lamp's own page)
+    return;
+  }
   const params = new URLSearchParams(window.location.search);
-  params.set('lamp', next);
+  params.set('lamp', to.lamp);
   window.location.search = params.toString();
 });
+const ownMirror = $<HTMLAnchorElement>('#lamp-mirror');
+const wanted = hostPort(address);
+if (foreign && wanted) {
+  ownMirror.href = mirrorOf(wanted, window.location.protocol);
+  ownMirror.textContent = `open ${wanted}'s own Mirror`;
+  ownMirror.hidden = false;
+}
 document.title = `Mirror · ${address}`;
 
 const pill = $('#link-state');
@@ -54,10 +72,13 @@ const server = $('#server');
 const counts = $('#counts');
 const showState = (state: LinkState) => {
   pill.dataset.phase = state.phase;
-  pill.querySelector('b')!.textContent =
-    state.phase === 'open' ? 'connected' : state.phase === 'connecting' ? 'connecting' : `disconnected, retrying in ${Math.max(1, Math.round((state.retryInMs ?? 0) / 1000))} s`;
+  const retry = `${Math.max(1, Math.round((state.retryInMs ?? 0) / 1000))} s`;
+  pill.querySelector('b')!.textContent = state.phase === 'open' ? 'connected' : state.phase === 'connecting' ? 'connecting'
+    : state.phase === 'refused' ? (state.retryInMs ? `refused, trying again in ${retry}` : 'refused') : `disconnected, retrying in ${retry}`;
   pill.title = state.why ? `last: ${state.why}` : '';
-  server.textContent = link.info?.name ?? '';
+  // (a lamp that turned this page down says why in the header, not a silent retry)
+  server.textContent = state.phase === 'refused' ? (state.why ?? '') : (link.info?.name ?? '');
+  server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
 link.onState = (state) => {
   showState(state);
@@ -84,12 +105,22 @@ const jointsList = $('#joints');
 const lightChip = $('#light-chip');
 let lamp: LiveLamp | null = null;
 let modelReady: Promise<boolean>;
+/** Why the lamp cannot be drawn, once that is known: said in its note for good, over whatever the joints do. */
+let modelFailed = '';
+const showModelFailed = (why: string) => {
+  modelFailed ||= why;
+  lampNote.textContent = modelFailed;
+  lampNote.dataset.error = 'true';
+};
 try {
-  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), (message) => { lampNote.textContent = message; });
+  lamp = new LiveLamp($<HTMLCanvasElement>('#stage'), showModelFailed);
   lampNote.textContent = 'bringing in the model';
-  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, () => false);
+  modelReady = lamp.load(new URL('lamp.glb', document.baseURI).href).then(() => true, (error: unknown) => {
+    showModelFailed(`The lamp could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
 } catch (error) {
-  lampNote.textContent = error instanceof Error ? error.message : String(error);
+  showModelFailed(error instanceof Error ? error.message : String(error));
   modelReady = Promise.resolve(false);
 }
 const NAMES = ['pitch', 'roll', 'yaw', 'shoulder', 'elbow'];
@@ -137,12 +168,13 @@ const TINT_CSS: Record<string, string> = {
   yellow: '#ffcc00', red: '#ff2a2a', green: '#1fff3a', blue: '#2f6bff', cyan: '#00e5ff', purple: '#a000ff', orange: '#ff6a00',
   pink: '#ff5a8a', white: '#fff0dc', warm: '#ff9a1f',
 };
-modelReady.then((ok) => { if (ok) lampNote.textContent = 'waiting for body/joint_states'; });
+modelReady.then((ok) => { if (ok && !modelFailed) lampNote.textContent = 'waiting for body/joint_states'; });
 window.setInterval(() => {
   if (!lamp) return;
   const said = lamp.said(), age = lamp.age();
   said.forEach((degrees, i) => { jointCells[i].textContent = Number.isFinite(age) ? `${degrees.toFixed(1)}°` : '–'; });
-  if (lampNote.textContent === 'bringing in the model') return;
+  // (the joints go on being read; the note keeps saying the lamp could not be drawn)
+  if (modelFailed || lampNote.textContent === 'bringing in the model') return;
   lampNote.textContent = !Number.isFinite(age) ? 'waiting for body/joint_states' : age < 1 ? `live · ${rateOf('body/joint_states')}` : `no joint states for ${Math.round(age)} s`;
   lampNote.dataset.stale = String(age >= 1);
   lampPane.dataset.stale = String(age >= 1);
@@ -158,15 +190,42 @@ const FRESH_S = 2;
 let frames = 0;
 let arrived = 0;
 let captured: unknown = null;
-link.subscribe('camera/jpeg', (message) => {
+/** The newest picture not yet drawn: at most 5 are drawn a second, each the newest that came. */
+let newestPicture = '';
+const takePicture = (message: unknown) => {
   const image = message as { data?: unknown; format?: unknown; timestamp?: unknown };
   if (typeof image?.data !== 'string' || !image.data) return;
   const format = typeof image.format === 'string' && /^[a-z0-9]+$/i.test(image.format) ? image.format.toLowerCase() : 'jpeg';
-  camera.src = `data:image/${format};base64,${image.data}`;
+  newestPicture = `data:image/${format};base64,${image.data}`;
   frames += 1;
   arrived = performance.now();
   captured = image.timestamp;
-});
+};
+window.setInterval(() => {
+  if (!newestPicture) return;
+  camera.src = newestPicture;
+  newestPicture = '';
+}, 200);
+// The camera is read only while its pane is open: the person's choice, kept in this browser. A closed pane asks the
+// bridge for nothing (a picture is about 5 KB, 1.67 a second, on a lamp).
+const cameraToggle = $<HTMLButtonElement>('#camera-toggle');
+const cameraFrame = $('#camera-frame');
+let stopCamera: (() => void) | null = null;
+const remembered = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
+const setCamera = (open: boolean) => {
+  try { window.localStorage.setItem('mirror.camera', open ? 'open' : 'closed'); } catch { /* (not kept: open next time) */ }
+  cameraToggle.setAttribute('aria-pressed', String(open));
+  cameraToggle.textContent = open ? 'Close' : 'Open';
+  cameraFrame.hidden = !open;
+  if (open && !stopCamera) stopCamera = link.subscribe('camera/jpeg', takePicture);
+  else if (!open && stopCamera) {
+    stopCamera();
+    stopCamera = null;
+    newestPicture = '';
+  }
+  showCamera();
+};
+cameraToggle.addEventListener('click', () => setCamera(!stopCamera));
 camera.addEventListener('load', () => {
   cameraEmpty.hidden = true;
   camera.dataset.frames = String(frames);
@@ -183,9 +242,11 @@ const showCamera = () => {
   camera.dataset.stale = String(Boolean(arrived) && stale);
   const when = !age ? '' : age.seconds === null ? ` · ${age.why}` : ` · captured ${ago(age.seconds)} ago${age.basis === 'computer' ? " (by this computer's clock)" : ''}`;
   const last = quiet > FRESH_S && Number.isFinite(quiet) ? ` · last came ${ago(quiet)} ago` : '';
-  cameraNote.textContent = !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
+  cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
+    : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
 window.setInterval(showCamera, 250);
+setCamera(remembered('mirror.camera') !== 'closed');
 
 // ------------------------------------------------------------------ sound and captions
 
@@ -282,9 +343,12 @@ type Row = {
   topic: string; channel: Channel; heavy: boolean; open: boolean; gone: boolean;
   latest: unknown; bytes: number; count: number; times: number[]; last: number; changed: boolean;
   element: HTMLElement; rate: HTMLElement; preview: HTMLElement; body: HTMLPreElement; head: HTMLButtonElement; type: HTMLElement;
-  stop: (() => void) | null;
+  /** Stops reading the topic for this open row; null while the row is closed (it then only overhears). */
+  stop: (() => void) | null; refused: boolean;
 };
 const rows = new Map<string, Row>();
+/** How often a shown topic's value is drawn: at most 5 times a second. */
+const DRAW_EVERY_MS = 200;
 const WINDOW_MS = 3000;
 
 /** A topic's rate over the last few seconds, in words: "12.5 Hz", or how long ago it last said anything. */
@@ -331,31 +395,37 @@ function rowFor(channel: Channel): Row {
   element.append(head, body);
   const row: Row = {
     topic: channel.topic, channel, heavy: isSound(channel), open: false, gone: false, latest: undefined, bytes: 0, count: 0, times: [], last: 0,
-    changed: false, element, rate, preview, body, head, type, stop: null,
+    changed: false, element, rate, preview, body, head, type, stop: null, refused: false,
   };
-  if (row.heavy) preview.textContent = 'sound blocks · open to watch';
+  preview.textContent = CLOSED(row);
+  // (what comes on the topic, whoever reads it: the row asks for it only while it is open)
+  link.overhear(row.topic, (message, bytes) => {
+    row.latest = message;
+    row.bytes = bytes;
+    row.count += 1;
+    row.last = performance.now();
+    row.times.push(row.last);
+    if (row.times.length > 400) row.times.splice(0, row.times.length - 400);
+    row.changed = true;
+  });
   head.addEventListener('click', () => {
     row.open = !row.open;
     head.setAttribute('aria-expanded', String(row.open));
     body.hidden = !row.open;
     row.changed = true;
-    if (row.heavy) watch(row, row.open);
+    watch(row, row.open);
     draw(row);
   });
   return row;
 }
 
+/** A closed row's line, for a topic nothing on the page reads: the topics list needs only the bridge's channels. */
+const CLOSED = (row: Row) => (row.heavy ? 'sound blocks · open to read' : 'open to read');
+
+/** Reads a row's topic while it is open: a reader that only asks the bridge for it (the row overhears what comes). */
 function watch(row: Row, on: boolean) {
   if (on && !row.stop) {
-    row.stop = link.subscribe(row.topic, (message, bytes) => {
-      row.latest = message;
-      row.bytes = bytes;
-      row.count += 1;
-      row.last = performance.now();
-      row.times.push(row.last);
-      if (row.times.length > 400) row.times.splice(0, row.times.length - 400);
-      row.changed = true;
-    });
+    row.stop = link.subscribe(row.topic, () => undefined);
   } else if (!on && row.stop) {
     row.stop();
     row.stop = null;
@@ -363,7 +433,32 @@ function watch(row: Row, on: boolean) {
 }
 
 function draw(row: Row) {
-  row.rate.textContent = row.count ? rateOf(row.topic) : row.stop ? 'nothing yet' : '–';
+  const read = link.reading(row.topic);
+  // (a subscription the bridge refused is said, with when it is asked for again, until it is taken)
+  const refusal = read ? link.refusalOf(row.topic) : null;
+  row.element.classList.toggle('refused', refusal !== null);
+  if (refusal) {
+    row.refused = true;
+    row.rate.textContent = 'refused';
+    row.preview.textContent = `refused by the bridge: ${refusal.why} · ${refusal.retryInMs ? `asked again in ${Math.ceil(refusal.retryInMs / 1000)} s` : 'asked again'}`;
+    return;
+  }
+  if (row.refused) {
+    row.refused = false;
+    row.changed = true;
+    if (row.count === 0) row.preview.textContent = read ? '' : CLOSED(row);
+  }
+  // (a topic nobody on the page reads: no rate and no value, which would be an old one; it is read when opened)
+  row.element.classList.toggle('unread', !read);
+  if (!read) {
+    row.rate.textContent = '–';
+    row.preview.textContent = CLOSED(row);
+    row.count = 0;
+    row.times = [];
+    row.latest = undefined;
+    return;
+  }
+  row.rate.textContent = row.count ? rateOf(row.topic) : 'nothing yet';
   if (!row.changed) return;
   row.changed = false;
   if (row.count === 0) return;
@@ -393,7 +488,6 @@ function syncTopics() {
     if (!row) {
       row = rowFor(channel);
       rows.set(topic, row);
-      if (!row.heavy) watch(row, true);
     }
     row.channel = channel;
     row.type.textContent = channel.schemaName;
@@ -412,7 +506,8 @@ function syncTopics() {
 }
 link.onChannels = syncTopics;
 filter.addEventListener('input', applyFilter);
-window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, 400);
+// (a shown topic is drawn at most 5 times a second, the newest that came: the rest come and go unseen)
+window.setInterval(() => { for (const row of rows.values()) if (!row.element.hidden) draw(row); }, DRAW_EVERY_MS);
 
 // ------------------------------------------------------------------ publish
 
@@ -470,22 +565,37 @@ const EXAMPLES: Record<string, unknown> = {
 let edited = false;
 callBody.addEventListener('input', () => { edited = true; });
 const example = (name: string) => JSON.stringify(EXAMPLES[name] ?? (/echo/.test(name) ? { hello: 'mirror' } : {}), null, 1).replace(/\n\s*/g, ' ');
-callService.addEventListener('change', () => { if (!edited) callBody.value = example(callService.value); });
-link.onServices = () => {
+/** The service the person calls: the first offered until they choose another. It is kept through a lost link and
+    through a bridge that comes back without it: then none is selected (it is listed as not advertised) and Call
+    refuses, rather than another service taking a request written for this one. */
+let chosenService = '';
+callService.addEventListener('change', () => {
+  if (!callService.value) return;
+  chosenService = callService.value;
+  if (!edited) callBody.value = example(chosenService);
+  syncServices();
+});
+function syncServices() {
   const names = [...new Set([...link.services.values()].map((service) => service.name))].sort();
-  const was = callService.value;
-  if (names.join('\n') !== [...callService.options].map((option) => option.value).join('\n')) {
-    callService.replaceChildren(...names.map((name) => new Option(name, name)));
-    callService.value = names.includes(was) ? was : (names[0] ?? '');
-    if (!edited && callService.value !== was) callBody.value = example(callService.value);
+  if (!chosenService && names.length) {
+    chosenService = names[0];
+    if (!edited) callBody.value = example(chosenService);
   }
+  const missing = chosenService !== '' && !names.includes(chosenService);
+  const options = [...(missing ? [new Option(`${chosenService} (not advertised)`, '')] : []), ...names.map((name) => new Option(name, name))];
+  if (options.map((option) => option.text).join('\n') !== [...callService.options].map((option) => option.text).join('\n')) callService.replaceChildren(...options);
+  callService.value = missing ? '' : chosenService;
   counts.textContent = `${new Set([...link.channels.values()].map((channel) => channel.topic)).size} topics · ${link.services.size} services`;
-};
+}
+link.onServices = syncServices;
 $<HTMLFormElement>('#call').addEventListener('submit', (event) => {
   event.preventDefault();
   const name = callService.value;
   callNote.dataset.bad = 'true';
-  if (!name) { callNote.textContent = 'the lamp offers no services yet'; return; }
+  if (!name) {
+    callNote.textContent = chosenService ? `${chosenService} is not advertised now: nothing was called` : 'the lamp offers no services yet';
+    return;
+  }
   let request: unknown;
   try {
     request = JSON.parse(callBody.value || '{}');

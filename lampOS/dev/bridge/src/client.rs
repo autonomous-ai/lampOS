@@ -14,7 +14,7 @@ use crate::{
     wire::{self, Binary, ClientChannel, ClientOp},
 };
 use futures_util::{Sink, SinkExt, StreamExt};
-use lamp_bus::{Kind, Publisher};
+use lamp_bus::{Declaration, Kind, Publisher};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -246,17 +246,7 @@ where
     let (out, queue) = mpsc::channel::<Out>(QUEUED);
     let budget = Arc::new(Budget::default());
     let mut writer = tokio::spawn(write(sink, queue, budget.clone()));
-    let mut client = Client {
-        shared: shared.clone(),
-        out: out.clone(),
-        budget,
-        tasks: JoinSet::new(),
-        subscriptions: HashMap::new(),
-        advertised: BTreeSet::new(),
-        publishing: HashMap::new(),
-        calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
-        warned: None,
-    };
+    let mut client = Client::new(shared.clone(), out.clone(), budget);
     // Watched before the first telling, so no change falls between.
     let mut changed = shared.changed.subscribe();
     client.hello().await;
@@ -301,11 +291,31 @@ struct Client {
     advertised: BTreeSet<u32>,
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
+    /// Of them, those whose topic was no channel when advertised, or that
+    /// declared their topic: the first message on one asks for the bus to
+    /// be read at once ([`Shared::scan_soon`]), so every client is told of
+    /// it, and its kind, then, not at the next read.
+    unlisted: BTreeSet<u32>,
     calls: Arc<Semaphore>,
     warned: Option<Instant>,
 }
 
 impl Client {
+    fn new(shared: Arc<Shared>, out: mpsc::Sender<Out>, budget: Arc<Budget>) -> Self {
+        Self {
+            shared,
+            out,
+            budget,
+            tasks: JoinSet::new(),
+            subscriptions: HashMap::new(),
+            advertised: BTreeSet::new(),
+            publishing: HashMap::new(),
+            unlisted: BTreeSet::new(),
+            calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
+            warned: None,
+        }
+    }
+
     async fn send(&mut self, value: &Value) {
         let _ = self
             .out
@@ -329,7 +339,8 @@ impl Client {
     /// `serverInfo`, every channel and every service.
     async fn hello(&mut self) {
         let root = self.shared.config.bus.root().display().to_string();
-        let info = wire::server_info(&self.shared.session, &root);
+        let versions = crate::version::fields(&self.shared.config.apps);
+        let info = wire::server_info(&self.shared.session, &root, versions);
         self.send(&info).await;
         self.catch_up().await;
         let services: Vec<wire::OfferedService<'_>> = Service::ALL
@@ -404,7 +415,12 @@ impl Client {
             }
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
-                    self.publishing.remove(&id);
+                    self.unlisted.remove(&id);
+                    if let Some(publisher) = self.publishing.remove(&id) {
+                        self.shared
+                            .client_topics()
+                            .released(publisher.topic(), Instant::now());
+                    }
                 }
             }
             Ok(ClientOp::Other(op)) => {
@@ -439,7 +455,7 @@ impl Client {
                 .topic(&self.shared.config.bus, &channel.topic)
                 .map(Some),
             Source::Camera => self.shared.feeds.camera(self.shared.camera()).map(Some),
-            Source::Made(_) => Ok(None),
+            Source::Made(_) | Source::AppLog => Ok(None),
         };
         let feed = match held {
             Ok(feed) => feed,
@@ -454,6 +470,18 @@ impl Client {
         let (receiver, kept) = match (&feed, channel.source) {
             (Some(feed), _) => feed.join(&self.shared.config.bus.now()),
             (None, Source::Made(made)) => (made.sender().subscribe(), None),
+            (None, Source::AppLog) => {
+                let log = crate::apps::name_of_log(&channel.topic)
+                    .and_then(|name| self.shared.apps.log(name));
+                match log {
+                    Some(receiver) => (receiver, None),
+                    None => {
+                        let why = format!("{}: the app is gone", channel.topic);
+                        self.status(wire::ERROR, &why).await;
+                        return;
+                    }
+                }
+            }
             (None, _) => return,
         };
         // A kept value is only ever a `latest` message (`Told::tell`); and a
@@ -476,7 +504,11 @@ impl Client {
     }
 
     /// A channel the client will publish on: a bus publisher named
-    /// `bridge`, of kind `latest` where the topic is declared so.
+    /// `bridge`, of kind `latest` where the topic is declared so or the
+    /// client asks for it (`lamp_kind`), so programs can share a state a new
+    /// listener is given at once; else `event`. A topic clients made that
+    /// nobody declared is declared with the kind asked for. Counted as one
+    /// of the topic's publishers ([`crate::channels::ClientTopics`]).
     async fn advertise(&mut self, channel: ClientChannel) {
         if channel.encoding != wire::JSON {
             let why = format!(
@@ -505,15 +537,91 @@ impl Client {
             self.status(wire::ERROR, &why).await;
             return;
         }
-        let bus = &self.shared.config.bus;
-        let kind = match bus.declaration(&channel.topic) {
-            Ok(Some(declared)) if declared.kind == Kind::Latest => Kind::Latest,
-            _ => Kind::Event,
+        // What stays on the lamp is told by the lamp's own parts alone: one
+        // a client wrote would be taken as theirs (the voice's "why did you
+        // do that?" reads what the lamp did).
+        if lamp_msgs::STAYS_ON_THE_LAMP.contains(&channel.topic.as_str()) {
+            let why = format!(
+                "{} stays on the lamp: no client publishes on it",
+                channel.topic
+            );
+            self.status(wire::ERROR, &why).await;
+            return;
+        }
+        let bus = self.shared.config.bus.clone();
+        let declared = bus.declaration(&channel.topic).ok().flatten();
+        let undeclared = declared.is_none();
+        let kind = match (
+            channel.lamp_kind.as_deref(),
+            declared.map(|declared| declared.kind),
+        ) {
+            (None, Some(Kind::Latest)) => Kind::Latest,
+            (None, _) => Kind::Event,
+            (Some(crate::channels::LATEST), Some(Kind::Event)) => {
+                let why = format!("{} is declared event: it keeps no value", channel.topic);
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+            (Some(crate::channels::EVENT), Some(Kind::Latest)) => {
+                let why = format!("{} is declared latest: it keeps its value", channel.topic);
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
+            (Some(crate::channels::LATEST), _) => Kind::Latest,
+            (Some(crate::channels::EVENT), _) => Kind::Event,
+            (Some(other), _) => {
+                let why = format!(
+                    "channel {}: lamp_kind is latest or event, not {other}",
+                    channel.id
+                );
+                self.status(wire::ERROR, &why).await;
+                return;
+            }
         };
-        match bus.publisher(&channel.topic, kind, feeds::NAME) {
+        // Whether the bus had the topic before: one a client makes goes from
+        // the channels once no client publishes on it.
+        let topic = channel.topic.clone();
+        let listed = tokio::task::spawn_blocking(move || {
+            bus.topics()
+                .map(|topics| topics.iter().any(|found| found.name == topic))
+        })
+        .await;
+        let new = matches!(listed, Ok(Ok(false)));
+        // A topic clients made, asked for as `latest` or `event` while
+        // nobody declared it, is declared so: every client is then told its
+        // kind (`lamp_kind`), and a library gives a second listener on one
+        // connection, or `latest()`, the newest value only from a topic told
+        // as `latest` (rc2: `unknown`, so None and nothing). A topic that was
+        // the lamp's is never declared here: its own programs say what it is,
+        // and one declared here would refuse them.
+        let declare = channel.lamp_kind.is_some()
+            && undeclared
+            && (new || self.shared.client_topics().is_made(&channel.topic))
+            // Nor one of the lamp's own topics that isn't on the bus yet
+            // (after a boot, or a part that is off): lamp-bus has no
+            // undeclare, so its own publisher would be refused for good.
+            && lamp_msgs::declaration_of(&channel.topic).is_none();
+        // Each message reads the topic's subscribers again before it goes
+        // (lamp-bus otherwise reads them at most every 200 ms): a reader the
+        // bridge bound for any client's subscribe before this message hears
+        // it. Rc2's tutorial 04 lost one `listen` in twenty to that 200 ms.
+        let bus = self.shared.config.bus.clone().rescan_every(Duration::ZERO);
+        let made = if declare {
+            let declaration = Declaration::new(crate::channels::CLIENT_TYPE, 1, kind);
+            bus.publisher_declared(&channel.topic, &declaration, feeds::NAME)
+        } else {
+            bus.publisher(&channel.topic, kind, feeds::NAME)
+        };
+        match made {
             Ok(mut publisher) => {
                 publisher.stamp_monotonic_clock();
                 self.publishing.insert(channel.id, publisher);
+                self.shared.client_topics().advertised(&channel.topic, new);
+                // Listed again at its first message: a topic no channel had,
+                // or one whose kind this declaration changes.
+                if declare || !self.shared.channels().has(&channel.topic) {
+                    self.unlisted.insert(channel.id);
+                }
             }
             Err(error) => {
                 let why = format!("{}: {error}", channel.topic);
@@ -549,6 +657,11 @@ impl Client {
         };
         if let Some(fault) = fault {
             self.warn(&fault).await;
+        } else if self.unlisted.remove(&channel) {
+            // On the bus now (its publisher showed itself with this first
+            // message): every client is told of the channel at once, by a
+            // read the bridge's scanner makes, which this client doesn't own.
+            self.shared.scan_soon();
         }
     }
 
@@ -581,12 +694,18 @@ impl Client {
             self.send(&fail(&why)).await;
             return;
         };
-        let sockets = self.shared.config.sockets.clone();
+        let shared = self.shared.clone();
         let (out, budget) = (self.out.clone(), self.budget.clone());
         self.tasks.spawn(async move {
             // The program's answer is the response; the bridge's own failure
             // to get one is a failed call.
-            let answered = services::call(service, &sockets, request).await;
+            let answered = if service.is_app() {
+                // A change is the bridge's own job (`Apps::call`): it runs to
+                // its end though this caller leaves.
+                crate::apps::Apps::call(&shared, service.name(), request).await
+            } else {
+                services::call(service, &shared, request).await
+            };
             reply(&out, &budget, place, (service_id, call_id), answered).await;
         });
     }
@@ -601,7 +720,12 @@ impl Client {
     fn end(&mut self) {
         self.tasks.abort_all();
         self.subscriptions.clear();
-        self.publishing.clear();
+        self.unlisted.clear();
+        let now = Instant::now();
+        let mut topics = self.shared.client_topics();
+        for (_, publisher) in self.publishing.drain() {
+            topics.released(publisher.topic(), now);
+        }
     }
 }
 
@@ -671,6 +795,82 @@ fn data(id: u32, frame: &Frame) -> Message {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A first message on a topic no channel has asks the bridge's one
+    /// scanner for a read of the bus (`Shared::scan_soon`). Asked 64 times
+    /// while a read is slow (a review's probe on #9502: 64 same-topic
+    /// advertise, publish and unadvertise cycles), one read runs and one
+    /// more waits; the client owns none of them, and nothing it asked for
+    /// outlives it. Once reads are quick again, a new topic is still told
+    /// of at once, and the scanner ends with the bridge, its hold too.
+    #[tokio::test]
+    async fn first_messages_while_a_read_is_slow_leave_nothing_behind_the_client() {
+        let root = std::path::PathBuf::from(format!("/tmp/lbr-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bus")).unwrap();
+        let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+        let mut config = crate::Config::new(bus, crate::Sockets::under(&root.join("run")));
+        // No read but those asked for, while this runs.
+        config.rescan = Duration::from_secs(3600);
+        let shared = Arc::new(Shared::new(config, String::new(), String::new()));
+        let scanner = tokio::spawn(crate::scanning(shared.clone()));
+        let owners = Arc::strong_count(&shared);
+        let advertise = |topic: &str| {
+            serde_json::json!({"op": "advertise", "channels": [
+                {"id": 1, "topic": topic, "encoding": "json", "schemaName": "json"}
+            ]})
+            .to_string()
+        };
+        let publish = |n: u32| {
+            let mut data = vec![1];
+            data.extend_from_slice(&1u32.to_le_bytes());
+            data.extend_from_slice(serde_json::json!({"n": n}).to_string().as_bytes());
+            data
+        };
+        // A read lasts as long as this holds the lock.
+        let slow = shared.rescanning.lock().await;
+        let (out, _queue) = mpsc::channel(QUEUED);
+        let mut client = Client::new(shared.clone(), out, Arc::new(Budget::default()));
+        for n in 0..64 {
+            client.text(&advertise("kit/cycle")).await;
+            client.binary(&publish(n)).await;
+            client
+                .text(r#"{"op": "unadvertise", "channelIds": [1]}"#)
+                .await;
+        }
+        assert_eq!(
+            Arc::strong_count(&shared),
+            owners + 1,
+            "nothing but the client holds the bridge's state beside its scanner"
+        );
+        assert!(client.tasks.is_empty());
+        client.end();
+        drop(client);
+        assert_eq!(
+            Arc::strong_count(&shared),
+            owners,
+            "nothing the client asked for outlives it"
+        );
+        // Reads quick again: the waiting read runs, and a new topic is told
+        // of at once, an hour before the next read is due.
+        drop(slow);
+        let (out, _queue) = mpsc::channel(QUEUED);
+        let mut later = Client::new(shared.clone(), out, Arc::new(Budget::default()));
+        later.text(&advertise("kit/after")).await;
+        later.binary(&publish(0)).await;
+        let until = Instant::now() + Duration::from_secs(2);
+        while !shared.channels().has("kit/after") {
+            assert!(Instant::now() < until, "kit/after is not told of");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        later.end();
+        drop(later);
+        // The bridge stops: its scanner ends, and every hold with it.
+        scanner.abort();
+        let _ = scanner.await;
+        assert_eq!(Arc::strong_count(&shared), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// A frame of `bytes` bytes, numbered `n` (its time).
     fn frame(n: u64, bytes: usize) -> Arc<Frame> {
