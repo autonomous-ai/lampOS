@@ -585,7 +585,7 @@ ROS_TOPIC_GRANTS = {
 }
 ROS_SERVICE_GRANTS = {
     "voice/say": "speak", "body/mood": "body", "body/gaze": "body",
-    "think/slow": "agent", "think/fast": "agent",
+    "think/slow": "agent", "think/fast": "agent", "light/request": "light",
 }
 ROS_COMMAND_GRANTS = {"light/request": "light"}
 
@@ -627,14 +627,17 @@ def _ros_repeat(bridge: Any, topic: str, every: float = 1.0) -> None:
     threading.Thread(target=loop, name=f"simulated {topic}", daemon=True).start()
 
 
-def _ros_fake_bridge() -> Any:
+def _ros_fake_bridge(fake: Any = None) -> Any:
     """The one bridge every "ros" connection of a `FakeLamp(ros=True)` is proxied to (T9, T16):
     `crates/control/ros-allow.toml`'s own topics (never the kit's `lamp_bridge()`'s `voice/heard`
     or `tasks/status`, which it is not on), and its services, the kit's own (`FakeBody`'s
     `body/mood`, `FakeAgent`'s `think/slow`, `_say` for `voice/say`, `_think_fast`) plus `body/gaze`
-    (mapped to the door's `look`, docs/ros-door.md never had it). `light/request` is not a service
-    here any more: it is the one command topic (`ROS_COMMAND_TOPICS`), handled in
-    `FakeLamp._ros_light_claim`, not put on this bridge at all."""
+    (mapped to the door's `look`, docs/ros-door.md never had it) and `light/request`: BOTH a
+    service (colour/level/for_ms/pattern, answers `{"sent": true}`, listed under `ls`'s services)
+    and the one command topic (`ROS_COMMAND_TOPICS`, a publish is the claim, handled in
+    `FakeLamp._ros_light_claim`), as eighth's doc-vs-code found the real allow-list has both. A
+    bare bridge (`fake=None`, every test here but `FakeLamp` itself) never refuses the service for
+    private/asleep — there is no lamp state to ask."""
     bridge = FakeBridge(fast=True)
     bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kind="latest", kept=dict(_ROS_PRESENCE))
     bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")
@@ -676,6 +679,38 @@ def _ros_fake_bridge() -> Any:
         return {"ok": False, "why": "a face object or yaw and pitch of your own"}
 
     bridge.add_service("body/gaze", gaze)
+
+    def light_request(request: Any) -> dict[str, Any]:
+        # The service side of light/request (eighth's doc-vs-code, restored after fake3 dropped
+        # it): colour/level/for_ms/pattern, flat, the same refusal logic as the claim's publish
+        # (`FakeLamp._ros_light_claim`), answering {"sent": true/false}, never {"ok": ...} (the
+        # door's own wording for this one, per h1).
+        if not isinstance(request, dict):
+            return {"sent": False, "why": "a light request is an object"}
+        if fake is not None:
+            if fake.state["lamp"]["private"]:
+                return {"sent": False, "why": "the lamp is private"}
+            if fake.state["lamp"]["asleep"]:
+                return {"sent": False, "why": "the lamp is asleep"}
+        pattern = request.get("pattern")
+        least, why = PATTERN_LEAST_LEVEL.get(pattern, (1, ""))
+        level = request.get("level", least)
+        if not isinstance(level, (int, float)) or level < least:
+            return {"sent": False, "why": why or "level: too low for this pattern"}
+        colour = request.get("colour")
+        if not isinstance(colour, str):
+            return {"sent": False, "why": "colour is required"}
+        for_ms = request.get("for_ms", 10_000)
+        if not isinstance(for_ms, (int, float)):
+            return {"sent": False, "why": "for_ms is a number of milliseconds"}
+        for_ms = max(1, min(30_000, for_ms))  # the spec's own clamp: 10 s default, 30 s at most
+        shown = {"on": True, "colour": colour, "level": level}
+        if pattern:
+            shown["pattern"] = pattern
+        bridge.emit("light/drawn", shown, keep=True)
+        return {"sent": True}
+
+    bridge.add_service("light/request", light_request)
     return bridge
 
 
@@ -946,7 +981,7 @@ class FakeLamp:
             self.app_path = os.path.join(self._app_dir.name, "app.sock")
             self._app_server = await unix_serve(self._serve_app, self.app_path)
         if self.ros_on:
-            self.ros_bridge = _ros_fake_bridge()
+            self.ros_bridge = _ros_fake_bridge(self)
         return self
 
     async def __aexit__(self, *_exc) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
+import time
 
 import pytest
 from websockets.asyncio.client import connect as ws_connect
@@ -108,8 +109,16 @@ def test_ros_refuses_a_second_ros_as_the_kits_own_frames_now(tmp_path):
             conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
             try:
                 # The underlying socket now carries only Foxglove frames: a plain door-shaped
-                # {"re":...} never comes back for anything sent past "ros".
-                assert conn.topics() is not None
+                # {"re":...} never comes back for anything sent past "ros". topics() itself never
+                # waits (it reads whatever has been advertised so far); the bridge's own first
+                # advertise can still be in flight right after open_door() returns, worse on a
+                # loaded run, so poll up to 5 s for it rather than read it once at once.
+                deadline = time.monotonic() + 5
+                found = conn.topics()
+                while not found and time.monotonic() < deadline:
+                    await asyncio.sleep(0.05)
+                    found = conn.topics()
+                assert found, "no topic ever advertised within 5 s"
             finally:
                 await asyncio.to_thread(conn.close)
 
