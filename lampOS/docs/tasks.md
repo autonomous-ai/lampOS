@@ -7401,6 +7401,15 @@ cleared): one left for a full conversation's reset (the rotation, on its own
 thread) and one the gateway answered busy (tried again after `BUSY_RETRY`).
 A stop while it waits there drops it at once, `stopped`, and it is never
 sent (`a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once`).
+A turn the person stopped is never ended as a failure of its own (Fifth's
+P3 1 on #9385). Its last send answered busy, it waits `BUSY_RETRY` and the
+pump settles it as above, `stopped`
+(`a_stop_during_the_last_busy_send_is_the_persons`). Past `QUEUED_MOST`
+with the gateway not ready, it ends `stopped` when no send may have reached
+the gateway, else its stop is left unresolved
+(`a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved`); a
+send of it still under way settles it. Before, both ended it failed and the
+stop answered `not_running`.
 
 **A stop's abort goes before the pump's next wait.** The pump holds the
 session through each wait slice and takes it again a moment later; the
@@ -7469,6 +7478,8 @@ a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
 a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
 a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
 a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+a_stop_during_the_last_busy_send_is_the_persons,
+a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
 a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (each for
 OpenClaw and Hermes), and
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
@@ -9286,8 +9297,9 @@ unchanged: it drops that task, and the model is not called.
   `status` is read first. A tasks part from before that answers a stale
   guard `conflict`; the voice then reads `status` and asks once more with
   a fresh guard and request id, never more.
-  That thread reads the answer for up to `STOP_READ` (33 s), past the 32 s a
-  tasks part from before its reply wait took, and asks again only while the store is not sure. The
+  That thread reads the answer for up to `STOP_READ` (33 s), past the 32 s
+  the tasks part can take (`STOP_REQUEST_DEADLINE`: up to 30 s for the
+  engine's confirmation, `STOP_CONFIRM_MOST`, and its reply), and asks again only while the store is not sure. The
   call has one foreground budget of `STOP_WAIT` (3 s), or less if its own
   deadline is shorter, for the reads and the wait together. The stop's
   answer is waited for only what the reads left (the Reviewer's P2 7 on

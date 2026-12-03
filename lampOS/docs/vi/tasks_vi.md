@@ -4097,6 +4097,15 @@ của một cuộc hội thoại đầy (lần xoay vòng, trên luồng riêng)
 trả lời bận (thử lại sau `BUSY_RETRY`). Một lần dừng trong lúc nó chờ ở đó bỏ
 nó ngay, `stopped`, và nó không bao giờ được gửi
 (`a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once`).
+Lượt mà người dùng đã dừng không bao giờ bị kết thúc như một lỗi của chính nó
+(P3 1 của Fifth trên #9385). Lần gửi cuối của nó bị trả lời bận thì nó chờ
+`BUSY_RETRY` rồi pump xử lý như trên, `stopped`
+(`a_stop_during_the_last_busy_send_is_the_persons`). Quá `QUEUED_MOST` mà
+gateway chưa sẵn sàng thì nó kết thúc `stopped` khi chưa lần gửi nào có thể
+đã tới gateway, ngược lại lệnh dừng của nó để ở trạng thái chưa rõ
+(`a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved`); lần gửi
+của nó còn đang chạy thì chính lần gửi đó xử lý. Trước đây cả hai trường hợp
+kết thúc nó là failed và lệnh dừng trả lời `not_running`.
 
 **Lệnh hủy của lần dừng đi trước lần chờ tiếp theo của pump.** Pump giữ phiên
 trong mỗi lát chờ và lấy lại nó ngay sau đó; khóa của phiên không công bằng,
@@ -4174,6 +4183,8 @@ a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
 a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
 a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
 a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+a_stop_during_the_last_busy_send_is_the_persons,
+a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
 a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (mỗi cái cho cả
 OpenClaw và Hermes), và
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
@@ -4664,8 +4675,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   không đọc `status` trước. Một phần tasks đời trước trả lời guard cũ là
   `conflict`; khi đó giọng nói đọc `status` và hỏi thêm đúng một lần với
   guard và request id mới. Luồng
-  đó đọc câu trả lời tối đa `STOP_READ` (33 s), lâu hơn 32 s mà một phần
-  tasks đời trước, chưa có lần chờ trả lời, từng mất,
+  đó đọc câu trả lời tối đa `STOP_READ` (33 s), lâu hơn 32 s mà phần tasks
+  có thể mất (`STOP_REQUEST_DEADLINE`: tối đa 30 s chờ engine xác nhận,
+  `STOP_CONFIRM_MOST`, cộng lời trả lời),
   và chỉ hỏi lại khi kho dữ liệu chưa chắc chắn. Lần gọi có một ngân sách
   tiền cảnh là `STOP_WAIT` (3 s), hoặc ít hơn nếu deadline của nó ngắn hơn,
   cho cả các lần đọc lẫn lần chờ. Câu trả lời của lệnh dừng chỉ được chờ

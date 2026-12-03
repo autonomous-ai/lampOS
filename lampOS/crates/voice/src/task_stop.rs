@@ -10,9 +10,10 @@
 //! - request `{"op":"stop","guard":<as cancel>,"id":<task id>}`;
 //! - answer `{"id":<id>,"stop":"stopped"|"unconfirmed"|"unresolved"|"not_started"|"remote"|"cannot_stop"|"not_running"}`,
 //!   at the top level and again in `data`; `busy` while the task is being
-//!   handed over. The tasks part answers within its 3 s reply wait
-//!   (`unconfirmed` past it; one from before took up to 32 s): the lamp
-//!   speaks within [`STOP_WAIT`], and the answer is read on by itself.
+//!   handed over. The tasks part waits up to 30 s for the engine's
+//!   confirmation (`direct::STOP_CONFIRM_MOST`; `unconfirmed` past it) and
+//!   answers within 32 s: the lamp speaks within [`STOP_WAIT`], and the
+//!   answer is read on by itself.
 //!
 //! "That one", or no words, means the only work going. Several going, and
 //! words that don't single one out: the model is told to ask which one,
@@ -60,14 +61,14 @@ pub const STOPPED_BY_PERSON: &str = "stopped_by_person";
 
 /// The longest the person waits for the stop's answer before the lamp
 /// speaks. The tasks part answers `stopped` only once the engine confirmed
-/// it, and answers `unconfirmed` past its own `STOP_REPLY_WAIT` (3 s): the
-/// voice never holds the turn longer than this. Past this, the lamp says the stop was
+/// it, and answers `unconfirmed` past its own `STOP_CONFIRM_MOST` (30 s):
+/// the voice never holds the turn longer than this. Past this, the lamp says the stop was
 /// asked and is not confirmed yet ([`STOP_UNCONFIRMED_LINE`]), and the
 /// exchange goes on by itself on its own thread.
 pub const STOP_WAIT: Duration = Duration::from_secs(3);
-/// How long that thread reads the `stop` answer: past the longest a tasks
-/// part from before its 3 s reply wait took (32 s), so its reply is never
-/// cut off and a stop is never left half-asked.
+/// How long that thread reads the `stop` answer: past the longest the
+/// tasks part takes (32 s, its `STOP_REQUEST_DEADLINE`), so its reply is
+/// never cut off and a stop is never left half-asked.
 pub const STOP_READ: Duration = Duration::from_secs(33);
 /// Time between one try and the next while the tasks part is not sure.
 const AGAIN_AFTER: Duration = Duration::from_millis(100);
@@ -1220,8 +1221,8 @@ mod tests {
         assert_eq!(outcome_of(Some(&unknown)), "refused");
     }
 
-    /// A tasks part from before its reply wait may take 32 s to answer a
-    /// stop: its answer is read for
+    /// The tasks part may take 32 s to answer a stop (up to 30 s for the
+    /// engine's confirmation): its answer is read for
     /// at least 33 s, on a thread of its own, and the lamp speaks within
     /// the wait, saying the stop is not confirmed yet; the late answer is
     /// still read whole.

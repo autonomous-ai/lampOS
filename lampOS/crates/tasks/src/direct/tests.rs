@@ -43,6 +43,8 @@ pub(crate) struct FakeState {
     on_send: Option<OnSend>,
     /// The next send is refused after `on_send`, never taken (a 4xx).
     refused_after_hook: bool,
+    /// The next send is answered busy after `on_send`, never taken.
+    busy_after_hook: bool,
     /// The next send's link breaks after `on_send`, the turn never taken
     /// (Hermes's POST closed before the server took any run).
     lost_after_hook: bool,
@@ -173,6 +175,9 @@ impl AgentSession for Fake {
         state.on_send = hook;
         if std::mem::take(&mut state.refused_after_hook) {
             return Err(Error::Refused("the gateway refused the turn".into()));
+        }
+        if std::mem::take(&mut state.busy_after_hook) {
+            return Err(Error::Busy(SESSION_CHANGED.into()));
         }
         if std::mem::take(&mut state.lost_after_hook) {
             return Err(Error::Lost(
@@ -409,6 +414,8 @@ both_engines!(
     a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
     a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
     a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once,
+    a_stop_during_the_last_busy_send_is_the_persons,
+    a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved,
     a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
     a_stop_whose_abort_reply_is_lost_stays_the_persons,
@@ -1756,6 +1763,71 @@ fn a_stop_while_its_turn_waits_on_a_rotation_drops_it_at_once(engine: Engine) {
         (seen.state.as_str(), seen.answer.as_str()),
         ("stopped", STOPPED_BY_PERSON)
     );
+}
+
+/// Fifth's P3 1 on #9385: the person stops a turn during its last send,
+/// which the gateway answers busy. The stop is theirs (`stopped`), never
+/// `not_running` for a turn failed for busy, and the turn is never sent.
+fn a_stop_during_the_last_busy_send_is_the_persons(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = (1..SEND_TRIES_MOST)
+        .map(|_| Error::Busy(SESSION_CHANGED.into()))
+        .collect();
+    fake.state().on_send = Some(gate.hook());
+    fake.state().busy_after_hook = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("last send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert!(lamp.fake.state().sent.is_empty(), "sent after the stop");
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+}
+
+/// Fifth's P3 1 on #9385: the person stops a turn whose send broke after
+/// the gateway may have taken it, and the gateway then stays down past
+/// [`QUEUED_MOST`]. The stop is unresolved, as when the pump settles it,
+/// never `not_running` for a turn expired as not ready.
+fn a_stop_of_a_maybe_taken_turn_past_the_queued_bound_is_unresolved(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().lost_after_hook = true;
+    let lamp = started_with(fake, Duration::from_secs(600), Duration::from_millis(800));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    lamp.fake.state().not_ready = u32::MAX;
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Unresolved);
+    assert!(lamp.fake.state().sent.is_empty(), "sent after the stop");
+    assert_ne!(lamp.direct.observe(&agent).unwrap().state, "failed");
 }
 
 /// The independent read's Q1 on 2254a9879d: a stop left unresolved (the

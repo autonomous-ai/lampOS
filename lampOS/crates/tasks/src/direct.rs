@@ -1380,10 +1380,26 @@ impl Direct {
             } else {
                 since
             };
-            if from.elapsed() >= most {
-                run.end = Some(End::Failed(QUEUED_NOT_READY.into()));
-                ended.push(run.name.clone());
+            if from.elapsed() < most {
+                continue;
             }
+            // Stopped by the person: never a failure of its own (Fifth's
+            // P3 1 on #9385). Its send under way settles it; one the
+            // gateway may have taken leaves the stop unresolved, as
+            // `hand_over_stopped` does; else nothing runs it.
+            if run.stop_asked {
+                if run.sending {
+                    continue;
+                }
+                if run.maybe_taken {
+                    run.unresolved_since = Some(Instant::now());
+                } else {
+                    run.end = Some(End::Stopped);
+                }
+                continue;
+            }
+            run.end = Some(End::Failed(QUEUED_NOT_READY.into()));
+            ended.push(run.name.clone());
         }
         drop(inner);
         for name in ended {
@@ -1670,7 +1686,10 @@ impl Direct {
             // Not taken, and not being sent while it waits: a stop
             // meanwhile drops it at once.
             run.sending = false;
-            if run.tries < SEND_TRIES_MOST {
+            // Stopped by the person: never failed for busy (Fifth's P3 1
+            // on #9385); the pump settles it after the pause
+            // ([`Self::hand_over_stopped`]).
+            if run.tries < SEND_TRIES_MOST || run.stop_asked {
                 inner.retry_at = Some(Instant::now() + BUSY_RETRY);
                 return;
             }
