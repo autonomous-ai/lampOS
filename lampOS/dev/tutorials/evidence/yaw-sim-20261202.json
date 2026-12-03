@@ -1,0 +1,19 @@
+{
+  "source_head": "d9c1e755c636807026bc4954c663d00de9b9a461",
+  "page_sha256": "728bd023a2efacc35eacbee95f14e30ee7a953ad0ba0cbd46bdb16085a3021e9",
+  "status": "PASS",
+  "sim_only": true,
+  "yaw_span_degrees": 2.844,
+  "return_error_degrees": 0.139,
+  "joint_samples": 27,
+  "events": [
+    {
+      "state": "began",
+      "elapsed_s": 0.004
+    },
+    {
+      "state": "over",
+      "elapsed_s": 2.004
+    }
+  ]
+}
