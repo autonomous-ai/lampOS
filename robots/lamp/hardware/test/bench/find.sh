@@ -1,0 +1,2 @@
+K="-n -o UserKnownHostsFile=$HOME/.factory-lamp/kh-force-update -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
+sshpass -p orangepi ssh $K orangepi@192.168.111.176 'P(){ echo orangepi | sudo -S -p "" "$@"; }; uptime -p; ip -4 -br a | grep -v lo; getent hosts lamp-b681.local || echo "b681 not on mDNS"; for i in 1 2; do P wpa_cli -i wlan0 scan >/dev/null; sleep 7; echo "hotspots: $(P wpa_cli -i wlan0 scan_results | grep -oE "lamp-[0-9a-f]{4}$" | sort -u | tr "\n" " ")"; done'
