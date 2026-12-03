@@ -461,16 +461,17 @@ pub fn hermes(
     }
 }
 
-/// Whether the lamp itself has an agent its record (`install`, none for
-/// no record) does not say installed (#9210): a missing or `absent` record
-/// over the agent's command there (`command`: a running gateway runs that
-/// command, so it tells that too); a `failed` one only with its gateway
-/// unit active as well (`gateway`, asked only then), since a failed
-/// install may leave a command behind. Any other record says it itself.
+/// Whether the lamp itself runs an agent its record (`install`, none for
+/// no record) does not say installed (#9210): a missing, `absent` or
+/// `failed` record over the agent's command there (`command`) with its
+/// gateway unit active as well (`gateway`, asked only then). A command
+/// alone is not enough: an install that stopped part way (npm placed it,
+/// its check never finished) or failed may leave one behind, and the app
+/// must still be offered the install (Seventh's HOLD on #9578). Any other
+/// record says it itself.
 pub fn runs(install: Option<&str>, command: bool, gateway: impl FnOnce() -> bool) -> bool {
     match install.unwrap_or("absent") {
-        "absent" => command,
-        "failed" => command && gateway(),
+        "absent" | "failed" => command && gateway(),
         _ => false,
     }
 }
@@ -1047,12 +1048,13 @@ mod tests {
         .unwrap();
     }
 
-    /// #9210: a running agent is never told `not_installed`: no record or
-    /// an `absent` one over its command there (an older build's, not
-    /// this build's pins) is `installed`, with no version and the record's
-    /// time, a tap waiting on it too; a `failed` one only with its gateway
-    /// unit active as well, asked only then; off stays `off`. Nothing
-    /// there: as before.
+    /// #9210: a running agent is never told `not_installed`: no record, an
+    /// `absent` or a `failed` one over its command there (an older build's,
+    /// not this build's pins) with its gateway unit active is `installed`,
+    /// with no version and the record's time, a tap waiting on it too. A
+    /// command with no active gateway (an install stopped part way) is told
+    /// as its record says, so the app's tap is still offered (Seventh's
+    /// HOLD on #9578); off stays `off`. Nothing there: as before.
     #[test]
     fn a_running_agent_is_never_told_not_installed() {
         let root = tempfile::tempdir().unwrap();
@@ -1081,12 +1083,22 @@ mod tests {
             at_unix_ms,
         };
         let told = engines.read_with(records.path(), &never);
+        assert_eq!(
+            (told[HERMES].state.as_str(), told[OPENCLAW].state.as_str()),
+            ("not_installed", "not_installed")
+        );
+        let up = |_: &str| true;
+        let told = engines.read_with(records.path(), &up);
         assert_eq!(told[HERMES], installed(None));
         assert_eq!(told[OPENCLAW], installed(None));
         write_record(records.path(), &record("absent", None));
+        assert_eq!(
+            engines.read_with(records.path(), &never)[HERMES].state,
+            "not_installed"
+        );
         engines.pending.store(true, Ordering::Relaxed);
         assert_eq!(
-            engines.read_with(records.path(), &never)[HERMES],
+            engines.read_with(records.path(), &up)[HERMES],
             installed(Some(42))
         );
         engines.pending.store(false, Ordering::Relaxed);
@@ -1104,7 +1116,11 @@ mod tests {
             engines.read_with(records.path(), &active)[HERMES],
             installed(Some(42))
         );
-        assert_eq!(*asked.borrow(), [crate::hermes_gateway::UNIT]);
+        // OpenClaw has no record (`absent`), so its gateway is asked too.
+        assert_eq!(
+            *asked.borrow(),
+            [crate::hermes_gateway::UNIT, crate::openclaw_install::UNIT]
+        );
         let off = Engines {
             hermes_on: false,
             ..engines.clone()

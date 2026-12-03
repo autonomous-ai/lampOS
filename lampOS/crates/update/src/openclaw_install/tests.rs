@@ -475,13 +475,13 @@ const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-openclaw 
      OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state \
      PATH=/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin SHELL=/bin/sh ";
 
-/// #9210: OpenClaw's command there, an older build's (not [`present`]),
-/// is never recorded missing: at start with no record it is `installed`
-/// with no version; an `absent` record an earlier build left over it is
-/// repaired at the next round, one whose window is closed and one that
-/// waits for Harness alike. With no command, `absent` as before.
+/// #9210 (Seventh's HOLD on #9578): OpenClaw's command there, an older
+/// build's or one an install left part way (not [`present`]), never
+/// changes the record: `absent` at start and at a round, one whose window
+/// is closed and one that waits for Harness alike, so the app's tap is
+/// taken. Whether it runs is told from its gateway (`engines::runs`).
 #[test]
-fn a_running_openclaw_is_never_recorded_absent() {
+fn openclaws_command_alone_never_records_it_installed() {
     let lamp = Lamp::new();
     at_start(lamp.root(), &lamp.records(), true, sk(true), 1);
     assert_eq!(lamp.said().unwrap().install, "absent");
@@ -492,7 +492,7 @@ fn a_running_openclaw_is_never_recorded_absent() {
     assert!(!present(lamp.root(), sk(true)));
     at_start(lamp.root(), &lamp.records(), true, sk(true), 2);
     let said = lamp.said().unwrap();
-    assert_eq!((said.install.as_str(), said.version), ("installed", None));
+    assert_eq!((said.install.as_str(), said.version), ("absent", None));
     write(&lamp.records(), OpenclawInstall::new("absent", None, 3));
     let runs = Runs::new(&lamp);
     after_round(
@@ -505,10 +505,10 @@ fn a_running_openclaw_is_never_recorded_absent() {
         Err("not its window".to_owned()),
         &mut quiet(),
     );
-    assert_eq!(lamp.said().unwrap().install, "installed", "window closed");
+    assert_eq!(lamp.said().unwrap().install, "absent", "window closed");
     write(&lamp.records(), OpenclawInstall::new("absent", None, 5));
     round(&lamp, &mut Fake::default(), true, 6);
-    assert_eq!(lamp.said().unwrap().install, "installed", "no Harness");
+    assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
 }
 
 /// On by default on a product lamp, as Hermes, with the names the contract

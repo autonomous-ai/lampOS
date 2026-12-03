@@ -911,16 +911,17 @@ lamp's own machine has (below; no fixed list, the lead's rule of 12 Nov:
 `at_unix_ms` is the record's, absent with `off` and with no record.
 
 A running agent is never said `not_installed` (#9210; lamp-update's
-`engines::runs`): with no record or an `absent` one, Hermes's or
-OpenClaw's command there (`/var/lib/lampos-hermes/.local/bin/hermes`,
+`engines::runs`): with no record, an `absent` or a `failed` one, Hermes's
+or OpenClaw's command there (`/var/lib/lampos-hermes/.local/bin/hermes`,
 `/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw`, at any
-version: an older build's, the one its gateway runs) makes it `installed`,
-with no `version`, even while a tap waits; a `failed` record only with its
-gateway unit (`lamp-hermes-gateway`, `lamp-openclaw-gateway`) active as
-well (`systemctl is-active`, within 2 s, asked only then). The record
-itself is never written `absent` over the command: at `serve`'s start, at
-each round (one that installs nothing too) and in the one-shot's
-fallbacks it reads `installed` with no `version` until this build's
+version: an older build's, the one its gateway runs) with its gateway unit
+(`lamp-hermes-gateway`, `lamp-openclaw-gateway`) active as well
+(`systemctl is-active`, within 2 s, asked only then) makes it
+`installed`, with no `version`, even while a tap waits. A command alone
+is not enough: an install that stopped part way (npm placed the command,
+its config check never finished) is told as its record says, so the app
+still offers the install (Seventh's HOLD on #9578). The record itself
+is never changed by the command: it stays `absent` until this build's
 install writes its own (`docs/install.md`).
 
 `openclaw` is said as `hermes` is, always (#6240; V2's ask of 12 Nov,
