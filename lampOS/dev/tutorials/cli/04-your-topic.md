@@ -39,10 +39,13 @@ It prints:
 
 Mirror's URL uses your lamp's address. Find `demo/team` in its topic list and watch
 `ready`. Publish `{"ready":false}` to the same topic to update it.
+`lm sim` shows a placeholder page with no topic list: there, the echo is your check.
 `sent on` confirms transmission; the echo or Mirror checks what a listener receives.
 
 For an event, start `lm echo demo/team_event` in a second connected terminal first, then
-publish twice: the first makes the topic, and a listener may miss it.
+publish twice: the first makes the topic, and a listener may miss it. Until then the listener
+says `no topic 'demo/team_event' on this lamp yet, waiting for it`, and the first publish
+also notes `demo/team_event is new: nobody listened to it yet`. Both are expected.
 
 ```sh
 lm pub demo/team_event '{"button":"pressed"}'
