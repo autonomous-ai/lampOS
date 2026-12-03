@@ -99,7 +99,7 @@ test('the sound rows ask the page for the sound and say what was sent; with no p
   assert.equal(sent[0][0], 'hum');
   assert.ok(sent[0][1].equals(humWav()));
   assert.equal(answer, `lamp.sound('hum')  // audio: ${humWav().length.toLocaleString('en-US')} bytes to this page (a stand-in for the lamp's hum)`);
-  assert.match(await run('sound', () => 0), /^lamp\.sound\('hum'\)  \/\/ no sound sent: turn on 'Hear the lamp in this page'$/);
+  assert.match(await run('sound', () => 0), /^lamp\.sound\('hum'\)  \/\/ no sound sent: turn on 'Sound'$/);
   assert.equal(await run('sound'), "lamp.sound('hum')", 'no page, no note');
   // The clip: the very WAV the row kept on the lamp.
   sent.length = 0;
@@ -109,7 +109,7 @@ test('the sound rows ask the page for the sound and say what was sent; with no p
   assert.match(kept, /a 300 ms quiet tone\) -> \{.*\}  \/\/ audio: 14,444 bytes to this page \(the clip saved on the lamp\)$/);
   await run('sound_remove');
   // The labels the lead fixed, each at most 200 characters.
-  assert.equal(row('say').hint, "spoken by your browser when 'Hear the lamp in this page' is on (the lamp's real voice sounds different; the stand-in voice may speak it too)");
+  assert.equal(row('say').hint, "spoken by your browser when 'Sound' is on (the lamp's real voice sounds different; the stand-in voice may speak it too)");
   assert.match(row('sound').hint, /^a stand-in for the lamp's hum/);
   assert.match(row('turn_start').hint, /^the virtual lamp has no model unless it runs with --real-voice, so otherwise it gives no spoken answer and the log says done; a real lamp answers aloud$/);
   for (const c of CONTROLS) for (const key of ['hint', 'hintReal']) assert.ok(!c[key] || c[key].length <= 200, `${c.id} ${key}`);
@@ -125,7 +125,7 @@ test('a page with "Hear the lamp in this page" on gets the sound it pressed, a p
   // Off on every connection: a press before the switch sends nothing, and says so.
   const before = await listener.press('sound');
   assert.equal(listener.audio().length, 0);
-  assert.match(before.call, /no sound sent: turn on 'Hear the lamp in this page'/);
+  assert.match(before.call, /no sound sent: turn on 'Sound'/);
   const answered = await listener.hear(true);
   assert.deepEqual([answered.on, answered.language], [true, 'en'], 'on, and the lamp\'s language for the browser\'s voice');
   const hum = await listener.press('sound');
