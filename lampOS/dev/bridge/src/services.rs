@@ -103,6 +103,23 @@ impl Sockets {
             sight: run.join("lampos-eyes/sight.jpg"),
         }
     }
+
+    /// The stream sockets `lamp/socket` may reach: those the kit's own
+    /// services call (voice/say, actions/call, skills/call, schedule/call,
+    /// eyes/who, tasks/call, think/fast), each as its line protocol is. No
+    /// other socket: the helpers that restart the lamp or change its Wi-Fi,
+    /// keys, settings, apps or skills are root's, never the kit's.
+    pub fn streams(&self) -> [PathBuf; 7] {
+        [
+            self.say.clone(),
+            self.actions.join("call.sock"),
+            self.skills.join("call.sock"),
+            self.schedule.clone(),
+            self.who.clone(),
+            self.tasks.join("request.sock"),
+            self.think_fast.clone(),
+        ]
+    }
 }
 
 impl Default for Sockets {
@@ -257,7 +274,7 @@ pub(crate) async fn call(
         // Admission returns task_id and store; progress and final words are
         // correlated on the separate think/slow/events channel.
         Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
-        Service::LampSocket => any_socket(&request).await,
+        Service::LampSocket => any_socket(sockets, &request).await,
         // Answered by `crate::apps`, which holds the apps.
         Service::AppsDeploy
         | Service::AppsStart
@@ -452,19 +469,36 @@ async fn tools(folder: &Path) -> Result<Value, String> {
     }
 }
 
-/// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to any
-/// stream socket, and every reply line until it closes, `lines` lines came
-/// (1,000 at most) or `timeout_ms` passed (5 s unless given, 10 min at
-/// most). Each line as JSON, or as a string when it is not JSON. A wait
-/// that runs out with no line fails the call; one that runs out after some
-/// says `"timed_out": true` with them. A reply over 1 MiB in all fails it.
-async fn any_socket(request: &Map<String, Value>) -> Result<Value, String> {
+/// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to one of
+/// the kit's stream sockets ([`Sockets::streams`], named exactly: any other
+/// path is refused before anything connects), and every reply line until it
+/// closes, `lines` lines came (1,000 at most) or `timeout_ms` passed (5 s
+/// unless given, 10 min at most). Each line as JSON, or as a string when it
+/// is not JSON. A wait that runs out with no line fails the call; one that
+/// runs out after some says `"timed_out": true` with them. A reply over
+/// 1 MiB in all fails it.
+async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
         return Err("path is the socket's absolute path".into());
     };
     let path = Path::new(path);
     if !path.is_absolute() {
         return Err("path is the socket's absolute path".into());
+    }
+    let streams = sockets.streams();
+    if !streams
+        .iter()
+        .any(|stream| stream.as_os_str() == path.as_os_str())
+    {
+        let named: Vec<String> = streams
+            .iter()
+            .map(|stream| stream.display().to_string())
+            .collect();
+        return Err(format!(
+            "{}: lamp/socket reaches only the kit's sockets: {}",
+            path.display(),
+            named.join(", ")
+        ));
     }
     let line = match request.get("line") {
         Some(Value::String(text)) => text.clone().into_bytes(),

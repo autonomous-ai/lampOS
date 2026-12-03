@@ -1837,9 +1837,9 @@ SERVICES = {
     },
     "lamp/socket": {
         "socket": None,
-        "does": "Fully open: one line to any stream socket on the lamp, and every line it answers.",
+        "does": "One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.",
         "request": [
-            ("path", "string", "The socket's absolute path."),
+            ("path", "string", "The socket's absolute path: one of the kit's, exactly."),
             ("line", "JSON or string", "What to send: JSON as JSON, a string as it is; a line end is added."),
             ("timeout_ms", "integer", "How long to wait for lines: {socket_default_ms} unless given, at most {socket_longest_ms}."),
             ("lines", "integer", "The most lines to read, at most {most_lines}."),
@@ -1912,7 +1912,7 @@ def render_services(services: dict) -> str:
     for name in names:
         spec = SERVICES[name]
         where = socket_of(spec)
-        where_text = f"`/run/{where}`" if where else ("any" if name == "lamp/socket" else "the bridge")
+        where_text = f"`/run/{where}`" if where else ("the kit's" if name == "lamp/socket" else "the bridge")
         lines.append(f"| [`{name}`](#{anchor(name)}) | {first_sentence(fmt(spec['does']))} | {where_text} |")
     for name in names:
         spec = SERVICES[name]

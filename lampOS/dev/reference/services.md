@@ -26,7 +26,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe`… | `/run/lampos-tasks/request.sock` |
 | [`think/fast`](#topic-think-fast) | Ask the voice's own chat model one question, with the lamp's credential added on the lamp: about a second. | `/run/lampos-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). | the bridge |
-| [`lamp/socket`](#topic-lamp-socket) | Fully open: one line to any stream socket on the lamp, and every line it answers. | any |
+| [`lamp/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
 | [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure… | the bridge |
 | [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished. | the bridge |
 | [`apps/stop`](#topic-apps-stop) | Stop a program: SIGTERM, SIGKILL 2 s later. | the bridge |
@@ -294,11 +294,11 @@ lamp.call("think/slow", {"task": "Check tomorrow's weather"})
 
 ## `lamp/socket`
 
-Fully open: one line to any stream socket on the lamp, and every line it answers.
+One line to one of the kit's own stream sockets, and every line it answers. Those are the sockets the other services call (`voice/say`, `actions/call`, `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`), named exactly; any other path is refused before anything connects.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `path` | string | The socket's absolute path. |
+| `path` | string | The socket's absolute path: one of the kit's, exactly. |
 | `line` | JSON or string | What to send: JSON as JSON, a string as it is; a line end is added. |
 | `timeout_ms` | integer | How long to wait for lines: 5,000 unless given, at most 600,000. |
 | `lines` | integer | The most lines to read, at most 1,000. |
