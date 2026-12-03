@@ -41,6 +41,8 @@ for arg in "$@"; do [ "$prev" = --body ] && [ "$arg" = mujoco ] && body=(--mujoc
 # says so in one line and the stand-in voice answers. LAMP_VOICE=off starts the lamp without it. No host sound device here: --no-speaker.
 voice=(--no-speaker)
 if [ "${LAMP_VOICE:-on}" = on ]; then voice+=(--page-audio --controls --real-voice=second); fi
+# The real lamp-skills, lamp-actions and lamp-schedule (started below with LAMP_SKILLS on): lamp-sim sets the voice's skills and schedule switches only then.
+if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -x /usr/local/bin/lamp-actions ] && [ -x /usr/local/bin/lamp-schedule ] && [ -d /opt/lampos/builtin-skills ]; then voice+=(--services-outside); fi
 # The lamp's own agent, OpenClaw (below): lamp-sim is told the REAL lamp-tasks serves DIR/tasks, so no stand-in brain answers `agent.task`.
 agent=()
 OC=/var/lib/lampos-openclaw
@@ -86,6 +88,7 @@ if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-actions ]; then
   mkdir -p -m 700 "$dir/actions"
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( LAMP_SCHEDULE_TOOLS=on LAMP_SCHEDULE_SOCKET="$dir/schedule/call.sock" LAMP_SCHEDULE_EVERY=on LAMP_SCHEDULE_MOVE=on LAMP_TIMER_ASKS_HOW_LONG=on LAMP_REMINDERS_HIDDEN_COUNT=on \
+    LAMP_SHORT_DONE=on LAMP_VOLUME_KEPT=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-actions --dir "$dir/actions" --bus-root "$dir/bus" >> "$PRIV/actions.log" 2>&1 ) &
   ACTIONSPID=$!
 fi
@@ -96,7 +99,7 @@ if [ "${LAMP_SKILLS:-on}" = on ] && [ -x /usr/local/bin/lamp-skills ] && [ -d /o
     /usr/local/bin/lamp-skills install --dir "$dir/skills" --state-dir "$dir/skills-state" "${s%/}" >> "$PRIV/skills-install.log" 2>&1 || true
   done
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
-  ( LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on \
+  ( LAMP_SKILLS_ASK=skip LAMP_SKILL_ROUTINES=on LAMP_OUTPUT_CAPS=on LAMP_LIGHT_REQUESTS=on LAMP_BODY_POSE_ASK=on LAMP_SKILL_READS=on LAMP_SKILL_LINK_NOTE=on LAMP_PRIVATE_ROOM=on LAMP_TOLD_WHEN_ASKED=on LAMP_GUARD_WORDS_V2=on LAMP_REQUESTED_AUDIO=on \
     exec /usr/local/bin/lamp-skills --dir "$dir/skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/skills.log" 2>&1 ) &
   SKILLSPID=$!

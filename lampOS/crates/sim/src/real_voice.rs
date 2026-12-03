@@ -455,6 +455,12 @@ const TASKS_SWITCHES: &[(&str, &str)] = &[
     ("LAMP_TASK_NEWS", "skill"),
 ];
 
+/// Whether `lamp-sim run` was told the real lamp-skills, lamp-actions and lamp-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
+/// passes it when it starts them, so `LAMP_SKILLS=off` does not): the voice's skills and schedule switches are set only then.
+pub fn services_outside(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--services-outside")
+}
+
 /// The lamp's built-in skills for the real voice, as the product unit sets them: `LAMP_USE_SKILL=on` and the folder lamp-skills writes the skills' functions to
 /// (`DIR/skills-tools`; `/run/lampos-skills` on a lamp). The skills themselves are in `DIR/skills`, served by the lamp-skills the container's entrypoint runs.
 pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
@@ -3214,6 +3220,17 @@ mod tests {
             "LAMP_SAY_SOCKET".to_owned(),
             "/lamp/dir/say.sock".to_owned()
         )));
+    }
+
+    #[test]
+    fn the_skills_and_schedule_switches_wait_for_the_services_outside() {
+        let none: Vec<String> = vec!["run".into(), "--real-voice=second".into()];
+        let outside: Vec<String> = vec!["run".into(), "--services-outside".into()];
+        assert!(
+            !services_outside(&none),
+            "a plain real-voice run has no lamp-skills behind it"
+        );
+        assert!(services_outside(&outside));
     }
 
     #[test]
