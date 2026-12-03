@@ -8,7 +8,7 @@ See your lamp in Mirror and make your first Python connection.
 
 ## Background
 
-Mirror is the lamp’s live dashboard. Python connects to the same bridge through `lampos-kit` 0.1.35. These first-release tools let you inspect the lamp and run Python programs from your laptop.
+Mirror is the lamp’s live dashboard. Python connects to the same bridge through `lampos-kit` 0.1.36. These first-release tools let you inspect the lamp and run Python programs from your laptop.
 
 ## Before you start
 
@@ -33,14 +33,14 @@ mkdir -p lamp-tutorials
 cd lamp-tutorials
 python3 --version
 python3 -m venv .venv
-.venv/bin/python -m pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.35/lampos_kit-0.1.35-py3-none-any.whl
+.venv/bin/python -m pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.36/lampos_kit-0.1.36-py3-none-any.whl
 .venv/bin/python -m pip check
 export LAMP=lamp-xxxx.local
 ```
 
 The version command must report Python 3.10 or later. The check should print `No broken requirements found.` Use `.venv/bin/python` for every tutorial: there is no activation or sourcing step. Replace the `LAMP` value with your lamp’s address. For a local forwarded address such as `127.0.0.1:18765`, use that same value for `LAMP`. A new terminal needs that `export` again, but not another install. Keep your tutorial files next to `.venv`.
 
-Install the published 0.1.35 release wheel from GitHub using the command above. Its name to pip is `lampos-kit`; Python still uses `import lamp`, and the command is still `lm`. PyPI’s `lamp` is a different project. `.venv/bin/lm --version` shows your installed version. If the release wheel is not yet available, ask the organizer when the release will be ready.
+Install the published 0.1.36 release wheel from GitHub using the command above. Its name to pip is `lampos-kit`; Python still uses `import lamp`, and the command is still `lm`. PyPI’s `lamp` is a different project. `.venv/bin/lm --version` shows your installed version. If the release wheel is not yet available, ask the organizer when the release will be ready.
 
 For a forwarded address such as `127.0.0.1:18765`, use that address for Mirror and `LAMP`. The GitHub wheel URL stays the same. If `venv` is unavailable, install your distribution’s Python venv support; do not use `sudo pip`.
 
