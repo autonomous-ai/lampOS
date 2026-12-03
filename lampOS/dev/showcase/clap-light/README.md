@@ -18,7 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `lm sim`, send two claps from a second terminal:
+On `lm sim`, send two claps from another terminal (venv on, same `LAMP`):
 
 ```sh
 for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done
