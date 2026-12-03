@@ -16,4 +16,4 @@ Repeat for every assigned lamp and spare. Record results beside its label.
   light and joyful line. Record both results. A successful push is not a voice pass.
 
 Teams start at [the repository README](https://github.com/autonomous-ai/lampOS).
-The kit is tested on macOS; Linux and Windows are not tested yet.
+The kit's tests pass on macOS and Linux (Python 3.10 and 3.12); Windows is not tested yet.
