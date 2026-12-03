@@ -4,6 +4,8 @@
 
 ## A first program
 
+Save it as `hello.py`, then run `python hello.py`:
+
 ```python
 import lamp
 
@@ -39,7 +41,7 @@ the ring shows it: True
 | `lamp.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
 | `lamp.light(colour, level, seconds=None)` | The ring's light, ten colours, levels 1 to 5, given back after; `glow.shown` |
 | `lamp.say(text)` | Words aloud, as written; returns the outcome |
-| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, in about a second; `persona=False` for a plain model call |
+| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model; `persona=False` for a plain model call |
 | `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes, then its answer |
 | `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
 | `lamp.latest(topic)` | A topic's kept value |
