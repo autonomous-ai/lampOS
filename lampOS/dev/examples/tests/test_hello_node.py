@@ -108,3 +108,20 @@ def test_hello_asks_no_nod_of_a_lamp_without_body_gesture(bridge):
     assert run.returncode == 1, run
     assert run.stderr == "no topic body/gesture on this lamp\n"
     assert asked == []
+
+
+@pytest.mark.skipif(not node or node_major() < 22, reason="needs Node 22 or newer")
+def test_hello_takes_no_earlier_nods_end_for_its_own(bridge):
+    # Reviewer-three's HOLD on #9574 (3 Dec): an earlier nod's "over" resolved this nod, so a drop exited 0.
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+
+    def mood(request):
+        bridge.emit("body/gesture", {"name": "nod", "state": "over"})  # the end of a nod already playing
+        bridge.emit("body/gesture", {"name": "nod", "state": "dropped", "why": "a hand holds it"})
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
+    run = subprocess.run([node, str(HELLO)], env={"LAMP": f"127.0.0.1:{bridge.port}"}, capture_output=True, text=True, timeout=20)
+    assert run.returncode == 1, run
+    assert run.stderr == "the nod was not played: dropped, a hand holds it\n"
+    assert "demo/hello" not in run.stdout

@@ -61,13 +61,16 @@ async function main() {
   // A nod is asked of the service body/mood, which answers at once; what became
   // of it comes on the topic body/gesture, so listen there before asking.
   // listen() checks body/gesture is there before the nod is asked, so a lamp without it moves not at all.
-  let nod;
+  // Only an "over" after this nod's own "began" counts: a nod already playing may end first.
+  // The topic names no caller, so a nod another program asks at the same moment can't be told apart.
+  let nod, began = false;
   const nodded = new Promise((played, notPlayed) => (nod = { played, notPlayed }));
   listen("body/gesture", (gesture) => {
     if (gesture.name !== "nod") return;           // the body's own idle and shifts come here too
     console.log("body/gesture:", JSON.stringify(gesture));
-    if (gesture.state === "over") nod.played();   // it played
-    else if (gesture.state !== "began") {         // dropped: it didn't, and why
+    if (gesture.state === "began") began = true;
+    else if (gesture.state === "over") { if (began) nod.played(); }  // it played
+    else {                                        // dropped: it didn't, and why
       nod.notPlayed(new Error(`the nod was not played: ${gesture.state}${gesture.why ? `, ${gesture.why}` : ""}`));
     }
   });
