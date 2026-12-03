@@ -685,7 +685,7 @@ await ros.flush();
 await ros.close();
 ```
 
-This needs the `bus` grant on the pairing (the owner ticks it in the app) and the layer on at the lamp (`LAMP_CONTROL_ROS=on` for `lamp-control`; it is off by default, and off on the virtual lamp until you set it); without either `connect()` is refused `no_grant` or `off`.
+This needs the `bus` grant on the pairing (the owner ticks it in the app) and the layer on at the lamp (off by default on a real lamp: `LAMP_CONTROL_ROS=on` for `lamp-control`; on in the virtual desktop lamp, whose pairing holds `bus`); without either `connect()` is refused `no_grant` or `off`.
 
 The calls, each as the Python SDK's `lampos.ros` (the same names in camelCase, timeouts in milliseconds, a Promise where Python blocks):
 
