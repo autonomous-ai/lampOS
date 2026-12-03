@@ -90,7 +90,7 @@ def dance_when_it_fits():
             moves = 0
         presence, at = seen.get("presence", ({}, 0.0))
         someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        resting = seen.get("voice", ({"state": "resting"}, 0.0))[0].get("state") == "resting"  # none said: at rest
         loudness = recent(loud)
         if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
             continue                                 # fresh music, someone here, nobody talking with the lamp
@@ -116,7 +116,7 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `ears/classes` scores each half second for music: of the last 8 s, 80% must be music, the newest under 1.5 s old, with someone seen in the last 3 s and the voice resting; a sense gone quiet ends the song.
+1. `ears/classes` scores each half second for music: of the last 8 s, 80% must be music, the newest under 1.5 s old, with someone seen in the last 3 s and the voice resting (a lamp whose voice has said nothing since its bridge began sends no `voice/state`: none is resting); a sense gone quiet ends the song.
 2. The beat is the lag (0.4 to 1 s) at which rises in `ears/level`'s loudness repeat best; the loudness over the room's quiet sets the size.
 3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`) with `lamp.move`, which waits until it has played: the moment someone starts talking to the lamp, the dance gives way, and `lamp.move` says why ("ended: by conversation").
 

@@ -68,7 +68,7 @@ def dance_when_it_fits():
             moves = 0
         presence, at = seen.get("presence", ({}, 0.0))
         someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        resting = seen.get("voice", ({"state": "resting"}, 0.0))[0].get("state") == "resting"  # none said: at rest
         loudness = recent(loud)
         if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
             continue                                 # fresh music, someone here, nobody talking with the lamp

@@ -53,6 +53,7 @@ class FakeLamp(FakeBridge):
         self.activity = "away"
         self.sitting_since = None
         self.voice = "resting"
+        self.voice_kept = True  # False: no voice/state kept, as a lamp whose voice has said nothing since its bridge began
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
@@ -147,7 +148,7 @@ class FakeLamp(FakeBridge):
 
     def set_voice(self, state: str) -> None:
         """The voice's state; turning into a conversation ends an unprompted move playing."""
-        was, self.voice = self.voice, state
+        was, self.voice, self.voice_kept = self.voice, state, True
         playing = self._playing
         if state in TALKING and was not in TALKING and playing and playing["priority"] in ("skill", "idle"):
             playing["ended"] = True
@@ -176,6 +177,8 @@ class FakeLamp(FakeBridge):
             "air/state": {"co2_ppm": int(self.co2), "feel": "fresh" if self.co2 < 800 else "fine" if self.co2 < 1200 else "stuffy",
                           "temperature": 30.0, "humidity": 40.0, "pm2_5": 5.0},
         })
+        if not self.voice_kept:
+            self.kept.pop("voice/state", None)
 
     def _tick(self) -> None:
         n = 0
