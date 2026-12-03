@@ -2,7 +2,7 @@
 # servo-stress.py — the factory run's arm stress test (kyle-aus, 30 Nov: lamp-74ff's
 # elbow jumped under load on 27 Nov; lamp-a786's shoulder reached 60 C at rest
 # after 16 min). The arm cycles between folded and its measured stand for
-# MINUTES (default 25): stand, hold 4 s, base yaw +-250, fold, hold 1 s, then
+# MINUTES (default 25): stand, hold 4 s, base yaw +-250, wrist roll +-300, fold, hold 1 s, then
 # torque off 1.5 s to read every servo's temperature clean (with torque on the
 # temperature register reads 60-99 C at random) and torque back on.
 #
@@ -23,13 +23,18 @@
 import os, re, select, sys, termios, time
 
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 25
-TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 10.5
+# Supply is recorded, not a stop (kyle-aus, 3 Dec): lamp-ac2d ran 25 min clean at
+# 10.4 V, and several arms on one bench pull it there together.
+TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 0.0
 SPEED, ACCEL, HOLD = 600, 40, 4.0
 # How near its goal a joint counts as there: the shoulder and elbow carry the
 # arm and sag under gravity, most at the 30 % rise (lamp-6baf, 30 Nov: 32 and
 # 33 counts short at 28 % load, a healthy arm); 20 short is usual standing.
-NEAR = {1: 30, 2: 60, 3: 60, 4: 30, 5: 30}
+# Head pitch holds the head up against gravity at the stand goal (1772):
+# lamp-340d and lamp-ac2d stop 31 short at 28 % load, cool and healthy.
+NEAR = {1: 30, 2: 60, 3: 60, 4: 30, 5: 60}
 YAW_SWING = 250
+ROLL_SWING = 300
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 ENV_FILE = "/etc/lampOS/body/lamp.env"
 LOG = "/var/lib/lamp-test/servo-stress.log"
@@ -238,6 +243,14 @@ while not reason and time.time() - t0 < MINUTES * 60:
         break
     for y in (STAND[1] + YAW_SWING, STAND[1] - YAW_SWING, STAND[1]):
         goal(1, y); reason = watch({1: y}, MOVE_TIMEOUT)
+        if reason:
+            break
+    if reason:
+        break
+    # wrist roll turns too (kyle-aus, 3 Dec): folded and standing share its goal,
+    # so without this swing servo 4 only ever held still
+    for r in (STAND[4] + ROLL_SWING, STAND[4] - ROLL_SWING, STAND[4]):
+        goal(4, r); reason = watch({4: r}, MOVE_TIMEOUT)
         if reason:
             break
     if reason:
