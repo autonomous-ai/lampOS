@@ -439,7 +439,7 @@ app, and that is the owner's consent, in place of a spoken yes for each task. Th
 
 ### The ROS-style session
 
-A computer or an installed app can switch one connection to the lamp's ROS-style session: after `hello`, the op `ros` (grant `bus`, which only the owner gives, in the app, or an app's manifest names) is answered ok and the connection then speaks Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON text frames) and no door op, so a program that needs both opens a second connection. It is off unless the lamp has `LAMP_CONTROL_ROS=on`, and what it may list, read and call is the lamp's allow-list for its other grants (docs/ros-door.md). The Python and JavaScript layers (`lampos.ros`) come with that document; the door's side is this op.
+A computer or an installed app can switch one connection to the lamp's ROS-style session: after `hello`, the op `ros` (grant `bus`, which only the owner gives, in the app, or an app's manifest names) is answered ok and the connection then speaks Foxglove's WebSocket protocol (`foxglove.websocket.v1`: JSON text for the protocol's own ops, binary for data and service calls) and no door op, so a program that needs both opens a second connection. It is off unless the lamp has `LAMP_CONTROL_ROS=on` (off by default on a real lamp; on in the virtual lamp, whose `pair` gives `bus`), and what it may list, read and call is the lamp's allow-list for its other grants (docs/ros-door.md). The Python and JavaScript layers (`lampos.ros`) come with that document; the door's side is this op.
 
 | Python | JavaScript | MCP tool | What it does | Grant | Limits | Answer | Refusals | Status |
 |---|---|---|---|---|---|---|---|---|

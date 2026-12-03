@@ -98,7 +98,7 @@ lamp goes back to an older build.
 
 ## The ROS-style interface (topics and services, the kit's calls)
 
-For a program written the kit's way, `import lampos.ros as lamp` gives topics with types and services by name over the same pairing (needs the `bus` grant; docs/ros-door.md): `lamp.connect()`, `lamp.listen("room/presence")`, `lamp.call("voice/say", {"text": "Hi"})`. The command line has the same verbs: `lamp ls` (what this pairing may use), `lamp echo TOPIC`, `lamp hz TOPIC`, `lamp pub TOPIC JSON` (your own `app/` or `demo/` topics only), `lamp call SERVICE JSON`, `lamp fast PROMPT`, `lamp slow TASK`, `lamp move FRAMES`.
+For a program written the kit's way, `import lampos.ros as lamp` gives topics with types and services by name over the same pairing (needs the `bus` grant; docs/ros-door.md; the virtual lamp has the layer on and pairs with `bus`, a real lamp needs `LAMP_CONTROL_ROS=on` and the owner's tick): `lamp.connect()`, `lamp.listen("room/presence")`, `lamp.call("voice/say", {"text": "Hi"})`. The command line has the same verbs: `lamp ls` (what this pairing may use), `lamp echo TOPIC`, `lamp hz TOPIC`, `lamp pub TOPIC JSON` (your own `app/` or `demo/` topics only), `lamp call SERVICE JSON`, `lamp fast PROMPT`, `lamp slow TASK`, `lamp move FRAMES`.
 
 ## Reaching the lamp from off its network
 
