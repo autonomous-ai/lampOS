@@ -27,8 +27,10 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import ssl
+import struct
 import sys
 import tempfile
 import time
@@ -566,6 +568,13 @@ ROS_ALLOWED_TOPICS = (
     "body/limits", "body/gesture", "air/state", "ears/sudden", "expression/state", "lamp/state",
     "think/slow/events", "camera/jpeg",
 )
+
+#: A client may advertise (and so publish) only in its own namespace (docs/ros-door.md,
+#: "Writing"): `app/<client id>/...` or `demo/...`. The kit's own bridge (proxied to, below) has
+#: no such rule, so it is kept here, ahead of it: `_ros_proxy` never forwards an advertise of a
+#: channel outside this, and refuses it in the topic's own name (so a script's refusal-scan, as
+#: `lamp pub`'s, finds the topic in the words).
+ROS_OWN_NAMESPACE = re.compile(r"^(app/[a-z0-9_-]{1,32}/|demo/)[a-z0-9_/-]+$")
 
 
 def _ros_fake_bridge() -> Any:
@@ -2338,7 +2347,13 @@ class FakeLamp:
         """Frame for frame, both ways, between `ws` and a fresh connection of our own to
         `self.ros_bridge` (a real, separate WebSocket server, sync/threaded as the kit's own):
         what a client sees past "ros" is exactly what that bridge's own tests are checked
-        against. Ends, and lets `_serve`'s loop end with it, when either side closes."""
+        against. Ends, and lets `_serve`'s loop end with it, when either side closes.
+
+        One rule the kit's own bridge does not have is enforced here, ahead of it (T6, own
+        namespace only): an advertise of a channel outside `app/<id>/...` or `demo/...` is
+        refused in the topic's own words and never forwarded, so the bridge never learns of it;
+        a publish on that channel id is then dropped, never reaching the bridge either."""
+        refused: set[int] = set()
         async with ros_connect(
             f"ws://127.0.0.1:{self.ros_bridge.port}", subprotocols=[ROS_SUBPROTOCOL], max_size=16 * 1024 * 1024
         ) as inner:
@@ -2347,12 +2362,42 @@ class FakeLamp:
             try:
                 async for frame in ws:
                     with contextlib.suppress(ConnectionClosed):
-                        await inner.send(frame)
+                        await self._ros_relay_out(ws, inner, frame, refused)
             finally:
                 pump.cancel()
                 with contextlib.suppress(Exception):
                     await pump
                 self._ros_mode.pop(id(ws), None)
+
+    async def _ros_relay_out(self, ws: ServerConnection, inner: Any, frame: Any, refused: set[int]) -> None:
+        if isinstance(frame, str):
+            try:
+                message = json.loads(frame)
+            except ValueError:
+                message = None
+            if isinstance(message, dict) and message.get("op") == "advertise":
+                kept = []
+                for channel in message.get("channels", []):
+                    topic = channel.get("topic")
+                    cid = channel.get("id")
+                    if isinstance(topic, str) and ROS_OWN_NAMESPACE.match(topic):
+                        kept.append(channel)
+                    else:
+                        if isinstance(cid, int):
+                            refused.add(cid)
+                        await ws.send(json.dumps({
+                            "op": "status", "level": 2,
+                            "message": f"{topic!r}: a computer may publish only under app/<id>/ or demo/ (T6), not elsewhere",
+                        }))
+                if not kept:
+                    return
+                await inner.send(json.dumps({**message, "channels": kept}))
+                return
+        elif isinstance(frame, (bytes, bytearray)) and frame and frame[0] == 0x01 and len(frame) >= 5:
+            (cid,) = struct.unpack_from("<I", frame, 1)
+            if cid in refused:
+                return
+        await inner.send(frame)
 
     async def _ros_pump(self, inner: Any, ws: ServerConnection) -> None:
         async for frame in inner:
