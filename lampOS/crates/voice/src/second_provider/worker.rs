@@ -3172,7 +3172,7 @@ pub fn serve(
     }
     // The names the lamp knows, listened for beside the unit's words, with
     // `LAMP_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
-    crate::second_provider::net::key_terms::start_from_environment(files.tools.tasks.is_some());
+    crate::second_provider::net::key_terms::start_from_environment(&files.tools);
     // The owner's place's names too, with LAMP_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,

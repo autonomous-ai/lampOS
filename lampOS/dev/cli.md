@@ -1,7 +1,9 @@
 # The `lm` command
 
 Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
-set `LAMP`; `--lamp host[:port]` names another lamp for one command. The captures below are from
+set `LAMP`; `--lamp host[:port]` names another lamp for one command, and a command that takes
+nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`) takes the lamp plainly too:
+`lm doctor lamp-1a2b`. The captures below are from
 `lm sim`: on your lamp, addresses, counts and wording differ.
 
 ```sh
@@ -43,7 +45,8 @@ lamp-1a2b.local  192.168.1.42
 
 ## `doctor` · Check the connection path
 
-Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails.
+Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails;
+`lm doctor lamp-1a2b` checks that lamp.
 All `ok` means the way to the lamp works, not that every sensor or motor does.
 `--features` also lists what the bridge can do.
 
@@ -82,7 +85,8 @@ topics:
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
-or `--timeout`. A latest topic gives its kept value at once; an event topic only what comes next.
+or `--timeout`. `--seconds` ends it after that long. A latest topic gives its kept value at once;
+an event topic only what comes next.
 
 ```sh
 lm echo light/state --once
@@ -150,11 +154,13 @@ played nod
 ```
 
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
+A group's name, such as `lm call skills`, lists the services in it and how to call one.
 
 ## `fast` · Ask the voice model
 
 Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
-your own instructions; `--no-persona` makes it a plain model call.
+your own instructions; `--no-persona` makes it a plain model call. It only prints the answer;
+`--say` has the lamp say it too, once it is printed.
 
 ```sh
 lm fast 'Give me one short desk-break tip.'
@@ -188,6 +194,11 @@ step 1: Looking it up
 step 2: Writing the answer
 Sunny tomorrow, 24 C.
 ```
+
+`--say` has the lamp say the finished answer, as its task news says things: at a quiet moment,
+with someone there. Without it the lamp says nothing, except a lamp from before the 3 Dec
+evening build, which says every answer: then the first line is a `note:` saying so, before the
+task starts (with `--json`, a `{"note": ...}` line).
 
 ## `move` · Play your own poses
 
@@ -240,6 +251,25 @@ lm forward lamp-1a2b.local
 Keep it running, and paste the `export LAMP=127.0.0.1:…` line it prints into the other
 terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends it.
 
+## Under tmux or SSH on a Mac: an SSH tunnel
+
+macOS's Local Network can't be allowed for a tmux server, nor for what SSH starts, so there
+`lm doctor` says `No route to host`. With no terminal that reaches the lamp for `lm forward`,
+carry the lamp's port through SSH instead. In another terminal, with the lamp's address:
+
+```sh
+ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>
+```
+
+Keep it running, and in the first:
+
+```sh
+export LAMP=127.0.0.1:8765
+```
+
+A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `lm doctor` gives
+`ssh -N -L 9876:127.0.0.1:9876` and `export LAMP=127.0.0.1:9876`.
+
 ## `sim` · A simulated lamp, with no lamp
 
 Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
@@ -265,8 +295,15 @@ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
-moves or speaks. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
-makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+moves or speaks. Its body holds a move to the lamp's reach, as a lamp does: one past it is
+dropped, in the body's words (`lm move` says why). So is a gesture the body doesn't have.
+`--drop` makes the body drop every gesture and move, as a hand on the lamp does: use it to test
+your program's `except lamp.ServiceError`. The light's seven functions on `actions/call`
+answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
+(`python -I -S`), with only the lamp library on its path: a package from this computer, such as
+`pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
+on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
+serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 ## `deploy` · Put a program on the lamp
 
@@ -389,7 +426,7 @@ removed heartbeat
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real lamp: `lm sim` doesn't run skills yet. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real lamp: on `lm sim`, each says the simulated lamp doesn't run Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
@@ -428,6 +465,7 @@ It prints:
 ```text
 name      version  on   function  pushed
 pep-talk  1.0.0    yes  pep_talk  9 s ago
+these are the skills pushed from a laptop: the lamp's own aren't listed here
 ```
 
 ```sh

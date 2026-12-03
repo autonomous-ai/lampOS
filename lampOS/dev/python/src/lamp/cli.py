@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -47,7 +48,7 @@ from urllib.parse import urlsplit
 
 from . import client
 from ._version import DISTRIBUTION, __version__, install_line
-from .errors import LampError, NotConnected, ServiceError, Timeout
+from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
 INTERRUPTED = 130  # Ctrl-C, as a shell says it: 128 + SIGINT
@@ -82,6 +83,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser(json_errors="--json" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
+        _the_lamp_given(args)
         return args.run(args)
     except _Usage as error:
         return _fail(USAGE, str(error), as_json)
@@ -108,6 +110,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
+
+
+def _the_lamp_given(args: argparse.Namespace) -> None:
+    """The lamp a command names plainly (lm doctor lamp-340d), as --lamp: one lamp, said once."""
+    plain = getattr(args, "plain_lamp", None)
+    if plain is None:
+        return
+    if args.lamp is not None and args.lamp != plain:
+        raise _Usage(f"two lamps: {plain} and --lamp {args.lamp}; name one")
+    args.lamp = plain
+
+
+def _lamp_argument(sub: argparse.ArgumentParser) -> None:
+    """The lamp as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
+    apps, skill ls), as find and forward take it: lm doctor lamp-340d is lm doctor --lamp lamp-340d."""
+    sub.add_argument("plain_lamp", nargs="?", default=None, metavar="lamp",
+                     help="your lamp's name or address (default: --lamp, or LAMP)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -141,7 +160,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     parser = Parser(
         prog=name if name in ("lm", "lampctl") else "lm",
         description="Your lamp from a terminal: topics, services, think, move, Mirror.",
-        epilog="Which lamp: --lamp host[:port], or LAMP. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
+        epilog="Which lamp: --lamp host[:port] with any command, or LAMP; a command that takes nothing else (find, "
+        "forward, doctor, mirror, ls, apps, skill ls) takes it plainly too: lm doctor lamp-340d. Exit codes: 0 ok, "
+        "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
@@ -160,6 +181,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         help="the time for each lamp, its name's lookups and every address all told (default 3)",
     )
     doctor = command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
+    _lamp_argument(doctor)
     doctor.add_argument(
         "--features", action="store_true",
         help="also what this lamp's bridge says it does, and what a page leans on that it doesn't",
@@ -174,17 +196,21 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
     sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build as the lamp's page, for lm mirror "
-                     "(in the lampOS repository: lampOS/dev/mirror/dist)")
+    sim.add_argument("--drop", action="store_true",
+                     help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
+    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for lm mirror (default: the kit's own)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
+    _lamp_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
     ls = command("ls", _ls, "every topic, with its type, and every service")
+    _lamp_argument(ls)
     only = ls.add_mutually_exclusive_group()
     only.add_argument("--topics", action="store_true", help="the topics alone")
     only.add_argument("--services", action="store_true", help="the services alone")
     echo = command("echo", _echo, "each message on a topic as it comes; Ctrl-C ends it")
     echo.add_argument("topic")
     echo.add_argument("--once", action="store_true", help="print one message, then end")
+    echo.add_argument("--seconds", type=_seconds, default=None, help="end after this long")
     echo.add_argument(
         "--timeout", type=_seconds, default=None,
         help="wait this long for the topic to appear and for each message, then end as a failure "
@@ -221,10 +247,16 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     fast.add_argument("prompt")
     fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
     fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the lamp (for JSON, labels)")
+    fast.add_argument("--say", action="store_true", help="the lamp says the answer too, word for word, once it is printed (default: it doesn't)")
     fast.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
     slow = command("slow", _slow, "think slow: a task for the lamp's agent, each step, then its answer")
     slow.add_argument("task")
     slow.add_argument("--timeout", type=_seconds, default=600.0, help="seconds to wait (default 600)")
+    slow.add_argument(
+        "--say", action="store_true",
+        help="the lamp says the finished answer, as its task news does: at a quiet moment, someone there "
+        "(default: it doesn't; a lamp from before the 3 Dec evening build says it anyway, and lm slow says so first)",
+    )
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
         "frames",
@@ -253,7 +285,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         "--timeout", type=_seconds, default=60.0,
         help="seconds each of the lamp's two answers may take, once the files have gone out (default 60)",
     )
-    command("apps", _apps, "the programs on the lamp, and how each is")
+    _lamp_argument(command("apps", _apps, "the programs on the lamp, and how each is"))
     logs = command("logs", _logs, "a program's output: its last 200 lines, then, with -f, each new one")
     logs.add_argument("name")
     logs.add_argument("-f", "--follow", action="store_true", help="go on with each new line until Ctrl-C")
@@ -296,7 +328,7 @@ def _find(args: argparse.Namespace) -> int:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
         if reached.error is not None:  # the OS's own words, and what fixes them
-            said, fix = _port_trouble(reached.error, args.seconds)
+            said, fix = _port_trouble(reached.error, args.seconds, reached.address, port)
             where = _hostport(reached.address, port)
             # An address given is said once (the Mac 3 tester: "192.0.2.10 is 192.0.2.10").
             named_as = "" if reached.tried == [host] else f"{host} is {' or '.join(reached.tried)}, but "
@@ -417,7 +449,7 @@ def _doctor(args: argparse.Namespace) -> int:
     else:
         check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
     if reached.error is not None:
-        said, fix = _port_trouble(reached.error, _TRY_SECONDS)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
     check(True, f"{_hostport(address, port)} takes connections")
@@ -491,7 +523,7 @@ def _forward(args: argparse.Namespace) -> int:
     except OSError as error:
         return _fail(UNREACHABLE, f"{host} doesn't resolve ({error}); {_UNRESOLVED_FIX}", args.json)
     if reached.error is not None:
-        said, fix = _port_trouble(reached.error, _TRY_SECONDS)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
         return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}; {fix}", args.json)
     lamp_at = (reached.address, port)
     try:
@@ -676,13 +708,17 @@ _LOCAL_NETWORK_FIX = (
 )
 
 
-def _port_trouble(error: OSError, within: float = _TRY_SECONDS) -> tuple[str, str]:
+def _port_trouble(
+    error: OSError, within: float = _TRY_SECONDS, address: str | None = None, port: int = client.DEFAULT_PORT
+) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
         return "refuses connections: nothing listens there", _KIT_OFF_FIX
     if isinstance(error, TimeoutError):
         return f"doesn't answer within {within:g} s", "check that the lamp is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():
+        if _under_tmux_or_ssh():
+            return "is out of reach: No route to host", _tunnel_fix(address, port)
         return "is out of reach: No route to host", _LOCAL_NETWORK_FIX
     if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
         return f"is out of reach: {error.strerror}", "this computer and the lamp are on different networks: join the lamp's Wi-Fi"
@@ -691,6 +727,22 @@ def _port_trouble(error: OSError, within: float = _TRY_SECONDS) -> tuple[str, st
 
 def _on_macos() -> bool:
     return sys.platform == "darwin"
+
+
+def _under_tmux_or_ssh() -> bool:
+    """Whether this shell runs under tmux or SSH (an agent's shell often does): macOS's Local
+    Network can't be granted to a tmux server, nor to what SSH starts."""
+    return any(os.environ.get(each) for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"))
+
+
+def _tunnel_fix(address: str | None, port: int = client.DEFAULT_PORT) -> str:
+    """The way round Local Network for a shell under tmux or SSH: the lamp's port through SSH, the
+    same port at both ends (a bridge on 9876 is 127.0.0.1:9876 here: Tests' HOLD on #9566)."""
+    return (
+        "this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
+        f"terminal run ssh -N -L {port}:127.0.0.1:{port} <user>@{address or '<lamp address>'}, then here "
+        f"export LAMP=127.0.0.1:{port} (or run lm forward from a terminal Local Network allows)"
+    )
 
 
 def _hostport(address: str, port: int) -> str:
@@ -718,9 +770,8 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
 _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title>
 <body style="font: 16px/1.5 system-ui; max-width: 34em; margin: 3em auto; padding: 0 1em">
 <h1>The simulated lamp</h1>
-<p>It is running. Mirror, the live page, comes with a real lamp.</p>
+<p>It is running. This install has no Mirror, the 3D view: install the kit's wheel from GitHub, or run <code>lm sim --mirror DIR</code>.</p>
 <p>Watch a topic in your terminal: <code>lm echo room/presence</code>. List them all: <code>lm ls</code>.</p>
-<p>With the lampOS repository, Mirror works here too: <code>lm sim --mirror lampOS/dev/mirror/dist</code>.</p>
 """
 
 
@@ -741,7 +792,10 @@ def _sim(args: argparse.Namespace) -> int:
                      "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
-    testing.FakeBody(bridge)
+    if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
+        testing.FakeBody(bridge, drop=True, why="dropped: held by a hand", reason="a hand holds it")
+    else:
+        testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
@@ -750,8 +804,9 @@ def _sim(args: argparse.Namespace) -> int:
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
-    # What lm mirror opens (the Mac 3 builder, 3 Dec: "not here", a 404): Mirror from a build, else why not.
-    bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else None), _SIM_PAGE
+    # What lm mirror opens: Mirror, the kit's own unless --mirror, so it shows the lamp in 3D (the
+    # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
+    bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:
@@ -761,6 +816,7 @@ def _sim(args: argparse.Namespace) -> int:
             print(f"{_name()}: the simulated lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
                   "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
+                  + ("; its body drops every gesture and move" if args.drop else "")
                   + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and
             time.sleep(0.25)  # Python acts on it only when the main thread runs; an hour's sleep didn't end
@@ -781,7 +837,7 @@ def _mirror(args: argparse.Namespace) -> int:
         reached = _reach(host, port, _TRY_SECONDS)
         address = reached.address
         if reached.error is not None:
-            said, fix = _port_trouble(reached.error, _TRY_SECONDS)
+            said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
             note = (f"Python here couldn't reach {_hostport(address, port)}: it {said}; your browser may still open the page", fix)
     except client._LookupTookAll as slow:
         address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
@@ -831,13 +887,15 @@ def _echo(args: argparse.Namespace) -> int:
     # --once is one wait for one message, through a reconnect too; without it, --timeout is each
     # message's, and a reconnect's.
     until = time.monotonic() + timeout if args.once and timeout is not None else None
+    ends = None if args.seconds is None else time.monotonic() + args.seconds  # --seconds: a clean end
     runs: list[int] = []
 
     def echo(lamp: client.Lamp) -> int:
         # After a reconnect, --once's one wait goes on from where it was.
         wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
         runs.append(1)
-        with lamp.listen(args.topic, timeout=wait) as messages:
+        left = None if ends is None else max(0.01, ends - time.monotonic())
+        with lamp.listen(args.topic, seconds=left, timeout=wait) as messages:
             for message in messages:
                 if args.json:
                     _print_json(message)
@@ -848,7 +906,8 @@ def _echo(args: argparse.Namespace) -> int:
                     break
         return OK
 
-    return _streaming(args, echo, until=until, idle=None if args.once else timeout)
+    bound = min((each for each in (until, ends) if each is not None), default=None)
+    return _streaming(args, echo, until=bound, idle=None if args.once else timeout)
 
 
 def _hz(args: argparse.Namespace) -> int:
@@ -927,6 +986,14 @@ def _call(args: argparse.Namespace) -> int:
         raise _Usage("the request is a JSON object, such as '{\"text\": \"Hello\"}'")
     name = _body_name(request) if args.service == "body/mood" and not args.no_wait else None
     with _connect(args) as lamp:
+        inside = _namespace(lamp, args.service)
+        if inside:  # skills, not a service: its services, and how to call one
+            if args.json:
+                _print_json({"namespace": args.service.strip("/"), "services": inside})
+            else:
+                print("\n".join(inside))
+                print(f"{args.service.strip('/')} is a group of services, not one: call one by its whole name, as lm call {inside[0]}")
+            return OK
         if name is None:
             answer = lamp.call(args.service, request, timeout=_call_timeout(args))
             _print_answer(answer, args)
@@ -939,6 +1006,16 @@ def _call(args: argparse.Namespace) -> int:
         event = _await_body(lamp, request, name, args, on_sent=lambda answer: _print_answer(answer, args))
     _print_json(event) if args.json else print(f"played {name}")
     return OK
+
+
+def _namespace(lamp: client.Lamp, name: str) -> list[str]:
+    """The services under ``name`` when it is a namespace (skills, for skills/call ...) and no
+    service of its own; none otherwise."""
+    base = name.strip("/")
+    services = lamp.services()
+    if not base or name in services:
+        return []
+    return sorted(each for each in services if each.startswith(base + "/"))
 
 
 def _unsaid(answer: Any) -> str | None:
@@ -990,8 +1067,16 @@ def _fast(args: argparse.Namespace) -> int:
     client._check_sentence(args.prompt, "a prompt", "A warm one-line hello")  # before connecting
     with _connect(args) as lamp:
         text = lamp.think_fast(args.prompt, args.system, persona=not args.no_persona, timeout=args.timeout)
-    _print_json({"text": text}) if args.json else print(text)
-    return OK
+        if not args.say:
+            _print_json({"text": text}) if args.json else print(text)
+            return OK
+        if not args.json:
+            print(text, flush=True)  # first, then the lamp says it
+        said = lamp.say(text) if text.strip() else {"outcome": "not said", "why": "the answer is empty"}
+    if args.json:
+        _print_json({"text": text, "said": said})
+    unsaid = _unsaid(said)
+    return _fail(FAILED, unsaid, args.json) if unsaid is not None else OK
 
 
 def _slow(args: argparse.Namespace) -> int:
@@ -1015,8 +1100,23 @@ def _slow(args: argparse.Namespace) -> int:
             print(f"{each}, {seconds:.0f} s" if said and said[-1] == each else each, flush=True)
         said.append(each)
 
-    with _connect(args) as lamp:
-        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state)
+    shown = warnings.showwarning
+
+    def note(message: Any, category: type[Warning], *rest: Any, **more: Any) -> None:
+        # The library's word before the task starts (a lamp that will say an answer it wasn't asked
+        # to say: Tests' HOLD on #9566), said first, here as lm says things.
+        if not issubclass(category, LampWarning):
+            shown(message, category, *rest, **more)
+        elif args.json:
+            _print_json({"note": str(message)})
+        else:
+            print(f"note: {message}", flush=True)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("always", LampWarning)
+        warnings.showwarning = note
+        with _connect(args) as lamp:
+            answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state, say=args.say)
     if args.json:
         _print_json({"answer": answer})
     else:

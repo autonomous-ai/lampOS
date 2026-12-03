@@ -43,7 +43,9 @@ def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: arg
     push = verb("push", _push, "put a skill folder on the lamp, where it runs on its own, and stays when the kit goes off")
     push.add_argument("folder", help=folder)
     push.add_argument("--timeout", type=_seconds, default=60.0, help=within)
-    verb("ls", _ls, "the skills pushed from the kit on this lamp, and whether each is on")
+    from .cli import _lamp_argument
+
+    _lamp_argument(verb("ls", _ls, "the skills pushed from the kit on this lamp, and whether each is on"))
     rm = verb("rm", _rm, "take a skill pushed from the kit off the lamp")
     rm.add_argument("name", help="the skill's name, as lm skill ls shows it")
 
@@ -109,7 +111,7 @@ def _ls(args: argparse.Namespace) -> int:
         cli._print_json(found)
         return cli.OK
     if not found:
-        print("no skills pushed from the kit on this lamp: lm skill push puts one there")
+        print("no skills pushed from a laptop on this lamp (its own skills aren't listed here): lm skill push puts one there")
         return cli.OK
     now = cli._now()  # pushed_at_unix_ms is by the lamp's clock: close to this one
     columns = ("name", "version", "on", "function", "pushed")
@@ -133,6 +135,7 @@ def _ls(args: argparse.Namespace) -> int:
         loads = each.get("loads") if isinstance(each, dict) else None
         if isinstance(loads, str) and loads:
             print(f"{cli._cell(each.get('name'))}: not loaded: {loads}")
+    print("these are the skills pushed from a laptop: the lamp's own aren't listed here")
     return cli.OK
 
 

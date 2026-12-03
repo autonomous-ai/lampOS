@@ -4,11 +4,11 @@
 
 ## What you'll see the lamp do
 
-When you stand up to leave after half an hour or more at the desk, the lamp turns your way with a small nod up and, as it looks, says one short goodbye that fits the moment: the hour, how long you sat, the air. Once in two hours at most. `python main.py --now` shows it at once.
+Stand up to leave after 30 minutes or more at the desk. The lamp turns your way, nods up and says one short goodbye. At most once in two hours.
 
 ## Features it uses
 
-`lamp.listen` (`room/stood_up`), `lamp.think_fast` (one line in about a second), `lamp.latest` (`air/state`), `lamp.move` (a look their way, asked as a skill's, on a thread of its own while the voice speaks; it says why when the body drops it), `lamp.call` (`voice/say`, exact words begun within 8 s or not at all: `lamp.say` has no option for that).
+`lamp.listen` (`room/stood_up`), `lamp.think_fast`, `lamp.latest` (`air/state`), `lamp.move`, `lamp.call` (`voice/say`).
 
 ## Run it
 
@@ -17,7 +17,7 @@ export LAMP=lamp-xxxx.local
 python main.py
 ```
 
-To see it at once, without waiting for you to leave after a long sitting:
+To see it at once:
 
 ```sh
 python main.py --now
@@ -79,15 +79,11 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `room/stood_up` tells once when someone at the desk stands up and leaves: how long they sat, which side they went.
-2. Think fast writes one line from the hour, the minutes and the air's feel; without it, or when it writes nothing, the lamp says a plain "See you later."
-3. It looks toward their side with a small nod up (`lamp.move`, on a thread that waits for it to play) as it asks the voice for the line, with an 8 s expiry: the voice waits only while someone talks with the lamp, it is speaking, or an answer is owed, and a line not begun within 8 s of being asked is dropped. That bounds the wait to begin, not how long it plays, and whether they are still there is not checked again. It doesn't ask `quiet`: a quiet line waits for 15 s with no talk at all first, so a goodbye asked as someone gets up would come after they had gone, or not at all. A look the body drops is said ("no look: ..."), and the goodbye still goes.
+- `room/stood_up` comes once when someone leaves: how long they sat, and which side they went.
+- Think fast writes the goodbye from the hour, the minutes sat and the air. Without it, the lamp says "See you later."
+- The look runs on its own thread while the voice speaks. A line not begun within 8 s is dropped.
 
 ## Try changing
 
-- A morning one: on the day's first sit-down, one line about the day ahead.
+- A morning line: on the day's first sit-down, one line about the day ahead.
 - A personality: change the `system` prompt (a poet, a coach, a cat).
-
-*On a lamp without think fast, it says its plain goodbye.*
-
-Its tests, on the kit's fake bridge: `../tests/test_see_you.py` (`pytest tests` in the showcase folder).

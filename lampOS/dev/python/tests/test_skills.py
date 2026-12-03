@@ -422,7 +422,8 @@ def test_lm_skill_push_refused_fails_saying_why(capsys, kit, at, tmp_path):
 
 
 def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, monkeypatch):
-    empty = "no skills pushed from the kit on this lamp: lm skill push puts one there\n"
+    # Only those pushed from a laptop, said each time, so no one takes the lamp for one with no skills.
+    empty = "no skills pushed from a laptop on this lamp (its own skills aren't listed here): lm skill push puts one there\n"
     assert lm(capsys, "skill", "ls", "--lamp", at) == (0, empty, "")
     assert lm(capsys, "skill", "ls", "--json", "--lamp", at) == (0, "[]\n", "")
     lm(capsys, "skill", "push", str(a_skill(tmp_path / "pep-talk")), "--lamp", at)
@@ -435,6 +436,7 @@ def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, mo
         "name        version  on   function  pushed",
         "pep-talk    1.0.0    yes  pep_talk  3 min ago",
         "desk-nudge  0.2.0    no             2 h ago",
+        "these are the skills pushed from a laptop: the lamp's own aren't listed here",
     ])
     code, out, _ = lm(capsys, "skill", "ls", "--json", "--lamp", at)
     assert (code, json.loads(out)) == (0, list(kit.skills.values()))
@@ -453,6 +455,7 @@ def test_lm_skill_ls_says_why_one_the_lamp_does_not_load(capsys, kit, at, tmp_pa
         "name      version  on  function  pushed",
         "pep-talk  1.0.0    no  pep_talk  3 min ago",
         f"pep-talk: not loaded: {taken}",
+        "these are the skills pushed from a laptop: the lamp's own aren't listed here",
     ])
 
 

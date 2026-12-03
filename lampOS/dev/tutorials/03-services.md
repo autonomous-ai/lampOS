@@ -2,13 +2,12 @@
 
 ## Background
 
-A service takes a request and answers. `voice/say` answers when the line is spoken;
-`body/mood` answers when the request is sent, not when the nod ends.
+A service takes a request and answers.
+`voice/say` answers once the line is spoken; `body/mood`, once the nod is sent.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Stand the lamp fully (100% in the app) with clear space around
-it: a partly standing lamp drops moves.
+Finish [Topics](02-topics.md). Stand the lamp fully (100% in the app), with clear space around it.
 
 ## Say one word, request one nod
 
@@ -39,12 +38,9 @@ Speech outcome: spoken
 Nod datagram sent: True
 ```
 
-A muted lamp, or one that refuses the line, stops the program before the nod. Ctrl-C doesn't
-take back a request the lamp already has.
+A muted lamp stops the program before the nod.
 
-- **Wait for the nod to end:** `lamp.gesture("nod", timeout=20)` in place of the `body/mood`
-  call. A drop raises `ServiceError` with the body's reason.
-- **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it
-  back. The saved light setting stays as it was.
+- **Wait for the nod to end:** call `lamp.gesture("nod", timeout=20)` instead of `body/mood`.
+- **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it back.
 
 Next → [Publish](04-publish.md)
