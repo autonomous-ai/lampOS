@@ -1,0 +1,1007 @@
+{
+  "schema": "lamp-scorecard-contract/1",
+  "measurementSchema": "lamp-scorecard-measurements/1",
+  "envelopeFields": [
+    "schema",
+    "records"
+  ],
+  "sharedFields": [
+    "id",
+    "metric",
+    "lampId",
+    "sample",
+    "channel",
+    "measuredAt",
+    "windowStart",
+    "windowEnd",
+    "clockTrusted",
+    "complete",
+    "build",
+    "cohort",
+    "method",
+    "source"
+  ],
+  "metricFields": {
+    "hey_lamp": {
+      "required": [
+        "passed",
+        "opportunities",
+        "unknown"
+      ],
+      "optional": []
+    },
+    "quiet": {
+      "required": [
+        "events",
+        "durationSeconds",
+        "unknown"
+      ],
+      "optional": []
+    },
+    "answers_right": {
+      "required": [
+        "passed",
+        "opportunities",
+        "unknown"
+      ],
+      "optional": []
+    },
+    "answers_fast": {
+      "required": [
+        "medianMs",
+        "sampleCount",
+        "unknown"
+      ],
+      "optional": []
+    },
+    "knows_you": {
+      "required": [
+        "passed",
+        "opportunities",
+        "unknown",
+        "ageBand"
+      ],
+      "optional": []
+    },
+    "setup": {
+      "required": [
+        "passed",
+        "opportunities",
+        "unknown"
+      ],
+      "optional": [
+        "attemptHashes"
+      ]
+    },
+    "ghosts": {
+      "required": [
+        "events",
+        "durationSeconds",
+        "unknown"
+      ],
+      "optional": [
+        "exposureWindows"
+      ]
+    },
+    "ships": {
+      "required": [
+        "events",
+        "day",
+        "timezone",
+        "workingDay"
+      ],
+      "optional": []
+    },
+    "cut_ins": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "stops": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "repeats": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "pull_aways": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "false_starts": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "engagement": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    }
+  },
+  "methods": {
+    "through_lamp_calls_300": {
+      "label": "300 calls played through a lamp",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "hey_lamp",
+        "sourceKind": "wake_test"
+      }
+    },
+    "through_lamp_room_talk_1h": {
+      "label": "Room talk played through a lamp",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "quiet",
+        "sourceKind": "wake_test"
+      }
+    },
+    "release_suite_behavior": {
+      "label": "Release-test behavior",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "answers_right",
+        "sourceKind": "release_gate"
+      }
+    },
+    "speech_end_to_first_sound": {
+      "label": "Speech end to first observed sound",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "answers_fast",
+        "sourceKind": "release_gate"
+      }
+    },
+    "expected_known_desk_v1": {
+      "label": "Expected-known desk episodes",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "knows_you",
+        "sourceKind": "nightly_export"
+      }
+    },
+    "verified_setup_5m": {
+      "label": "Verified setup within five minutes",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "setup",
+        "sourceKind": "setup_export"
+      }
+    },
+    "labelled_empty_room_episodes_v1": {
+      "label": "Confirmed empty-room presence episodes",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "ghosts",
+        "sourceKind": "nightly_export"
+      }
+    },
+    "stable_promotion": {
+      "label": "Stable-release promotions",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "ships",
+        "sourceKind": "promotion_workflow"
+      }
+    },
+    "endpoint_decision_to_speaker_write": {
+      "label": "Endpoint decision to speaker write",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "played_clip_end_to_speaker_write": {
+      "label": "Played clip end to speaker write",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "offline_detector": {
+      "label": "Offline detector evaluation",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "offline_person_gate": {
+      "label": "Offline decision to answer",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "recognition_prediction_only": {
+      "label": "Recognition predictions",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "journal_setup_diagnostics_v1": {
+      "label": "Setup journal events",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "journal_presence_markers_v1": {
+      "label": "Presence journal markers",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": null
+    },
+    "offline_replay_10w_bar0.9_v1": {
+      "label": "Recorded audio replay of 300 calls",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "hey_lamp",
+        "sourceKind": "wake_test"
+      }
+    },
+    "simple_call_detector_lines_bar0.9_v1": {
+      "label": "Recorded room-talk replay",
+      "metrics": [
+        "hey_lamp",
+        "quiet",
+        "answers_right",
+        "answers_fast",
+        "knows_you",
+        "setup",
+        "ghosts",
+        "ships"
+      ],
+      "sourceKinds": [
+        "wake_test",
+        "release_gate",
+        "nightly_export",
+        "setup_export",
+        "promotion_workflow",
+        "offline_eval"
+      ],
+      "fields": "metricFields",
+      "qualification": {
+        "metric": "quiet",
+        "sourceKind": "wake_test"
+      }
+    },
+    "journal_turn_activity_v1": {
+      "label": "Wakes and turn activity",
+      "metrics": [
+        "quiet"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "wakes",
+          "answeredTurns",
+          "heldBackTurns",
+          "unknown",
+          "durationSeconds",
+          "exposureVerified"
+        ],
+        "optional": []
+      }
+    },
+    "journal_listening_without_answer_v1": {
+      "label": "Listening shown without an answer",
+      "metrics": [
+        "answers_right"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "listeningShown",
+          "listeningWithoutAnswer",
+          "unknown",
+          "durationSeconds",
+          "exposureVerified"
+        ],
+        "optional": []
+      }
+    },
+    "journal_face_sightings_v1": {
+      "label": "Known and unknown face sightings",
+      "metrics": [
+        "knows_you"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "knownSightings",
+          "unknownSightings"
+        ],
+        "optional": []
+      }
+    },
+    "journal_cut_ins_v1": {
+      "label": "Cut-ins",
+      "metrics": [
+        "cut_ins"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_stops_v1": {
+      "label": "Stops",
+      "metrics": [
+        "stops"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_repeats_v1": {
+      "label": "Repeats",
+      "metrics": [
+        "repeats"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_pull_aways_v1": {
+      "label": "Pull-aways",
+      "metrics": [
+        "pull_aways"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_false_starts_v1": {
+      "label": "False starts",
+      "metrics": [
+        "false_starts"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_engagement_v1": {
+      "label": "Engagement",
+      "metrics": [
+        "engagement"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    }
+  },
+  "diagnostics": {
+    "journal_turn_activity_v1": {
+      "metric": "quiet",
+      "title": "Wakes and turn activity",
+      "boundary": "Journal wake triggers and software answered or held-back turns; not false-wake accuracy or answer correctness.",
+      "counts": [
+        "wakes",
+        "answeredTurns",
+        "heldBackTurns",
+        "unknown"
+      ],
+      "rateFields": [
+        "wakes",
+        "answeredTurns",
+        "heldBackTurns"
+      ]
+    },
+    "journal_listening_without_answer_v1": {
+      "metric": "answers_right",
+      "title": "Listening shown without an answer",
+      "boundary": "Listening display episodes with no software answer before closure; not answer correctness or audible output.",
+      "counts": [
+        "listeningShown",
+        "listeningWithoutAnswer",
+        "unknown"
+      ],
+      "rateFields": [
+        "listeningWithoutAnswer"
+      ]
+    },
+    "journal_face_sightings_v1": {
+      "metric": "knows_you",
+      "title": "Known and unknown face sightings",
+      "boundary": "Face sighting classifications, not unique people or recognition accuracy.",
+      "counts": [
+        "knownSightings",
+        "unknownSightings"
+      ],
+      "rateFields": []
+    },
+    "journal_cut_ins_v1": {
+      "metric": "cut_ins",
+      "title": "Cut-ins",
+      "boundary": "Distinct journal records of explicit second/provider cut-in notes; not acoustic overlap or unique interruptions.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_stops_v1": {
+      "metric": "stops",
+      "title": "Stops",
+      "boundary": "Distinct second-route journal records classifying a spoken stop over the answer; physical stops and just-after or quiet stops stay unknown.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_repeats_v1": {
+      "metric": "repeats",
+      "title": "Repeats",
+      "boundary": "No qualified repeat associations in this journal version; recognized call/window admissions contribute unknowns.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_pull_aways_v1": {
+      "metric": "pull_aways",
+      "title": "Pull-aways",
+      "boundary": "No qualified pull-away associations in this journal version; control and volume records contribute unknowns, not confirmed decreases after speech.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_false_starts_v1": {
+      "metric": "false_starts",
+      "title": "False starts",
+      "boundary": "Distinct name-wake/no-answer re-sleep decisions after the 15-second guard; held words can cause the same decision, so this does not prove silence.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_engagement_v1": {
+      "metric": "engagement",
+      "title": "Engagement",
+      "boundary": "Distinct simple-call Play decisions begun within 20 seconds; policy admissions, not delivered audio or engagement quality.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    }
+  },
+  "source": {
+    "fields": [
+      "kind",
+      "sha256",
+      "reference"
+    ],
+    "kinds": [
+      "wake_test",
+      "release_gate",
+      "nightly_export",
+      "setup_export",
+      "promotion_workflow",
+      "offline_eval"
+    ]
+  },
+  "channels": [
+    "current",
+    "candidate"
+  ],
+  "ageBands": [
+    "day1",
+    "day7",
+    "other",
+    "unknown"
+  ],
+  "limits": {
+    "records": 8000,
+    "count": 1000000000,
+    "durationSeconds": 2678400,
+    "medianMs": 3600000,
+    "exposureWindows": 744,
+    "setupAttemptsPerRecord": 1000,
+    "setupAttempts": 100000,
+    "timezoneLength": 80,
+    "firstYear": 2000,
+    "lastYear": 2099,
+    "staleDays": 7,
+    "numericMagnitude": 9007199254740991
+  },
+  "patterns": {
+    "token": "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,159}$",
+    "timestamp": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+    "sha256": "^[a-f0-9]{64}$",
+    "reference": "^https://github\\.com/autonomous-ai/lampOS/(?:issues/\\d+(?:#issuecomment-\\d+)?|pull/\\d+(?:#issuecomment-\\d+)?|actions/runs/\\d+|commit/[a-f0-9]{40})$"
+  },
+  "qualificationLimits": {
+    "heyLampCalls": 300,
+    "quietSeconds": 3600,
+    "ghostSeconds": 32400,
+    "ghostRateSeconds": 43200
+  },
+  "qualificationRules": {
+    "shared": [
+      "current",
+      "trusted_nonfuture_time",
+      "complete",
+      "no_unknown_outcomes"
+    ],
+    "hey_lamp": [
+      "exact_call_count"
+    ],
+    "quiet": [
+      "minimum_observed_duration"
+    ],
+    "answers_right": [
+      "positive_opportunities"
+    ],
+    "answers_fast": [
+      "positive_sample_count"
+    ],
+    "knows_you": [
+      "positive_opportunities"
+    ],
+    "setup": [
+      "positive_opportunities"
+    ],
+    "ghosts": [
+      "known_window",
+      "minimum_covered_duration",
+      "exact_covered_windows_or_full_outer_window"
+    ],
+    "ships": [
+      "today_in_source_timezone"
+    ]
+  },
+  "diagnosticRateRules": [
+    "verified_exposure",
+    "positive_duration",
+    "known_window",
+    "trusted_nonfuture_time",
+    "complete",
+    "no_unknown_outcomes",
+    "finite_bounded_rate"
+  ],
+  "usageDiagnosticRateRules": [
+    "positive_measured_hours_of_use",
+    "trusted_nonfuture_time",
+    "complete",
+    "no_unknown_outcomes",
+    "finite_bounded_rate"
+  ],
+  "invariants": {
+    "ratio": "passed + unknown <= opportunities",
+    "listening": "listeningWithoutAnswer + unknown <= listeningShown",
+    "window": "both endpoints null or start <= end; measuredAt >= end when both are known",
+    "duration": "durationSeconds <= windowEnd - windowStart when the window is known",
+    "exposure": "sorted nonoverlapping windows inside the outer window; total equals durationSeconds; adjacent windows canonicalize",
+    "diagnosticExposure": "exposureVerified requires a known window and nonnull durationSeconds",
+    "diagnosticUsage": "durationSeconds is measured hours of use in seconds or null; never infer exposure from a wall day or journal span",
+    "setupAttempts": "verified_setup_5m with setup_export only; count equals opportunities; hashes and source unique across setup records",
+    "duplicates": "same metric/lampId/id with identical normalized facts deduplicates; conflicting facts reject the envelope"
+  },
+  "selection": {
+    "headline": "newest_eligible_current_per_lamp",
+    "diagnostic": "newest_ineligible_current_per_lamp",
+    "ties": "conflicting_facts_block_selected_timestamp",
+    "trend": "nearest_distinct_eligible_prior_timestamp_same_population_and_signature"
+  },
+  "fieldTypes": {
+    "id": "token",
+    "metric": "metric_enum",
+    "lampId": "inventory_token_or_null_for_ships",
+    "sample": "boolean",
+    "channel": "channel_enum",
+    "measuredAt": "timestamp_or_null",
+    "windowStart": "timestamp_or_null",
+    "windowEnd": "timestamp_or_null",
+    "clockTrusted": "boolean",
+    "complete": "boolean",
+    "build": "token",
+    "cohort": "token",
+    "method": "method_enum",
+    "source": "closed_source",
+    "passed": "count",
+    "opportunities": "count",
+    "unknown": "count",
+    "events": "count",
+    "durationSeconds": "bounded_seconds_or_null",
+    "exposureWindows": "ordered_closed_windows",
+    "medianMs": "bounded_milliseconds",
+    "sampleCount": "count",
+    "day": "calendar_date",
+    "timezone": "iana_timezone",
+    "ageBand": "age_band_enum",
+    "workingDay": "boolean_or_null",
+    "attemptHashes": "unique_sha256_array",
+    "wakes": "count",
+    "answeredTurns": "count",
+    "heldBackTurns": "count",
+    "exposureVerified": "boolean",
+    "listeningShown": "count",
+    "listeningWithoutAnswer": "count",
+    "knownSightings": "count",
+    "unknownSightings": "count"
+  }
+}

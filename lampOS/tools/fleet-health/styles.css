@@ -245,6 +245,8 @@ main{padding:40px 0 0;min-width:0}
 .experience-table tbody th{background:none}
 .experience-table strong{font-weight:550;font-variant-numeric:tabular-nums}
 .experience-table small{display:block;font-size:.875rem;font-weight:400;color:var(--muted);margin-top:5px}
+.experience-diagnostic{margin-top:12px;padding-top:8px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.experience-diagnostic small{display:block;font-size:.875rem;color:var(--muted);margin-top:5px}
 .experience-name{background:none;padding:0;min-height:32px;color:var(--ink);text-align:left;font-size:1rem;font-weight:550;line-height:1.5;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}
 .experience-name:hover{color:var(--link);text-decoration-color:currentColor}
 .experience-status{display:block;font-size:.875rem;color:var(--muted)}
@@ -255,6 +257,9 @@ main{padding:40px 0 0;min-width:0}
 .experience-table .experience-trend small{color:inherit}
 .experience-footer{display:flex;justify-content:space-between;gap:24px;padding-top:24px;font-size:.875rem;color:var(--muted)}
 .experience-footer p{max-width:650px}.experience-footer button{font-size:.875rem;align-self:flex-start;white-space:nowrap}
+.usage-diagnostics{margin-top:40px}.usage-diagnostics>p{margin:12px 0 20px;max-width:850px}
+.usage-diagnostic-table thead th:nth-child(1){width:29%}.usage-diagnostic-table thead th:nth-child(2){width:71%}
+.usage-diagnostic-table td{grid-column:1/-1}.usage-diagnostic-table .experience-diagnostic:first-child{margin-top:0;padding-top:0;border-top:0}
 .experience-detail{display:flex;flex-direction:column;gap:28px;padding:28px 32px;font-size:1rem;line-height:1.65}
 .experience-detail h3{margin-bottom:12px}.experience-detail section>p{margin-bottom:16px}
 .experience-reading{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding:20px 0;border-block:1px solid var(--border)}

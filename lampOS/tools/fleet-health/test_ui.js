@@ -147,7 +147,8 @@ async function startHarness(data, options = {}) {
 }
 
 const at = '2025-01-02T12:00:00Z';
-const {record,envelope}=require('./fixtures/scorecard.js');
+const {record,diagnostic,envelope}=require('./fixtures/scorecard.js');
+const usageMetrics=['cut_ins','stops','repeats','pull_aways','false_starts','engagement'];
 function fixture(records=[]) {
   return {schema:'lamp-health-dashboard/1',generatedAt:at,lamps:[{id:'synthetic-lamp',sample:false,pinned:true,timezone:'UTC',build:{version:'test-build',feed:'unknown'},metrics:{}}],measurements:envelope(records)};
 }
@@ -172,6 +173,8 @@ test('empty file and HTTP views render exactly eight rows and no fabricated succ
   for(const options of [{},{protocol:'http:',httpMissing:true}]) {
     const harness=await startHarness(undefined,options);
     assert.equal((harness.html().match(/data-experience-row=/g)||[]).length,8);
+    assert.equal((harness.html().match(/data-diagnostic-row=/g)||[]).length,6);
+    assert.equal((harness.html().match(/No current diagnostic imported/g)||[]).length,6);
     assert.ok(harness.html().includes('Open health JSON'));
     assert.ok(!harness.html().includes('At target'));
     assert.equal(harness.requests.length,options.protocol?1:0);
@@ -198,6 +201,106 @@ test('fleet and lamp use the same rows while incomplete coverage is explicit',as
   await harness.change('okr-scope','synthetic-other');
   assert.ok(!harness.html().includes('<strong>100%</strong>'));
   assert.ok(!harness.html().includes('At target'));
+});
+test('recorded replay stays dated beside newer diagnostics in fleet, lamp and detail views',async()=>{
+  const replay=record('hey_lamp',{id:'replay',method:'offline_replay_10w_bar0.9_v1',passed:203,
+    measuredAt:'2026-11-28T12:00:00.000Z',windowStart:'2026-11-28T00:00:00.000Z',windowEnd:'2026-11-28T12:00:00.000Z'});
+  const journal=record('hey_lamp',{method:'offline_detector',complete:false,passed:0,opportunities:0,
+    source:{kind:'nightly_export',sha256:'b'.repeat(64),reference:null}});
+  const harness=await startHarness(fixture([replay,journal]));
+  for(const scope of ['','synthetic-lamp']) {
+    await harness.change('okr-scope',scope);
+    const html=harness.html();
+    for(const text of ['<strong>67.7%</strong>','Recorded audio replay','Latest diagnostic','Diagnostic only',
+      'datetime="2026-11-28T12:00:00.000Z"','datetime="2026-11-29T12:00:00.000Z"','Offline detector evaluation','Observed window'])assert.ok(html.includes(text),text);
+    assert.ok(!html.includes('<strong>0%</strong>'));
+  }
+  await harness.click({'data-experience-detail':'hey_lamp'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  for(const text of ['Headline measured:','Latest diagnostic','Diagnostic · not headline','67.7%','offline_detector'])assert.ok(detail.includes(text),text);
+});
+test('journal diagnostics show plain counts and only verified rates, never headline percentages',async()=>{
+  const harness=await startHarness(fixture([diagnostic(),diagnostic('journal_listening_without_answer_v1',
+    {durationSeconds:null,exposureVerified:false}),diagnostic('journal_face_sightings_v1')]));
+  const html=harness.html();
+  for(const text of ['6 wakes / h','4 answered turns / h','2 held-back turns / h','Listening shown without an answer',
+    'Rate unavailable','5 known sightings','3 unknown sightings','not unique people or recognition accuracy'])assert.ok(html.includes(text),text);
+  assert.ok(!html.includes('At target'));assert.ok(!html.includes('<strong>0%</strong>'));
+  assert.equal((html.match(/data-experience-row=/g)||[]).length,8);
+  await harness.click({'data-experience-detail':'answers_right'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  assert.ok(detail.includes('observed duration unknown'));assert.ok(detail.includes('Diagnostic · not headline'));
+});
+test('six usage rows show diagnostic totals, unknowns and measured-hours rates without adding a grade',async()=>{
+  const diagnostics=usageMetrics.map((metric,index)=>diagnostic(`journal_${metric}_v1`,
+    {events:index+1,unknown:index===2?1:0,durationSeconds:index===0?null:1800}));
+  const harness=await startHarness(fixture(diagnostics));
+  for(const scope of ['','synthetic-lamp']) {
+    await harness.change('okr-scope',scope);
+    const html=harness.html();
+    assert.equal((html.match(/data-experience-row=/g)||[]).length,8);
+    assert.equal((html.match(/data-diagnostic-row=/g)||[]).length,6);
+    assert.ok(!html.includes('At target'));assert.ok(!html.includes('Below target'));
+    const section=html.slice(html.indexOf('<section class="usage-diagnostics"'));
+    for(const text of ['Cut-ins','Stops','Repeats','Pull-aways','False starts','Engagement',
+      '1 events total · 0 unknown · hours of use unknown · Rate unavailable',
+      '2 events total · 0 unknown · 0.5 measured h of use · Diagnostic rate: 4 events / h of use',
+      '3 events total · 1 unknown · 0.5 measured h of use · Rate unavailable',
+      'These journal counts cannot qualify an experience headline.'])assert.ok(section.includes(text),text);
+    for(const text of ['data-label="Target"','data-label="Trend"','experience-status','<strong>0%'])assert.ok(!section.includes(text),text);
+  }
+  for(const metric of usageMetrics) {
+    await harness.click({'data-diagnostic-detail':metric});
+    const detail=harness.elements.get('metric-detail').innerHTML;
+    for(const text of [`journal_${metric}_v1`,'Diagnostic only','Measurement history','SHA-256','Cohort:',
+      'No words, audio, images, request IDs, face IDs or account IDs.'])assert.ok(detail.includes(text),text);
+    assert.ok(!detail.includes('Feature evaluations'));assert.ok(!detail.includes('At target'));
+  }
+});
+test('usage diagnostics cannot refresh or replace a qualified headline in fleet or lamp views',async()=>{
+  const qualified=record('hey_lamp',{method:'offline_replay_10w_bar0.9_v1',passed:203,
+    measuredAt:'2026-11-28T12:00:00.000Z',windowStart:null,windowEnd:null});
+  const before=await startHarness(fixture([qualified]));
+  const after=await startHarness(fixture([qualified,...usageMetrics.map(metric=>diagnostic(`journal_${metric}_v1`,{durationSeconds:3600}))]));
+  const headline=html=>html.match(/<table class="experience-table">[\s\S]*?<\/table>/)[0];
+  for(const scope of ['','synthetic-lamp']) {
+    await before.change('okr-scope',scope);await after.change('okr-scope',scope);
+    assert.equal(headline(after.html()),headline(before.html()));
+  }
+});
+test('usage history preserves candidates and conflicts without inventing a pooled fleet rate',async()=>{
+  const current=diagnostic('journal_engagement_v1',{durationSeconds:3600});
+  const data=fixture([current,{...current,id:'conflict',events:0},
+    {...current,id:'candidate',channel:'candidate',events:999},
+    {...current,id:'other',lampId:'synthetic-other',events:5,durationSeconds:1800}]);
+  data.lamps.push({...data.lamps[0],id:'synthetic-other',pinned:false});
+  const harness=await startHarness(data);
+  for(const text of ['Conflicting diagnostics at this time','5 events total','Diagnostic rate: 10 events / h of use'])assert.ok(harness.html().includes(text),text);
+  assert.ok(!harness.html().includes('999 events'));assert.ok(!harness.html().includes('6 events total'));
+  await harness.click({'data-diagnostic-detail':'engagement'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  assert.ok(detail.includes('Candidate · not current'));assert.ok(detail.includes('999 events total'));
+  await harness.change('okr-scope','synthetic-other');
+  assert.ok(!harness.html().includes('Conflicting diagnostics at this time'));
+  assert.ok(harness.html().includes('Diagnostic rate: 10 events / h of use'));
+});
+test('usage imports refuse raw text and request, face or account identifiers without echoing input',async()=>{
+  for(const metric of usageMetrics)for(const field of ['text','requestId','faceId','accountId']) {
+    const harness=await startHarness(fixture([diagnostic(`journal_${metric}_v1`,{[field]:'PRIVATE_CANARY'})]));
+    assert.equal(harness.elements.get('notice').hidden,false);
+    assert.ok(!harness.html().includes('PRIVATE_'));
+    assert.ok(!harness.elements.get('notice').textContent.includes('PRIVATE_'));
+    assert.ok(!harness.html().includes('6 events total'));
+  }
+});
+test('diagnostic ties are explicit and candidates cannot replace their latest current context',async()=>{
+  const current=diagnostic(),conflict={...current,id:'conflict',wakes:0};
+  const harness=await startHarness(fixture([current,conflict,diagnostic(undefined,{id:'candidate',channel:'candidate',wakes:999})]));
+  assert.ok(harness.html().includes('Conflicting diagnostics at this time'));
+  assert.ok(harness.html().includes('Conflicting records; inspect measurement history.'));
+  assert.ok(!harness.html().includes('999 wakes'));assert.ok(!harness.html().includes('6 wakes / h'));
+  await harness.click({'data-experience-detail':'quiet'});
+  assert.ok(harness.elements.get('metric-detail').innerHTML.includes('Candidate · not current'));
 });
 test('source details retain candidates, private-data exclusions and all supporting contracts',async()=>{
   const harness=await startHarness(fixture([record('hey_lamp',{passed:203}),record('hey_lamp',{id:'candidate',channel:'candidate',passed:265})]));
@@ -320,17 +423,22 @@ test('theme, data navigation, and legacy health evidence remain reachable',async
   assert.equal(harness.requests.length,0);
 });
 test('actual script startup and scope changes stay within the local scripting budget',async()=>{
-  const started=performance.now();
-  const data=fixture(Array.from({length:7000},(_,i)=>record('hey_lamp',{id:`run-${i}`,channel:i%2?'candidate':'current'})));
-  const harness=await startHarness(data);
-  const first=performance.now()-started;
-  const times=[];
-  for(const scope of ['synthetic-lamp','','synthetic-lamp','']) {
-    const start=performance.now();await harness.change('okr-scope',scope);times.push(performance.now()-start);
+  for(const mode of ['headlines','usage diagnostics']) {
+    const started=performance.now();
+    const data=fixture(Array.from({length:7000},(_,i)=>{
+      const patch={id:`run-${i}`,channel:i%2?'candidate':'current'};
+      return mode==='headlines'?record('hey_lamp',patch):diagnostic(`journal_${usageMetrics[Math.floor(i/2)%6]}_v1`,patch);
+    }));
+    const harness=await startHarness(data);
+    const first=performance.now()-started;
+    const times=[];
+    for(const scope of ['synthetic-lamp','','synthetic-lamp','']) {
+      const start=performance.now();await harness.change('okr-scope',scope);times.push(performance.now()-start);
+    }
+    assert.ok(first<2000,`${mode} startup scripting took ${first.toFixed(1)} ms`);
+    assert.ok(Math.max(...times)<200,`${mode} scope scripting took ${Math.max(...times).toFixed(1)} ms`);
+    console.log(`MEASURE Node VM only (${mode}): first render ${first.toFixed(1)} ms; repeated scope ${Math.max(...times).toFixed(1)} ms maximum; CSS, paint and browser I/O excluded.`);
   }
-  assert.ok(first<2000,`startup scripting took ${first.toFixed(1)} ms`);
-  assert.ok(Math.max(...times)<200,`scope scripting took ${Math.max(...times).toFixed(1)} ms`);
-  console.log(`MEASURE Node VM only: first render ${first.toFixed(1)} ms; repeated scope ${Math.max(...times).toFixed(1)} ms maximum; CSS, paint and browser I/O excluded.`);
 });
 (async()=>{
   for(const item of tests){await item.run();console.log(`PASS ${item.name}`);}

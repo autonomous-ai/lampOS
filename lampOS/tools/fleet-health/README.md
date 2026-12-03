@@ -19,9 +19,11 @@ See [Tiếng Việt](README_vi.md).
 | Never sees ghosts | 0 episodes/12 observed hours | Presence during labelled empty windows |
 | Ships | Every working day | Successful stable promotion today, in the source timezone |
 
-The primary view shows latest current result, target, measurement date and
-comparable trend. Click an outcome for counts, dates, source hashes, measurement
-method, candidates and supporting feature evaluations. The existing 12-domain,
+The primary view shows the newest qualified current result, target, its measurement
+date and comparable trend. The newest unqualified diagnostic appears beside it,
+with a separate date, observation window and measurement boundary. Click an outcome
+for counts, dates, source hashes, measurement method, candidates and supporting
+feature evaluations. The existing 12-domain,
 1,748-evaluation inventory remains a **draft evaluation catalog**, not 1,748
 measured or passing features. A headline success does not certify its supporting
 features, privacy or safety. Catalog entries carry source pins and must be
@@ -64,7 +66,8 @@ python3 -m http.server 8766 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8766/`. It loads `data/local/dashboard.json` if present.
-An empty checkout still shows all eight rows and their targets. You can instead
+An empty checkout still shows all eight outcomes and their targets, plus six
+separate journal interaction diagnostic rows without targets. You can instead
 open `index.html` using `file://`, then use **Open health JSON**, or **Data → Open
 health JSON**. The file is read locally; nothing is uploaded. Light/dark mode
 and a stacked narrow layout are included.
@@ -96,6 +99,46 @@ never echo rejected file contents or private paths, including malformed JSON.
 Invoking the CLI through a filesystem alias performs the same validation and
 returns the same failure status. The previous file
 is left intact. See [DATA_FORMAT.md](DATA_FORMAT.md) for the closed contract.
+
+[contract.json](contract.json) pins the actual `experience.js` vocabulary for
+Backend integration; `node test_contract.js` verifies equivalence and validation
+boundaries. This local UI accepts 8,000 measurement records and 24 MiB files.
+Backend's separate per-upload 32-record / 256 KiB limit does not reduce local
+import capacity. The machine-readable file does not assert cloud support.
+
+Three `nightly_export` methods add diagnostic context only: **Wakes and turn
+activity**, **Listening shown without an answer**, and **Known and unknown face
+sightings**. Counts do not establish wake accuracy, answer correctness or
+recognition accuracy. Hourly activity rates require explicit verified exposure,
+complete observation and trusted time; otherwise the UI keeps the counts and
+says **Rate unavailable**. Exact versioned methods and fields are in the data
+format. Existing setup/presence journal diagnostics remain incomplete and
+unchanged. No collector, upload, runtime, unit or default is added here. Lamp
+collectors must wait for Backend confirmation of cloud support after the contract
+PR before emitting the new methods.
+
+Six more `nightly_export` metric/method pairs (#9158) have their own **Journal
+interaction diagnostics** section: **Cut-ins**, **Stops**, **Repeats**,
+**Pull-aways**, **False starts** and **Engagement**. Each keeps `events` and
+`unknown` integer totals and a nullable `durationSeconds` for measured hours of
+use. Unknown use time stays unknown; a wall day or journal span cannot replace it.
+Positive measured use can produce a labelled diagnostic hourly rate when time is
+trusted, the observation is complete and unknowns are zero. All six remain
+diagnostic even with `complete:true` and `clockTrusted:true`. They never qualify
+the eight headlines, change headline coverage or trends, or acquire a target,
+pass/fail grade or composite score. Each lamp's latest current observation stays
+separate; row details retain conflicts, candidates and source history. Raw text
+and request, face or account IDs are not accepted. See the
+[exact methods and duration semantics](DATA_FORMAT.md#journal-interaction-diagnostics-9158).
+The schema remains `/1`, prior imports remain accepted, and record/byte limits
+are unchanged. These additions provide no collector or cloud support.
+
+The six current producers count strict journal-record subsets, not unique
+episodes. Repeats and pull-aways have no qualified associations yet; matching
+call/control evidence stays unknown. False starts means only the exact
+name-wake/no-answer re-sleep decision, which does not prove no words were spoken.
+Unknowns include a coverage floor of 1, not a measured missing opportunity.
+These incomplete rows carry null use time and cannot establish a success ratio.
 
 Only numeric/enum projections may enter the measurement reader. Producers must
 reduce private journal/voice inputs at their authorized source, before transport.
@@ -235,9 +278,13 @@ the SHA-256 of the exact `source.json` bytes, including its final newline.
 - Older than seven days is stale, using **measurement time and the actual review
   clock**. Import time cannot refresh an old result. Unknown or future time does
   not qualify. Never use file modification time as a measurement clock.
-- Candidates are retained only in detail; they cannot replace a current result.
-  A later incomplete current run shadows an older passing one. Undated records
-  cannot be chronologically ranked and remain unqualified in history.
+- Candidates are retained only in detail; they cannot replace current evidence.
+  The headline keeps the newest qualified record with its original date. A later
+  diagnostic, incomplete run, unknown outcome or untrusted/future time stays
+  separate; it cannot replace or refresh the headline. Qualified means eligible,
+  not passing: a new valid 0% replaces an old passing result. With no qualified
+  evidence the headline stays **Not measured**. Undated records remain in history
+  and cannot replace dated evidence.
 - Fleet rates pool numerators and denominators only for matching method, cohort,
   sample status and known observation window. Window endpoints are compared as
   instants, so equivalent UTC spellings match. Missing windows retain per-lamp
@@ -246,9 +293,12 @@ the SHA-256 of the exact `source.json` bytes, including its final newline.
   averaged. Different suites
   cannot yield an improvement trend; builds may change within the same frozen
   test cohort. The source cohort must bind thresholds and scoring rules.
-  Trends use the nearest distinct prior timestamp. Conflicting records at that
-  timestamp suppress the trend; an older favorable result is not substituted.
-  Identical duplicate records at one time are one observation.
+  Trends use the nearest distinct qualified prior timestamp. Conflicting records
+  at that timestamp suppress the trend; an older favorable result is not substituted.
+  Conflicts at the newest qualified timestamp block its headline too. Diagnostic
+  ties are shown explicitly without choosing a value; they do not conflict with
+  a qualified headline at the same time. Identical duplicate records at one time
+  are one observation. Lamps with diagnostics alone do not fill fleet coverage.
 - The approved wake source also supports the explicitly labelled recorded-lamp
   replay protocols: `offline_replay_10w_bar0.9_v1` for 300 calls and
   `simple_call_detector_lines_bar0.9_v1` for voice-segmented room talk. They stay
@@ -284,6 +334,7 @@ Run these from this folder:
 
 ```sh
 node test_experience.js
+node test_contract.js
 node test_import_measurements.mjs
 node test_collect_ships.mjs
 node test_journal_source.mjs
@@ -295,17 +346,63 @@ node test_ui.js
 node test_okr.js
 node test_health_reports.js
 node test_crash_reports.js
+for file in *.js *.mjs fixtures/*.js; do node --check "$file" || exit; done
+```
+
+After a reviewed vocabulary change, regenerate the pinned JSON from this folder
+and run its equivalence test:
+
+```sh
+node -e 'const fs=require("node:fs");fs.writeFileSync("contract.json",JSON.stringify(require("./experience.js").contract,null,2)+"\n")'
+node test_contract.js
 ```
 
 The actual-script UI test runs the declared scripts in a small DOM double. It
-checks startup, navigation, detail, theme, privacy and the eight-row contract;
+checks startup, navigation, detail, theme, privacy, the eight-outcome contract
+and six separate diagnostic rows;
 it does not prove browser layout, accessibility, paint or console behavior.
-Its 7,000-record scripting targets are under two seconds at first load and
+Its 7,000-record headline and usage-diagnostic workloads each target under two seconds at first load and
 under 200 ms for subsequent scope changes on the review computer, excluding
 network, layout and paint. Run this timing check without competing heavy work;
 report observed times and contention rather than silently changing the target.
 Browser review must additionally cover light, dark, narrow width, overflow and
-console errors. Large legacy health-report files can take longer to validate
+console errors. Generate a local synthetic file for that review, then load it
+with **Open health JSON** (the normal local page stays unchanged):
+
+```sh
+node <<'NODE'
+const fs = require('node:fs');
+const f = require('./fixtures/scorecard.js');
+const records = [
+  f.record('hey_lamp', {passed:203, method:'offline_replay_10w_bar0.9_v1'}),
+  f.record('hey_lamp', {id:'newer-diagnostic', method:'offline_detector',
+    complete:false, unknown:1, measuredAt:'2026-11-30T06:00:00Z'}),
+  f.diagnostic('journal_turn_activity_v1'),
+  f.diagnostic('journal_listening_without_answer_v1'),
+  f.diagnostic('journal_face_sightings_v1'),
+  ...['cut_ins','stops','repeats','pull_aways','false_starts','engagement'].map((metric,index)=>
+    f.diagnostic(`journal_${metric}_v1`,{events:index+1,unknown:index===2?1:0,
+      durationSeconds:index===0?null:1800}))
+];
+fs.writeFileSync('/tmp/lampos-scorecard-synthetic.json', JSON.stringify({
+  schema:'lamp-health-dashboard/1', generatedAt:'2026-11-30T06:00:00Z',
+  lamps:[{id:'synthetic-lamp', sample:false, timezone:'UTC',
+    build:{version:'test-build', feed:'unknown'}, metrics:{}}],
+  measurements:f.envelope(records)
+})+'\n');
+NODE
+```
+
+Every value in this file is synthetic; `sample:false` exercises the normal
+headline path on the explicitly named synthetic lamp. The replay headline
+stays 67.7% with its 29 November date, beside the newer diagnostic. These fixed
+fixture dates can correctly become stale during a later review. Check the
+three other diagnostic summaries, their outcome details and lamp selection.
+Check all six interaction rows, unknown hours of use for Cut-ins, the measured
+hourly rate for Stops, the retained unknown count and unavailable rate for Repeats,
+and each row's history/source detail. Confirm the six rows have no target or grade.
+No private dashboard or lamp export is needed for this check.
+Large legacy health-report files can take longer to validate
 than the headline-only fixture; no device response latency is measured here.
 
 The report fixtures are frozen **synthetic** projections from the earlier local
