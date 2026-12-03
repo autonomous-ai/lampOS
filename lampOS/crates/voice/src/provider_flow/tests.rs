@@ -126,6 +126,7 @@ fn audio(sequence: u64, samples: usize) -> ProviderOutput {
         sequence,
         provider_event_at_us: monotonic_us(),
         source_frames: samples,
+        wake_safe: false,
         source_offset: 0,
         samples: vec![(sequence % 20_000) as i16; samples],
     }

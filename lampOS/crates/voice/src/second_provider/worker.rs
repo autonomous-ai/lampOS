@@ -25368,6 +25368,7 @@ mod tests {
             sequence: 0,
             provider_event_at_us: 0,
             source_frames: samples,
+            wake_safe: false,
             source_offset: 0,
             samples: vec![0; samples],
         };

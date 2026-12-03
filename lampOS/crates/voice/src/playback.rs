@@ -359,6 +359,7 @@ mod tests {
                     first_sample: first.frame,
                     queued_frames: 456,
                     payload: RenderPayload::Speech {
+                        wake_safe: false,
                         owner: permit.owner(),
                         samples: vec![100; 240],
                     },
@@ -473,6 +474,7 @@ mod tests {
                     gap_events.push(event);
                 }
                 RenderPayload::Speech {
+                    wake_safe: false,
                     owner: permit.owner(),
                     samples: vec![123; 240],
                 }

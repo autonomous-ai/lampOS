@@ -708,6 +708,7 @@ impl Rig {
             first_sample: PRIME_FRAMES as u64 + in_epoch * RENDER_SAMPLES as u64,
             queued_frames: 960,
             payload: RenderPayload::Speech {
+                wake_safe: false,
                 owner: self.owner,
                 samples,
             },

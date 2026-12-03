@@ -966,6 +966,7 @@ fn cancelled_request_tails_are_filtered_without_swallowing_new_requests_or_link_
                 sequence: 1,
                 provider_event_at_us: 1,
                 source_frames: 240,
+                wake_safe: false,
                 source_offset: 0,
                 samples: vec![17; 240],
             },
@@ -1218,6 +1219,7 @@ struct SteppedCapture {
 
 fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -> MicrophoneFrame {
     MicrophoneFrame {
+        wake_linear: None,
         held_back: 0,
         raw: None,
         linear: None,

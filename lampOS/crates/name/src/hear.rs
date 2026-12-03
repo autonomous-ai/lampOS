@@ -79,6 +79,30 @@ pub fn has_sha256(bytes: &[u8], expected: &str, whose: &str) -> Result<(), Strin
     }
 }
 
+/// The product manifest owns the digest. A different model release at the
+/// same installation path needs a fresh overlap evaluation.
+fn is_playback_head(manifest: &str, bytes: &[u8]) -> bool {
+    const SEVEN_RELEASE: &str =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/name.onnx";
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(manifest) else {
+        return false;
+    };
+    let Some(models) = manifest["models"].as_array() else {
+        return false;
+    };
+    let mut heads = models
+        .iter()
+        .filter(|m| m["path"] == "/opt/lampOS/name/models/name.onnx");
+    let Some(head) = heads.next() else {
+        return false;
+    };
+    heads.next().is_none()
+        && head["url"] == SEVEN_RELEASE
+        && head["sha256"]
+            .as_str()
+            .is_some_and(|pin| has_sha256(bytes, pin, "the product's heylamp-7").is_ok())
+}
+
 /// One step's scores: the name's, and the stop and rescue models' when
 /// they are loaded.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -752,26 +776,28 @@ impl Hearer {
     /// silence: a file that is not the model it is named for is found out
     /// here and not at the first word.
     pub fn load(directory: &Path) -> Result<Self, String> {
+        Self::load_with_playback(directory, false).map(|(ordinary, _)| ordinary)
+    }
+
+    /// Both histories use the very same immutable plans. Only the explicitly
+    /// enabled candidate hashes the name bytes and builds the second state.
+    pub fn load_with_playback(
+        directory: &Path,
+        requested: bool,
+    ) -> Result<(Self, Option<Self>), String> {
         let [mel, embedding, name] = FILES;
-        let mut hearer = Self {
-            models: Models {
-                mel: load(&directory.join(mel), &[1, CHUNK])?,
-                embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
-                name: load(&directory.join(name), &[1, CONTEXT, EMBEDDING])?,
-                stop: None,
-                rescue: None,
-            },
-            streams: vec![Stream::new(0)],
-            grids: Grids::new(1),
-            wake: None,
-            awake_steps: 0,
-            wakes: 0,
-            woken_steps: 0,
-            woken: None,
-            wait: false,
-            fed: 0,
-            led: 0,
+        let path = directory.join(name);
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let seven = requested
+            && is_playback_head(include_str!("../../../deploy/product/models.json"), &bytes);
+        let models = Models {
+            mel: load(&directory.join(mel), &[1, CHUNK])?,
+            embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
+            name: load_bytes(&bytes, &path, &[1, CONTEXT, EMBEDDING])?,
+            stop: None,
+            rescue: None,
         };
+        let mut hearer = Self::fresh(models);
         // Enough silence for one score: 2.9 s.
         let scores = hearer.hear(&vec![0i16; STEP * 36])?;
         if scores.is_empty()
@@ -785,7 +811,24 @@ impl Hearer {
             ));
         }
         hearer.forget();
-        Ok(hearer)
+        let playback = seven.then(|| Self::fresh(hearer.models.clone()));
+        Ok((hearer, playback))
+    }
+
+    fn fresh(models: Models) -> Self {
+        Self {
+            models,
+            streams: vec![Stream::new(0)],
+            grids: Grids::new(1),
+            wake: None,
+            awake_steps: 0,
+            wakes: 0,
+            woken_steps: 0,
+            woken: None,
+            wait: false,
+            fed: 0,
+            led: 0,
+        }
     }
 
     /// The stop model from `directory` as well, checked by its SHA-256 and
@@ -1052,6 +1095,32 @@ mod tests {
     /// later grid's for the step before; the first step after a start has
     /// the first grid's alone, and a later grid's score given late goes
     /// into the next step.
+    #[test]
+    fn playback_head_needs_one_matching_product_pin_from_the_qualified_release() {
+        let head = serde_json::json!({
+            "path": "/opt/lampOS/name/models/name.onnx",
+            "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/name.onnx",
+            "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        });
+        let manifest =
+            |heads: Vec<serde_json::Value>| serde_json::json!({"models": heads}).to_string();
+        assert!(super::is_playback_head(
+            &manifest(vec![head.clone()]),
+            b"abc"
+        ));
+        assert!(!super::is_playback_head(
+            &manifest(vec![head.clone()]),
+            b"different"
+        ));
+        assert!(!super::is_playback_head(
+            &manifest(vec![head.clone(), head.clone()]),
+            b"abc"
+        ));
+        let mut newer = head;
+        newer["url"] = "https://example.org/models-newer/name.onnx".into();
+        assert!(!super::is_playback_head(&manifest(vec![newer]), b"abc"));
+    }
+
     #[test]
     fn a_step_takes_the_highest_of_its_grids() {
         let mut grids = Grids::new(2);

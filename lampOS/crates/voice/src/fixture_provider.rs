@@ -838,6 +838,7 @@ impl FixtureProvider {
                         sequence: self.output_sequence,
                         provider_event_at_us: now_us,
                         source_frames: samples.len(),
+                        wake_safe: false,
                         source_offset: 0,
                         samples,
                     }

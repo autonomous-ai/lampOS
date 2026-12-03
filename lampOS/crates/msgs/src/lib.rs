@@ -340,6 +340,23 @@ impl Audio {
     }
 }
 
+/// Optional 10 ms linear-AEC halves of one ordinary mic2 packet. The sequence
+/// and boot belong to mic2/audio. Missing halves use its processed PCM.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PlaybackWake {
+    pub audio_boot: String,
+    pub sequence: u64,
+    pub halves: [Option<Vec<i16>>; 2],
+}
+impl PlaybackWake {
+    pub const SWITCH: &str = "LAMP_NAME_LINEAR_PLAYBACK";
+    pub const TOPIC: &str = "mic2/playback_wake";
+    pub const TYPE: &str = "lamp_msgs/PlaybackWake";
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, 1, Kind::Event)
+    }
+}
+
 /// Where the camera's newest picture is (`camera/image`). The picture
 /// stays in a file its publisher keeps: it is too large for a message.
 ///
@@ -2811,6 +2828,7 @@ pub fn name_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (NameHeard::RISING_TOPIC, NameHeard::declaration()),
         (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
+        (PlaybackWake::TOPIC, PlaybackWake::declaration()),
     ]
 }
 

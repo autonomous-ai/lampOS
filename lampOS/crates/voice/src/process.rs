@@ -1634,6 +1634,12 @@ fn worker_command(
         .arg(boot_text(boot))
         .args(extra)
         .env_clear()
+        .envs(
+            (matches!(role, "second" | "capture")
+                && var(lamp_msgs::PlaybackWake::SWITCH).as_deref()
+                    == Some(std::ffi::OsStr::new("on")))
+            .then_some((lamp_msgs::PlaybackWake::SWITCH, "on")),
+        )
         .envs(sound_session_worker_environment(
             role,
             DEVICES_NAMED.load(std::sync::atomic::Ordering::Relaxed),

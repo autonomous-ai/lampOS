@@ -1099,6 +1099,7 @@ impl Peers {
                     let unclocked = self.capture_unclocked > 0;
                     let peer = &mut self.peers[index];
                     let sent = peer.channels.data.send(MicrophoneFrame {
+                        wake_linear: None,
                         held_back: self.capture_held_back,
                         raw: None,
                         linear: None,
@@ -1337,6 +1338,7 @@ impl Peers {
                 sequence: self.audio_sequence,
                 provider_event_at_us: monotonic_us(),
                 source_frames: PACKET,
+                wake_safe: false,
                 source_offset: 0,
                 samples: vec![1_000; PACKET],
             });

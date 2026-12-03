@@ -37,6 +37,7 @@ pub(super) fn cancel(
     let mut cancelled = reply.take();
     if let Some(current) = &mut cancelled {
         current.pcm.clear();
+        current.wake_audio = Default::default();
     }
     *pending = None;
     provider_queue.clear();
