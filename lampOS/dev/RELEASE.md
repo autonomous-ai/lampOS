@@ -1,4 +1,4 @@
-# Developer kit v1 · lampos-kit 0.1.35
+# Developer kit v1 · lampos-kit 0.1.36
 
 Build a lamp program on your laptop, see its inputs in Mirror, then run it on
 the lamp. This first version brings the bridge, Mirror, the Python library and
@@ -14,16 +14,16 @@ kit. Teams do not need shell access. The organiser's fallback is
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.35/lampos_kit-0.1.35-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.36/lampos_kit-0.1.36-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
 lm mirror
 ```
 
-Replace `lamp-xxxx` with the physical label. Expect `lm 0.1.35 (lampos-kit)`.
-The release wheel is published when the library lands; if the asset is not yet
-available, ask the organiser. Installation needs internet access or the
+Replace `lamp-xxxx` with the physical label. Expect `lm 0.1.36 (lampos-kit)`.
+The 0.1.36 release wheel is published on GitHub; if the download fails, ask the
+organiser. Installation needs internet access or the
 organiser's cached wheel and dependencies. The Python import remains `lamp`;
 PyPI's unrelated package named `lamp` is not this kit.
 
@@ -98,6 +98,5 @@ a run of at least 30 seconds resets that delay. Use
 - **Coming later:** the skills framework and simulator.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
-library version, `lm doctor` output and exact error. Release publication,
-clean-laptop installation, venue access and human timing remain checks for the
+library version, `lm doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
 actual released build; these notes alone do not certify them.

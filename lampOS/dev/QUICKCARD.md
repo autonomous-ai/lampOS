@@ -1,6 +1,6 @@
 # Lamp teams · quick card
 
-**Core kit · lampos-kit 0.1.35 · Python 3.10+ · laptop development + deploy**
+**Core kit · lampos-kit 0.1.36 · Python 3.10+ · laptop development + deploy**
 
 **Connect.** Join the organiser's LAN. Match `lamp-xxxx` to your lamp's label.
 Turn on **Connect SDK** in the app; in v1 it also enables the kit.
@@ -9,7 +9,7 @@ Before handing out a lamp, the organiser sets it to stand at **full height (100%
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.35/lampos_kit-0.1.35-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.36/lampos_kit-0.1.36-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 lm --version
 lm doctor
