@@ -63,7 +63,7 @@ The program row reflects the first-release scope; the gesture list can vary by b
 | Item | What to plan for |
 | --- | --- |
 | Programs | Run on the team laptop with Python 3.10+ and lampos-kit. Deploy is included; lamp-side Python and packages differ from the laptop (see release notes). Use `lamp.thumbnail(jpeg)` for a small camera thumbnail without image packages. |
-| Named gestures | Familiar examples are `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`; check `body/limits.gestures` for the current lamp's list. |
+| Named gestures | `nod`, `headshake`, `greeting`, `laugh`, `shy` and `stretching` (`lamp.GESTURES`). This build's `body/limits` names no gestures; `lamp.gesture` refuses any other name at once and lists these. |
 | Motion reach | Base about ±22° from home (250 counts); head pitch about 13° up to 1° down from standing. Stand the lamp before gaze; a folded gaze request can return `sent: true` without moving. |
 | Observed topic rates | `body/joint_states`: 12.5/s; `camera/jpeg`: 1.67/s; `ears/level`: 10/s. These are observed rates, not minimum delivery guarantees. |
 | Unavailable topic | `ears/body` is off/not advertised on this lamp. Do not depend on it for the first-program track; inspect `lm ls` for the current topic set. |
@@ -83,23 +83,35 @@ macOS/Linux terminal. On macOS, allow the terminal/IDE launching Python under
 separate local-network prompt too.
 
 **0–2 minutes:** join the organiser's LAN. Match your lamp's physical label and
-card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
+card.
 
 **2–5 minutes:** make a working folder, then install the library with the one line
 in [the start page](../dev/README.md#1-set-up), using its virtual environment setup.
 Keep that environment active. Extract the starter ZIP as `examples/` in your
-working folder. `import lamp` and `lm` are unchanged.
+working folder. The library imports as `lamp`; its command is `lm`.
 
 ```sh
 export LAMP=lamp-xxxx.local
+lm --version
+lm mirror
 ```
 
-Check `lm --version` against the start page’s current version. If the
+It prints:
+
+```text
+lm 0.1.46 (lampos-kit)
+http://192.168.1.42:8765/
+```
+
+Check the version against the start page’s install line. If the
 download fails or the version differs, ask the organiser.
+`lm mirror` opens Mirror by the lamp's address: a browser may not find a `.local` name.
 Without a lamp, run `lm sim` in a second terminal and use the `export LAMP=…` line it prints.
 Parts 1 and 3 of the [start page](../dev/README.md#1-set-up) work on it, and so does the connection check below:
 it serves the joints, topics and services, but nothing moves, speaks, sees or hears.
-Part 2 (Physical Skills) and programs that sense the room need a lamp with Connect SDK on.
+On it you play the room yourself ([how](../dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim)),
+and it plays moves a lamp refuses: keep to the reach below.
+Part 2 (Physical Skills) and programs that need the camera or microphone need a lamp with Connect SDK on.
 
 **5–7 minutes:** connect and read one value; this program finishes by itself.
 
@@ -111,8 +123,13 @@ with lamp.connect():
 PY
 ```
 
-The read should print a joint-state object with names and positions. `None`
-means no sample arrived: ask the organiser before proceeding.
+It prints:
+
+```text
+{'name': ['base_yaw', 'shoulder', 'elbow', 'head_roll', 'head_pitch'], 'position': [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393], 'velocity': [0.0, 0.0, 0.0, 0.0, 0.0], 'effort': [0.028, 0.0, 0.0, 0.028, 0.036], 'commanded': [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393]}
+```
+
+Your numbers differ. `None` means no sample arrived: ask the organiser before proceeding.
 
 **7–10 minutes:** with the organiser's lamp ready and its movement space clear:
 
@@ -120,7 +137,14 @@ means no sample arrived: ask the organiser before proceeding.
 python examples/new_gesture.py
 ```
 
-Expect a base turn and small arm sway, then a matching `body/gesture` result.
+It prints:
+
+```text
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+```
+
+On a lamp, the base turns and the arm sways a little before the second line.
 A refusal or timeout prints a diagnostic; ask the organiser. A folded lamp may
 need 5–7 seconds to stand; the recipe waits up to 20 seconds. On the tested
 hackathon lamp, the first move from folded is often dropped by the body's
@@ -130,8 +154,8 @@ rerunning; do not automatically retry or disable the guard.
 
 On that lamp the base turns about ±22° from home (250 encoder counts each way),
 the head pitches about 13° up to 1° down from standing, and roll is fixed.
-The body refuses yaw beyond 250 counts. In RC2, `body/limits` reports each
-joint's `reach: {low, high}` in counts; check your assigned lamp's values.
+The body refuses yaw beyond 250 counts. This build's `body/limits` gives each joint's
+`min` and `max` in counts, not a move's reach: the base's are about ±42°, wider than a move may go.
 These are the observed lamp's limits, not a promise for every lamp. Reuse the move name like a file name, and run one copy at a time.
 Change one small pose value and
 explain it to a teammate. Part 4 of the [start page](../dev/README.md#part-4-build-full-programs)
@@ -148,7 +172,8 @@ remote work may continue. Stop programs before changing lamps.
 
 | Symptom | Next step |
 |---|---|
-| Python: `No route to host` on macOS | Enable Local Network for the app launching Python; retry on the same LAN. Browser/curl access does not prove Python's permission. |
+| Python: `No route to host` on macOS | Enable Local Network for the app launching Python; retry on the same LAN. Browser/curl access does not prove Python's permission. Under tmux, SSH or an IDE agent, run `lm forward` in a terminal that reaches the lamp and use the `export LAMP=…` line it prints. |
+| `lm skill`: `no service 'skills/…'` | On `lm sim` that is expected: Physical Skills need a lamp with Connect SDK on. On a lamp, ask the organiser to check its build. |
 | Slow `pip install` | Check internet access to the GitHub release download; ask the organiser for the cached release wheel and dependencies. Stay in the venv. |
 | `UnknownTopic` after publishing | Allow the bridge's 2-second rescan, check `lamp.topics()`, then retry the subscription once. Do not repeat an actuator command. |
 | Fast unavailable; memory fails | Ask the organiser whether `think.sock` is installed. `memory/call` is not open in this cut. Continue with the first-program track. |
