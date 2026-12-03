@@ -477,3 +477,31 @@ fn connect_sdk_already_on_but_bridge_stopped_is_reconciled_by_an_on_request() {
     assert!(paths.enabled().unwrap());
     assert!(!paths.pending.exists());
 }
+
+#[test]
+fn developer_update_closure_attempts_every_stop_and_preserves_recovery_debt() {
+    let (_root, p) = lamp();
+    p.write(&p.flag, ON.as_bytes()).unwrap();
+    p.write(&p.flag.with_file_name("agent.conf"), b"old agent setting")
+        .unwrap();
+    p.write(&p.pending, b"unreadable recovery record").unwrap();
+    let mut stopped = Vec::new();
+    let error = p
+        .close_for_update(&mut |unit| {
+            stopped.push(unit.to_owned());
+            if unit == BRIDGE {
+                Err("bridge stop failed".into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap_err();
+    assert_eq!(error, "bridge stop failed");
+    assert_eq!(
+        stopped,
+        [BRIDGE, "lamp-eyes.service", "lamp-tasks.service", CONTROL]
+    );
+    assert!(!p.flag.exists());
+    assert!(!p.flag.with_file_name("agent.conf").exists());
+    assert_eq!(fs::read(&p.pending).unwrap(), b"unreadable recovery record");
+}

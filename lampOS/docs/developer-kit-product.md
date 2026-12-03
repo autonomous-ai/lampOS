@@ -39,9 +39,13 @@ The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
 before any service stop and records only previously active Eyes/Tasks. Failed
 transitions close the shared choice and local-agent door, attempt all reader
-closures, and retain recovery debt. The next retry/updater round recovers
-closed before fetching. Inactive readers are not revived. State-query failure
-changes nothing. Success is returned only after the requested transition;
+closures, and retain recovery debt. The next updater round attempts recovery
+before fetching. If recovery fails, it removes both choices and attempts to stop
+Bridge, Eyes, Tasks and Control, retains the debt, logs any incomplete closure,
+and continues fetching and applying updates so a fixing build can arrive.
+This fallback also runs for unreadable debt or a failed state query before the
+normal rollback. Inactive readers are not revived. A state-query failure in an
+app/CLI transition changes nothing. Success is returned only after the requested transition;
 the marker is then removed. Host fixtures cover On, Off, repeated live toggles,
 locking and failure recovery. The request-to-completed-transition target is
 under10s; actual systemd/lamp timing remains unmeasured here.

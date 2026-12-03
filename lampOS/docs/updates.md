@@ -4257,6 +4257,9 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 The current updater level is 14. A build carrying `lamp-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. Builds without Bridge
-retain the existing acceleration floor of 13. The kit is off for customer
-operation; its lifecycle and reset behavior are in
+retain the existing acceleration floor of 13. Connect SDK enables the kit on
+customer and developer lamps alike, including choices enabled before this
+update. Failed kit recovery retains its debt and attempts closure, but does not
+block fetching and applying a fixing build; closure errors are logged. Its
+lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).

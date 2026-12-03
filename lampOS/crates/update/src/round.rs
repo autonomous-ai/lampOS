@@ -582,7 +582,18 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
             _ => Err("unsupported developer lifecycle action".into()),
         });
         if let Err(why) = result {
-            return Outcome::Failed(why);
+            // Recovery is optional to the update, not to closing the kit.
+            // Try every closure even if change failed before its rollback,
+            // retain the debt, and let a fixing build be fetched and applied.
+            let closure = developer.close_for_update(&mut |unit| run.world.systemd.stop(unit));
+            let line = match closure {
+                Ok(()) => format!("kit recovery deferred; kit closed; continuing update: {why}"),
+                Err(error) => format!(
+                    "kit recovery deferred; closure incomplete ({error}); continuing update: {why}"
+                ),
+            };
+            run.say(&line);
+            run.records.log("kit-recovery-deferred", &line);
         }
     }
     run.refresh_writer();
