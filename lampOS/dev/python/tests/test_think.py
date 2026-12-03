@@ -6,9 +6,9 @@ from __future__ import annotations
 import time
 
 import pytest
-from conftest import ANSWER, EVENTS, STORE, FakeAgent
 
 import lamp
+from lamp.testing import ANSWER, EVENTS, STORE, FakeAgent
 
 
 def test_think_fast_returns_the_text(bridge, conn):
@@ -154,3 +154,19 @@ def test_think_fast_answers_as_the_lamp_unless_told_not_to(bridge, conn):
     lamp.connect("127.0.0.1", bridge.port)
     lamp.think_fast("Label this: tea", persona=False)
     assert bridge.calls[-1] == ("think/fast", {"prompt": "Label this: tea", "persona": False})
+
+
+def test_think_slows_answer_is_a_str_that_says_its_task(bridge, conn):
+    # The team's ask (3 Dec): which task answered, for its news on the lamp; old code keeps working.
+    FakeAgent(bridge)
+    until(lambda: "think/slow" in conn.services())
+    answer = conn.think_slow("Check tomorrow's weather")
+    assert answer == ANSWER and isinstance(answer, str) and isinstance(answer, lamp.SlowAnswer)
+    assert (answer.task_id, answer.store) == ("42", STORE) and answer.upper() == ANSWER.upper()
+
+
+def until(ready, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not ready():
+        assert time.monotonic() < deadline, "waited in vain"
+        time.sleep(0.01)

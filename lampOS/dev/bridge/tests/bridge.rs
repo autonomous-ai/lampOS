@@ -931,7 +931,10 @@ fn fill_queue(path: &Path) -> Vec<UnixDatagram> {
 /// A stream socket at `path` that answers each connection with what
 /// `answer` makes of the line it read, then closes; each line read goes to
 /// the test.
-fn fake_stream(path: &Path, answer: fn(&str) -> String) -> std::sync::mpsc::Receiver<String> {
+fn fake_stream(
+    path: &Path,
+    answer: impl Fn(&str) -> String + Send + 'static,
+) -> std::sync::mpsc::Receiver<String> {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(path).unwrap();
     let (tell, told) = std::sync::mpsc::channel();
@@ -960,7 +963,8 @@ async fn the_services_reach_the_lamps_sockets() {
     });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
-    let echo = lamp.run.join("x/echo.sock");
+    // One of the kit's sockets (`Sockets::streams`), the eyes' who.
+    let echo = sockets.who.clone();
     let echoed = fake_stream(&echo, |line| format!("{line}\nplain words\n"));
     let thought = fake_stream(&sockets.think_fast, |_| {
         "{\"text\":\"Hello there.\"}\n".into()
@@ -1019,7 +1023,7 @@ async fn the_services_reach_the_lamps_sockets() {
         Err("no such socket".to_owned())
     );
 
-    // lamp/socket: any stream socket, every reply line.
+    // lamp/socket: one of the kit's stream sockets, every reply line.
     assert_eq!(
         client
             .call(
@@ -1034,7 +1038,7 @@ async fn the_services_reach_the_lamps_sockets() {
         client
             .call(
                 "lamp/socket",
-                json!({"path": lamp.run.join("none.sock"), "line": {}})
+                json!({"path": sockets.actions.join("call.sock"), "line": {}})
             )
             .await,
         Err("no such socket".to_owned())
@@ -1075,12 +1079,12 @@ async fn the_services_reach_the_lamps_sockets() {
         let line: Value = serde_json::from_str(&thought.recv_timeout(WAIT).unwrap()).unwrap();
         assert_eq!(line, asked);
     }
-    // think/slow: the stub fails the call, until it is written.
+    // think/slow: unavailable Tasks fails the call, never admitting a job.
     assert_eq!(
         client
             .call("think/slow", json!({"task": "Check the weather"}))
             .await,
-        Err("not yet".to_owned())
+        Err("tasks refused or did not answer: unavailable".to_owned())
     );
 }
 
@@ -1088,7 +1092,7 @@ async fn the_services_reach_the_lamps_sockets() {
 async fn the_bridge_fails_a_call_it_cannot_carry() {
     let lamp = Lamp::start(|_, _| {}).await;
     // A socket that takes the line and never answers.
-    let silent = lamp.run.join("x/silent.sock");
+    let silent = lamp.run.join("lampos-schedule/call.sock");
     std::fs::create_dir_all(silent.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(&silent).unwrap();
     thread::spawn(move || {
@@ -1215,6 +1219,69 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
     assert!(told, "told once that messages were dropped");
 }
 
+/// `lamp/socket` reaches only the kit's own sockets (`Sockets::streams`):
+/// root's helpers, which restart the lamp or change its Wi-Fi, keys,
+/// settings, apps or skills, are refused before anything connects to them,
+/// as is a kit socket's path that climbs out with `..` (the laptop team's
+/// read of #9438, 3 Dec). A kit socket still answers.
+#[tokio::test]
+async fn lamp_socket_reaches_only_the_kits_sockets() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let helpers = [
+        "lampos-keeper-restart/restart.sock",
+        "lampos-setup-wifi/wifi.sock",
+        "lampos-setup-keys/keys.sock",
+        "lampos-setup-change/change.sock",
+        "lampos-apps-manage/manage.sock",
+        "lampos-skills-manage/manage.sock",
+    ];
+    let told: Vec<_> = helpers
+        .iter()
+        .map(|helper| fake_stream(&lamp.run.join(helper), |_| "{\"ok\":true}\n".into()))
+        .collect();
+    let schedule = fake_stream(&lamp.run.join("lampos-schedule/call.sock"), |_| {
+        "{\"ok\":true}\n".into()
+    });
+    let mut client = Client::connect(&lamp).await;
+    let climbing = format!(
+        "{}/lampos-schedule/../lampos-setup-keys/keys.sock",
+        lamp.run.display()
+    );
+    for path in helpers
+        .iter()
+        .map(|helper| lamp.run.join(helper).display().to_string())
+        .chain([climbing])
+    {
+        let refused = client
+            .call(
+                "lamp/socket",
+                json!({"path": path, "line": {"restart": true}}),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            refused.contains("lamp/socket reaches only the kit's sockets"),
+            "{path}: {refused}"
+        );
+    }
+    for (helper, told) in helpers.iter().zip(&told) {
+        assert!(
+            told.recv_timeout(Duration::from_millis(100)).is_err(),
+            "{helper} was reached"
+        );
+    }
+    assert_eq!(
+        client
+            .call(
+                "lamp/socket",
+                json!({"path": lamp.run.join("lampos-schedule/call.sock"), "line": {"op": "status"}})
+            )
+            .await,
+        Ok(json!({"lines": [{"ok": true}]}))
+    );
+    assert_eq!(schedule.recv_timeout(WAIT).unwrap(), r#"{"op":"status"}"#);
+}
+
 /// The same for replies (the reviewers on #9431 at `1e77fb21b7`): a client
 /// that calls, one call at a time, for replies of 1 MiB and reads nothing
 /// has no more of them wait than its budget and its calls' 16 places allow,
@@ -1224,7 +1291,7 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
 async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
     const CALLS: usize = 40;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("x/big.sock");
+    let big = lamp.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |_| format!("{}\n", "a".repeat(1024 * 1024 - 1)));
     let mut client = Client::connect(&lamp).await;
     for _ in 0..CALLS {
@@ -1536,16 +1603,22 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
         "json"
     );
     client.subscribe(3, "think/slow/events").await;
+    // This channel is shared across bridge instances. Match both identifiers,
+    // just as a client must, so parallel jobs cannot satisfy this assertion.
+    let expected = json!({"store":"77777777777777777777777777777777",
+        "task_id":"7","state":"starting","completion":"unverified"});
     // Sent until it comes: the subscription is taken a moment after it is asked.
     let until = Instant::now() + WAIT;
     loop {
-        lamp_bridge::slow::publish_event(&json!({"task_id": 7, "step": "started"}));
+        lamp_bridge::slow::publish_event(&expected);
         if let Ok(Event::Data {
             subscription: 3,
             payload,
         }) = tokio::time::timeout(Duration::from_millis(100), client.next()).await
+            && payload["store"] == expected["store"]
+            && payload["task_id"] == expected["task_id"]
         {
-            assert_eq!(payload, json!({"task_id": 7, "step": "started"}));
+            assert_eq!(payload, expected);
             break;
         }
         assert!(Instant::now() < until, "no event");
@@ -1556,7 +1629,7 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
 async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     const MOST: usize = 1024 * 1024;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("x/big.sock");
+    let big = lamp.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |line| {
         if line.contains("exactly") {
             // One line, its line end the last of the 1,048,576 bytes.
@@ -1593,7 +1666,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("x/echo.sock");
+    let echo = lamp.run.join("lampos-eyes/who.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();
@@ -3369,4 +3442,213 @@ fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap()
+}
+
+/// A service call crosses the real WebSocket and Unix-socket boundaries;
+/// only the agent/Tasks endpoint is a local stand-in. No model is called.
+#[tokio::test]
+async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconnect() {
+    const STORE: &str = "55555555555555555555555555555555";
+    let lamp = Lamp::start(|_, _| {}).await;
+    let sockets = Sockets::under(&lamp.run);
+    let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = finished.clone();
+    std::fs::create_dir_all(&sockets.tasks).unwrap();
+    let public = tokio::net::UnixListener::bind(sockets.tasks.join("request.sock")).unwrap();
+    let public_worker = tokio::spawn(async move {
+        loop {
+            let (stream, _) = public.accept().await.unwrap();
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                use tokio::io::AsyncBufReadExt;
+                let mut reader = tokio::io::BufReader::new(stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let request: Value = serde_json::from_str(&line).unwrap();
+                let mut answer = match request["op"].as_str().unwrap() {
+                    "status" => {
+                        json!({"summary":{"session_id":"66666666666666666666666666666666"}})
+                    }
+                    "get_task" => json!({"task":{"id":42,"dispatch":{"state":"accepted"}},
+                        "observations":if seen.load(Ordering::Acquire) {
+                            json!([{"id":1,"digest":"answer-digest","state":"idle"}])
+                        } else {json!([])}}),
+                    "get_observation" => {
+                        assert_eq!(request["id"], 42);
+                        assert_eq!(request["observation_id"], 1);
+                        json!({"id":42,"observation":{"id":1,"digest":"answer-digest"},
+                            "data":{"state":"idle","answer":"Tomorrow will be sunny."}})
+                    }
+                    other => panic!("unexpected {other}"),
+                };
+                answer["ok"] = json!(true);
+                answer["store_id"] = json!(STORE);
+                answer["revision"] = json!(0);
+                reader
+                    .get_mut()
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await
+                    .unwrap();
+            });
+        }
+    });
+    let trusted = fake_stream(&sockets.tasks.join("voice.sock"), |line| {
+        let request: Value = serde_json::from_str(line).unwrap();
+        let mut reply = match request["op"].as_str().unwrap() {
+            "prepare" => {
+                assert_eq!(request["target"], "lamp");
+                json!({"id":42,"prepared_digest":"prepared-digest"})
+            }
+            "confirm" => {
+                assert_eq!(request["id"], 42);
+                assert_eq!(request["prepared_digest"], "prepared-digest");
+                json!({"id":42,"queued":true})
+            }
+            other => panic!("unexpected {other}"),
+        };
+        reply["ok"] = json!(true);
+        reply["store_id"] = json!(STORE);
+        reply["revision"] = json!(1);
+        format!("{reply}\n")
+    });
+    let mut observer = Client::connect(&lamp).await;
+    observer.subscribe(81, "think/slow/events").await;
+    // A response on this connection establishes that subscribe was handled.
+    observer
+        .call("think/fast", json!({"prompt":"barrier"}))
+        .await
+        .unwrap_err();
+    let mut caller = Client::connect(&lamp).await;
+    let began = Instant::now();
+    let admitted = caller
+        .call("think/slow", json!({"task":"Check tomorrow's weather"}))
+        .await
+        .unwrap();
+    let admission_ms = began.elapsed().as_secs_f64() * 1000.0;
+    assert_eq!(admitted, json!({"task_id":"42","store":STORE}));
+    assert!(!finished.load(Ordering::Acquire));
+    // Conservative regression bound on a shared host, separate from the
+    // measured <250 ms product target and unmeasured lamp performance.
+    assert!(admission_ms < 1000.0, "{admission_ms} ms");
+    drop(caller);
+    assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
+    assert!(trusted.recv_timeout(WAIT).unwrap().contains("confirm"));
+    finished.store(true, Ordering::Release);
+    let began_final = Instant::now();
+    let event = loop {
+        let event = observer.data(81).await;
+        if event["store"] == STORE && event["task_id"] == "42" && event["state"] == "finished" {
+            break event;
+        }
+    };
+    assert_eq!(event["answer"], "Tomorrow will be sunny.");
+    assert_eq!(event["completion"], "unverified");
+    assert_eq!(event["untrusted"], true);
+    eprintln!(
+        "slow local-stub admission_ms={admission_ms:.2} answer_observed_ms={:.2}",
+        began_final.elapsed().as_secs_f64() * 1000.0
+    );
+    public_worker.abort();
+}
+
+/// #9433's HOLD: Tasks answers a confirm `uncertain` when its store's
+/// receipt is late, and the confirm may have committed. The bridge sends the
+/// very same guarded line again, as Voice does (`ASK_AGAIN`), and Tasks gives
+/// back what was done; still unsure after three sends, the job keeps its
+/// watcher as `unknown`. Either way the job is followed to its final words,
+/// never failed so that a second submit could start it twice.
+#[tokio::test]
+async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
+    // Each store's Tasks answers this many confirms `uncertain` first.
+    for (store, unsure) in [
+        ("88888888888888888888888888888888", 1),
+        ("99999999999999999999999999999999", u32::MAX),
+    ] {
+        let lamp = Lamp::start(|_, _| {}).await;
+        let sockets = Sockets::under(&lamp.run);
+        let _read = fake_stream(&sockets.tasks.join("request.sock"), move |line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            let mut answer = match request["op"].as_str().unwrap() {
+                "status" => json!({"summary":{"session_id":"66666666666666666666666666666666"}}),
+                "get_task" => json!({"task":{"id":42,"dispatch":{"state":"accepted"}},
+                    "observations":[{"id":1,"digest":"answer-digest","state":"idle"}]}),
+                "get_observation" => {
+                    json!({"id":42,"observation":{"id":1,"digest":"answer-digest"},
+                        "data":{"state":"idle","answer":"Tomorrow will be sunny."}})
+                }
+                other => panic!("unexpected {other}"),
+            };
+            answer["ok"] = json!(true);
+            answer["store_id"] = json!(store);
+            answer["revision"] = json!(0);
+            format!("{answer}\n")
+        });
+        let confirms = AtomicU32::new(0);
+        let trusted = fake_stream(&sockets.tasks.join("voice.sock"), move |line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            let mut reply = match request["op"].as_str().unwrap() {
+                "prepare" => json!({"id":42,"prepared_digest":"prepared-digest"}),
+                // lamp-tasks' answer when its store's receipt is late.
+                "confirm" if confirms.fetch_add(1, Ordering::Relaxed) < unsure => {
+                    let late =
+                        json!({"ok":false,"error":"uncertain","message":"No receipt arrived."});
+                    return format!("{late}\n");
+                }
+                // The same line again: what was done, as Tasks gives it back.
+                "confirm" => json!({"id":42,"queued":true}),
+                other => panic!("unexpected {other}"),
+            };
+            reply["ok"] = json!(true);
+            reply["store_id"] = json!(store);
+            reply["revision"] = json!(1);
+            format!("{reply}\n")
+        });
+        let mut observer = Client::connect(&lamp).await;
+        observer.subscribe(81, "think/slow/events").await;
+        // A response on this connection establishes that subscribe was handled.
+        observer
+            .call("think/fast", json!({"prompt":"barrier"}))
+            .await
+            .unwrap_err();
+        let mut caller = Client::connect(&lamp).await;
+        let began = Instant::now();
+        let admitted = caller
+            .call("think/slow", json!({"task":"Check tomorrow's weather"}))
+            .await;
+        let admission_ms = began.elapsed().as_secs_f64() * 1000.0;
+        assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
+        let first = trusted.recv_timeout(WAIT).unwrap();
+        assert!(first.contains(r#""op":"confirm""#), "{first}");
+        if unsure == 1 {
+            // The committed confirm given back: an ordinary admission.
+            assert_eq!(admitted, Ok(json!({"task_id":"42","store":store})));
+            assert_eq!(trusted.recv_timeout(WAIT).unwrap(), first);
+        } else {
+            // Still unsure after three sends: this exact job, still watched.
+            let why = admitted.unwrap_err();
+            assert!(
+                why.contains(&format!("confirmation outcome unknown for {store}:42")),
+                "{why}"
+            );
+            for _ in 1..3 {
+                assert_eq!(trusted.recv_timeout(WAIT).unwrap(), first);
+            }
+        }
+        // Never a fourth send, nor a line with a fresh guard.
+        assert!(trusted.recv_timeout(Duration::from_millis(200)).is_err());
+        let mut states = Vec::new();
+        let event = loop {
+            let event = observer.data(81).await;
+            if event["store"] == store && event["task_id"] == "42" {
+                if event["state"] == "finished" {
+                    break event;
+                }
+                states.push(event["state"].clone());
+            }
+        };
+        assert_eq!(states, [if unsure == 1 { "queued" } else { "unknown" }]);
+        assert_eq!(event["answer"], "Tomorrow will be sunny.");
+        assert_eq!(event["untrusted"], true);
+        eprintln!("slow uncertain confirm unsure={unsure} admission_ms={admission_ms:.2}");
+    }
 }

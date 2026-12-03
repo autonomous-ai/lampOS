@@ -10,9 +10,9 @@ import threading
 import time
 
 import pytest
-from conftest import STANDING, FakeBody
 
 import lamp
+from lamp.testing import LIMITS, LIMITS_APP_REACH, LIMITS_WITH_REACH, STANDING, FakeBody
 
 # Each pose and the counts lamp-school's toCounts (lamp-school/src/lamp/body.ts) gives for it, worked
 # out by Node from its own expression, Math.round((deg * WAY[i]) / (360 / 4096)) with WAY
@@ -40,7 +40,7 @@ def test_the_heads_pitch_is_up_and_the_rest_go_with_their_counts():
 
 def test_move_sends_exactly_the_bodys_move_on_body_mood(bridge, conn):
     nod_up = [[0, 0, 0, 0, 0], [10, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
-    assert conn.move(nod_up, step_ms=750, name="nod-up") == {"sent": True}
+    assert conn.move(nod_up, step_ms=750, name="nod-up", wait=False) == {"sent": True}  # sent, not waited for
     assert bridge.calls == [
         (
             "body/mood",
@@ -50,11 +50,13 @@ def test_move_sends_exactly_the_bodys_move_on_body_mood(bridge, conn):
 
 
 def test_the_module_moves_its_default_lamp_with_the_defaults(bridge):
-    lamp.connect("127.0.0.1", bridge.port)
+    # Confirmed by default, as lm move is (the RC1 developer's run, 3 Dec): played, or why not.
+    FakeBody(bridge).known_to(lamp.connect("127.0.0.1", bridge.port))
     frames = [(0, 0, 0, 0, 0), (0, 0, 0, 45, -45), (0, 0, 0, 45, -45), (0, 0, 0, 0, 0)]  # tuples are frames too
-    assert lamp.move(frames) == {"sent": True}
+    assert lamp.move(frames) == {"name": "move", "state": "over"}
     leant = [0, 0, 0, 512, -512]
     assert bridge.calls == [("body/mood", {"move": {"name": "move", "step_ms": 600, "frames": [[0] * 5, leant, leant, [0] * 5]}})]
+    assert lamp.move(frames, wait=False) == {"sent": True}  # sent, and nothing waited for
 
 
 def test_a_frame_of_the_wrong_length_or_kind_is_refused_before_anything_is_sent(bridge, conn):
@@ -96,9 +98,9 @@ def test_what_every_move_keeps_is_checked_and_reach_is_left_to_the_body(bridge, 
             conn.move(**bad)
     assert bridge.calls == []
     # A sliver of a degree is no count: it still ends standing.
-    assert conn.move([[0, 0, 0, 0, 0.01], [5, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750, name="look_up-2") == {"sent": True}
-    # Past any lamp's reach: still sent; the body judges and says so on body/gesture.
-    assert conn.move([[0, 0, 0, 0, 0], [0, 0, 0, 0, 170], [0, 0, 0, 0, 0]], step_ms=750) == {"sent": True}
+    assert conn.move([[0, 0, 0, 0, 0.01], [5, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750, name="look_up-2", wait=False) == {"sent": True}
+    # Past any lamp's reach, on a lamp that says none: still sent; the body judges and says so on body/gesture.
+    assert conn.move([[0, 0, 0, 0, 0], [0, 0, 0, 0, 170], [0, 0, 0, 0, 0]], step_ms=750, wait=False) == {"sent": True}
     assert bridge.calls[1][1]["move"]["frames"][1] == [0, 0, 0, 0, 1934]
 
 
@@ -151,7 +153,7 @@ def test_a_frame_past_a_joints_reach_is_a_warning(bridge, conn, caplog):
     # and moved nothing. Said by joint and frame, from the lamp's own limits.
     FakeBody(bridge).known_to(conn)
     with caplog.at_level(logging.WARNING, logger="lamp"):
-        assert conn.move([[0, 0, 0, 0, 0], [20, 0, 15, 0, 0], [-3, 0, -50, 40, 0], [0, 0, 0, 0, 0]]) == {"sent": True}
+        assert conn.move([[0, 0, 0, 0, 0], [20, 0, 15, 0, 0], [-3, 0, -50, 40, 0], [0, 0, 0, 0, 0]], wait=False) == {"sent": True}
     said = [record.getMessage() for record in caplog.records]
     assert said == [
         "lamp: frame 1 asks head_pitch for 20.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): it goes only as far as it reaches",
@@ -164,15 +166,15 @@ def test_a_frame_past_a_joints_reach_is_a_warning(bridge, conn, caplog):
     assert caplog.records == []
 
 
-def test_a_joint_outside_its_reach_now_is_a_warning(bridge, conn, caplog):
-    # FT-10's cause: the head sat at 1697 counts, outside its own 1864 to 2029.
+def test_a_joint_resting_outside_its_window_is_no_warning(bridge, conn, caplog):
+    # The team's run (3 Dec): every move warned "head_pitch is at 26.4° up now, outside its reach"
+    # though it drove the head 3°, within reach: a lamp at rest sits outside that window (folded),
+    # and moves from there as usual. Only a frame driving a joint past its reach is said.
     FakeBody(bridge).known_to(conn)
     bridge.kept["body/joint_states"] = dict(STANDING, position=[-0.0138, 0.7731, 0.6765, -0.0092, -0.5384])
     with caplog.at_level(logging.WARNING, logger="lamp"):
         conn.move(LOOK)
-    assert [record.getMessage() for record in caplog.records] == [
-        "lamp: head_pitch is at 27.9° up now, outside its reach (1.3° down to 13.2° up from standing): the body may not move it"
-    ]
+    assert caplog.records == []
 
 
 def test_a_programs_moves_are_named_after_it_the_same_each_run(bridge, conn, monkeypatch):
@@ -184,7 +186,7 @@ def test_a_programs_moves_are_named_after_it_the_same_each_run(bridge, conn, mon
         ("06-move.py", "06-move"),
         ("", "move"),  # a prompt
         ("-c", "move"),
-        ("/x/site-packages/pytest/__main__.py", "move"),
+        ("/x/site-packages/pytest/__main__.py", "pytest"),  # python -m pytest: its package's folder
         ("/x/ipykernel_launcher.py", "move"),
         ("/x/" + "a" * 40 + ".py", "a" * 32),
     ):
@@ -200,8 +202,8 @@ def test_a_program_sending_many_move_names_is_told(bridge, conn, caplog):
     FakeBody(bridge).known_to(conn)
     with caplog.at_level(logging.WARNING, logger="lamp"):
         for n in range(10):
-            conn.move(LOOK, name=f"look-{n}")
-            conn.move(LOOK, name="look-0")  # a name again is no new one
+            conn.move(LOOK, name=f"look-{n}", wait=False)
+            conn.move(LOOK, name="look-0", wait=False)  # a name again is no new one
     said = [record.getMessage() for record in caplog.records]
     assert said == [
         "lamp: this program has sent moves of 9 names; the body keeps 64 at most, each until it restarts, and drops a "
@@ -367,7 +369,10 @@ def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, 
         takes.append(1)
         if len(takes) == 2:  # its began taken, the loss checked: now its refusal, lost for room, then an over
             for event in ({"name": "look", "state": "dropped", "why": "dropped: busy, conversation"}, {"name": "look", "state": "over"}):
-                self.offer(("body/gesture", "json", json.dumps(event).encode()))
+                with conn._order:  # numbered as the reader numbers what it receives
+                    conn._received += 1
+                    number = conn._received
+                self.offer(("body/gesture", "json", json.dumps(event).encode()), number)
         return take(self, timeout)
 
     monkeypatch.setattr(lamp.client._NumberedInbox, "take_numbered", racing)
@@ -379,3 +384,244 @@ def test_a_drop_lost_as_the_wait_takes_its_next_message_is_never_played(bridge, 
     threading.Thread(target=began, daemon=True).start()
     with pytest.raises(lamp.ServiceError, match="^not sure whether look played: the body's messages came faster"):
         conn.move(LOOK, name="look", wait=True, timeout=3)
+
+
+def test_what_the_reader_received_before_the_request_was_written_stays_before_it(bridge, conn, monkeypatch):
+    # The second reader's P2 at bf2be1ca89: events were numbered as they were put in the inbox, after
+    # the reader received them; a reader slow to get to them let an earlier move's pair be numbered
+    # after both write marks, and the wait said played with no word on this move at all.
+    FakeBody(bridge, silent=True).known_to(conn)
+    keeper = conn.listen("body/gesture", timeout=5)
+    bridge.wait_for(lambda: "body/gesture" in bridge.subscribed())
+    held_writer, release_writer = threading.Event(), threading.Event()
+    slow_reader, release_reader = threading.Event(), threading.Event()
+    send, deliver = conn._ws.send, conn._deliver
+
+    def holding(message, *args, **kwargs):
+        if isinstance(message, bytes) and message[:1] == b"\x01":
+            held_writer.set()
+            release_writer.wait(3)
+        return send(message, *args, **kwargs)
+
+    def slow(*args):  # received already; the reader gets to it only later
+        slow_reader.set()
+        release_reader.wait(3)
+        return deliver(*args)
+
+    monkeypatch.setattr(conn._ws, "send", holding)
+    conn.publish("my/note", {"n": 1})
+    assert held_writer.wait(3)
+    outcome: list[BaseException | None] = []
+    waiting = threading.Thread(target=lambda: outcome.append(raised(lambda: conn.move(LOOK, name="look", wait=True, timeout=1.5))))
+    waiting.start()
+    until(lambda: any(kind is None and frame[:1] == b"\x02" for kind, _, frame, *_ in conn._outbox._frames))
+    monkeypatch.setattr(conn, "_deliver", slow)
+    bridge.emit("body/gesture", {"name": "look", "state": "began"})  # an earlier move's, received now
+    bridge.emit("body/gesture", {"name": "look", "state": "over"})
+    assert slow_reader.wait(3)
+    time.sleep(0.1)
+    release_writer.set()  # the request is written, both marks taken, as the reader still holds them
+    time.sleep(0.3)
+    monkeypatch.setattr(conn, "_deliver", deliver)
+    release_reader.set()
+    waiting.join(5)
+    keeper.close()
+    assert isinstance(outcome[0], lamp.Timeout), outcome  # no word on this move came: never played
+
+
+def test_a_wait_that_names_its_source_takes_no_other_askers_word(bridge, conn):
+    # The second reader's P2: two waits of the same name, one asked as skill:first and one as
+    # skill:second, both returned the first's over. With a source given, its source must match.
+    body = FakeBody(bridge, silent=True).known_to(conn)
+    outcomes: dict[str, object] = {}
+
+    def wait(source: str) -> None:
+        outcomes[source] = raised(lambda: outcomes.setdefault(f"{source} got", conn.move(LOOK, wait=True, timeout=1.5, source=source)))
+
+    waits = [threading.Thread(target=wait, args=(source,)) for source in ("skill:first", "skill:second")]
+    for each in waits:
+        each.start()
+    until(lambda: len(body.asked) == 2)
+    time.sleep(0.2)  # both written
+    bridge.emit("body/gesture", {"name": "move", "state": "began", "source": "skill:first"})
+    bridge.emit("body/gesture", {"name": "move", "state": "over", "source": "skill:first"})
+    for each in waits:
+        each.join(5)
+    assert outcomes["skill:first got"] == {"name": "move", "state": "over", "source": "skill:first"}
+    assert isinstance(outcomes["skill:second"], lamp.Timeout) and "skill:second got" not in outcomes
+
+
+def test_no_timeout_and_the_write_unseen_is_a_timeout_not_a_crash(bridge, conn, monkeypatch):
+    # The second reader's P2: move(timeout=None) with the write's second mark still pending raised
+    # TypeError formatting None.
+    monkeypatch.setattr(lamp.client, "_FLUSH", 0.2)
+    FakeBody(bridge, silent=True).known_to(conn)
+    forever = threading.Event()
+    paused_after_sending(conn, monkeypatch, forever, after=0)
+    try:
+        with pytest.raises(lamp.Timeout, match="^not sure whether look played: its request wasn't seen written within 0.2 s$"):
+            conn.move(LOOK, name="look", wait=True, timeout=None)
+    finally:
+        forever.set()
+
+
+def test_why_a_move_dropped_is_asked_within_the_moves_own_time(bridge, conn):
+    # The second reader's P2: a drop with no reason read whether the lamp sleeps with a second for
+    # each read, whatever the move's timeout (0.1 s took 1.0 s).
+    FakeBody(bridge, drop=True, after=0.01).known_to(conn)
+    del bridge.kept["expression/state"]  # there, keeping nothing: a read waits its whole time
+    started = time.monotonic()
+    with pytest.raises(lamp.ServiceError, match="^the body dropped look: "):
+        conn.move(LOOK, name="look", wait=True, timeout=0.3)
+    assert time.monotonic() - started < 0.6
+
+
+def test_a_source_is_refused_as_the_body_would_refuse_it(bridge, conn):
+    # The second reader's P2: C1 control characters (U+0080 to U+009F) were taken; the body's
+    # Source::new refuses them (Rust's char::is_control), so who asked silently went missing.
+    FakeBody(bridge).known_to(conn)
+    for bad in ("skill:nel\x85", "skill:csi\x9b", "skill:osc\x9d", "skill:\x00", "skill:\x7f"):
+        with pytest.raises(ValueError, match="no control characters"):
+            conn.move(LOOK, name="look", source=bad)
+    conn.move(LOOK, name="look", source="skill:café ☕")  # anything else that is text goes
+
+
+def test_a_folder_apps_moves_are_named_after_its_folder_or_its_app(monkeypatch, tmp_path):
+    # The team's run: every folder app (main.py) moved as "main", each replacing the others' move.
+    folder = tmp_path / "Moth Light"
+    folder.mkdir()
+    monkeypatch.setattr(sys, "argv", [str(folder / "main.py")])
+    monkeypatch.delenv("LAMP_APP", raising=False)
+    assert lamp.client.program_move_name() == "moth-light"
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "peek.py")])
+    assert lamp.client.program_move_name() == "peek"
+    monkeypatch.setenv("LAMP_APP", "curtain-call")  # deployed: the app's own name on the lamp
+    assert lamp.client.program_move_name() == "curtain-call"
+    assert lamp.deployed() == "curtain-call"
+    monkeypatch.delenv("LAMP_APP")
+    assert lamp.deployed() is None
+
+
+REFUSED = (
+    "a move this body cannot play: frame 1 takes joint 2 300 counts, farther than 250, this lamp's yaw reach (--reach)"
+)
+
+
+def test_a_drop_says_the_bodys_reason_first_and_guesses_nothing_then(bridge, conn):
+    # #9484 (first/kit-drop-why at eff22f4a90): the body says each drop's and end's reason in plain
+    # words on body/gesture, whatever its switches, last; its why only under its arbitration. The
+    # RC1 developer's run: 14 of 19 drops lost their reason. The messages as the body's tests have them.
+    body = FakeBody(bridge, drop=True).known_to(conn)
+    for fields, said in (
+        ({"reason": "a hand holds it"}, "a hand holds it"),  # --arbitration off, as the product runs
+        ({"reason": "paused"}, "paused"),
+        ({"reason": "another gesture plays"}, "another gesture plays"),
+        ({"reason": "ended by a hand"}, "ended by a hand"),
+        ({"source": "skill:dance", "why": "dropped: busy, skill", "by": "skill:stretch-break", "reason": "busy, skill"},
+         "busy, skill"),
+        ({"why": f"dropped: {REFUSED}", "mark": "00000000000000aa", "reason": REFUSED}, REFUSED),
+    ):
+        body.fields = fields
+        with pytest.raises(lamp.ServiceError) as raised:
+            conn.move(LOOK, name="look")
+        assert str(raised.value) == f"the body dropped look: {said}"  # never the 64 names' guess
+    body.fields = {"reason": "asleep"}
+    body.sleeps(True)
+    with pytest.raises(lamp.ServiceError, match=re.escape("the body dropped look: the lamp is asleep (night-sleep holds the body)")):
+        conn.move(LOOK, name="look")
+    body.sleeps(False)
+    names = 'move "look": 64 moves of other names were sent already, none of a new name until the body restarts'
+    body.fields = {"reason": f"a move this body cannot play: {names}"}
+    with pytest.raises(lamp.ServiceError, match=re.escape(f"{names}: reuse a move's name, or restart the body")):
+        conn.move(LOOK, name="look")
+    body.fields = {}  # neither: only then the guess, said as one
+    with pytest.raises(lamp.ServiceError, match=re.escape("the body gave no reason; maybe this name is new to it")):
+        conn.move(LOOK, name="look")
+
+
+def test_a_frame_past_a_joints_move_reach_is_refused_before_it_is_sent(bridge, conn, caplog):
+    # #9484 (first/kit-drop-why at 61f547d774): body/limits says each joint's move reach, what a
+    # move sent is held to (the product's: the base 250 counts, the head 200, the arm 350); a -25
+    # degree yaw was refused by the body with no warning here (3 Dec). Refused here, sent never.
+    FakeBody(bridge, limits=LIMITS_WITH_REACH).known_to(conn)
+    yaw = "22.0° left to 22.0° right from standing"
+    for frame, said in (
+        ([0, 0, 25, 0, 0], f"frame 1 asks base_yaw for 25.0° right, farther than a move may take it on this lamp ({yaw})"),
+        ([0, 0, -25, 0, 0], f"frame 1 asks base_yaw for 25.0° left, farther than a move may take it on this lamp ({yaw})"),
+        ([20, 0, -25, 0, 0],
+         "frame 1 asks head_pitch for 20.0° up, farther than a move may take it on this lamp (17.6° down to 17.6° up "
+         f"from standing); frame 1 asks base_yaw for 25.0° left, farther than a move may take it on this lamp ({yaw})"),
+    ):
+        with pytest.raises(ValueError) as raised:
+            conn.move([[0] * 5, frame, [0] * 5], step_ms=750)
+        assert str(raised.value) == f"{said}: the body refuses such a move, so it wasn't sent"
+    assert [service for service, _ in bridge.calls] == []
+    # Within it, played; past a joint's least or most but within the reach (the head's pitch: 200
+    # counts of reach, 150 up of window), the body goes only as far as it reaches, as before.
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        assert conn.move([[0] * 5, [15, 0, 20, 0, 0], [0] * 5], step_ms=750) == {"name": "move", "state": "over"}
+    assert [record.getMessage() for record in caplog.records] == [
+        "lamp: frame 1 asks head_pitch for 15.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): "
+        "it goes only as far as it reaches"
+    ]
+
+
+def test_each_way_of_a_joints_move_reach_is_its_own(bridge, conn):
+    # With the app's reach, each side is its own (moves.rs Reach::of_hardware): the shoulder 918
+    # counts back and 378 forward, the head 400 up and 1000 down.
+    FakeBody(bridge, limits=LIMITS_APP_REACH).known_to(conn)
+    with pytest.raises(ValueError, match=re.escape("frame 1 asks shoulder for +40.0°, farther than a move may take it on this lamp (-80.7° to +33.2° from standing)")):
+        conn.move([[0] * 5, [0, 0, 0, 40, 0], [0] * 5], step_ms=750)
+    with pytest.raises(ValueError, match=re.escape("frame 1 asks head_pitch for 40.0° up, farther than a move may take it on this lamp (87.9° down to 35.2° up from standing)")):
+        conn.move([[0] * 5, [40, 0, 0, 0, 0], [0] * 5], step_ms=750)
+    assert conn.move([[0] * 5, [0, 0, 0, -40, 0], [0] * 5], step_ms=750, wait=False) == {"sent": True}  # 455 of the 918 back
+
+
+def test_a_gesture_is_one_of_the_bodys_and_waited_for(bridge, conn):
+    # The RC1 developer's run (3 Dec): an unknown gesture name waited 30 s (the body only notes it
+    # in its journal). Confirmed by default, as a move is.
+    body = FakeBody(bridge).known_to(conn)
+    assert lamp.GESTURES == ("nod", "headshake", "greeting", "laugh", "shy", "stretching")
+    assert conn.gesture("nod") == {"name": "nod", "state": "over"}
+    assert conn.gesture("shy", wait=False, priority="skill", source="skill:peek") == {"sent": True}
+    assert body.asked == [{"gesture": "nod"}, {"gesture": "shy", "source": "skill:peek", "priority": "skill"}]
+    for name, said in (
+        ("nodd", "the body's gestures are nod, headshake, greeting, laugh, shy and stretching, not 'nodd'; did you mean 'nod'?"),
+        ("dance", "not 'dance'; a move of your own is lamp.move()"),
+        (None, "not None; a move of your own is lamp.move()"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(said)):
+            conn.gesture(name)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="a priority is one of"):
+        conn.gesture("nod", priority="urgent")
+    body.drop, body.reason = True, "a hand holds it"
+    with pytest.raises(lamp.ServiceError, match=r"^the body dropped nod: a hand holds it$"):
+        conn.gesture("nod")
+    assert len(body.asked) == 3  # nothing sent for what was refused here
+
+
+def test_a_gesture_is_checked_against_the_names_the_body_says(bridge, conn):
+    # #9484 (first/kit-drop-why at 9582b16a8f): body/limits names the body's own gestures, its
+    # clips and its --moves; checked against them, a near one said.
+    body = FakeBody(bridge, limits=dict(LIMITS, gestures=["nod", "wiggle"])).known_to(conn)
+    assert conn.gesture("wiggle") == {"name": "wiggle", "state": "over"}
+    with pytest.raises(ValueError, match=re.escape("the body's gestures are nod and wiggle, not 'wigle'; did you mean 'wiggle'?")):
+        conn.gesture("wigle")
+    with pytest.raises(ValueError, match=re.escape("not 'laugh'; a move of your own is lamp.move()")):
+        conn.gesture("laugh")  # one of the product's six, but not this body's
+    assert body.asked == [{"gesture": "wiggle"}]
+
+
+
+def test_a_gesture_is_never_sent_past_its_one_deadline(bridge, conn):
+    # An independent pre-read's P2: with body/limits there but silent, gesture("nod", timeout=0.05)
+    # took 1.067 s reading the body's names, and still sent the gesture (wait=False: 1.009 s, sent).
+    body = FakeBody(bridge).known_to(conn)
+    bridge.kept.pop("body/limits")  # there, and says nothing yet
+    for wait in (True, False):
+        started = time.monotonic()
+        with pytest.raises(lamp.Timeout, match=re.escape("nod wasn't sent: its 0.05 s went on reading the body's gestures")):
+            conn.gesture("nod", timeout=0.05, wait=wait)
+        assert time.monotonic() - started < 0.4
+    assert body.asked == [] and [service for service, _ in bridge.calls] == []
+    assert conn.gesture("nod", timeout=3) == {"name": "nod", "state": "over"}  # time enough: the six, and played

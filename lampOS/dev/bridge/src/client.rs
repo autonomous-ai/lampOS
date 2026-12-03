@@ -704,7 +704,7 @@ impl Client {
                 // its end though this caller leaves.
                 crate::apps::Apps::call(&shared, service.name(), request).await
             } else {
-                services::call(service, &shared.config.sockets, request).await
+                services::call(service, &shared, request).await
             };
             reply(&out, &budget, place, (service_id, call_id), answered).await;
         });

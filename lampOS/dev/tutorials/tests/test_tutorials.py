@@ -31,6 +31,13 @@ def program(slug):
     return compile(blocks[0], str(page), "exec")
 
 
+@pytest.fixture(autouse=True)
+def run_in_place(monkeypatch):
+    """A page that ends with lamp.run(main) runs main in place here, for the test to see what it
+    does; lamp.run's own exit (what main returns, 130 on Ctrl-C) is the library's to test."""
+    monkeypatch.setattr(lamp, "run", lambda main: main())
+
+
 @pytest.fixture
 def bridge(monkeypatch):
     server = fixtures.lamp_bridge()
@@ -197,14 +204,19 @@ def test_fast_error_never_speaks(bridge):
     assert lamp._default.closed
 
 
-def test_pages_have_ros_shape_and_valid_shell():
+def test_pages_have_short_background_next_link_and_valid_shell():
     assert len(PAGES) == 9
     for page in PAGES:
         text = page.read_text()
-        for heading in ("Goal", "Background", "Before you start", "Tasks", "Summary", "Next steps"):
-            assert "## " + heading in text
+        opening = re.match(r"^# [^\n]+\n\n## Background\n\n(.*?)\n\n", text, re.S)
+        assert opening, "start with Background immediately after the title"
+        assert 2 <= len(opening.group(1).splitlines()) <= 3
+        assert "## Before you start" in text
+        assert "## Check" in text
         assert "```text\n" in text
-        assert "**Time needed:**" in text
+        next_link = re.search(r"^Next → \[.+\]\(([^)]+)\)\s*$", text, re.M)
+        assert next_link and text.rstrip().endswith(next_link.group(0).strip())
+        assert (page.parent / next_link.group(1).split("#")[0]).is_file()
         program(page.stem)
         for shell in re.findall(r"^```sh\n(.*?)^```", text, re.M | re.S):
             subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
