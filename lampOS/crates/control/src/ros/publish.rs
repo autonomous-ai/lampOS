@@ -49,7 +49,7 @@ pub const MOST_CHANNELS: usize = 16;
 /// the lamp's memory.
 pub const MOST_EVER: usize = 64;
 /// The largest message, in bytes of JSON.
-pub const MOST_MESSAGE_BYTES: usize = 64 * 1024;
+pub const MOST_MESSAGE_BYTES: usize = 16 * 1024;
 
 /// What a client asked of a topic's kind (`lamp_kind` on the channel).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +227,15 @@ impl Publish {
 
     fn pairings(&self) -> std::sync::MutexGuard<'_, HashMap<String, Pairing>> {
         self.pairings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Every topic some connection holds advertised now, with its kind.
+    pub fn held(&self) -> Vec<(String, Kind)> {
+        self.pairings()
+            .values()
+            .flat_map(|pairing| &pairing.topics)
+            .map(|(topic, (kind, _))| (topic.clone(), *kind))
+            .collect()
     }
 
     /// A place for `topic` of `kind` in `pairing`'s topics.

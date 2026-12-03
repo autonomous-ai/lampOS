@@ -39,6 +39,11 @@ impl Channels {
         Channels { listed }
     }
 
+    /// A topic that is not the allow-list's (`shared.rs`) on channel `id`.
+    pub fn add(&mut self, id: u32, topic: Topic) {
+        self.listed.push((id, topic));
+    }
+
     /// The topic on channel `id`, if it is listed now.
     pub fn topic(&self, id: u32) -> Option<&Topic> {
         self.listed
