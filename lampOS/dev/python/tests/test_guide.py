@@ -1,0 +1,233 @@
+"""The start page (lampOS/dev/README.md) and the library's page (lampOS/dev/python/README.md), run
+as a newcomer runs them, against a fake bridge that acts like a lamp: every `$ lm ...` line in the
+start page's console blocks, its one install line, and the library page's first program (its
+first Python block: presence, a nod, a light and a hello).
+
+A console block's marker says how it is checked: `<!-- checked: fake -->` blocks speak, move or
+publish, so they run on the fake bridge only, and print exactly what the guide shows;
+`<!-- checked: read-only -->` blocks only read, so they also run on a real lamp, whose values are
+its own:
+
+    python tests/test_guide.py 127.0.0.1:18765    # the read-only commands' output from a lamp
+"""
+
+from __future__ import annotations
+
+import doctest
+import os
+import re
+import shlex
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import lamp
+from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
+from lamp import _version, cli
+
+GUIDE = Path(__file__).resolve().parents[2] / "README.md"  # the start page
+LIBRARY = Path(__file__).resolve().parents[1] / "README.md"  # the library's page, with the first program
+NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
+SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as lm find finds it
+
+
+def first_program() -> str:
+    found = re.search(r"^```python\n(.*?)^```$", LIBRARY.read_text(), re.S | re.M)
+    assert found, "the library's page has no Python program"
+    return found.group(1)
+
+
+def console_steps(page: Path) -> list[tuple[str, str, str]]:
+    """Each `$ command` in the page's console blocks: (how it is checked, command, its output)."""
+    steps: list[list[str]] = []
+    check, in_block = "", False
+    for line in page.read_text().splitlines():
+        stripped = line.strip()
+        if not in_block:
+            marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", stripped)
+            if marker:
+                check = marker.group(1)
+            elif stripped == "```console":
+                assert check, f"a console block in {page.name} says nothing of how it is checked"
+                in_block = True
+            continue
+        if stripped == "```":
+            in_block, check = False, ""
+        elif line.startswith("$ "):
+            steps.append([check, line[2:], ""])
+        else:
+            steps[-1][2] += line + "\n"
+    return [(check, command, output) for check, command, output in steps]
+
+
+def guide_bridge() -> tuple[FakeBridge, threading.Event]:
+    """A fake bridge with what the guide uses: presence and the joints saying something, the body
+    nodding and moving, the ring's word on a light, think fast's line, and think slow's task
+    (#9433's shapes)."""
+    bridge = lamp_bridge(fast=True)
+    FakeBody(bridge)
+    FakeRing(bridge)
+    bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
+    bridge.remove_service("think/fast")
+    bridge.add_service("think/fast", lambda request: {"text": "Welcome back! Your desk missed you."})
+    FakeAgent(bridge)
+    stop = threading.Event()
+
+    def alive() -> None:  # presence once a second and the joints twelve times on a lamp; faster here
+        nobody, tick = 4410, 0
+        while not stop.wait(0.05):
+            tick += 1
+            bridge.emit("body/joint_states", STANDING)
+            if tick % 5 == 0:
+                nobody += 1
+                bridge.emit("room/presence", {"someone": False, "nobody_s": nobody}, keep=True)
+
+    threading.Thread(target=alive, daemon=True).start()
+    return bridge, stop
+
+
+def found_here(monkeypatch: Any) -> None:
+    """The guide's lamp, lamp-1a2b.local, is 192.168.1.42 here, and its port answers."""
+    resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
+
+    class Reached:
+        def close(self) -> None:
+            pass
+
+    def getaddrinfo(host: str, port: int, *args: Any, **kwargs: Any) -> Any:
+        if host == SEEN["name"]:
+            return [(cli.socket.AF_INET, cli.socket.SOCK_STREAM, 6, "", (SEEN["address"], port))]
+        return resolve(host, port, *args, **kwargs)
+
+    def create_connection(address: Any, *args: Any, **kwargs: Any) -> Any:
+        return Reached() if address[0] == SEEN["address"] else connect(address, *args, **kwargs)
+
+    monkeypatch.setattr(cli.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(cli.socket, "create_connection", create_connection)
+
+
+def test_the_one_install_line_is_the_releases_wheel_from_github():
+    # The owner (3 Dec): no install from the lamp's /pip/, nor a branch's archive (some 600 MB a
+    # laptop): the published wheel on GitHub, the one line. A source build's version can
+    # advance before its wheel is published; never point a new developer at a missing release.
+    # Advance this pin with the guide only after that release's install has been verified.
+    blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
+    lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
+    assert lines == [_version.install_line("0.1.45")]
+
+
+def test_every_console_block_says_how_it_is_checked():
+    # The start page keeps one, lm doctor, which only reads; the rest went with Part 1's pages.
+    steps = console_steps(GUIDE)
+    assert steps and all(check in ("fake", "read-only") for check, _, _ in steps)
+    assert console_steps(LIBRARY) == []  # the library's page is Python only
+
+
+def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkeypatch):
+    bridge, stop = guide_bridge()
+    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")  # the guide's `export LAMP=...`
+    found_here(monkeypatch)
+    monkeypatch.setattr(cli.webbrowser, "open", lambda page: True)
+    checker = doctest.OutputChecker()
+    try:
+        for check, command, want in console_steps(GUIDE):
+            argv = shlex.split(command)
+            if argv[0] == "export":
+                continue
+            assert argv[0] == "lm", command
+            code = cli.main(argv[1:])
+            out, err = capsys.readouterr()
+            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['address']}:{lamp.DEFAULT_PORT}")  # the lamp by its address
+            assert code == 0, f"$ {command}\n{err}"
+            if check == "fake":
+                assert checker.check_output(want, out, doctest.ELLIPSIS), f"$ {command}\n--- the guide shows\n{want}--- it printed\n{out}"
+    finally:
+        stop.set()
+        bridge.close()
+    assert bridge.violations == []
+
+
+def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
+    """The guide's first program, as `python hello.py` runs it, its lamp the fake bridge; how long."""
+    real = lamp.client.connect
+
+    def connect(name: str, port: int = lamp.DEFAULT_PORT, *, timeout: float = 5.0) -> lamp.Lamp:
+        return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
+
+    monkeypatch.setattr(lamp.client, "connect", connect)
+    monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no lamp
+    started = time.monotonic()
+    exec(compile(first_program(), str(LIBRARY), "exec"), {"__name__": "__main__"})
+    return time.monotonic() - started
+
+
+def lights(bridge: FakeBridge) -> list[tuple[str, bool]]:
+    """Each light/request: its colour, and whether it asks (a give-back asks until now)."""
+    now = bridge.kept["expression/state"]["stamp"]["at_us"]
+    return [
+        (request["light"]["colour"], request["claim"]["until_us"] > now + 100_000)
+        for topic, request in bridge.published
+        if topic == "light/request"
+    ]
+
+
+def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(capsys, monkeypatch):
+    bridge, stop = guide_bridge()
+    try:
+        took = run_first_program(bridge, monkeypatch)
+    finally:
+        stop.set()
+        bridge.close()
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == ["{'someone': False, 'nobody_s': 4410}", "the ring shows it: True", "{'outcome': 'spoken'}"]
+    assert bridge.calls == [("body/mood", {"gesture": "nod"}), ("voice/say", {"text": "Hello from my laptop!", "exact": True})]
+    assert lights(bridge) == [("warm", True), ("warm", False)]  # asked, then given back at the block's end
+    assert took < 5
+    assert bridge.violations == []
+
+
+def test_the_first_program_goes_on_while_the_lamp_says_nothing_of_presence(capsys, monkeypatch):
+    # Builder #3's control (#9427), for the program as it is now: a lamp whose eyes say nothing
+    # yet. It reads no presence and goes on, never waiting for ever.
+    bridge, stop = guide_bridge()
+    stop.set()  # the joints and presence silent
+    del bridge.kept["room/presence"]
+    try:
+        took = run_first_program(bridge, monkeypatch)
+    finally:
+        bridge.close()
+    assert capsys.readouterr().out.splitlines() == ["None", "the ring shows it: True", "{'outcome': 'spoken'}"]
+    assert took < 5
+
+
+def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monkeypatch):
+    # Tests' point (#9427): the connection drops while it waits on the lamp; it ends, saying why.
+    bridge, stop = guide_bridge()
+    bridge.remove_service("body/mood")
+
+    def mood(request):  # the lamp goes as the body is asked for the nod
+        threading.Timer(0.05, bridge.drop_clients).start()
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
+    try:
+        with pytest.raises(SystemExit) as ended:
+            run_first_program(bridge, monkeypatch)
+    finally:
+        stop.set()
+        bridge.close()
+    assert str(ended.value.code).startswith("no hello: ")
+    assert [service for service, _ in bridge.calls] == ["body/mood"]  # no hello
+
+
+if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts
+    os.environ["LAMP"] = sys.argv[1]
+    for check, command, _ in console_steps(GUIDE):
+        argv = shlex.split(command)
+        if check == "read-only" and argv[0] == "lm":
+            print(f"$ {command}", flush=True)
+            cli.main(argv[1:])

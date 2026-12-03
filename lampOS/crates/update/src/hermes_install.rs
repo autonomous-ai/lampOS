@@ -1765,7 +1765,7 @@ pub(crate) fn cut_off_carry(root: &Path) -> bool {
 }
 
 /// Where Harness's one-shot keeps the last error of a recovery the keeper
-/// asked for ([`recover_asked`]), so an error tried again at each look is
+/// asked for ([`recover_asked`]), so an error tried again at each ask is
 /// said once, until it changes.
 pub const RECOVER_SAID: &str = "hermes-recover-error";
 
@@ -1773,8 +1773,8 @@ pub const RECOVER_SAID: &str = "hermes-recover-error";
 /// root (lamp-update's own sandbox cannot write [`PLACE`]):
 /// [`recover_cut_off`] for `lampos`'s ids, nothing installed and the
 /// record left as it is. A carry undone is said once; a failure is said
-/// once per distinct error ([`RECOVER_SAID`]), and the keeper asks again at
-/// its next look.
+/// once per distinct error ([`RECOVER_SAID`]), and the keeper asks again
+/// after its wait ([`crate::hermes_gateway::RECOVER_WAIT`], #9170).
 fn recover_asked(root: &Path, records: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
     let done = install::uid_of(run, USER).and_then(|uid| recover_cut_off(root, &uid, say));
     let said = records.join(RECOVER_SAID);
@@ -1790,7 +1790,7 @@ fn recover_asked(root: &Path, records: &Path, run: &mut Runner, say: &mut dyn Fn
         Err(why) => {
             if fs::read_to_string(&said).ok().as_deref() != Some(why.as_str()) {
                 say(&format!(
-                    "Hermes's gateway stays stopped: the state a cut-off carry had moved is not put back in {PLACE}: {why}; tried again at the keeper's next look"
+                    "Hermes's gateway stays stopped: the state a cut-off carry had moved is not put back in {PLACE}: {why}; tried again after the keeper's wait (10 s, doubling to 5 min)"
                 ));
                 let _ = write_whole(&said, why.as_bytes(), 0o600);
             }

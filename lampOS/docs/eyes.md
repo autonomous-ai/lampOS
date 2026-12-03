@@ -1,7 +1,7 @@
 # The lamp's eyes
 
 `lamp-eyes` (crate `lamp-eyes`: `src/picture.rs`, `src/faces.rs`,
-`src/sight.rs`, `src/kept.rs`, `src/main.rs`) owns the camera in the lamp's
+`src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds a face in what it sees and tells the body where in the picture
 that face is. The body (`lamp-body`, [body.md](body.md), "Looking at a face")
 turns the head toward it while the lamp listens or speaks. Started with
@@ -240,7 +240,8 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` no frame is written anywhere, kept between looks
+- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
+  camera stream" below) no frame is written anywhere, kept between looks
   or sent anywhere. With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
@@ -2859,6 +2860,98 @@ sends it. With the yes, the read is
 the full seems read as before. With the switch off and no yes, no read
 runs, as before. Every other face, or no read, leaves it out: unknown,
 not away.
+
+### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+
+So that any program on the lamp can follow what the camera sees, the way a
+ROS program follows an image topic, without opening the camera the eyes
+own: a new vision program, a recorder, or the developer kit's bridge (to
+come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
+product unit sets it: a developer turns it on with a drop-in on the eyes'
+unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
+bus the journal says so once and nothing is written. Code:
+`crates/eyes/src/camera_image.rs`.
+
+- **The file.** While the camera is open, its newest frame, as the camera
+  made it (MJPEG, never decoded or encoded for this), replaces
+  `/run/lampos-eyes/camera.jpg` at most every 250 ms: written beside it
+  (`camera.jpg.new`) and renamed over it, so a reader gets one whole frame
+  or the one before, never part of one. Mode 0640, set whatever the umask:
+  the eyes' user and the `lampos` group may read it, nobody else. It is the
+  camera's own size: 1280 by 960 in the product (`--full-look`; 320 by 240
+  while it falls back after a failed open at that size), 320 by 240
+  without a full look, 640 by 480 or 1280 by 720 while a computer's fast
+  stream runs. Only a whole JPEG with its own Huffman tables
+  (`kept::whole_jpeg`, the sight file's check) is kept; one that isn't is
+  passed over and the journal says so once, until a frame goes again. The
+  file always holds the newest frame: read it when the message comes.
+- **The topic.** After each new frame, `camera/image` says
+  `lamp_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
+  500 ms): `path` (the file's absolute path), `width` and `height` (from
+  the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
+  captured it: the driver's monotonic timestamp taken onto the wall clock,
+  in seconds since 1970). Each message is good for 2 s, as the faces' are.
+  At most four a second: with the camera's ten frames a second, one comes
+  within the declared 500 ms unless a look between two reads runs past
+  about 250 ms (the frames are read on the look's thread; not measured on a
+  lamp). The
+  publisher is kept alive while the camera is shut, so a subscriber sees
+  the topic late, not its source gone.
+- **The camera closed** (not permitted, failed, reopened at another size):
+  the file, and anything left beside it, is removed at once, with the sight
+  file, and nothing is said until the next frame, which goes as soon as it
+  comes. A removal that fails is tried again at every turn of the eyes
+  until it works. The eyes' runtime folder is emptied when they stop. So
+  the stream follows the camera's own rule ("When the camera is open"): it
+  runs while the microphone may listen, and a mute ends it.
+- **Only under the permission it was read under** (#9426). Each frame
+  carries the permission's hold from its read (the same on both sides of
+  its dequeue, as the frame link's; a frame read across a change carries
+  none and is passed over). The hold is asked again before the write,
+  before the rename and before the message: a hold that has ended, or been
+  given again as another, at any of them leaves nothing of that frame, nor
+  of the one before it, beside the file or in place, and nothing is said.
+  At every turn the eyes also remove a frame kept under a hold that has
+  since ended or changed. What this can't undo: a reader that opened the
+  file before its removal keeps what it read, and a hold that ends between
+  the last ask and the message itself lets that one message out, naming a
+  file the next turn removes.
+- **A failed write.** A frame written in part, or not put in place (a full
+  memory folder, a rename that fails), is removed from beside the file at
+  once; the frame before it stays in place while the camera is open. If
+  that removal fails too, it is tried again at every turn, and whatever
+  was written under a hold, in place or beside, said or not, even before
+  the stream's first frame was said, goes at the first turn after that
+  hold ends or changes.
+- **Its cost.** No decode and no encode: a header read, one write of the
+  frame into memory (tmpfs), a mode set, a rename, and one small message,
+  at most four times a second. The sight file and the looks are unchanged.
+- **Where the sight file comes from, for comparison.** `--sight-file`
+  (`/run/lampos-eyes/sight.jpg` in the product) is written at each look
+  (every 250 ms with a face in view, 500 ms while one sits still with
+  `--steady-rate on`, 600 ms with nobody there), mode 0600, at most 64 KiB:
+  in the product a 320-across JPEG encoded from the look's own picture
+  (`--sight-from-look on`); without a full look the camera's own 320 by 240
+  frame; with a full look and without that flag, the frame decoded, shrunk
+  and encoded again (`full_look::working`).
+  With nobody there it comes 600 ms apart, more than the topic's 500 ms,
+  and it is the voice's private file, so the stream keeps a file of its
+  own rather than share it.
+- **Not shown on a lamp yet:** host tests only
+  (`camera_image::tests`: a frame said on a temporary bus root with its file
+  renamed into place at 0640 and decodable, the next held for 250 ms, a cut
+  frame not said, the file gone at a close; with the switch off or the bus
+  off, nothing declared, written or said; a failed rename leaving nothing
+  beside the file, at once and after the close; a failed removal tried
+  again each turn; a first write whose rename and removal both fail, its
+  frame gone at the first turn after the permission is taken back and
+  given again (a real permission socket), and a leftover beside a frame in
+  place gone at the next turn under one hold; the hold ended or changed before the write, before the
+  rename or before the message, and at a turn, leaving nothing and saying
+  nothing; and `kept::tests` for the same at the file's level). On a lamp, `lamp-bus tap
+  camera/image` should show a message at least every 500 ms, the file at its
+  path should decode as a JPEG of that moment, and the eyes' ten-second line
+  should show no change in their time a look.
 
 ### Who counts as someone at the lamp (`LAMP_FACES_AT_DESK_ONLY=on`)
 

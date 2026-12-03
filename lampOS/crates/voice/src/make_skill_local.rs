@@ -365,17 +365,30 @@ fn printed_only(text: &str) -> Option<&str> {
 /// model's `cannot:` as before. The rules file the lamp's agent makes from
 /// is this same text, so it is told the same.
 fn system_net(reads: bool, agent: bool, net: bool) -> String {
+    // Today and the offset only for a write's calendar event (#6066).
+    let today = (made_skill::writes_on() && !(agent && made_skill::scripts_on()))
+        .then(crate::local_time::today_and_offset_here)
+        .flatten();
+    system_of(reads, agent, net, &own_accounts(), today.as_ref())
+}
+
+/// [`system_net`] with the linked accounts (`own`) and today's date and
+/// offset (`today`) given, so a test can hand it the longest a product
+/// lamp has (#8630's bound is sized by that).
+fn system_of(
+    reads: bool,
+    agent: bool,
+    net: bool,
+    own: &[(String, String)],
+    today: Option<&(String, String)>,
+) -> String {
     let (cannot, left_out) = (made_skill::CANNOT, made_skill::LEFT_OUT);
     let agent = agent && made_skill::scripts_on();
     let writes = made_skill::writes_on();
-    // Today and the offset only for a write's calendar event (#6066).
-    let today = (writes && !agent)
-        .then(crate::local_time::today_and_offset_here)
-        .flatten();
     let services = if agent {
         agent_services()
     } else {
-        services(reads, writes, &own_accounts(), today.as_ref())
+        services(reads, writes, own, today)
     };
     // A send through the lamp's agent is one of what a skill may do, as a
     // made write is.
@@ -2602,10 +2615,11 @@ pub fn making_note(request: u64) -> Option<String> {
     making_note_where(request, |_| true)
 }
 
-fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+/// The newest voice make under way that a later `request` is told of
+/// ([`making_note`]): its id and its ask.
+fn making_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<(u64, u64, String)> {
     let asks = ASKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let ask = asks
-        .iter()
+    asks.iter()
         .filter(|ask| {
             ask.made.is_none()
                 && !ask.dropped
@@ -2613,9 +2627,14 @@ fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Opt
                 && request > ask.made_in
                 && of(&ask.directory)
         })
-        .max_by_key(|ask| ask.id)?;
+        .max_by_key(|ask| ask.id)
+        .map(|ask| (ask.id, ask.made_in, ask.asked.clone()))
+}
+
+fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Option<String> {
+    let (id, _, asked) = making_where(request, of)?;
     Some(format!(
-        "(For you to know, not to answer: a skill is still being made for their ask \"{}\", \
+        "{MAKING_NOTE_OPENS} \"{}\", \
          approve_id \"{MAKING_ID}{}\". It isn't made or on yet, and they'll hear when it is: \
          never say it is on, or how to start it. If this line changes it or adds to it (a \
          number, its name, another step), call make_skill with that approve_id, answer \
@@ -2626,8 +2645,216 @@ fn making_note_where(request: u64, of: impl Fn(&std::path::Path) -> bool) -> Opt
          declines it or puts it off, call make_skill with only that approve_id and answer \
          \"no\": it is dropped. Otherwise don't call it with that approve_id. \
          {NEW_ASK_OWN_CALL})",
-        ask.asked, ask.id
+        asked, id
     ))
+}
+
+/// How [`making_note`] begins: what [`making_force`] reads a make under
+/// way by.
+const MAKING_NOTE_OPENS: &str =
+    "(For you to know, not to answer: a skill is still being made for their ask";
+
+/// Words that take a make back. A bare stop ("Stop.", "Okay, stop.") is
+/// none: it ends the lamp's speech and the make goes on (First on #7570).
+const TAKES_BACK: &[&str] = &[
+    "never mind",
+    "forget it",
+    "forget that",
+    "scratch that",
+    "cancel it",
+    "cancel that",
+    "don't make",
+    "dont make",
+    "do not make",
+];
+
+/// Whether `said` takes a make under way back ("Stop. Don't make it.",
+/// "Scratch that. Never mind."): the one reader of a decline, for a line
+/// the model is asked ([`making_force`]) and one said over the lamp's
+/// answer ([`declined_over_speech`]), so the two never disagree.
+/// A curly apostrophe reads as a straight one ("Don’t make it."), and a
+/// phrase right after a word that turns it round is none ("Don't forget
+/// it, make it fifty.": Seventh's P3s on #9405).
+/// Read sentence by sentence, so a word in an earlier one never turns a
+/// phrase round ("Don't. Don't make it."), and a phrase that is itself a
+/// "don't", "do not" or "never" never is ("Don't, don't make it.":
+/// Sixth's P2 1 on #9405).
+pub fn takes_back(said: &str) -> bool {
+    said.replace('\u{2019}', "'")
+        .split(['.', '!', '?', ';'])
+        .any(|sentence| {
+            let words = crate::not_speech::plain_words(sentence);
+            TAKES_BACK.iter().any(|phrase| {
+                let phrase: Vec<&str> = phrase.split(' ').collect();
+                let negation = phrase[0] == "do" || TURNED_ROUND.contains(&phrase[0]);
+                words.windows(phrase.len()).enumerate().any(|(at, window)| {
+                    window
+                        .iter()
+                        .zip(&phrase)
+                        .all(|(word, want)| word.as_str() == *want)
+                        && (negation || !(at > 0 && TURNED_ROUND.contains(&words[at - 1].as_str())))
+                })
+            })
+        })
+}
+
+/// Words that, right before a phrase of [`TAKES_BACK`], turn it round.
+const TURNED_ROUND: &[&str] = &[
+    "don't",
+    "dont",
+    "not",
+    "never",
+    "won't",
+    "can't",
+    "cannot",
+    "didn't",
+    "doesn't",
+    "shouldn't",
+];
+
+/// What the lamp says to a decline said over its answer that dropped a
+/// make under way ([`declined_over_speech`]), in place of the stop's line.
+pub const WONT_MAKE_LINE: &str = "Okay, I won't make it.";
+
+/// A stop said over the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`) in
+/// `request` whose words decline the newest voice make under way
+/// ([`takes_back`]), by its asker or the owner: dropped as the model's no
+/// is ([`making_answered`]), never put on. Whether it was (#7912, First on
+/// #7570: on lamp-52e6, 2 Dec, "Scratch that. Never mind." over the
+/// lamp's answer was answered "Okay, I'll stop there." and the make was
+/// kept). A bare stop, anyone else's, or none under way: false.
+/// Only over the make's own answer, the request it was asked in (`over`,
+/// the request whose answer the stop cut or followed): over another
+/// answer, a "never mind" is about that answer (Sixth's P2 2 on #9405).
+pub fn declined_over_speech(
+    request: u64,
+    said: &str,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    over: u64,
+) -> bool {
+    declined_over_speech_where(request, said, &AskedBy::of(lease), over, |_| true)
+}
+
+fn declined_over_speech_where(
+    request: u64,
+    said: &str,
+    by: &AskedBy,
+    over: u64,
+    of: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    // A take-back with more in it is a change, asked of the model
+    // ([`more_than_a_take_back`]), never a drop here.
+    if !only_takes_back(said) {
+        return false;
+    }
+    let Some((held, made_in, _)) = making_where(request, of) else {
+        return false;
+    };
+    if made_in != over {
+        eprintln!(
+            "lamp-voice: request {request}: a decline said over another answer than the make's: the make goes on (#7912)"
+        );
+        return false;
+    }
+    let id = format!("{MAKING_ID}{held}");
+    if making_no_refused(&id, request, by).is_some() {
+        return false;
+    }
+    let dropped = matches!(
+        making_answered(&id, request, Some("no")),
+        Making::Told(told) if told["dropped"] == true
+    );
+    if dropped {
+        eprintln!(
+            "lamp-voice: request {request}: a decline said over the lamp's answer dropped the make under way (#7912)"
+        );
+    }
+    dropped
+}
+
+/// Words a take-back may carry beside its phrase and still be only a
+/// take-back ("Okay, stop. Don't make it.", "Lamp, scratch that.").
+const BESIDE_A_TAKE_BACK: &[&str] = &[
+    "lamp", "hey", "hello", "hi", "okay", "ok", "oh", "no", "please", "actually", "sorry", "so",
+    "just", "um", "uh", "stop", "wait", "don't", "dont", "do", "not", "it", "that", "this", "one",
+    "then", "all", "right", "alright", "anymore",
+];
+
+/// Whether `said` takes a make back ([`takes_back`]) and says nothing more
+/// beside its phrases: "Scratch that. Never mind." is; "Never mind, make
+/// it blue." is a change (the Reviewer-lead's HOLD on #9405).
+pub fn only_takes_back(said: &str) -> bool {
+    if !takes_back(said) {
+        return false;
+    }
+    let words = crate::not_speech::plain_words(&said.replace('\u{2019}', "'"));
+    let mut covered = vec![false; words.len()];
+    for phrase in TAKES_BACK {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        for at in 0..words.len().saturating_sub(phrase.len() - 1) {
+            if words[at..at + phrase.len()]
+                .iter()
+                .zip(&phrase)
+                .all(|(word, want)| word.as_str() == *want)
+            {
+                covered[at..at + phrase.len()].fill(true);
+            }
+        }
+    }
+    words
+        .iter()
+        .zip(&covered)
+        .all(|(word, covered)| *covered || BESIDE_A_TAKE_BACK.contains(&word.as_str()))
+}
+
+/// Whether `said`, said over the lamp's answer to `over`, takes the make
+/// under way back with more in it ([`only_takes_back`] not): a change of
+/// that make, never a stop. Over its own answer only, as
+/// [`declined_over_speech`].
+pub fn more_than_a_take_back(request: u64, said: &str, over: u64) -> bool {
+    more_than_a_take_back_where(request, said, over, |_| true)
+}
+
+fn more_than_a_take_back_where(
+    request: u64,
+    said: &str,
+    over: u64,
+    of: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    takes_back(said)
+        && !only_takes_back(said)
+        && making_where(request, of).is_some_and(|(_, made_in, _)| made_in == over)
+}
+
+/// The `make_skill` fields the forced round is told ([`making_force`]): the
+/// make's id, the person's answer, and the ask as it is now for a change.
+const MAKING_FIELDS: [&str; 3] = [
+    crate::skill_write_yes::APPROVE_ID,
+    crate::skill_write_yes::ANSWER,
+    REQUEST,
+];
+
+/// The force the second route's chat is given with `make_skill` declared
+/// (#7912): a person's line that takes a make under way back
+/// ([`takes_back`]), told its [`making_note`], must call `make_skill`. On
+/// lamp-52e6 (2 Dec, 17417) "Stop. Don't make it." was answered "Dropped"
+/// in words with no call, and the make was kept 32 s later: code decides
+/// when, the model what (its answer, a no or a change).
+pub fn making_force() -> net::Force {
+    Arc::new(|messages: &[Message]| {
+        let last = messages.last().filter(|message| message.role == "user")?;
+        let noted = messages.iter().any(|message| {
+            message.role == "system"
+                && message
+                    .words()
+                    .is_some_and(|words| words.starts_with(MAKING_NOTE_OPENS))
+        });
+        (noted && takes_back(last.words()?)).then_some(net::Forced {
+            name: made_skill::MAKE,
+            only: None,
+            fields: Some(&MAKING_FIELDS),
+        })
+    })
 }
 
 /// What a `make_skill` call with `approve_id` `id` in `request` is, when
@@ -8488,7 +8715,9 @@ light = { dim = 1 }
         )
         .unwrap();
         let id = format!("{MAKING_ID}{}", held.0);
-        let long = "and then hum a little ".repeat(100);
+        // Past the one bound whatever it is (#8630 raised it to 7,500), never a fixed count.
+        let piece = "and then hum a little ";
+        let long = piece.repeat(made_skill::MOST_REQUEST_CHARS / piece.len() + 2);
         let Making::Told(told) =
             making_changed(&id, 100, (Some(&long), &long), &by("ann", true), free)
         else {
@@ -8509,6 +8738,187 @@ light = { dim = 1 }
         ASKS.lock()
             .unwrap()
             .retain(|ask| ask.directory != directory);
+    }
+
+    /// #7912 (lamp-52e6, 2 Dec, 17417): a line that takes a make under way
+    /// back must call make_skill with the make's id, its answer and the ask
+    /// as it is now; a change, another question, a line with no make told,
+    /// and "Don't stop." are asked as before.
+    #[test]
+    fn a_line_taking_a_make_back_must_call_make_skill() {
+        let note = format!(
+            "{MAKING_NOTE_OPENS} \"dims the light at 10 pm\", approve_id \"{MAKING_ID}3\". It isn't made or on yet."
+        );
+        let force = making_force();
+        let forced = |noted: bool, said: &str| {
+            let mut messages = vec![Message::system("You are a lamp.")];
+            if noted {
+                messages.push(Message::system(note.clone()));
+            }
+            messages.push(Message::user(said));
+            force(&messages)
+        };
+        let must = Some(net::Forced {
+            name: made_skill::MAKE,
+            only: None,
+            fields: Some(&MAKING_FIELDS),
+        });
+        for said in [
+            // The played lines of row-8707's leg 2 on lamp-52e6, 2 Dec.
+            "Hello. Stop. Don't make it.",
+            "Actually, forget it. Don't make that.",
+            "Scratch that. Never mind.",
+            "Lamp, cancel that.",
+            // A curly apostrophe, as speech to text may write it (Seventh's P3).
+            "Stop. Don’t make it.",
+            // A "don't" in an earlier sentence, or a take-back that is a
+            // "don't" itself, is never turned round (Sixth's P2 1 on #9405).
+            "Don't. Don't make it.",
+            "Don't, don't make it.",
+            "No, no. Forget it.",
+        ] {
+            assert_eq!(forced(true, said), must, "{said}");
+            assert_eq!(forced(false, said), None, "no make told: {said}");
+            assert!(only_takes_back(said), "only a take-back: {said}");
+        }
+        // A take-back with a change in it is still forced (its answer the
+        // model's "change"), and is never only a take-back.
+        for said in [
+            "Never mind, make it blue.",
+            "Forget it, make it fifty instead.",
+        ] {
+            assert_eq!(forced(true, said), must, "{said}");
+            assert!(!only_takes_back(said), "{said}");
+        }
+        for said in [
+            // A bare stop ends the speech only (First on #7570).
+            "Stop.",
+            "Okay, stop.",
+            "Make it fifty minutes instead.",
+            "What's the weather like?",
+            "Don't stop.",
+            "Make me a skill that hums at noon.",
+            // A phrase turned round is no decline (Seventh's P3).
+            "Don't forget it, make it fifty.",
+            "Never cancel that, just make it louder.",
+            "I won’t forget it.",
+        ] {
+            assert_eq!(forced(true, said), None, "{said}");
+        }
+    }
+
+    /// #7912 (First on #7570): "never mind" said over the lamp's answer
+    /// drops a make under way as the model's no does: never put on.
+    #[test]
+    fn never_mind_said_over_the_answer_drops_the_make() {
+        let (root, keeping) = keeping("never-mind-over-answer");
+        let (url, served) = service(vec![(200, good())]);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let owner = AskedBy {
+            speaker: None,
+            owner: Some("owner".into()),
+        };
+        let told = make_with(
+            76,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                let of = |at: &std::path::Path| at == directory;
+                assert!(declined_over_speech_where(
+                    77,
+                    "Scratch that. Never mind.",
+                    &owner,
+                    76,
+                    of
+                ));
+                assert!(making_where(78, of).is_none(), "dropped: none under way");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(told["dropped"], true, "{told}");
+        assert!(!any_on(&keeping.directory));
+        assert!(made_skill::entries(&keeping.directory).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #7912 (First on #7570): a bare "stop" over the lamp's answer ends
+    /// its speech only: the make under way goes on, made and put on.
+    #[test]
+    fn a_bare_stop_over_the_answer_keeps_the_make() {
+        let (root, keeping) = keeping("bare-stop-over-answer");
+        let (url, served) = service_sent(vec![(200, good())]);
+        let helper = manage_helper(&keeping.manage);
+        let directory = keeping.directory.clone();
+        let chat = chat_at(url);
+        let owner = AskedBy {
+            speaker: None,
+            owner: Some("owner".into()),
+        };
+        let told = make_with(
+            79,
+            Some("make me a skill that dims the light at 10 pm"),
+            REQUEST,
+            &keeping,
+            move || {
+                let of = |at: &std::path::Path| at == directory;
+                for said in ["Stop.", "Okay, stop.", "Stop them."] {
+                    assert!(
+                        !declined_over_speech_where(80, said, &owner, 79, of),
+                        "{said}"
+                    );
+                }
+                // A take-back with more in it over the make's own answer is a
+                // change, never a drop, and is asked of the model (the
+                // Reviewer-lead's HOLD on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind, make it blue.",
+                    &owner,
+                    79,
+                    of
+                ));
+                assert!(more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    79,
+                    of
+                ));
+                assert!(!more_than_a_take_back_where(80, "Never mind.", 79, of));
+                assert!(!more_than_a_take_back_where(
+                    80,
+                    "Never mind, make it blue.",
+                    78,
+                    of
+                ));
+                // Over another request's answer (the weather, a timer) a
+                // "never mind" is about that answer: the make goes on
+                // (Sixth's P2 2 on #9405).
+                assert!(!declined_over_speech_where(
+                    80,
+                    "Never mind.",
+                    &owner,
+                    78,
+                    of
+                ));
+                assert!(making_where(81, of).is_some(), "still under way");
+                chat()
+            },
+            NOW,
+            || None,
+        );
+        assert_eq!(served.join().unwrap().len(), 1, "made once");
+        assert!(told.get("dropped").is_none(), "{told}");
+        assert_eq!(told["on"], true, "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        ASKS.lock()
+            .unwrap()
+            .retain(|ask| ask.directory != keeping.directory);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// #7912: a line that means stop ("never mind", judged a no by the
@@ -12388,13 +12798,19 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         made_skill::set_asks_here(None);
     }
 
-    /// The longest request in bytes (2,000 characters of four bytes since
-    /// #7245, [`made_skill::MOST_REQUEST_BYTES`]):
+    /// The longest request in bytes (7,500 characters of four bytes since
+    /// #8630, 2,000 from #7245, [`made_skill::MOST_REQUEST_BYTES`]):
     /// its longest repair, with the longest system prompt this worker can
-    /// give (every switch that adds to it on), still fits the rules the
-    /// lamp's agent's make run takes (`lamp_tasks::skill_make`), and the
-    /// lamp's own chat is handed the same two. Nothing of a brief goes to
-    /// the tasks part's 2,000 bytes any more.
+    /// give (every switch that adds to it on, five linked accounts with
+    /// long addresses and today's date, as a product lamp adds them: 15,708
+    /// bytes on 25 Nov, 15,270 with none, the measure #8630's bound was
+    /// set by; rules of 47,199 in all, 1,953 to spare),
+    /// still fits the rules the lamp's agent's make run takes
+    /// (`lamp_tasks::skill_make`) with 500 bytes to spare, and the lamp's
+    /// own chat is handed the same two. Nothing of a brief goes to the
+    /// tasks part's 2,000 bytes any more. This is the test that sizes
+    /// `MOST_REQUEST_CHARS`: a system prompt grown past the spare fails
+    /// here, and the bound must come down with it.
     #[test]
     fn the_longest_repair_and_system_prompt_fit_the_agents_make_rules() {
         let longest = made_skill::longest_request();
@@ -12402,6 +12818,21 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let repair = made_skill::repair_brief(&longest, &"y".repeat(5_000)).unwrap();
         assert!(repair.len() <= made_skill::MOST_REPAIR_BRIEF_BYTES);
         assert_eq!(made_skill::request_of(&repair), longest);
+        // The longest a product lamp adds: an `account (code)` line for each
+        // linked account, and today's date for a calendar write.
+        let own: Vec<(String, String)> =
+            ["gmail", "gmail-app", "google_calendar", "github", "linear"]
+                .iter()
+                .map(|code| {
+                    (
+                        (*code).to_owned(),
+                        format!(
+                            "a.rather.long.account.address.for.{code}@example-mail.example.com"
+                        ),
+                    )
+                })
+                .collect();
+        let today = ("Wednesday 2026-11-25".to_owned(), "+07:00".to_owned());
         made_skill::set_writes_here(Some(true));
         made_skill::set_said_here(Some(true));
         made_skill::set_asks_here(Some(true));
@@ -12415,11 +12846,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             ] {
                 // As the agent's make run is handed them, the refusal first
                 // too (#8651).
-                let rules =
-                    crate::make_skill_agent::rules_of(&system_net(reads, agent, net), &repair);
+                let rules = crate::make_skill_agent::rules_of(
+                    &system_of(reads, agent, net, &own, Some(&today)),
+                    &repair,
+                );
                 assert!(
-                    rules.len() <= lamp_tasks::skill_make::MOST_RULES_BYTES,
-                    "{} > {}",
+                    rules.len() + 500 <= lamp_tasks::skill_make::MOST_RULES_BYTES,
+                    "{} + 500 > {}",
                     rules.len(),
                     lamp_tasks::skill_make::MOST_RULES_BYTES
                 );

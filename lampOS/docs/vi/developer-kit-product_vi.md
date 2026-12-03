@@ -1,0 +1,151 @@
+# Vòng đời bộ công cụ phát triển trong sản phẩm
+
+**Connect SDK** có sẵn trong ứng dụng (`control.set`) là công tắc của kit.
+Bật thì Bridge chạy; tắt thì Bridge dừng. Không thêm mục mới, bước ghép đôi
+hay yêu cầu người dùng SSH. Ban tổ chức có thể dùng root chạy
+`lamp-setup kit on|off`; lệnh đổi cùng lựa chọn, không tạo công tắc ghi đè.
+
+Lựa chọn duy nhất nằm ở
+`/etc/systemd/system/lamp-control.service.d/developer.conf`, nội dung chính xác
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`. `lamp_msgs::kit::on()` kiểm tra
+một tệp này: tệp thường thuộc root, quyền0644, thư mục thuộc root quyền0755,
+thư mục systemd cha không cho người khác ghi và có thể đi qua. Thiếu tệp,
+không đọc được, symlink, sai chủ sở hữu/quyền hoặc nội dung đều là tắt.
+`lamp_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/lampOS/kit/on`
+và biến môi trường không còn bật kit.
+
+Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
+khóa updater, hoàn tất rồi mới báo thành công: dừng Bridge trước, ghi/xóa
+nguyên tử developer.conf, tải lại systemd, khôi phục Eyes/Tasks vốn đang chạy,
+khởi động lại Control, cuối cùng khởi động Bridge nếu bật. Tắt cũng xóa lựa
+chọn local agent như Connect SDK trước đây. Control tiếp tục phục vụ socket
+nội bộ của sản phẩm khi cửa mạng đóng. Bật lại không đổi gì nếu Bridge đang
+chạy; Bridge đã dừng được khởi động lại. Tắt luôn dừng Bridge còn sót. Khi
+chưa cài kit, ứng dụng giữ đường chạy chỉ đổi Control như cũ. Cả bật và tắt
+đều lấy khóa updater trước khi kiểm tra kit đã cài, giữ khóa qua ghi và
+khởi động lại Control cũ. Kit được cài trong lúc chờ sẽ dùng thao tác kit;
+updater giữ khóa quá 8 giây thì từ chối, không thay đổi. Lệnh tổ chức
+vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường dẫn thay thế.
+
+`lamp-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `lampos` trong
+`lampos-parts.slice`; điều kiện unit dùng developer.conf và
+`ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check` kiểm tra cả
+nội dung lẫn metadata, không chỉ sự tồn tại. Không thêm khóa nhà cung cấp hay
+quyền root cho Bridge.
+
+Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `lampos`,
+cùng user với các phần khác, nên unit của nó ẩn đường dẫn tới mọi trạng thái,
+cài đặt và thông tin xác thực của phần khác (`InaccessiblePaths=`): trạng thái,
+cài đặt, thư mục runtime riêng, credential và đường dẫn ghi được của từng unit sản phẩm,
+các thư mục riêng do tmpfiles tạo, mọi thứ bản reset xóa, cùng thư mục home và
+khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, file ảnh
+sight của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc) và
+developer.conf. Bridge cùng các app chia sẻ `MemoryMax=1G`, `TasksMax=512`,
+`CPUQuota=200%`, chỉ socket Unix và IP, với module, control group và đồng hồ
+của kernel được bảo vệ. Test
+`the_bridge_reaches_no_other_parts_state_config_or_credentials` của crate
+updater thất bại khi đường dẫn trực tiếp của một unit sản phẩm khác vẫn với
+tới được. `OOMPolicy=continue` giữ các process còn sống chạy sau khi OOM kill;
+nó không chọn process bị dừng hay cấp ngân sách bộ nhớ riêng cho mỗi app.
+
+Chỉ giới hạn đường dẫn mount chưa cô lập process khác cùng user `lampos`:
+`/proc/<pid>/root` có thể cho thấy mount của process đó. Vì vậy unit sản phẩm
+truyền `--app-namespaces` cho Bridge: mỗi chương trình deploy chạy trong user,
+mount và PID namespace riêng, có `/proc` riêng, dùng `unshare` của util-linux
+như các agent của đèn. ID được map về chính nó; chương trình vẫn truy cập
+mạng, Bridge và thư mục riêng, còn `/proc` chỉ liệt kê process của nó.
+Bootstrap chuyển tiếp tín hiệu dừng và báo tín hiệu N bằng mã 128 + N;
+Bridge đổi mã đó về tín hiệu N. Tùy chọn mặc định tắt ngoài đèn; nếu được yêu
+cầu mà không tạo được namespace, chương trình không chạy ngoài namespace.
+
+Không đặt `RestrictSUIDSGID` vì thư mục topic của bus cần bit set-group-ID.
+Không đặt `ProtectKernelTunables` vì mount `/proc` của nó có thể ngăn user
+namespace không đặc quyền mount `/proc` riêng.
+
+`lamp/socket` của Bridge chỉ tới được các stream socket của chính kit, những
+socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
+`skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
+đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
+động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app) cũng bị ẩn khỏi unit, và
+test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit sản phẩm
+đều bị ẩn hoặc được giữ lại kèm lý do. Chỉ một đường dẫn được giữ lại:
+`/run/lampos-skills-manage` của helper quản lý skill, nơi `skills/push`,
+`skills/list` và `skills/remove` của Bridge gọi tới. Helper đó chỉ nhận từ
+bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
+"Skills pushed from the developer kit").
+
+Marker phục hồi là
+`/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
+trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
+lệ hoặc nêu reader lạ được coi như cả Eyes và Tasks đã bị dừng: lần đổi sau
+khôi phục cả hai, ghi lại marker và xóa nó khi thành công, nên marker không bao
+giờ chặn app, CLI hay việc phục hồi. Nếu đổi lỗi, đóng cùng lựa chọn và cửa
+local agent, thử đóng mọi reader rồi giữ nợ phục hồi. Vòng updater sau thử phục
+hồi về tắt trước khi tải cập nhật. Nếu phục hồi lỗi, hoặc trước rollback thường
+không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: xóa cả hai lựa
+chọn và dừng Bridge. Control chỉ đọc lựa chọn khi khởi động, và tệp đã bị xóa
+không chứng minh gì về Control đang chạy (khởi động lại và dừng đều lỗi, hoặc
+bị cắt trước khi tải lại, vẫn để nó giữ lựa chọn cũ). Vì vậy, trừ khi lần đổi
+của chính vòng đó để lại Control đã khởi động lại sau khi xóa cả hai và tải
+lại, vòng tải lại systemd và khởi động lại Control không có cửa mạng, vẫn giữ
+các socket cục bộ của sản phẩm. Control chỉ bị dừng khi không xác nhận được
+việc đóng (tải lại lỗi hoặc không xóa được lựa chọn), và một vòng sau khởi động
+lại nó. Eyes và Tasks không đọc lựa chọn từ môi trường và không bao giờ bị bước
+này dừng, nên phục hồi lỗi nhiều vòng liền vẫn
+để Eyes, Tasks và Control chạy sau mỗi vòng. Phần nào bị chính rollback của lần
+đổi lỗi dừng sẽ chạy lại ở lần phục hồi thành công kế tiếp. Vòng giữ nợ, ghi log
+nếu đóng chưa xong, rồi vẫn tải và áp dụng cập nhật để bản sửa có thể tới. Reader
+không chạy chỉ được bật lại khi marker ghi nợ khôi phục của nó, hoặc marker
+không hợp lệ yêu cầu khôi phục cả hai. Lỗi đọc trạng thái khi
+app/CLI đổi không đổi gì. Chỉ báo thành công và
+xóa marker sau khi hoàn tất. Fixture kiểm tra bật, tắt, đổi liên tiếp khi đang
+chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn tất dưới10giây; chưa
+đo systemd/thiết bị thực ở đây.
+
+Cài đặt, nâng cấp và rollback giữ lựa chọn Connect SDK hiện có; không tạo
+hoặc nhập công tắc thứ hai. Chỉ xóa liên kết cũ đã biết
+`developer-kit.conf -> ../lamp-control.service.d/developer.conf`, không tạo
+liên kết mới. Giữ nguyên/từ chối cấu hình bên ngoài và vẫn dọn liên kết khác.
+Ghi nợ tải lại trước; installer không tự khởi động dịch vụ. Runtime và unit
+Bridge mới đọc trực tiếp lựa chọn Connect SDK đã bật ở lần khởi động sau.
+
+Lỗi liên kết thiếu đích ban đầu thuộc công cụ đọc hệ thống tệp. Trong systemd
+v252, [bộ nạp drop-in](https://github.com/systemd/systemd/blob/v252/src/core/load-dropin.c#L90-L110)
+gọi [config_parse](https://github.com/systemd/systemd/blob/v252/src/shared/conf-parser.c#L271-L284),
+ghi ENOENT ở mức debug rồi trả về 0. Liên kết .conf thiếu đích không thêm
+thiết lập và tự nó không làm lỗi nạp unit. Vòng đời mới bỏ hẳn sự phụ thuộc này.
+
+Kế hoạch reset sản phẩm kết hợp có 68 đường dẫn, trong giới hạn 96; vẫn giữ
+việc xóa toàn bộ thư mục người dùng và các dấu lưu của Voice từ #9332. Hash mới
+được đăng ký và mọi hash kế hoạch đã phát hành trước đó vẫn được chấp nhận.
+
+Reset dừng `lampos.target`, gồm Bridge, rồi xóa developer.conf,
+developer.pending, lựa chọn local agent, thư mục cũ `/etc/lampOS/kit` và toàn
+bộ kho `/var/lib/lampos-bridge`. Unit tạo kho bằng `StateDirectory`, quyền0700,
+và dùng `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
+
+Bản phát hành có Bridge yêu cầu updater cấp 14 vì danh sách sản phẩm của
+updater cũ chưa có Bridge. Mã kit nằm dưới `dev/`: `bridge`, `mirror`, `product`.
+Công bố camera, endpoint think/fast của Tasks và helper skills là các phần
+triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riêng tư, tắt tiếng,
+quyền camera và giới hạn cơ cấu chấp hành vẫn có hiệu lực. Kit không tự cấp
+quyền camera hoặc tạo chủ sở hữu camera thứ hai.
+
+Skill từ kit: khi Connect SDK bật, helper quản lý skill (skills manage helper)
+cũng nhận ba yêu cầu kit của Bridge (install_kit, list_kit, remove_kit). Helper
+kiểm tra `lamp_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
+kiểm tra và đóng gói skill với đúng môi trường của lamp-skills.service sản phẩm,
+và đặt mỗi gói vào /var/lib/lampos-bridge/skills. Skill từ kit vẫn được cài và
+tiếp tục chạy khi tắt kit; ứng dụng gỡ được chúng, như `lm skill rm` khi kit
+đang bật. Quy tắc chi tiết ở docs/skills.md, mục "Skills pushed from the
+developer kit".
+
+Kiểm tra trên máy phát triển không chứng minh độ trễ, dữ liệu công bố, socket
+sẵn sàng hay thu hồi riêng tư trên thiết bị. Bridge bản đầu chưa hỗ trợ
+`--version`. `memory/call` vẫn bị từ chối rõ ràng; socket 0600 thuộc
+lampos-memory. Không đổi quyền memory và không tính dịch vụ này là đã kiểm
+chứng tích hợp thành công.
+
+Bản xuất chẩn đoán đếm các dòng nhật ký Bridge bị bỏ qua dưới `lamp-bridge`
+trong `left-out.json`, khớp danh sách unit sản phẩm. Nội dung các dòng này
+vẫn bị loại bỏ.

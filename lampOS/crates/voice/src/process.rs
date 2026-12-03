@@ -1829,6 +1829,10 @@ fn worker_command(
             role,
             var(crate::remember::OBSERVE_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_observe_folds_worker_environment(
+            role,
+            var(crate::remember::OBSERVE_FOLDS_ENVIRONMENT).as_deref(),
+        ))
         .envs(conversation_summary_worker_environment(
             role,
             var(crate::conversation_summary::ENVIRONMENT).as_deref(),
@@ -2668,6 +2672,17 @@ fn memory_observe_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::remember::OBSERVE_ENVIRONMENT, "on"))
+}
+
+// Each fold of the running summary observed too (#9399), passed the same
+// narrow way: the exact `on`, to the second route alone, the one with the
+// observation pass and the summary.
+fn memory_observe_folds_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::OBSERVE_FOLDS_ENVIRONMENT, "on"))
 }
 
 // The conversation's running summary (#1693's long-conversation plan, step
@@ -4927,6 +4942,12 @@ mod tests {
                         "LAMP_MEMORY_OBSERVE",
                         ["second"].as_slice(),
                     ),
+                    // Each fold of the running summary observed too (#9399).
+                    (
+                        memory_observe_folds_worker_environment,
+                        "LAMP_MEMORY_OBSERVE_FOLDS",
+                        ["second"].as_slice(),
+                    ),
                     // The conversation's running summary, the route with a
                     // model (#1693's long-conversation plan, step 3).
                     (
@@ -5251,6 +5272,7 @@ mod tests {
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
                     crate::remember::OBSERVE_ENVIRONMENT,
+                    crate::remember::OBSERVE_FOLDS_ENVIRONMENT,
                     crate::conversation_summary::ENVIRONMENT,
                     crate::second_provider::worker::REOPEN_QUIET_ENVIRONMENT,
                     crate::nightly::ENVIRONMENT,
@@ -5712,6 +5734,7 @@ mod tests {
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_OBSERVE=on",
+                    "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",
