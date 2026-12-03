@@ -245,6 +245,22 @@ def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monk
     assert [service for service, _ in bridge.calls] == ["body/mood"]  # no hello
 
 
+def test_the_ideas_page_is_linked_once_and_names_only_what_the_lamp_has():
+    # The 4 Dec hackathon's 20 ideas (lampOS/dev/ideas.md): one line on the start page leads
+    # there; each idea's page or program to start from is in the kit, and each topic or service an
+    # idea names is one the reference lists, so no team starts from a name the lamp hasn't.
+    ideas = GUIDE.parent / "ideas.md"
+    assert GUIDE.read_text().count("](ideas.md)") == 1
+    text = ideas.read_text()
+    assert len(re.findall(r"^\d+\. \*\*", text, re.M)) == 20
+    for target in re.findall(r"\]\(([^)#\s]+)", text):
+        assert (ideas.parent / target).exists(), target
+    reference = GUIDE.parent / "reference"
+    listed = set(re.findall(r"^#{2,3} `([^`]+)`", (reference / "topics.md").read_text() + (reference / "services.md").read_text(), re.M))
+    named = set(re.findall(r"`([a-z0-9_]+(?:/[a-z0-9_]+)+)`", text))
+    assert named and named <= listed, sorted(named - listed)
+
+
 if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts
     os.environ["LAMP"] = sys.argv[1]
     for check, command, _ in console_steps(GUIDE):
