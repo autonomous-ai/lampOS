@@ -1270,6 +1270,16 @@ export class Lamp {
     const { task, engine } = await this.act('agent.task', { text });
     return { task, engine };
   }
+  // The ROS-style session (docs/ros-door.md, "Connecting"): asks the lamp to switch THIS connection to it. Resolves
+  // `{ protocol: 'foxglove.websocket.v1', grants, caps }` (`topics` and `services`, counts, when the lamp says them).
+  // After it the connection carries Foxglove's WebSocket frames and no door op, so this `Lamp` is not used for door
+  // ops again (open a second connection for them). Needs bus, which only the owner gives in the app (an app's
+  // manifest asks it). Refused `no_grant` without it, `off` unless the lamp has LAMP_CONTROL_ROS=on, `rate` with a
+  // `retry_ms` when this pairing already holds 4 ros connections.
+  async ros() {
+    const reply = await this.act('ros', {});
+    return { ...(reply.ros ?? {}) };
+  }
   async stop() {
     const reply = await this.act('stop', {});
     const following = this.following;

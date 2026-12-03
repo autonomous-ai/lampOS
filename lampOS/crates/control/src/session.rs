@@ -243,6 +243,10 @@ pub struct Session {
     /// whose cgroup the socket read (`crate::app_socket`). Its `hello` takes
     /// any well-formed client and signature; the grants are the manifest's.
     app: Option<crate::app_socket::AppPeer>,
+    /// An in-process connection made for a ROS-style session's service
+    /// calls (`crate::ros_door::ConnOps`): it is its client's, already
+    /// helloed, and takes neither `hello`, `pair` nor `ros`.
+    inside: bool,
 }
 
 /// What a computer beyond the lamp's own network is told when it asks for
@@ -903,6 +907,7 @@ impl Door {
             local: None,
             run_socket: false,
             app: None,
+            inside: false,
         };
         use base64::Engine as _;
         let welcome = json!({
@@ -928,6 +933,17 @@ impl Door {
         let (mut session, welcome) = self.open();
         session.run_socket = true;
         (session, welcome)
+    }
+
+    /// A connection made inside the lamp for `client`'s ROS-style session, whose
+    /// service calls it carries (`crate::ros_door::ConnOps`): its session is
+    /// `client`'s, with the grants its pairing (or its app's manifest) holds,
+    /// helloed without a key, for the one connection that already proved it.
+    /// Everything after is the door's own: grants, leases, rates, quiet hours.
+    pub fn begin_inside(&mut self, session: &mut Session, client: &str) {
+        session.client = Some(client.to_owned());
+        session.inside = true;
+        *self.open.entry(client.to_owned()).or_default() += 1;
     }
 
     /// A connection that came by the app socket, whose peer the socket has
@@ -1322,6 +1338,15 @@ impl Door {
             return outcome;
         }
         match &op {
+            Op::Pair { .. } | Op::Ros {} if session.inside => {
+                return reply_refused(
+                    Some(re),
+                    Error::new(
+                        ErrorCode::BadRequest,
+                        "this connection is the ROS-style session's own: it takes door ops, not pair or ros",
+                    ),
+                );
+            }
             Op::Pair { .. }
                 if session.local.is_some() || session.run_socket || session.app.is_some() =>
             {
@@ -2715,7 +2740,7 @@ mod tests {
         for off in [false, true] {
             let told = limits(None, off);
             assert_eq!(told["ros"], crate::ros_door::limits(), "rates off: {off}");
-            assert_eq!(told["ros"]["connections"], 4);
+            assert_eq!(told["ros"]["connections"], crate::server::PER_PEER_MAX);
         }
     }
 

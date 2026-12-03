@@ -15,8 +15,9 @@ use std::sync::Mutex;
 
 /// The protocol the connection speaks after the ok.
 pub const PROTOCOL: &str = "foxglove.websocket.v1";
-/// The most `ros` connections one pairing holds at once.
-pub const PER_PAIRING: usize = 4;
+/// The most `ros` connections one pairing holds at once: the door's one
+/// number for connections of a peer (`server::PER_PEER_MAX`), never a second.
+pub const PER_PAIRING: usize = crate::server::PER_PEER_MAX;
 /// The most subscriptions one pairing holds (the bus holds 64 a topic).
 pub const SUBSCRIPTIONS_MAX: usize = 64;
 /// The frames queued for one connection, in bytes: a slower reader is dropped.
@@ -121,31 +122,233 @@ pub fn server_info(lamp: &str) -> Value {
     })
 }
 
-/// Until the session of `crate::ros` is in place: the connection is the
-/// ROS-style session's from here, so this says `serverInfo` and holds it
-/// open, reading nothing it understands, until the client closes or says
-/// nothing for `quiet` (a ping or pong counts). No door op is read on it.
-pub async fn hand_over<S>(
-    socket: &mut tokio_tungstenite::WebSocketStream<S>,
-    lamp: &str,
-    quiet: std::time::Duration,
-) where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
-    use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::Message;
-    if socket
-        .send(Message::text(server_info(lamp).to_string()))
-        .await
-        .is_err()
+pub use crate::ros::session::DoorOps;
+
+/// What a ROS-style session runs on besides its own connection, made once
+/// by `Shared::set_ros_layer`.
+pub struct Layer {
+    pub feeds: std::sync::Arc<crate::ros::feeds::Feeds>,
+    pub private: crate::ros::feeds::Private,
+    pub bus: Option<lamp_bus::Bus>,
+    pub router: std::sync::Arc<dyn crate::ros::session::Router>,
+}
+
+/// The router until the service router lands: every call fails, as the kit's
+/// service that is not there does.
+pub struct NotYet;
+
+impl crate::ros::session::Router for NotYet {
+    fn call<'a>(
+        &'a self,
+        _: &'a dyn DoorOps,
+        service: &'a str,
+        _: Value,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>>
     {
-        return;
+        let said = format!("{service}: not yet");
+        Box::pin(async move { Err(said) })
     }
-    loop {
-        match tokio::time::timeout(quiet, socket.next()).await {
-            Ok(Some(Ok(Message::Text(_) | Message::Ping(_) | Message::Pong(_)))) => {}
-            _ => return,
+}
+
+/// The longest an op's `done` is waited for after its reply, in seconds.
+const DONE_WITHIN_S: u64 = 120;
+/// The events a session holds for its reader before dropping the oldest news.
+const EVENTS_QUEUED: usize = 256;
+/// How often the in-process connection pings, so it never goes quiet.
+const KEEPALIVE_S: u64 = 15;
+/// The ops whose `done` is their outcome.
+const WAIT_FOR_DONE: [&str; 3] = ["say", "sound", "look"];
+
+type Writer = tokio::sync::Mutex<
+    futures_util::stream::SplitSink<
+        tokio_tungstenite::WebSocketStream<tokio::io::DuplexStream>,
+        tokio_tungstenite::tungstenite::Message,
+    >,
+>;
+type Waiting = std::sync::Arc<Mutex<HashMap<u64, tokio::sync::mpsc::UnboundedSender<Value>>>>;
+
+/// A door connection made inside the lamp for one ROS-style session
+/// (`Shared::conn_ops`): it speaks the door's JSON over an in-memory socket
+/// and is the door's own `connection()` on the other end, so nothing is
+/// judged twice and nothing is skipped. Dropped with the session, it closes.
+pub struct ConnOps {
+    writer: std::sync::Arc<Writer>,
+    waiting: Waiting,
+    next: std::sync::atomic::AtomicU64,
+    events: Mutex<Option<tokio::sync::mpsc::Receiver<Value>>>,
+    tasks: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl ConnOps {
+    /// Takes the client end of the in-memory socket: the door's `welcome` is
+    /// read and dropped, the news of tasks asked for (a refusal means the
+    /// grant is not held: nothing to hear).
+    pub async fn attach(
+        socket: tokio_tungstenite::WebSocketStream<tokio::io::DuplexStream>,
+        door: tokio::task::JoinHandle<()>,
+    ) -> Option<Self> {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let (mut writer, mut reader) = socket.split();
+        let welcome = reader.next().await?.ok()?;
+        if !matches!(welcome, Message::Text(_)) {
+            return None;
         }
+        let waiting: Waiting = Waiting::default();
+        let (told, events) = tokio::sync::mpsc::channel::<Value>(EVENTS_QUEUED);
+        let routed = waiting.clone();
+        let reading = tokio::spawn(async move {
+            while let Some(Ok(message)) = reader.next().await {
+                let Message::Text(text) = message else {
+                    continue;
+                };
+                let Ok(frame) = serde_json::from_str::<Value>(text.as_str()) else {
+                    continue;
+                };
+                // A reply (has `ok`) or the `done` of an op goes to the op
+                // that waits for it; anything else is news of the session.
+                let re = frame["re"].as_u64();
+                let mine = re.filter(|_| frame.get("ok").is_some() || frame["ev"] == "done");
+                match mine.and_then(|re| routed.lock().expect("waiting").get(&re).cloned()) {
+                    Some(op) => {
+                        let _ = op.send(frame);
+                    }
+                    None if mine.is_some() => {}
+                    None => {
+                        let _ = told.try_send(frame);
+                    }
+                }
+            }
+        });
+        let tasks_asked =
+            json!({"id": 0, "op": "subscribe", "events": ["task.progress", "task.done"]});
+        writer
+            .send(Message::text(tasks_asked.to_string()))
+            .await
+            .ok()?;
+        let writer = std::sync::Arc::new(tokio::sync::Mutex::new(writer));
+        let pinging = writer.clone();
+        let keepalive = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(KEEPALIVE_S)).await;
+                if pinging
+                    .lock()
+                    .await
+                    .send(Message::Ping(Vec::new().into()))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        Some(Self {
+            writer,
+            waiting,
+            next: std::sync::atomic::AtomicU64::new(1),
+            events: Mutex::new(Some(events)),
+            tasks: vec![reading, door, keepalive],
+        })
+    }
+
+    async fn run(&self, mut request: Value) -> Value {
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite::Message;
+        let gone = || {
+            json!({"ok": false, "error": {"code": "unavailable",
+                "why": "the door's session for this connection has ended"}})
+        };
+        let op = request["op"].as_str().unwrap_or_default().to_owned();
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        request["id"] = json!(id);
+        let (mine, mut heard) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        self.waiting.lock().expect("waiting").insert(id, mine);
+        let waiting = self.waiting.clone();
+        let _forget = Forget(move || {
+            waiting.lock().expect("waiting").remove(&id);
+        });
+        if self
+            .writer
+            .lock()
+            .await
+            .send(Message::text(request.to_string()))
+            .await
+            .is_err()
+        {
+            return gone();
+        }
+        // The reply (it has `ok`) and the `done` of the op may arrive in either
+        // order: a part that finishes at once tells the done first.
+        let mut done = None;
+        let mut reply = loop {
+            let Some(frame) = heard.recv().await else {
+                return gone();
+            };
+            if frame.get("ok").is_some() {
+                break frame;
+            }
+            done = Some(frame);
+        };
+        if let Some(fields) = reply.as_object_mut() {
+            fields.remove("re");
+        }
+        if reply["ok"] != json!(true) || !WAIT_FOR_DONE.contains(&op.as_str()) {
+            return reply;
+        }
+        if done.is_none() {
+            done = tokio::time::timeout(std::time::Duration::from_secs(DONE_WITHIN_S), async {
+                while let Some(frame) = heard.recv().await {
+                    if frame["ev"] == "done" {
+                        return Some(frame);
+                    }
+                }
+                None
+            })
+            .await
+            .ok()
+            .flatten();
+        }
+        if let Some(mut done) = done
+            && let Some(fields) = done.as_object_mut()
+        {
+            fields.remove("ev");
+            fields.remove("re");
+            reply["done"] = done;
+        }
+        reply
+    }
+}
+
+/// Runs a closure when dropped, so a waiting op is forgotten however it ends.
+struct Forget<F: FnMut()>(F);
+impl<F: FnMut()> Drop for Forget<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
+impl Drop for ConnOps {
+    fn drop(&mut self) {
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}
+
+impl DoorOps for ConnOps {
+    fn op(
+        &self,
+        request: Value,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send + '_>> {
+        Box::pin(self.run(request))
+    }
+
+    fn events(&self) -> tokio::sync::mpsc::Receiver<Value> {
+        self.events
+            .lock()
+            .expect("events")
+            .take()
+            .unwrap_or_else(|| tokio::sync::mpsc::channel(1).1)
     }
 }
 
@@ -156,7 +359,7 @@ mod tests {
     /// A pairing holds at most [`PER_PAIRING`] places; one given back is
     /// taken again; another pairing has its own.
     #[test]
-    fn a_pairing_holds_four_places_and_gives_one_back_when_it_is_dropped() {
+    fn a_pairing_holds_its_places_and_gives_one_back_when_it_is_dropped() {
         let counts = Counts::default();
         let mut held: Vec<_> = (0..PER_PAIRING)
             .map(|_| counts.take("c_aa").expect("a place"))
@@ -177,7 +380,7 @@ mod tests {
     fn the_limits_hello_tells_are_the_constants() {
         let told = limits();
         assert_eq!(told["protocol"], PROTOCOL);
-        assert_eq!(told["connections"], 4);
+        assert_eq!(told["connections"], crate::server::PER_PEER_MAX);
         assert_eq!(told["subscriptions"], 64);
         assert_eq!(told["queued_max_bytes"], 8 * 1024 * 1024);
         assert_eq!(told["ping_every_s"], 20);

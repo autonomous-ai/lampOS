@@ -5004,6 +5004,8 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
         door.with_ros(true)
     })
     .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
     // Before hello.
     let mut early = connect(&lamp, "/v1").await.unwrap();
     let _welcome = next(&mut early).await;
@@ -5017,7 +5019,7 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
     // With it: ok, then the lamp's serverInfo, and no door op is read.
     let (mut bus, hello) = paired_hello_after(&lamp, json!(["bus", "look"]), 33).await;
     assert_eq!(hello["limits"]["ros"]["protocol"], "foxglove.websocket.v1");
-    assert_eq!(hello["limits"]["ros"]["connections"], 4);
+    assert_eq!(hello["limits"]["ros"]["connections"], server::PER_PEER_MAX);
     let ok = send(&mut bus, json!({"id": 4, "op": "ros"})).await;
     assert_eq!(ok["ok"], true, "{ok}");
     assert_eq!(ok["re"], 4);
@@ -5031,45 +5033,52 @@ async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothin
     ))
     .await
     .unwrap();
-    assert!(
-        tokio::time::timeout(Duration::from_millis(400), next(&mut bus))
-            .await
-            .is_err(),
-        "a door op on a ros connection is read by nobody"
-    );
+    // The session reads only Foxglove frames: whatever it says to a door
+    // op, it is no door reply (no `re`, no `ok`), and no door op was run.
+    if let Ok(told) = tokio::time::timeout(Duration::from_millis(400), next(&mut bus)).await {
+        assert!(
+            told.get("re").is_none() && told.get("ok").is_none(),
+            "a door op on a ros connection was answered as one: {told}"
+        );
+    }
 }
 
-/// One pairing holds 4 `ros` connections at once: the 5th is told `rate`
-/// with a `retry_ms`, stays an ordinary connection, and takes the place one
-/// of the four gives back.
+/// One pairing holds as many `ros` connections at once as the door holds of
+/// a peer (`PER_PEER_MAX`, the one number): the next is told `rate` with a
+/// `retry_ms`, stays an ordinary connection, and takes the place one gives
+/// back; another pairing has its own.
 #[tokio::test]
-async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() {
+async fn a_pairing_holds_its_ros_connections_and_the_next_waits_for_a_place() {
+    let most = server::PER_PEER_MAX;
     let lamp = lamp_built("ros-cap", Box::new(session::Unrouted), |door, _| {
         door.with_ros(true)
     })
     .await;
-    // Room for the four held ros connections and more from this one address
-    // (the door's own per-address bound is a different limit).
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
+    // Room for the held ros connections and more from this one address (the
+    // door's own per-address bound is a different limit).
     lamp.shared.set_limits(server::Limits {
         handshake: server::HANDSHAKE_WITHIN,
-        total: 32,
-        per_peer: 12,
+        total: 4 * most + 8,
+        per_peer: 2 * most + 4,
         quiet: server::QUIET_MAX,
         hello: server::HELLO_WITHIN,
     });
-    let mut held = Vec::new();
-    for n in 0..4 {
-        let mut socket = paired_after(&lamp, json!(["bus"]), 41).await;
-        let ok = send(&mut socket, json!({"id": 10 + n, "op": "ros"})).await;
-        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
-        assert_eq!(next(&mut socket).await["op"], "serverInfo");
-        held.push(socket);
+    let mut held = vec![paired(&lamp, json!(["bus"]), 41).await];
+    while held.len() < most {
+        held.push(hello_again(&lamp, 41).await);
     }
-    let mut fifth = paired_after(&lamp, json!(["bus"]), 41).await;
-    let refused = send(&mut fifth, json!({"id": 20, "op": "ros"})).await;
+    for (n, socket) in held.iter_mut().enumerate() {
+        let ok = send(socket, json!({"id": 10, "op": "ros"})).await;
+        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
+        assert_eq!(next(socket).await["op"], "serverInfo");
+    }
+    let mut next_one = hello_again(&lamp, 41).await;
+    let refused = send(&mut next_one, json!({"id": 20, "op": "ros"})).await;
     assert_eq!(refused["error"]["code"], "rate", "{refused}");
     assert!(refused["error"]["retry_ms"].as_u64().unwrap() > 0);
-    // It is still an ordinary connection, and another pairing has its own 4.
+    // It is still an ordinary connection, and another pairing has its own.
     let mut other = paired_after(&lamp, json!(["bus"]), 42).await;
     assert_eq!(
         send(&mut other, json!({"id": 21, "op": "ros"})).await["ok"],
@@ -5079,7 +5088,7 @@ async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() 
     drop(held.pop());
     let until = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        let again = send(&mut fifth, json!({"id": 22, "op": "ros"})).await;
+        let again = send(&mut next_one, json!({"id": 22, "op": "ros"})).await;
         if again["ok"] == true {
             break;
         }
@@ -5089,4 +5098,78 @@ async fn a_pairing_holds_four_ros_connections_and_the_fifth_waits_for_a_place() 
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+/// Parts whose `say` is taken and finishes at once, as a voice that has
+/// nothing to wait for does: its `done` is told through the server's own events.
+struct SaysAtOnce(lamp_control::parts::Events);
+
+impl session::Parts for SaysAtOnce {
+    fn act(
+        &mut self,
+        client: &str,
+        re: u64,
+        op: &lamp_control::protocol::Op,
+        _: u64,
+    ) -> Result<Value, lamp_control::protocol::Error> {
+        if let lamp_control::protocol::Op::Say { .. } = op {
+            (self.0)(client, json!({"ev": "done", "re": re, "how": "finished"}));
+        }
+        Ok(json!({"to": "voice"}))
+    }
+    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+        Value::Null
+    }
+    fn stop(&mut self, _: &str, _: u64) {}
+}
+
+/// The ROS-style session's service calls (`ros_door::ConnOps`): door ops run
+/// AS the session's client through the door's own gates, the reply without
+/// `re`, a `say`'s `done` merged into it, no `hello`, `pair` or `ros` on it,
+/// and the events taken once.
+#[tokio::test]
+async fn a_ros_sessions_door_ops_run_as_its_client_through_the_doors_own_gates() {
+    use lamp_control::ros_door::DoorOps as _;
+    let lamp = lamp_made(
+        "ros-ops",
+        |events| Box::new(SaysAtOnce(events)),
+        |door, _| door.with_ros(true),
+    )
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros_door::NotYet));
+    // `speak` and `bus`, not `body`.
+    let _held = paired(&lamp, json!(["bus", "speak"]), 51).await;
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[51; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    let ops = lamp
+        .shared
+        .conn_ops(&client, None, false)
+        .await
+        .expect("an in-process connection");
+    // A say is taken and its done is merged; the reply has no `re`.
+    let said = ops.op(json!({"op": "say", "text": "hello"})).await;
+    assert_eq!(said["ok"], true, "{said}");
+    assert!(said.get("re").is_none(), "{said}");
+    assert_eq!(said["done"]["how"], "finished", "{said}");
+    // Without the grant the door's own gate refuses, as an object.
+    let refused = ops.op(json!({"op": "gesture", "name": "nod"})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+    // This connection never takes hello, pair or ros of its own.
+    let again = ops.op(json!({"op": "ros"})).await;
+    assert_eq!(again["error"]["code"], "bad_request", "{again}");
+    // Two calls at once each get their own answer.
+    let (first, second) = tokio::join!(
+        ops.op(json!({"op": "say", "text": "one"})),
+        ops.op(json!({"op": "say", "text": "two"}))
+    );
+    assert_eq!(first["done"]["how"], "finished", "{first}");
+    assert_eq!(second["done"]["how"], "finished", "{second}");
+    // Its events are taken once.
+    let mut events = ops.events();
+    assert!(events.try_recv().is_err());
+    let mut taken_again = ops.events();
+    assert!(taken_again.recv().await.is_none());
 }
