@@ -63,6 +63,16 @@ COPY lampOS/crates ./crates
 # serves a one-line page, see its build.rs).
 COPY lampOS/dev/bridge ./dev/bridge
 COPY lampOS/dev/mirror/dist ./dev/mirror/dist
+# lamp-update compiles dev/product/lifecycle.rs in (#[path] in crates/update/src/lib.rs, with its tests.rs): a file a crate reads outside crates/ must be here too.
+COPY lampOS/dev/product ./dev/product
+# The guard: a crate whose module is a file outside its own folder (#[path = "../../.."]) needs that file in this layer; a missing one is named here, at the start, not as a
+# rustc error a quarter of an hour in. Only #[path] is checked: an include_str! of a file outside is also a rustc error, but many are in test modules, which a release build never reads.
+RUN set -e; \
+    grep -rnE '#\[path *= *"[^"]*\.\./' --include='*.rs' crates/*/src dev | while IFS= read -r hit; do \
+      file=${hit%%:*}; rest=${hit#*:}; rest=${rest#*:}; \
+      rel=$(printf '%s' "$rest" | grep -oE '"[^"]*\.\./[^"]*"' | head -1 | tr -d '"'); \
+      [ -e "$(dirname "$file")/$rel" ] || { echo "$file has #[path = \"$rel\"], and the file is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
+    done
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
