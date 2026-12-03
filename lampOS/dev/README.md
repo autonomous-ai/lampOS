@@ -22,9 +22,12 @@ pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit
 Settings > Privacy & Security > Local Network, then quit and reopen it.
 
 <!-- checked: read-only -->
-```console
-$ export LAMP=lamp-1a2b.local
-$ lm doctor
+```sh
+export LAMP=lamp-1a2b.local
+lm doctor
+```
+
+```text
 ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42

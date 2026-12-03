@@ -9,8 +9,11 @@ Stand the lamp fully (100% in the app) and clear its surroundings. Lesson 3's `b
 call plays `nod`; `body/limits` lists available gestures and joint reach.
 Try a small turn and return:
 
-```console
-$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```sh
+lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```
+
+```text
 played team-turn
 ```
 
@@ -21,10 +24,19 @@ A refusal gives a reason; do not loop or retry automatically, especially after u
 
 Change the saved light colour. It is the person's own setting, so note it first:
 
-```console
-$ lm echo light/state --once --timeout 2 --json
+```sh
+lm echo light/state --once --timeout 2 --json
+```
+
+```text
 {"on": false, "colour": "warm", "level": 1}
-$ lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+```text
 {"ok": true, "result": {"result": "My light is blue now."}}
 ```
 
@@ -33,10 +45,19 @@ This changes the person's base setting, not a temporary flash, and turns the lig
 was off. Inspect `light/drawn` in Mirror for the visible ring; `light/state` describes the
 base setting. When finished, put back what you noted: its colour, then `light_off` if it was off.
 
-```console
-$ lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```
+
+```text
 {"ok": true, "result": {"result": "My light is warm white now."}}
-$ lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+```sh
+lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+```text
 {"ok": true, "result": {"result": "My light is off."}}
 ```
 

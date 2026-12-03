@@ -46,15 +46,21 @@ say = "Give the person a short pep talk in your own words: two or three warm sen
 
 From the folder that holds `pep-talk`, check it on the lamp. Nothing goes on the lamp yet:
 
-```console
-$ lm skill check pep-talk
+```sh
+lm skill check pep-talk
+```
+
+```text
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
 
 If it isn't ready, `lm` says why and exits 1. Push it:
 
-```console
-$ lm skill push pep-talk
+```sh
+lm skill push pep-talk
+```
+
+```text
 pushed pep-talk 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
 ```

@@ -45,10 +45,19 @@ say = "Cheer them on in one short, joyful line about what they just did. Then st
 
 Check and push it:
 
-```console
-$ lm skill check celebrate
+```sh
+lm skill check celebrate
+```
+
+```text
 celebrate 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function celebrate.
-$ lm skill push celebrate
+```
+
+```sh
+lm skill push celebrate
+```
+
+```text
 pushed celebrate 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
 ```
