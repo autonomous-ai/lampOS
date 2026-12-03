@@ -92,8 +92,9 @@ a run of at least 30 seconds resets that delay. Use
   unavailable fast socket on that test lamp. Those results are not a claim
   that v1 has passed the release recheck; organisers must verify their chosen
   build. A quick slow task may finish without progress lines.
-- **Topics:** a client-created topic leaves the channel list about ten seconds
-  after its last publisher leaves. Latest retention is not durable storage.
+- **Topics:** a client-created event topic leaves the channel list about ten
+  seconds after its last publisher leaves. A declared latest topic keeps its
+  channel and value after the publisher leaves; this is not durable storage.
 - **Coming later:** the skills framework and simulator.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,

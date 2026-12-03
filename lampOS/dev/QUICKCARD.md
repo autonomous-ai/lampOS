@@ -51,9 +51,9 @@ with lamp.connect(timeout=5):
 raises `ServiceError` with its reason. Use an awake, standing lamp with clear
 space; ask the organiser about a refusal instead of resending. Reuse move names.
 Light levels are 1–5; the block gives the temporary light back. Observe
-`light/drawn`; `light/state` is the lasting setting. Latest topics keep a value
-for late listeners, but leave the channel list about 10 seconds after their last
-publisher leaves. A latest result of `None` means no sample. A quiet listen can raise `Timeout`
+`light/drawn`; `light/state` is the lasting setting. Latest topics keep their channel and value
+for late listeners after the publisher leaves. Client-created event topics leave
+the channel list about 10 seconds after their last publisher leaves. A latest result of `None` means no sample. A quiet listen can raise `Timeout`
 before five seconds.
 
 Fast returns text; slow returns a final answer, with progress when available.
