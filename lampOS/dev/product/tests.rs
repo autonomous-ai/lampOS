@@ -758,30 +758,346 @@ fn connect_sdk_already_on_but_bridge_stopped_is_reconciled_by_an_on_request() {
     assert!(!paths.pending.exists());
 }
 
+/// Each unit's active state and every call, as the updater's systemd answers.
+#[derive(Default)]
+struct Units {
+    active: std::collections::BTreeMap<String, bool>,
+    calls: Vec<String>,
+    /// Calls refused once each; a refused restart leaves its unit stopped.
+    refuse: Vec<String>,
+}
+impl Units {
+    fn running() -> Self {
+        Self {
+            active: [BRIDGE, "lamp-eyes.service", "lamp-tasks.service", CONTROL]
+                .map(|unit| (unit.to_owned(), true))
+                .into(),
+            ..Self::default()
+        }
+    }
+    fn run(&mut self, args: &[&str]) -> Result<bool, String> {
+        let call = args.join(" ");
+        self.calls.push(call.clone());
+        if let Some(at) = self.refuse.iter().position(|refused| *refused == call) {
+            self.refuse.remove(at);
+            if let ["restart", unit] = args {
+                self.active.insert((*unit).to_owned(), false);
+            }
+            return Err(format!("{call} refused"));
+        }
+        match args {
+            ["active", unit] => Ok(self.active[*unit]),
+            ["stop" | "restart", unit] => {
+                self.active.insert((*unit).to_owned(), args[0] == "restart");
+                Ok(true)
+            }
+            ["try-restart", _] | ["daemon-reload"] => Ok(true),
+            _ => panic!("unexpected {args:?}"),
+        }
+    }
+    /// Eyes, Tasks and Control run, and none was ever stopped (#9438).
+    fn kept(&self, why: &str) {
+        for unit in ["lamp-eyes.service", "lamp-tasks.service", CONTROL] {
+            assert!(self.active[unit], "{why}: {unit} {:?}", self.calls);
+            let stop = format!("stop {unit}");
+            assert!(!self.calls.contains(&stop), "{why}: {:?}", self.calls);
+        }
+    }
+}
+
 #[test]
-fn developer_update_closure_attempts_every_stop_and_preserves_recovery_debt() {
+fn developer_update_closure_closes_only_the_kit_and_restarts_control_without_its_door() {
+    let (_root, p) = lamp();
+    let agent = p.flag.with_file_name("agent.conf");
+    p.write(&p.flag, ON.as_bytes()).unwrap();
+    p.write(&agent, b"old agent setting").unwrap();
+    p.write(&p.pending, b"kept recovery record").unwrap();
+    let mut units = Units::running();
+    p.close_for_update(false, &mut |args| {
+        if args == ["restart", CONTROL] {
+            // Control read both at its start: it starts again only without them.
+            assert!(!p.flag.exists() && !agent.exists());
+            assert_eq!(units.calls.last().unwrap(), "daemon-reload");
+        }
+        units.run(args)
+    })
+    .unwrap();
+    assert_eq!(
+        units.calls,
+        [
+            "stop lamp-bridge.service",
+            "daemon-reload",
+            "restart lamp-control.service"
+        ]
+    );
+    assert!(!units.active[BRIDGE]);
+    units.kept("closure");
+    assert!(!p.flag.exists() && !agent.exists());
+    assert_eq!(fs::read(&p.pending).unwrap(), b"kept recovery record");
+}
+
+#[test]
+fn developer_update_closure_stops_control_only_when_its_door_cannot_be_confirmed_closed() {
+    for fault in [
+        "daemon-reload",
+        "flag stays",
+        "restart lamp-control.service",
+        "stop lamp-bridge.service",
+    ] {
+        let (_root, p) = lamp();
+        if fault == "flag stays" {
+            // A folder there cannot be unlinked as the flag.
+            fs::create_dir_all(&p.flag).unwrap();
+        } else {
+            p.write(&p.flag, ON.as_bytes()).unwrap();
+        }
+        let mut units = Units::running();
+        units.refuse.push(fault.into());
+        let error = p
+            .close_for_update(false, &mut |args| units.run(args))
+            .unwrap_err();
+        assert!(!error.is_empty(), "{fault}");
+        // Every step is still attempted; Control keeps running only closed.
+        let closed = fault == "stop lamp-bridge.service";
+        assert_eq!(units.active[BRIDGE], closed, "{fault}");
+        assert_eq!(units.active[CONTROL], closed, "{fault}: {:?}", units.calls);
+        let stopped = units.calls.contains(&format!("stop {CONTROL}"));
+        assert_eq!(stopped, !closed, "{fault}: {:?}", units.calls);
+        for unit in RESTART {
+            assert!(units.active[unit], "{fault}");
+            assert!(!units.calls.iter().any(|call| call.ends_with(unit)));
+        }
+    }
+}
+
+#[test]
+fn developer_update_closure_restarts_control_unless_this_round_restarted_it_closed() {
+    // Both choices are gone already, which proves nothing about Control.
+    for closed in [false, true] {
+        let (_root, p) = lamp();
+        let mut units = Units::running();
+        p.close_for_update(closed, &mut |args| units.run(args))
+            .unwrap();
+        let mut expected = vec!["stop lamp-bridge.service"];
+        if !closed {
+            expected.extend(["daemon-reload", "restart lamp-control.service"]);
+        }
+        assert_eq!(units.calls, expected, "closed {closed}");
+        units.kept(&format!("closed {closed}"));
+    }
+}
+
+/// Builder #4 on #9438: change(false) removes both choices, then Control's
+/// restart and its stop fail, so Control runs on with the door it read at
+/// its start. The next round, even one that fails before the rollback,
+/// restarts it closed, and its local sockets stay.
+#[test]
+fn developer_control_left_holding_its_old_door_is_restarted_closed_by_the_next_round() {
+    use std::cell::{Cell, RefCell};
+    for next in ["recovers", "fails before the rollback"] {
+        let (_root, p) = lamp();
+        let agent = p.flag.with_file_name("agent.conf");
+        p.write(&p.flag, ON.as_bytes()).unwrap();
+        p.write(&agent, b"old agent setting").unwrap();
+        p.write(&p.pending, br#"{"restore":[]}"#).unwrap();
+        // Control as it runs: up, and holding what it read at its start.
+        let (up, door) = (Cell::new(true), Cell::new(true));
+        // First systemd can neither restart nor stop Control; then a
+        // reader's state cannot be read.
+        let (jammed, unreadable) = (Cell::new(true), Cell::new(false));
+        let calls = RefCell::new(Vec::new());
+        let mut run = |args: &[&str]| -> Result<bool, String> {
+            calls.borrow_mut().push(args.join(" "));
+            match args {
+                ["restart" | "stop", CONTROL] if jammed.get() => Err("job refused".into()),
+                ["restart", CONTROL] => {
+                    up.set(true);
+                    door.set(p.flag.exists() || agent.exists());
+                    Ok(true)
+                }
+                ["stop", CONTROL] => {
+                    up.set(false);
+                    Ok(true)
+                }
+                ["active", CONTROL] => Ok(up.get()),
+                ["active", _] if unreadable.get() => Err("state unavailable".into()),
+                _ => Ok(true),
+            }
+        };
+        let (_, closure) = p.recover_for_update(&mut run).unwrap_err();
+        assert!(
+            closure.is_err(),
+            "{next}: the closure says it is incomplete"
+        );
+        assert!(!p.flag.exists() && !agent.exists() && p.pending.exists());
+        assert!(up.get() && door.get(), "{next}: the shape to recover from");
+        jammed.set(false);
+        unreadable.set(next == "fails before the rollback");
+        calls.borrow_mut().clear();
+        let recovered = p.recover_for_update(&mut run);
+        assert_eq!(recovered.is_ok(), next == "recovers", "{next}");
+        let calls = calls.borrow();
+        let reload = calls.iter().position(|call| call == "daemon-reload");
+        let restart = calls
+            .iter()
+            .position(|call| *call == format!("restart {CONTROL}"));
+        assert!(reload < restart && reload.is_some(), "{next}: {calls:?}");
+        assert!(up.get() && !door.get(), "{next}: {calls:?}");
+        assert!(!calls.contains(&format!("stop {CONTROL}")), "{next}");
+    }
+}
+
+#[test]
+fn developer_failed_recovery_round_after_round_leaves_eyes_tasks_and_control_running() {
+    for fault in ["foreign link", "tasks restart", "unreadable record"] {
+        let (_root, p) = lamp();
+        p.write(&p.flag, ON.as_bytes()).unwrap();
+        p.write(&p.pending, br#"{"restore":[]}"#).unwrap();
+        let foreign = p.old_link(BRIDGE);
+        if fault == "foreign link" {
+            fs::create_dir_all(foreign.parent().unwrap()).unwrap();
+            fs::write(&foreign, "foreign").unwrap();
+        } else if fault == "unreadable record" {
+            fs::remove_file(&p.pending).unwrap();
+            fs::create_dir(&p.pending).unwrap();
+        }
+        let mut units = Units::running();
+        for round in 1..=3 {
+            if fault == "tasks restart" {
+                units.refuse.push("restart lamp-tasks.service".into());
+            }
+            units.calls.clear();
+            let (_, closure) = p
+                .recover_for_update(&mut |args| units.run(args))
+                .unwrap_err();
+            closure.unwrap();
+            let why = format!("{fault}, round {round}");
+            units.kept(&why);
+            // One restart of Control a round, the rollback's or the closure's.
+            let restart = format!("restart {CONTROL}");
+            let restarts = units.calls.iter().filter(|call| **call == restart);
+            assert_eq!(restarts.count(), 1, "{why}: {:?}", units.calls);
+            assert!(!units.active[BRIDGE]);
+            assert!(!p.flag.exists() && p.pending.exists());
+        }
+        if fault == "foreign link" {
+            fs::remove_file(&foreign).unwrap();
+        } else if fault == "unreadable record" {
+            fs::remove_dir(&p.pending).unwrap();
+            p.write(&p.pending, br#"{"restore":[]}"#).unwrap();
+        }
+        units.calls.clear();
+        p.recover_for_update(&mut |args| units.run(args)).unwrap();
+        units.kept(&format!("{fault}, recovered"));
+        assert!(!units.active[BRIDGE] && !p.flag.exists() && !p.pending.exists());
+    }
+}
+
+/// Control restarted closed, then the change failed (its record could not be
+/// removed) and the rollback's refused restart stopped Control. Its last
+/// action was no restart that succeeded, so the closure starts it again.
+#[test]
+fn developer_control_a_failed_rollback_stopped_is_restarted_by_the_closure() {
     let (_root, p) = lamp();
     p.write(&p.flag, ON.as_bytes()).unwrap();
-    p.write(&p.flag.with_file_name("agent.conf"), b"old agent setting")
-        .unwrap();
-    p.write(&p.pending, b"unreadable recovery record").unwrap();
-    let mut stopped = Vec::new();
-    let error = p
-        .close_for_update(&mut |unit| {
-            stopped.push(unit.to_owned());
-            if unit == BRIDGE {
-                Err("bridge stop failed".into())
-            } else {
-                Ok(())
+    p.write(&p.pending, br#"{"restore":[]}"#).unwrap();
+    let mut units = Units::running();
+    let mut restarts = 0;
+    let (_, closure) = p
+        .recover_for_update(&mut |args| {
+            if args == ["restart", CONTROL] {
+                restarts += 1;
+                if restarts == 1 {
+                    fs::remove_file(&p.pending).unwrap();
+                    fs::create_dir(&p.pending).unwrap();
+                } else if restarts == 2 {
+                    units.refuse.push(args.join(" "));
+                }
             }
+            units.run(args)
         })
         .unwrap_err();
-    assert_eq!(error, "bridge stop failed");
-    assert_eq!(
-        stopped,
-        [BRIDGE, "lamp-eyes.service", "lamp-tasks.service", CONTROL]
+    closure.unwrap();
+    assert_eq!(restarts, 3, "{:?}", units.calls);
+    assert!(units.active[CONTROL], "{:?}", units.calls);
+    assert!(units.active["lamp-eyes.service"] && units.active["lamp-tasks.service"]);
+}
+
+/// Builder #4's reproducer on #9438 (control-closure-probe), through the
+/// round's entry point: two refused restarts and one refused stop of
+/// Control must not leave the old open Control behind a closure that says Ok.
+#[test]
+fn developer_control_still_open_after_refused_restart_and_stop_is_retried() {
+    let (_root, p) = lamp();
+    p.write(&p.flag, ON.as_bytes()).unwrap();
+    p.write(&p.pending, br#"{"restore":[]}"#).unwrap();
+    let mut open = true;
+    let mut restart_refusals = 2;
+    let mut stop_refusals = 1;
+    let mut calls = Vec::new();
+    let mut act = |args: &[&str]| -> Result<bool, String> {
+        calls.push(args.join(" "));
+        match args {
+            ["restart", CONTROL] if restart_refusals > 0 => {
+                restart_refusals -= 1;
+                Err("restart refused before stopping the old process".into())
+            }
+            ["stop", CONTROL] if stop_refusals > 0 => {
+                stop_refusals -= 1;
+                Err("stop refused; old process still running".into())
+            }
+            ["restart", CONTROL] => {
+                open = p.flag.exists();
+                Ok(true)
+            }
+            ["stop", CONTROL] => {
+                open = false;
+                Ok(true)
+            }
+            ["active", _] => Ok(true),
+            _ => Ok(true),
+        }
+    };
+    let (_, closure) = p.recover_for_update(&mut act).unwrap_err();
+    closure.unwrap();
+    assert!(
+        !open,
+        "closure reported success but old Control remains open: {calls:?}"
     );
-    assert!(!p.flag.exists());
-    assert!(!p.flag.with_file_name("agent.conf").exists());
-    assert_eq!(fs::read(&p.pending).unwrap(), b"unreadable recovery record");
+}
+
+#[test]
+fn developer_invalid_recovery_record_restores_both_readers_and_is_cleared() {
+    for record in [
+        "invalid debt",
+        r#"{"restore":["lamp-voice.service"]}"#,
+        r#"{"restore":[],"more":1}"#,
+    ] {
+        for on in [false, true] {
+            let (_root, p) = lamp();
+            p.write(&p.pending, record.as_bytes()).unwrap();
+            // The failed change that left it had stopped both readers.
+            let mut units = Units::running();
+            for unit in RESTART {
+                units.active.insert(unit.into(), false);
+            }
+            p.change(on, &mut |args| {
+                if args == ["daemon-reload"] {
+                    let kept: Debt =
+                        serde_json::from_slice(&fs::read(&p.pending).unwrap()).unwrap();
+                    assert_eq!(kept.restore, RESTART, "rewritten before any restart");
+                }
+                units.run(args)
+            })
+            .unwrap();
+            let why = format!("{record}, on {on}");
+            assert!(!p.pending.exists(), "{why}");
+            units.kept(&why);
+            for unit in RESTART {
+                assert!(units.calls.contains(&format!("restart {unit}")), "{why}");
+            }
+            assert_eq!(units.active[BRIDGE], on, "{why}");
+            assert_eq!(p.enabled().unwrap(), on, "{why}");
+        }
+    }
 }

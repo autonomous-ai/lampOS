@@ -137,23 +137,27 @@ impl Paths {
         }
         failure.map_or(Ok(()), Err)
     }
+    /// A record that is invalid or names an unknown reader is read as both
+    /// readers stopped: recovery restores Eyes and Tasks, rewrites the record
+    /// and clears it on success, so it never refuses every later change.
     fn debt(&self) -> Result<Debt, String> {
         let bytes = match fs::read(&self.pending) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Debt::default()),
             Err(error) => return Err(error.to_string()),
         };
-        let debt: Debt = serde_json::from_slice(&bytes)
-            .map_err(|_| "kit recovery record is invalid".to_owned())?;
-        if debt.restore.len() > RESTART.len()
-            || debt
-                .restore
-                .iter()
-                .any(|unit| !RESTART.contains(&unit.as_str()))
-        {
-            return Err("kit recovery record names an unknown reader".into());
-        }
-        Ok(debt)
+        Ok(serde_json::from_slice::<Debt>(&bytes)
+            .ok()
+            .filter(|debt| {
+                debt.restore.len() <= RESTART.len()
+                    && debt
+                        .restore
+                        .iter()
+                        .all(|unit| RESTART.contains(&unit.as_str()))
+            })
+            .unwrap_or_else(|| Debt {
+                restore: RESTART.map(str::to_owned).to_vec(),
+            }))
     }
     fn keep_debt(&self, debt: &Debt) -> Result<(), String> {
         self.write(
@@ -162,22 +166,68 @@ impl Paths {
         )
         .map_err(|error| error.to_string())
     }
+    /// The updater round's recovery of a pending change. When it fails, only
+    /// the kit is closed (close_for_update); the change's error and that
+    /// closure's result are returned for the round to log.
+    pub fn recover_for_update(
+        &self,
+        run: &mut impl FnMut(&[&str]) -> Result<bool, String>,
+    ) -> Result<(), (String, Result<(), String>)> {
+        // change(false) restarts Control only once both choices are gone and
+        // reloaded, so Control runs closed if its last action here was a
+        // restart that succeeded; a stop or a failed restart after it is not.
+        let mut closed = false;
+        let changed = self.change(false, &mut |args| {
+            let result = run(args);
+            match args {
+                ["restart", CONTROL] => closed = result.is_ok(),
+                ["stop", CONTROL] => closed = false,
+                _ => {}
+            }
+            result
+        });
+        changed.map_err(|why| (why, self.close_for_update(closed, run)))
+    }
+
     /// Best-effort closure after failed updater recovery, including failures
     /// before change() reaches its rollback. Keep the debt for a later retry;
     /// a broken optional reader must not prevent fetching a fixing build.
+    /// Close only the kit, so no healthy part is left stopped round after
+    /// round: remove both choices and stop Bridge. Control reads them only
+    /// when it starts, and files gone prove nothing about a running Control:
+    /// a restart and stop that failed, or a cut before the reload, leave it
+    /// holding them. Unless `closed` (restarted closed this round), it is
+    /// reloaded and restarted without its network door, keeping its local
+    /// product sockets, and stopped only when that cannot be confirmed, as
+    /// change() rolls back. Eyes and Tasks are never stopped here.
     pub fn close_for_update(
         &self,
-        stop: &mut impl FnMut(&str) -> Result<(), String>,
+        closed: bool,
+        run: &mut impl FnMut(&[&str]) -> Result<bool, String>,
     ) -> Result<(), String> {
+        let agent = self.flag.with_file_name("agent.conf");
         let mut failures = Vec::new();
-        for path in [&self.flag, &self.flag.with_file_name("agent.conf")] {
+        for path in [&self.flag, &agent] {
             if let Err(error) = self.remove(path) {
                 failures.push(error.to_string());
             }
         }
-        for unit in READERS.into_iter().chain([CONTROL]) {
-            if let Err(error) = stop(unit) {
+        if let Err(error) = run(&["stop", BRIDGE]) {
+            failures.push(error);
+        }
+        if !closed {
+            let result = match run(&["daemon-reload"]) {
+                Ok(_) if !self.flag.exists() && !agent.exists() => {
+                    run(&["restart", CONTROL]).map(|_| ())
+                }
+                Ok(_) => Err("kit closure was not removed".into()),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = result {
                 failures.push(error);
+                if let Err(error) = run(&["stop", CONTROL]) {
+                    failures.push(error);
+                }
             }
         }
         if failures.is_empty() {

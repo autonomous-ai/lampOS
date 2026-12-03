@@ -912,11 +912,45 @@ fn developer_kit_level_thirteen_climbs_before_the_new_part_is_added() {
     assert!(lamp.exists("/etc/systemd/system/lamp-bridge.service"));
 }
 
+/// #9438: after a kit recovery's round Eyes, Tasks and Control run, and
+/// none of them was stopped in it.
+fn kit_parts_kept(lamp: &Lamp, calls: &[String], why: &str) {
+    for unit in [
+        "lamp-eyes.service",
+        "lamp-tasks.service",
+        "lamp-control.service",
+    ] {
+        assert!(!calls.contains(&format!("stop {unit}")), "{why}: {calls:?}");
+        let active = lamp
+            .systemd
+            .units
+            .get(unit)
+            .map(|unit| unit.active.as_str());
+        assert_eq!(active, Some("active"), "{why}: {unit} {calls:?}");
+    }
+}
+
+/// Counts Control's restarts while either developer choice was still there:
+/// that Control would keep its old network door or local agent.
+fn control_restarted_open(lamp: &mut Lamp, paths: &lamp_update::developer::Paths) -> Rc<Cell<u32>> {
+    let open = Rc::new(Cell::new(0));
+    let (flag, seen) = (paths.flag.clone(), Rc::clone(&open));
+    let agent = flag.with_file_name("agent.conf");
+    lamp.systemd.at_call = Some(Box::new(move |call| {
+        if call == "restart lamp-control.service" && (flag.exists() || agent.exists()) {
+            seen.set(seen.get() + 1);
+        }
+        false
+    }));
+    open
+}
+
 #[test]
 fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a_fix() {
     use lamp_update::developer;
     for fault in ["none", "restart", "invalid debt"] {
-        let fails = fault != "none";
+        // A record not valid is read as both readers stopped, and recovers.
+        let fails = fault == "restart";
         let mut lamp = product_lamp();
         let paths = developer::Paths::under(&lamp.root);
         fs::write(paths.units.join(developer::BRIDGE), "bridge unit").unwrap();
@@ -938,7 +972,9 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a
         }
         fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
         fs::write(&paths.flag, developer::ON).unwrap();
+        fs::write(paths.flag.with_file_name("agent.conf"), "local agent").unwrap();
         fs::write(&paths.pending, r#"{"restore":["lamp-tasks.service"]}"#).unwrap();
+        let open = control_restarted_open(&mut lamp, &paths);
         // A previous failed transition stopped Tasks. Recovery must restart it,
         // rather than let try-restart silently skip the inactive reader.
         lamp.systemd
@@ -967,22 +1003,99 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a
         assert!(!paths.flag.exists());
         assert_eq!(paths.pending.exists(), fails);
         assert_eq!(lamp.calls()[0], "stop lamp-bridge.service");
-        if fault != "invalid debt" {
-            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+        // Recovery restores Tasks, and the update may restart it again.
+        assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+        assert_eq!(
+            lamp.said
+                .iter()
+                .any(|line| line.contains("kit recovery deferred")),
+            fails
+        );
+        assert!(!lamp.systemd.units.contains_key(developer::BRIDGE));
+        assert!(!paths.flag.with_file_name("agent.conf").exists());
+        kit_parts_kept(&lamp, &lamp.calls(), fault);
+        // Control's old door and local agent end; its local sockets stay.
+        assert_ne!(lamp.systemd.units["lamp-control.service"].pid, 8, "{fault}");
+        assert_eq!(open.get(), 0, "{fault}: {:?}", lamp.calls());
+    }
+}
+
+/// #9438's HOLD: a kit recovery that keeps failing closes only the kit,
+/// in a switching round and the up-to-date rounds after it alike. Bridge
+/// and both choices stay closed; Eyes, Tasks and Control keep running and
+/// are never stopped; Control is restarted only once both choices are gone.
+/// When the fault clears, an up-to-date round recovers.
+#[test]
+fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_control() {
+    use lamp_update::developer;
+    for fault in ["restart", "unreadable debt"] {
+        let mut lamp = product_lamp();
+        let paths = developer::Paths::under(&lamp.root);
+        let agent = paths.flag.with_file_name("agent.conf");
+        for unit in [
+            "lamp-tasks.service",
+            "lamp-control.service",
+            developer::BRIDGE,
+        ] {
+            fs::write(paths.units.join(unit), eyes_unit()).unwrap();
+            lamp.systemd.start(unit);
         }
-        if fails {
-            assert!(lamp.calls().contains(&"stop lamp-control.service".into()));
-            assert!(
-                lamp.said
-                    .iter()
-                    .any(|line| line.contains("kit recovery deferred"))
-            );
-            assert!(!lamp.systemd.units.contains_key(developer::BRIDGE));
+        fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+        fs::write(&paths.flag, developer::ON).unwrap();
+        fs::write(&agent, "local agent").unwrap();
+        if fault == "restart" {
+            fs::write(&paths.pending, r#"{"restore":[]}"#).unwrap();
         } else {
-            assert!(!lamp.calls().contains(&"stop lamp-control.service".into()));
-            assert_eq!(lamp.systemd.units["lamp-tasks.service"].active, "active");
-            // Recovery restores Tasks, and the update may restart it again.
-            assert!(lamp.calls().contains(&"restart lamp-tasks.service".into()));
+            // A record that cannot be read at all fails before the rollback.
+            fs::create_dir(&paths.pending).unwrap();
         }
+        let open = control_restarted_open(&mut lamp, &paths);
+        let control = lamp.systemd.units["lamp-control.service"].pid;
+        publish(
+            &mut lamp,
+            manifest::DEVELOPER_KIT_UPDATER,
+            &[("lamp-eyes", "eyes 2")],
+            &[("lamp-eyes.service", eyes_unit())],
+        );
+        for round in 1..=4 {
+            if round == 4 && fault == "unreadable debt" {
+                fs::remove_dir(&paths.pending).unwrap();
+                fs::write(&paths.pending, r#"{"restore":[]}"#).unwrap();
+            } else if round < 4 && fault == "restart" {
+                // Tasks refuses the change's restart, then comes back.
+                lamp.systemd
+                    .refused_restarts
+                    .push("lamp-tasks.service".into());
+            }
+            let before = lamp.calls().len();
+            let outcome = lamp.round();
+            let calls = lamp.calls()[before..].to_vec();
+            let why = format!("{fault}, round {round}");
+            let expected = if round == 1 {
+                Outcome::Switched(2)
+            } else {
+                Outcome::UpToDate(2)
+            };
+            assert_eq!(outcome, expected, "{why}: {:?}", lamp.said);
+            kit_parts_kept(&lamp, &calls, &why);
+            assert!(!lamp.systemd.units.contains_key(developer::BRIDGE), "{why}");
+            assert!(!paths.flag.exists() && !agent.exists(), "{why}");
+            assert_eq!(paths.pending.exists(), round < 4, "{why}");
+            let deferred = lamp
+                .said
+                .iter()
+                .filter(|line| line.contains("kit recovery deferred"))
+                .count();
+            assert_eq!(deferred, round.min(3), "{why}");
+            if (2..4).contains(&round) {
+                // One restart of Control a failed round, the rollback's or
+                // else the closure's, whichever proves its door closed.
+                let restart = "restart lamp-control.service";
+                let restarts = calls.iter().filter(|call| *call == restart).count();
+                assert_eq!(restarts, 1, "{why}: {calls:?}");
+            }
+        }
+        assert_eq!(open.get(), 0, "{fault}: {:?}", lamp.calls());
+        assert_ne!(lamp.systemd.units["lamp-control.service"].pid, control);
     }
 }

@@ -55,10 +55,27 @@ riêng, cần có trước khi coi các giới hạn này là ranh giới cô l�
 
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
-trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Nếu đổi lỗi, đóng
-cùng lựa chọn và cửa local agent, thử đóng mọi reader rồi giữ nợ phục hồi.
-Lần thử/vòng updater sau phục hồi về tắt trước khi tải cập nhật; không bật lại
-reader vốn không chạy. Lỗi đọc trạng thái không đổi gì. Chỉ báo thành công và
+trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
+lệ hoặc nêu reader lạ được coi như cả Eyes và Tasks đã bị dừng: lần đổi sau
+khôi phục cả hai, ghi lại marker và xóa nó khi thành công, nên marker không bao
+giờ chặn app, CLI hay việc phục hồi. Nếu đổi lỗi, đóng cùng lựa chọn và cửa
+local agent, thử đóng mọi reader rồi giữ nợ phục hồi. Vòng updater sau thử phục
+hồi về tắt trước khi tải cập nhật. Nếu phục hồi lỗi, hoặc trước rollback thường
+không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: xóa cả hai lựa
+chọn và dừng Bridge. Control chỉ đọc lựa chọn khi khởi động, và tệp đã bị xóa
+không chứng minh gì về Control đang chạy (khởi động lại và dừng đều lỗi, hoặc
+bị cắt trước khi tải lại, vẫn để nó giữ lựa chọn cũ). Vì vậy, trừ khi lần đổi
+của chính vòng đó để lại Control đã khởi động lại sau khi xóa cả hai và tải
+lại, vòng tải lại systemd và khởi động lại Control không có cửa mạng, vẫn giữ
+các socket cục bộ của sản phẩm. Control chỉ bị dừng khi không xác nhận được
+việc đóng (tải lại lỗi hoặc không xóa được lựa chọn), và một vòng sau khởi động
+lại nó. Eyes và Tasks không đọc lựa chọn từ môi trường và không bao giờ bị bước
+này dừng, nên phục hồi lỗi nhiều vòng liền vẫn
+để Eyes, Tasks và Control chạy sau mỗi vòng. Phần nào bị chính rollback của lần
+đổi lỗi dừng sẽ chạy lại ở lần phục hồi thành công kế tiếp. Vòng giữ nợ, ghi log
+nếu đóng chưa xong, rồi vẫn tải và áp dụng cập nhật để bản sửa có thể tới. Ngoài
+marker không hợp lệ, không bật lại reader vốn không chạy. Lỗi đọc trạng thái khi
+app/CLI đổi không đổi gì. Chỉ báo thành công và
 xóa marker sau khi hoàn tất. Fixture kiểm tra bật, tắt, đổi liên tiếp khi đang
 chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn tất dưới10giây; chưa
 đo systemd/thiết bị thực ở đây.
