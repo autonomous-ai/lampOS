@@ -3626,6 +3626,7 @@ mod tests {
     /// same name freshly matched is told theirs.
     #[test]
     fn a_name_the_eyes_hold_is_told_no_persons_note() {
+        crate::person::set_private_room_for_test(Some(false));
         let a = crate::remember::person_id("Ann");
         for faces in [Some(1), Some(0), None] {
             let cache = FaceCache::holding_gaps(None);
@@ -3639,6 +3640,21 @@ mod tests {
         let until = seen(&fresh, "Ann", Some(1));
         let scope = fresh.snapshot(until - Duration::from_millis(1));
         assert_eq!(scope.note_person(), Some(a.as_str()));
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+    /// speaks is the owner, so a name the eyes hold keeps its person's note
+    /// as before; the S5 rule above holds only with it off.
+    #[test]
+    fn in_the_private_room_a_name_the_eyes_hold_keeps_its_note() {
+        crate::person::set_private_room_for_test(Some(true));
+        let a = crate::remember::person_id("Ann");
+        assert_eq!(
+            ScopeSnapshot::sticky_of("Ann").note_person(),
+            Some(a.as_str())
+        );
+        crate::person::set_private_room_for_test(None);
     }
 
     /// S5 (#9389): a line the lamp begins itself to its owner (#9373's
