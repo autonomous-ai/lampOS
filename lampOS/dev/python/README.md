@@ -58,14 +58,15 @@ the ring shows it: True
 | When | You get |
 |---|---|
 | the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
-| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `refused`, `muted`) |
+| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `expired`, `refused`, `unsaid`) |
 | a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
+| a frame that isn't five numbers, a request that isn't a dict | `TypeError` at once, nothing sent |
 | a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
 | a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
 | a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
 | no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
 
-All of them but `ValueError` are a `lamp.LampError`.
+All of them but `ValueError` and `TypeError` are a `lamp.LampError`.
 
 ## Moves and gestures
 
