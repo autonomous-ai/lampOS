@@ -29,8 +29,8 @@ stepped = threading.Event()
 
 
 def on_step(step):
-    """Each step the agent streams (a tool call, a reply; no words): printed, and a sway asked for it."""
-    print(f"  step {step.get('n')}: {step.get('kind')} {step.get('tool') or ''}".rstrip())
+    """Each step the agent streams (its words, or its kind and tool): printed, and a sway asked for it."""
+    print(f"  step {step.get('n')}: {step.get('about') or step.get('kind')} {step.get('tool') or ''}".rstrip())
     stepped.set()
 
 
