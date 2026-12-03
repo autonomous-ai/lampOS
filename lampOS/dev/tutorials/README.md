@@ -1,90 +1,39 @@
 # Learn to build with your lamp
 
-Open Mirror, read a topic, then make one small thing happen. These nine lessons
-use one Python environment and one file per lesson. Start with a terminal,
-a browser and Python; the lessons walk you through the setup.
+For Part 1, follow the [start page’s setup](../README.md#1-set-up).
+For Part 2, begin with [Python lesson 1](01-connect.md), which includes setup.
+Both tracks need a compatible lamp with Connect SDK enabled and its bridge ready in Mirror.
 
-This path covers the **first release**: the developer bridge, Mirror and
-`lampos-kit`, including topics, services, completion-aware moves and
-gestures, temporary light, and think fast/slow. These lesson programs run on
-your laptop. Deployment onto the lamp and the generated reference are also in
-the first release; neither is a prerequisite for these lessons.
-**COMING LATER:** the skills framework and simulator. These lessons require a lamp.
+## Part 1 — The lm command
 
-Install the library with the one line in [the start page](../README.md#1-set-up).
-[Lesson 1](01-connect.md#2-make-one-environment-and-install-once) shows how to use
-that line in the same `.venv` for every lesson. A forwarded lamp address changes
-`LAMP` and Mirror, not the library download.
+1. [At a glance](cli/01-at-a-glance.md) — Find your lamp and check the connection.
+2. [Read topics](cli/02-topics.md) — Inspect the lamp’s streams and current values.
+3. [Call services](cli/03-services.md) — Send a request and read its reply.
+4. [Publish your own topic](cli/04-your-topic.md) — Send JSON on your own topic.
+5. [Move and light](cli/05-move-and-light.md) — Try a small motion and change the saved light colour.
+6. [Think fast](cli/06-think-fast.md) — Ask the chat model for one quick line.
+7. [Think slow](cli/07-think-slow.md) — Follow an agent task; see which agents a lamp can use.
+8. [Explore in Mirror](cli/08-mirror.md) — See the lamp, its topics and services in the browser.
 
-| Order | Lesson | What you get | Budget |
-|---|---|---|---|
-| 1 | [Connect and open Mirror](01-connect.md) | A visible lamp, then a Python connection | 8 min |
-| 2 | [See and listen to topics](02-topics.md) | Three joint messages and a latest value | 5 min |
-| 3 | [Say one word and request one nod](03-services.md) | A service request and its actual reply | 5 min |
-| 4 | [Publish your own topic](04-publish.md) | Your own JSON, read back with a fresh nonce | 5 min |
-| 5 | [Your first reflex](05-reflex.md) | One empty-to-occupied transition, one nod | 5 min |
-| 6 | [Make a small custom move](06-move.md) | Three poses, in degrees from standing | 5 min |
-| 7 | [Read camera and microphone data](07-camera-and-mic.md) | JPEG and PCM metadata, without recording | 5 min |
-| 8 | [Ask the fast model](08-think-fast.md) | Text without automatically speaking it | 5 min |
-| 9 | [Follow a slow task](09-think-slow.md) | Progress followed by a final answer | 5 min |
+## Part 2 — Python
 
-These are learning-time budgets, not measured novice completion times. Start at
-1, keep the same folder and use `.venv/bin/python` throughout. A page’s complete
-Python block becomes one file; the displayed output tells you what to check.
-Values marked `<...>` vary. An error is a stopped step, not a cue to rerun a
-speech, move or remote task automatically.
+Use one folder and `.venv` for all nine lessons; [lesson 1](01-connect.md) sets them up.
+Save each complete Python block under its given filename and run it with `.venv/bin/python`.
 
-Use a compatible installed lamp build that supports the kit through the app's
-**Connect SDK** setting: open your lamp → `</>` → **For developers → Connect SDK**,
-and turn it on. An authorized organizer can enable the same setting with
-`sudo lamp-setup kit on` on the lamp. Installing Python does not enable it.
-Confirm that the developer bridge is ready in Mirror before starting; ask the
-organizer if the installed build does not support this setup.
-Page 8 needs a ready fast-model endpoint, and page 9 needs a ready slow-task
-agent. A service appearing in Mirror is not enough to establish either.
+1. [Connect and open Mirror](01-connect.md) — Open a connection and inspect its inventory.
+2. [See and listen to topics](02-topics.md) — Read three joint samples and a latest value.
+3. [Say one word and request one nod](03-services.md) — Distinguish playback outcome from delivery.
+4. [Publish your own topic](04-publish.md) — Read back your JSON with a fresh nonce.
+5. [Your first reflex](05-reflex.md) — Request one nod after an empty-to-occupied transition.
+6. [Make a small custom move](06-move.md) — Send three poses and wait for the body’s completion report.
+7. [Read camera and microphone data](07-camera-and-mic.md) — Inspect JPEG/PCM metadata without recording.
+8. [Ask the fast model](08-think-fast.md) — Get text without speaking it.
+9. [Follow a slow task](09-think-slow.md) — Follow optional progress to a final answer.
 
-Pages 1, 2 and 7 only read. The other pages can speak, move, create a topic, call
-a model or create a remote task; use a lamp you can operate with clear space
-around it. A drawing or `sent: true` is not proof of physical motion. Keep the
-camera/microphone privacy settings as found.
+Use a lamp you may operate, with clear space. Keep privacy settings unchanged.
+If a request fails, stop and check it; do not automatically repeat speech, motion or tasks.
 
-The [verification record](VERIFICATION.md) separates local fixture checks from
-lamp results. In one RC3 run with client 0.1.34, all nine Python programs passed
-their own checks, including page 4's fresh readback and page 8's model answer.
-Page 5 requested a nod after a reported presence transition, but that nod was
-dropped as page 6 began; no human arrival was independently verified. The raw
-delivery checks in pages 3 and 5 do not report completed motion. This run does
-not qualify a newer client release, every browser step or physical outcome.
-
-## Verify the pages
-
-This optional check runs the exact Python examples against a local test bridge,
-without speaking, moving a lamp or calling a real model. It needs a repository
-checkout containing `lampOS/dev/tutorials` and `lampOS/dev/python`.
-
-**Stay in the `lamp-tutorials` working folder from lesson 1**, next to your
-`.venv` and lesson files. Do not change into the checkout. Replace the example
-path below with the absolute path of that checkout; the quotes allow spaces:
-
-```sh
-export LAMP_SOURCE="/absolute/path/to/lampOS-checkout"
-.venv/bin/python -m pip install pytest
-LAMP_PYTHON_SOURCE="$LAMP_SOURCE/lampOS/dev/python" .venv/bin/python -m pytest -q "$LAMP_SOURCE/lampOS/dev/tutorials/tests"
-```
-
-The final line reports passed tests. An error locating `.venv/bin/python` means
-you are outside the lesson folder; an error locating the tests means
-`LAMP_SOURCE` does not point at the checkout's root.
-
-To check the three read-only lessons against your connected lamp, stay in the
-same folder and use the `LAMP` address you set in lesson 1:
-
-```sh
-.venv/bin/python "$LAMP_SOURCE/lampOS/dev/tutorials/verify_readonly.py" "$LAMP" --report new-readonly-report.json
-```
-
-This runner accepts only pages 1, 2 and 7, rejects service calls, publication,
-moves and model requests, closes connections, and refuses an existing report.
-It saves page hashes, durations and metadata; it does not save images/audio or
-click Mirror controls. See [verification](VERIFICATION.md) for measured results
-and remaining gaps.
+[Verification](VERIFICATION.md) records fixture and device results with their limits;
+it does not qualify every step on your current build. For more programs, see the
+[cookbook](../examples/README.md). Deployment and generated reference ship in the first
+release; the skills framework and simulator come later.

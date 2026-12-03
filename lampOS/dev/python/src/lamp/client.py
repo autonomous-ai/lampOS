@@ -21,13 +21,18 @@ import math
 import numbers
 import os
 import re
+import secrets
+import socket
 import stat
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+import unicodedata
+import weakref
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
@@ -60,8 +65,13 @@ _RESCAN_WAIT = 2.5
 _UPLOAD_FLOOR = 32 * 1024
 # A program's lines a follower holds unread (the bridge keeps its last 200).
 _LOG_LINES = 1000
-# How long say() waits before saying again what the voice couldn't make in time.
+# How long say() waits before saying again what the voice couldn't make in time; and how long it
+# waits for the voice's outcome, past the bridge's own 30 s expiry of a line (SAY_EXPIRES_MS), so
+# "expired" comes back rather than a timeout here.
 _SAY_AGAIN_AFTER = 2.0
+_SAY_WITHIN = 35.0
+# How long publish() waits for room in the queue to go out.
+_ROOM_WITHIN = 10.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
@@ -70,7 +80,7 @@ _THINK_SLOW_EVENTS = "think/slow/events"
 _PROGRESS_STATES = ("queued", "starting", "working")
 _PROGRESS_EVERY = 10.0
 
-# A bus topic's name (crates/bus/src/name.rs, ROS's rule): tokens of [a-z][a-z0-9_]{0,31} joined
+# A bus topic's name (crates/bus/src/name.rs): tokens of [a-z][a-z0-9_]{0,31} joined
 # by /, 96 bytes at most, none of them the names a topic's own folder uses.
 _TOKEN = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _FOLDER_NAMES = frozenset({"subs", "latest", "pubs", "declaration"})
@@ -98,10 +108,37 @@ _MOVE_MS = (1500, 10000)
 # it (one lost fails the wait: it may have been the drop).
 _GESTURES = "body/gesture"
 _GESTURE_EVENTS = 1000
-# How far past a joint's least or most a goal or a pose may be, in counts, before it is said:
-# a degree's rounding, and a servo's jitter.
+# How far past a joint's least or most a frame's goal may be, in counts, before it is said: a
+# degree's rounding.
 _PAST_REACH = 2
-_OUTSIDE_REACH = 20
+# The light a program may ask for (lamp_msgs::Light): the ring's ten colours, and levels 1 to 5.
+COLOURS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm")
+# The gestures this product's body plays when asked by name (body/mood {"gesture"}), for a body
+# whose body/limits names none (before #9484, which names its own there).
+GESTURES = ("nod", "headshake", "greeting", "laugh", "shy", "stretching")
+_BRIGHTEST = 5
+# A light/request holds 30 s at most past the lamp's now (Claim::MOST_US): one held longer is
+# asked again, each time for _LIGHT_HOLD, every _LIGHT_RENEW, so it lapses soon after a program ends.
+_LIGHT_HOLD = 10.0
+_LIGHT_RENEW = 4.0
+_LIGHT = "light/request"
+# The ring's word on a light asked for (#1146, #940): shown on resting frames for 350 ms, or held
+# under another; waited for this long.
+_LIGHT_REACHED = "light/reached"
+_LIGHT_OUTRANKED = "light/outranked"
+_LIGHT_SEEN = 2.0
+# Each light this program asks for without a source is the next of these (skill:NAME, then
+# skill:NAME#2 ...): the ring keeps one light a source, so lights never share one by default.
+_glow_numbers = itertools.count(1)
+# This run of the program, at random: a light's claim on the ring is named for its owner, this run
+# and its number, so two programs, or two runs of one, never share one (Builder #4's P2 on #9506
+# at 3a32103ada: two processes both said skill:move, and one's give-back took the other's light).
+_RUN = secrets.token_hex(3)
+# This program's connections, for one owner of a light per program (Lamp._held_elsewhere), and
+# the lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2
+# on #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
+_LAMPS: weakref.WeakSet[Lamp] = weakref.WeakSet()
+_SOURCES = threading.Lock()
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
 # The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
@@ -146,6 +183,8 @@ class Lamp:
         self._open = True
         self._closing = False
         self._closed_whole = False  # close() has done all it does
+        self._order = threading.Lock()  # guards _received: the reader's count of what it received
+        self._received = 0
         self._why: NotConnected | None = None  # why the connection ended, when it was lost
         self._info: dict[str, Any] | None = None  # the bridge's serverInfo
         self._advertised = False  # the first advertise came
@@ -157,11 +196,15 @@ class Lamp:
         self._topics: dict[str, _Topic] = {}  # topics something here listens to
         self._subscribed: dict[int, str] = {}  # subscription id -> topic
         self._publishing: dict[str, int] = {}  # topic -> the client channel that publishes it
+        self._latest: dict[str, bool] = {}  # topic -> whether it was advertised as one that keeps its newest
         self._calls: dict[int, _Call] = {}
         self._said: collections.deque[tuple[float, int, str]] = collections.deque(maxlen=64)  # statuses
         self._next_subscription = itertools.count(1)
         self._next_channel = itertools.count(1)
         self._next_call = itertools.count(1)
+        self._glows: dict[str, Glow] = {}  # the newest light held of each owner (light()'s source)
+        self._replacing = threading.Lock()  # one light() replacement at a time, whole
+        self._glows_lock = threading.Lock()
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
@@ -175,15 +218,22 @@ class Lamp:
         }
         deadline = time.monotonic() + timeout
         try:
+            sock = _ipv4_first(url, deadline)
+            if sock is None and time.monotonic() >= deadline:
+                # The time is spent: no fallback, whose own name lookup can't be cut short, starts.
+                raise TimeoutError
             self._ws = _ws_connect(
                 url,
+                sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
-                open_timeout=timeout,
+                open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
                 compression=None,
                 proxy=None,  # the lamp is on this network: never through a proxy
             )
+        except _LookupTookAll as e:  # nothing was asked of the lamp: its address is quicker
+            raise NotConnected(f"{e}: connect by its address, {e.found[0]}, which needs no lookup") from e
         except TimeoutError as e:
             raise NotConnected(
                 f"no answer from {url} within {timeout:g} s: is the lamp on, on this network, "
@@ -219,6 +269,7 @@ class Lamp:
             )
             if not self._open:
                 raise self._gone()
+        _LAMPS.add(self)
 
     # What a developer calls.
 
@@ -263,14 +314,20 @@ class Lamp:
         A topic that keeps its value (the bridge's kind ``latest``) gives it first; an event topic
         gives only what comes after. ``seconds`` ends the listening that long after it began,
         messages or not; ``timeout`` raises Timeout when no message comes for that long (None
-        waits for ever). A topic the bridge hasn't advertised yet is waited for, as ROS's echo
-        waits for a node to start: up to ``timeout``, or 2.5 s (the bridge's rescan) without one,
-        never past ``seconds``; then UnknownTopic. At most ``queue_size`` messages wait unread;
-        past that the oldest are dropped and counted in ``.dropped``. Close it, or use it in a
-        ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next message.
+        waits for ever). A topic the bridge hasn't advertised yet is waited for: without
+        ``timeout``, until it comes (a teammate's program starting later), saying once, as a
+        warning, a name near it there is (a typo's likely fix); with one, up to it, never past
+        ``seconds``, then UnknownTopic. A name no topic can
+        have (a space, a capital) is a ValueError at once. At most ``queue_size`` messages wait
+        unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
+        it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next
+        message.
         """
+        _check_topic(topic)
         until = _deadline(seconds)
-        appear_by = _deadline(timeout) if timeout is not None else time.monotonic() + _RESCAN_WAIT
+        if timeout is None:
+            return Listener(self, self._attach_coming(topic, queue_size), timeout, until)
+        appear_by = _deadline(timeout)
         if until is not None:
             appear_by = min(appear_by, until)
         return Listener(self, self._attach((topic,), queue_size, appear_by=appear_by), timeout, until)
@@ -281,12 +338,30 @@ class Lamp:
         """Call ``fn(message)`` for each message on ``topic``, oldest first, on a thread of its own.
 
         ``fn`` may call the lamp. An exception in it is logged and the next message still comes.
-        A topic the bridge hasn't advertised yet is waited for up to ``timeout``, or 2.5 s (the
-        bridge's rescan) without one; then UnknownTopic. Returns a Subscription; close() it to stop.
+        A topic the bridge hasn't advertised yet is waited for: without ``timeout``, until it
+        comes, saying once a name near it there is, as listen() does; with one, up to it, then
+        UnknownTopic. Returns a Subscription; close() it to stop.
         """
         if not callable(fn):
             raise TypeError("subscribe() takes a function to call with each message")
+        _check_topic(topic)
+        if timeout is None:
+            return Subscription(self, topic, self._attach_coming(topic, queue_size), fn)
         return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
+
+    def _attach_coming(self, topic: str, size: int) -> _Inbox:
+        """An inbox for ``topic``, advertised or not yet: one not there yet is subscribed to once
+        it is (its program may start later; the RC1 developer's run, 3 Dec: a program
+        listening for a teammate's topic failed after 2.5 s and was restarted again and again). A
+        name near it that is there is said once, as a warning: a typo waits for ever otherwise."""
+        with self._cond:
+            self._check_open()
+            near = [] if topic in self._channel_of else difflib.get_close_matches(topic, list(self._channel_of), n=3, cutoff=0.6)
+        if near:
+            log.warning(
+                "lamp: no topic %r on this lamp yet, waiting for it; did you mean %s?", topic, " or ".join(repr(each) for each in near)
+            )
+        return self._attach((topic,), size, must_exist=False)
 
     def latest(self, topic: str, *, timeout: float = 1.0) -> Any:
         """The topic's kept value, or None.
@@ -297,6 +372,7 @@ class Lamp:
         same way, and answers with what comes first within ``timeout`` seconds, or None. A topic
         not there within ``timeout`` raises UnknownTopic.
         """
+        _check_topic(topic)
         deadline = time.monotonic() + timeout
         with self._cond:
             self._check_open()
@@ -316,19 +392,25 @@ class Lamp:
             self._detach(inbox)
         return None if item is None else _decode(item)
 
-    def publish(self, topic: str, msg: Any) -> None:
+    def publish(self, topic: str, msg: Any, *, latest: bool = False) -> None:
         """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs publish.
 
         The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
-        keeps the bus's rule (ROS's: lower-case tokens joined by /), checked here first: ValueError
-        otherwise. It is queued and goes out in order; a connection that fails as it goes out
-        ends, and the next call says why (NotConnected). The protocol never confirms a message:
-        one the bridge refuses comes back as a status, logged on the ``lamp`` logger.
+        keeps the bus's rule (lower-case tokens joined by /), checked here first: ValueError
+        otherwise. A topic a program makes is an event, kept nowhere; ``latest=True`` makes it keep
+        its newest message, as a program's state, given at once to one that listens later (the
+        bridge's ``lamp_kind``, #9491; a topic the bus declares the other way is refused). One
+        connection publishes a topic as one kind. A topic programs made goes away about 10 s after
+        none publishes it any more (each has ended, or let it go), and comes back with the next.
+        It is queued and goes out in order; a connection that fails as it goes out ends, and the
+        next call says why (NotConnected). The protocol never confirms a message: one the bridge
+        refuses comes back as a status, logged on the ``lamp`` logger.
         """
-        self._publish(topic, msg)
+        self._publish(topic, msg, latest=latest)
 
-    def _publish(self, topic: str, msg: Any) -> int:
-        """publish(), and the number of its frame, which _went_out() waits for."""
+    def _publish(self, topic: str, msg: Any, *, latest: bool = False, marks: _SendMarks | None = None) -> int:
+        """publish(), and the number of its frame, which _went_out() waits for; ``marks`` taken as
+        it is written."""
         why = topic_problem(topic)
         if why is not None:
             raise ValueError(why)
@@ -337,9 +419,13 @@ class Lamp:
             self._check_open()
             self._require("clientPublish", "takes no messages from clients")
             channel = self._publishing.get(topic)
+            if channel is not None and self._latest.get(topic, False) != latest:
+                kind = "latest" if self._latest.get(topic) else "an event"
+                raise ValueError(f"{topic} is published here as {kind} topic: a connection publishes a topic as one kind")
             if channel is None:
                 channel = next(self._next_channel)
                 self._publishing[topic] = channel
+                self._latest[topic] = latest
                 known = self._channels.get(self._channel_of.get(topic, -1), {})
                 self._control(
                     {
@@ -352,16 +438,48 @@ class Lamp:
                                 "schemaName": str(known.get("schemaName") or "json"),
                                 "schemaEncoding": "jsonschema",
                                 "schema": "{}",
+                                **({"lamp_kind": "latest"} if latest else {}),  # the default, an event, said by none
                             }
                         ],
                     },
                     "advertise",
                     channel,
                 )
-        number = self._outbox.put_data(wire.client_message_data(channel, payload), None)
+        number = self._outbox.put_data(wire.client_message_data(channel, payload), _deadline(_ROOM_WITHIN), marks)
+        if number is None:
+            raise Timeout(
+                f"the message on {topic} waited {_ROOM_WITHIN:g} s for room to go out, and wasn't sent: the "
+                "connection is backed up (has the lamp stopped reading? its Wi-Fi?)"
+            )
         if not number:
             raise self._gone()
         return number
+
+    def flush(self, *, timeout: float | None = 10.0) -> None:
+        """Wait until all sent so far has gone out whole, handed to the network: publish() only
+        queues its message and returns, never waiting for the bridge (the second Mac 3 team: a
+        readback right after publishing found nothing). A program that ends at once without
+        close() (which flushes too), or reads back what it published, flushes first. Timeout past
+        ``timeout`` (None: for ever), NotConnected when the connection ended first. Nothing
+        confirms the bridge took a message, and a topic a program makes appears to listeners at
+        the bridge's next rescan, within about 2 s."""
+        with self._cond:
+            self._check_open()
+        newest = self._outbox.newest()
+        if not newest:
+            return
+        settled = self._outbox.wait_settled(newest, _deadline(timeout))  # gone out, or taken back
+        if settled is None:
+            raise Timeout(f"what was sent waited more than {timeout:g} s to go out: the connection is backed up")
+        if not settled:
+            raise self._gone()
+
+    def features(self) -> frozenset[str] | None:
+        """What this lamp's bridge says it does, by name, as its serverInfo's metadata
+        ``features`` lists them (deploy.restart_policy, topics.lamp_kind ...); None from a bridge
+        that says none, an older one, whose features are unknown. Read once, as it connected."""
+        metadata = self.server_info.get("metadata")
+        return _features_of(metadata.get("features")) if isinstance(metadata, dict) else None
 
     def _went_out(self, number: int, within: float) -> None:
         """Wait until the frame ``number`` has gone out whole, handed to the network: at most
@@ -453,13 +571,175 @@ class Lamp:
                 self._outbox.withdraw(number)
         return pending.outcome()
 
-    def say(self, text: str, *, retries: int = 1, timeout: float | None = 30.0) -> Any:
+    def light(
+        self,
+        colour: str,
+        level: int,
+        seconds: float | None = None,
+        *,
+        source: str | None = None,
+        priority: str = "skill",
+        wait: bool = True,
+    ) -> Glow:
+        """Light the lamp's ring: ``colour``, one of yellow, red, green, blue, cyan, purple, orange,
+        pink, white and warm, at ``level`` 1 (the dimmest) to 5, for ``seconds`` (None: until
+        released). It is asked for on light/request as the body's arbitration reads it (a claim:
+        who asks, how much it matters, until when on the lamp's own clock, read from
+        expression/state); a claim holds 30 s at most, so one held longer is asked again while
+        held, and lapses a few seconds after the program ends. ``source`` names the light's owner
+        and ``priority`` how much it matters, one of idle, skill, conversation, safety and
+        person: as a skill, it gives way to talk.
+
+        The ring keeps one light a source, and shows the highest priority held, the newest of
+        equal priority. Each light is its own claim there, named for its owner (``source``, else
+        skill:NAME, the program's), this run of the program and the light's number, as
+        skill:my-show#3fa9c1-2, so lights held at once never take each other's place (the newest
+        shows, and releasing it shows the one under it again), and the ring's word on a light, or
+        its give-back however late, is that light's alone, whatever else runs (Builder #4's P2s
+        on #9506). ``source`` is its owner here: unless given, each light is its own; a
+        light given an owner another light of this connection holds replaces that one, which is
+        given back once this one is asked; one another connection of this program holds is a
+        ValueError: one owner per program. The ring keeps 16 sources at once, the lamp's own
+        skills' among them.
+
+        It waits, 2 s at most, for the ring's word on it, as a move waits for the body's: its
+        Glow's ``shown`` is True once the ring shows it (light/reached, said after 350 ms shown),
+        False when it holds it under another (light/outranked; ``outranked_by`` names that one,
+        or person: the person's own light), and None when the ring said neither (while the lamp
+        talks it says nothing; a lamp before #1146 has neither topic). Only a word naming this
+        light's own claim that comes after its request went out counts, light/reached only when
+        it names this light. ``wait=False`` asks and returns at once, ``shown`` None.
+
+        Returns a Glow: ``.release()``, or leaving its ``with`` block, gives the light back to
+        what it was. ValueError for another colour or level; ServiceError on a lamp that says no
+        clock (no expression/state)."""
+        if colour not in COLOURS:
+            raise ValueError(f"a colour is one of {', '.join(COLOURS)}; not {colour!r}")
+        if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= _BRIGHTEST:
+            raise ValueError(f"a level is 1 (the dimmest) to {_BRIGHTEST}; not {level!r}")
+        if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0):
+            raise ValueError(f"seconds is a number above 0, or None until released; not {seconds!r}")
+        if priority not in PRIORITIES:
+            raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
+        if source is not None:
+            _check_source(source)
+        # Its own claim on the ring, every light (the second reader's P2 on #9479; Builder #4's
+        # P2s on #9506): the ring's words and a late give-back name one claim, never another's.
+        claimed = _claim_name(f"skill:{program_move_name()}" if source is None else source, next(_glow_numbers))
+        owner = claimed if source is None else source
+        glow = Glow(self, {"source": claimed, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds, owner)
+        with self._cond:
+            words = [topic for topic in (_LIGHT_REACHED, _LIGHT_OUTRANKED) if wait and topic in self._channel_of]
+        # One replacement at a time, whole: this light asked for, then the one of its owner it
+        # replaces given back (its renewal in flight gone out first).
+        with self._replacing:
+            # The owner checked and taken as one step, across this program's connections: this
+            # glow is registered, so held, before another connection's check can look.
+            with _SOURCES:
+                self._held_elsewhere(owner)
+                with self._glows_lock:
+                    older = self._glows.get(owner)
+                    self._glows = {each: kept for each, kept in self._glows.items() if kept.held}  # those over, forgotten
+                    self._glows[owner] = glow
+            inbox: _Inbox | None = None
+            marks: _SendMarks | None = None
+            try:
+                # Listening first (the ring's words are events), numbered as received, and the
+                # request's write marked among them, as a move's is: what came before it is another's.
+                inbox = self._attach(words, 64, numbered=True) if words else None
+                marks = _SendMarks(self) if inbox is not None else None
+                glow._ask(marks)
+            except BaseException:  # never asked: the owner is let go, or the older holds on
+                glow._done.set()
+                with self._glows_lock:
+                    if self._glows.get(owner) is glow:
+                        if older is not None and older.held:
+                            self._glows[owner] = older
+                        else:
+                            del self._glows[owner]
+                if inbox is not None:
+                    self._detach(inbox)
+                raise
+            if older is not None:
+                older._replaced()
+        try:
+            if inbox is not None and marks is not None:
+                assert isinstance(inbox, _NumberedInbox)
+                self._ring_said(glow, inbox, claimed, marks)
+        finally:
+            if inbox is not None:
+                self._detach(inbox)
+        return glow
+
+    def _held_elsewhere(self, owner: str) -> None:
+        """Refuse a light owner another open connection of this program holds a light of: one
+        owner of a light per program (an independent pre-read's P2). Under _SOURCES."""
+        for other in list(_LAMPS):
+            if other is self or other.closed:
+                continue
+            with other._glows_lock:
+                held = other._glows.get(owner)
+            if held is not None and held.held:
+                raise ValueError(
+                    f"another connection of this program holds a light of source {owner!r}: one source per "
+                    "program, one light at a time; release that one, or give this one its own"
+                )
+
+    def _ring_said(self, glow: Glow, inbox: _NumberedInbox, claimed: str, marks: _SendMarks) -> None:
+        """The ring's word on ``glow``, its light asked for a moment ago, within _LIGHT_SEEN: shown
+        (light/reached) or held under another (light/outranked). The ring's words name a source,
+        the claim's, and each light has its own (``claimed``), so a word naming it is this
+        light's; and only one that came after this request went out counts (Reviewer-three's P2
+        on #9493 at 95e769fbcb), light/reached only for the light asked."""
+        deadline = time.monotonic() + _LIGHT_SEEN
+        if not marks.done.wait(_left(deadline)):  # not seen written in time: nothing to bind a word to
+            return
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                taken = inbox.take_numbered(left)
+                said = None if taken is None else _decode(taken[1])
+            except LampError:  # no word in time, or the connection gone: not known
+                return
+            if taken is None:
+                return
+            number, item, _ = taken
+            if number < marks.after:
+                continue  # came before this request had gone out: an earlier one's
+            if not isinstance(said, dict) or said.get("source") != claimed:
+                continue  # another light's, of this program's or another's
+            if item[0] == _LIGHT_REACHED:
+                if not _same_light(said.get("light"), glow._light):
+                    continue  # not the light asked: not a word on it
+                glow.shown, glow.outranked_by = True, None
+                return
+            glow.shown, glow.outranked_by = False, said.get("by") if isinstance(said.get("by"), str) else None
+            return
+
+    def _forget_glow(self, glow: Glow) -> None:
+        """A glow over: its source no longer this program's, unless a newer glow holds it."""
+        with self._glows_lock:
+            if self._glows.get(glow._owner) is glow:
+                del self._glows[glow._owner]
+
+    def _lamp_now(self) -> tuple[str, int]:
+        """The lamp's own clock now, (clock_id, microseconds), from expression/state's stamp, a
+        moment old at most (said every 200 ms) and moved on by the time since it came."""
+        received = time.monotonic()
+        state = self._kept("expression/state")
+        stamp = state.get("stamp") if isinstance(state, dict) else None
+        clock, at = (stamp.get("clock_id"), stamp.get("at_us")) if isinstance(stamp, dict) else (None, None)
+        if not isinstance(clock, str) or not _whole(at):
+            raise ServiceError("this lamp says no clock (no expression/state stamp), so its light can't be asked for")
+        return clock, at + int((time.monotonic() - received) * 1e6)
+
+    def say(self, text: str, *, retries: int = 1, timeout: float | None = _SAY_WITHIN) -> Any:
         """Say ``text`` aloud, word for word (voice/say, exact), and return its outcome:
         {"outcome": "spoken"}, or "dropped", "refused" or "muted", with "why".
 
         A refusal because the speech wasn't made in time ("not rendered", a slow night) is tried
         again after about 2 s, ``retries`` times; any other refusal (paused, muted, private) never
-        is, nor a say that was dropped. Each try has its own ``timeout``.
+        is, nor a say that was dropped. Each try has its own ``timeout``: 35 s, past the bridge's
+        30 s expiry of a line, so its "expired" outcome comes back, not a timeout here.
         """
         _check_sentence(text, "a text to say", "Hello from my laptop!")
         if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0:
@@ -502,10 +782,12 @@ class Lamp:
         on_step: Callable[[dict[str, Any]], Any] | None = None,
         timeout: float | None = 600.0,
         on_state: Callable[[str, float], Any] | None = None,
-    ) -> str | None:
+        *,
+        wait: bool = True,
+    ) -> Any:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
-        Like a ROS action client. It listens to the bridge's ``think/slow/events`` before handing
+        It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
         ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
         ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
@@ -518,6 +800,14 @@ class Lamp:
         seconds, while the task goes on on the lamp. ``on_state(state, seconds)`` is called as the
         task's state changes (queued, starting, working) and every 10 s it stays one, with the
         seconds since it was handed over: a job of minutes is never silent.
+
+        The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
+        ``.store``. The lamp may also say a finished task's news by itself, aloud, unless the
+        kit's tasks are kept from its news (#9461).
+
+        ``wait=False`` returns once the agent has the task: a SlowTask, followed here as it goes,
+        whose ``.status()`` is its state now and ``.answer()`` waits for its end. It has no
+        cancel: a task handed over can't be stopped from here.
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -537,6 +827,7 @@ class Lamp:
             raise ServiceError(
                 f"this lamp's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
             ) from None
+        following = False
         try:
             started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
             task_id = started.get("task_id") if isinstance(started, dict) else None
@@ -546,53 +837,83 @@ class Lamp:
                 raise ServiceError(f"think/slow: {why}" if why else f"think/slow started no task: {started!r}")
             # Both, from start to finish: lamp-tasks numbers tasks per store, and a store made
             # again counts from 1 again, so a number alone may name another store's task.
-            task_id, store = str(task_id), str(store)
-            handed = said_at = time.monotonic()
-            state_said: str | None = None
-            while True:
-                if inbox.dropped:  # its end may have been among them: never wait for it on
-                    raise ServiceError(
-                        f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
-                        "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
-                        "it may have finished on the lamp: don't hand it over again"
-                    )
-                left = _left(deadline)
-                if left is not None and left <= 0:
-                    raise Timeout(
-                        f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
-                        "it goes on on the lamp"
-                    )
-                wait = left
-                if on_state is not None and state_said is not None:  # its next "still at it"
-                    tick = max(0.0, said_at + _PROGRESS_EVERY - time.monotonic())
-                    wait = tick if wait is None else min(wait, tick)
+            handle = SlowTask(str(task_id), str(store))
+            if wait:
+                return self._follow_slow(inbox, handle, deadline, timeout, on_step, on_state)
+
+            def follow() -> None:
                 try:
-                    item = inbox.take(wait)
-                except Timeout:
-                    if on_state is not None and state_said is not None and time.monotonic() - said_at >= _PROGRESS_EVERY:
-                        said_at = time.monotonic()
-                        on_state(state_said, said_at - handed)
-                    continue
-                if item is None:
-                    raise self._gone()
-                try:
-                    event = json.loads(item[2])
-                except ValueError:
-                    continue
-                if not isinstance(event, dict) or str(event.get("task_id")) != task_id or event.get("store") != store:
-                    continue  # another task's, or another store's task of the same number
-                done, answer = _think_slow_end(event, task_id)
-                if done:
-                    return answer
-                state = event.get("state")
-                if on_state is not None and state in _PROGRESS_STATES and state != state_said:
-                    state_said, said_at = str(state), time.monotonic()
-                    on_state(state_said, said_at - handed)
-                step = event.get("step")
-                if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
-                    on_step(step)
+                    handle._ended(self._follow_slow(inbox, handle, deadline, timeout, on_step, on_state), None)
+                except BaseException as error:  # noqa: BLE001 - kept for answer() to raise
+                    handle._ended(None, error)
+                finally:
+                    self._detach(inbox)
+
+            threading.Thread(target=follow, name=f"lamp think slow {handle.task_id}", daemon=True).start()
+            following = True
+            return handle
         finally:
-            self._detach(inbox)
+            if not following:
+                self._detach(inbox)
+
+    def _follow_slow(
+        self,
+        inbox: _Inbox,
+        handle: SlowTask,
+        deadline: float | None,
+        timeout: float | None,
+        on_step: Callable[[dict[str, Any]], Any] | None,
+        on_state: Callable[[str, float], Any] | None,
+    ) -> SlowAnswer | None:
+        """Follow the task ``handle`` names on think/slow/events until its end: its answer, or
+        what think_slow raises. Its state now is kept on ``handle``."""
+        task_id, store = handle.task_id, handle.store
+        handed = said_at = time.monotonic()
+        state_said: str | None = None
+        while True:
+            if inbox.dropped:  # its end may have been among them: never wait for it on
+                raise ServiceError(
+                    f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
+                    "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
+                    "it may have finished on the lamp: don't hand it over again"
+                )
+            left = _left(deadline)
+            if left is not None and left <= 0:
+                raise Timeout(
+                    f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
+                    "it goes on on the lamp"
+                )
+            wait = left
+            if on_state is not None and state_said is not None:  # its next "still at it"
+                tick = max(0.0, said_at + _PROGRESS_EVERY - time.monotonic())
+                wait = tick if wait is None else min(wait, tick)
+            try:
+                item = inbox.take(wait)
+            except Timeout:
+                if on_state is not None and state_said is not None and time.monotonic() - said_at >= _PROGRESS_EVERY:
+                    said_at = time.monotonic()
+                    on_state(state_said, said_at - handed)
+                continue
+            if item is None:
+                raise self._gone()
+            try:
+                event = json.loads(item[2])
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or str(event.get("task_id")) != task_id or event.get("store") != store:
+                continue  # another task's, or another store's task of the same number
+            state = event.get("state")
+            if isinstance(state, str):
+                handle._state = state
+            done, answer = _think_slow_end(event, task_id)
+            if done:
+                return None if answer is None else SlowAnswer(answer, task_id=task_id, store=store)
+            if on_state is not None and state in _PROGRESS_STATES and state != state_said:
+                state_said, said_at = str(state), time.monotonic()
+                on_state(state_said, said_at - handed)
+            step = event.get("step")
+            if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
+                on_step(step)
 
     def move(
         self,
@@ -600,33 +921,37 @@ class Lamp:
         step_ms: int = 600,
         name: str | None = None,
         *,
-        wait: bool = False,
+        wait: bool = True,
         timeout: float | None = 30.0,
         priority: str | None = None,
         source: str | None = None,
     ) -> Any:
         """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
         lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
-        to the lamp's right), ``step_ms`` apart.
+        to the lamp's right), ``step_ms`` apart, and wait until it has played, as ``lm move`` does.
 
-        Sent to body/mood in the body's encoder counts; its answer is {"sent": true}, which says
-        only that the body has it. The body plays a move only as it plays its own gestures: one
+        Sent to body/mood in the body's encoder counts. The body plays a move only as it plays its own gestures: one
         that begins and ends standing ([0, 0, 0, 0, 0]), lasts 1.5 to 10 s, has frames 40 to 1,000
         ms apart and a name not one of its own gestures (1 to 32 of a-z, 0-9, - and _), all
-        checked here first (ValueError); each joint's reach and speed the body judges. A frame
-        past what a joint reaches on this lamp (body/limits) is logged as a warning: the joint
+        checked here first (ValueError); each joint's speed the body judges. Where this lamp's
+        body/limits say how far a move may take a joint (its ``reach``), a frame past that is
+        refused here too (ValueError, naming the joint and the degrees), as the body would refuse
+        it; a frame past a joint's least or most (body/limits) is logged as a warning: the joint
         goes only as far as it reaches.
 
         A move's name is like a file name: reuse it; changing the frames under the same name
         replaces the move. The body keeps one move a name, and 64 names until it restarts, past
-        which it drops each new one: ``name`` is this program's file's own (peek.py: peek), or
-        "move", unless given, never a new one each run.
+        which it drops each new one: ``name``, unless given, is this program's, the same each run
+        (``program_move_name()``): its app's name on the lamp (LAMP_APP), else its folder's when
+        its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
-        With ``wait``, like a ROS action client, it waits for the body's word on body/gesture and
-        returns it once the move is over ({"name": ..., "state": "over"}); ServiceError when the
-        body dropped it, saying why (the lamp asleep, busy, held by a hand), or when its word can't
-        be told from an earlier send's ("not sure whether ... played"), and Timeout when the body
-        said nothing of it within ``timeout``. The body may drop a move seconds after taking it.
+        It waits for the body's word on body/gesture and returns it once
+        the move is over ({"name": ..., "state": "over"}); ServiceError when the body dropped it,
+        saying why (the lamp asleep, busy, held by a hand), or when its word can't be told from an
+        earlier send's ("not sure whether ... played"), and Timeout when the body said nothing of
+        it within ``timeout``. The body may drop a move seconds after taking it. ``wait=False``
+        sends it and returns body/mood's answer, {"sent": true}, which says only that the body
+        has it.
 
         ``source`` names who asks ("skill:my-dance", 1 to 64 bytes) and ``priority`` how much it
         matters, one of idle, skill, conversation, safety and person, lowest first: a move asked as
@@ -642,6 +967,59 @@ class Lamp:
             left = _left(deadline)
             return self.call("body/mood", request, timeout=None if left is None else max(0.0, left))
         return self._played(request, name, timeout, deadline=deadline)
+
+    def gesture(
+        self,
+        name: str,
+        *,
+        wait: bool = True,
+        timeout: float | None = 30.0,
+        priority: str | None = None,
+        source: str | None = None,
+    ) -> Any:
+        """Play one of the body's own gestures, and wait until it has played, as move() does: the
+        over event; ServiceError when the body dropped it, saying why; Timeout when it said
+        nothing of it within ``timeout``. ``wait=False`` sends it and returns body/mood's
+        {"sent": true}. The names are the body's own, as its body/limits says them (#9484), else
+        this product's six, nod, headshake, greeting, laugh, shy and stretching (GESTURES); any
+        other is a ValueError at once, with the name near it (a body before #9484 only noted it
+        in its journal, and a wait for it lasted the whole timeout: the RC1 developer's run, 3
+        Dec). ``source`` and ``priority`` as move()'s; a move of your own is move(). One deadline,
+        ``timeout``, covers it all, the body's names read first: nothing is sent past it."""
+        deadline = _deadline(timeout)  # an independent pre-read's P2: the names' read had a second of its own
+        known = self._gestures(deadline)
+        if not isinstance(name, str) or name not in known:
+            near = difflib.get_close_matches(name, known, n=1, cutoff=0.6) if isinstance(name, str) else []
+            hint = f"; did you mean {near[0]!r}?" if near else "; a move of your own is lamp.move()"
+            raise ValueError(f"the body's gestures are {_listed(known)}, not {name!r}{hint}")
+        if priority is not None and priority not in PRIORITIES:
+            raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
+        if source is not None:
+            _check_source(source)
+        request: dict[str, Any] = {"gesture": name}
+        if source is not None:
+            request["source"] = source
+        if priority is not None:
+            request["priority"] = priority
+        left = _left(deadline)
+        if left is not None and left <= 0:  # never sent past it
+            raise Timeout(f"{name} wasn't sent: its {timeout:g} s went on reading the body's gestures (body/limits)")
+        if not wait:
+            return self.call("body/mood", request, timeout=left)
+        return self._played(request, name, timeout, deadline=deadline)
+
+    def _gestures(self, deadline: float | None = None) -> tuple[str, ...]:
+        """The names this lamp's body plays as gestures: its body/limits' ``gestures`` (its clips
+        and its --moves, #9484), else this product's six (GESTURES), from a body before it. Read
+        within a second, never past ``deadline``: with no time left, the six."""
+        within = _left(deadline, cap=1.0)
+        if within is not None and within <= 0:
+            return GESTURES
+        limits = self._kept("body/limits", 1.0 if within is None else within)
+        said = limits.get("gestures") if isinstance(limits, dict) else None
+        if isinstance(said, list) and said and all(isinstance(each, str) for each in said):
+            return tuple(said)
+        return GESTURES
 
     def _played(
         self,
@@ -680,7 +1058,8 @@ class Lamp:
         # one numbered below the first mark came before the request was written, so is an earlier
         # send's; one from the second mark on came after; one between came as it was written, or
         # before the writer could mark it, and is either. Nothing is erased.
-        marks = _SendMarks(inbox)
+        marks = _SendMarks(self)
+        asker = request.get("source")
 
         def unsure(why: str) -> ServiceError:
             return ServiceError(f"not sure whether {name} played: {why}")
@@ -691,7 +1070,8 @@ class Lamp:
             if not (isinstance(answer, dict) and answer.get("sent") is True):
                 raise ServiceError(f"the body didn't take {name}: {answer!r}")
             if not marks.done.wait(_left(deadline, cap=_FLUSH)):  # never past the move's own deadline
-                raise Timeout(f"not sure whether {name} played: its request wasn't seen written within {timeout:g} s")
+                waited = _FLUSH if timeout is None else min(timeout, _FLUSH)
+                raise Timeout(f"not sure whether {name} played: its request wasn't seen written within {waited:g} s")
             if on_sent is not None:
                 on_sent(answer)
             began: bool | None = None  # None: none yet; False: a began past doubt; True: one either way
@@ -721,10 +1101,13 @@ class Lamp:
                     continue
                 if not isinstance(event, dict) or event.get("name") != name:
                     continue  # another's gesture, or the body's own
+                told = event.get("source")
+                if asker is not None and told is not None and told != asker:
+                    continue  # another asker's of the same name (the body says whose under its arbitration)
                 either = number < marks.after
                 state = event.get("state")
                 if state == "dropped":  # this one's, or one as it was written: a failure either way, said as the body said it
-                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request)}")
+                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request, deadline)}")
                 if state == "began":  # the first since the request, the name being fixed, is this one's
                     began = either if began is None else (began or either)
                 elif state == "over" and began is not None:  # an over with no began since then is an earlier one's
@@ -736,36 +1119,51 @@ class Lamp:
         finally:
             self._detach(inbox)
 
-    def _why_dropped(self, event: dict[str, Any], move: bool = False) -> str:
-        """Why the body dropped a gesture or a move: its own words when it says them (a move it
-        refused, #8999; the rest only under its arbitration, #940), else whether the lamp sleeps,
-        else that it gave none, and for a move, what that may be."""
+    def _why_dropped(self, event: dict[str, Any], move: bool = False, deadline: float | None = None) -> str:
+        """Why the body dropped (or ended) a gesture or a move, in its own words: its ``reason``,
+        the plain words it says of every drop and end whatever its switches (#9484: "a hand holds
+        it", "paused", "asleep", "a move this body cannot play: ..."), else its ``why`` (a move it
+        refused, #8999; the rest only under its arbitration, #940). "asleep" is said with the
+        skill that holds the nights, and a name refused past the body's 64 with what to do. With
+        neither, whether the lamp sleeps, else that it gave none; for a move, only then, that its
+        name may be one past the 64 the body keeps (a guess, said as one: a body before #9484
+        said nothing of that drop)."""
         restarted = "reuse a move's name, or restart the body (a restarted body starts folded, and stands for its first gesture)"
-        why = event.get("why")
-        if isinstance(why, str) and why.strip():
-            said = why.strip()
+        for field in ("reason", "why"):
+            said = event.get(field)
+            if not (isinstance(said, str) and said.strip()):
+                continue
+            said = said.strip()
             said = said[len("dropped: "):] if said.startswith("dropped: ") else said
             if said == "asleep":
-                return self._asleep() or "the lamp is asleep"
+                return self._asleep(deadline) or "the lamp is asleep"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
-        asleep = self._asleep()
+        asleep = self._asleep(deadline)
         if asleep:
             return asleep
         if move:
             return (
-                f"the body gave no reason; if this name is new to it, it may keep {_MOST_MOVE_NAMES} move "
-                f"names already, and drop each new one: {restarted}"
+                f"the body gave no reason; maybe this name is new to it and it keeps {_MOST_MOVE_NAMES} move "
+                f"names already, dropping each new one: if so, {restarted}"
             )
         return "the body gave no reason"
 
-    def _asleep(self) -> str | None:
+    def _asleep(self, deadline: float | None = None) -> str | None:
         """Whether the lamp sleeps now, as its body's night latch reads it (expression/state:
         enabled and asleep), said with the skill that holds its nights (expression/sleep_claim);
-        None while awake, or on a lamp that doesn't say."""
-        state = self._kept("expression/state")
+        None while awake, or on a lamp that doesn't say. Each read takes a second at most, and
+        nothing past ``deadline``: with no time left, it isn't asked."""
+
+        def within() -> float | None:
+            left = _left(deadline, cap=1.0)
+            return 1.0 if left is None else (None if left <= 0 else left)
+
+        wait = within()
+        state = self._kept("expression/state", wait) if wait is not None else None
         if not (isinstance(state, dict) and state.get("enabled") is True and state.get("asleep") is True):
             return None
-        claim = self._kept("expression/sleep_claim")
+        wait = within()
+        claim = self._kept("expression/sleep_claim", wait) if wait is not None else None
         skill = claim.get("skill") if isinstance(claim, dict) and claim.get("on") is True else None
         return f"the lamp is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the lamp is asleep"
 
@@ -809,9 +1207,14 @@ class Lamp:
 
     def _reach_notes(self, counts: list[list[int]], deadline: float | None = None) -> list[str]:
         """What a move (in the body's counts) asks past a joint's reach on this lamp, by its
-        body/limits (each joint's least and most, and the pose its degrees count from: the head's
-        and base's home, the arm's stand), and a joint it moves that sits outside its reach now
-        (body/joint_states): warnings, since the body goes only as far as a joint reaches."""
+        body/limits. Where a joint says how far a move may take it (its ``reach``, counts each side
+        of standing, ``low`` toward fewer: #9484's body, which holds a move to it), a frame past
+        that is refused here, ValueError naming the joint and the degrees, as the body would refuse
+        the move. Past a joint's least or most (``min`` and ``max``, around the pose its degrees
+        count from: the head's and base's home, the arm's stand), warnings, since the body goes
+        only as far as a joint reaches. Only a joint a frame drives past its reach: a lamp at rest
+        may sit outside a joint's window (folded), and moves from there as usual (the team's run,
+        3 Dec)."""
         def within() -> float:  # each read a second at most, never past the caller's deadline
             left = _left(deadline, cap=1.0)
             return 1.0 if left is None else max(0.01, left / 2)
@@ -821,63 +1224,94 @@ class Lamp:
         if not isinstance(joints, list):
             return []
         bounds = {each.get("name"): each for each in joints if isinstance(each, dict)}
-        state = self._kept("body/joint_states", within())
-        names, positions = (state.get("name"), state.get("position")) if isinstance(state, dict) else (None, None)
-        now = dict(zip(names, positions)) if isinstance(names, list) and isinstance(positions, list) else {}
-        notes = []
+        notes, refused = [], []
         for column, joint in enumerate(MOVE_JOINTS):
             asked = [frame[column] for frame in counts]
             each = bounds.get(joint) or {}
+            if not any(asked):
+                continue
+            reach = each.get("reach")
+            fewer, more = (reach.get("low"), reach.get("high")) if isinstance(reach, dict) else (None, None)
+            if _whole(fewer) and _whole(more) and fewer >= 0 and more >= 0:  # exactly as the body holds a move
+                past = [(frame, offset) for frame, offset in enumerate(asked) if not -fewer <= offset <= more]
+                if past:
+                    frame, offset = max(past, key=lambda each: max(-fewer - each[1], each[1] - more))
+                    refused.append(
+                        f"frame {frame} asks {joint} for {_said(joint, offset)}, farther than a move may take it on "
+                        f"this lamp ({_said_range(joint, -fewer, more)} from standing)"
+                    )
+                    continue
             zero = each.get("home") if each.get("home") is not None else each.get("stand")
             low, high = each.get("min"), each.get("max")
-            if not any(asked) or not all(_whole(value) for value in (zero, low, high)):
+            if not all(_whole(value) for value in (zero, low, high)):
                 continue
-            reach = f"{_said_range(joint, low - zero, high - zero)} from standing"
+            window = f"{_said_range(joint, low - zero, high - zero)} from standing"
             past = [(frame, offset) for frame, offset in enumerate(asked) if not low - _PAST_REACH <= zero + offset <= high + _PAST_REACH]
             if past:
                 frame, offset = max(past, key=lambda each: max(low - zero - each[1], each[1] - (high - zero)))
-                notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this lamp ({reach}): it goes only as far as it reaches")
-            at = now.get(joint)
-            if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at):
-                counted = 2048 + at * 4096 / (2 * math.pi)  # radians from the encoder's middle
-                if not low - _OUTSIDE_REACH <= counted <= high + _OUTSIDE_REACH:
-                    notes.append(f"{joint} is at {_said(joint, counted - zero)} now, outside its reach ({reach}): the body may not move it")
+                notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this lamp ({window}): it goes only as far as it reaches")
+        if refused:
+            raise ValueError("; ".join(refused) + ": the body refuses such a move, so it wasn't sent")
         return notes
 
     # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
 
     def deploy(
-        self, path: str | os.PathLike[str], name: str | None = None, entry: str | None = None, *, timeout: float | None = 60.0
+        self,
+        path: str | os.PathLike[str],
+        name: str | None = None,
+        entry: str | None = None,
+        *,
+        timeout: float | None = 60.0,
+        always: bool = False,
     ) -> dict[str, Any]:
         """Run a program on the lamp: a file, or a folder with its entry (main.py), 5 MiB at most.
 
-        Its files go to the bridge (apps/deploy), which keeps them and starts it (apps/start):
+        Its files go to the bridge (apps/deploy), which keeps them and starts it, once (apps/start
+        only when its answer doesn't say it started, as a bridge that doesn't start on deploy):
         Python 3 on the lamp, with ``lamp`` importable and LAMP set, so ``lamp.connect()`` with no
-        host reaches the lamp it runs on; it is restarted when it ends. ``name`` is the file's or
-        the folder's own, as a-z, 0-9 and -. Each file is read once, and the 5 MiB counts the bytes
-        read. ``timeout`` is how long each of the bridge's two answers may take, counted from when
-        the files have gone out: their upload is given the time it needs on a slow network.
-        Returns what was sent and the bridge's two answers, each the program's status: it runs
-        when ``["started"]["state"]`` is "running" with a ``pid``; "restarting" with a
-        ``last_exit`` says how it ended as it started (an ``error`` when it couldn't start), and
-        ``logs(name)`` what it said.
+        host reaches the lamp it runs on, and LAMP_APP its name (``deployed()``). It is started
+        again after a failure (an exit code other than 0, a signal); an exit 0 is the program done
+        (ask, speak, exit): "finished", not started again until ``start_app(name)`` or another
+        deploy. With ``always``, for a program that should keep running, it is started again after
+        any exit, an exit 0 too (``restart: "always"``; a bridge before it restarts every program).
+        ``name`` is the file's or the folder's own, as a-z, 0-9 and -. Each file is read once, and
+        the 5 MiB counts the bytes read. ``timeout`` is how long each of the bridge's two answers
+        may take, counted from when the files have gone out: their upload is given the time it
+        needs on a slow network. Returns what was sent and the bridge's two answers, each the
+        program's status: it runs when ``["started"]["state"]`` is "running" with a ``pid``;
+        "finished" is one that ended with exit 0 already; "restarting" with a ``last_exit`` says
+        how it ended as it started (an ``error`` when it couldn't start), and ``logs(name)`` what
+        it said.
         """
         files, entry, size = app_files(path, entry)
         name = app_name(path) if name is None else name
         if not _APP_NAME.fullmatch(name):
             raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
-        return self._deploy(name, entry, files, size, timeout=timeout)
+        return self._deploy(name, entry, files, size, timeout=timeout, always=always)
 
     def _deploy(
-        self, name: str, entry: str, files: dict[str, str], size: int, *, timeout: float | None
+        self, name: str, entry: str, files: dict[str, str], size: int, *, timeout: float | None, always: bool = False
     ) -> dict[str, Any]:
-        """deploy() of files already read (app_files): sent as they are, never read again."""
-        deployed = self._ask("apps/deploy", {"name": name, "entry": entry, "files": files}, timeout, upload=True)
-        started = self._ask("apps/start", {"name": name}, timeout)
+        """deploy() of files already read (app_files): sent as they are, never read again. Only
+        ``always`` is said of restarting: without it the bridge's own default holds (on-failure)."""
+        request: dict[str, Any] = {"name": name, "entry": entry, "files": files}
+        if always:
+            request["restart"] = "always"
+        deployed = self._ask("apps/deploy", request, timeout, upload=True)
+        # The bridge starts a program as it deploys it, and answers with its status (apps.rs: its
+        # state, and when it started): asked to start it again, one that had already finished ran
+        # twice (the guide's own hello.py). apps/start only for an answer that doesn't say so.
+        if _says_it_started(deployed):
+            started = deployed
+        else:
+            started = self._ask("apps/start", {"name": name}, timeout)
         return {"name": name, "entry": entry, "files": len(files), "bytes": size, "deployed": deployed, "started": started}
 
     def apps(self, *, timeout: float | None = 30.0) -> Any:
-        """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}]."""
+        """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}], each
+        ``state`` starting, running, stopping, restarting, finished (it ended with exit 0, and
+        waits for a start) or stopped."""
         return self.call("apps/list", {}, timeout=timeout)
 
     def logs(self, name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
@@ -937,7 +1371,7 @@ class Lamp:
         return lines
 
     def start_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
-        """Start a program deployed on the lamp (apps/start)."""
+        """Start a program deployed on the lamp (apps/start): a stopped one, or one finished."""
         return self.call("apps/start", {"name": name}, timeout=timeout)
 
     def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
@@ -962,10 +1396,7 @@ class Lamp:
                 self._outbox.flush(_FLUSH)
         finally:
             self._outbox.close()
-            try:
-                self._ws.close()
-            except Exception:  # already gone: nothing to close
-                pass
+            self._close_socket()
             if threading.current_thread() is not self._reader:
                 self._reader.join(_FLUSH + 3)
             self._finish(None)
@@ -1030,6 +1461,11 @@ class Lamp:
         for topic in topics:
             if topic not in self._channel_of:
                 raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+
+    def _mark(self) -> int:
+        """The number the next message the reader receives will have."""
+        with self._order:
+            return self._received + 1
 
     def _wait_for_topic(self, topic: str, within: float | None) -> None:
         """Wait for ``topic`` to be advertised, ``within`` seconds (None: the bridge's rescan)."""
@@ -1097,10 +1533,29 @@ class Lamp:
 
     def _abort(self) -> None:
         self._finish(self._why)
-        try:
-            self._ws.close()
-        except Exception:  # already gone
-            pass
+        self._close_socket()
+
+    def _close_socket(self) -> None:
+        """Close the WebSocket, and always return: its closing handshake waits for the writer,
+        which a lamp that stopped reading (Wi-Fi gone) can leave stuck in sendall for ever; past
+        a few seconds the socket itself is shut, which ends that send, and the reader."""
+
+        def handshake() -> None:
+            try:
+                self._ws.close()
+            except Exception:  # already gone: nothing to close
+                pass
+
+        closing = threading.Thread(target=handshake, name="lamp close", daemon=True)
+        closing.start()
+        closing.join(_FLUSH + 1)
+        if closing.is_alive():
+            for end in (lambda raw: raw.shutdown(socket.SHUT_RDWR), lambda raw: raw.close()):
+                try:
+                    end(self._ws.socket)
+                except OSError:
+                    pass
+            closing.join(1)
 
     def _write(self) -> None:
         while True:
@@ -1141,11 +1596,14 @@ class Lamp:
         try:
             while True:
                 data = self._ws.recv()
+                with self._order:  # numbered as it is received, before anything else is done with it
+                    self._received += 1
+                    number = self._received
                 try:
                     if isinstance(data, str):
                         self._on_text(data)
                     else:
-                        self._on_binary(data)
+                        self._on_binary(data, number)
                 except Exception:  # one bad message must not end the session
                     log.exception("lamp: could not read a message from the lamp")
         except ConnectionClosedOK:
@@ -1167,12 +1625,12 @@ class Lamp:
             return
         handle(message)
 
-    def _on_binary(self, data: bytes) -> None:
+    def _on_binary(self, data: bytes, number: int = 0) -> None:
         if not data:
             return
         if data[0] == wire.MESSAGE_DATA:
             subscription, _, payload = wire.message_data(data)
-            self._deliver(subscription, payload)
+            self._deliver(subscription, payload, number)
         elif data[0] == wire.SERVICE_CALL_RESPONSE:
             self._on_service_call_response(data)
         elif data[0] == wire.TIME:
@@ -1302,7 +1760,7 @@ class Lamp:
         except ValueError as e:
             pending.fail(ServiceError(f"{pending.service} answered with something that is not JSON: {e}"))
 
-    def _deliver(self, subscription: int, payload: bytes) -> None:
+    def _deliver(self, subscription: int, payload: bytes, number: int = 0) -> None:
         with self._cond:
             topic = self._subscribed.get(subscription)
             listened = self._topics.get(topic) if topic is not None else None
@@ -1315,7 +1773,7 @@ class Lamp:
                 self._sync(topic)  # type: ignore[arg-type]
             inboxes = list(listened.inboxes)
         for inbox in inboxes:
-            inbox.offer(item)
+            inbox.offer(item, number)
 
     # Ending.
 
@@ -1499,7 +1957,7 @@ class _Inbox:
         self._overlap: set[str | None] = set()  # kept lines whose own copy may still come (put_first)
         self._newest_kept: float | None = None
 
-    def offer(self, item: Item) -> None:
+    def offer(self, item: Item, number: int | None = None) -> None:
         with self._cond:
             if self.closed or self._ended:
                 return
@@ -1587,30 +2045,25 @@ class _Inbox:
 
 
 class _NumberedInbox(_Inbox):
-    """An inbox that numbers each message as it comes, one dropped for room too, so a wait can
-    tell what came before a moment (mark()) from what came after it."""
+    """An inbox that keeps each message with the number the reader gave it as it was received
+    (Lamp._received), one dropped for room too, so a wait can tell what was received before a
+    moment (Lamp._mark()) from what was received after it."""
 
     def __init__(self, topics: tuple[str, ...], size: int) -> None:
         super().__init__(topics, size)
-        self._count = 0  # messages offered so far, kept or dropped: the next one's number
         self.newest_dropped = -1  # the number of the newest one dropped for room
 
-    def offer(self, item: Item) -> None:
+    def offer(self, item: Item, number: int | None = None) -> None:
         with self._cond:
             if self.closed or self._ended:
                 return
             if len(self._items) >= self._size:
-                number, _ = self._items.popleft()  # type: ignore[misc]
-                self.newest_dropped = number
+                dropped, _ = self._items.popleft()  # type: ignore[misc]
+                self.newest_dropped = max(self.newest_dropped, dropped)
                 self.dropped += 1
-            self._items.append((self._count, item))  # type: ignore[arg-type]
-            self._count += 1
+            # One with no number (a kept value given again) was received before now: the oldest.
+            self._items.append((0 if number is None else number, item))  # type: ignore[arg-type]
             self._cond.notify()
-
-    def mark(self) -> int:
-        """The number the next message will have: every one from it comes after now."""
-        with self._cond:
-            return self._count
 
     def take_numbered(self, timeout: float | None) -> tuple[int, Item, int] | None:
         """The oldest message, its number, and the newest number lost for room by then, all
@@ -1640,19 +2093,20 @@ class _NumberedInbox(_Inbox):
 
 
 class _SendMarks:
-    """Where a request's writing falls among a numbered inbox's messages, marked on the writer's
-    thread: ``before`` just before the request is written, ``after`` just after."""
+    """Where a request's writing falls among what the reader receives, marked on the writer's
+    thread: ``before`` just before the request is written, ``after`` just after, each the number
+    the next message received will have."""
 
-    def __init__(self, inbox: _NumberedInbox) -> None:
-        self._inbox = inbox
+    def __init__(self, lamp: Lamp) -> None:
+        self._lamp = lamp
         self.before = self.after = 0
         self.done = threading.Event()
 
     def writing(self) -> None:
-        self.before = self._inbox.mark()
+        self.before = self._lamp._mark()
 
     def written(self) -> None:
-        self.after = self._inbox.mark()
+        self.after = self._lamp._mark()
         self.done.set()
 
 
@@ -1674,6 +2128,9 @@ class _Outbox:
         self._cond = threading.Condition(threading.Lock())
         self._closed = False
         self._sending = False
+        self._sending_number = 0  # the frame being written, while one is
+        self._lost_from: int | None = None  # once closed: the first frame that never went out
+        self._queued = 0  # the number of the newest frame queued, gone out or not
         self._numbers = itertools.count(1)
         self._went_out = 0  # the number of the last frame handed whole to the network
 
@@ -1693,7 +2150,7 @@ class _Outbox:
                 if self._data < self._room:
                     break
                 self._cond.wait(_SLICE if left is None else min(left, _SLICE))
-            number = next(self._numbers)
+            number = self._queued = next(self._numbers)
             self._frames.append((None, 0, frame, number, marks))
             self._data += 1
             self._cond.notify_all()
@@ -1708,7 +2165,8 @@ class _Outbox:
                 return True  # the bridge never heard of it: neither goes
             if self._controls >= self._controls_room:
                 return False
-            self._frames.append((kind, key, frame, next(self._numbers), None))
+            self._queued = next(self._numbers)
+            self._frames.append((kind, key, frame, self._queued, None))
             self._controls += 1
             self._cond.notify_all()
             return True
@@ -1748,6 +2206,7 @@ class _Outbox:
                 return None
             self._sending = True
             kind, _, frame, number, marks = self._frames.popleft()
+            self._sending_number = number
             if kind is None:
                 self._data -= 1
             else:
@@ -1761,6 +2220,33 @@ class _Outbox:
             self._sending = False
             self._went_out = number
             self._cond.notify_all()
+
+    def newest(self) -> int:
+        """The number of the newest frame queued so far, gone out or not; 0 for none: what a flush
+        waits to see settled. Never what is left in the queue, which a connection ending empties
+        (Reviewer-three's P2 on #9506 at 3a32103ada: a flush that looked just after the peer
+        went found nothing queued and said all had gone out): wait_settled says then whether
+        any of it was lost."""
+        with self._cond:
+            return self._queued
+
+    def wait_settled(self, number: int, deadline: float | None) -> bool | None:
+        """Wait until every frame up to ``number`` is settled: gone out whole, or taken back, as a
+        call given up is and a subscribe with its unsubscribe (Reviewer-three's P2 on #9506 at
+        27b9bbe718: flush waited for ever on a frame taken back). True; False once closed with
+        one of them never gone out; None at the deadline."""
+        with self._cond:
+            while True:
+                if self._closed:
+                    return self._lost_from is None or self._lost_from > number
+                if not (self._sending and self._sending_number <= number) and not any(
+                    frame[3] <= number for frame in self._frames
+                ):
+                    return True
+                left = _left(deadline)
+                if left is not None and left <= 0:
+                    return None
+                self._cond.wait(_SLICE if left is None else min(left, _SLICE))
 
     def wait_sent(self, number: int, deadline: float | None) -> bool | None:
         """Wait until the frame ``number`` has gone out whole: True; False when the queue closed
@@ -1787,6 +2273,9 @@ class _Outbox:
 
     def close(self) -> None:
         with self._cond:
+            if not self._closed:
+                unsent = [frame[3] for frame in self._frames] + ([self._sending_number] if self._sending else [])
+                self._lost_from = min(unsent) if unsent else None
             self._closed = True
             self._frames.clear()
             self._data = self._controls = 0
@@ -1824,6 +2313,45 @@ class _Call:
         if self._error is not None:
             raise _fresh(self._error)
         return self._answer
+
+
+# What a topic a lamp's bridge advertises may be named: its bus's (topic_problem) and its own,
+# apps/<a program's name>/log among them (a-z, 0-9 and -, a digit first too).
+_ANY_TOPIC = re.compile(r"[a-z0-9_-]+(/[a-z0-9_-]+)*")
+
+
+def _same_light(said: Any, asked: dict[str, Any]) -> bool:
+    """Whether the light a ring's receipt names (lamp_msgs Light: on, colour, level) is the one
+    asked for, a pattern included: one it names that wasn't asked for is another light."""
+    if not isinstance(said, dict):
+        return False
+    return all(said.get(key) == asked.get(key) for key in ("on", "colour", "level", "pattern"))
+
+
+def _claim_name(base: str, number: int) -> str:
+    """A light's claim on the ring: ``base`` (its owner, or skill:NAME), this run's nonce and the
+    light's number, as skill:red#3fa9c1-2, within the body's Source bounds (crates/body moves.rs:
+    1 to 64 bytes, no control characters): the base cut at a character's edge to leave room."""
+    tail = f"#{_RUN}-{number}"
+    room = _MOST_SOURCE_BYTES - len(tail.encode())
+    return base.encode()[:room].decode("utf-8", "ignore") + tail
+
+
+def _listed(names: Sequence[str]) -> str:
+    """Names as a person lists them: "a", "a and b", "a, b and c"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _check_topic(name: Any) -> None:
+    """Refuse at once a name no topic on a lamp can have, which would be waited for in vain: one
+    with a space or a capital, or not a name (the RC1 developer's run: listen("Bad Topic"))."""
+    if not isinstance(name, str):
+        raise TypeError(f"a topic is a name such as 'room/presence', not {type(name).__name__}")
+    if not _ANY_TOPIC.fullmatch(name):
+        raise ValueError(
+            f"no topic can be named {name!r}: a topic's name is words of a-z, 0-9, _ and -, joined by /, "
+            "such as 'room/presence'"
+        )
 
 
 def topic_problem(name: Any) -> str | None:
@@ -1957,13 +2485,8 @@ def move_request(
     where it has them, before anything is sent."""
     if priority is not None and priority not in PRIORITIES:
         raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
-    if source is not None and (
-        not isinstance(source, str)
-        or not source
-        or len(source.encode()) > _MOST_SOURCE_BYTES
-        or any(ord(each) < 32 or ord(each) == 127 for each in source)
-    ):
-        raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
+    if source is not None:
+        _check_source(source)
     if isinstance(step_ms, bool) or not isinstance(step_ms, numbers.Integral):
         raise ValueError(f"step_ms is a whole number of milliseconds between frames, not {step_ms!r}")
     if not _STEP_MS[0] <= step_ms <= _STEP_MS[1]:
@@ -1989,11 +2512,22 @@ def move_request(
 
 
 def program_move_name() -> str:
-    """The name this program's moves have when it gives none: its file's (peek.py: peek), as a-z,
-    0-9, - and _, the same each run; "move" where there is none (python -c, a prompt, a notebook)."""
-    first = sys.argv[0] if sys.argv else ""
-    stem = Path(first).stem if first else ""
-    name = re.sub(r"[^a-z0-9_-]+", "-", stem.lower()).strip("-")[:32].strip("-")
+    """The name this program's moves have when it gives none, the same each run, as a-z, 0-9, -
+    and _: its name as an app on the lamp (LAMP_APP, which the bridge sets from #9447 on); else its file's
+    (peek.py: peek), or its folder's when the file is main.py (moth/main.py: moth), as every
+    deployed folder's is; "move" where there is none (python -c, a prompt, a notebook)."""
+
+    def named(text: str) -> str:
+        return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-")[:32].strip("-")
+
+    app = named(os.environ.get("LAMP_APP", ""))
+    if app:
+        return app
+    first = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
+    stem = first.stem if first is not None else ""
+    if stem in ("main", "__main__") and first is not None:
+        stem = first.resolve().parent.name
+    name = named(stem)
     return "move" if name in ("", "c", "__main__", "ipykernel_launcher") else name
 
 
@@ -2044,6 +2578,163 @@ def _not_rendered(answer: Any) -> bool:
     return said.startswith("refused") and "not rendered" in said
 
 
+def _check_source(source: Any) -> None:
+    """Who asks, as the body takes it (moves.rs Source::new, arbitration's Claim): 1 to 64 bytes of
+    text, and no character Rust's is_control calls a control (C0, DEL and C1)."""
+    if (
+        not isinstance(source, str)
+        or not source
+        or len(source.encode()) > _MOST_SOURCE_BYTES
+        or any(unicodedata.category(each) == "Cc" for each in source)
+    ):
+        raise ValueError(f"a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not {source!r}")
+
+
+def deployed() -> str | None:
+    """The name this program runs under as an app deployed on the lamp (LAMP_APP, which the
+    bridge sets for what it runs from #9447, first/kit-deploy, on); None anywhere else, such as on
+    a laptop, and on a lamp whose bridge is older: there, a deployed program can't tell (the
+    second reader's P2 on #9479), though its moves are still named after its folder or file."""
+    return os.environ.get("LAMP_APP") or None
+
+
+class SlowAnswer(str):
+    """think_slow()'s answer: the agent's own words (untrusted text), a ``str`` as before, which
+    also says which task it was: ``task_id`` and ``store`` (lamp-tasks numbers tasks per store)."""
+
+    task_id: str
+    store: str
+
+    def __new__(cls, text: str, *, task_id: str, store: str) -> SlowAnswer:
+        answer = super().__new__(cls, text)
+        answer.task_id, answer.store = task_id, store
+        return answer
+
+
+class SlowTask:
+    """think_slow(wait=False)'s task: handed to the lamp's agent, and followed as it goes.
+
+    ``status()`` is its state now, as think/slow/events says it: queued, starting, working, then
+    finished, failed, stopped, needs_input or unknown. ``answer(timeout=None)`` waits for its end
+    and returns what think_slow would (its SlowAnswer, or None), or raises what it would. There is
+    no cancel: once the agent has a task, it can't be stopped from here (the bridge's think/slow
+    has none, and lamp-tasks' own cancel holds only before the hand-over, which think/slow has
+    already made by the time it answers)."""
+
+    def __init__(self, task_id: str, store: str) -> None:
+        self.task_id, self.store = task_id, store
+        self._state = "queued"  # handed over: at least queued
+        self._done = threading.Event()
+        self._answer: SlowAnswer | None = None
+        self._error: BaseException | None = None
+
+    def status(self) -> str:
+        return self._state
+
+    @property
+    def done(self) -> bool:
+        """Whether it has ended, or can no longer be followed."""
+        return self._done.is_set()
+
+    def answer(self, timeout: float | None = None) -> SlowAnswer | None:
+        if not self._done.wait(timeout):
+            raise Timeout(f"task {self.task_id} hasn't ended within {timeout:g} s; it goes on on the lamp")
+        if self._error is not None:
+            raise self._error
+        return self._answer
+
+    def _ended(self, answer: SlowAnswer | None, error: BaseException | None) -> None:
+        self._answer, self._error = answer, error
+        self._done.set()
+
+    def __repr__(self) -> str:
+        return f"<lamp.SlowTask {self.task_id} {self._state}>"
+
+
+class Glow:
+    """A light asked for with Lamp.light(): held (asked again while held) until its seconds are
+    over, ``release()``, which gives the ring back to what it showed, or a newer light of its
+    source. A ``with`` block releases it at its end. ``shown``: whether the ring showed it as it
+    was asked for (True), held it under another (False; ``outranked_by`` names that one), or
+    said neither (None)."""
+
+    def __init__(
+        self, lamp: Lamp, claim: dict[str, str], light: dict[str, Any], seconds: float | None, owner: str
+    ) -> None:
+        self.shown: bool | None = None
+        self.outranked_by: str | None = None
+        self._lamp = lamp
+        self._claim = claim  # its source, its own claim on the ring, and its priority
+        self._owner = owner  # light()'s source, or its claim's when none was given
+        self._light = light
+        self._ends = None if seconds is None else time.monotonic() + seconds
+        self._done = threading.Event()
+        self._lock = threading.Lock()  # an asking again and the giving back, one at a time
+        self._renewing: threading.Thread | None = None
+
+    def _ask(self, marks: _SendMarks | None = None) -> None:
+        """Ask for it until the earlier of its end and _LIGHT_HOLD from now; renewed while held.
+        ``marks``, the first time, mark its write among what the reader receives."""
+        left = None if self._ends is None else self._ends - time.monotonic()
+        if left is not None and left <= 0:
+            self._done.set()
+            self._lamp._forget_glow(self)
+            return
+        hold = _LIGHT_HOLD if left is None else min(left, _LIGHT_HOLD)
+        with self._lock:
+            if self._done.is_set():  # given back as it was about to be asked again
+                return
+            clock, now = self._lamp._lamp_now()
+            claim = dict(self._claim, clock_id=clock, until_us=now + int(hold * 1e6))
+            self._lamp._publish(_LIGHT, {"claim": claim, "light": self._light}, marks=marks)
+        if (left is None or left > hold) and self._renewing is None:
+            self._renewing = threading.Thread(target=self._renew, name="lamp light", daemon=True)
+            self._renewing.start()
+
+    def _renew(self) -> None:
+        while not self._done.wait(_LIGHT_RENEW):
+            try:
+                self._ask()
+            except LampError as error:  # the lamp gone: the light lapses by itself
+                if not self._lamp._closing:  # a program that closed it knows (the reader's P3 on #9479)
+                    log.warning("lamp: the light couldn't be asked for again: %s", error)
+                return
+
+    def _replaced(self) -> None:
+        """A newer light of this one's owner is asked for: this one is given back, once a renewal
+        of it in flight has gone out. Its give-back names its own claim, never the newer's."""
+        self.release()
+
+    @property
+    def held(self) -> bool:
+        """Whether it is still held: neither released, replaced nor over."""
+        return not self._done.is_set() and (self._ends is None or time.monotonic() < self._ends)
+
+    def release(self) -> None:
+        """Give the light back: it is asked for until now, which no longer holds, so the ring shows
+        what it would without it: a light held under it, or the person's own. Nothing once it is
+        over (its seconds run out, released, or replaced by a newer light of its source): it holds
+        nothing then, and giving back its source could take a newer light's (the second reader's
+        P2 on #9479)."""
+        with self._lock:
+            if self._done.is_set():
+                return
+            self._done.set()
+            if self._ends is None or time.monotonic() < self._ends:
+                try:
+                    clock, now = self._lamp._lamp_now()
+                    self._lamp._publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
+                except LampError as error:  # the lamp gone: what was asked lapses by itself
+                    log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
+        self._lamp._forget_glow(self)
+
+    def __enter__(self) -> Glow:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.release()
+
+
 def _check_sentence(text: Any, what: str, example: str) -> None:
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f'{what} is a sentence, such as "{example}"')
@@ -2072,12 +2763,63 @@ def _round_half_up(x: float) -> int:
     return whole + 1 if x - whole >= 0.5 else whole
 
 
+class _LookupTookAll(TimeoutError):
+    """A name's lookup took all the time given: it found addresses, and none could be tried. Not
+    the lamp's silence (nothing was asked of it), and not a name that doesn't resolve."""
+
+    def __init__(self, host: str, found: list[str], looked: float) -> None:
+        self.host, self.found, self.looked = host, found, looked
+        super().__init__(f"looking up {host} took {looked:.1f} s, all the time given, so {' or '.join(found)} wasn't tried")
+
+
+def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
+    """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
+    answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
+    (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way,
+    while time is left. Each address gets what is left of ``deadline`` (time.monotonic()), never
+    a fresh timeout; the name lookup itself can't be cut short. With the time spent, a lookup
+    that failed is said as it failed (the name doesn't resolve: on a Mac an unanswered name
+    takes about 5 s), and one that found addresses too late raises _LookupTookAll, never a
+    silence of the lamp's (the second reader's P2 on #9468 at 0f3be47d99)."""
+    parts = urlsplit(url)
+    host, port = parts.hostname or "", parts.port or DEFAULT_PORT
+    if not host.lower().endswith(".local"):
+        return None
+    started = time.monotonic()
+    try:
+        found = list(dict.fromkeys(each[4][0] for each in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)))
+    except OSError:
+        if time.monotonic() >= deadline:  # no fallback starts: what the lookup said is the answer
+            raise
+        return None
+    tried = False
+    for address in found:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            if not tried:
+                raise _LookupTookAll(host, found, time.monotonic() - started)
+            return None
+        tried = True
+        try:
+            sock = socket.create_connection((address, port), timeout=left)
+        except OSError:
+            continue
+        sock.settimeout(None)  # as websockets leaves a socket it made: its own deadlines from here
+        return sock
+    return None
+
+
 def _url(host: str, port: int) -> str:
     """ws://host:port from a lamp's name or address: "lamp-xxxx.local", "192.168.1.42",
-    "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", or a whole ws:// URL. ValueError
-    for what is none of these."""
+    "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", a whole ws:// URL, or Mirror's
+    own, http://host:8765/, as a browser shows it (the RC1 developer's run: --lamp with it exited
+    3). ValueError for what is none of these."""
     host = str(host).strip()
     if "://" in host:
+        parts = urlsplit(host)
+        if parts.scheme in ("http", "https") and parts.hostname:  # the lamp's page: its bridge, by WebSocket
+            netloc = parts.netloc if parts.port else f"{parts.netloc}:{int(port)}"
+            return f"{'ws' if parts.scheme == 'http' else 'wss'}://{netloc}"
         return host
     wrong = ValueError(f"{host!r} is not a lamp's address: a name or an IP, with :port if it has its own")
     if host.startswith("["):  # [IPv6] or [IPv6]:port
@@ -2138,6 +2880,46 @@ def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
     near = difflib.get_close_matches(str(name), list(known), n=3, cutoff=0.6)
     hint = f"did you mean {' or '.join(repr(each) for each in near)}?" if near else f"{lister} lists them"
     return f"no {kind} {name!r} on this lamp; {hint}"
+
+
+# What a page of the kit leans on, by the bridge's own feature names, and what a lamp without one
+# does instead, in plain words (lm doctor --features).
+FEATURES = {
+    "deploy.restart_policy": (
+        "a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
+        "this lamp's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
+    ),
+    "topics.lamp_kind": (
+        "publish(latest=True) and lm pub --latest make a topic that keeps its newest message",
+        "this lamp's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
+    ),
+}
+
+
+def _features_of(said: Any) -> frozenset[str] | None:
+    """The feature names a bridge's metadata says (serverInfo's metadata values are text): a
+    list, its JSON, or names apart by commas or spaces, each maybe with =value; None for none."""
+    if isinstance(said, str) and said.strip().startswith("["):
+        try:
+            said = json.loads(said)
+        except ValueError:
+            return None
+    if isinstance(said, str):
+        said = said.replace(",", " ").split()
+    if not isinstance(said, list):
+        return None
+    return frozenset(each.split("=", 1)[0].strip() for each in said if isinstance(each, str) and each.split("=", 1)[0].strip())
+
+
+# A deployed program's states once the bridge has started it (apps.rs status_json): it has a
+# process, or had one, or is waiting to start again.
+_STARTED_STATES = ("starting", "running", "stopping", "restarting", "finished")
+
+
+def _says_it_started(answer: Any) -> bool:
+    """Whether apps/deploy's answer says the bridge started the program: its status, with when it
+    started or a state it has only once started."""
+    return isinstance(answer, dict) and (answer.get("started") is not None or answer.get("state") in _STARTED_STATES)
 
 
 def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | None]:
