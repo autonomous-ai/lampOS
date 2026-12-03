@@ -1,6 +1,6 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 104 lines
+**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw or Hermes)** · `plan-evening/main.py`, 104 lines
 
 ## What you'll see the lamp do
 

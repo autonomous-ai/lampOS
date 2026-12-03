@@ -78,7 +78,7 @@ A step can do one of these:
 |---|---|---|
 | gesture | `body = { gesture = "nod" }` | `body` |
 | move | `body = { move = "wave" }`, from `moves/wave.json` | `body` |
-| look | `body = { look_at = "face" }` | `body` |
+| look | `body = { look_at = "face" }` | `body`, and `humans/faces/tracked` in `topics` |
 | light | `light = { colour = "warm", level = 3, for = "20s" }` | `light` |
 | say | `say = "a note the voice speaks from"` | `speak` |
 | sound | `sound = "chime"`, from `sounds/chime.wav` | `speak` |
