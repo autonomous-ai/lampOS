@@ -1,3 +1,9 @@
+## 2026-12-03 — Service reference audited against the bridge
+
+Opened [#9582](https://github.com/autonomous-ai/lampOS/pull/9582), head fdefb30512482ff8ea147b97a23950cef0f6cc98, from lamp-voice a8afb00cdf for #9418. Audited all 24 service entries, added fast persona and #9461-dependent slow say/old-build behavior, corrected bounds/responses/waits, and added the twelve-entry starter reference table. Generator now preserves the README's copyable commands. Three source files only; no runtime or library changes.
+
+Generator write/check and the Rust reference test pass (1); docs checker tests pass (9), maintained docs 212/2,531/0 broken, changed-reference links 44/0 broken. [Audit, exact commands, successful logs and initial local corrections](verification/services-reference-20261203/README.md). READ ASK to Reviewer and progress on #9418. Service schemas were checked from source; the Rust reference test covers topic examples. No lamp or latency claim. #9461 shares the slow generator row, so a later landing may need a small conflict resolution and regeneration.
+
 ## 2026-12-03 — Night row delegated to Fifth; bridge probes supplied
 
 First initially requested a physical #9461 row, then explicitly assigned Kai's second-night-train row to Fifth after 23:00, with no lamp, install or SSH for Fourth. Prepared [the short bridge recorder and row instructions](verification/slow-say-20261203/ROW.md) for lamp/lm 0.1.48+: default omitted say versus explicit true, with bounded speech observation, exact task/store IDs, UTC windows and journal correlation. The recorder never claims physical PASS. It rejects an old request schema, missing topic, disconnect or dropped evidence; unrelated speech invalidates the silent scene. Long-job/periodic-beat and spoken-follow-up controls remain explicit in the instructions.
