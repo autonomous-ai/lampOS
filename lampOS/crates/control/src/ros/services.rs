@@ -280,6 +280,7 @@ impl Services {
             let reply = self
                 .with_body_lease(
                     ops,
+                    "body/mood",
                     json!({"op": "move", "step_ms": step_ms, "frames": frames}),
                 )
                 .await;
@@ -303,7 +304,7 @@ impl Services {
             }
         };
         let reply = self
-            .with_body_lease(ops, json!({"op": "look", "at": at}))
+            .with_body_lease(ops, "body/gaze", json!({"op": "look", "at": at}))
             .await;
         sent(&reply)
     }
@@ -532,10 +533,10 @@ impl Services {
     /// renewed) first. It is never given back by the services: it runs out by
     /// itself `LEASE_FOR` after the last call, and the door ends it with
     /// the connection. A lease the door says is lost is taken again, once.
-    async fn with_body_lease(&self, ops: &dyn DoorOps, request: Value) -> Value {
+    async fn with_body_lease(&self, ops: &dyn DoorOps, service: &str, request: Value) -> Value {
         let cell = self.lease_of(ops);
         for attempt in 0..2 {
-            if let Err(reply) = self.ensure_lease(ops, &cell).await {
+            if let Err(reply) = self.ensure_lease(ops, &cell, service).await {
                 return reply;
             }
             let reply = ops.op(request.clone()).await;
@@ -554,6 +555,7 @@ impl Services {
         &self,
         ops: &dyn DoorOps,
         cell: &tokio::sync::Mutex<Lease>,
+        service: &str,
     ) -> Result<(), Value> {
         let mut lease = cell.lock().await;
         let for_ms = u64::try_from(self.inner.lease_for.as_millis()).unwrap_or(20_000);
@@ -574,7 +576,7 @@ impl Services {
             *lease = Lease::default();
         }
         let taken = ops
-            .op(json!({"op": "lease.take", "parts": ["body"], "for_ms": for_ms, "why": "ros-style program"}))
+            .op(json!({"op": "lease.take", "parts": ["body"], "for_ms": for_ms, "why": format!("ros: {service}")}))
             .await;
         if Refusal::of(&taken).is_some() {
             return Err(taken);
@@ -1080,6 +1082,8 @@ mod tests {
             json!({"op": "look", "at": {"yaw": 10.0, "pitch": -5.0}})
         );
         assert_eq!(fake.asked("lease.take")[0]["parts"], json!(["body"]));
+        // The lease says what asked for it, as the owner's app shows it.
+        assert_eq!(fake.asked("lease.take")[0]["why"], json!("ros: body/gaze"));
         // Idle past its time the lease runs out by itself, and is taken
         // again for the next: never given back by the services.
         tokio::time::sleep(Duration::from_millis(400)).await;
