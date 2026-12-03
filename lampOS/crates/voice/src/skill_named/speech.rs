@@ -52,37 +52,34 @@ fn matches_ask(heard: &[String], ask: &[String]) -> bool {
 }
 
 fn aligned<'a>(heard: impl Iterator<Item = &'a String>, ask: &[String]) -> bool {
-    let mut changed = false;
     let mut anchor = false;
     for (at, (said, wanted)) in heard.zip(ask).enumerate() {
-        if said == wanted {
-            // A matching article, pronoun or courtesy alone cannot identify a skill.
-            anchor |= wanted.chars().count() >= 4
-                && !matches!(
-                    wanted.as_str(),
-                    "please"
-                        | "your"
-                        | "some"
-                        | "with"
-                        | "this"
-                        | "that"
-                        | "what"
-                        | "have"
-                        | "would"
-                        | "could"
-                );
-        } else {
-            // Keep the final object literal, except a clipped ending of a longer word.
-            // An exact verb alone must not turn "visit Anna" into "visit Anne".
-            if changed
-                || !near_word(said, wanted)
-                || (at + 1 == ask.len()
-                    && !(wanted.chars().count() >= 6 && wanted.starts_with(said.as_str())))
-            {
+        // Only the opening word may be mistranscribed. The rest identifies the target:
+        // "visit Joann" must never start "visit Joanne", even when a date follows the name.
+        if at == 0 && said != wanted {
+            if !near_word(said, wanted) {
                 return false;
             }
-            changed = true;
+            continue;
         }
+        if said != wanted {
+            return false;
+        }
+        // An article, pronoun or courtesy alone cannot identify a skill.
+        anchor |= wanted.chars().count() >= 4
+            && !matches!(
+                wanted.as_str(),
+                "please"
+                    | "your"
+                    | "some"
+                    | "with"
+                    | "this"
+                    | "that"
+                    | "what"
+                    | "have"
+                    | "would"
+                    | "could"
+            );
     }
     anchor
 }

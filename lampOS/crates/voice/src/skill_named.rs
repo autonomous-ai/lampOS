@@ -1348,8 +1348,7 @@ mod tests {
             json!({"name":"evening_plan","description":"Plan the evening."}),
             json!({"name":"pep_talk","description":"A pep talk."}),
         ]);
-        tools["asks"] =
-            json!({"evening_plan":["plan my evening","plan my night"],"desk_check":["visit Anne"]});
+        tools["asks"] = json!({"evening_plan":["plan my evening","plan my night"],"desk_check":["visit Anne","visit Joanne","call Joanna","visit Joanne tomorrow"]});
         let dir = skills_folder("desk-speech", tools.clone());
         let settings = crate::tools::Settings {
             skills: Some(dir.clone()),
@@ -1360,7 +1359,7 @@ mod tests {
         for line in [
             "A lamp. Play in my evening.",
             "Hello? Playing my evening.",
-            "Hey, Lamp. Please plan my evenin.",
+            "Hey, Lamp. Please plam my evening.",
             "HI LAMP, okay, playing my night!",
         ] {
             assert_eq!(
@@ -1380,7 +1379,11 @@ mod tests {
             "don't play in my evening",
             "never plan my evenin",
             "plan their evening",
+            "plan my evenin",
             "visit Anna",
+            "visit Joann",
+            "call Joann",
+            "visit Joann tomorrow",
             "my evening plan was to call a friend",
             "playing my evening instead please stop",
             "play in my evening and play music",
@@ -1388,6 +1391,7 @@ mod tests {
             "evening my plan",
         ] {
             assert_eq!(catalog.call(false, line, true), None, "{line}");
+            assert_eq!(cached.heard(line), None, "{line}");
         }
         for line in [
             "pep talk",
