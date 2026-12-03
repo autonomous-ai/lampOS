@@ -653,7 +653,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
-| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second on a lamp (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
+| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second where it is on (declared: at least every 500 ms) | off on a product lamp | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
@@ -759,7 +759,7 @@ Example values (made up from the type, not from a lamp):
 
 ### `camera/image`
 
-**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second on a lamp (declared: at least every 500 ms) · **Seen** not seen on the lamp read
+**Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second where it is on (declared: at least every 500 ms) · **Seen** off on a product lamp: on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the bridge's own channel, shows the eyes' newest frame without it, from their sight file
 
 The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes only with `LAMP_EYES_CAMERA_IMAGE=on` and `LAMP_BUS=on`, off unless set and in no product unit (#9416): while the camera is open, at most four a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
