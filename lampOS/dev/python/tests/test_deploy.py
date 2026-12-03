@@ -248,7 +248,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     assert (code, out) == (1, "deployed main: 1 file, 5 bytes, runs main.py\n")
     assert err == (
         "lm: the lamp couldn't start main: No such file or directory (os error 2); "
-        "the bridge will start it again; see lm logs main\n"
+        "the bridge will start it again; see lm logs main; lm stop main stops it while you fix and redeploy\n"
     )
     code, out, err = lm(capsys, "start", "main", "--lamp", at)
     assert (code, out) == (1, "") and err.startswith("lm: the lamp couldn't start main: No such file")
@@ -258,7 +258,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     code, out, err = lm(capsys, "deploy", str(folder), "--json", "--lamp", at)
     lines = [json.loads(line) for line in out.splitlines()]
     assert code == 1 and lines[0]["started"]["state"] == "restarting" and lines[1]["exit"] == 1
-    assert re.fullmatch(r"lm: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see lm logs main\n", err)
+    assert re.fullmatch(r"lm: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see lm logs main; lm stop main stops it while you fix and redeploy\n", err)
     apps.starts = "runs"
     apps.apps["main"]["state"] = "stopped"
     assert lm(capsys, "start", "main", "--lamp", at) == (0, "started main\n", "")
@@ -303,9 +303,9 @@ def test_lm_deploy_apps_logs_and_the_verbs(capsys, apps, bridge, tmp_path, monke
     assert lm(capsys, "start", "nudge", "--lamp", at) == (0, "started nudge\n", "")
     assert lm(capsys, "rm", "nudge", "--lamp", at) == (0, "removed nudge\n", "")
     code, _, err = lm(capsys, "rm", "nudge", "--lamp", at)
-    assert (code, err) == (1, "lm: apps/remove failed: no app nudge is deployed\n")
+    assert (code, err) == (1, "lm: apps/remove failed: no app nudge is deployed; run lm apps for deployed names, or lm deploy PATH to install it\n")
     code, _, err = lm(capsys, "logs", "nudge", "--lamp", at)
-    assert (code, err) == (1, "lm: apps/logs failed: no app nudge is deployed\n")
+    assert (code, err) == (1, "lm: apps/logs failed: no app nudge is deployed; run lm apps for deployed names, or lm deploy PATH to install it\n")
     code, _, err = lm(capsys, "deploy", str(tmp_path / "nowhere"), "--lamp", at)
     assert code == 2 and "no file or folder" in err
 
@@ -514,5 +514,31 @@ def test_lm_deploy_start_and_apps_say_a_finished_program_is_done(capsys, bridge,
     assert out.splitlines()[-2:] == ["[bridge] exited with code 0", "[bridge] finished (exit 0): not started again until apps/start"]
     # Deployed --always, an exit 0 starts it again: one that ends as it starts says so.
     code, out, err = lm(capsys, "deploy", "--always", str(tmp_path / "hello.py"), "--lamp", at)
-    assert code == 1 and re.fullmatch(r"lm: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see lm logs hello\n", err)
+    assert code == 1 and re.fullmatch(r"lm: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see lm logs hello; lm stop hello stops it while you fix and redeploy\n", err)
     assert [request.get("restart") for service, request in bridge.calls if service == "apps/deploy"] == [None, None, "always"]
+
+
+@pytest.mark.parametrize('command', ['deploy', 'start', 'stop', 'rm'])
+def test_interrupted_app_command_says_to_check_before_retrying(capsys, bridge, tmp_path, monkeypatch, command):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(lamp.Lamp, '_ask', interrupted)
+    path = tmp_path / 'hello.py'
+    path.write_text('pass\n')
+    target = str(path) if command == 'deploy' else 'hello'
+    code, out, err = lm(capsys, command, target, '--lamp', f'127.0.0.1:{bridge.port}', '--json')
+    assert code == 130 and json.loads(out)['exit'] == 130
+    assert 'run lm apps before retrying' in err
+    assert 'lm stop NAME stops it' in err
+
+
+def test_apps_explains_how_to_stop_a_crash_loop(capsys, bridge, tmp_path):
+    FakeApps(bridge, starts='exits')
+    at = f'127.0.0.1:{bridge.port}'
+    path = tmp_path / 'crash.py'
+    path.write_text('raise SystemExit(3)\n')
+    lm(capsys, 'deploy', str(path), '--lamp', at)
+    code, out, err = lm(capsys, 'apps', '--lamp', at)
+    assert code == 0 and 'restarting' in out
+    assert 'lm logs crash to see why' in err
+    assert 'lm stop crash stops restarts while you fix and redeploy' in err

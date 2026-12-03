@@ -236,6 +236,12 @@ the historical kit 0.1.28 captures below predate it.
 The launcher sets `LAMP_APP` to the deployed program's name; in Python,
 `lamp.deployed()` returns it.
 
+If it crashes, run `lm logs NAME` to see the error and `lm stop NAME` to stop
+the restarts. Fix the file, then deploy it again. Deploying the same name replaces
+the previous program. An endless loop also ends with `lm stop NAME`.
+If you interrupt a deploy, start, stop or removal, check `lm apps` before retrying:
+Ctrl-C stops your wait, and the lamp may still finish the request.
+
 For the focus-buddy showcase in the integration checkout, run `lm deploy lampOS/dev/showcase/focus-buddy` from the repository root (or `lm deploy dev/showcase/focus-buddy` from inside `lampOS/`).
 
 ```console

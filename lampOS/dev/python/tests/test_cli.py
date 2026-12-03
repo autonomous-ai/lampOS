@@ -752,7 +752,7 @@ def test_ctrl_c_before_a_one_shot_command_finished_is_never_success(capsys, brid
     monkeypatch.setattr(lamp.Lamp, "_ask", interrupted)
     code, out, err = lm(capsys, "call", "voice/say", '{"text": "Hi"}', "--lamp", at)
     assert (code, out) == (130, "")
-    assert err == "lm: interrupted before it finished: what was already sent may still be done on the lamp\n"
+    assert err == "lm: interrupted before it finished: what was already sent may still be done on the lamp; check the lamp's state before trying again\n"
     code, out, _ = lm(capsys, "move", LOOK, "--json", "--lamp", at)
     assert code == 130 and json.loads(out)["exit"] == 130
     monkeypatch.setattr(lamp.Listener, "__next__", interrupted)
@@ -760,7 +760,7 @@ def test_ctrl_c_before_a_one_shot_command_finished_is_never_success(capsys, brid
     # echo --once waits for one message: stopped before it came, it didn't finish (the RC1
     # developer's run: it exited 0).
     code, out, err = lm(capsys, "echo", "room/presence", "--once", "--lamp", at)
-    assert (code, out) == (130, "") and err.startswith("lm: interrupted before it finished")
+    assert (code, out) == (130, "") and err.startswith("lm: interrupted before a message arrived")
 
 
 def test_with_json_anywhere_a_command_line_argparse_refuses_is_json_too(capsys):

@@ -95,7 +95,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
-        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp", as_json)
+        if args.command in ("deploy", "start", "stop", "rm"):
+            next_step = "run lm apps before retrying; lm logs NAME shows errors and lm stop NAME stops it"
+        elif args.command == "slow":
+            next_step = "check lm echo tasks/status --once before submitting another task"
+        elif args.command == "echo":
+            return _fail(INTERRUPTED, "interrupted before a message arrived; run the command again to wait", as_json)
+        else:
+            next_step = "check the lamp's state before trying again"
+        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp; "
+                     + next_step, as_json)
     except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
@@ -1096,7 +1105,7 @@ def _not_running(status: Any, name: str) -> str | None:
     state, pid, last = status.get("state"), status.get("pid"), status.get("last_exit")
     if (state == "running" and pid is not None) or _finished(status):
         return None
-    see = f"see lm logs {name}"
+    see = f"see lm logs {name}; lm stop {name} stops it while you fix and redeploy"
     then = {"restarting": "the bridge will start it again", "stopped": "it is stopped"}.get(_cell(state), f"it is {_cell(state)}")
     if isinstance(last, dict) and last.get("error"):
         return f"the lamp couldn't start {name}: {last['error']}; {then}; {see}"
@@ -1130,6 +1139,11 @@ def _apps(args: argparse.Namespace) -> int:
     widths = [max(len(column), *(len(row[at]) for row in rows)) for at, column in enumerate(columns)]
     for row in [list(columns), *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    for each in found:
+        if isinstance(each, dict) and each.get("state") == "restarting":
+            name = _printable(each.get("name", "NAME"))
+            _note(f"{name} is restarting: run lm logs {name} to see why; "
+                  f"lm stop {name} stops restarts while you fix and redeploy")
     return OK
 
 
@@ -1281,9 +1295,12 @@ def _printable(value: Any) -> str:
 
 def _in_lm_words(text: str) -> str:
     """The library's hints, as lm's commands give them."""
-    return text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
+    text = text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
         "lamp.services() lists them", "lm ls --services lists them"
     )
+    if text.startswith("apps/") and "no app " in text and " is deployed" in text:
+        text += "; run lm apps for deployed names, or lm deploy PATH to install it"
+    return text
 
 
 def _size(size: int) -> str:
