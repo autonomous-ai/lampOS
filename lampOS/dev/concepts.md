@@ -40,8 +40,9 @@ say is said only when it answers `spoken` (else `dropped`, `expired`, `refused` 
 ## Kept values are not event history
 
 A `latest` topic gives a new listener its newest value at once; an `event` topic only what comes
-next, so listen first. Yours is an event unless `latest=True`; an event topic of yours leaves the
-bridge about 10 s after its last publisher.
+next, so listen first: `lamp.latest()` of an event topic is `None`. Yours is an event unless
+`latest=True`; an event topic of yours leaves the bridge about 10 s after its last publisher.
+Which kind each topic is: the [reference](reference/topics.md).
 
 ```text
                              time ──▶                    │ you start listening
