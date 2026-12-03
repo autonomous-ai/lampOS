@@ -277,6 +277,11 @@ pub struct Shared {
     peers: Mutex<HashMap<std::net::IpAddr, usize>>,
     /// When each address's refusal was last logged ([`refusal_due`]).
     refused_logged: Mutex<HashMap<std::net::IpAddr, Instant>>,
+    /// The `ros` connections each pairing holds now (`crate::ros_door`).
+    ros_places: crate::ros_door::Counts,
+    /// What a ROS-style session runs on, set once at start (`set_ros_layer`):
+    /// the feeds of the whole lamp, its bus and its service router.
+    ros_layer: OnceLock<crate::ros_door::Layer>,
     /// The manage helper's socket, root's, which installs, lists and
     /// removes pushed skills (`crate::push`).
     manage: Mutex<Option<PathBuf>>,
@@ -616,6 +621,8 @@ impl Shared {
             yes: Mutex::new(None),
             peers: Mutex::new(HashMap::new()),
             refused_logged: Mutex::new(HashMap::new()),
+            ros_places: crate::ros_door::Counts::default(),
+            ros_layer: OnceLock::new(),
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
@@ -1045,6 +1052,8 @@ impl Shared {
                 yes: Mutex::new(None),
                 peers: Mutex::new(HashMap::new()),
                 refused_logged: Mutex::new(HashMap::new()),
+                ros_places: crate::ros_door::Counts::default(),
+                ros_layer: OnceLock::new(),
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
@@ -1715,6 +1724,31 @@ impl Shared {
         *self.private.lock().expect("private") = Some(private);
     }
 
+    /// The ROS-style layer's own parts, once: its feeds (one for the lamp,
+    /// reading the privacy switch as the door does), the bus a client's own
+    /// topics go on, and the router of service calls.
+    pub fn set_ros_layer(
+        self: &Arc<Self>,
+        bus: Option<lamp_bus::Bus>,
+        router: Arc<dyn crate::ros::session::Router>,
+    ) {
+        let weak = Arc::downgrade(self);
+        let private: crate::ros::feeds::Private =
+            Arc::new(move || weak.upgrade().is_none_or(|shared| shared.is_private()));
+        let feeds = Arc::new(crate::ros::feeds::Feeds::new(
+            Arc::new(crate::ros::rules::AllowRules(
+                crate::ros::allow::Allow::built_in(),
+            )),
+            private.clone(),
+        ));
+        let _ = self.ros_layer.set(crate::ros_door::Layer {
+            feeds,
+            private,
+            bus,
+            router,
+        });
+    }
+
     fn is_private(&self) -> bool {
         self.private
             .lock()
@@ -1831,6 +1865,53 @@ impl Shared {
         }
     }
 
+    /// What `ros::session::run` is given for `client`: its grants as the door
+    /// holds them now, the lamp's name, and the layer's parts; none while the
+    /// layer is not set up or its door ops could not be made.
+    fn ros_ctx(
+        &self,
+        client: &str,
+        ops: Option<crate::ros_door::ConnOps>,
+        quiet: Duration,
+    ) -> Option<crate::ros::session::Ctx> {
+        let layer = self.ros_layer.get()?;
+        let ops: Arc<dyn crate::ros::session::DoorOps> = Arc::new(ops?);
+        let (lamp, grants) = {
+            let door = self.door.lock().expect("door");
+            let grants = door.clients().get(client)?.grants.clone();
+            (door.lamp_name(), grants)
+        };
+        Some(crate::ros::session::Ctx {
+            client: client.to_owned(),
+            grants,
+            lamp,
+            quiet,
+            private: layer.private.clone(),
+            ops,
+            router: layer.router.clone(),
+            feeds: layer.feeds.clone(),
+            bus: layer.bus.clone(),
+            reread: crate::ros::channels::REREAD_EVERY,
+        })
+    }
+
+    /// A connection made inside the lamp for `client`'s ROS-style session,
+    /// carrying its service calls as that client's own (`crate::ros_door`):
+    /// none if it could not be made.
+    pub async fn conn_ops(
+        self: &Arc<Self>,
+        client: &str,
+        app: Option<crate::app_socket::AppPeer>,
+        remote: bool,
+    ) -> Option<crate::ros_door::ConnOps> {
+        let (ours, theirs) = tokio::io::duplex(1 << 20);
+        let door = spawn_inside(self.clone(), ours, client.to_owned(), app, remote);
+        let (socket, _) = tokio_tungstenite::client_async("ws://door/v1", theirs)
+            .await
+            .ok()?;
+        crate::ros_door::ConnOps::attach(socket, door).await
+    }
+
     fn tell_client(&self, client: &str, event: &Value) {
         for each in self.open.lock().expect("open").values() {
             if each.client.as_deref() == Some(client) {
@@ -1850,6 +1931,22 @@ impl Shared {
             !ours
         });
     }
+}
+
+/// The door's own `connection()` for one in-process socket, run on its own
+/// task: not async itself, so `connection` never awaits its own future type.
+fn spawn_inside(
+    shared: Arc<Shared>,
+    stream: tokio::io::DuplexStream,
+    client: String,
+    app: Option<crate::app_socket::AppPeer>,
+    remote: bool,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        if let Ok(socket) = tokio_tungstenite::accept_async(stream).await {
+            connection(socket, shared, remote, None, false, app, Some(client)).await;
+        }
+    })
 }
 
 /// The TLS side of the door, from its certificate.
@@ -2149,7 +2246,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
             })
             .await;
             if let Ok(Some(socket)) = opened {
-                connection(socket, shared, remote, None, false, None).await;
+                connection(socket, shared, remote, None, false, None, None).await;
             }
         });
     }
@@ -2224,7 +2321,7 @@ pub async fn serve_agent(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, Some(client), false, None).await;
+                connection(socket, shared, false, Some(client), false, None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -2291,7 +2388,7 @@ pub async fn serve_run(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, None, true, None).await;
+                connection(socket, shared, false, None, true, None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -2397,7 +2494,7 @@ pub async fn serve_app_as(
             .await;
             if let Ok(Ok(socket)) = opened {
                 shared.apps.lock().expect("apps").1.connection(&name, true);
-                connection(socket, shared.clone(), false, None, false, Some(peer)).await;
+                connection(socket, shared.clone(), false, None, false, Some(peer), None).await;
                 let called = {
                     let mut apps = shared.apps.lock().expect("apps");
                     apps.1.connection(&name, false);
@@ -2439,8 +2536,9 @@ async fn connection<S>(
     local: Option<String>,
     run: bool,
     app: Option<crate::app_socket::AppPeer>,
+    inside: Option<String>,
 ) where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
     let reporter = run.then(|| shared.action_reporter());
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
@@ -2464,6 +2562,17 @@ async fn connection<S>(
         }
     };
     session.set_connection(id);
+    // A connection made inside the lamp for a ROS-style session's service
+    // calls: its client's, already helloed (`Door::begin_inside`).
+    let mut inside_grants = None;
+    if let Some(client) = &inside {
+        let mut door = shared.door.lock().expect("door");
+        door.begin_inside(&mut session, client);
+        inside_grants = door
+            .clients()
+            .get(client)
+            .map(|paired| paired.grants.clone());
+    }
     if remote {
         session.set_remote();
     }
@@ -2474,12 +2583,12 @@ async fn connection<S>(
     shared.open.lock().expect("open").insert(
         id,
         Open {
-            client: None,
+            client: inside.clone(),
             outbox,
             frames,
             events: BTreeSet::new(),
             phrases: Vec::new(),
-            grants: BTreeSet::new(),
+            grants: inside_grants.unwrap_or_default(),
             body_state,
         },
     );
@@ -2729,6 +2838,25 @@ async fn connection<S>(
                         let mut parts = shared.parts.lock().expect("parts");
                         door.handle(&mut session, &door_text, parts.as_mut(), now, wall)
                     };
+                    // A `ros` the door accepted takes a place of its pairing's
+                    // (4 at once): none left, the ok is never sent, and the
+                    // connection stays an ordinary one.
+                    let mut ros_place = None;
+                    if outcome.ros {
+                        match session.client().and_then(|client| shared.ros_places.take(client)) {
+                            Some(place) => ros_place = Some(place),
+                            None => {
+                                outcome.ros = false;
+                                let re = outcome.send.first().and_then(|reply| reply["re"].as_u64());
+                                let mut error = crate::protocol::Error::new(
+                                    crate::protocol::ErrorCode::Rate,
+                                    "this computer already holds its most ros connections",
+                                );
+                                error.retry_ms = Some(crate::ros_door::RETRY_MS);
+                                outcome.send = vec![crate::protocol::refused(re, &error)];
+                            }
+                        }
+                    }
                     if let (Some(say_id), Some(name)) = (say_id, session.app_name().map(str::to_owned))
                         && outcome
                             .send
@@ -2808,6 +2936,19 @@ async fn connection<S>(
                         shared.show_pair_cue();
                     }
                     if gone || outcome.close {
+                        break;
+                    }
+                    // After the ok has gone, the connection is the ROS-style
+                    // session's (`crate::ros_door`): no door op is read on it
+                    // again, and its place is given back when it ends.
+                    if ros_place.is_some() {
+                        let client = session.client().unwrap_or_default().to_owned();
+                        let ops = shared
+                            .conn_ops(&client, session.app_peer().cloned(), remote)
+                            .await;
+                        if let Some(ctx) = shared.ros_ctx(&client, ops, quiet) {
+                            crate::ros::session::run(&mut socket, ctx).await;
+                        }
                         break;
                     }
                     if session.client().is_some() {

@@ -31,7 +31,7 @@ pub const MOST_DEPTH: usize = 8;
 /// (`lamp_control::protocol`'s), then [`REMEMBER_GRANT`], an app's own. `net`
 /// and `logs` are manifest booleans, never grants, and a service's grant is
 /// never an app's own.
-pub const GRANTS: [&str; 18] = [
+pub const GRANTS: [&str; 19] = [
     "body",
     "light",
     "speak",
@@ -47,6 +47,7 @@ pub const GRANTS: [&str; 18] = [
     "notes",
     "speech",
     "volume",
+    "bus",
     REMEMBER_GRANT,
     TURNS_GRANT,
     REPORT_GRANT,

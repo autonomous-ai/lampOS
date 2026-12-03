@@ -163,6 +163,7 @@ impl ActionServer {
                 "service.write",
                 "speaker.stream",
                 "agent.task",
+                "ros",
             ],
             Self::Controls | Self::Voice => &[],
         };

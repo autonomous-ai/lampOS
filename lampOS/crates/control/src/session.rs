@@ -243,6 +243,10 @@ pub struct Session {
     /// whose cgroup the socket read (`crate::app_socket`). Its `hello` takes
     /// any well-formed client and signature; the grants are the manifest's.
     app: Option<crate::app_socket::AppPeer>,
+    /// An in-process connection made for a ROS-style session's service
+    /// calls (`crate::ros_door::ConnOps`): it is its client's, already
+    /// helloed, and takes neither `hello`, `pair` nor `ros`.
+    inside: bool,
 }
 
 /// What a computer beyond the lamp's own network is told when it asks for
@@ -324,6 +328,11 @@ pub struct Outcome {
     /// while no computer holds the light: the lamp may show it once, after
     /// this outcome's reply has gone (`LAMP_CONTROL_PAIR_CUE`).
     pub cue: bool,
+    /// A `ros` was accepted (the gate of `crate::ros_door` passed): after
+    /// this outcome's ok has gone, the connection stops reading door ops and
+    /// speaks Foxglove frames (`crate::ros_door`). Only the connection may
+    /// still refuse it, for the pairing's own cap.
+    pub ros: bool,
 }
 
 /// The door: pairing, the paired clients, the leases and the rates, shared
@@ -375,6 +384,9 @@ pub struct Door {
     /// Where a pushed skill's package is kept for the manage helper: none,
     /// and skill push is off on this lamp.
     push_folder: Option<PathBuf>,
+    /// The ROS-style session is on (`LAMP_CONTROL_ROS=on`, off unless set):
+    /// `ros` is refused `off` otherwise (`crate::ros_door`).
+    ros_on: bool,
     pushes: Pushes,
     /// Where a pushed app's package is staged for the apps' helper
     /// (`--apps-manage-socket`, [`crate::app_push`]): none, and app push is
@@ -539,6 +551,7 @@ impl Door {
             quiet: None,
             quiet_runs: false,
             push_folder: None,
+            ros_on: false,
             pushes: Pushes::default(),
             apps_staging: None,
             apps_on: false,
@@ -696,6 +709,17 @@ impl Door {
     }
 
     /// Skill push on, its packages kept in `folder` for the manage helper.
+    /// The lamp's name, as `hello` says it (`serverInfo`'s name).
+    pub fn lamp_name(&self) -> String {
+        self.lamp["name"].as_str().unwrap_or("lamp").to_owned()
+    }
+
+    /// The ROS-style session on or off (`LAMP_CONTROL_ROS`).
+    pub fn with_ros(mut self, on: bool) -> Self {
+        self.ros_on = on;
+        self
+    }
+
     pub fn with_push_folder(mut self, folder: PathBuf) -> Self {
         self.moves = Some(crate::pushed_moves::Moves::new(
             folder.join(crate::pushed_moves::MOVES_FOLDER),
@@ -883,6 +907,7 @@ impl Door {
             local: None,
             run_socket: false,
             app: None,
+            inside: false,
         };
         use base64::Engine as _;
         let welcome = json!({
@@ -908,6 +933,17 @@ impl Door {
         let (mut session, welcome) = self.open();
         session.run_socket = true;
         (session, welcome)
+    }
+
+    /// A connection made inside the lamp for `client`'s ROS-style session, whose
+    /// service calls it carries (`crate::ros_door::ConnOps`): its session is
+    /// `client`'s, with the grants its pairing (or its app's manifest) holds,
+    /// helloed without a key, for the one connection that already proved it.
+    /// Everything after is the door's own: grants, leases, rates, quiet hours.
+    pub fn begin_inside(&mut self, session: &mut Session, client: &str) {
+        session.client = Some(client.to_owned());
+        session.inside = true;
+        *self.open.entry(client.to_owned()).or_default() += 1;
     }
 
     /// A connection that came by the app socket, whose peer the socket has
@@ -1302,6 +1338,15 @@ impl Door {
             return outcome;
         }
         match &op {
+            Op::Pair { .. } | Op::Ros {} if session.inside => {
+                return reply_refused(
+                    Some(re),
+                    Error::new(
+                        ErrorCode::BadRequest,
+                        "this connection is the ROS-style session's own: it takes door ops, not pair or ros",
+                    ),
+                );
+            }
             Op::Pair { .. }
                 if session.local.is_some() || session.run_socket || session.app.is_some() =>
             {
@@ -1382,6 +1427,29 @@ impl Door {
                 .any(|grant| matches!(grant, Grant::Camera | Grant::Microphone | Grant::Speaker))
         {
             return refuse(ErrorCode::Refused, LOCAL_ONLY.to_owned());
+        }
+        // The ROS-style session (docs/ros-door.md): the door's own gate, at
+        // the top of the connection's life: `hello` said (above), `bus`
+        // held (above), the layer on, and a paired computer's or an app's
+        // connection (never the local agent's or a run's). The connection
+        // answers the ok and hands itself over, or refuses past the
+        // pairing's cap.
+        if let Op::Ros {} = &op {
+            if !self.ros_on {
+                return refuse(ErrorCode::Off, crate::ros_door::OFF.to_owned());
+            }
+            if session.local.is_some() || session.run_socket {
+                return refuse(
+                    ErrorCode::BadRequest,
+                    "this socket does not take ros: a paired computer's or an app's connection does"
+                        .to_owned(),
+                );
+            }
+            let mut held: Vec<String> = grants.iter().copied().map(Grant::wire).collect();
+            held.sort();
+            let mut outcome = ok(re, json!({"ros": crate::ros_door::ok(&held)}));
+            outcome.ros = true;
+            return outcome;
         }
         if let Op::ServiceRead { service, args } | Op::ServiceWrite { service, args } = &op {
             // Its grant is held (above); and it is a skill run's, by the run
@@ -2278,6 +2346,7 @@ pub fn limits(quiet: Option<lamp_local_time::QuietWindow>, rates_off: bool) -> V
             "notes": notes_limits(),
             "quiet_hours": quiet_hours_of(quiet),
             "ring": ring_limits(),
+            "ros": crate::ros_door::limits(),
         });
     }
     json!({
@@ -2297,6 +2366,7 @@ pub fn limits(quiet: Option<lamp_local_time::QuietWindow>, rates_off: bool) -> V
         "notes": notes_limits(),
         "quiet_hours": quiet_hours_of(quiet),
         "ring": ring_limits(),
+        "ros": crate::ros_door::limits(),
     })
 }
 
@@ -2616,6 +2686,62 @@ mod tests {
         );
         assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
         (door, session, fake)
+    }
+
+    /// The ROS-style session's gate (docs/ros-door.md): `ros` before
+    /// `hello` is `no_hello`; without the `bus` grant `no_grant`; with the
+    /// layer off (the default) `off`; with all three, ok and the hand-over
+    /// flag, the grants held and the caps said. Only then, and `hello`'s
+    /// `limits.ros` says the same caps.
+    #[test]
+    fn ros_is_refused_before_hello_without_bus_and_while_off_and_taken_otherwise() {
+        let computer = Computer::new(81);
+        let ros = r#"{"id":5,"op":"ros"}"#;
+        // Before hello: no_hello, whatever the lamp's switch.
+        let mut door = Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_ros(true);
+        let mut fake = Fake::default();
+        let (mut stranger, _) = door.open();
+        let outcome = door.handle(&mut stranger, ros, &mut fake, S, 1);
+        assert_eq!(code_of(&outcome), Some("no_hello"), "{outcome:?}");
+        assert!(!outcome.ros);
+        // Said hello, without bus: no_grant, naming it.
+        let (door_light, mut light, mut fake) = paired(&computer, &[Grant::Light]);
+        let mut door_light = door_light.with_ros(true);
+        let outcome = door_light.handle(&mut light, ros, &mut fake, 2 * S, 1);
+        assert_eq!(code_of(&outcome), Some("no_grant"), "{outcome:?}");
+        assert!(
+            reply(&outcome)["error"]["why"]
+                .as_str()
+                .unwrap()
+                .contains("bus")
+        );
+        assert!(!outcome.ros);
+        // With bus, the layer off (the default): off.
+        let (mut door_off, mut off, mut fake) = paired(&computer, &[Grant::Bus]);
+        let outcome = door_off.handle(&mut off, ros, &mut fake, 2 * S, 1);
+        assert_eq!(code_of(&outcome), Some("off"), "{outcome:?}");
+        assert!(!outcome.ros);
+        // With bus and the layer on: ok, handed over, and its caps said.
+        let (door_on, mut on, mut fake) = paired(&computer, &[Grant::Bus, Grant::Look]);
+        let mut door_on = door_on.with_ros(true);
+        let outcome = door_on.handle(&mut on, ros, &mut fake, 2 * S, 1);
+        assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
+        assert!(outcome.ros, "the connection is handed over after the ok");
+        assert_eq!(reply(&outcome)["re"], 5);
+        assert_eq!(reply(&outcome)["ros"]["protocol"], "foxglove.websocket.v1");
+        assert_eq!(reply(&outcome)["ros"]["grants"], json!(["bus", "look"]));
+        assert_eq!(reply(&outcome)["ros"]["caps"], crate::ros_door::limits());
+    }
+
+    /// `hello`'s `limits` lists the ROS-style session's caps, in both the
+    /// rates-on and the rates-off shapes, so an SDK keeps under them.
+    #[test]
+    fn hello_limits_list_the_ros_caps_with_the_rates_on_and_off() {
+        for off in [false, true] {
+            let told = limits(None, off);
+            assert_eq!(told["ros"], crate::ros_door::limits(), "rates off: {off}");
+            assert_eq!(told["ros"]["connections"], crate::server::PER_PEER_MAX);
+        }
     }
 
     /// The pairing cue (#7471): a computer paired for the first time says the
@@ -4856,6 +4982,39 @@ mod tests {
             net: false,
             doctor: Default::default(),
         }
+    }
+
+    /// The ROS-style session on the app socket (docs/ros-door.md): the same
+    /// op after the app's hello, its grants the manifest's. Before hello
+    /// `no_hello`; a manifest without `bus` `no_grant`; with `bus` and the
+    /// layer on, ok and handed over, `bus` among the grants it says; with the
+    /// layer off, `off`.
+    #[test]
+    fn an_app_takes_ros_only_with_bus_in_its_manifest_after_hello_and_with_the_layer_on() {
+        let hello =
+            json!({"id": 1, "op": "hello", "client": "c_0", "sig": crate::runs::hello_sig()})
+                .to_string();
+        let ros = r#"{"id":2,"op":"ros"}"#;
+        let run = |ros_on: bool, grants: &[Grant], say_hello: bool| {
+            let mut door =
+                Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_ros(ros_on);
+            let (mut session, _) = door.open_app(app_peer(grants));
+            if say_hello {
+                let said = door.handle(&mut session, &hello, &mut Fake::default(), S, 2);
+                assert_eq!(reply(&said)["ok"], true);
+            }
+            door.handle(&mut session, ros, &mut Fake::default(), 2 * S, 2)
+        };
+        let early = run(true, &[Grant::Bus], false);
+        assert_eq!(code_of(&early), Some("no_hello"), "{early:?}");
+        let without = run(true, &[Grant::Light], true);
+        assert_eq!(code_of(&without), Some("no_grant"), "{without:?}");
+        let off = run(false, &[Grant::Bus], true);
+        assert_eq!(code_of(&off), Some("off"), "{off:?}");
+        let taken = run(true, &[Grant::Bus, Grant::Look], true);
+        assert_eq!(reply(&taken)["ok"], true, "{taken:?}");
+        assert!(taken.ros);
+        assert_eq!(reply(&taken)["ros"]["grants"], json!(["bus", "look"]));
     }
 
     /// `remember` is an app's own grant: said in hello beside the door's,

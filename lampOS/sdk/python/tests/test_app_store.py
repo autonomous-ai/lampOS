@@ -10,6 +10,7 @@ import email.policy
 import io
 import json
 import os
+import re
 import stat
 import struct
 import tarfile
@@ -223,6 +224,37 @@ def test_an_app_folder_checks_and_packs_as_the_reader_takes_it(tmp_path):
 def test_the_check_refuses_what_the_reader_refuses(tmp_path, change, said):
     report = apps.check(make_app(tmp_path, **change))
     assert any(said in line for line in report.errors), report.errors
+
+
+def test_the_check_takes_the_bus_grant(tmp_path):
+    """"bus" (docs/ros-door.md): the ROS-style layer, a manifest grant like any of the door's
+    (app.py's GRANTS). What the lamp refuses it beside is the Rust reader's own rule (none: `bus`
+    reads only through the topics' own grants, never `report`'s "not beside" list), not read
+    here: this only checks the name is one the SDK knows, held with another real grant (`look`)."""
+    report = apps.check(make_app(tmp_path, grants=["speak", "hear", "look", "bus"]))
+    assert report.ok, report.errors
+
+
+_RUST_GRANTS = Path(__file__).resolve().parents[3] / "crates" / "skills" / "src" / "app_package.rs"
+
+
+def test_grants_matches_the_rust_arrays_names_and_order():
+    """`lamp_skills::app_package::GRANTS` (crates/skills/src/app_package.rs) is read back here, so
+    a name added to one and not the other (as `bus` almost was, landing beside #T16) fails a test
+    instead of a lamp and an SDK quietly disagreeing on what a manifest may ask."""
+    if not _RUST_GRANTS.exists():
+        pytest.skip("the Rust crates are not beside this copy")
+    text = _RUST_GRANTS.read_text()
+    array = re.search(r"pub const GRANTS: \[&str; \d+\] = \[(.*?)\];", text, re.DOTALL)
+    assert array, "GRANTS: [&str; N] = [...]; not found in app_package.rs"
+    constants = dict(re.findall(r'pub const (\w+): &str = "(\w+)";', text))
+    names = []
+    for entry in array.group(1).split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        names.append(entry[1:-1] if entry.startswith('"') else constants[entry])
+    assert names == list(apps.GRANTS)
 
 
 def test_a_loud_asset_and_a_broken_companion_skill_are_refused(tmp_path):
