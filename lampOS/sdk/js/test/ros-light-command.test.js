@@ -38,6 +38,7 @@ test('light/request is not a listed or readable topic, yet a client may publish 
 test('a claim is the light op: colour, level, pattern and for_ms from the lamp\'s clock, and the ring says it on light/drawn', async (t) => {
   const { fake, ros } = await start(t);
   const drawn = await ros.listen('light/drawn');
+  assert.deepEqual((await drawn.next()).value, { on: true, colour: 'orange', level: 2 }, 'the ring\'s kept light comes first');
   await until(() => [...fake.ros.sessions.values()].some((s) => s.subs.size), 'subscribed');
   ros.publish('light/request', claim('purple', 3, 5000, { pattern: 'breathe' }));
   await ros.flush();
@@ -51,6 +52,7 @@ test('for_ms is at most 30 s, and a claim already past gives the ring back to th
   const { fake, ros } = await start(t);
   fake.ros.addTopic('light/state', 'lamp_msgs/Light', 'latest', { on: true, colour: 'warm', level: 3 });
   const drawn = await ros.listen('light/drawn');
+  assert.deepEqual((await drawn.next()).value, { on: true, colour: 'orange', level: 2 }, 'the ring\'s kept light comes first');
   await until(() => [...fake.ros.sessions.values()].some((s) => s.subs.size), 'subscribed');
   ros.publish('light/request', claim('red', 5, 600_000));
   await until(() => fake.asked('light').length === 1, 'asked');

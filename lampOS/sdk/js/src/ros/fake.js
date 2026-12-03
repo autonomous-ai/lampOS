@@ -14,15 +14,38 @@
 // service that is not offered fails with `serviceCallFailure`.
 import * as wire from './wire.js';
 
-// The lamp's topics as the kit lists them: name -> [schemaName, kind, first kept value (null: none yet)].
+// The lamp's topics as the Python fake has them (lampos.ros.testing: the room, the body, the ring, the voice, the tasks): name -> [schemaName,
+// kind, first kept value (null: none yet)]. A smaller set than a lamp's (docs/ros-door.md lists them all): `ros.topics()` says which.
+const STAND = { name: ['base_yaw', 'shoulder', 'elbow', 'head_roll', 'head_pitch'], position: [-0.0138, 0.7731, 0.6765, -0.0092, -0.2393], velocity: [], effort: [], commanded: [] };
+export const LIMITS = Object.freeze({
+  joints: [
+    { name: 'base_yaw', min: 1564, max: 2524, home: 2044 },
+    { name: 'shoulder', min: 1628, max: 3061, folded: 2048, stand: 2641 },
+    { name: 'elbow', min: 1628, max: 2999, folded: 2048, stand: 2579 },
+    { name: 'head_roll', min: 2046, max: 2048, home: 2047 },
+    { name: 'head_pitch', min: 1864, max: 2029, home: 2014 },
+  ],
+  speed: 300.0, acceleration: 1800.0, force: 600, heat_stop: 69, stands: true,
+});
+export const BASE_LIGHT = Object.freeze({ on: true, colour: 'orange', level: 2 });
 export const DEFAULT_TOPICS = Object.freeze({
-  'body/joint_states': ['lamp_msgs/JointState', 'latest', { name: ['base_yaw', 'shoulder', 'elbow', 'head_roll', 'head_pitch'], position: [0, 0, 0, 0, 0] }],
-  'light/state': ['lamp_msgs/Light', 'latest', { on: true, colour: 'warm', level: 3 }],
-  'light/drawn': ['lamp_msgs/Light', 'latest', null],
-  'room/presence': ['lamp_msgs/Presence', 'latest', { people: 0 }],
+  'room/presence': ['lamp_msgs/RoomPresence', 'latest', { someone: true, nobody_s: 0, by: 'face' }],
+  'body/joint_states': ['lamp_msgs/JointState', 'latest', STAND],
+  'body/limits': ['lamp_msgs/BodyLimits', 'latest', LIMITS],
+  'body/gesture': ['lamp_msgs/BodyGesture', 'event', null],
+  'expression/state': ['lamp_msgs/ExpressionState', 'latest', {
+    stamp: { clock_id: 'boot-1203', at_us: 5_000_000_000, seq: 1 }, enabled: true, behaviours: ['breathing'], missing: [], warnings: [], body: true, light: true, asleep: false,
+  }],
+  'expression/sleep_claim': ['lamp_msgs/ExpressionSleepClaim', 'latest', { skill: 'night-sleep', on: true }],
+  'air/state': ['lamp_msgs/AirState', 'latest', { co2_ppm: 612 }],
+  'light/state': ['lamp_msgs/Light', 'latest', BASE_LIGHT],
+  'light/drawn': ['lamp_msgs/Light', 'latest', BASE_LIGHT],
+  'light/reached': ['lamp_msgs/LightReached', 'event', null],
+  'light/outranked': ['lamp_msgs/LightOutranked', 'event', null],
   'voice/heard': ['lamp_msgs/Speech', 'event', null],
   'voice/said': ['lamp_msgs/Speech', 'event', null],
   'voice/state': ['lamp_msgs/VoiceState', 'latest', { state: 'idle' }],
+  'tasks/status': ['lamp_msgs/TaskStatus', 'latest', { store_id: '0123456789abcdef0123456789abcdef', run: 1, tasks: [] }],
 });
 
 export const DEFAULT_SERVICES = Object.freeze(['dev/echo', 'voice/say', 'body/mood', 'body/gaze', 'light/request', 'think/fast', 'think/slow']);
@@ -43,8 +66,27 @@ export class RosBridge {
     this.called = [];            // { name, request }
     this.commands = new Map();   // topic -> (message, { ws }) => null | 'why not'
     for (const [topic, [schemaName, kind, kept]] of Object.entries(topics)) this.addTopic(topic, schemaName, kind, kept);
-    for (const name of services) this.service(name, name === 'dev/echo' ? (request) => request : () => ({}));
+    for (const name of services) this.service(name, this.defaultService(name));
     for (const [topic, hz] of Object.entries(streams)) this.stream(topic, hz);
+  }
+
+  // What a service answers until a test gives it another: the Python fake's: a say is `spoken`, a gesture or move is `sent` and the body
+  // says it began and was over on body/gesture, an echo is its request.
+  defaultService(name) {
+    if (name === 'dev/echo') return (request) => request;
+    if (name === 'voice/say') return () => ({ outcome: 'spoken' });
+    if (name === 'body/mood') {
+      return (request) => {
+        const played = request.gesture ?? request.move?.name;
+        if (played && this.channels.has('body/gesture')) {
+          const say = (state) => this.publish('body/gesture', { name: played, state });
+          const timer = setTimeout(() => { this.publish('body/gesture', { name: 'idle', state: 'began' }); say('began'); const over = setTimeout(() => say('over'), 20); over.unref(); }, 10);
+          timer.unref();
+        }
+        return { sent: true };
+      };
+    }
+    return () => ({});
   }
 
   // Says a little different message on `topic` `hz` times a second, until close().
@@ -59,12 +101,23 @@ export class RosBridge {
 
   addTopic(topic, schemaName = 'json', kind = 'event', kept = null) {
     const known = this.channels.get(topic);
-    if (known) return known;
+    if (known) {
+      if (kept !== null) known.kept = kept;       // a test says what the topic keeps: that is what it keeps
+      return known;
+    }
     const channel = { id: this.nextChannel, topic, schemaName, kind, kept };
     this.nextChannel += 1;
     this.channels.set(topic, channel);
     for (const ws of this.sessions.keys()) this.send(ws, wire.advertise([channel]));
     return channel;
+  }
+
+  // The lamp has no such topic any more: told to every connection (a test of a lamp without a body, a clock...).
+  removeTopic(topic) {
+    const channel = this.channels.get(topic);
+    if (!channel) return;
+    this.channels.delete(topic);
+    for (const ws of this.sessions.keys()) this.send(ws, wire.unadvertise([channel.id]));
   }
 
   // A command topic: a client may advertise and publish on it; nothing is listed or kept, and each message goes to `handler` (null: taken,

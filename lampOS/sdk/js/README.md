@@ -685,6 +685,8 @@ await ros.flush();
 await ros.close();
 ```
 
+This needs the `bus` grant on the pairing (the owner ticks it in the app) and the layer on at the lamp (`LAMP_CONTROL_ROS=on` for `lamp-control`; it is off by default, and off on the virtual lamp until you set it); without either `connect()` is refused `no_grant` or `off`.
+
 The calls, each as the Python SDK's `lampos.ros` (the same names in camelCase, timeouts in milliseconds, a Promise where Python blocks):
 
 - `ros.topics()`, `ros.services()`: what the lamp has now.
@@ -704,7 +706,7 @@ The calls, each as the Python SDK's `lampos.ros` (the same names in camelCase, t
 
 `examples/ros-latency.js` measures the layer on a lamp: connect, a subscribe's first message, the steady rate and largest gap of `body/joint_states` and `room/presence`, a service call's round trip, and a publish on `demo/ping` read back on a second connection; each min / median / max over `--runs` (20), with its boundaries printed under the table. It is silent (`body/gaze` and `light/request`) unless you add `--speak`. `ros.trace = (event) => ...` is the hook it reads frames through.
 
-In tests, `FakeLamp` from `lampos/testing` answers the op `ros` as a kit-style bridge: `await fake.connectRos()` returns a connected `ros`; `fake.ros.publish(topic, message)`, `fake.ros.service(name, handler)`, `fake.ros.calls(name)` and `fake.ros.heard(topic)` drive and read it. Its default grants include `bus`; without it the op is refused `no_grant`, as on a lamp.
+In tests, `FakeLamp` from `lampos/testing` answers the op `ros` as a kit-style bridge, with the Python fake's own topics and values, so every call above works on `await fake.connectRos()` as it stands: `room/presence` (`{ someone, nobody_s, by }`), `body/joint_states`, `body/limits`, `body/gesture`, `expression/state` (the lamp's clock) and `expression/sleep_claim`, `air/state`, `light/state` and `light/drawn` (kept: orange, level 2), `light/reached`, `light/outranked`, `voice/heard`, `voice/said`, `voice/state` and `tasks/status`; and the services `voice/say` (answers `{ outcome: 'spoken' }`), `body/mood` (a gesture or move is answered `{ sent: true }` and the body says it began and was over on `body/gesture`), `body/gaze`, `light/request`, `think/fast`, `think/slow` and `dev/echo`. That is fewer topics than a lamp has (`ros.topics()` says which exist; docs/ros-door.md lists them all). `fake.ros.publish(topic, message)`, `fake.ros.service(name, handler)`, `fake.ros.addTopic(topic, type, kind, kept)`, `fake.ros.removeTopic(topic)`, `fake.ros.calls(name)` and `fake.ros.heard(topic)` drive and read it. `light/request` is a command topic: not listed, and a publish on it is the fake's `light` op (refused as the op is, with an error status). Its default grants include `bus`; without it the op is refused `no_grant`, as on a lamp.
 
 ## Reference
 
