@@ -76,6 +76,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `notes` | `notes.set`, `notes.get`, `notes.delete`, `notes.list`: its own small key/value notes kept on the lamp, which survive restarts and go with its revoke ("Notes" below) |
 | `volume` | `volume`, the `volume` state and `volume.changed`: the speaker's volume alone, never a sound. `speak` holds it too (`Grant::held_in`), so a client granted `speak` sets the volume as before; a skill a trigger starts may hold `volume` and still tell only through the lamp's told answer (#8610, [skills.md](skills.md)) |
 | `agent` | `agent.task`, `task.progress`, `task.done`: tasks for the lamp's own agent (OpenClaw or Hermes, whichever is its default), and the news of the tasks this computer started ("A task for the lamp's agent"). Never ticked by default and never in a default list; the owner giving it in the app is the owner's consent, in place of the spoken yes a task needs otherwise. The pairing screen's words: "Start tasks on the lamp's own agent (OpenClaw)" |
+| `bus` | `ros`: the ROS-style session. After `hello` and the ok the connection speaks Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON text frames) and no door op; what the computer may list, read and call is the lamp's allow-list for its other grants (docs/ros-door.md), never the camera, the microphone or what is heard. Never ticked by default and never in a default list; given by the owner in the app, who can take it back or leave it out of a pairing. An installed app asks it in its manifest. The pairing screen's words: "Read the lamp's topics and call its services in the ROS style" |
 
 **Events**, pushed to a client that subscribed:
 
@@ -132,6 +133,7 @@ lamp-control reads each topic on its own thread. A state topic's message that sa
 | `turn.start` | `prompt` (optional) | `say.sock` `{turn: "start"}`, with its prompt as `text` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
 | `agent.task` | `text` | lamp-tasks' socket: the task prepared, then confirmed, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
+| `ros` | | none: the door's own gate answers, then hands the connection to the ROS-style session (`crate::ros_door`; docs/ros-door.md). `no_hello` before `hello`, `no_grant` without `bus`, `off` unless `LAMP_CONTROL_ROS=on`, `rate` past 4 `ros` connections of one pairing (`retry_ms`); the ok says `ros`: the protocol, the grants held and the caps (`hello`'s `limits.ros`). Both listeners: the TLS door and the app socket (an app's grants are its manifest's) | `bus` | no |
 | `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (`{"cancel":true}` on the say socket connection that asked it; the voice lets a waiting one go and cuts a playing one, that turn alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
@@ -815,6 +817,7 @@ folded, may wait up to that long for its first motion to begin.
 | `turn.end` | —; only a turn this computer started | `speak` | — |
 | `listen.set` | `on`: `true` or `false` | `hear` | — |
 | `agent.task` | `text`: 1 to 2000 characters (Unicode scalar values), not only white space | `agent` | — |
+| `ros` | — | `bus` | — |
 | `skill.push` | `name` (a skill's, `a-z0-9-`, ≤ 64), `sha256` (64 hex), `size` 1–1,048,576, `part` from 0, `parts` 1–32, `data` (base64, ≤ 49,152 chars) | `skills` | — |
 | `skill.list` | — | `skills` | — |
 | `camera.snapshot` | — | `camera` | — |

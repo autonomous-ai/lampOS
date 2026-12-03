@@ -726,12 +726,12 @@ fn the_name_rules_are_the_texts_and_a_clip_may_be_quiet() {
     assert!(!app_package::app_name_ok(&"a".repeat(25)));
     assert!(!app_package::app_name_ok("-a"));
     assert!(!app_package::app_name_ok("a_b"));
-    assert_eq!(app_package::GRANTS.len(), 18);
+    assert_eq!(app_package::GRANTS.len(), 19);
     // `remember` is an app's own grant (apps.remember), never the door's plain
     // one a computer is paired with: the first after the door's 15, then
     // Lamp Doctor's two, also an app's own (#8726).
-    assert_eq!(app_package::GRANTS[15], app_package::REMEMBER_GRANT);
-    assert_eq!(app_package::GRANTS[16..], app_package::DOCTOR_GRANTS);
+    assert_eq!(app_package::GRANTS[16], app_package::REMEMBER_GRANT);
+    assert_eq!(app_package::GRANTS[17..], app_package::DOCTOR_GRANTS);
 }
 
 #[test]

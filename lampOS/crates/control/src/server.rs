@@ -277,6 +277,8 @@ pub struct Shared {
     peers: Mutex<HashMap<std::net::IpAddr, usize>>,
     /// When each address's refusal was last logged ([`refusal_due`]).
     refused_logged: Mutex<HashMap<std::net::IpAddr, Instant>>,
+    /// The `ros` connections each pairing holds now (`crate::ros_door`).
+    ros_places: crate::ros_door::Counts,
     /// The manage helper's socket, root's, which installs, lists and
     /// removes pushed skills (`crate::push`).
     manage: Mutex<Option<PathBuf>>,
@@ -616,6 +618,7 @@ impl Shared {
             yes: Mutex::new(None),
             peers: Mutex::new(HashMap::new()),
             refused_logged: Mutex::new(HashMap::new()),
+            ros_places: crate::ros_door::Counts::default(),
             manage: Mutex::new(None),
             apps_manage: Mutex::new(None),
             task_yes: Mutex::new(None),
@@ -1045,6 +1048,7 @@ impl Shared {
                 yes: Mutex::new(None),
                 peers: Mutex::new(HashMap::new()),
                 refused_logged: Mutex::new(HashMap::new()),
+                ros_places: crate::ros_door::Counts::default(),
                 manage: Mutex::new(None),
                 apps_manage: Mutex::new(None),
                 task_yes: Mutex::new(None),
@@ -2729,6 +2733,25 @@ async fn connection<S>(
                         let mut parts = shared.parts.lock().expect("parts");
                         door.handle(&mut session, &door_text, parts.as_mut(), now, wall)
                     };
+                    // A `ros` the door accepted takes a place of its pairing's
+                    // (4 at once): none left, the ok is never sent, and the
+                    // connection stays an ordinary one.
+                    let mut ros_place = None;
+                    if outcome.ros {
+                        match session.client().and_then(|client| shared.ros_places.take(client)) {
+                            Some(place) => ros_place = Some(place),
+                            None => {
+                                outcome.ros = false;
+                                let re = outcome.send.first().and_then(|reply| reply["re"].as_u64());
+                                let mut error = crate::protocol::Error::new(
+                                    crate::protocol::ErrorCode::Rate,
+                                    "this computer already holds 4 ros connections",
+                                );
+                                error.retry_ms = Some(crate::ros_door::RETRY_MS);
+                                outcome.send = vec![crate::protocol::refused(re, &error)];
+                            }
+                        }
+                    }
                     if let (Some(say_id), Some(name)) = (say_id, session.app_name().map(str::to_owned))
                         && outcome
                             .send
@@ -2808,6 +2831,14 @@ async fn connection<S>(
                         shared.show_pair_cue();
                     }
                     if gone || outcome.close {
+                        break;
+                    }
+                    // After the ok has gone, the connection is the ROS-style
+                    // session's (`crate::ros_door`): no door op is read on it
+                    // again, and its place is given back when it ends.
+                    if ros_place.is_some() {
+                        let lamp = shared.door.lock().expect("door").lamp_name();
+                        crate::ros_door::hand_over(&mut socket, &lamp, quiet).await;
                         break;
                     }
                     if session.client().is_some() {
