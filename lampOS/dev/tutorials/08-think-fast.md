@@ -35,6 +35,7 @@ Answer: Hello
 
 On `lm sim` it prints `Answer: Time for a short walk.`
 Add `persona=False` for a plain model answer.
-An answer takes about a second. Don't call it for every message.
+`lm sim` answers at once. A lamp needs time for the model. Ask for light first with
+`lamp.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.
 
 Next → [Think slow](09-think-slow.md)

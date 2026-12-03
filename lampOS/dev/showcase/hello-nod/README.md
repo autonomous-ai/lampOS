@@ -17,6 +17,15 @@ export LAMP=lamp-xxxx.local
 python main.py
 ```
 
+On `lm sim`, send these from a second terminal while the program runs:
+
+```sh
+lm pub room/presence '{"someone": false, "nobody_s": 90}'
+lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}'
+```
+
+The return needs `"by": "face"` to trigger a nod.
+
 ## The code
 
 ```python
