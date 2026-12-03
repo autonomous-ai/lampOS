@@ -95,7 +95,8 @@ a run of at least 30 seconds resets that delay. Use
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.
-- **Simulated lamp:** `lm sim` doesn't run Physical Skills yet; push them to a real lamp.
+- **Simulated lamp:** `lm sim` has no camera, microphone or Physical Skills, and nothing moves or speaks;
+  programs that sense the room, and Physical Skills, need a real lamp.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
 library version, `lm doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
