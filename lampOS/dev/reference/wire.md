@@ -99,7 +99,7 @@ The answer comes back the same way with `3` as its first byte, and the response 
 request was: read the length at byte 9, and the JSON starts that many bytes after byte 13. A
 slow call holds up nothing: tell answers apart by call id. An answer takes a lamp's time:
 `voice/say` answers when the words are spoken, seconds later. When the bridge can't carry the
-call (no such service, a request that is not JSON), text comes instead, and a `status` with it:
+call (no such service, a request that is not JSON), text comes instead:
 
 ```json
 {"op": "serviceCallFailure", "serviceId": 6, "callId": 1, "message": "there is no such service"}
