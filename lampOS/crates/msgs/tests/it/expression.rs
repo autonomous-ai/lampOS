@@ -100,6 +100,7 @@ fn every_new_wire_type_round_trips_and_ignores_future_fields() {
     gaze.check().unwrap();
     roundtrip(&gaze);
     let body = ExpressionBody {
+        name_ack: None,
         lease: lease(),
         offsets: BodyOffsets::ZERO,
         hold: false,
@@ -108,6 +109,7 @@ fn every_new_wire_type_round_trips_and_ignores_future_fields() {
     body.check().unwrap();
     roundtrip(&body);
     let light = ExpressionLight {
+        name_ack: None,
         lease: lease(),
         setting: Light::new(true, "warm", 3).unwrap(),
         face: ExpressionFace::Listening,
@@ -246,6 +248,7 @@ fn finite_si_offsets_and_normalized_gaze_are_checked_at_the_boundary() {
         .is_ok()
     );
     let mut body = ExpressionBody {
+        name_ack: None,
         lease: lease(),
         offsets: BodyOffsets::ZERO,
         hold: false,
@@ -276,6 +279,7 @@ fn finite_si_offsets_and_normalized_gaze_are_checked_at_the_boundary() {
 #[test]
 fn off_setting_stays_off_and_shadow_reports_cannot_claim_outputs() {
     let mut light = ExpressionLight {
+        name_ack: None,
         lease: lease(),
         setting: Light::new(false, "blue", 2).unwrap(),
         face: ExpressionFace::Speaking,
@@ -307,6 +311,30 @@ fn off_setting_stays_off_and_shadow_reports_cannot_claim_outputs() {
     state.request = Some(2);
     state.behaviours = vec!["many".into(); 33];
     assert!(state.check().is_err());
+}
+
+#[test]
+fn name_ack_is_optional_and_cannot_carry_nonfinite_or_out_of_range_values() {
+    let mut light = ExpressionLight {
+        name_ack: None,
+        lease: lease(),
+        setting: Light::new(true, "blue", 2).unwrap(),
+        face: ExpressionFace::Listening,
+        brightness: 0.4,
+    };
+    let old_wire = serde_json::to_value(&light).unwrap();
+    assert!(old_wire.get("name_ack").is_none());
+    assert_eq!(
+        serde_json::from_value::<ExpressionLight>(old_wire).unwrap(),
+        light
+    );
+    light.name_ack = Some(0.5);
+    light.check().unwrap();
+    roundtrip(&light);
+    for share in [f32::NAN, f32::INFINITY, -0.01, 1.01] {
+        light.name_ack = Some(share);
+        assert!(light.check().is_err());
+    }
 }
 
 #[test]
@@ -357,4 +385,49 @@ fn invalid_playout_levels_intervals_and_identity_are_refused() {
         .check()
         .is_err()
     );
+}
+
+#[test]
+fn body_name_ack_is_optional_old_reader_compatible_bounded_and_absent_on_hold() {
+    #[derive(serde::Deserialize)]
+    struct OldBody {
+        lease: ExpressionLease,
+        offsets: BodyOffsets,
+        hold: bool,
+        #[serde(default)]
+        gaze: Option<ExpressionGaze>,
+    }
+    let mut body = ExpressionBody {
+        lease: lease(),
+        offsets: BodyOffsets::ZERO,
+        hold: false,
+        gaze: None,
+        name_ack: None,
+    };
+    let old_wire = serde_json::to_value(&body).unwrap();
+    assert!(old_wire.get("name_ack").is_none());
+    assert_eq!(
+        serde_json::from_value::<ExpressionBody>(old_wire).unwrap(),
+        body
+    );
+    for share in [0.0, 0.5, 1.0] {
+        body.name_ack = Some(share);
+        body.check().unwrap();
+        roundtrip(&body);
+        let old: OldBody = serde_json::from_value(serde_json::to_value(&body).unwrap()).unwrap();
+        assert_eq!(old.lease, body.lease);
+        assert_eq!(old.offsets, body.offsets);
+        assert_eq!(old.hold, body.hold);
+        assert_eq!(old.gaze, body.gaze);
+        body.hold = true;
+        assert!(body.check().is_err());
+        body.hold = false;
+    }
+    for share in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.01, 1.01] {
+        body.name_ack = Some(share);
+        assert!(body.check().is_err());
+    }
+    body.name_ack = None;
+    body.hold = true;
+    body.check().unwrap();
 }

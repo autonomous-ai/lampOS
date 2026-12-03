@@ -669,6 +669,61 @@ impl Face {
         self.flash_safe(frame, now_us, ceiling)
     }
 
+    /// Local presentation priority, shared with the cue gate before render.
+    /// A suppressed cue must be consumed, not merely hidden until release.
+    pub(crate) fn name_ack_allowed(&self, mood: Mood) -> bool {
+        self.lit.on
+            && matches!(mood, Mood::Resting | Mood::Listening)
+            && self.pixels.is_none()
+            && self.pattern.is_none()
+            && self.fade_us.is_none()
+            && self.held.is_none()
+            && self.held_us.is_none()
+    }
+
+    /// Optional small brightening, under the person's own level and the
+    /// same flash bound. No amplitude takes the original render path exactly.
+    /// The cue does not alter the ordinary face's easing target.
+    pub(crate) fn render_name_ack(
+        &mut self,
+        mood: Mood,
+        level: u8,
+        now_us: u64,
+        ceiling: u8,
+        amplitude: Option<f32>,
+    ) -> [Rgb; PIXEL_COUNT] {
+        let Some(amplitude) = amplitude
+            .filter(|a| a.is_finite() && *a > 0.0 && *a <= 1.0)
+            .filter(|_| self.name_ack_allowed(mood))
+        else {
+            return self.render(mood, level, now_us, ceiling);
+        };
+        self.drew_own = false;
+        let mut frame = self.render_face(mood, level, now_us, ceiling);
+        let (base, breath) = LEVEL_GLOW[usize::from(self.lit.level.clamp(1, LEVELS)) - 1];
+        let top = ((base + breath) * f32::from(ceiling)).floor();
+        // At most six percent of the existing cap, only in headroom beneath
+        // the person's selected level. A brighter ordinary listening face is
+        // left unchanged, never brightened past that setting by this cue.
+        let rise = 0.06 * amplitude * f32::from(ceiling);
+        let brighten = |value: u8| {
+            (f32::from(value) + rise.min((top - f32::from(value)).max(0.0)))
+                .floor()
+                .min(f32::from(ceiling)) as u8
+        };
+        for pixel in &mut frame {
+            // Scale existing channels equally; a black pixel stays black.
+            let peak = pixel.red.max(pixel.green).max(pixel.blue);
+            if peak > 0 {
+                let gain = f32::from(brighten(peak)) / f32::from(peak);
+                pixel.red = (f32::from(pixel.red) * gain).floor() as u8;
+                pixel.green = (f32::from(pixel.green) * gain).floor() as u8;
+                pixel.blue = (f32::from(pixel.blue) * gain).floor() as u8;
+            }
+        }
+        self.flash_safe(frame, now_us, ceiling)
+    }
+
     fn render_face(
         &mut self,
         mood: Mood,

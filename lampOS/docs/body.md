@@ -4580,3 +4580,10 @@ trajectory. It reports Ready only from fresh physically settled samples, not
 from pause or the trajectory fraction. The inhibit lasts until reboot, including
 across a body-service restart. See [the protocol and proof](unplug.md); no lamp
 validation is claimed yet.
+
+
+## Silent name acknowledgement experiment
+
+[#9315](name-ack.md) adds a default-off, explicitly score-gated head lift and
+ring envelope. It preserves the 2.5 s speech carry. No acoustic bearing is
+invented; physical timing and false-perk qualification remain required.

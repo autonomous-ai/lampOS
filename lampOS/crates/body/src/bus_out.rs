@@ -1287,6 +1287,7 @@ mod tests {
 
     fn glimpse(step: u64) -> Glimpse {
         Glimpse {
+            name_ack_allowed: false,
             gesture_began: false,
             unplug_safe: false,
             unplug_unsafe: None,

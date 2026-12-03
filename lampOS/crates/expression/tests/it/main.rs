@@ -9,6 +9,7 @@ mod catalogue_rest;
 mod engine;
 mod forward;
 mod local_time;
+mod name_ack;
 mod program;
 mod recent_playout;
 mod recent_playout_replay;

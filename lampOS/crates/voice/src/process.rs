@@ -1991,6 +1991,10 @@ fn worker_command(
             role,
             var(lamp_msgs::SHUTDOWN_SWITCH).as_deref(),
         ))
+        .envs(name_ack_worker_environment(
+            role,
+            var(lamp_body::name_ack::ENVIRONMENT).as_deref(),
+        ))
         .envs(night_worker_environment(
             role,
             var(crate::ring_night::ENVIRONMENT).as_deref(),
@@ -3781,6 +3785,15 @@ fn shutdown_worker_environment(
         .then_some((lamp_msgs::SHUTDOWN_SWITCH, "on"))
 }
 
+// Silent acknowledgement belongs only to the ring child, and only exact on.
+fn name_ack_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((lamp_body::name_ack::ENVIRONMENT, "on"))
+}
+
 // The night's asleep face (#3748), the same narrow way: the exact `on`, to
 // the ring only, which eases its resting face into it.
 fn night_worker_environment(
@@ -5401,6 +5414,7 @@ mod tests {
                     crate::second_provider::worker::SCOPED_CONTEXT_ENVIRONMENT,
                     lamp_body::unplug::ENVIRONMENT,
                     lamp_msgs::SHUTDOWN_SWITCH,
+                    lamp_body::name_ack::ENVIRONMENT,
                     crate::ring_night::ENVIRONMENT,
                     crate::ring_update::ENVIRONMENT,
                     crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT,
@@ -5994,6 +6008,7 @@ mod tests {
                 "ring",
                 vec![
                     "LAMP_DID_RING=on",
+                    "LAMP_NAME_ACK_NONVERBAL=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
                     "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
@@ -6345,3 +6360,28 @@ pub(crate) mod ring_startup_tests;
 
 #[cfg(test)]
 mod switch_census_tests;
+
+#[cfg(test)]
+mod name_ack_worker_tests {
+    use super::name_ack_worker_environment;
+    use std::ffi::OsStr;
+    #[test]
+    fn name_ack_only_exact_on_reaches_only_ring() {
+        for role in ["ring", "capture", "speaker", "provider", "body"] {
+            for value in [
+                None,
+                Some(""),
+                Some("off"),
+                Some("1"),
+                Some("ON"),
+                Some("on"),
+            ] {
+                assert_eq!(
+                    name_ack_worker_environment(role, value.map(OsStr::new)),
+                    (role == "ring" && value == Some("on"))
+                        .then_some((lamp_body::name_ack::ENVIRONMENT, "on"))
+                );
+            }
+        }
+    }
+}

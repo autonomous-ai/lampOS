@@ -2476,7 +2476,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             limits.strain_guard
         );
     }
+    // Both intake and post-arbitration feedback run on the servo thread.
+    let expression: std::cell::RefCell<Option<lamp_body::expression_in::ExpressionIn>> =
+        std::cell::RefCell::new(None);
     let watch = |glimpse: &lamp_body::body::Glimpse| {
+        if let Some(expression) = expression.borrow_mut().as_mut() {
+            expression.observe_motion(lamp_ipc::monotonic_us(), glimpse.name_ack_allowed);
+        }
         seated_now.set(glimpse.seated.is_some() || glimpse.rest_waits.is_some());
         // #7281: one line as it is seated, on a thread of its own; in the
         // quiet hours the seated pose says it.
@@ -2898,13 +2904,15 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             })
         })
         .transpose()?;
-    // What Expression asks of the head, if the unit says so. Looked at
-    // each step and never waited for (docs/expression.md).
-    let mut expression = lamp_body::expression_in::ExpressionIn::from_environment(|why| {
+    // Keep the ordinary reader's startup at its original point in setup.
+    *expression.borrow_mut() = lamp_body::expression_in::ExpressionIn::from_environment(|why| {
         eprintln!("lamp-body: {why}")
     });
     // The lamp's name, heard, if it is to turn to a call.
-    let mut name = if arguments.look_at_name {
+    let mut name = if lamp_body::name_ack::legacy_call_enabled(
+        arguments.look_at_name,
+        lamp_body::name_ack::enabled(),
+    ) {
         // `LAMP_NAME_WORDLESS_BAR=on` (#5385): only a sure hearing.
         let bar = lamp_body::name_in::bar_from(
             std::env::var(lamp_body::name_in::WORDLESS_ENVIRONMENT)
@@ -2947,16 +2955,20 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let replace = gesture_replace.take() && gesture.is_some();
             let queue = gesture_queue.take() && gesture.is_some();
             let lively = gesture_lively.take() && gesture.is_some();
+            let (expression_offsets, expression_holding) = {
+                let mut input = expression.borrow_mut();
+                let offsets = input
+                    .as_mut()
+                    .and_then(|input| input.offsets(now_us, |why| eprintln!("lamp-body: {why}")));
+                let holding = input.as_ref().is_some_and(|input| input.holding(now_us));
+                (offsets, holding)
+            };
             let asked = lamp_body::body::Asked {
                 seen: eyes(),
                 gesture,
-                expression: expression
-                    .as_mut()
-                    .and_then(|asked| asked.offsets(now_us, |why| eprintln!("lamp-body: {why}"))),
+                expression: expression_offsets,
                 called: name.as_mut().is_some_and(|name| name.called()),
-                still: expression
-                    .as_ref()
-                    .is_some_and(|asked| asked.holding(now_us)),
+                still: expression_holding,
                 paused: false,
                 stand_share: stand_asked.as_mut().and_then(|stand| stand.share()),
                 asleep: false,
@@ -3085,6 +3097,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 }
                 None => asked,
             };
+            let mut asked = asked;
+            if let Some(expression) = expression.borrow_mut().as_mut() {
+                expression.apply_name_ack(now_us, &mut asked);
+            }
             (asked, priority, source)
         },
         watch,

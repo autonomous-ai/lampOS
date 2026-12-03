@@ -688,6 +688,10 @@ impl ExpressionGaze {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExpressionBody {
+    /// Optional silent acknowledgement; only the dedicated opt-in consumer
+    /// may apply it under fresh microphone and Voice authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ack: Option<f32>,
     pub lease: ExpressionLease,
     pub offsets: BodyOffsets,
     /// Capture/hold the body's actual safe pose once on entering this mode.
@@ -711,6 +715,14 @@ impl ExpressionBody {
     pub fn check(&self) -> Result<(), Invalid> {
         self.lease.check()?;
         self.offsets.check()?;
+        if self
+            .name_ack
+            .is_some_and(|share| self.hold || !share.is_finite() || !(0.0..=1.0).contains(&share))
+        {
+            return Err(Invalid(
+                "body name acknowledgement must be finite in 0..1 and absent while held".into(),
+            ));
+        }
         if let Some(gaze) = &self.gaze {
             gaze.check()?;
             if self.hold
@@ -746,6 +758,11 @@ pub struct ExpressionLight {
     pub face: ExpressionFace,
     /// Multiplier of that setting, 0..1, not a replacement brightness level.
     pub brightness: f32,
+    /// Optional silent acknowledgement envelope (#9315), never authority.
+    /// Old publishers omit it; old readers ignore it. Only its dedicated
+    /// opt-in consumer may use it, under current voice and ring permissions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ack: Option<f32>,
 }
 
 impl ExpressionLight {
@@ -762,6 +779,14 @@ impl ExpressionLight {
     pub fn check(&self) -> Result<(), Invalid> {
         self.lease.check()?;
         self.setting.check()?;
+        if self
+            .name_ack
+            .is_some_and(|share| !share.is_finite() || !(0.0..=1.0).contains(&share))
+        {
+            return Err(Invalid(
+                "name acknowledgement must be finite in 0..1".into(),
+            ));
+        }
         if !(0.0..=1.0).contains(&self.brightness) || (!self.setting.on && self.brightness != 0.0) {
             return Err(Invalid(
                 "light brightness must be finite in 0..1, and zero when off".into(),

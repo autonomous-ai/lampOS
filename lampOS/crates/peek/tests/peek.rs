@@ -409,6 +409,7 @@ fn the_face_the_lamp_follows_is_marked_with_its_point() {
         .unwrap();
     eyes_say(&mut diagnostics, "open");
     let following = ExpressionBody {
+        name_ack: None,
         lease: ExpressionLease {
             clock_id: "c1".into(),
             session_id: "s1".into(),

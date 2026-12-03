@@ -31,6 +31,9 @@ pub mod inspection;
 #[cfg(unix)]
 pub mod linux;
 pub mod miss_in;
+pub mod name_ack;
+#[cfg(any(unix, test))]
+mod name_ack_in;
 #[cfg(any(unix, test))]
 pub mod name_in;
 pub mod night_in;

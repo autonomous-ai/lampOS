@@ -809,7 +809,7 @@ impl Life {
         }
     }
 
-    fn asleep(&self) -> bool {
+    pub(crate) fn asleep(&self) -> bool {
         matches!(self.phase, Phase::Asleep { .. })
     }
 

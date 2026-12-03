@@ -8008,10 +8008,15 @@ fn conversation_with_gate_inner(
     let mut tone_line = ToneLine::default();
     // The voice's own timing, for the part that plans what the lamp shows
     // (docs/expression.md). Only if that is switched on.
-    let mut expression_out = rig
-        .expression_out
-        .take()
-        .or_else(crate::expression_out::ExpressionOut::from_environment);
+    let mut expression_out = rig.expression_out.take().or_else(|| {
+        if lamp_body::name_ack::enabled() {
+            owner.snapshot(now()).ok().and_then(|state| {
+                crate::expression_out::ExpressionOut::from_environment_for_owner(state.boot())
+            })
+        } else {
+            crate::expression_out::ExpressionOut::from_environment()
+        }
+    });
     leases.keep(rig, owner, &mut stalls)?;
     // And, only if someone switched it on, what the microphone hears, for
     // a part of the lamp that listens for itself.

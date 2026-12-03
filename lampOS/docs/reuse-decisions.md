@@ -2561,3 +2561,25 @@ failure; no probe while off. Its board cost is unmeasured. Coverage is not
 exposure, uptime is not a denominator, and nothing becomes a reward. The
 [EN](actions-done.md#v2-owner-observations-and-coverage) and
 [VI](vi/actions-done_vi.md) contracts name the precise limits.
+
+
+## Silent name acknowledgement (#9315)
+
+Reuse the Rust Body's calibrated gaze, expression leases, speed/load/thermal
+limits and Voice's sole guarded ring writer. The existing Body name input
+only has confidence and age; sound has no bearing. Suppress that old direct
+name glance under the new switch so it cannot bypass the explicit score bar.
+Expression owns a bounded lift/light envelope. Dedicated optional Body
+and ring consumers check current permission at their output boundaries;
+the ring consumer supplies the previously missing physical light path.
+The lift is separate from ordinary offsets. Old readers ignore both optional
+fields; absent leaves each new consumer inactive.
+
+V1 inspection: `hal/drivers/voice/_internal/wakeword_focus.py:is_addressed`
+keeps an acknowledgement tied to evidence of a call/focus, and
+`hal/drivers/motors/stackchan_service.py:_validated` rejects nonfinite/out-of-
+range joints before transport. Keep evidence gating and actuator validation;
+do not copy the Python runtime, its motor protocol or a guessed sound yaw.
+This experiment changes no vision inference or identity authority. Existing
+night behavior and speech/carry remain separate. The [EN](name-ack.md) and
+[VI](vi/name-ack_vi.md) contract records unmeasured physical costs and gates.

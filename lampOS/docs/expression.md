@@ -1275,3 +1275,10 @@ voice ring worker separately acknowledges an actual permitted asleep-frame
 write. The skill requires both, plus Body's live proof. This opt-in path does
 not make ordinary `expression/light` a general ring input or change privacy.
 See [preparing to unplug](unplug.md).
+
+
+## Silent name acknowledgement experiment
+
+[#9315](name-ack.md) adds a default-off, explicitly score-gated head lift and
+ring envelope. It preserves the 2.5 s speech carry. No acoustic bearing is
+invented; physical timing and false-perk qualification remain required.
