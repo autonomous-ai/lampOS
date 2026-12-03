@@ -1933,3 +1933,92 @@ the one-second ride boundary, and a successful worker return before cleanup.
 Completion missing before cleanup remains a failure even if `Stop` later
 makes the worker return successfully. Production code, privacy bounds,
 freshness checks and host-stall retry policy are unchanged.
+
+## One-person experience-eval rule replays (#9174)
+
+`crates/voice/src/second_provider/worker/eval_scene_replays.rs`, included by
+`simple_call_tests.rs`, replays the real `Heeding` decision with
+`LAMP_SIMPLE_CALL` enabled. Six ordinary host tests cover the five scenes from
+build 16977's November 30, 2026 baseline. They use numeric fixtures and newly
+generated neutral words with the journal's **recognized** word counts. No
+private source file, audio, transcript, model or network service is needed.
+
+| Scene | Baseline requests | Rule asserted |
+|---|---|---|
+| A, call and question together | 2, 3, 4 | A supplied start-of-line detection admits the question; removing it holds the same words. |
+| B, call, pause, question | 29–32 | All four are held with the heard-call switch off, including the 3,250 ms and 2,690 ms orphan-call gaps. |
+| C, five follow-ups | 45–49, after answer 44 | Each recorded reply window admits the next line; each answer renews it. No new detection or old call carry supplies admission. |
+| D, room talk | 104, 108, 113 | With neither a call nor a reply window, the recognized room lines are held. |
+| D, reminder during talk | 108 → own reminder 109 → 110 | The due item does not admit room line 108. Its own turn is allowed, admission alone opens no reply window, and its spoken cut endpoint admits line 110 in the window. |
+| E, a called room question | 173, 174, 177 | The supplied detection admits the question; its words without that detection are held. |
+
+The B-on arm already belongs to #9166's
+`simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`.
+#9175 adds that arm beside these B-off controls after #9166 merges. This test
+change stands independently on `lamp-voice`. Existing CI crate selection runs
+the replays when voice or its dependencies are selected, and every
+`lamp-voice` push runs the full workspace; no workflow selection is changed.
+
+### Fixture provenance and timing boundaries
+
+The private source stem is `16977-baseline-20261130-2304`. Its SHA-256 values:
+
+- `.journal`: `ecaf1965220d8503d46c1779ec693af3dfe24e46c08127d56ee3560421406008`
+- `.json`: `15e7dcfbd37af8020d2cf4d47b961c239e71c1f819a8ef862b0f475175a1b27c`
+- `.log`: `8c3a3bbd82ec760d2738d0ff6852e773f7fcd585823821d1be5f4e16ba69b4e2`
+
+References below are one-based journal lines. All fixture values are rounded
+to milliseconds; no exact native monotonic timestamp is claimed.
+
+- A uses recognized counts at 26/67/105, detector receipts and acquisition
+  ages at 24/65/102, and line-relative detection offsets at 31/72/110.
+  E uses counts at 3142/3197/3311, detector receipts/ages at
+  3139/3195/3308, and offsets at 3146/3202/3314. Each line starts at a
+  synthetic zero. Its duration is inferred from the acquisition receipt
+  minus its reported age and offset, through the transcript receipt minus
+  its reported end age. The supplied detections are not rerun.
+- B uses #9166's existing rounded coordinates, independently checked against
+  detector events 886/918 and the verdicts at 898/909/928/937. Its recognized
+  counts are **7/2/8/7**, from 894/905/923/934, rather than the playback
+  text's counts. A below-threshold observation supplies no detector event.
+- C uses request-open receipts at 1261/1285/1314/1345/1371 as onset proxies,
+  recognized counts and end ages at 1267/1290/1319/1349/1376, and the window
+  verdicts at 1269/1292/1321/1351/1378. Answer ends are queue-duration
+  estimates: accumulate each chunk from `max(previous_end, queued_at)`.
+  The seed is 880 ms at 1255; subsequent chunks are at
+  1281, 1304/1307/1309, 1336, 1363 and 1393. The five recognized counts are
+  **3/2/3/2/2**. The incidental detection at 1368 is omitted to isolate the
+  recorded window-based decisions. Separate synthetic controls check 20,000
+  ms and 20,001 ms on the completed sequence, with distinct requests and no
+  intervening answer. Each answer's exact window endpoint is asserted, so
+  even a renewal whose omission would still admit the next line is checked.
+- D uses held verdicts 2138/2243/2394 and counts 2135/2238/2390. The due
+  receipt is 2234; dispatch follows the held room line at 2245. The reminder
+  has no microphone transcript. Its first queue receipt is 2264 and its cut
+  receipt is 2271 (45,360 of 51,840 samples). That cut supersedes the uncut
+  projected end. Line 110's receipt/count/end age at 2274/2281 and window
+  verdict at 2283 supply the reply control. The own-request marker's exact
+  prior value is checked after the reminder admission. No later answer is
+  modeled.
+
+JSON labels are joined by scene and row, not row number alone. Some labels
+associate later speech with a held request: notably D59 is labeled answered
+although request 108 was held. The fixtures follow each request's journal
+verdict. They do not turn detector misses or room false wakes into expected
+admission rules. The post-reminder room line 110 is a window admission under
+today's rule, not a negative room-talk example.
+
+Run from the standalone `lampOS/` root:
+
+```sh
+cargo test -p lamp-voice --lib eval_scene_replays --locked -- --test-threads=1
+cargo test -p lamp-voice --lib second_provider::worker::simple_call:: --locked -- --test-threads=1
+```
+
+The tests use supplied timestamps and no sleeps or device operations. They
+check rule decisions, not acoustic latency, wake accuracy, transcript quality,
+speaker completion, reminder scheduling/delivery or a model's room knowledge.
+The C queue horizons and request-open receipts are explicitly estimates/proxies.
+D checks the observed decision order, not a replay of the scheduler or audio
+pipeline. Exact microphone onsets and acoustic answer ends are unavailable in
+these source files. CI's Linux ARM64 result remains the gate.

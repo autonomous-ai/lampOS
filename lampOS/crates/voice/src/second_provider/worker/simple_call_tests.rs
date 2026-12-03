@@ -14,6 +14,9 @@
 use super::*;
 use lamp_msgs::SpeakingState::{No, Yes};
 
+#[path = "eval_scene_replays.rs"]
+mod eval_scene_replays;
+
 const S: u64 = 1_000_000;
 
 /// A heeding as the product's second route judges (`LAMP_SPOKEN_TO`,
