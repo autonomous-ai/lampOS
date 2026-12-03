@@ -146,3 +146,16 @@ def test_a_full_control_queue_ends_the_connection_and_says_why(bridge, monkeypat
     with pytest.raises(lamp.NotConnected, match="fell behind"):
         conn.call("voice/say", {"text": "Hi"})
     release.set()
+
+
+def test_queue_size_1_keeps_the_newest_without_a_warning(caplog):
+    """A guide drive, 3 Dec: the Stretch reminder, which asks for the newest only, warned of drops."""
+    from lamp.client import _Inbox
+
+    for size, warned in ((1, False), (2, True)):
+        caplog.clear()
+        inbox = _Inbox(("room/presence",), size)
+        for n in range(3):
+            inbox.offer(n)
+        assert inbox.dropped == 3 - size
+        assert any("faster than it is read" in r.getMessage() for r in caplog.records) is warned
