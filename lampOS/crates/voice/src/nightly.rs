@@ -70,6 +70,11 @@ pub const FEELINGS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_FEELINGS";
 /// theirs naming a day or span is told their chapters of it
 /// ([`chapters_on`]).
 pub const CHAPTERS_ENVIRONMENT: &str = "LAMP_MEMORY_WEEKLY_CHAPTERS";
+/// Nightly summaries (#9395, a proposal): `on` only, and only with
+/// [`ENVIRONMENT`] on. A known person with a day applied tonight gets one
+/// call for their summary, after their days; the owner's days and summary
+/// come first, and while they wait the night's last call is theirs.
+pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -201,6 +206,10 @@ pub trait Lamp: Send {
     fn open(&self) -> bool;
     /// The memory's id of the known person the eyes see at the lamp now.
     fn at_lamp(&self) -> Option<String>;
+    /// The lamp's owner's memory ids, none when it has no owner.
+    fn owners(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The lamp as [`stir`] and [`privacy`] tell it, and the eyes' known file.
@@ -221,6 +230,9 @@ impl Lamp for Told {
         crate::known_faces::known_from_environment()
             .map(|name| crate::known_faces::memory_person(&name))
     }
+    fn owners(&self) -> Vec<String> {
+        crate::person::owner_ids()
+    }
 }
 
 /// Days' two nightly ops: each takes the request line and gives Days'
@@ -231,6 +243,11 @@ pub trait Memory: Send {
     /// A weekly chapter's op (`weekly_prepare`, `weekly_apply`); none
     /// unless Days has them.
     fn weekly(&mut self, _line: &Value) -> Option<Value> {
+        None
+    }
+    /// A summary's op (`summary_prepare`, `summary_apply`); none unless
+    /// Days has them.
+    fn summary(&mut self, _line: &Value) -> Option<Value> {
         None
     }
 }
@@ -245,6 +262,9 @@ impl Memory for Socket {
         crate::tools::exchange(&self.0, line, MEMORY_WAIT)
     }
     fn weekly(&mut self, line: &Value) -> Option<Value> {
+        crate::tools::exchange_up_to(&self.0, line, MEMORY_WAIT, MOST_PREPARE_BYTES)
+    }
+    fn summary(&mut self, line: &Value) -> Option<Value> {
         crate::tools::exchange_up_to(&self.0, line, MEMORY_WAIT, MOST_PREPARE_BYTES)
     }
 }
@@ -499,6 +519,9 @@ pub enum Step {
     /// A week's chapter was applied: kept or not, and Days' drop reasons
     /// ([`CHAPTER_REASONS`] only).
     Chapter { kept: bool, reasons: String },
+    /// A person's summary was applied: kept or not, and Days' drop reasons
+    /// ([`summary::SUMMARY_REASONS`] only).
+    Summary { kept: bool, reasons: String },
     /// The proposal could not be read, or the call timed out: applied
     /// empty, which closes the job with nothing kept.
     Emptied(Emptied),
@@ -536,6 +559,12 @@ pub struct Night<M, L, K> {
     pub chapters: bool,
     /// (the week's Monday, person) waiting for a chapter.
     weeks: BTreeSet<(i64, String)>,
+    /// Nightly summaries ([`SUMMARY_ENVIRONMENT`]): off by default.
+    pub summaries: bool,
+    /// People with a day applied tonight, waiting for their summary, and
+    /// those whose summary was asked tonight.
+    due: BTreeSet<String>,
+    summed: BTreeSet<String>,
     /// The lamp's stirs at the last look.
     seen_stirs: u64,
     runtime: tokio::runtime::Runtime,
@@ -564,6 +593,9 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
             after: None,
             chapters: false,
             weeks: BTreeSet::new(),
+            summaries: false,
+            due: BTreeSet::new(),
+            summed: BTreeSet::new(),
             seen_stirs: 0,
             runtime: tokio::runtime::Builder::new_current_thread()
                 .enable_time()
@@ -645,6 +677,8 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         if today != self.night {
             self.night = today;
             (self.calls, self.bytes, self.tokens) = (0, 0, 0);
+            self.due.clear();
+            self.summed.clear();
         }
         if !self.may_work() {
             return Step::Waiting;
@@ -655,7 +689,32 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         {
             return Step::Spent;
         }
-        let Some((day, person)) = self.pending.iter().find(|(day, _)| *day < today).cloned() else {
+        let owners = if self.summaries {
+            self.lamp.owners()
+        } else {
+            Vec::new()
+        };
+        if let Some(person) = self.summary_next(today, &owners) {
+            return self.summary(&person, owners.contains(&person));
+        }
+        // The night's last call is the owner's summary's while it may come:
+        // theirs now if a day of theirs was applied, else no other work.
+        if self.owner_waits(today, &owners) && self.calls + 1 >= self.bounds.calls {
+            return match owners.iter().find(|owner| self.due.contains(*owner)) {
+                Some(owner) => self.summary(owner, true),
+                None => Step::Spent,
+            };
+        }
+        let next = if owners.is_empty() {
+            self.pending.iter().find(|(day, _)| *day < today)
+        } else {
+            // The owner's days first.
+            self.pending
+                .iter()
+                .filter(|(day, _)| *day < today)
+                .min_by_key(|(day, person)| (!owners.contains(person), *day))
+        };
+        let Some((day, person)) = next.cloned() else {
             // The days done: a week over waits for its chapter.
             let week = self
                 .weeks
@@ -697,6 +756,16 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         let answer =
             self.memory
                 .apply(&apply_line(&person, &prepared.job, self.switches, proposal));
+        if self.summaries
+            && emptied.is_none()
+            && !self.summed.contains(&person)
+            && answer
+                .as_ref()
+                .and_then(Counts::of)
+                .is_some_and(|counts| counts.accepted_total() > 0)
+        {
+            self.due.insert(person.clone());
+        }
         match prepared.more_after.filter(|after| *after > after_id) {
             Some(after) => self.after = Some((day, person, after)),
             None => self.done(day, &person),
@@ -845,6 +914,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 step,
                 Step::Applied(_)
                     | Step::Chapter { .. }
+                    | Step::Summary { .. }
                     | Step::Emptied(_)
                     | Step::Nothing
                     | Step::Unanswered
@@ -867,6 +937,10 @@ fn told(step: &Step) -> String {
         Step::Applied(counts) => format!("applied, {}", counts.told()),
         Step::Chapter { kept, reasons } => format!(
             "a week's chapter {}, reasons {reasons}",
+            if *kept { "kept" } else { "not kept" }
+        ),
+        Step::Summary { kept, reasons } => format!(
+            "a person's summary {}, reasons {reasons}",
             if *kept { "kept" } else { "not kept" }
         ),
         Step::Emptied(Emptied::TimedOut) => "the model's call timed out; applied empty".into(),
@@ -923,12 +997,13 @@ pub fn start_from_environment() {
     let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
+    let summaries = switched_on(std::env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
     start(
         &socket,
         model,
         local,
         Switches::from_environment(),
-        chapters,
+        (chapters, summaries),
     );
 }
 
@@ -963,7 +1038,13 @@ pub fn relay_of(config: &crate::second_config::SecondConfig) -> Result<Relay, St
     .map_err(|error| error.to_string())
 }
 
-fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chapters: bool) {
+fn start(
+    socket: &Path,
+    model: Relay,
+    local: LocalTime,
+    switches: Switches,
+    (chapters, summaries): (bool, bool),
+) {
     LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let mut night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
@@ -975,6 +1056,12 @@ fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chap
     };
     night.switches = switches;
     night.chapters = chapters;
+    night.summaries = summaries;
+    if summaries {
+        eprintln!(
+            "lamp-voice: nightly summaries on: one a person with a day applied, the owner first ({SUMMARY_ENVIRONMENT})"
+        );
+    }
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-nightly".into())
         .spawn(move || night.run());
@@ -992,6 +1079,9 @@ fn start(socket: &Path, model: Relay, local: LocalTime, switches: Switches, chap
         }
     }
 }
+
+#[path = "nightly_summary.rs"]
+pub mod summary;
 
 #[cfg(test)]
 #[path = "nightly_tests.rs"]

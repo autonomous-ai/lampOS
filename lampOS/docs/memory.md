@@ -1626,6 +1626,31 @@ the room's; a forget of anything under it, forget everything and forgetting
 the person take it; it closes 90 days after its week. Rules and limits:
 [memory-days.md](memory-days.md), "Weekly chapters".
 
+### Nightly summaries
+
+A proposal (#9395, waiting for First's yes), off unless set. With the
+voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` beside `LAMP_MEMORY_NIGHTLY=on`,
+the night thread also keeps one short "who this person is" summary per
+known person, rewritten after a day of theirs was applied that night: one
+call, from their last summary and their current nightly items (episodes,
+facts, profile lines, what is ahead; feelings only with
+`LAMP_MEMORY_NIGHTLY_FEELINGS=on`), never from their words
+(`summary_prepare`, `summary_apply`). It is checked as a chapter is (it
+cites the items it rests on, a third of its words are in them, no health,
+money or another person's private matter unless every cited item rests on
+a kept thing) and kept in place of the last one; one that fails is dropped
+and counted, and the last one stays. The lamp's owner first: their days
+and summary lead the night's queue, the night's last call is held for
+their summary, and theirs may be 4,096 bytes, anyone else's 1,024 (1,024
+each on a lamp with no owner). Never the room's, a rules scope's or a
+guest's. A summary rests on every item it was given and all its last one
+rested on: a forget of any of them, an item closing, forget everything and
+forgetting the person take it, and the next night writes it again without
+what went. Never searched, listed or in the session note: `summary` reads
+it, for #9389's summary section to take first (not wired yet). Off, no
+summary op is sent and the night runs as before. Rules and limits:
+[memory-days.md](memory-days.md), "Nightly summaries".
+
 ## The tiered store beside Days (`LAMP_MEMORY_TIERS`)
 
 Off unless set. The product's units set `shadow`, in lamp-memory's and

@@ -2412,6 +2412,90 @@ days, counts only in the journal; the switch off asks nothing; a week not
 over waits; only known drop reasons logged) and `remember::chapter_tests`
 (asked only for a known person's dated recall; told as their own summary).
 
+## Nightly summaries (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`, a proposal)
+
+Waiting for First's yes; off unless set, and set in no unit. One short "who
+this person is" summary per known person, rewritten by the night thread
+after a day of theirs was applied, from their last summary and their
+current nightly items, never from an exchange. Learned from 2am-backend's
+`compiled_context`, except that a forget takes it rather than hiding it
+(`crates/memory/src/summaries.rs`, the voice's `nightly.rs` and
+`nightly_summary.rs`).
+
+- **When:** the voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on`, beside
+  `LAMP_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
+  one item that night is due; once none of their days waits any more, one
+  call for their summary, in the same hours, quiet, slide and night budget
+  (16 calls, 1 MiB, 200k tokens) as a day, before any weekly chapter. At
+  most one a person a night; a person with nothing kept that night gets
+  none. Who is due is held in memory only and cleared each night.
+- **The owner first:** the lamp's owner (`person::owner_ids()`, the
+  owner's face's memory id) has their days passed before anyone's, and
+  their summary right after. While the owner's summary may still be asked
+  that night (a day of theirs waiting, or applied and waiting for its
+  summary), the night's last call is theirs: no other day or chapter takes
+  it, and if a day of theirs was applied it goes to their summary at once.
+  With no owner there is no order and no held call.
+- **`summary_prepare`** `{"person","owner","feelings"}` (both off unless
+  sent): the person's current episodes, facts, profile lines and ahead
+  items (and feelings with `feelings:true`, which the voice sends as its
+  `LAMP_MEMORY_NIGHTLY_FEELINGS` is), profile lines first, then the newest,
+  at most 64 and 32 KiB with the last summary, as `{"job":"s<n>","person",
+  "most_bytes","previous","items":[{"id","kind","day","text",…}]}`;
+  `most_bytes` is 4,096 with `owner:true`, else 1,024, and `previous` is
+  the current summary's text or null. None is `"reason":"nothing"`. The
+  job keeps ids only (`summary_jobs`), with the summary it may replace and
+  its cap; a newer prepare makes the person's older job `stale`; it goes a
+  day after.
+- **`summary_apply`** `{"person","job","proposal"}`: the proposal's
+  `{"summary":{"text","cites"}}`, unknown fields ignored, checked by the
+  chapter's rules (`chapters::check`): `shape` (blank, over the job's cap,
+  a control character, cites empty, over 32, repeated or not whole
+  numbers), `unknown_source`, `forgotten` (an item the job gave gone since
+  the prepare, or the summary it was given gone since), `grounded`,
+  `private_kind`. Kept, it replaces the person's summary; dropped, the last
+  one stays. Answer `{"ok":true,"accepted":0|1,"reasons":{…}}`; a repeated
+  apply gives the same answer.
+- **Stored** in `summaries`, one row a person: its text, the night it was
+  written, its cites (item ids) and the rows it rests on (`rids`: every item
+  its job gave, cited or not, and every row the summary it replaced rested
+  on, since it may carry that over). Not an `entries` row: no `search`,
+  `recall`, list or session note ever has it.
+- **`summary`** `{"person"}`: `{"ok":true,"summary":{"text","night",
+  "cites"}}`, or `"summary":null`. The read for #9389's summary section
+  (the session note's "who this person is", taking this summary first, then
+  the latest chapter, then the newest talk note), not wired yet: #9389's
+  code is another branch. Its voice side would send `summary` for the
+  session's known person only, with this switch passed to the route's
+  worker by `process.rs` as the chapters switch is, and tell the text as
+  background, never read out or listed.
+- **Privacy:** a known person's own scope only: the room, a rules scope and
+  an unknown speaker are `bad_person` on all three ops. Any row going that
+  a summary rests on takes it (`days::erase`): a forget of an item, of the
+  exchange or kept thing under it, an item closing on its day or fading, an
+  item giving way at the cap; `forget_all` and `forget_person` take the
+  person's summary and jobs. The next night writes it again without what
+  went. Nothing is spoken or shown; the voice's journal has counts only.
+- **Off:** no summary op is sent, the day order is as before and no call is
+  held; with no summary rows every answer is byte for byte as before. An
+  older lamp-memory answers `unknown_op`.
+
+Open for First: the caps (4,096 and 1,024 bytes); whether a friend gets a
+summary on a personal lamp; whether feelings may feed it.
+
+Tests: `summaries::tests` (one summary citing its items, replaced the next
+night; each drop reason leaving the last one; the owner's cap and anyone
+else's; a forget of a cited item, an item given but not cited, or an item
+carried over takes it; a forget during the pass, of an item or of the last
+summary, drops it; forget everything and forgetting the person take every
+summary and job; an item closing takes it; each person's own, never the
+room's, never searched or in the session note; input bounded, profile
+lines first; feelings only when sent); the voice's `nightly::tests::summary`
+(one call after a day applied, counts only in the journal; the owner's days
+and summary first with the owner's cap; the night's last call held for the
+owner's summary; none without a day applied, one a person a night; the
+switch off as before) and `nightly_prompt::tests`.
+
 ## The benchmark's probe (#4748)
 
 The memory benchmark (`docs/memory-bench.md`) runs a month of days through
