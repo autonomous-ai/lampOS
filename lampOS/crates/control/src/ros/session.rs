@@ -60,6 +60,19 @@ pub trait Router: Send + Sync {
     fn slow_events(&self, _ops: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
         None
     }
+
+    /// A client's publish on a command topic (`Allow::command`), as the call
+    /// it is, fire and forget: `now_us` is the lamp's clock (the clock a
+    /// claim's `until_us` is in). `Err` is the text of a status frame.
+    fn command<'a>(
+        &'a self,
+        _ops: &'a dyn DoorOps,
+        topic: &'a str,
+        _message: Value,
+        _now_us: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async move { Err(format!("{topic}: no such command")) })
+    }
 }
 
 /// What a session needs from the door.
@@ -96,6 +109,8 @@ struct Session {
     /// The client's own topics (`publish.rs`: its namespace, 20 messages a
     /// second for the pairing, its caps), one place for every rule.
     own: publish::Client,
+    /// The command channels a client advertised: channel id and topic.
+    commands: HashMap<u32, String>,
     calls: Arc<Semaphore>,
 }
 
@@ -128,6 +143,7 @@ where
         tasks: JoinSet::new(),
         subscriptions: HashMap::new(),
         own: publish::Publish::shared(ctx.bus.clone()).client(&ctx.client, &ctx.client),
+        commands: HashMap::new(),
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         ctx,
     };
@@ -248,6 +264,9 @@ impl Session {
             }
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
+                    if self.commands.remove(&id).is_some() {
+                        continue;
+                    }
                     if let Err(refused) = self.own.unadvertise(id) {
                         self.status(wire::ERROR, &refused.to_string()).await?;
                     }
@@ -337,6 +356,25 @@ impl Session {
             let why = format!("channel {}: only json is taken", channel.id);
             return self.status(wire::ERROR, &why).await;
         }
+        // A command topic (the kit's `light/request`): its messages are the
+        // call of a service, never the bus's; the grant the service needs is
+        // the one it takes.
+        if let Some(command) = self.allow.command(&channel.topic) {
+            if !command.grant.held_in(&self.ctx.grants) {
+                let why = format!(
+                    "{}: needs the {} grant",
+                    channel.topic,
+                    command.grant.wire()
+                );
+                return self.status(wire::ERROR, &why).await;
+            }
+            if self.commands.contains_key(&channel.id) {
+                let why = format!("channel {} is advertised already", channel.id);
+                return self.status(wire::ERROR, &why).await;
+            }
+            self.commands.insert(channel.id, channel.topic);
+            return Ok(());
+        }
         let wanted = match channel.lamp_kind.as_deref() {
             None => None,
             Some("event") => Some(publish::Wanted::Event),
@@ -369,6 +407,22 @@ impl Session {
     }
 
     async fn publish(&mut self, channel: u32, payload: &[u8]) -> Result<(), Ended> {
+        if let Some(topic) = self.commands.get(&channel).cloned() {
+            let Ok(message) = serde_json::from_slice::<Value>(payload) else {
+                let why = format!("a message on {topic} is not JSON");
+                return self.status(wire::WARNING, &why).await;
+            };
+            let now_us = lamp_bus::monotonic_us();
+            let sent = self
+                .ctx
+                .router
+                .command(&*self.ctx.ops, &topic, message, now_us)
+                .await;
+            return match sent {
+                Ok(()) => Ok(()),
+                Err(why) => self.status(wire::WARNING, &format!("{topic}: {why}")).await,
+            };
+        }
         match self.own.publish(channel, payload) {
             Ok(()) => Ok(()),
             Err(refused) => self.status(wire::WARNING, &refused.to_string()).await,
@@ -494,6 +548,20 @@ mod tests {
     #[derive(Default)]
     struct Says(std::sync::Mutex<Option<mpsc::Receiver<Value>>>);
     impl Router for Says {
+        fn command<'a>(
+            &'a self,
+            _: &'a dyn DoorOps,
+            topic: &'a str,
+            message: Value,
+            _: u64,
+        ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+            Box::pin(async move {
+                match message["colour"].as_str() {
+                    Some("#ff0000") => Ok(()),
+                    _ => Err(format!("{topic}: not a colour I know")),
+                }
+            })
+        }
         fn slow_events(&self, _: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
             self.0.lock().unwrap().take()
         }
@@ -740,6 +808,50 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("held by a subscription"),
+            "{told}"
+        );
+    }
+
+    #[tokio::test]
+    async fn light_request_is_a_command_with_the_light_grant_and_never_on_the_bus() {
+        let (mut client, _task) = start(&["body"], Arc::default()).await;
+        for _ in 0..3 {
+            frame(&mut client).await;
+        }
+        let ask = json!({"op": "advertise", "channels": [
+            {"id": 1, "topic": "light/request", "encoding": "json"}]});
+        client.send(Message::text(ask.to_string())).await.unwrap();
+        let told = json_frame(&mut client).await;
+        assert_eq!(told["level"], 2, "{told}");
+        assert!(
+            told["message"].as_str().unwrap().contains("light grant"),
+            "{told}"
+        );
+        let (mut client, _task) = start(&["light"], Arc::default()).await;
+        let frames = [frame(&mut client).await, frame(&mut client).await];
+        assert!(
+            frames
+                .iter()
+                .all(|f| !f.to_string().contains("light/request"))
+        );
+        // The service of that name is told (advertiseServices); the topic is not.
+        assert_eq!(json_frame(&mut client).await["op"], "advertiseServices");
+        client.send(Message::text(ask.to_string())).await.unwrap();
+        let publish = |body: &[u8]| {
+            let mut data = vec![1u8];
+            data.extend_from_slice(&1u32.to_le_bytes());
+            data.extend_from_slice(body);
+            Message::binary(data)
+        };
+        client
+            .send(publish(br##"{"colour":"#ff0000"}"##))
+            .await
+            .unwrap();
+        client.send(publish(br#"{"colour":"nope"}"#)).await.unwrap();
+        let told = json_frame(&mut client).await;
+        assert_eq!(told["level"], 1, "{told}");
+        assert!(
+            told["message"].as_str().unwrap().contains("light/request"),
             "{told}"
         );
     }

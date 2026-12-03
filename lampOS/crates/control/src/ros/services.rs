@@ -836,6 +836,21 @@ impl Router for Services {
     fn slow_events(&self, ops: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
         Some(Services::slow_events(self, ops))
     }
+
+    fn command<'a>(
+        &'a self,
+        ops: &'a dyn DoorOps,
+        topic: &'a str,
+        message: Value,
+        now_us: u64,
+    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async move {
+            match topic {
+                "light/request" => self.light_claim(ops, &message, now_us).await,
+                other => Err(format!("{other}: no such command")),
+            }
+        })
+    }
 }
 
 #[cfg(test)]
