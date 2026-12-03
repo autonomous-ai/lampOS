@@ -1,0 +1,18 @@
+
+running 1 test
+lamp-bridge: 127.0.0.1:61148 connected
+lamp-bridge: 127.0.0.1:61154 connected
+lamp-bridge: 127.0.0.1:61154 left
+slow local-stub say=None admission_ms=4.02 answer_observed_ms=0.95
+lamp-bridge: 127.0.0.1:61148 left
+lamp-bridge: 127.0.0.1:61160 connected
+lamp-bridge: 127.0.0.1:61163 connected
+lamp-bridge: 127.0.0.1:61163 left
+slow local-stub say=Some(false) admission_ms=2.60 answer_observed_ms=2.00
+lamp-bridge: 127.0.0.1:61160 left
+lamp-bridge: 127.0.0.1:61167 connected
+lamp-bridge: 127.0.0.1:61168 connected
+lamp-bridge: 127.0.0.1:61168 left
+slow local-stub say=Some(true) admission_ms=2.67 answer_observed_ms=2.34
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.13s

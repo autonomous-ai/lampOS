@@ -1,0 +1,1 @@
+Generated services, topics, and example tests match. Existing README-only generator drift preserved (upstream pasteability edits).

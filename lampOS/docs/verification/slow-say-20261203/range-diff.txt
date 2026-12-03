@@ -1,0 +1,109 @@
+1:  0c44777333 ! 1:  78338f9d35 lampOS: leave kit task news to the calling program
+    @@ lampOS/crates/tasks/src/engine.rs: mod tests {
+     @@ lampOS/crates/tasks/src/engine.rs: mod tests {
+                  text: "List five fruits that are good when you're sick.".into(),
+                  target: crate::runtime::LAMP_TARGET.into(),
+    -             session: None,
+    +             session: session.map(str::to_owned),
+     +            no_news: false,
+                  engine: None,
+              };
+    @@ lampOS/dev/think-slow.md: separate switches.
+      fixtures measure first/repeated Unix admission and a full WebSocket call, with
+      local fake Tasks sockets. They cover store changes, explicit conflicts, lost
+
+    - ## lampOS/dev/vi/think-slow_vi.md ##
+    -@@ lampOS/dev/vi/think-slow_vi.md: Cầu nối dùng `status` trên `/run/lampos-tasks/request.sock`, rồi `prepar
+    - `confirm` có kiểm tra phiên/kho/phiên bản trên `voice.sock`, luôn đích `lamp`.
+    - Tasks chọn Hermes/OpenClaw đã cài. Cả hai chạy bằng người dùng `lampos`.
+    - `--run` đổi gốc socket cho kiểm thử. Không thêm socket slow, không đọc khóa,
+    --không đổi API Tasks hoặc dữ liệu bus `tasks/step` và `tasks/status`.
+    -+không thêm thao tác Tasks hoặc đổi dữ liệu bus `tasks/step` và `tasks/status`.
+    -+
+    -+Cầu nối gửi `no_news:true` khi prepare việc mới (TEAM-2, #9419). Tasks lưu
+    -+lựa chọn trình bày bất biến này và trả lại trong metadata của list/get_task.
+    -+Voice bỏ qua lời báo tự phát khi vào phiên, kiểm tra khởi chạy, thất bại,
+    -+hoàn tất và tiến độ: chương trình quyết định có nói kết quả hay không và lúc
+    -+nào nói. Yêu cầu thông thường không có cờ (mặc định false) vẫn báo tin như cũ.
+    -+Câu trả lời đã lưu, sự kiện cầu nối, đọc theo yêu cầu, thực thi và dọn dẹp
+    -+không đổi; cờ không hủy việc hay chứng nhận chương trình đã nói thành công.
+    -+Cờ còn sau khi Tasks khởi động lại hoặc chương trình ngắt kết nối; không tự
+    -+chuyển sang lời báo sản phẩm. Việc cũ thiếu cờ không được phân loại lại.
+    -+Cần phát hành Bridge, Tasks và Voice cùng nhau. Tasks cũ từ chối trường mới;
+    -+không tự gửi lại không có cờ vì sẽ gây lời nói lặp.
+    -
+    - Đọc `get_task`, quan sát mới nhất bằng `get_observation`, rồi `get_task` lần
+    - nữa. Kho, việc, mã quan sát và digest phải khớp; quan sát mới nhất và trạng
+    -@@ lampOS/dev/vi/think-slow_vi.md: nối dọn bộ theo dõi và đăng ký bus, không hủy việc bền vững.
+    - khôi phục bộ theo dõi hay phát lại sự kiện. Chế độ phát triển quản lý listener;
+    - đèn khách hàng bình thường không bật kit.
+    -
+    --Mục tiêu nhận việc khi đã khởi động: dưới 250 ms từ yêu cầu WebSocket đến
+    -+Cờ không thêm I/O, chờ, polling hay worker; Voice dùng metadata đã đọc và
+    -+bỏ qua các lần đọc kết quả không cần thiết. Mục tiêu nhận việc khi đã khởi động:
+    -+dưới 250 ms từ yêu cầu WebSocket đến
+    - phản hồi xác nhận bền vững; thời gian agent tách riêng. Kiểm thử máy chủ dùng
+    - socket Tasks giả cục bộ, đo lần đầu/lặp lại và đường WebSocket, kiểm tra đổi
+    - kho, xung đột, mất xác nhận hoặc xác nhận `uncertain`, câu trả lời cũ, giới
+    -
+      ## lampOS/docs/tasks.md ##
+     @@ lampOS/docs/tasks.md: inspection evidence, not a playback grant.
+      | `get_observation` | `id`, `observation_id` | One stored observation plus its speech record |
+2:  4fe7c3a10c ! 2:  165d54d247 Keep kit slow admission compatible with older Tasks
+    @@ lampOS/dev/think-slow.md: the agent working again suppresses an earlier idle ans
+      receipt was late, so it may have committed) is sent again unchanged within
+      those three, as Voice does, so Tasks gives back the original result if it
+
+    - ## lampOS/dev/vi/think-slow_vi.md ##
+    -@@ lampOS/dev/vi/think-slow_vi.md: Câu trả lời đã lưu, sự kiện cầu nối, đọc theo yêu cầu, th
+    - không đổi; cờ không hủy việc hay chứng nhận chương trình đã nói thành công.
+    - Cờ còn sau khi Tasks khởi động lại hoặc chương trình ngắt kết nối; không tự
+    - chuyển sang lời báo sản phẩm. Việc cũ thiếu cờ không được phân loại lại.
+    --Cần phát hành Bridge, Tasks và Voice cùng nhau. Tasks cũ từ chối trường mới;
+    --không tự gửi lại không có cờ vì sẽ gây lời nói lặp.
+    -+Bridge mới vẫn có thể chạy với sản phẩm cũ. Chỉ phản hồi parser chính xác
+    -+`bad_request` với lời `Send one bounded JSON object with recognized fields.`
+    -+cho phép gửi lại một lần, bỏ `no_news` nhưng giữ guard/request ID. Parser từ
+    -+chối trước khi chuyển việc cho task owner. Bridge ghi log rằng lời báo sản phẩm
+    -+có thể lặp. Không thử lại lần gửi kiểu cũ, kể cả conflict hoặc mất phản hồi;
+    -+lỗi khác hay kết quả chưa chắc chắn không cho phép bỏ cờ. Vẫn cần Tasks và
+    -+Voice mới để chặn lời báo lặp.
+    -
+    - Đọc `get_task`, quan sát mới nhất bằng `get_observation`, rồi `get_task` lần
+    - nữa. Kho, việc, mã quan sát và digest phải khớp; quan sát mới nhất và trạng
+    -@@ lampOS/dev/vi/think-slow_vi.md: thái chuyển giao không được đổi. Agent làm tiếp sẽ chặn câu t
+    - Failed/stopped/needs-input không trở thành câu trả lời finished. Thiếu bằng
+    - chứng thì không đoán từ lời bước trên bus.
+    -
+    --Chỉ thử lại lỗi xung đột phiên bản rõ ràng bằng guard mới, tối đa ba lần mỗi
+    -+Ngoài một lần gửi tương thích parser cũ nói trên, chỉ thử lại lỗi xung đột
+    -+phiên bản rõ ràng bằng guard mới, tối đa ba lần mỗi
+    - giai đoạn. Confirm mà Tasks trả `uncertain` (biên nhận của kho đến muộn nên có
+    - thể đã ghi) được gửi lại nguyên văn trong ba lần đó, như Voice, để Tasks trả
+    - lại kết quả cũ nếu đã ghi. Mất phản hồi prepare thì báo lỗi, không gửi lại.
+    -
+      ## lampOS/docs/tasks.md ##
+     @@ lampOS/docs/tasks.md: it does not alter the launch prompt, its prepared digest, agent selection,
+      authority, observations, on-demand reads or cleanup. Voice skips all unsolicited
+3:  a7c7cdf85a ! 3:  e21955bad1 Qualify legacy Tasks compatibility latency in both contracts
+    @@ lampOS/dev/think-slow.md: separate switches.
+      admission remains below 250 ms, measured from WebSocket
+      request to durable-confirmation response; agent execution is separate. Host
+      fixtures measure first/repeated Unix admission and a full WebSocket call, with
+    -
+    - ## lampOS/dev/vi/think-slow_vi.md ##
+    -@@ lampOS/dev/vi/think-slow_vi.md: nối dọn bộ theo dõi và đăng ký bus, không hủy việc bền vững.
+    - khôi phục bộ theo dõi hay phát lại sự kiện. Chế độ phát triển quản lý listener;
+    - đèn khách hàng bình thường không bật kit.
+    -
+    --Cờ không thêm I/O, chờ, polling hay worker; Voice dùng metadata đã đọc và
+    --bỏ qua các lần đọc kết quả không cần thiết. Mục tiêu nhận việc khi đã khởi động:
+    -+Với Tasks đã cập nhật, cờ không thêm I/O, chờ, polling hay worker; Voice dùng
+    -+metadata đã đọc và bỏ qua các lần đọc kết quả không cần thiết. Đường tương
+    -+thích parser cũ thêm một lần trao đổi prepare, với hạn chót 2 s hiện có. Mục tiêu nhận việc khi đã khởi động:
+    - dưới 250 ms từ yêu cầu WebSocket đến
+    - phản hồi xác nhận bền vững; thời gian agent tách riêng. Kiểm thử máy chủ dùng
+    - socket Tasks giả cục bộ, đo lần đầu/lặp lại và đường WebSocket, kiểm tra đổi
+4:  f610e54df1 = 4:  d0f681e52c lampOS tasks: a task whose speech a kit program owns frees its pane when it ends (#9461's HOLD)
+5:  6c34b32d5f = 5:  b5b9aa7c21 Document kit pane release and carry the progress reader fixture
+6:  90c290bfa3 = 6:  b8938fadb0 Keep periodic task beats silent for kit-owned jobs

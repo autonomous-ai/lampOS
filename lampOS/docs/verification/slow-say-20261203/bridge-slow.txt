@@ -1,0 +1,12 @@
+
+running 16 tests
+.lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+.....lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+.lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+..lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat
+...slow admission local stub first/repeated ms: [5.770593, 1.1917760000000002, 1.192644, 0.751271, 1.429346, 0.6391129999999999, 0.972951, 0.8645280000000001, 0.90034, 0.975119, 1.105971, 0.997237, 1.0763610000000001, 0.851615, 1.0454640000000002, 0.833378]
+...slow silent Tasks deadline_ms=2006.57 independent_intake_ms=0.01
+.
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 50 filtered out; finished in 2.03s
