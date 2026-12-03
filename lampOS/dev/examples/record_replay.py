@@ -53,11 +53,14 @@ def replay(path):
             raise ValueError("Invalid timestamp or topic")
         previous = at
         destination(topic)
+    # Said only once the whole file is valid; the minute is otherwise silent.
+    print(f"Replaying {len(rows)} payloads under demo/replay/ for {SECONDS} seconds.", flush=True)
     started = time.monotonic()
     for at, topic, data in rows:
         time.sleep(max(0, started + at - time.monotonic()))
         lamp.publish(destination(topic), data)
     time.sleep(max(0, started + SECONDS - time.monotonic()))
+    print(f"Replayed {len(rows)} payloads under demo/replay/.")
 if __name__ == "__main__":
     mode, path, *topics = sys.argv[1:]
     with lamp.connect() as connection:

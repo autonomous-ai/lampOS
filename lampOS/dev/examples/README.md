@@ -14,7 +14,7 @@ Use an awake, standing lamp with clear space; keep privacy settings unchanged.
 | [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second yaw/arm gesture; wait up to 20 seconds for completion. Reuse the name `kit-curious`. |
 | [Light that listens](sound_light.py) | `python sound_light.py` | Smooth room loudness into brightness levels 1–3, preserving colour and ignoring the lamp’s own voice. |
 | [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | A six-second demo: continuous presence, one nod request, then a stretch invitation. Omit the flag for 50 minutes. |
-| [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Record one minute of presence/joint payloads. Then run `python record_replay.py replay minute.json`. |
+| [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Record one minute of presence/joint payloads. Then run `python record_replay.py replay minute.json`: it says `Replaying N payloads under demo/replay/ for 60 seconds.` as it starts and `Replayed N payloads under demo/replay/.` once the minute is over. |
 
 Not Python? [hello.mjs](hello.mjs) is a whole program in Node with no packages (`node hello.mjs`):
 it lists, listens, says hello and publishes over [the bridge's wire](../reference/wire.md).

@@ -88,7 +88,7 @@ def test_record_never_overwrites(bridge, load, tmp_path):
     [[0, "../../light/command", {}]], [[0, "light/command", {"bad": float("inf")}]],
     [[0, "room/presence", {}], [1, "bad topic", {}]],
 ])
-def test_bad_replay_is_fully_validated_before_any_publish(load, tmp_path, monkeypatch, messages):
+def test_bad_replay_is_fully_validated_before_any_publish(load, tmp_path, monkeypatch, messages, capsys):
     path = tmp_path / "bad.json"
     path.write_text(json.dumps({"seconds": 60, "messages": messages}))
     sent = []
@@ -96,6 +96,7 @@ def test_bad_replay_is_fully_validated_before_any_publish(load, tmp_path, monkey
     with pytest.raises((ValueError, TypeError)):
         load("record_replay").replay(path)
     assert sent == []
+    assert capsys.readouterr().out == ""  # No "Replaying" line for a file it refuses.
 
 
 def test_replay_bounds_file_read(load, tmp_path):
@@ -105,7 +106,7 @@ def test_replay_bounds_file_read(load, tmp_path):
         load("record_replay").replay(path)
 
 
-def test_replay_uses_one_clock_and_finishes_silent_tail(load, tmp_path, monkeypatch):
+def test_replay_uses_one_clock_and_finishes_silent_tail(load, tmp_path, monkeypatch, capsys):
     demo = load("record_replay")
     now, sent = [10.0], []
     monkeypatch.setattr(demo.time, "monotonic", lambda: now[0])
@@ -116,6 +117,8 @@ def test_replay_uses_one_clock_and_finishes_silent_tail(load, tmp_path, monkeypa
     demo.replay(path)
     assert sent == [(11, "demo/replay/light/command", {"on": True}), (12, "demo/replay/x", 3)]
     assert now[0] == 70
+    assert capsys.readouterr().out.splitlines() == [
+        "Replaying 2 payloads under demo/replay/ for 60 seconds.", "Replayed 2 payloads under demo/replay/."]
 
 
 def test_record_disconnect_leaves_unreplayable_empty_file(bridge, load, tmp_path, monkeypatch):
