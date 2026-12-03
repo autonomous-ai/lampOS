@@ -3,4 +3,5 @@
 //! developer kit's bridge (`dev/bridge/src/wire.rs`) with its tests; the
 //! bridge's open accept and its `Origin` check are not copied: no frame is
 //! read here before the pairing proof.
+pub mod allow;
 pub mod wire;
