@@ -1,0 +1,1838 @@
+{
+  "version": "interleaved-eval/1",
+  "status": "complete",
+  "synthetic": true,
+  "not_field_evidence": true,
+  "build_checks": [
+    {
+      "arm": "baseline",
+      "phase": "before_transition",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "before_playback",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "sha256": null,
+          "source": "none"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "after_block",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "sha256": null,
+          "source": "none"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "before_transition",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "before_playback",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 103,
+          "active": true,
+          "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+          "source": "integration"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "after_block",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 103,
+          "active": true,
+          "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+          "source": "integration"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "before_transition",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "before_playback",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "sha256": null,
+          "source": "none"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "after_block",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": null
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "sha256": null,
+          "source": "none"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R0",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "before_transition",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "before_playback",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 103,
+          "active": true,
+          "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+          "source": "integration"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "new",
+      "phase": "after_block",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "source": "integration"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "source": "integration"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "source": "integration"
+        },
+        "lamp-world": {
+          "pid": 103,
+          "active": true,
+          "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+          "source": "integration"
+        }
+      },
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "observed_arm": "R",
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4"
+    },
+    {
+      "arm": "baseline",
+      "phase": "after_restore",
+      "integration": {
+        "schema": "core-loop-build/1",
+        "branch": "first/core-loop-int-1201",
+        "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "base": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "installed": {
+        "sequence": 17097,
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "status": "verified",
+      "staged_sha256": {
+        "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+        "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+        "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+        "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "observed_running_sha256": {
+        "lamp-voice": "9999999999999999999999999999999999999999999999999999999999999999",
+        "lamp-policy": "9999999999999999999999999999999999999999999999999999999999999999",
+        "lamp-skills": "9999999999999999999999999999999999999999999999999999999999999999",
+        "lamp-world": null
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 100,
+          "active": true,
+          "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+          "source": "installed"
+        },
+        "lamp-policy": {
+          "pid": 101,
+          "active": true,
+          "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+          "source": "installed"
+        },
+        "lamp-skills": {
+          "pid": 102,
+          "active": true,
+          "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+          "source": "installed"
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "sha256": null,
+          "source": "none"
+        }
+      },
+      "restoration": "installed_product"
+    }
+  ],
+  "fixture_source_sha256": "bb5c3390c601212ce47cf4698af616a72b5ff3fb20950365ed4a6d083015ab51",
+  "blocks": [
+    {
+      "pair": 0,
+      "block": 0,
+      "arm": "baseline",
+      "builds": {
+        "installed": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "integration": {
+          "schema": "core-loop-build/1",
+          "branch": "first/core-loop-int-1201",
+          "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+          "base": {
+            "sequence": 17097,
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": {
+            "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+            "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+            "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+            "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      },
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "evaluation": {
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "local_timing": {
+          "version": "turn-clock/1",
+          "expected_loop": "off",
+          "capture_integrity": true,
+          "complete": true,
+          "turns": [
+            {
+              "scene": "A",
+              "i": 0,
+              "role": "line",
+              "turn_index": 0,
+              "attempt": 1,
+              "pairing_reliable": true,
+              "loop": "off",
+              "status": "measured",
+              "final_to_request_ms": 4,
+              "ask_to_grant_ms": null,
+              "ask_to_grant_status": "not_applicable"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "pair": 0,
+      "block": 1,
+      "arm": "new",
+      "builds": {
+        "installed": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "integration": {
+          "schema": "core-loop-build/1",
+          "branch": "first/core-loop-int-1201",
+          "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+          "base": {
+            "sequence": 17097,
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": {
+            "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+            "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+            "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+            "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      },
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "evaluation": {
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "local_timing": {
+          "version": "turn-clock/1",
+          "expected_loop": "on",
+          "capture_integrity": true,
+          "complete": true,
+          "turns": [
+            {
+              "scene": "A",
+              "i": 0,
+              "role": "line",
+              "turn_index": 0,
+              "attempt": 1,
+              "pairing_reliable": true,
+              "loop": "on",
+              "status": "measured",
+              "final_to_request_ms": 6,
+              "ask_to_grant_ms": 3,
+              "ask_to_grant_status": "measured"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "pair": 1,
+      "block": 2,
+      "arm": "baseline",
+      "builds": {
+        "installed": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "integration": {
+          "schema": "core-loop-build/1",
+          "branch": "first/core-loop-int-1201",
+          "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+          "base": {
+            "sequence": 17097,
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": {
+            "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+            "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+            "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+            "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      },
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": null,
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": null
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "evaluation": {
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "local_timing": {
+          "version": "turn-clock/1",
+          "expected_loop": "off",
+          "capture_integrity": true,
+          "complete": true,
+          "turns": [
+            {
+              "scene": "A",
+              "i": 0,
+              "role": "line",
+              "turn_index": 0,
+              "attempt": 1,
+              "pairing_reliable": true,
+              "loop": "off",
+              "status": "measured",
+              "final_to_request_ms": 4,
+              "ask_to_grant_ms": null,
+              "ask_to_grant_status": "not_applicable"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "pair": 1,
+      "block": 3,
+      "arm": "new",
+      "builds": {
+        "installed": {
+          "sequence": 17097,
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "integration": {
+          "schema": "core-loop-build/1",
+          "branch": "first/core-loop-int-1201",
+          "commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+          "base": {
+            "sequence": 17097,
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": {
+            "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+            "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+            "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+            "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      },
+      "manifest_sha256": "373f18650b07fab7639d75a8f312c4b6074ddb0f2d1b58b60eaeb1bce3372ce4",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 100,
+              "path": "/var/lib/lampos-core-loop-1201/voice/lamp-voice",
+              "running_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 101,
+              "path": "/var/lib/lampos-core-loop-1201/policy/lamp-policy",
+              "running_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 102,
+              "path": "/var/lib/lampos-core-loop-1201/skills/lamp-skills",
+              "running_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 103,
+              "path": "/var/lib/lampos-core-loop-1201/world/lamp-world",
+              "running_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "integration_commit": "77ca969ffbafaed8368eb557424d69b5eb0f887d",
+        "running_sha256": {
+          "lamp-voice": "1111111111111111111111111111111111111111111111111111111111111111",
+          "lamp-policy": "2222222222222222222222222222222222222222222222222222222222222222",
+          "lamp-skills": "3333333333333333333333333333333333333333333333333333333333333333",
+          "lamp-world": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "evaluation": {
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "local_timing": {
+          "version": "turn-clock/1",
+          "expected_loop": "on",
+          "capture_integrity": true,
+          "complete": true,
+          "turns": [
+            {
+              "scene": "A",
+              "i": 0,
+              "role": "line",
+              "turn_index": 0,
+              "attempt": 1,
+              "pairing_reliable": true,
+              "loop": "on",
+              "status": "measured",
+              "final_to_request_ms": 6,
+              "ask_to_grant_ms": 3,
+              "ask_to_grant_status": "measured"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

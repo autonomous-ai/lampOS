@@ -1,0 +1,2542 @@
+{
+  "version": "interleaved-eval/1",
+  "status": "complete",
+  "build_checks": [
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 101,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 10100,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "unset",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+            "LAMP_VOICE_WORLD_CONTEXT": "unset",
+            "LAMP_VOICE_ASK_POLICY": "unset",
+            "LAMP_VOICE_GOALS": "unset",
+            "LAMP_SECOND_PREPARED": "unset",
+            "LAMP_SIMPLE_CALL": "unset",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 102,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10200,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 103,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10300,
+          "flags": {
+            "LAMP_SKILLS_ASK": "unset",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "initial",
+      "phase": "before_transition",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "initial",
+        "loop": "initial",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 101,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "unset",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+                "LAMP_SECOND_PREPARED": "unset",
+                "LAMP_SIMPLE_CALL": "unset",
+                "LAMP_VOICE_ASK_POLICY": "unset",
+                "LAMP_VOICE_GOALS": "unset",
+                "LAMP_VOICE_WORLD_CONTEXT": "unset"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 102,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 103,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+                "LAMP_SKILLS_ASK": "unset"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 107,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 10700,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 105,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10500,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 106,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10600,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "R0",
+      "phase": "before_playback",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 107,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 105,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 106,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 107,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 10700,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 105,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10500,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 106,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10600,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "R0",
+      "phase": "after_block",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 107,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 105,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 106,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 107,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 10700,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 105,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10500,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 106,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10600,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R0",
+      "phase": "before_transition",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 107,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 105,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 106,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 111,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11100,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+            "LAMP_VOICE_WORLD_CONTEXT": "on",
+            "LAMP_VOICE_ASK_POLICY": "on",
+            "LAMP_VOICE_GOALS": "on",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 108,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10800,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 109,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10900,
+          "flags": {
+            "LAMP_SKILLS_ASK": "policy",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 110,
+          "active": true,
+          "source": "installed",
+          "sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+          "starttime": 11000,
+          "flags": {
+            "LAMP_WORLD": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R",
+      "phase": "before_playback",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 111,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 108,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 109,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 110,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 111,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11100,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+            "LAMP_VOICE_WORLD_CONTEXT": "on",
+            "LAMP_VOICE_ASK_POLICY": "on",
+            "LAMP_VOICE_GOALS": "on",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 108,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10800,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 109,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10900,
+          "flags": {
+            "LAMP_SKILLS_ASK": "policy",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 110,
+          "active": true,
+          "source": "installed",
+          "sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+          "starttime": 11000,
+          "flags": {
+            "LAMP_WORLD": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R",
+      "phase": "after_block",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 111,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 108,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 109,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 110,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 111,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11100,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+            "LAMP_VOICE_WORLD_CONTEXT": "on",
+            "LAMP_VOICE_ASK_POLICY": "on",
+            "LAMP_VOICE_GOALS": "on",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 108,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 10800,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 109,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 10900,
+          "flags": {
+            "LAMP_SKILLS_ASK": "policy",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 110,
+          "active": true,
+          "source": "installed",
+          "sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+          "starttime": 11000,
+          "flags": {
+            "LAMP_WORLD": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "R",
+      "phase": "before_transition",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 111,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 108,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 109,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 110,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 114,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11400,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 112,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11200,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 113,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 11300,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "R0",
+      "phase": "before_playback",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 114,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 112,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 113,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 114,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11400,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 112,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11200,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 113,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 11300,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "R0",
+      "phase": "after_block",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 114,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 112,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 113,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 114,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11400,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+            "LAMP_VOICE_WORLD_CONTEXT": "off",
+            "LAMP_VOICE_ASK_POLICY": "off",
+            "LAMP_VOICE_GOALS": "off",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 112,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11200,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 113,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 11300,
+          "flags": {
+            "LAMP_SKILLS_ASK": "skip",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R0",
+      "phase": "before_transition",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 114,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 112,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 113,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 118,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11800,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+            "LAMP_VOICE_WORLD_CONTEXT": "on",
+            "LAMP_VOICE_ASK_POLICY": "on",
+            "LAMP_VOICE_GOALS": "on",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 115,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11500,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 116,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 11600,
+          "flags": {
+            "LAMP_SKILLS_ASK": "policy",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 117,
+          "active": true,
+          "source": "installed",
+          "sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+          "starttime": 11700,
+          "flags": {
+            "LAMP_WORLD": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R",
+      "phase": "before_playback",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 118,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 115,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 116,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 117,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 118,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 11800,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+            "LAMP_VOICE_WORLD_CONTEXT": "on",
+            "LAMP_VOICE_ASK_POLICY": "on",
+            "LAMP_VOICE_GOALS": "on",
+            "LAMP_SECOND_PREPARED": "off",
+            "LAMP_SIMPLE_CALL": "on",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 115,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11500,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 116,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 11600,
+          "flags": {
+            "LAMP_SKILLS_ASK": "policy",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 117,
+          "active": true,
+          "source": "installed",
+          "sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+          "starttime": 11700,
+          "flags": {
+            "LAMP_WORLD": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "new",
+      "observed_arm": "R",
+      "phase": "after_block",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 118,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 115,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 116,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 117,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      }
+    },
+    {
+      "status": "verified",
+      "installed": {
+        "sequence": 42,
+        "commit": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "installed_pair": {
+        "schema": "installed-core-loop-build/1",
+        "build": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "sha256": {
+          "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+        },
+        "capability": "core-loop-r0-r/1"
+      },
+      "running": {
+        "lamp-voice": {
+          "pid": 121,
+          "active": true,
+          "source": "installed",
+          "sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+          "starttime": 12100,
+          "flags": {
+            "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "unset",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+            "LAMP_VOICE_WORLD_CONTEXT": "unset",
+            "LAMP_VOICE_ASK_POLICY": "unset",
+            "LAMP_VOICE_GOALS": "unset",
+            "LAMP_SECOND_PREPARED": "unset",
+            "LAMP_SIMPLE_CALL": "unset",
+            "LAMP_ENDPOINT_CALLED_QUESTION": "on"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-policy": {
+          "pid": 119,
+          "active": true,
+          "source": "installed",
+          "sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+          "starttime": 11900,
+          "flags": {
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-skills": {
+          "pid": 120,
+          "active": true,
+          "source": "installed",
+          "sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+          "starttime": 12000,
+          "flags": {
+            "LAMP_SKILLS_ASK": "unset",
+            "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-world": {
+          "pid": 0,
+          "active": false,
+          "source": "none",
+          "sha256": null,
+          "starttime": null,
+          "flags": {
+            "LAMP_WORLD": "unset"
+          },
+          "gate_by_rule": false
+        },
+        "lamp-name": {
+          "pid": 104,
+          "active": true,
+          "source": "installed",
+          "sha256": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03",
+          "starttime": 10400,
+          "flags": {},
+          "gate_by_rule": false
+        }
+      },
+      "installed_sha256": {
+        "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+        "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+        "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+        "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+        "lamp-name": "3ab81d5acee71d6b6a9320851058e7f2a6af82fe07a7aabd72a7cf83a9515f03"
+      },
+      "boot_sha256": "c8d15ef3c25efd9fce95861441d0d9dfe02fb7c595676042ab06fa1499ac338d",
+      "updater_lock": true,
+      "arm": "baseline",
+      "observed_arm": "initial",
+      "phase": "after_restore",
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "controller_sha256": "3f766516286516c97e20e158e3288b4058d1dbb5e743e47dc5af3f0c148215ed",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "initial",
+        "loop": "initial",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 121,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "unset",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+                "LAMP_SECOND_PREPARED": "unset",
+                "LAMP_SIMPLE_CALL": "unset",
+                "LAMP_VOICE_ASK_POLICY": "unset",
+                "LAMP_VOICE_GOALS": "unset",
+                "LAMP_VOICE_WORLD_CONTEXT": "unset"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 119,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 120,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "unset",
+                "LAMP_SKILLS_ASK": "unset"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "restoration": "initial_installed_configuration_and_world_state"
+    }
+  ],
+  "measurement_failure": null,
+  "restoration_failure": null,
+  "synthetic_fixture": true,
+  "fixture_note": "Fake processes, binaries and measurements; not a lamp run or acceptance evidence.",
+  "synthetic": true,
+  "not_field_evidence": true,
+  "source_sha256": "3574569b790442e6eb54a3f2581dc12b12882bf7add8b310ee46834f2e917284",
+  "blocks": [
+    {
+      "block": 0,
+      "pair": 0,
+      "arm": "baseline",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 107,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 105,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 106,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "builds": {
+        "installed": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "installed_pair": {
+          "schema": "installed-core-loop-build/1",
+          "build": {
+            "sequence": 42,
+            "commit": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": {
+            "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+            "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+            "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+            "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+          },
+          "capability": "core-loop-r0-r/1"
+        }
+      },
+      "evaluation": {
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "local_timing": null
+      }
+    },
+    {
+      "block": 1,
+      "pair": 0,
+      "arm": "new",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 111,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 108,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 109,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 110,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "builds": {
+        "installed": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "installed_pair": {
+          "schema": "installed-core-loop-build/1",
+          "build": {
+            "sequence": 42,
+            "commit": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": {
+            "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+            "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+            "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+            "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+          },
+          "capability": "core-loop-r0-r/1"
+        }
+      },
+      "evaluation": {
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "local_timing": null
+      }
+    },
+    {
+      "block": 2,
+      "pair": 1,
+      "arm": "baseline",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R0",
+        "loop": "off",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 114,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "off",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "off",
+                "LAMP_VOICE_GOALS": "off",
+                "LAMP_VOICE_WORLD_CONTEXT": "off"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 112,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 113,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "off",
+                "LAMP_SKILLS_ASK": "skip"
+              }
+            },
+            "lamp-world": {
+              "state": "inactive",
+              "pid": 0,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": null,
+              "values_from": "none",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "not-running"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "builds": {
+        "installed": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "installed_pair": {
+          "schema": "installed-core-loop-build/1",
+          "build": {
+            "sequence": 42,
+            "commit": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": {
+            "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+            "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+            "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+            "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+          },
+          "capability": "core-loop-r0-r/1"
+        }
+      },
+      "evaluation": {
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "local_timing": null
+      }
+    },
+    {
+      "block": 3,
+      "pair": 1,
+      "arm": "new",
+      "arm_verification": {
+        "status": "verified",
+        "arm": "R",
+        "loop": "on",
+        "show": {
+          "schema": "core-loop-show/1",
+          "unit_count": 4,
+          "switch_count": 11,
+          "units": {
+            "lamp-voice": {
+              "state": "active",
+              "pid": 118,
+              "path": "/opt/lampOS/voice/current/lamp-voice",
+              "running_sha256": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_HEARD_CALL_TAKES_NEXT_LINE": "on",
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SECOND_PREPARED": "off",
+                "LAMP_SIMPLE_CALL": "on",
+                "LAMP_VOICE_ASK_POLICY": "on",
+                "LAMP_VOICE_GOALS": "on",
+                "LAMP_VOICE_WORLD_CONTEXT": "on"
+              }
+            },
+            "lamp-policy": {
+              "state": "active",
+              "pid": 115,
+              "path": "/opt/lampOS/policy/current/lamp-policy",
+              "running_sha256": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on"
+              }
+            },
+            "lamp-skills": {
+              "state": "active",
+              "pid": 116,
+              "path": "/opt/lampOS/skills/current/lamp-skills",
+              "running_sha256": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_REMINDER_WAITS_FOR_POLICY": "on",
+                "LAMP_SKILLS_ASK": "policy"
+              }
+            },
+            "lamp-world": {
+              "state": "active",
+              "pid": 117,
+              "path": "/opt/lampOS/world/current/lamp-world",
+              "running_sha256": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f",
+              "values_from": "process",
+              "gate_by_rule": false,
+              "switches": {
+                "LAMP_WORLD": "on"
+              }
+            }
+          }
+        },
+        "show_script_sha256": "c62258cd50e46ff73625090aa53b4d2b211b2da50696e575a7a1b4d32fb784cf"
+      },
+      "manifest_sha256": "40624952c312b294db92c97529a5c9886b5b55ffac61b2e30c3fa8f538936354",
+      "builds": {
+        "installed": {
+          "sequence": 42,
+          "commit": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "installed_pair": {
+          "schema": "installed-core-loop-build/1",
+          "build": {
+            "sequence": 42,
+            "commit": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": {
+            "lamp-voice": "3deb007b997dbfea22aa53cbe7191580bff965a0d041c910669b5ed1211ff20f",
+            "lamp-policy": "3fa98de8fcd2db34f8391985e9e9098705b6a768e05aa9575081bbd5f5917856",
+            "lamp-skills": "c12ba51d37c8bf5386ee3c18df37feec028664f124f22c1670def5238a5d4888",
+            "lamp-world": "eb079b5ef9509a8842d56bed3e3b602bb81f00cf4d86866a24bca091a70f197f"
+          },
+          "capability": "core-loop-r0-r/1"
+        }
+      },
+      "evaluation": {
+        "measurement_complete": true,
+        "journal_capture_complete": true,
+        "lines": [
+          {
+            "scene": "A",
+            "i": 0,
+            "role": "line",
+            "outcome": "answered",
+            "latency_s": 1.0,
+            "correctness": "correct"
+          }
+        ],
+        "local_timing": null
+      }
+    }
+  ]
+}
