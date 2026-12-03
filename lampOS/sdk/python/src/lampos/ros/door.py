@@ -103,9 +103,9 @@ def open_door(lamp: str | None = None, *, host: str | None = None, port: int | N
             proxy=None,
         )
     except ssl.SSLError as error:
-        raise SecureConnectionFailed(f"something answered at {where}:{number} but the secure connection failed ({error})") from error
+        raise NotConnected(f"something answered at {where}:{number} but the secure connection failed ({error}): is it the lamp's address?") from error
     except (OSError, TimeoutError, WebSocketException) as error:
-        raise Unreachable(f"nothing answered at {where}:{number} ({error})") from error
+        raise NotConnected(f"nothing answered at {where}:{number} ({error}): is the lamp on, on this network, with developer access on?") from error
     try:
         seen = pin_of(ws.socket.getpeercert(binary_form=True))
         if seen != pairing.fp:

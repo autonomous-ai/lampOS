@@ -458,11 +458,31 @@ def parser() -> argparse.ArgumentParser:
     app_remove.add_argument("name")
     app_remove.add_argument("lamp", nargs="?")
     app_remove.set_defaults(run=_app_remove)
+    for verb, text in (
+        ("ls", "ROS style: every topic and service this computer may use"),
+        ("echo", "ROS style: each message on a topic as it comes"),
+        ("hz", "ROS style: how many messages a second a topic says"),
+        ("pub", "ROS style: put one message on your own topic (app/ or demo/)"),
+        ("call", "ROS style: call a service and print its answer"),
+        ("fast", "ROS style: think fast, a line from the lamp's chat model"),
+        ("slow", "ROS style: think slow, a task for the lamp's agent"),
+        ("move", "ROS style: play a move of your own"),
+    ):
+        ros = commands.add_parser(verb, help=text, add_help=False)
+        ros.add_argument("rest", nargs=argparse.REMAINDER)
     return parser
 
 
+ROS_VERBS = ("ls", "echo", "hz", "pub", "call", "fast", "slow", "move")  # the kit's commands, over our door (lampos.ros.cli)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    given = sys.argv[1:] if argv is None else list(argv)
+    if given and given[0] in ROS_VERBS:  # the kit's own parser, its own exit codes (0, 1, 2, 3, 130)
+        from .ros import cli as ros_cli
+
+        return ros_cli.main(given)
+    args = parser().parse_args(given)
     try:
         return asyncio.run(args.run(args))
     except LampError as error:
