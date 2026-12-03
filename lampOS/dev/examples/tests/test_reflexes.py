@@ -174,6 +174,21 @@ def test_face_center_and_loss_clear_without_scanning(load):
     assert fake.calls[1][0:3] == (.4, "body/gaze", {"face": None})
 
 
+STEADY = [(0, faces()), (.1, faces(face())), (.2, faces(face())), (.3, faces(face()))]
+
+
+def test_face_says_when_it_looks_and_when_centred(load, capsys):
+    module, _ = load("turn_to_face", STEADY + [(.4, faces(face(xmin=.4, xmax=.6, ymin=.3, ymax=.7)))])
+    module.main()
+    assert capsys.readouterr().out.splitlines() == ["looking toward face a", "face a centred - gaze cleared"]
+
+
+def test_face_says_when_it_loses_the_face(load, capsys):
+    module, _ = load("turn_to_face", STEADY + [(.4, faces())])
+    module.main()
+    assert capsys.readouterr().out.splitlines() == ["looking toward face a", "lost face a - gaze cleared"]
+
+
 def test_face_drop_resets_dwell(load):
     def dropped(fake):
         fake.dropped += 1

@@ -1,6 +1,8 @@
 # Follow one stable face gently; the native gaze owns limits and awake state.
+# The body looks at a face only while the lamp listens or speaks: talk to it ("Hey Lamp, ...").
+# A face counts from 15% of the picture's height, about an arm's length from the lamp.
 # Listen: humans/faces/tracked. Call: body/gaze (sent is not motion completion).
-# Run: python turn_to_face.py HOST (or set LAMP); Ctrl-C clears the face.
+# Run: python turn_to_face.py HOST (or set LAMP); Ctrl-C clears the face and ends it quietly.
 import sys
 from time import monotonic
 import lamp
@@ -36,6 +38,7 @@ def main(address=None):
                         if active:
                             gaze(None)
                             active = False
+                            print("lost face", chosen, "- gaze cleared")
                         face = max(items, key=lambda f: (f["xmax"] - f["xmin"]) *
                                    (f["ymax"] - f["ymin"]), default=None)
                         chosen, count = (face["id"] if face else None), 0
@@ -46,14 +49,22 @@ def main(address=None):
                         if active:
                             gaze(None)  # Loss/settling clears immediately, outside the movement cap.
                             active = False
+                            print("face", chosen, "centred - gaze cleared" if face else "lost - gaze cleared")
                         continue
                     now = monotonic()
                     if count >= 3 and now - last >= .5:
                         gaze({"x": x, "y": y, "size": face["ymax"] - face["ymin"], "turned": 0})
+                        if not active:
+                            print("looking toward face", chosen)
                         last, active = monotonic(), True
         finally:
             if not connection.closed:
                 gaze(None)
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else None)
+    except KeyboardInterrupt:  # Ctrl-C: main() has cleared the face; a quiet end
+        pass
+    except (RuntimeError, lamp.LampError) as error:
+        sys.exit(" ".join(str(error).split()))
