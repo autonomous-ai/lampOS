@@ -117,20 +117,17 @@ language: others talk to the lamp's bridge directly (WebSocket, JSON).
 
 Complete programs, simple to advanced. Read them, run them, change them.
 
-1. [Hello nod](showcase/hello-nod/README.md): a 15-line reflex. Back at your desk: a small nod and a warm glow.
-2. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
-3. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
+1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+2. [A curious look](examples/new_gesture.py): a gesture of your own.
+3. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
 4. [See you](showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
-5. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-6. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
-
-Smaller ones, one idea each:
-
-- [Look this way](examples/turn_to_face.py): it turns toward your face.
-- [A curious look](examples/new_gesture.py): a gesture of your own.
-- [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
-- [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
-- [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
+5. [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
+6. [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
+7. [Look this way](examples/turn_to_face.py): it turns toward your face.
+8. [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
+9. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
 ## Deploy on your lamp
 
