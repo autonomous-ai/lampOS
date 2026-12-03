@@ -84,11 +84,11 @@ class SpeechTests(unittest.TestCase):
         module.ThreadPoolExecutor = Worker
         return module
 
-    def assert_say(self, text):
+    def assert_say(self, text, expires_in_ms=5000):
         service, request = self.lamp.call.call_args.args
         self.assertEqual(service, "voice/say")
         self.assertEqual(request, {"skill": "kit-demo", "text": text, "exact": True,
-                                   "quiet": True, "expires_in_ms": 5000})
+                                   "quiet": True, "expires_in_ms": expires_in_ms})
         self.assertEqual(self.lamp.call.call_args.kwargs, {"timeout": 30})
 
     def arrival_rows(self, last=5):
@@ -102,7 +102,7 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(self.lamp.call.call_args_list[0].args,
                          ("body/mood", {"gesture": "nod", "source": "skill:kit-demo",
                                         "priority": "skill", "lively": False}))
-        self.assert_say("How about a quick stretch?")
+        self.assert_say("How about a quick stretch?", expires_in_ms=20000)
         self.lamp.listen.assert_called_once_with("room/presence", timeout=3, queue_size=1)
         self.assertTrue(self.listener.closed)
 
