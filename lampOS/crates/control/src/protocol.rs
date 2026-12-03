@@ -173,7 +173,7 @@ impl ServiceGrant {
 pub const AGENT_TASK_MAX_CHARS: usize = 2_000;
 
 /// The plain grants' wire names, in [`Grant::ALL`]'s order.
-const PLAIN_WIRE: [&str; 16] = [
+const PLAIN_WIRE: [&str; 17] = [
     "body",
     "light",
     "speak",
@@ -190,6 +190,7 @@ const PLAIN_WIRE: [&str; 16] = [
     "speech",
     "volume",
     "agent",
+    "bus",
 ];
 
 impl Serialize for Grant {
@@ -268,6 +269,13 @@ pub enum Grant {
     /// the app, it stands for the owner's spoken yes a task needs otherwise
     /// (docs/control.md, "A task for the lamp's agent").
     Agent,
+    /// The ROS-style session (`ros`, docs/ros-door.md): after `hello` the
+    /// connection speaks Foxglove's WebSocket protocol, and the computer may
+    /// list, read and write the topics and call the services the lamp's
+    /// allow-list names for it, never the camera, the microphone or what is
+    /// heard (those keep their own grants). Never pre-ticked and never in a
+    /// default list; the owner switches it off in the app like any grant.
+    Bus,
     /// One linked service, read or a write prepared, through lamp-services
     /// (`service.read`, `service.write`): only in a skill run's token, from
     /// the owner's yes, used only with `LAMP_SKILL_TASKS=on`
@@ -304,7 +312,7 @@ impl Grant {
     }
 
     /// Every grant this build knows, in the pairing screen's order.
-    pub const ALL: [Grant; 16] = [
+    pub const ALL: [Grant; 17] = [
         Self::Body,
         Self::Light,
         Self::Speak,
@@ -321,6 +329,7 @@ impl Grant {
         Self::Speech,
         Self::Volume,
         Self::Agent,
+        Self::Bus,
     ];
 
     /// Whether `grants` hold this grant: [`Grant::Volume`] is held by
@@ -371,6 +380,9 @@ impl Grant {
             Self::Volume => "can change the speaker's volume, never play a sound",
             Self::Agent => {
                 "can give the lamp's own agent tasks to do without asking you each time, and hear how they go; the agent works with what you let it use on the lamp"
+            }
+            Self::Bus => {
+                "can read the lamp's topics and call its services in the ROS style, only those the lamp lists for it, never what the camera sees, the microphone hears or the words around the lamp"
             }
             Self::Service(ServiceGrant {
                 access: Access::Read,
@@ -752,6 +764,21 @@ pub enum Op {
     /// lamp's agent").
     #[serde(rename = "agent.task")]
     AgentTask { text: String },
+    /// A short answer from the lamp's chat model (lamp-tasks' think socket):
+    /// `{"text": ...}`. For a computer the owner gave `agent`; never an
+    /// installed app's yet.
+    #[serde(rename = "think.fast")]
+    ThinkFast {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        system: Option<String>,
+    },
+    /// The ROS-style session: after the ok the connection speaks Foxglove's
+    /// WebSocket protocol (`foxglove.websocket.v1`, JSON text frames) and no
+    /// door op any more; the `bus` grant is the owner's yes
+    /// (docs/ros-door.md).
+    #[serde(rename = "ros")]
+    Ros {},
     /// Ends the turn this computer started, and the conversation grown from
     /// it; never another's.
     #[serde(rename = "turn.end")]
@@ -917,7 +944,8 @@ impl Op {
             Self::TurnEnd {} => vec![Grant::Speak],
             // A turn speaks and hears what is said to the lamp.
             Self::TurnStart { .. } => vec![Grant::Speak, Grant::Hear],
-            Self::AgentTask { .. } => vec![Grant::Agent],
+            Self::AgentTask { .. } | Self::ThinkFast { .. } => vec![Grant::Agent],
+            Self::Ros {} => vec![Grant::Bus],
             Self::ListenSet { .. } => vec![Grant::Hear],
             // A computer's own software on the lamp, running after it goes:
             // a skill or an app, the one grant the owner ticks for it.
@@ -1000,6 +1028,9 @@ impl Op {
                 if !base64_of(sig, 64) {
                     return Err("sig: an Ed25519 signature, 64 bytes as base64".to_owned());
                 }
+            }
+            Self::ThinkFast { text, system } => {
+                crate::think_fast::check(text, system.as_deref())?;
             }
             Self::AgentTask { text } => {
                 let chars = text.chars().count();
@@ -1327,6 +1358,7 @@ impl Op {
                 prompt: Some(prompt),
             } => words("prompt", prompt)?,
             Self::TurnStart { prompt: None }
+            | Self::Ros {}
             | Self::TurnEnd {}
             | Self::ListenSet { .. }
             | Self::Stop {}

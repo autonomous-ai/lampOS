@@ -30,7 +30,7 @@ from typing import Any
 SECRET = frozenset({"proof", "sig", "key", "nonce", "pin", "fp", "value", "prefix", "token", "args", "result", "title", "lines", "line", "settings", "keypoints"})
 # Fields given only as a summary: a said text or a turn's prompt, a pushed
 # skill part's bytes, a camera picture.
-SUMMARISED = frozenset({"text", "prompt", "data", "jpeg"})
+SUMMARISED = frozenset({"text", "prompt", "data", "jpeg", "system"})
 # Every other field the protocol has, printed as it is. A test fails on any
 # field of control.schema.json in none of these, so a new one is decided here,
 # not found later in a log; and at run time a field in none of them prints as
@@ -122,6 +122,10 @@ SHOWN = frozenset({
     # `agent.task`'s answer and its `task.progress` / `task.done`: the task's number, the engine, a step's number and
     # the agent's tool name; a step's `args` and `result` (the agent's own words) are secret above, `text` summarised.
     "task", "engine", "n", "tool",
+    # The ROS-style session's `ros` answer and `hello`'s `limits.ros`: the protocol's name and the caps, all numbers
+    # and fixed words (docs/ros-door.md).
+    "ros", "protocol", "caps", "connections", "subscriptions", "queued_max_bytes", "ping_every_s", "quiet_max_s",
+    "write_stall_s", "topics", "services",
 })
 # Fields a lamp sends that the schema leaves open (`limits`, an `express`
 # answer, `mood`, `light`, a pushed skill's parts, Nine's `shows` and `hand`,

@@ -23,6 +23,7 @@ pub const DOOR_GRANTS: &[&str] = &[
     "notes",
     "speech",
     "volume",
+    "bus",
 ];
 
 /// An app's own grants beyond the door's, which no computer is paired with:

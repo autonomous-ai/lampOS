@@ -431,6 +431,20 @@ app, and that is the owner's consent, in place of a spoken yes for each task. Th
 |---|---|---|---|---|---|---|---|---|
 | `await lamp.agent_task(text)` | `lamp.agentTask(text)` | `lamp_agent_task(text)` | Op `agent.task`: starts a task on the lamp's own agent; its steps come as `task.progress` and its end as `task.done`, to this computer alone | `agent` | `text` 1 to 2000 characters, not only white space; one a minute and 20 a day from a computer, even with the rates off; no lease, not held to quiet hours | `{task: <number>, engine: "openclaw"}` once the task has started (on the virtual lamp, `lamp-sim --tasks`, a stand-in brain: "stand-in brain on the virtual lamp: no real agent ran") | `no_grant` "not granted: agent"; `off` "Starting tasks from a computer is off on this lamp."; `unavailable` "The lamp's agent isn't reachable right now."; `refused` "This lamp's agent isn't OpenClaw, so it can't take a computer's task yet." or lamp-tasks' own words (such as its agent not ready); `bad_request` "text: 1 to 2000 characters"; `rate` "One task a minute and 20 a day from a computer." with `retry_ms` | next build |
 
+### A short answer from the lamp's model
+
+| Python | JavaScript | MCP tool | What it does | Grant | Limits | Answer | Refusals | Status |
+|---|---|---|---|---|---|---|---|---|
+| `await lamp.think_fast(text, system=None)` | `lamp.thinkFast(text, system)` | — | Op `think.fast`: a short answer from the lamp's chat model, asked of lamp-tasks' think socket | `agent` | `text` 1 to 8192 bytes, `system` at most 4096; 6 a minute and 200 a day, kept with the rates off | `{"text"}` | `no_grant`, `off` (no think socket), `busy`, `refused`, `unavailable`, `rate`, `bad_request` | Next build, off unless lamp-tasks has `LAMP_TASKS_THINK=on` |
+
+### The ROS-style session
+
+A computer or an installed app can switch one connection to the lamp's ROS-style session: after `hello`, the op `ros` (grant `bus`, which only the owner gives, in the app, or an app's manifest names) is answered ok and the connection then speaks Foxglove's WebSocket protocol (`foxglove.websocket.v1`: JSON text for the protocol's own ops, binary for data and service calls) and no door op, so a program that needs both opens a second connection. It is off unless the lamp has `LAMP_CONTROL_ROS=on` (off by default), and what it may list, read and call is the lamp's allow-list for its other grants (docs/ros-door.md). The Python and JavaScript layers (`lampos.ros`) come with that document; the door's side is this op.
+
+| Python | JavaScript | MCP tool | What it does | Grant | Limits | Answer | Refusals | Status |
+|---|---|---|---|---|---|---|---|---|
+| — | — | — | Op `ros`: after the ok the connection is the ROS-style session's | `bus` | as many `ros` connections of one pairing at once as the door holds of one computer (`PER_PEER_MAX`); `hello`'s `limits.ros` lists the caps | `{"ros": {"protocol", "grants", "caps"}}` | `no_hello`, `no_grant` (no `bus`), `off` (`LAMP_CONTROL_ROS` is not on), `rate` (one past the most, with `retry_ms`) | Next build, off by default |
+
 ### Device, volume, air, stop
 
 | Python | JavaScript | MCP tool | What it does | Grant | Limits | Answer | Refusals | Status |

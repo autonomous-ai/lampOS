@@ -102,6 +102,11 @@ impl AgentTasks {
         }
     }
 
+    /// lamp-tasks' sockets' folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The ticket of a task `client` asks now, taken while its grant is
     /// checked (under the door's lock).
     pub fn ticket(&self, client: &str) -> Ticket {

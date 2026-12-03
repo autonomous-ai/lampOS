@@ -1539,14 +1539,21 @@ fn manage_helper_gated(
                     .read_line(&mut line)
                     .unwrap();
                 let request: Value = serde_json::from_str(&line).unwrap();
+                // What an install is asked to take is read BEFORE the ask is
+                // told to the test (which waits on `asked`, then reads
+                // `kept`, then may revoke and so remove the files): the
+                // order the test relies on, and a file already gone is
+                // no panic of this thread's, only no `kept`.
+                if request.get("install_pushed").is_some() {
+                    let taken = std::fs::read(state.join("push/package.tar")).ok().zip(
+                        std::fs::read(state.join("push/push.json"))
+                            .ok()
+                            .and_then(|said| serde_json::from_slice::<Value>(&said).ok()),
+                    );
+                    keep.lock().unwrap().kept = taken;
+                }
                 keep.lock().unwrap().asked.push(request.clone());
                 let answer = if request.get("install_pushed").is_some() {
-                    let package = std::fs::read(state.join("push/package.tar")).unwrap();
-                    let said: Value = serde_json::from_slice(
-                        &std::fs::read(state.join("push/push.json")).unwrap(),
-                    )
-                    .unwrap();
-                    keep.lock().unwrap().kept = Some((package, said));
                     std::thread::sleep(install_takes);
                     json!({"done": {"name": "desk-wave", "version": "0.1.0", "on": true, "held": null}})
                 } else if request.get("list_pushed_by").is_some() {
@@ -4973,4 +4980,374 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
         );
     }
     let _ = std::fs::remove_dir_all(&tasks);
+}
+
+/// `paired` after the door's one pairing try a second has passed.
+async fn paired_after(lamp: &Lamp, grants: Value, seed: u8) -> Socket {
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    paired(lamp, grants, seed).await
+}
+
+/// `paired_hello` after the door's one pairing try a second has passed.
+async fn paired_hello_after(lamp: &Lamp, grants: Value, seed: u8) -> (Socket, Value) {
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    paired_hello(lamp, grants, seed).await
+}
+
+/// The ROS-style session over the real TLS door (docs/ros-door.md, T5):
+/// `ros` before `hello` is `no_hello`, without `bus` `no_grant`, with the
+/// layer off (the default) `off`; with `bus` and the layer on it is answered
+/// ok and the connection then says `serverInfo` and reads no door op. The
+/// lamp's `hello` tells the caps.
+#[tokio::test]
+async fn ros_after_hello_with_bus_hands_the_connection_to_the_session_and_nothing_else_does() {
+    // Off by default: with the grant, the layer says off.
+    let off = lamp("ros-off").await;
+    let mut on_off = paired(&off, json!(["bus"]), 31).await;
+    let refused = send(&mut on_off, json!({"id": 3, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "off", "{refused}");
+
+    let lamp = lamp_built("ros-on", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros::services::Services::new()));
+    // Before hello.
+    let mut early = connect(&lamp, "/v1").await.unwrap();
+    let _welcome = next(&mut early).await;
+    let refused = send(&mut early, json!({"id": 1, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "no_hello", "{refused}");
+    // Without the grant.
+    let mut light = paired_after(&lamp, json!(["light"]), 32).await;
+    let refused = send(&mut light, json!({"id": 3, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+    assert!(refused["error"]["why"].as_str().unwrap().contains("bus"));
+    // With it: ok, then the lamp's serverInfo, and no door op is read.
+    let (mut bus, hello) = paired_hello_after(&lamp, json!(["bus", "look"]), 33).await;
+    assert_eq!(hello["limits"]["ros"]["protocol"], "foxglove.websocket.v1");
+    assert_eq!(hello["limits"]["ros"]["connections"], server::PER_PEER_MAX);
+    let ok = send(&mut bus, json!({"id": 4, "op": "ros"})).await;
+    assert_eq!(ok["ok"], true, "{ok}");
+    assert_eq!(ok["re"], 4);
+    assert_eq!(ok["ros"]["protocol"], "foxglove.websocket.v1");
+    assert_eq!(ok["ros"]["grants"], json!(["bus", "look"]));
+    assert_eq!(ok["ros"]["caps"], hello["limits"]["ros"]);
+    let info = next(&mut bus).await;
+    assert_eq!(info["op"], "serverInfo", "{info}");
+    bus.send(Message::text(
+        json!({"id": 5, "op": "get", "what": "joints"}).to_string(),
+    ))
+    .await
+    .unwrap();
+    // The session reads only Foxglove frames: whatever it says to a door
+    // op, it is no door reply (no `re`, no `ok`), and no door op was run.
+    if let Ok(told) = tokio::time::timeout(Duration::from_millis(400), next(&mut bus)).await {
+        assert!(
+            told.get("re").is_none() && told.get("ok").is_none(),
+            "a door op on a ros connection was answered as one: {told}"
+        );
+    }
+}
+
+/// One pairing holds as many `ros` connections at once as the door holds of
+/// a peer (`PER_PEER_MAX`, the one number): the next is told `rate` with a
+/// `retry_ms`, stays an ordinary connection, and takes the place one gives
+/// back; another pairing has its own.
+#[tokio::test]
+async fn a_pairing_holds_its_ros_connections_and_the_next_waits_for_a_place() {
+    let most = server::PER_PEER_MAX;
+    let lamp = lamp_built("ros-cap", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros::services::Services::new()));
+    // Room for the held ros connections and more from this one address (the
+    // door's own per-address bound is a different limit).
+    lamp.shared.set_limits(server::Limits {
+        handshake: server::HANDSHAKE_WITHIN,
+        total: 4 * most + 8,
+        per_peer: 2 * most + 4,
+        quiet: server::QUIET_MAX,
+        hello: server::HELLO_WITHIN,
+    });
+    let mut held = vec![paired(&lamp, json!(["bus"]), 41).await];
+    while held.len() < most {
+        held.push(hello_again(&lamp, 41).await);
+    }
+    for (n, socket) in held.iter_mut().enumerate() {
+        let ok = send(socket, json!({"id": 10, "op": "ros"})).await;
+        assert_eq!(ok["ok"], true, "connection {n}: {ok}");
+        assert_eq!(next(socket).await["op"], "serverInfo");
+    }
+    let mut next_one = hello_again(&lamp, 41).await;
+    let refused = send(&mut next_one, json!({"id": 20, "op": "ros"})).await;
+    assert_eq!(refused["error"]["code"], "rate", "{refused}");
+    assert!(refused["error"]["retry_ms"].as_u64().unwrap() > 0);
+    // It is still an ordinary connection, and another pairing has its own.
+    let mut other = paired_after(&lamp, json!(["bus"]), 42).await;
+    assert_eq!(
+        send(&mut other, json!({"id": 21, "op": "ros"})).await["ok"],
+        true
+    );
+    // A place given back is taken.
+    drop(held.pop());
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let again = send(&mut next_one, json!({"id": 22, "op": "ros"})).await;
+        if again["ok"] == true {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "no place came back: {again}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Parts whose `say` is taken and finishes at once, as a voice that has
+/// nothing to wait for does: its `done` is told through the server's own events.
+struct SaysAtOnce(lamp_control::parts::Events);
+
+impl session::Parts for SaysAtOnce {
+    fn act(
+        &mut self,
+        client: &str,
+        re: u64,
+        op: &lamp_control::protocol::Op,
+        _: u64,
+    ) -> Result<Value, lamp_control::protocol::Error> {
+        if let lamp_control::protocol::Op::Say { .. } = op {
+            (self.0)(client, json!({"ev": "done", "re": re, "how": "finished"}));
+        }
+        Ok(json!({"to": "voice"}))
+    }
+    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+        Value::Null
+    }
+    fn stop(&mut self, _: &str, _: u64) {}
+}
+
+/// The ROS-style session's service calls (`ros_door::ConnOps`): door ops run
+/// AS the session's client through the door's own gates, the reply without
+/// `re`, a `say`'s `done` merged into it, no `hello`, `pair` or `ros` on it,
+/// and the events taken once.
+#[tokio::test]
+async fn a_ros_sessions_door_ops_run_as_its_client_through_the_doors_own_gates() {
+    use lamp_control::ros_door::DoorOps as _;
+    let lamp = lamp_made(
+        "ros-ops",
+        |events| Box::new(SaysAtOnce(events)),
+        |door, _| door.with_ros(true),
+    )
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros::services::Services::new()));
+    // `speak` and `bus`, not `body`.
+    let _held = paired(&lamp, json!(["bus", "speak"]), 51).await;
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[51; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    let ops = lamp
+        .shared
+        .conn_ops(&client, None, false)
+        .await
+        .expect("an in-process connection");
+    // A say is taken and its done is merged; the reply has no `re`.
+    let said = ops.op(json!({"op": "say", "text": "hello"})).await;
+    assert_eq!(said["ok"], true, "{said}");
+    assert!(said.get("re").is_none(), "{said}");
+    assert_eq!(said["done"]["how"], "finished", "{said}");
+    // Without the grant the door's own gate refuses, as an object.
+    let refused = ops.op(json!({"op": "gesture", "name": "nod"})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+    // This connection never takes hello, pair or ros of its own.
+    let again = ops.op(json!({"op": "ros"})).await;
+    assert_eq!(again["error"]["code"], "bad_request", "{again}");
+    // Two calls at once each get their own answer.
+    let (first, second) = tokio::join!(
+        ops.op(json!({"op": "say", "text": "one"})),
+        ops.op(json!({"op": "say", "text": "two"}))
+    );
+    assert_eq!(first["done"]["how"], "finished", "{first}");
+    assert_eq!(second["done"]["how"], "finished", "{second}");
+    // Its events are taken once.
+    let mut events = ops.events();
+    assert!(events.try_recv().is_err());
+    let mut taken_again = ops.events();
+    assert!(taken_again.recv().await.is_none());
+}
+
+/// A ROS-style session lists and feeds by the grants it began with, so it must
+/// not outlive them: the owner revoking the computer, or pairing it again with
+/// other grants (the `bus` taken away in the app), ends the session within a
+/// couple of seconds, as the door's own connections are closed or refreshed.
+#[tokio::test]
+async fn a_ros_session_ends_when_its_pairing_is_revoked_or_its_grants_change() {
+    async fn ended(socket: &mut Socket) -> bool {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match socket.next().await {
+                    None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await
+        .is_ok()
+    }
+    let lamp = lamp_built("ros-lapse", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros::services::Services::new()));
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[61; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    // Revoked.
+    let mut socket = paired(&lamp, json!(["bus", "look"]), 61).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    assert_eq!(
+        admin(&lamp, json!({"revoke": client})).await["revoked"],
+        true
+    );
+    assert!(
+        ended(&mut socket).await,
+        "a revoked computer's ros session went on"
+    );
+    // Paired again with other grants (no bus any more).
+    let mut socket = paired_after(&lamp, json!(["bus", "look"]), 61).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    let _other = paired_after(&lamp, json!(["look"]), 61).await;
+    assert!(
+        ended(&mut socket).await,
+        "a ros session went on with grants the owner took away"
+    );
+}
+
+/// The ROS layer as lamp-control starts it (`Shared::wire_ros`, the call
+/// `main` makes), with a bus and no apps, as the virtual lamp runs it: the
+/// privacy switch off, `room/presence` is listed and what the bus says on it
+/// is sent; the switch on, it is gone. Before `wire_ros`, a lamp-control
+/// without the apps never learnt whether it was private and hid every sensor
+/// topic.
+#[tokio::test]
+async fn a_lamp_without_apps_lists_its_sensor_topics_while_not_private_and_hides_them_when_it_is() {
+    /// The channel `topic` is on, among what the session advertises first.
+    async fn channel(socket: &mut Socket, topic: &str) -> Option<u64> {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(3), next(socket))
+                .await
+                .ok()?;
+            if frame["op"] == "advertise" {
+                return frame["channels"]
+                    .as_array()?
+                    .iter()
+                    .find(|channel| channel["topic"] == topic)
+                    .and_then(|channel| channel["id"].as_u64());
+            }
+        }
+    }
+    let lamp = lamp_built("ros-private", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
+    lamp.shared.wire_ros(
+        Some(bus.clone()),
+        &watch,
+        Arc::new(lamp_control::ros::services::Services::new()),
+    );
+    let privacy = |permitted: bool| {
+        let said = json!({"permitted": permitted, "physical_muted": false});
+        watch
+            .lock()
+            .unwrap()
+            .take("voice/privacy", &said, 1_000_000);
+    };
+    privacy(true);
+    let mut socket = paired(&lamp, json!(["bus", "look"]), 71).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    let presence = channel(&mut socket, "room/presence")
+        .await
+        .expect("room/presence listed while not private");
+    socket
+        .send(Message::text(
+            json!({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": presence}]})
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    let mut eyes = bus
+        .publisher_declared(
+            lamp_msgs::RoomPresence::TOPIC,
+            &lamp_msgs::RoomPresence::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    let seen = json!({"someone": true, "nobody_s": 0});
+    let got = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut again = tokio::time::interval(Duration::from_millis(200));
+        loop {
+            tokio::select! {
+                _ = again.tick() => {
+                    eyes.publish_json(lamp_bus::monotonic_us(), &seen).unwrap();
+                }
+                frame = socket.next() => {
+                    if let Some(Ok(Message::Binary(data))) = frame {
+                        return data;
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .expect("room/presence sent to its subscriber");
+    assert!(String::from_utf8_lossy(&got).contains("someone"), "{got:?}");
+    // Private: the sensor topic leaves the list, and a new session never sees it.
+    privacy(false);
+    let gone = tokio::time::timeout(Duration::from_secs(6), async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(text))) => {
+                    let frame: Value = serde_json::from_str(&text).unwrap();
+                    if frame["op"] == "unadvertise"
+                        && frame["channelIds"]
+                            .as_array()
+                            .is_some_and(|ids| ids.iter().any(|id| id.as_u64() == Some(presence)))
+                    {
+                        return;
+                    }
+                }
+                Some(Ok(_)) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    })
+    .await;
+    assert!(gone.is_ok(), "room/presence stayed listed while private");
+    let mut second = paired_after(&lamp, json!(["bus", "look"]), 72).await;
+    assert_eq!(
+        send(&mut second, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut second).await["op"], "serverInfo");
+    assert_eq!(channel(&mut second, "room/presence").await, None);
 }
