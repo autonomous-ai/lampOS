@@ -308,6 +308,8 @@ serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simula
 ## `deploy` · Put a program on the lamp
 
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
+It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
+To call a web API, use `urllib.request`.
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
 
 ```python
