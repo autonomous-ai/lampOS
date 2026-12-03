@@ -11,6 +11,8 @@
   "engines": { "node": ">=20.11" },
   "exports": {
     ".": "./src/index.js",
+    "./ros": "./src/ros/index.js",
+    "./ros/latency": "./src/ros/latency.js",
     "./testing": "./src/testing.js"
   },
   "bin": { "lamp": "./src/cli.js", "lampos": "./src/cli.js" },

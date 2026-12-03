@@ -588,6 +588,38 @@ answers `refused`, "apps are off on this lamp", and without its apps helper,
 "app push is not on this lamp". In code: `await lamp.push_app(path)`,
 `await lamp.apps()`, `await lamp.remove_app(name)`. Try it on `lamp fake`.
 
+## The ROS-style bus: `lampos.ros`
+
+The lamp's topics and services, as the kit's `lamp` library gives them, with this SDK's pairing: no address to type. It needs the `bus` grant (the owner ticks it for this computer in the app) and a lamp with the layer on (`LAMP_CONTROL_ROS=on`, off by default; else `ros` is refused `off`); what you may read or call is what your pairing's other grants allow (see [docs/ros-door.md](../../docs/ros-door.md)). A kit program ports by changing `import lamp` to `import lampos.ros as lamp`.
+
+```python
+import lampos.ros as lamp
+
+lamp.connect()                                   # the only pairing; or connect("lamp-ab12"), connect(host="192.168.1.20"), or LAMP=...
+print(lamp.topics(), lamp.services())            # [{"topic", "type"}...], ["voice/say", ...]
+for presence in lamp.listen("room/presence", seconds=30):
+    print(presence)                              # {"someone": True, "nobody_s": 0, "by": "face"}
+print(lamp.latest("light/state"))                # the kept value of a topic that keeps one, else None
+lamp.call("voice/say", {"text": "Hello"})        # {"outcome": "spoken"}
+glow = lamp.light("warm", 3, seconds=5)          # the ring, given back by glow.release()
+lamp.publish("app/mine/count", {"n": 1}, latest=True)   # your own topics are app/<id>/... or demo/...
+lamp.flush()
+lamp.close()
+```
+
+The calls (each module function acts on the first connection `connect()` made; `connect()` also returns a `Lamp` with the same methods):
+
+- `connect(lamp=None, port=None, *, host=None, keyring=None, timeout=5.0)`: as a paired computer; `connect_app()`: as an installed app (the manifest's grants, no pairing). `run(main)` runs a program's `main()` and exits quietly on Ctrl-C; `close()` ends the connection.
+- `topics()`, `services()`: what this pairing may use now.
+- `listen(topic, *, seconds=None, timeout=None, queue_size=100)`: an iterator of the topic's messages, oldest first, a `with` block closes it. A topic that keeps its value gives it first; an event topic only what comes after. `subscribe(topic, fn, *, queue_size=100, timeout=None)`: `fn(message)` on a thread of its own; `latest(topic, *, timeout=1.0)`: the kept value, or `None`.
+- `publish(topic, msg, *, latest=False)`: queued, in order, only under `app/<id>/` or `demo/`; `flush(*, timeout=10.0)` waits until it has gone out. The protocol never confirms a message: one the lamp refuses comes back as a status on the `lamp` logger.
+- `call(service, request=None, *, timeout=30.0)`: the answer. `say(text, *, retries=1, timeout)`, `think_fast(prompt, system=None, *, persona=True, timeout=30.0)`, `think_slow(task, on_step=None, timeout=600.0, on_state=None, *, wait=True)` (`SlowTask` with `wait=False`).
+- `light(colour, level, seconds=None, *, source=None, priority="skill", wait=True)`: the ring, held as a `Glow` (`release()`); `COLOURS` lists the colours. `move(frames, step_ms=600, name=None, *, wait=True, timeout=30.0, priority=None, source=None)` plays frames of five joints; `gesture(name, *, wait=True, timeout=30.0, priority=None, source=None)`; `GESTURES`, `MOVE_JOINTS`, `move_counts(frames)`.
+- Errors, all `LampError`: `NotConnected`, `Timeout`, `UnknownTopic`, `UnknownService`, `ServiceError`.
+- `deploy`, `apps`, `logs`, `start_app`, `stop_app`, `remove_app` are the kit's; our door has no `apps/*` services, so they fail (`no such service`): install an app with `lamp app push` instead.
+
+On the command line: `lamp ls [--topics|--services]`, `lamp echo TOPIC`, `lamp hz TOPIC [--seconds N]`, `lamp pub TOPIC JSON` (your own `app/` or `demo/` topic), `lamp call SERVICE [JSON]`, `lamp fast PROMPT`, `lamp slow TASK`, `lamp move`. With no lamp: `lamp fake --ros` (a fake lamp with the layer on, paired at once), or in tests `FakeLamp(ros=True, grants=[...])` from `lampos.testing` and the kit's own fakes in `lampos.ros.testing`. An example of an app: `examples/ros-hello`; of timing: `examples/ros_latency.py`.
+
 ## Everything you can read
 
 What the lamp tells a paired computer, read from lamp-control's `watch.rs`,
@@ -838,7 +870,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
-| `lamp fake [--every 10] [--cycles N] [--everything] [--hands]` | `--every`: seconds between arrivals (10). `--cycles`: stop after N (default: until Ctrl-C). `--everything`: answer every op, without refusing what lamp-control doesn't route yet. `--hands`: a hand waves for 3 s after each arrival, and looks are answered, as on a lamp with the body's lease socket |
+| `lamp fake [--every 10] [--cycles N] [--everything] [--hands] [--ros]` | `--every`: seconds between arrivals (10). `--cycles`: stop after N (default: until Ctrl-C). `--everything`: answer every op, without refusing what lamp-control doesn't route yet. `--hands`: a hand waves for 3 s after each arrival, and looks are answered, as on a lamp with the body's lease socket. `--ros`: the ROS-style layer too (docs/ros-door.md), with the `bus` grant (on by itself with `--everything`) |
 | `lamp speaker FILE [LAMP_ID] [--rate 16000]` | `FILE`: a WAV of 16-bit mono PCM at 16000 or 24000 Hz, or `-` for raw mono S16LE on stdin at `--rate` (16000 or 24000, default 16000); played in real time through the lamp's speaker (`speaker` grant) |
 | `lamp skill push FOLDER [LAMP_ID]` | a skill folder: checked first, then put on the paired lamp (`skills` grant). Push, list and remove work on customer lamps from stable 11091 on |
 | `lamp skill list [LAMP_ID]` | this computer's own pushed skills |
@@ -855,6 +887,14 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |
 | `lamp app remove NAME [LAMP_ID]` | takes one of them off the lamp |
+| `lamp ls [--topics\|--services]` | the ROS-style door ([docs/ros-door.md](../../docs/ros-door.md), the `bus` grant): every topic with its type and every service this pairing may use. All of these take `--lamp ID_OR_ADDRESS` and `--json` (JSON Lines) |
+| `lamp echo TOPIC [--once] [--timeout S]` | each message on a topic as it comes; `--once` ends after one (5 s unless `--timeout`) |
+| `lamp hz TOPIC [--window N] [--seconds S] [--timeout S]` | messages a second a topic says |
+| `lamp pub TOPIC JSON [--latest]` | one message on your own topic (`app/<id>/...` or `demo/...` only); `--latest` keeps it for who listens later |
+| `lamp call SERVICE [JSON] [--timeout S] [--no-wait]` | a service by name (`voice/say`, `body/mood`, ...): its answer; for a gesture or move on `body/mood`, waits for the body's word unless `--no-wait` |
+| `lamp fast PROMPT [--system TEXT] [--no-persona] [--timeout S]` | think fast: a line from the lamp's chat model |
+| `lamp slow TASK [--timeout S]` | think slow: a task for the lamp's agent, its steps, then its answer |
+| `lamp move FRAMES [--step-ms N] [--name NAME] [--timeout S] [--no-wait] [--priority P] [--source S]` | a move of your own: frames of degrees from standing |
 
 The Store commands (`login`, `logout`, `app submit`, `app status`,
 `app request-public`, `app studio`) take `--staging`, or `--store URL` and

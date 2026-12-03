@@ -147,3 +147,13 @@ test('lamp app push, list and remove print as the skill commands do', async () =
     assert.deepEqual([signed[0], signed[2]], [1, 'lamp: refused: it carries lamp-skill.sig: a pushed app is unsigned']);
   } finally { await fake.stop(); }
 });
+
+test("the app-only grants are the Rust reader's own (remember, turns, report)", async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const source = new URL('../../../crates/skills/src/app_package.rs', import.meta.url);
+  if (!existsSync(source)) return; // the Rust crates are not beside this copy
+  const text = readFileSync(source, 'utf8');
+  const constant = (name) => new RegExp(`pub const ${name}: &str = "(\\w+)";`).exec(text)[1];
+  const { APP_ONLY_GRANTS } = await import('../src/push.js');
+  assert.deepEqual(APP_ONLY_GRANTS, [constant('REMEMBER_GRANT'), constant('TURNS_GRANT'), constant('REPORT_GRANT')]);
+});

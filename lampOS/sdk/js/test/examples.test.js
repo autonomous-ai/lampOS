@@ -26,6 +26,7 @@ const folder = () => mkdtempSync(join(tmpdir(), 'lampos-test-'));
 // repository. test_client.py has the same.
 const WRITES_FILES = new Set(['camera.js']);
 const EXAMPLE_RUNS = {
+  'ros-latency.js': [['--runs', '1', '--seconds', '0.2', '--rate-runs', '1'], null, [['ros', {}]]],
   'air.js': [[], 'air', [['get', { state: ['air'] }], ['light', { colour: 'orange', level: 2, pattern: 'breathe' }]]],
   'ask-the-person.js': [[], null, [['turn.start', { prompt: "Shall we go over today's list?" }]]],
   'camera.js': [['1'], null, ['camera.snapshot', ['camera.stream', { on: true, fps: 5 }]]],
@@ -83,7 +84,7 @@ test('every example runs against a fake lamp and sends what it is for', async ()
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await Promise.all(Object.entries(EXAMPLE_RUNS).map(async ([name, [args, nudge, ops, refusal]]) => {
-    const fake = await FakeLamp.start({ grants: [...schema.grants] });
+    const fake = await FakeLamp.start({ grants: [...schema.grants, 'bus'] });
     try {
       const home = folder();
       await Lamp.pair(fake.code, fake.host, { pin: fake.pin, port: fake.port, keyring: new Keyring(home) });

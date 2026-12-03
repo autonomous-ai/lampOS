@@ -4,7 +4,7 @@ it all with no lamp.
     lamp find
     lamp pair 12345678 --pin <64 hex> [--host lamp-75c9.local] [--name "Dev's laptop"]
     lamp hello [LAMP_ID]
-    lamp fake [--every 10] [--cycles N] [--everything] [--hands]
+    lamp fake [--every 10] [--cycles N] [--everything] [--hands] [--ros]
     lamp skill check FOLDER...
     lamp skill push FOLDER [LAMP_ID]
     lamp skill list [LAMP_ID]
@@ -61,15 +61,22 @@ async def _fake(args) -> int:
     that says a person arrived, a phrase heard and the person left, every
     `--every` seconds, and prints what it is asked. Try an example against
     it in another terminal, with the same LAMPOS_HOME. With `--hands`, a
-    hand waves for 3 s after each arrival (examples/follow_hand.py)."""
+    hand waves for 3 s after each arrival (examples/follow_hand.py). With
+    `--ros` (on by itself with `--everything`), the pairing also holds `bus`
+    (docs/ros-door.md) so a kit-style program (`lamp ls`, `lampos.ros.connect`)
+    works against it too."""
     from .keys import Keyring
     from .testing import LAMP_CONTROL_REFUSES, FakeLamp, hand_track
 
     hands = getattr(args, "hands", False)
     everything = getattr(args, "everything", False)
+    ros = everything or getattr(args, "ros", False)
     refuses = {} if everything else dict(LAMP_CONTROL_REFUSES)
+    # "bus" (docs/ros-door.md) is not yet in schema.grants() (the door's own enum, T5/T1's to add):
+    # given here so --ros works today; schema.grants() picks it up once that schema change lands.
+    grants = (*schema.grants(), "bus") if ros and "bus" not in schema.grants() else schema.grants()
     async with FakeLamp(
-        grants=schema.grants(), name="Fake lamp (lamp fake)", refuses=refuses
+        grants=grants, name="Fake lamp (lamp fake)", refuses=refuses, ros=ros
     ) as fake:
         pairing = await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring())
         print(f"a fake lamp at {fake.host}:{fake.port}, paired as {pairing.client} in {Keyring().folder}", flush=True)
@@ -385,6 +392,11 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="a hand waves for 3 s after each arrival, and looks are answered, as on a lamp with the body's lease socket (follow_hand.py)",
     )
+    fake.add_argument(
+        "--ros",
+        action="store_true",
+        help="the ROS-style layer too (docs/ros-door.md), with the bus grant: `lamp ls`, `lamp.ros.connect()` and the kit's own calls work against it. On with --everything",
+    )
     fake.set_defaults(run=_fake)
     hello = commands.add_parser("hello", help="connect to a paired lamp and show its grants")
     hello.add_argument("lamp", nargs="?")
@@ -458,11 +470,31 @@ def parser() -> argparse.ArgumentParser:
     app_remove.add_argument("name")
     app_remove.add_argument("lamp", nargs="?")
     app_remove.set_defaults(run=_app_remove)
+    for verb, text in (
+        ("ls", "ROS style: every topic and service this computer may use"),
+        ("echo", "ROS style: each message on a topic as it comes"),
+        ("hz", "ROS style: how many messages a second a topic says"),
+        ("pub", "ROS style: put one message on your own topic (app/ or demo/)"),
+        ("call", "ROS style: call a service and print its answer"),
+        ("fast", "ROS style: think fast, a line from the lamp's chat model"),
+        ("slow", "ROS style: think slow, a task for the lamp's agent"),
+        ("move", "ROS style: play a move of your own"),
+    ):
+        ros = commands.add_parser(verb, help=text, add_help=False)
+        ros.add_argument("rest", nargs=argparse.REMAINDER)
     return parser
 
 
+ROS_VERBS = ("ls", "echo", "hz", "pub", "call", "fast", "slow", "move")  # the kit's commands, over our door (lampos.ros.cli)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    given = sys.argv[1:] if argv is None else list(argv)
+    if given and given[0] in ROS_VERBS:  # the kit's own parser, its own exit codes (0, 1, 2, 3, 130)
+        from .ros import cli as ros_cli
+
+        return ros_cli.main(given)
+    args = parser().parse_args(given)
     try:
         return asyncio.run(args.run(args))
     except LampError as error:
