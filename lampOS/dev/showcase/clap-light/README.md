@@ -24,6 +24,7 @@ On `lm sim`, send two claps from a second terminal:
 for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done
 ```
 
+It starts with `this lamp has no ears/level: it hears loud claps and knocks only`.
 The simulator does not apply `light/command`. Its saved light stays on, so each pair prints `light off`.
 
 ## The code
