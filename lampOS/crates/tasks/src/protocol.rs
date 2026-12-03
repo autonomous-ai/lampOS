@@ -104,6 +104,18 @@ pub enum Request {
         guard: Guard,
         id: u64,
     },
+    /// The person's "stop that task": a running direct task (the lamp's own
+    /// OpenClaw or Hermes, [`crate::direct`]) aborted on its engine and
+    /// ended `stopped_by_person` once the engine confirms; one not yet
+    /// begun dropped as `cancel` drops it. Guarded as `cancel` is, but its
+    /// guard's revision may be stale: a stop needs only the store's id and
+    /// a fresh request id. Answered `{"id","stop"}`: `stopped`,
+    /// `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or
+    /// `not_running` (`docs/tasks.md`, "A person's stop of a running task").
+    Stop {
+        guard: Guard,
+        id: u64,
+    },
     Observe {
         guard: Guard,
         id: u64,
@@ -236,6 +248,7 @@ impl Request {
             Self::Prepare { guard, .. }
             | Self::Confirm { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Stop { guard, .. }
             | Self::Observe { guard, .. }
             | Self::ClaimSpeech { guard, .. }
             | Self::AckSpeech { guard, .. }
@@ -260,6 +273,10 @@ impl Request {
                 | Self::SignInAnswer { .. }
                 | Self::RemoteDefault { .. }
                 | Self::RemoteDefaultClear {}
+                // A person's stop aborts running work: the voice's route
+                // only, never any client of the request socket (the
+                // Reviewer-lead's P3 3 on #8996).
+                | Self::Stop { .. }
         )
     }
 
@@ -303,6 +320,7 @@ impl Request {
             Self::Session { .. } => "session",
             Self::ForgetSessions {} => "forget_sessions",
             Self::Cancel { .. } => "cancel",
+            Self::Stop { .. } => "stop",
             Self::Observe { .. } => "observe",
             Self::ClaimSpeech { .. } => "claim_speech",
             Self::AckSpeech { .. } => "ack_speech",
