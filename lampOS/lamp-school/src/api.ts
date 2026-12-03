@@ -1,5 +1,6 @@
 // The page's side of the backend (server/index.ts; the contract is lamp/wire.ts).
 
+import type { LampMove } from './lamp/motion.ts';
 import type { ChatEvent, Health } from './lamp/wire.ts';
 
 /** What the backend said no with: its own sentence where it gave one ({error: "..."}), and its number. A chat the
@@ -23,6 +24,18 @@ async function refused(answer: Response, otherwise: string): Promise<Refused> {
 const NOT_THERE: Health = { ok: false, ready: false, why: 'The chat is not running. Start it with pnpm dev, then load this page again.', model: '', effort: '', ais: [], ai: '' };
 
 export const api = {
+  /** A move also played on the lamp beside the page (health.lamp), if there is one. Never throws and the page does not wait for it: the
+      page's own lamp plays at once; what the other lamp said no with is a line for the console. */
+  async play(file: LampMove): Promise<string | null> {
+    try {
+      const answer = await fetch('/api/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(file) });
+      if (answer.ok) return null;
+      return (await refused(answer, 'The lamp did not take it.')).message;
+    } catch {
+      return 'The lamp\'s backend could not be reached.';
+    }
+  },
+
   /** Whether a chat can be had, and why not. Never throws: a backend that is not there is one that is not ready. */
   async health(): Promise<Health> {
     try {
