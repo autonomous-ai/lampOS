@@ -1,4 +1,4 @@
-"""hello-nod and clap-light on the fake lamp."""
+"""hello-nod and clap-light on the fake lamp: the nod, its glow and a nod the body drops; claps in pairs."""
 
 import time
 
@@ -14,13 +14,26 @@ def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
     fake.arrive("face")
     program.wait_for(lambda: calls(fake, "body/mood"), timeout=5, what="a nod")
     assert calls(fake, "body/mood") == [NOD]  # asked as a skill's, so a conversation beginning ends it
-    glow = published(fake, "light/request")[-1]
+    glow = published(fake, "light/request")[0]  # asked as the nod was: together
     assert glow["light"] == {"on": True, "colour": "warm", "level": 3}
     assert glow["claim"]["clock_id"] == fake.clock_id and glow["claim"]["priority"] == "skill"
+    assert glow["claim"]["source"].startswith("skill:hello-nod#")  # the program's own claim on the ring
     lamp_now_us = (time.monotonic() - fake.boot) * 1e6
     assert 7e6 < glow["claim"]["until_us"] - lamp_now_us <= 10e6  # about 10 s, on the lamp's clock
+    program.wait_for(lambda: program.said("welcome back"), timeout=6, what="the nod played (3.1 s)")
     time.sleep(2)
-    assert len(calls(fake, "body/mood")) == 1  # once, not every second while you stay
+    assert len(calls(fake, "body/mood")) == 1 and len(published(fake, "light/request")) == 1  # once, not every second
+    assert program.alive()
+
+
+def test_hello_nod_says_why_the_body_dropped_its_nod(fake, run):
+    fake.drop_why = "dropped: the lamp is asleep"
+    program = run("hello-nod")
+    time.sleep(2.5)
+    fake.arrive("face")
+    program.wait_for(lambda: program.said("no nod:"), timeout=5, what="the drop said")
+    assert program.said("the lamp is asleep") and not program.said("welcome back")
+    assert published(fake, "light/request")  # the glow still asked: a light is no move
     assert program.alive()
 
 

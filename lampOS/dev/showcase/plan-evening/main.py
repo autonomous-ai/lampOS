@@ -1,6 +1,6 @@
-"""Plan my evening: hand a task to the lamp's agent (OpenClaw, or Hermes) with think slow. While it
-works, the lamp's light breathes and its head sways gently: at the start, every 20 s, and for a step the
-agent streams (at most once in 8 s); then the lamp says the answer and nods.
+"""Plan my evening: hand a task to the lamp's agent (OpenClaw, or Hermes) with think slow. While it works,
+the lamp glows warm and its head sways gently: at the start, every 20 s, and for a step the agent streams
+(at most once in 8 s); then the lamp says the answer and nods.
 Run: python main.py ["any task for the agent"]"""
 import sys
 import threading
@@ -10,30 +10,17 @@ import lamp
 
 TASK = " ".join(sys.argv[1:]) or (
     "Plan a relaxed evening for me at home tonight, given the time now: three things, in two short sentences.")
-SWAY = [[0, 0, 0, 0, 0], [-3, 0, 5, 0, 0], [-4, 0, -5, 0, 0], [0, 0, 0, 0, 0]]  # a slow "hmm": 3 s
-NOD = [[0, 0, 0, 0, 0], [-3, 0, 0, -5, -8], [-1, 0, 0, -2, -3], [0, 0, 0, 0, 0]]  # a bow of the head and arm
+SWAY = [[0, 0, 0, 0, 0], [3, 0, 5, 0, 0], [4, 0, -5, 0, 0], [0, 0, 0, 0, 0]]   # a slow "hmm", looking up: 3 s
+NOD = [[0, 0, 0, 0, 0], [1, 0, 0, -5, -8], [0, 0, 0, -2, -3], [0, 0, 0, 0, 0]]  # a bow of the arm, the head level
 MOST_BYTES = 900                                     # the most the voice says at once, in bytes of UTF-8
 
 
-def glow(seconds):
-    """A warm breath on the ring for this long (asked again while the agent works); 0 gives the light back."""
-    try:
-        clock = lamp.latest("expression/state")["stamp"]   # the lamp's own clock, which the claim is timed on
-    except (lamp.LampError, TypeError, KeyError):
-        return                                             # a lamp (or the sim) without it: no breath
-    lamp.publish("light/request", {
-        "claim": {"source": "skill:plan-evening", "priority": "skill",
-                  "clock_id": clock["clock_id"], "until_us": clock["at_us"] + int(seconds * 1e6)},
-        "light": {"on": True, "colour": "warm", "level": 3},
-        "pattern": {"kind": "breathe", "period_ms": 6000, "low": 1}})
-
-
 def move(frames, step_ms):
-    """One of this program's moves, under its one name, waited for until the body says it's over."""
+    """One of this program's moves, waited for until the body says it's over; False if it dropped it."""
     try:
-        lamp.move(frames, step_ms=step_ms, name="plan-evening", wait=True, timeout=20)
+        lamp.move(frames, step_ms=step_ms, name="plan-evening", source="skill:plan-evening", priority="skill", timeout=20)
         return True
-    except lamp.LampError as e:                      # dropped (and why), or no word from the body
+    except lamp.LampError as e:                      # dropped, and why (someone talking, the lamp asleep)
         print("  the body:", e)
         return False
 
@@ -48,17 +35,16 @@ def on_step(step):
 
 
 def show_thinking(done):
-    """While the agent works: the breath, asked again every 5 s, and a sway at the start, every 20 s and
-    for a step (8 s apart at least). Only this thread moves the lamp, each move to its end: none overlap."""
+    """While the agent works, a sway at the start, every 20 s and for a step (8 s apart at least). Only this
+    thread moves the lamp, each move to its end: none overlap."""
     swayed_at = -1e9
     while not done.is_set():
-        glow(15)
         since = time.monotonic() - swayed_at
-        if not done.is_set() and (since >= 20 or (stepped.is_set() and since >= 8)):
+        if since >= 20 or (stepped.is_set() and since >= 8):
             stepped.clear()
             swayed_at = time.monotonic()
             move(SWAY, 1000)
-        done.wait(5)
+        done.wait(1)
 
 
 def bounded(text):
@@ -71,34 +57,48 @@ def bounded(text):
     return cut.rsplit(" ", 1)[0] if " " in cut[len(cut) // 2:] else cut
 
 
-def end(code):
-    """End here: close() sends what was published first (the light given back), then the exit code."""
-    lamp.close()
-    sys.exit(code)
+def think():
+    """The agent's answer (or None), the lamp glowing and swaying while it works. The glow is held until
+    released: the library asks for it again on a thread of its own, so a move waited for never lets it lapse."""
+    try:
+        glow = lamp.light("warm", 3, wait=False)
+    except lamp.LampError:                           # a lamp (or the sim) without the clock a light is timed on
+        glow = None
+    done = threading.Event()
+    thinking = threading.Thread(target=show_thinking, args=(done,), daemon=True)
+    thinking.start()
+    print("thinking:", TASK)
+    try:
+        return lamp.think_slow(TASK, on_step=on_step, timeout=300)
+    except lamp.LampError as e:                      # no agent on this lamp, or it failed: nothing to say
+        print("the lamp's agent could not:", e)
+        return None
+    finally:
+        done.set()
+        thinking.join()                              # its sway is over before anything else moves
+        if glow:
+            glow.release()                           # the person's light, back
 
 
-lamp.connect()
-done = threading.Event()
-thinking = threading.Thread(target=show_thinking, args=(done,), daemon=True)
-thinking.start()
-print("thinking:", TASK)
+def main():
+    lamp.connect()
+    answer = think()
+    if not answer or not bounded(answer):
+        return 1
+    print("answer:", answer)
+    try:
+        said = lamp.say(bounded(answer), retries=1, timeout=120)   # the agent's words, said as they are, never run
+    except lamp.LampError as e:                      # the voice didn't answer in time, or isn't there
+        said = {"outcome": "not said", "why": str(e)}
+    print(said)
+    if said.get("outcome") != "spoken":
+        return 1                                     # no nod for an answer nobody heard
+    return 0 if move(NOD, 600) else 1
+
+
 try:
-    answer = lamp.think_slow(TASK, on_step=on_step, timeout=300)
-except lamp.LampError as e:                          # no agent on this lamp, or it failed: nothing to say
-    print("the lamp's agent could not:", e)
-    answer = None
-finally:
-    done.set()
-    thinking.join()                                  # its sway is over before anything else moves
-    glow(0)                                          # the person's light, back
-if not answer or not bounded(answer):
-    end(1)
-print("answer:", answer)
-try:
-    said = lamp.say(bounded(answer), retries=1, timeout=120)   # the agent's words, said as they are, never run
-except lamp.LampError as e:                          # the voice didn't answer in time, or isn't there
-    said = {"outcome": "not said", "why": str(e)}
-print(said)
-if said.get("outcome") != "spoken":
-    end(1)                                           # no nod for an answer nobody heard
-end(0 if move(NOD, 600) else 1)
+    code = main()
+except KeyboardInterrupt:                            # Ctrl-C: a quiet end
+    code = 130
+lamp.close()                                         # what was published goes out first: the light given back
+sys.exit(code)

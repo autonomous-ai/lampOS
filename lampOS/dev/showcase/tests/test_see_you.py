@@ -1,5 +1,6 @@
-"""see-you on the fake lamp: think fast's line for the moment, a look asked as a skill's, said once; a plain
-goodbye when think fast writes nothing."""
+"""see-you on the fake lamp: think fast's line for the moment, said word for word as the lamp looks their way
+(a look asked as a skill's, its head lifting), once; a plain goodbye when think fast writes nothing; the
+goodbye still said when the body drops the look."""
 
 import time
 
@@ -17,7 +18,17 @@ def test_now_thinks_a_line_turns_and_says_it(fake, run):
     assert moves(fake, "see-you")[0]["frames"][1][2] < 0  # toward the left: base yaw to the lamp's left
     request = requests(fake, "see-you")[0]
     assert (request["source"], request["priority"]) == ("skill:see-you", "skill")
-    program.wait_for(lambda: "over" in states(fake, "see-you"), timeout=5, what="the look, played whole")
+    assert "over" in states(fake, "see-you")  # the look, played whole before it ended
+    look_over = next(at for at, name, state, _ in fake.gestures if name == "see-you" and state == "over")
+    assert program.said("'outcome': 'spoken'") and fake.said_at[0] < look_over  # said as it looks, not after
+
+
+def test_a_dropped_look_still_says_goodbye(fake, run):
+    fake.drop_why = "dropped: someone is talking"
+    program = run("see-you", "--now")
+    assert program.ends(20) == 0, program.lines
+    assert program.said("no look:") and program.said("someone is talking")
+    assert fake.says == [fake.think_fast_text]
 
 
 def test_a_blank_line_from_think_fast_is_a_plain_goodbye(fake, run):

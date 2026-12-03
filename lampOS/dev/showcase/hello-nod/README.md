@@ -1,6 +1,6 @@
 # Hello nod
 
-**Level 1 · Simple · a reflex, about 15 lines** · `hello-nod/main.py`, 19 lines
+**Level 1 · Simple · a reflex, about 15 lines** · `hello-nod/main.py`, 20 lines
 
 ## What you'll see the lamp do
 
@@ -8,7 +8,7 @@ Come back to your desk after a minute or more, and the lamp gives you a small no
 
 ## Features it uses
 
-`lamp.listen` (`room/presence`), `lamp.call` (`body/mood`, the built-in nod, asked as a skill's so it gives way when someone talks), `lamp.latest` (the lamp's clock on `expression/state`), `lamp.publish` (`light/request`: a light that lapses).
+`lamp.listen` (`room/presence`), `lamp.light` (a warm glow for 10 s that gives your light back by itself), `lamp.gesture` (the body's own nod, asked as a skill's so it gives way when someone talks; it waits for the body's word, and says why when the body drops it).
 
 ## Run it
 
@@ -23,35 +23,36 @@ python main.py
 """Hello nod: come back to your desk, and the lamp greets you with a small nod and a warm glow."""
 import lamp
 
-lamp.connect()                                       # the lamp named in $LAMP
 away_s = None                                        # how long the desk was empty, once seen empty
-for presence in lamp.listen("room/presence"):        # about once a second
-    if not presence["someone"]:
-        away_s = presence["nobody_s"]                # nobody here, for this many seconds
-        continue
-    if away_s and away_s >= 60 and presence.get("by") == "face":     # back, after a minute or more
-        lamp.call("body/mood", {"gesture": "nod",    # a small nod, asked as a skill's: it gives way to talk
-                                "source": "skill:hello-nod", "priority": "skill"})
-        clock = lamp.latest("expression/state")["stamp"]              # the lamp's own clock
-        lamp.publish("light/request", {              # a warm glow that gives your light back by itself
-            "claim": {"source": "skill:hello-nod", "priority": "skill",
-                      "clock_id": clock["clock_id"], "until_us": clock["at_us"] + 10_000_000},
-            "light": {"on": True, "colour": "warm", "level": 3}})
-        print(f"welcome back, after {away_s} s away")
-    away_s = None
+try:
+    lamp.connect()                                   # the lamp named in $LAMP
+    for presence in lamp.listen("room/presence"):    # about once a second
+        if not presence["someone"]:
+            away_s = presence["nobody_s"]            # nobody here, for this many seconds
+            continue
+        if away_s and away_s >= 60 and presence.get("by") == "face":     # back, after a minute or more
+            try:                                     # a warm glow that gives your light back, and a small nod
+                lamp.light("warm", 3, seconds=10, wait=False)
+                lamp.gesture("nod", source="skill:hello-nod", priority="skill")   # a skill's: it gives way to talk
+                print(f"welcome back, after {away_s} s away")
+            except lamp.LampError as e:              # the body dropped it, and says why (asleep, someone talking)
+                print("no nod:", e)
+        away_s = None
+except KeyboardInterrupt:                            # Ctrl-C: a quiet end
+    pass
 ```
 
 ## How it works
 
 1. `room/presence` says about once a second whether someone is at the desk, and how long nobody was.
-2. When a face is back after 60 s or more, it asks the body for its built-in nod, as a skill (`source`, `priority`): if someone starts talking to the lamp, the nod gives way.
-3. It asks the ring for a warm light that lapses by itself 10 s later, timed on the lamp's own clock, so your light setting never changes.
+2. When a face is back after 60 s or more, it asks the ring for a warm light that lapses by itself 10 s later (`lamp.light`, timed on the lamp's own clock, so your light setting never changes), and the body for its built-in nod, as a skill (`source`, `priority`): if someone starts talking to the lamp, the nod gives way.
+3. `lamp.gesture` waits for the body's word on the nod: over, or dropped with why (the lamp asleep, someone talking), which it raises as a `lamp.LampError` and the program prints. Ctrl-C ends it quietly.
 
 ## Try changing
 
-- A welcome that grows with the time away: the nod after a few minutes, `{"gesture": "happy"}` after an hour.
-- Listen to `body/gesture`: if the nod comes back `dropped` (the body was busy), try once more two seconds later.
+- A welcome that grows with the time away: the nod after a few minutes, `lamp.gesture("greeting")` after an hour.
+- A nod the body dropped (the `except`): try once more two seconds later.
 
-*The lamp's own Welcome back says hello after 5 minutes away; this nod is the quiet one, for short trips too. A busy body may drop a nod; `body/gesture` says so.*
+*The lamp's own Welcome back says hello after 5 minutes away; this nod is the quiet one, for short trips too. A busy body may drop a nod; `lamp.gesture` says why.*
 
 Its tests, on the kit's fake bridge: `../tests/test_reflexes.py` (`pytest tests` in the showcase folder).

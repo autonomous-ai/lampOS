@@ -30,6 +30,7 @@ def test_it_dances_in_time_with_a_half_second_beat(fake, run):
     assert check_move("little-dance", move["frames"], move["step_ms"]) is None
     assert 1.5 <= (len(move["frames"]) - 1) * move["step_ms"] / 1000 <= 10
     assert states(fake, "little-dance") == ["began", "over"]
+    program.wait_for(lambda: program.said("  danced"), timeout=3, what="the dance waited for to its end")
 
 
 def test_it_finds_a_slower_beat(fake, run):
@@ -50,6 +51,8 @@ def test_a_dance_gives_way_the_moment_someone_talks(fake, run):
     program.wait_for(lambda: "dropped" in states(fake, "little-dance"), timeout=3, what="the dance ending")
     assert [why for _, name, state, why in fake.gestures if name == "little-dance" and state == "dropped"] == [
         "ended: by conversation"]
+    program.wait_for(lambda: program.said("the dance stopped:"), timeout=3, what="the drop said")
+    assert program.said("ended: by conversation")
     assert "over" not in states(fake, "little-dance")
     time.sleep(3)
     assert len(moves(fake, "little-dance")) == 1  # and no new dance while they talk
