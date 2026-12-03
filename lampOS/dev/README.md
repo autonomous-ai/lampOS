@@ -6,45 +6,34 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**1. Python 3.10 or newer** (`python3 --version`; on a Mac, `brew install python@3.12`, then
-`python3.12` for `python3` below).
-
-**2. Install,** in a fresh environment:
+**1. Install** (Python 3.10 or newer):
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
 ```
 
-On Windows, make and enter the environment with `py -m venv .venv`, then `.venv\Scripts\activate`.
+**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
-**3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
-
-**4. Check:** your lamp's name is on its label. On a Mac, first allow your terminal under System
-Settings > Privacy & Security > Local Network, then quit and reopen it.
+**3. Find your lamp** by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
 export LAMP=lamp-1a2b.local
-lm doctor
+lm find lamp-1a2b
 ```
 
 It prints:
 
 ```text
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
-ok    the lamp: lamp-1a2b.local
-ok    lamp-1a2b.local is 192.168.1.42
-ok    192.168.1.42:8765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.46 here, as on your lamp
-all good: lm ls lists what the lamp has
+lamp-1a2b.local  192.168.1.42
 ```
 
-**No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
-line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills. Parts 1 and 3 work on it; Part 2 needs a lamp.
+Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
+then reopen it.
+
+**No lamp?** Run `lm sim` in a second terminal and paste the `export LAMP=…` line it prints.
+Parts 1 and 3 work on it; Part 2 needs a lamp.
 
 ## How your lamp works
 
