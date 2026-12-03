@@ -475,6 +475,42 @@ const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-openclaw 
      OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state \
      PATH=/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin SHELL=/bin/sh ";
 
+/// #9210: OpenClaw's command there, an older build's (not [`present`]),
+/// is never recorded missing: at start with no record it is `installed`
+/// with no version; an `absent` record an earlier build left over it is
+/// repaired at the next round, one whose window is closed and one that
+/// waits for Harness alike. With no command, `absent` as before.
+#[test]
+fn a_running_openclaw_is_never_recorded_absent() {
+    let lamp = Lamp::new();
+    at_start(lamp.root(), &lamp.records(), true, sk(true), 1);
+    assert_eq!(lamp.said().unwrap().install, "absent");
+    fs::remove_file(lamp.records().join(RECORD)).unwrap();
+    let command = lamp.at(OPENCLAW);
+    fs::create_dir_all(command.parent().unwrap()).unwrap();
+    fs::write(&command, "").unwrap();
+    assert!(!present(lamp.root(), sk(true)));
+    at_start(lamp.root(), &lamp.records(), true, sk(true), 2);
+    let said = lamp.said().unwrap();
+    assert_eq!((said.install.as_str(), said.version), ("installed", None));
+    write(&lamp.records(), OpenclawInstall::new("absent", None, 3));
+    let runs = Runs::new(&lamp);
+    after_round(
+        lamp.root(),
+        &lamp.records(),
+        sk(true),
+        &mut Fake::default(),
+        &mut runs.runner(),
+        4,
+        Err("not its window".to_owned()),
+        &mut quiet(),
+    );
+    assert_eq!(lamp.said().unwrap().install, "installed", "window closed");
+    write(&lamp.records(), OpenclawInstall::new("absent", None, 5));
+    round(&lamp, &mut Fake::default(), true, 6);
+    assert_eq!(lamp.said().unwrap().install, "installed", "no Harness");
+}
+
 /// On by default on a product lamp, as Hermes, with the names the contract
 /// fixes; the skills switch the same. `serve` with it off takes an earlier
 /// record and ask away; no ask, nothing runs.

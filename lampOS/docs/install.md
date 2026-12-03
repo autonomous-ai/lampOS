@@ -2584,7 +2584,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `installer`, `version`, `config`, `entry`, `not_started`,
      `privacy_lost` and `interrupted` (stopped by the watch above); `version`
      and `commit` with `installed`. Switch off, `serve` removes the record
-     and the ask at its start; the entry points go as above.
+     and the ask at its start; the entry points go as above. A Hermes the
+     lamp has is never recorded `absent` (#9210, `hermes_install::missing`):
+     with its command there (`/var/lib/lampos-hermes/.local/bin/hermes`, at
+     any commit, though not this build's), `serve`'s start with no record,
+     a round waiting for Harness, and any round over an `absent` or missing
+     record (one whose window is closed too) write `installed` with no
+     `version`; the install still brings it to this build, as a round goes
+     by what is there, never by the record. The app is told the same
+     (docs/cloud.md, "The lamp's agents").
    - **Tried again** by the first reached round 24 h after a failure
      (`RETRY_AFTER`), or after `installing` for over 70 min; `serve`,
      `not_started`, `privacy_lost` and `interrupted` at the next round
@@ -2734,7 +2742,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`lamp_checked_replace::check_did_not_finish`) leaves `openclaw.json`
      byte for byte too, takes nothing out (wrapper, `openclaw-ns`,
      `skill-start` stay), puts the record back as it was before the
-     install (`absent` with none), and says "OpenClaw is not installed
+     install (`absent` with none, `installed` with no `version` over
+     OpenClaw's command there, #9210), and says "OpenClaw is not installed
      now: ...openclaw.json: OpenClaw's config check did not finish (<why>):
      not checked now, kept as it was; the next round tries again"; the
      next round asks the install again. With no `openclaw-ns` there the
@@ -3236,7 +3245,17 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      one-shot a round asks when it is missing or different (#7868, above).
    - **Records:** `openclaw-install.json` (the record), `openclaw-ask.json`
      (the ask) and `openclaw.lock` (one install at a time), beside
-     Hermes's in lamp-update's records.
+     Hermes's in lamp-update's records. An OpenClaw the lamp has is never
+     recorded `absent` (#9210, `openclaw_install::missing`), as Hermes's:
+     with its command there
+     (`/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw`, at any
+     version, though not this build's pins), `serve`'s start with no
+     record, a round waiting for Harness, any round over an `absent` or
+     missing record (one whose window is closed too), and the one-shot's
+     fallbacks write `installed` with no `version`; the install still
+     brings it to this build, as a round goes by what is there
+     (`setup_due`), never by the record. Before, an older OpenClaw with
+     its gateway running read "Not installed" in the app (30 Nov).
    - **Fleet check for #9007.** On a fleet update from 16605 to the fixed
      build, record the last successful gateway RPC before the switch and
      the first successful RPC afterwards, with the probe interval. The

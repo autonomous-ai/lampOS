@@ -1465,6 +1465,33 @@ fn no_user_namespace_is_no_userns_and_nothing_is_installed() {
     assert!(!lamp.at(PLACE).exists());
 }
 
+/// #9210: Hermes's command there, an older build's (not [`present`]), is
+/// never recorded missing: at start with no record it is `installed` with
+/// no version; an `absent` record an earlier build left over it is
+/// repaired at the next round, one whose window is closed and one that
+/// waits for Harness alike. With no command, `absent` as before.
+#[test]
+fn a_running_hermes_is_never_recorded_absent() {
+    let lamp = Lamp::new();
+    at_start(lamp.root(), &lamp.records(), true, OFF, 1);
+    assert_eq!(lamp.said().unwrap().install, "absent");
+    fs::remove_file(lamp.records().join(RECORD)).unwrap();
+    let command = lamp.at(HERMES);
+    fs::create_dir_all(command.parent().unwrap()).unwrap();
+    fs::write(&command, "").unwrap();
+    assert!(!present(lamp.root(), OFF));
+    at_start(lamp.root(), &lamp.records(), true, OFF, 2);
+    let said = lamp.said().unwrap();
+    assert_eq!((said.install.as_str(), said.version), ("installed", None));
+    let mut systemd = Fake::default();
+    write(&lamp.records(), HermesInstall::new("absent", None, 3));
+    closed_round(&lamp, &mut systemd, 4, "not its window");
+    assert_eq!(lamp.said().unwrap().install, "installed", "window closed");
+    write(&lamp.records(), HermesInstall::new("absent", None, 5));
+    round(&lamp, &mut systemd, 6);
+    assert_eq!(lamp.said().unwrap().install, "installed", "no Harness");
+}
+
 /// With Harness missing, the round asks but starts nothing itself: Hermes
 /// waits, `absent`. Harness's one-shot then installs Harness first and
 /// Hermes right after it, in one run.

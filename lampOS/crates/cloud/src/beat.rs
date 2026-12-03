@@ -109,8 +109,11 @@ pub async fn once(
 /// neither is part of the account, so neither moves the broker. `login`, with `LAMP_SIGNED_OUT=on`, is told what each
 /// ping's answer says of the login. `engines`, the lamp's bus with
 /// `LAMP_BEAT_ENGINES=on` only (#8881), is where each ping reads
-/// lamp-update's kept `update/status` for OpenClaw's, Hermes's and
-/// Harness's versions ([`Payload::with_engines`]).
+/// lamp-update's kept `update/status` for OpenClaw's and Hermes's install
+/// states and Harness's version ([`Payload::with_engines`]), the last
+/// said kept for a stale status; lamp-tasks is asked for the default's
+/// gateway (#9210, [`crate::engine_default::gateway`]) off the loop, on
+/// a blocking thread, within its short wait.
 #[allow(clippy::too_many_arguments)]
 pub async fn pings(
     accounts: watch::Sender<Option<Account>>,
@@ -138,6 +141,9 @@ pub async fn pings(
     // The heartbeat's engines part last said, with LAMP_BEAT_ENGINES=on
     // (#8881): said at the first ping and again only when it changes.
     let mut parts_said: Option<String> = None;
+    // The agents last said fresh (#9210): sent again, marked stale, while
+    // lamp-update's status is stale.
+    let mut last_engines = None;
     loop {
         if accounts.is_closed() {
             return;
@@ -153,12 +159,28 @@ pub async fn pings(
         if let Some(account) = account
             && let Some(url) = ping::url(&account)
         {
-            let payload = Payload::of(&me).with_tls(tls).with_engines(
+            let mut payload = Payload::of(&me).with_tls(tls).with_engines(
                 engines.is_some(),
                 engines
                     .as_ref()
                     .and_then(|bus| bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten()),
+                &mut last_engines,
             );
+            if let Some(agents) = payload
+                .engines
+                .as_ref()
+                .and_then(|engines| serde_json::to_value(engines).ok())
+            {
+                let asked = tokio::task::spawn_blocking(move || {
+                    crate::engine_default::gateway(
+                        std::path::Path::new(crate::harness_sign_in::SOCKET),
+                        &agents,
+                    )
+                });
+                if let Ok(gateway) = asked.await {
+                    payload = payload.with_gateway(gateway);
+                }
+            }
             if engines.is_some() {
                 let parts = payload.engines_part();
                 if parts_said.as_deref() != Some(parts.as_str()) {
@@ -515,7 +537,7 @@ mod tests {
         let (requests, watched, me_tx, lines, pinging) =
             run(Some(bus.clone()), identity.clone()).await;
         pings_at_least(requests.clone(), 4).await;
-        let first = r#"{"engines":{"hermes":{"version":"0.9.1","installed":true},"openclaw":{"version":"2026.11.2","installed":true}},"harness":{"version":"1.4.0","installed":true}}"#;
+        let first = r#"{"engines":{"hermes":{"version":"0.9.1","installed":true,"state":"installed","at_unix_ms":5},"openclaw":{"version":"2026.11.2","installed":true,"state":"installed","at_unix_ms":5}},"harness":{"version":"1.4.0","installed":true}}"#;
         let ours = |lines: &Arc<Mutex<Vec<String>>>| -> Vec<String> {
             lines
                 .lock()

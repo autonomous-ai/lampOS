@@ -975,6 +975,28 @@ pub fn present(root: &Path, shown: Shown) -> bool {
     setup_due(root, shown).is_none()
 }
 
+/// OpenClaw's command there under `root`, at any version (#9210): an
+/// OpenClaw the lamp has, maybe an older build's, the one a running
+/// gateway runs, though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, OPENCLAW).is_file()
+}
+
+/// The record for OpenClaw not [`present`] (#9210): `absent`, but
+/// `installed` with no version while its command is there
+/// ([`command_there`]), so an OpenClaw the lamp has, its gateway maybe
+/// running, is never recorded missing and never told to the app as "Not
+/// installed". The install still brings it to this build: a round goes by
+/// what is there ([`setup_due`]), never by the record.
+fn missing(root: &Path, now_unix_ms: u64) -> OpenclawInstall {
+    let install = if command_there(root) {
+        "installed"
+    } else {
+        "absent"
+    };
+    OpenclawInstall::new(install, None, now_unix_ms)
+}
+
 fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
     if !on(root, OPENCLAW).is_file() {
         Some("the OpenClaw command is missing")
@@ -1012,7 +1034,8 @@ fn setup_due(root: &Path, shown: Shown) -> Option<&'static str> {
 }
 
 /// When `serve` starts, as Hermes's: off, an earlier record and ask are
-/// taken away; on with OpenClaw missing and no record, `absent`.
+/// taken away; on with OpenClaw missing and no record, `absent`, or
+/// `installed` over its command there ([`missing`], #9210).
 pub fn at_start(root: &Path, records: &Path, switch: bool, shown: Shown, now_unix_ms: u64) {
     if !switch {
         for name in [RECORD, ASK] {
@@ -1021,7 +1044,7 @@ pub fn at_start(root: &Path, records: &Path, switch: bool, shown: Shown, now_uni
         return;
     }
     if !present(root, shown) && record(records).is_none() {
-        write(records, OpenclawInstall::new("absent", None, now_unix_ms));
+        write(records, missing(root, now_unix_ms));
     }
 }
 
@@ -1246,6 +1269,13 @@ pub fn after_round_with(
             return None;
         }
     }
+    // #9210: a record missing or `absent` (an earlier build's) over
+    // OpenClaw's command there is repaired at this round, whatever it does
+    // next: a running agent is never recorded missing.
+    if before.as_ref().is_none_or(|said| said.install == "absent") && command_there(root) {
+        say("OpenClaw's command is there: recorded as installed until this build's is");
+        before = Some(write(records, missing(root, now_unix_ms)));
+    }
     let window = match window {
         Ok(window) => window,
         Err(why) => {
@@ -1276,12 +1306,10 @@ pub fn after_round_with(
     }
     if !harness_install::present(root) {
         say("OpenClaw waits for Harness: Harness's one-shot installs it after Harness and Hermes");
+        let missing = missing(root, now_unix_ms);
         return match before {
-            Some(said) if said.install == "absent" => None,
-            _ => Some(write(
-                records,
-                OpenclawInstall::new("absent", None, now_unix_ms),
-            )),
+            Some(said) if said.install == missing.install => None,
+            _ => Some(write(records, missing)),
         };
     }
     // The entry's state goes with the ask (#6685): a switch-off's removes
@@ -2020,13 +2048,13 @@ fn steps(
         ));
         return record(records)
             .filter(|said| said.install != "installing")
-            .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+            .unwrap_or_else(|| missing(root, now_unix_ms()));
     }
     // #8225: what the record goes back to when OpenClaw's config check
     // did not finish, so the next round asks again.
     let unchecked = record(records)
         .filter(|said| said.install != "installing")
-        .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
+        .unwrap_or_else(|| missing(root, now_unix_ms()));
     write(
         records,
         OpenclawInstall::new("installing", None, now_unix_ms()),

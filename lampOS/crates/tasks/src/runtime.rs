@@ -664,9 +664,11 @@ pub const ENGINE_NOT_INSTALLED: &str = "engine_not_installed";
 /// `app_engine_default` keeps the choice in `file` and uses it at once;
 /// `app_engine_default_state` says the default now. Either answers
 /// `{"default":<engine or null>,"chosen_in_app":<bool>,"gateway":
-/// "switching"|"ready"}`: `gateway` is the agent switch's state
-/// (`direct::gateway_said`), `switching` from the moment the default
-/// changed until the new default's gateway answers ready. A choice that
+/// "switching"|"ready","gateway_at_unix_ms"?:<ms>}`: `gateway` is the agent
+/// switch's state (`direct::gateway_said`), `switching` from the moment the
+/// default changed until the new default's gateway answers ready, and
+/// while that gateway is down or still starting (#9210);
+/// `gateway_at_unix_ms`, with `switching` only, since when. A choice that
 /// changes the default runs the switch at once (`direct::switch_check`):
 /// the old agent's running tasks end, told as stopped.
 pub fn app_engine_default_operation(
@@ -712,11 +714,16 @@ pub fn app_engine_default_operation(
     let chosen_in_app = side
         .and_then(LampSide::app_choice)
         .is_some_and(|app| Some(app) == default);
-    Ok(json!({
+    let (gateway, since) = crate::direct::gateway_said();
+    let mut said = json!({
         "default": default.map(EngineKind::argument),
         "chosen_in_app": chosen_in_app,
-        "gateway": crate::direct::gateway_said(),
-    }))
+        "gateway": gateway,
+    });
+    if let Some(since) = since {
+        said["gateway_at_unix_ms"] = since.into();
+    }
+    Ok(said)
 }
 
 /// The person's default agent on a computer paired through Harness

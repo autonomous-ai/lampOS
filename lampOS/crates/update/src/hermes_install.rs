@@ -1187,9 +1187,32 @@ pub fn present(root: &Path, shown: Shown) -> bool {
         && agent_ns::hook_shim_there(root)
 }
 
+/// Hermes's command there under `root`, at any commit (#9210): a Hermes
+/// the lamp has, maybe an older build's, the one a running gateway runs,
+/// though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, HERMES).is_file()
+}
+
+/// The record for Hermes not [`present`] (#9210): `absent`, but
+/// `installed` with no version while its command is there
+/// ([`command_there`]), so a Hermes the lamp has, its gateway maybe
+/// running, is never recorded missing and never told to the app as "Not
+/// installed". The install still brings it to this build: a round goes by
+/// what is there ([`present`]), never by the record.
+fn missing(root: &Path, now_unix_ms: u64) -> HermesInstall {
+    let install = if command_there(root) {
+        "installed"
+    } else {
+        "absent"
+    };
+    HermesInstall::new(install, None, now_unix_ms)
+}
+
 /// When `serve` starts: off, an earlier record and ask are taken away; on
 /// with Hermes missing (as `shown` says, [`SKILLS_SWITCH`] and
-/// [`TASKS_SWITCH`]) and no record, `absent`.
+/// [`TASKS_SWITCH`]) and no record, `absent`, or `installed` over its
+/// command there ([`missing`], #9210).
 pub fn at_start(root: &Path, records: &Path, switch: bool, shown: Shown, now_unix_ms: u64) {
     if !switch {
         for name in [RECORD, ASK] {
@@ -1198,7 +1221,7 @@ pub fn at_start(root: &Path, records: &Path, switch: bool, shown: Shown, now_uni
         return;
     }
     if !present(root, shown) && record(records).is_none() {
-        write(records, HermesInstall::new("absent", None, now_unix_ms));
+        write(records, missing(root, now_unix_ms));
     }
 }
 
@@ -1289,7 +1312,7 @@ pub fn after_round_asking(
     window: Result<crate::hermes_schedule::Window, String>,
     say: &mut dyn FnMut(&str),
 ) -> Option<HermesInstall> {
-    let before = record(records);
+    let mut before = record(records);
     if present(root, shown) {
         if before
             .as_ref()
@@ -1316,6 +1339,13 @@ pub fn after_round_asking(
         {
             return None;
         }
+    }
+    // #9210: a record missing or `absent` (an earlier build's) over
+    // Hermes's command there is repaired at this round, whatever it does
+    // next: a running agent is never recorded missing.
+    if before.as_ref().is_none_or(|said| said.install == "absent") && command_there(root) {
+        say("Hermes's command is there: recorded as installed until this build's is");
+        before = Some(write(records, missing(root, now_unix_ms)));
     }
     let window = match window {
         Ok(window) => window,
@@ -1344,12 +1374,10 @@ pub fn after_round_asking(
     }
     if !harness_install::present(root) {
         say("Hermes waits for Harness: Harness's one-shot installs it after Harness");
+        let missing = missing(root, now_unix_ms);
         return match before {
-            Some(said) if said.install == "absent" => None,
-            _ => Some(write(
-                records,
-                HermesInstall::new("absent", None, now_unix_ms),
-            )),
+            Some(said) if said.install == missing.install => None,
+            _ => Some(write(records, missing)),
         };
     }
     write(records, HermesInstall::new("installing", None, now_unix_ms));
