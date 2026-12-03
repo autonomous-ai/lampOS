@@ -39,11 +39,21 @@ Anything not `ok` comes with its fix.
 
 ## How your lamp works
 
-- **Topics** tell: the lamp says what it senses and does, such as `room/presence`.
-- **Services** do: you ask, it answers, such as `voice/say`.
-- **Moves and gestures:** the body plays its own gestures and your moves, and says when done.
+```mermaid
+flowchart LR
+  P["Your program<br/>(laptop or on the lamp)"] -- "listens to topics" --> T["Topics<br/>room/presence, body/joint_states, …"]
+  P -- "calls services" --> S["Services<br/>voice/say, body/gesture, …"]
+  T -. "the lamp tells" .- L(("Your lamp"))
+  S -. "the lamp does" .- L
+```
+
+- **Programs:** your Python code, on your laptop or deployed to the lamp. It listens to topics and calls services.
+- **Topics tell:** the lamp says what it senses and does, such as `room/presence`. Programs can publish their own.
+- **Services do:** you ask, it answers, such as `voice/say`.
+- **Moves and gestures:** the body plays its own gestures and your moves, and says when each is done.
 - **Light:** your program lights the ring for a while, then gives it back.
-- **Think fast and slow:** a line from the lamp's chat model; a task for its agent, step by step.
+- **Think fast:** one quick line from the lamp's chat model, in the lamp's own character.
+- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes or whichever agent it runs); you get its steps, then its answer.
 
 More in [Concepts](concepts.md).
 
