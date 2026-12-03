@@ -75,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 384 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 386 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -239,6 +239,11 @@ reference are Builder #3's.
   state the bridge answered: a program not running (a spawn that failed, one that exited at
   once) fails them (exit 1), with its last exit and `see lm logs NAME`.
 
+- **0.1.41 (#9506's P3s, from the Reviewer-lead and Fifth, 3 Dec):** the JPEG decoder refuses
+  an AC run past a block's 63rd coefficient ("an AC run past the block's end"), as it promises
+  for every broken file, where it decoded a wrong picture; and every function of the module has
+  its Lamp method's words, gesture, flush and features too (their `__doc__` was None). On this
+  line, as #9506's own build stays the published 0.1.37.
 - **The later queue (0.1.40, the owner, 3 Dec):** `lamp.run(main)` runs a program's main and
   exits as it returns, 130 on Ctrl-C without a traceback, the module's connection closed either
   way (the looping examples use it; the tutorials' looping programs are the Tests builder's to
