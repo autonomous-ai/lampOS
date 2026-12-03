@@ -10,7 +10,7 @@ $ lm mirror
 http://192.168.1.42:8765/
 ```
 
-Expected: your lamp's IP URL and a browser opening it. If no browser opens, copy the
+Expected: your lamp's IP URL and a browser opening it (`lm sim` has no Mirror: its page says `not here`). If no browser opens, copy the
 printed URL. To print it without opening a browser:
 
 ```console
