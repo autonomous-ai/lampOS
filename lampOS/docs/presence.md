@@ -173,8 +173,9 @@ look (#9375).
 With `LAMP_OWNER_AWAY_KEEP=on` too (#9374, off unless set), a heard line
 with no face named is kept for the owner when they were named within 5 min
 and no other face, known or one named nobody (a held name's among them), was
-seen since or beside them (`at_desk::owner_away`), so any face in view not
-freshly the owner's ends it: its keep and journal only, its reads the room's
+seen since or beside them, and no look since had the faces in view not
+known (`at_desk::owner_away`), so any face in view not freshly the owner's,
+or the eyes not reporting, ends it: its keep and journal only, its reads the room's
 ([memory.md](memory.md), "The owner turned away").
 
 ## Light out when you leave

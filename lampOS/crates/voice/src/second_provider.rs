@@ -3362,9 +3362,11 @@ fn no_other_voice_known(another_voice: Option<&AtomicBool>) -> bool {
 
 /// `LAMP_OWNER_AWAY_KEEP` (#9374): the owner a line with no face named is
 /// kept for, `away` (`at_desk::owner_away`), only with the one-face rule's
-/// tracker there and no other voice heard.
+/// tracker there and no other voice heard: fails closed
+/// ([`no_other_voice_known`]; Fifth's P2 on #9382, as Heron's on #5404:
+/// with no tracker an off-camera guest's line would be kept as the owner's).
 fn owner_away_keeper(away: Option<String>, another_voice: Option<&AtomicBool>) -> Option<String> {
-    away.filter(|_| !another_voice_heard(another_voice))
+    away.filter(|_| no_other_voice_known(another_voice))
 }
 
 /// [`no_other_voice_known`] for a line's conversation mark
@@ -12090,8 +12092,8 @@ async fn spoken(
             };
             // `LAMP_OWNER_AWAY_KEEP` (#9374): no face kept it, the owner
             // named at the desk within 5 min, no other face seen since and
-            // no other voice heard: its keep and record are the owner's, its
-            // reads the room's. Decided before the record, which the keep
+            // the one-face rule's tracker hearing no other voice: its keep
+            // and record are the owner's, its reads the room's. Decided before the record, which the keep
             // waits for (`ScopeLease::keeper_within`).
             if keeper.is_none()
                 && let Some(owner) =

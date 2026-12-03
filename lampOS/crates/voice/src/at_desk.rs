@@ -21,7 +21,8 @@
 //! or not, was seen since: a faceless line's keep is then theirs
 //! (`memory_scope::ScopeLease::keep_for_owner_away`). Only a fresh match
 //! names anyone: a name the eyes hold (`LAMP_FACE_STICKY`) is a face named
-//! nobody, so any face in view not freshly the owner's ends it (S5).
+//! nobody, so any face in view not freshly the owner's ends it (S5), and so
+//! does a look with the faces in view not known.
 use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
@@ -100,7 +101,8 @@ pub enum AtDesk {
 }
 
 /// The people named at the desk and when each was last named, when the
-/// latest look last saw a face named nobody, and when any look last did.
+/// latest look last saw a face named nobody, and when any look last did (or
+/// had the faces in view not known).
 #[derive(Debug)]
 pub struct Desk {
     people: Vec<(String, Instant)>,
@@ -148,13 +150,16 @@ impl Desk {
         }
         // A face in view beyond the one named is someone the eyes don't
         // name; a look that counts none or only the named one clears it.
+        // A look with the faces not known (the eyes not reporting) can't
+        // show nobody else came: it ends owner away, failing closed
+        // (Fifth's P3 on #9382), and leaves who is at the desk as it was.
         match faces_in_view {
             Some(faces) if faces > usize::from(known.is_some()) => {
                 self.stranger_seen = Some(now);
                 self.unnamed_seen = Some(now);
             }
             Some(_) => self.stranger_seen = None,
-            None => {}
+            None => self.unnamed_seen = Some(now),
         }
         self.people
             .retain(|(_, at)| now.saturating_duration_since(*at) <= DESK_HOLD);
@@ -190,7 +195,8 @@ impl Desk {
     /// Whether a line with no face named is `owner`'s at `now` (#9374): they
     /// were named within [`DESK_HOLD`], and no other face, known or one the
     /// eyes named nobody for (a held name among them, [`Self::saw_marked`]),
-    /// was seen since (or beside them then).
+    /// was seen since (or beside them then), and no look since (or then)
+    /// had the faces in view not known.
     pub fn owner_away(&self, now: Instant, owner: &str) -> bool {
         let Some(&(_, named)) = self.people.iter().find(|(person, _)| person == owner) else {
             return false;
@@ -405,7 +411,10 @@ mod tests {
         desk.saw(secs(base, 10), None, Some(0));
         assert!(desk.owner_away(secs(base, 20), OWNER), "away");
         desk.saw(secs(base, 30), None, None);
-        assert!(!desk.owner_away(secs(base, 40), OWNER), "the eyes not reporting");
+        assert!(
+            !desk.owner_away(secs(base, 40), OWNER),
+            "the eyes not reporting"
+        );
         desk.saw(secs(base, 50), Some(OWNER), Some(1));
         assert!(desk.owner_away(secs(base, 60), OWNER), "the owner again");
         // Named only on a look with no count: never away.

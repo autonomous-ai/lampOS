@@ -5691,9 +5691,13 @@ the second route, a heard line admitted as the room's with the camera
 allowed, whose late look (#2807) named no keeper and that no one-face rule
 took, is kept for the owner when they were named at the desk within 5 min
 and no other face, known or one the eyes named nobody for, was seen since
-or beside them, and no other voice was heard in the conversation
-(`at_desk::owner_away`, `ScopeLease::keep_for_owner_away`, decided at the
-line's end before its keeper is recorded):
+or beside them, no look since had the faces in view not known (the eyes
+not reporting), and the one-face rule's tracker (`LAMP_PERSON_SCOPE_ONE_FACE`)
+heard no other voice in the conversation; with no tracker, or no faces
+counted, nothing is kept for them, failing closed (Fifth's P2/P3 on #9382;
+`at_desk::owner_away`, `second_provider::owner_away_keeper`,
+`ScopeLease::keep_for_owner_away`, decided at the line's end before its
+keeper is recorded):
 - **Kept as theirs:** its `remember`, a correction among them, goes to
   their scope, and its exchange is journalled in their record, as a
   one-face line's (`ScopeLease::keeps_for`, the one place the keep is

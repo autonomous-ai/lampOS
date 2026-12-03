@@ -24316,7 +24316,11 @@ fn the_owner_away_keep_fails_closed_with_no_one_face_tracker() {
         "tracker, no other voice"
     );
     let heard = AtomicBool::new(true);
-    assert_eq!(owner_away_keeper(owner(), Some(&heard)), None, "another voice");
+    assert_eq!(
+        owner_away_keeper(owner(), Some(&heard)),
+        None,
+        "another voice"
+    );
     assert_eq!(owner_away_keeper(None, Some(&quiet)), None, "not away");
 }
 
