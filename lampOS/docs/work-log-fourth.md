@@ -1,3 +1,9 @@
+## 2026-12-03 — Night row delegated to Fifth; bridge probes supplied
+
+First initially requested a physical #9461 row, then explicitly assigned Kai's second-night-train row to Fifth after 23:00, with no lamp, install or SSH for Fourth. Prepared [the short bridge recorder and row instructions](verification/slow-say-20261203/ROW.md) for lamp/lm 0.1.48+: default omitted say versus explicit true, with bounded speech observation, exact task/store IDs, UTC windows and journal correlation. The recorder never claims physical PASS. It rejects an old request schema, missing topic, disconnect or dropped evidence; unrelated speech invalidates the silent scene. Long-job/periodic-beat and spoken-follow-up controls remain explicit in the instructions.
+
+Seven local fake-bridge checks passed on the published 0.1.48 wheel: silent/say positives, unexpected/missing speech, old schema, disconnect and missing topic. Initial check had a wrong fake-class import; fixed before execution. Shortened mock windows validate the recorder only. No lamp endpoint was opened and no device command or install ran. The already-started read-only download of #9461's ARM64 release artifact finished locally; no binary was committed or deployed. Physical row/build/journal/ears remain Fifth's gate evidence, not a Fourth PASS.
+
 ## 2026-12-03 — Kit slow speech is an explicit opt-in
 
 #9461 now targets lamp-voice ad74973ba9 directly, source head 63af498cbd7052a7a53111e8a8992f6edbb16984. `think/slow` takes strict optional boolean `say`, default false; the bridge persists `no_news: !say`. Explicit true uses ordinary gated Task news, never a direct speech call. False/omitted refuses an unsupported older Tasks parser without retry or confirmation; only true retains the one-time compatibility resend. Working pose/lights and stored answers remain. The request field was posted on #9418 at 20:49; library 0.1.48 wrappers are the helper's separate work.

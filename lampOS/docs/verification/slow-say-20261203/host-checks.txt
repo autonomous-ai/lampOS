@@ -1,0 +1,8 @@
+lamp: the lamp's bridge at ws://127.0.0.1:54020 closed the connection
+silent simulated_speech=False: expected exit 0, got 0
+say simulated_speech=True: expected exit 0, got 0
+silent simulated_speech=True: expected exit 2, got 2
+say simulated_speech=False: expected exit 2, got 2
+old bridge: refused before a real task
+disconnect: not accepted as silence
+missing voice/said: refused before a task
