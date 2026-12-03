@@ -2,13 +2,12 @@
 
 ## Background
 
-`lm` connects your terminal to the lamp. Topics carry messages; services answer requests.
-Start by checking the connection and discovering what your lamp offers.
+`lm` talks to your lamp from the terminal.
+Topics carry messages. Services answer requests.
 
-Install and connect using [the start page](../../README.md#1-set-up). Keep that virtual
-environment active and `LAMP` set in each terminal. Commands below use that lamp.
+In each new terminal, activate `.venv` and set `LAMP`, as in [Set up](../../README.md#1-set-up).
 
-Find the lamp by the name on its label (replace `lamp-1a2b` with yours; on `lm sim`, skip this one):
+Find your lamp. Use the name on its label in place of `lamp-1a2b`. Skip this on `lm sim`.
 
 ```sh
 lm find lamp-1a2b
@@ -20,22 +19,16 @@ It prints:
 lamp-1a2b.local  192.168.1.42
 ```
 
-Expected: its name and address; your address will differ.
+Check the connection. It ends with `all good: lm ls lists what the lamp has`.
 
 ```sh
 lm doctor
 ```
 
-Expected: `ok` checks ending in `all good: lm ls lists what the lamp has`.
-If a check fails, follow its fix. Passing confirms connectivity; it does not guarantee
-that every sensor, model or motor is ready.
+List the lamp's topics and services:
 
 ```sh
 lm ls
 ```
-
-Expected: `topics:` with topic names and types, then `services:` with service names.
-Look for `room/presence`, `body/joint_states`, `voice/say` and `body/mood`.
-The list and its size vary with running programs.
 
 Next → [Read topics](02-topics.md)
