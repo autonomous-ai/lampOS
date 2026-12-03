@@ -8,7 +8,7 @@ import pytest
 
 from conftest import SHOWCASE
 
-PROGRAMS = ("hello-nod", "clap-light", "little-dance", "see-you", "plan-evening", "focus-buddy")
+PROGRAMS = ("hello-nod", "clap-light", "little-dance", "see-you", "plan-evening", "focus-buddy", "pocket-quest")
 
 
 @pytest.mark.parametrize("name", PROGRAMS)

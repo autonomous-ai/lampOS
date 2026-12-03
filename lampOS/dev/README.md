@@ -151,6 +151,7 @@ there: they need a lamp.
 9. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
 10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
 11. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+12. [Pocket quest](showcase/pocket-quest/README.md) (works on `lm sim`): a tiny desk quest, a curious peek and a green glow, kept in Mirror.
 
 ## Deploy on your lamp
 

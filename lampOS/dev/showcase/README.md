@@ -1,4 +1,4 @@
-# The lamp, six small programs
+# The lamp, seven small programs
 
 From a 15-line reflex to a program that lives on the lamp all day. Each folder has `main.py` and its card.
 
@@ -10,6 +10,7 @@ From a 15-line reflex to a program that lives on the lamp all day. Each folder h
 | 4 · Intermediate · think fast | [See you](see-you/README.md) | You leave after a long sitting: it turns your way, one warm line. |
 | 5 · Advanced · think slow with the lamp's agent (OpenClaw) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
 | 6 · Advanced · deploy: it runs on the lamp all day | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro that lives on the lamp: stretch, break, pride. |
+| Build in five minutes · works on `lm sim` | [Pocket quest](pocket-quest/README.md) | A tiny desk quest, a curious peek and a green glow; keep the quest in Mirror. |
 
 [Set up](../README.md#1-set-up), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
 
