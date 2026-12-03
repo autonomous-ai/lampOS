@@ -32,6 +32,8 @@ Hermes isn't installed). A task can't name another.
 lm slow "Check tomorrow's weather."
 ```
 
+It prints:
+
 ```text
 queued
 starting

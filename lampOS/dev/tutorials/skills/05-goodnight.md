@@ -55,6 +55,8 @@ Check and push it:
 lm skill check goodnight
 ```
 
+It prints:
+
 ```text
 goodnight 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
 ```
@@ -62,6 +64,8 @@ goodnight 1.0.0: ready to push. It may use: reads room/presence, voice/state; li
 ```sh
 lm skill push goodnight
 ```
+
+It prints:
 
 ```text
 pushed goodnight 1.0.0 (on)

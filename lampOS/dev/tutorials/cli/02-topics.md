@@ -11,6 +11,8 @@ Read one presence report. This is an example; your values will differ:
 lm echo room/presence --once --timeout 2 --json
 ```
 
+It prints:
+
 ```text
 {"someone": false, "nobody_s": 4410}
 ```
@@ -23,6 +25,8 @@ Measure incoming joint reports:
 ```sh
 lm hz body/joint_states --seconds 3
 ```
+
+It prints:
 
 ```text
 average rate: 12.50 a second (window: 13)

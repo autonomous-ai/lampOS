@@ -61,6 +61,8 @@ Check and push it:
 lm skill check back-at-desk
 ```
 
+It prints:
+
 ```text
 back-at-desk 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
 ```
@@ -68,6 +70,8 @@ back-at-desk 1.0.0: ready to push. It may use: reads room/presence, voice/state;
 ```sh
 lm skill push back-at-desk
 ```
+
+It prints:
 
 ```text
 pushed back-at-desk 1.0.0 (on)

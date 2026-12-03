@@ -49,6 +49,8 @@ Check and push it:
 lm skill check celebrate
 ```
 
+It prints:
+
 ```text
 celebrate 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function celebrate.
 ```
@@ -56,6 +58,8 @@ celebrate 1.0.0: ready to push. It may use: speak, light, body. The voice's mode
 ```sh
 lm skill push celebrate
 ```
+
+It prints:
 
 ```text
 pushed celebrate 1.0.0 (on)
