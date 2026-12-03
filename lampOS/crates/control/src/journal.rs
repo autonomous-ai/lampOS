@@ -228,6 +228,8 @@ pub fn op_name(op: &Op) -> &'static str {
         Op::NotesList { .. } => "notes.list",
         Op::TurnStart { .. } => "turn.start",
         Op::AgentTask { .. } => "agent.task",
+        Op::ThinkFast { .. } => "think.fast",
+        Op::Ros {} => "ros",
         Op::TurnEnd {} => "turn.end",
         Op::ListenSet { .. } => "listen.set",
         Op::Stop {} => "stop",
@@ -269,6 +271,8 @@ pub fn went(op: &Op) -> &'static str {
         }
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
         Op::AgentTask { .. } => "the lamp's agent, by lamp-tasks' app.sock",
+        Op::ThinkFast { .. } => "the lamp's model, by lamp-tasks' think.sock",
+        Op::Ros {} => "the door's own ROS-style session (no part)",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
         Op::CameraSnapshot {} => "the eyes' newest frame, by sight.jpg",
         Op::CameraStream { .. } => "the eyes, by sight.jpg or their frames socket",
@@ -324,6 +328,7 @@ fn fields(op: &Op, said: impl Fn(&str) -> String) -> String {
         Op::TurnStart { prompt: None } => "no prompt".to_owned(),
         // A task's text as a say's: its length and tag, never its words.
         Op::AgentTask { text } => said(text),
+        Op::ThinkFast { text, .. } => said(text),
         Op::ListenSet { on } => format!("on {on}"),
         Op::Gesture { name }
         | Op::Play { name, .. }

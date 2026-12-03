@@ -82,7 +82,7 @@ fn the_door_list_matches_lamp_controls_own() {
     ))
     .unwrap();
     let from = source
-        .find("const PLAIN_WIRE: [&str; 16] = [")
+        .find("const PLAIN_WIRE: [&str; 17] = [")
         .expect("PLAIN_WIRE");
     let block = &source[from..];
     let block = &block[..block.find("];").unwrap()];
@@ -167,4 +167,23 @@ fn report_is_refused_beside_the_grants_that_read_what_a_person_says_or_does() {
         app.grants = vec!["report".into(), "device".into()];
         assert_eq!(check(&app, Some(200)), Ok(()));
     });
+}
+
+#[test]
+fn apps_md_names_every_grant_a_manifest_may_ask() {
+    // docs/apps.md's `grants` row is the one place a developer reads the list:
+    // each name the manifest reader takes is in it, so one added to the code
+    // and not to the page (as `bus` nearly was) fails here.
+    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/apps.md"))
+        .expect("docs/apps.md");
+    let row = page
+        .lines()
+        .find(|line| line.starts_with("| `grants` |"))
+        .expect("the grants row of the manifest table");
+    for grant in lamp_skills::app_package::GRANTS {
+        assert!(
+            row.contains(&format!("`{grant}`")),
+            "docs/apps.md's grants row does not name `{grant}`"
+        );
+    }
 }

@@ -1,0 +1,145 @@
+# The ROS-style door's allow-list (docs/ros-door.md). A bus topic or service that is not here does not exist for a `ros` connection.
+# DRAFT by h1 (T1 content, 3 Dec); h3 owns the loader. The kit's names and types (lampOS/dev/reference/topics.md); grants are the door's own.
+# grant = "" means free of any grant besides `bus`. sensor = true: unlisted and silent while the lamp is private.
+# NEVER add: voice/heard or any transcript, humans/faces/*, memory/*, anything in lamp_msgs::STAYS_ON_THE_LAMP. A test fails if one appears.
+
+[[topic]]
+name = "room/presence"
+type = "lamp_msgs/RoomPresence"
+kind = "latest"
+grant = "look"
+max_hz = 2
+sensor = true
+repeat_s = 1          # the layer repeats the kept value once a second (a kit loop polls this)
+
+[[topic]]
+name = "room/stood_up"
+type = "lamp_msgs/StoodUp"
+kind = "event"
+grant = "look"
+max_hz = 2
+sensor = true
+
+[[topic]]
+name = "light/state"
+type = "lamp_msgs/Light"
+kind = "latest"
+grant = ""
+max_hz = 2
+repeat_s = 1
+
+[[topic]]
+name = "light/drawn"
+type = "lamp_msgs/Light"
+kind = "latest"
+grant = ""
+max_hz = 2
+
+[[topic]]
+name = "body/joint_states"
+type = "lamp_msgs/JointState"
+kind = "latest"
+grant = "body"
+max_hz = 15
+
+[[topic]]
+name = "body/limits"
+type = "lamp_msgs/BodyLimits"
+kind = "latest"
+grant = "body"
+max_hz = 1
+
+[[topic]]
+name = "body/gesture"
+type = "lamp_msgs/BodyGesture"
+kind = "event"
+grant = "body"
+max_hz = 10
+
+[[topic]]
+name = "air/state"
+type = "lamp_msgs/AirState"
+kind = "latest"
+grant = "air"
+max_hz = 1
+repeat_s = 1
+
+[[topic]]
+name = "ears/sudden"
+type = "lamp_msgs/SuddenSound"
+kind = "event"
+grant = "sound"
+max_hz = 5
+sensor = true
+
+[[topic]]
+name = "expression/state"
+type = "lamp_msgs/ExpressionState"
+kind = "latest"
+grant = ""
+max_hz = 6          # a light claim is timed on its stamp (clock_id, at_us)
+
+[[topic]]
+name = "lamp/state"
+type = "json"       # from the door's `lamp.changed` (talking, paused, private, asleep)
+kind = "latest"
+grant = ""
+max_hz = 2
+repeat_s = 1
+
+[[topic]]
+name = "think/slow/events"
+type = "json"       # from the door's task.progress and task.done
+kind = "event"
+grant = "agent"
+max_hz = 5
+
+# Raw streams, only under their own grants, silent while private (a stream, as the door's camera.stream and microphone.stream):
+[[topic]]
+name = "camera/jpeg"
+type = "foxglove.CompressedImage"
+kind = "event"
+grant = "camera"
+max_hz = 5
+sensor = true
+
+# Own namespace: a client may advertise and publish here and nowhere else. {id} is its client id.
+[[namespace]]
+prefix = "app/{id}/"
+direction = "write"
+[[namespace]]
+prefix = "demo/"
+direction = "write"
+
+# Services: each maps to a door op, never to a socket.
+[[service]]
+name = "voice/say"
+op = "say"
+grant = "speak"
+[[service]]
+name = "body/mood"
+op = "gesture|move"          # {"gesture": ...} or {"move": {...}}; the lamp takes and renews the body lease
+grant = "body"
+[[service]]
+name = "body/gaze"
+op = "look"
+grant = "body"
+[[service]]
+name = "light/request"
+op = "light"
+grant = "light"
+[[service]]
+name = "think/slow"
+op = "agent.task"
+grant = "agent"
+[[service]]
+name = "think/fast"
+op = "think.fast"            # NEW door op (T7): lamp-tasks' think socket; no op for it today
+grant = "agent"
+
+# Commands: a client's publish on the topic is not put on the bus; it is the call of the service (the kit's lamp.light()
+# publishes a claim on light/request). Never listed, never subscribed.
+[[command]]
+name = "light/request"
+service = "light/request"
+grant = "light"
