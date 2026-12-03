@@ -2997,10 +2997,16 @@ async fn connection<S>(
                             tokio::select! {
                                 () = crate::ros::session::run(&mut socket, ctx) => {}
                                 () = shared.ros_lapsed(&client, &held) => {
-                                    shared.close_reasons.lock().expect("close reasons").insert(
-                                        id,
-                                        "the owner changed this computer's grants: connect again",
-                                    );
+                                    // A revoke or a regrant that closed the
+                                    // connection has said why already.
+                                    shared
+                                        .close_reasons
+                                        .lock()
+                                        .expect("close reasons")
+                                        .entry(id)
+                                        .or_insert(
+                                            "the owner changed this computer's grants: connect again",
+                                        );
                                 }
                             }
                         }
