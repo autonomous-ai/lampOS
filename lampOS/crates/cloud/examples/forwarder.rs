@@ -40,10 +40,16 @@ async fn main() -> ExitCode {
         .map(|key| key.trim().to_owned())
         .unwrap_or_default();
     if key.is_empty() {
-        eprintln!("forwarder: LAMP_RELAY_KEY is not set (the relay key is read from the environment only)");
+        eprintln!(
+            "forwarder: LAMP_RELAY_KEY is not set (the relay key is read from the environment only)"
+        );
         return ExitCode::from(2);
     }
-    if let Err(error) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&state) {
+    if let Err(error) = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&state)
+    {
         eprintln!("forwarder: {}: {error}", state.display());
         return ExitCode::from(2);
     }
