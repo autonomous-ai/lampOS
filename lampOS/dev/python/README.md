@@ -39,9 +39,9 @@ the ring shows it: True
 | `lamp.connect()` | Connects to the lamp in `LAMP`, or the one named; `with` closes it |
 | `lamp.gesture("nod")` | One of the body's own gestures, waited for until played |
 | `lamp.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
-| `lamp.light(colour, level, seconds=None)` | The ring's light, ten colours, levels 1 to 5, given back after; `glow.shown` |
+| `lamp.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
 | `lamp.say(text)` | Words aloud, as written; returns the outcome |
-| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model; `persona=False` for a plain model call |
+| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said until you `lamp.say` it; `persona=False` for a plain model call |
 | `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes, then its answer; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
 | `lamp.latest(topic)` | A topic's kept value |
