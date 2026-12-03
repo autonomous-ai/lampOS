@@ -147,7 +147,7 @@ When it works, put it on the lamp: it runs there, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](cli.md#deploy--put-a-program-on-the-lamp)).
-3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then deploy to it the same way.
+3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then `lm deploy` to it the same way (programs only: it doesn't run skills yet).
 
 ## Concepts
 
