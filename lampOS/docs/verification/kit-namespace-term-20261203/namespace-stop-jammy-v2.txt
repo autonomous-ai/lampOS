@@ -1,0 +1,11 @@
+unshare unshare from util-linux 2.37.2
+{"attempt": 0, "ms": 2019.36, "status": null, "group": [{"pid": "397", "state": "S", "ppid": "395"}, {"pid": "398", "state": "S", "ppid": "397"}, {"pid": "399", "state": "S", "ppid": "398"}]}
+{"attempt": 1, "ms": 2000.06, "status": null, "group": [{"pid": "400", "state": "S", "ppid": "395"}, {"pid": "401", "state": "S", "ppid": "400"}, {"pid": "402", "state": "S", "ppid": "401"}]}
+{"attempt": 2, "ms": 2019.47, "status": null, "group": [{"pid": "403", "state": "S", "ppid": "395"}, {"pid": "404", "state": "S", "ppid": "403"}, {"pid": "405", "state": "S", "ppid": "404"}]}
+{"attempt": 3, "ms": 2003.05, "status": null, "group": [{"pid": "406", "state": "S", "ppid": "395"}, {"pid": "407", "state": "S", "ppid": "406"}, {"pid": "408", "state": "S", "ppid": "407"}]}
+{"attempt": 4, "ms": 2002.08, "status": null, "group": [{"pid": "409", "state": "S", "ppid": "395"}, {"pid": "410", "state": "S", "ppid": "409"}, {"pid": "411", "state": "S", "ppid": "410"}]}
+{"attempt": 5, "ms": 2001.53, "status": null, "group": [{"pid": "412", "state": "S", "ppid": "395"}, {"pid": "413", "state": "S", "ppid": "412"}, {"pid": "414", "state": "S", "ppid": "413"}]}
+{"attempt": 6, "ms": 2003.25, "status": null, "group": [{"pid": "415", "state": "S", "ppid": "395"}, {"pid": "416", "state": "S", "ppid": "415"}, {"pid": "417", "state": "S", "ppid": "416"}]}
+{"attempt": 7, "ms": 2002.55, "status": null, "group": [{"pid": "418", "state": "S", "ppid": "395"}, {"pid": "419", "state": "S", "ppid": "418"}, {"pid": "420", "state": "S", "ppid": "419"}]}
+{"attempt": 8, "ms": 2004.91, "status": null, "group": [{"pid": "421", "state": "S", "ppid": "395"}, {"pid": "422", "state": "S", "ppid": "421"}, {"pid": "423", "state": "S", "ppid": "422"}]}
+{"attempt": 9, "ms": 2007.62, "status": null, "group": [{"pid": "424", "state": "S", "ppid": "395"}, {"pid": "425", "state": "S", "ppid": "424"}, {"pid": "426", "state": "S", "ppid": "425"}]}

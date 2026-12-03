@@ -1,0 +1,11 @@
+unshare unshare from util-linux 2.37.2
+{"attempt": 0, "ms": 20.61, "status": 143, "group": []}
+{"attempt": 1, "ms": 20.39, "status": 143, "group": []}
+{"attempt": 2, "ms": 20.4, "status": 143, "group": []}
+{"attempt": 3, "ms": 20.6, "status": 143, "group": []}
+{"attempt": 4, "ms": 20.44, "status": 143, "group": []}
+{"attempt": 5, "ms": 20.32, "status": 143, "group": []}
+{"attempt": 6, "ms": 20.63, "status": 143, "group": []}
+{"attempt": 7, "ms": 20.58, "status": 143, "group": []}
+{"attempt": 8, "ms": 20.46, "status": 143, "group": []}
+{"attempt": 9, "ms": 20.5, "status": 143, "group": []}
