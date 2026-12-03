@@ -393,7 +393,7 @@ impl VoicePlan {
         };
         // The preparation made the voice's folder new: the region goes in it now, before the voice starts.
         if let Some(region) = self.region {
-            lamp_sim::real_voice::write_region(&self.dir, region)?;
+            lamp_sim::real_voice::write_region_or_forget_key(&self.dir, region, &launch.key_home)?;
         }
         Ok(launch)
     }

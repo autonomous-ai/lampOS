@@ -127,6 +127,12 @@ pub fn write_region(dir: &Path, region: &str) -> io::Result<()> {
     write_private(&dir.join("voice"), "region", &format!("{region}\n")).map(|_| ())
 }
 
+/// [`write_region`] after a preparation that has made the key's copy: if the region cannot be written the copy goes
+/// with the error, as on the first start no [`KeyGuard`] exists yet to remove it.
+pub fn write_region_or_forget_key(dir: &Path, region: &str, key_home: &Path) -> io::Result<()> {
+    write_region(dir, region).inspect_err(|_| remove_key_home(key_home))
+}
+
 /// Why the real voice is refused off Linux, said as one line. Not a claim that macOS has no
 /// lamp-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
 fn refused_off_linux() -> String {
@@ -3103,5 +3109,19 @@ mod tests {
         write_region(&dir, "CN").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_region_that_cannot_be_written_takes_the_key_copy_with_it() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-region-fail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let key_home = dir.join("keys");
+        fs::create_dir_all(&key_home).unwrap();
+        fs::write(key_home.join("gemini.key"), "not a key").unwrap();
+        // A folder where the region file goes: the write fails.
+        fs::create_dir_all(dir.join("voice").join("region").join("in-the-way")).unwrap();
+        assert!(write_region_or_forget_key(&dir, "CN", &key_home).is_err());
+        assert!(!key_home.exists(), "the key's copy stayed");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
