@@ -41,17 +41,26 @@ các thư mục riêng do tmpfiles tạo, mọi thứ bản reset xóa, cùng th
 khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó gọi, file ảnh
 sight của Eyes, kho riêng của nó, các thư mục skill của đèn (chỉ đọc) và
 developer.conf. Bridge cùng các app chia sẻ `MemoryMax=1G`, `TasksMax=512`,
-`CPUQuota=200%`, chỉ socket Unix và IP, với tunable, module,
-control group và đồng hồ của kernel được bảo vệ. Test
+`CPUQuota=200%`, chỉ socket Unix và IP, với module, control group và đồng hồ
+của kernel được bảo vệ. Test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` của crate
 updater thất bại khi đường dẫn trực tiếp của một unit sản phẩm khác vẫn với
 tới được. `OOMPolicy=continue` giữ các process còn sống chạy sau khi OOM kill;
 nó không chọn process bị dừng hay cấp ngân sách bộ nhớ riêng cho mỗi app.
 
-Chỉ giới hạn mount chưa cô lập chương trình không tin cậy khỏi process khác
-cùng user `lampos`: `/proc/<pid>/root` có thể cho thấy mount của process đó.
-User/PID namespace và `/proc` riêng cho chương trình deploy là phần bổ sung
-riêng, cần có trước khi coi các giới hạn này là ranh giới cô lập đầy đủ.
+Chỉ giới hạn đường dẫn mount chưa cô lập process khác cùng user `lampos`:
+`/proc/<pid>/root` có thể cho thấy mount của process đó. Vì vậy unit sản phẩm
+truyền `--app-namespaces` cho Bridge: mỗi chương trình deploy chạy trong user,
+mount và PID namespace riêng, có `/proc` riêng, dùng `unshare` của util-linux
+như các agent của đèn. ID được map về chính nó; chương trình vẫn truy cập
+mạng, Bridge và thư mục riêng, còn `/proc` chỉ liệt kê process của nó.
+Bootstrap chuyển tiếp tín hiệu dừng và báo tín hiệu N bằng mã 128 + N;
+Bridge đổi mã đó về tín hiệu N. Tùy chọn mặc định tắt ngoài đèn; nếu được yêu
+cầu mà không tạo được namespace, chương trình không chạy ngoài namespace.
+
+Không đặt `RestrictSUIDSGID` vì thư mục topic của bus cần bit set-group-ID.
+Không đặt `ProtectKernelTunables` vì mount `/proc` của nó có thể ngăn user
+namespace không đặc quyền mount `/proc` riêng.
 
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền

@@ -43,18 +43,27 @@ tmpfiles folders, everything the reset wipes, and the agents' homes and keys.
 It keeps the bus, the sockets its services call, the eyes' sight file, its own
 store, the lamp's skills folders (read only) and developer.conf. Bridge and its apps
 together share `MemoryMax=1G`, `TasksMax=512`, `CPUQuota=200%` and Unix
-and IP sockets only, with the kernel's tunables, modules, control groups and
-clock protected. The updater crate's test
+and IP sockets only, with the kernel's modules, control groups and clock
+protected. The updater crate's test
 `the_bridge_reaches_no_other_parts_state_config_or_credentials` fails when
 another product unit's direct path is left reachable. `OOMPolicy=continue`
 leaves surviving processes running after an OOM kill; it does not choose the
 victim or give each app a separate memory budget.
 
-These mount restrictions alone do not isolate an untrusted program from
-another process running as `lampos`: `/proc/<pid>/root` can expose that
-process's mount view. Deployed-program user/PID namespace isolation and its
-private `/proc` are a separate follow-up, required before treating these
-restrictions as a complete boundary for untrusted programs.
+Direct-path mount restrictions alone do not isolate another process running
+as `lampos`: `/proc/<pid>/root` can expose its mount view. The product unit
+therefore gives Bridge `--app-namespaces`: each deployed program runs in its
+own user, mount and PID namespaces with a private `/proc`, using util-linux's
+`unshare` as the lamp's agents do. IDs map to themselves; the program keeps
+its network, Bridge and own-folder access, while `/proc` lists only its own
+processes. The bootstrap forwards stopping signals and reports signal N as
+exit status 128 + N, which Bridge translates back to signal N. The option is
+off by default off-lamp; a requested namespace that cannot be created never
+falls back to an unisolated program.
+
+`RestrictSUIDSGID` is omitted because bus-topic folders need their set-group-ID
+bit. `ProtectKernelTunables` is omitted because its `/proc` mounts can prevent
+an unprivileged user namespace from mounting its private `/proc`.
 
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
