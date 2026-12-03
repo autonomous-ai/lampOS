@@ -252,6 +252,9 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
         ("rm", _rm, "stop a program and remove it from the lamp"),
     ):
         command(verb, run, text).add_argument("name")
+    from . import skill_cli  # lm skill check|push|ls|rm, in a module of its own
+
+    skill_cli.add(command, common)
     return parser
 
 
