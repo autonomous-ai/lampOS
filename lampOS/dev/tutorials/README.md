@@ -1,7 +1,8 @@
 # Learn to build with your lamp
 
-Start with the [setup and install line](../README.md#1-set-up).
-Use a compatible lamp with Connect SDK enabled and its bridge ready in Mirror.
+For Part 1, follow the [start page’s setup](../README.md#1-set-up).
+For Part 2, begin with [Python lesson 1](01-connect.md), which includes setup.
+Both tracks need a compatible lamp with Connect SDK enabled and its bridge ready in Mirror.
 
 ## Part 1 — The lm command
 
@@ -9,7 +10,7 @@ Use a compatible lamp with Connect SDK enabled and its bridge ready in Mirror.
 2. [Read topics](cli/02-topics.md) — Inspect the lamp’s streams and current values.
 3. [Call services](cli/03-services.md) — Send a request and read its reply.
 4. [Publish your own topic](cli/04-your-topic.md) — Send JSON on your own topic.
-5. [Move and light](cli/05-move-and-light.md) — Try a small motion and temporary light.
+5. [Move and light](cli/05-move-and-light.md) — Try a small motion and change the saved light colour.
 6. [Think fast and slow](cli/06-think.md) — Ask for an answer or follow an agent task.
 7. [Explore in Mirror](cli/07-mirror.md) — See the lamp, its topics and services in the browser.
 

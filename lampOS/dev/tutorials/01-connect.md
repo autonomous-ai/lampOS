@@ -44,9 +44,9 @@ Keep lesson files beside `.venv`; use `.venv/bin/python` throughout, without act
 A new terminal needs the export again, not another install.
 
 The package is `lampos-kit`, imported as `lamp`; PyPI’s `lamp` is unrelated.
-For missing venv support or macOS Local Network errors, follow the
-[start page’s setup](../README.md#1-set-up). On macOS, quit and reopen the terminal/IDE
-after allowing Local Network; the browser has a separate permission.
+If `venv` is unavailable, install your distribution’s Python venv support; do not use `sudo pip`.
+For macOS Local Network errors, follow the [start page’s setup](../README.md#1-set-up):
+quit and reopen the terminal/IDE after allowing access. The browser has a separate permission.
 
 ## 3. Connect from Python
 
