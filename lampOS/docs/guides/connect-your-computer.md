@@ -87,6 +87,8 @@ or IP address. All three are needed: without `--pin`, `lamp pair` stops with
 for the lamp by mDNS, which no customer lamp answers yet. The pairing is
 kept in `~/.config/lampos/`, so later connections need no code.
 
+`lamp pair` may remove one pairing, and only one kind: an older pairing at the same host and port. It asks that older pairing (a `hello`) after the new one is kept, and removes it only when that lamp answers that it is another lamp now (a lamp that restarted under a new id) or no longer paired with this computer; it says so (`replaced the old pairing with ...`). A pairing that still answers there (a relay to a real lamp), or that does not answer, is kept, and `lamp pair` says so (`kept the old pairing with ...`; `lamp unpair ID` removes it).
+
 The SDK checks the lamp's certificate against the pin after the TLS and
 WebSocket handshakes and before any protocol frame, so the code's proof
 never goes to another host.
