@@ -37,7 +37,7 @@ def probe():
 
 @pytest.fixture
 def paired(tmp_path, monkeypatch):
-    """A fake door (ROS layer on, grants bus and light), paired in a LAMPOS_HOME of its own, whose presence is
+    """A fake door (ROS layer on, grants bus, look, light, speak, agent), paired in a LAMPOS_HOME of its own, whose presence is
     said five times a second."""
     loop = asyncio.new_event_loop()
     threading.Thread(target=loop.run_forever, daemon=True).start()
@@ -45,7 +45,7 @@ def paired(tmp_path, monkeypatch):
     def on_loop(coroutine):
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result(30)
 
-    fake = FakeLamp(ros=True, grants=["bus", "light", "speak"])
+    fake = FakeLamp(ros=True, grants=["bus", "look", "light", "speak", "agent"])
     on_loop(fake.__aenter__())
     home = tmp_path / "home"
     home.mkdir()
@@ -65,6 +65,11 @@ def paired(tmp_path, monkeypatch):
     loop.call_soon_threadsafe(loop.stop)
 
 
+# The probe's default service is light/request (the real door's quietest). banana's fake no longer has it as a service
+# (only as the command topic, which the allow-list's [[service]] row says is both), so the tests time think/fast.
+SERVICE = ("--service", "think/fast", "--request", '{"prompt": "Say hello."}')
+
+
 def run(probe, *argv):
     lines: list[str] = []
     code = probe.main(list(argv), out=lines.append)
@@ -72,7 +77,7 @@ def run(probe, *argv):
 
 
 def test_the_table_has_the_metrics_and_min_median_max(probe, paired):
-    code, text = run(probe, "--runs", "2", "--window", "0.8")
+    code, text = run(probe, "--runs", "2", "--window", "0.8", *SERVICE)
     assert code == 0, text
     lines = text.splitlines()
     assert lines[0].split()[:5] == ["metric", "n", "min", "median", "max"]
@@ -88,7 +93,7 @@ def test_the_table_has_the_metrics_and_min_median_max(probe, paired):
 
 
 def test_json_table_and_speak(probe, paired):
-    code, text = run(probe, "--runs", "1", "--window", "0.6", "--speak", "--json")
+    code, text = run(probe, "--runs", "1", "--window", "0.6", "--speak", "--json", *SERVICE)
     assert code == 0, text
     data = json.loads(text)
     assert data["runs"] == 1 and data["ok"] in (0, 1)
