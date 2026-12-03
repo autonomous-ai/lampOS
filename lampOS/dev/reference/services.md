@@ -286,6 +286,7 @@ Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/br
 | Request field | Type | Meaning |
 |---|---|---|
 | `task` | string | The job, in words. |
+| `say` | boolean | Optional, default false: permit normal spoken Task news, subject to quiet/presence gates. Omitted/false returns text/events only; requires updated Tasks and Voice. Working pose and lights are unchanged. |
 
 Response: `{"task_id":"42","store":"<32 lowercase hex characters>"}`, the job's number and its store.
 

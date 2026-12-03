@@ -1783,7 +1783,7 @@ SERVICES = {
     "think/slow": {
         "socket": None,
         "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields.",
-        "request": [("task", "string", "The job, in words.")],
+        "request": [("task", "string", "The job, in words."), ("say", "boolean", "Optional, default false: permit normal spoken Task news, subject to quiet/presence gates. Omitted/false returns text/events only; requires updated Tasks and Voice. Working pose and lights are unchanged.")],
         "response": "`{\"task_id\":\"42\",\"store\":\"<32 lowercase hex characters>\"}`, the job's number and its store.",
         "example": ({"task": "Check tomorrow's weather"}, {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}),
     },

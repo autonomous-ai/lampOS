@@ -11900,7 +11900,8 @@ changes the running lamp until First opts into and qualifies the integration.
 
 ## Kit tasks and product news (#9419, TEAM-2)
 
-Developer Bridge prepares new slow jobs with `no_news:true`. The flag is an
+Developer Bridge accepts an optional strict boolean `say` (default false) for
+`think/slow`, and prepares new slow jobs with `no_news: !say`. The flag is an
 immutable persisted task field, exposed only when true in `list` items and
 `get_task.task`. Missing/false preserves ordinary product news and legacy store
 behavior. It survives restart and participates in request-id replay equality;
@@ -11918,7 +11919,10 @@ when progress has not changed and the beat would use fixed words. Missing or
 mismatched task metadata suppresses that beat; a valid older Tasks response
 without no_news retains ordinary behavior. See
 [the slow bridge contract](../dev/think-slow.md). Existing
-unmarked jobs are not migrated. A newer bridge retries once without the flag only
-on the exact old parser refusal, keeping its guard/request ID and logging that
-news may repeat. Tasks/Voice must support the flag to suppress speech; mixed
-versions preserve slow-job availability without claiming suppression.
+unmarked jobs are not migrated. `say:true` permits the ordinary quiet/presence
+and other Task news gates to speak; it does not bypass them or call `voice/say`,
+and does not guarantee playback. Working pose and light behavior are unchanged.
+Only `say:true` permits one retry without the flag on the exact old parser
+refusal, keeping its guard/request ID and logging that requested news may repeat.
+Omitted/false `say` refuses admission on that response without retry or confirm.
+Both Tasks and Voice must support the flag before text-only kit jobs are used.

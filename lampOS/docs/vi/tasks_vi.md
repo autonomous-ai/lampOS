@@ -6971,14 +6971,25 @@ tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
 
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 
-Bridge gửi `no_news:true` khi prepare việc slow mới. Tasks lưu cờ bất biến;
-`list` và `get_task.task` chỉ có trường này khi true. Thiếu/false giữ nguyên
-lời báo thông thường và cách đọc kho cũ. Cờ tồn tại qua lần khởi động lại và
-được so sánh khi thử lại cùng request-id. Nó không đổi lời giao việc, prepared
-digest, lựa chọn agent, quyền, quan sát, đọc theo yêu cầu hay dọn dẹp. Voice
-bỏ qua mọi lời báo tự phát của việc này, kể cả tiến độ, để chương trình tự
-trình bày câu trả lời một lần. Xem [hợp đồng slow](../../dev/vi/think-slow_vi.md).
-Không chuyển đổi việc cũ thiếu cờ. Bridge mới chỉ gửi lại một lần không có cờ
-khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi log rằng
-lời báo có thể lặp. Cần Tasks/Voice hỗ trợ cờ để chặn lời nói; phiên bản trộn
-vẫn nhận việc slow nhưng không bảo đảm chặn lời báo.
+Bridge nhận `say` kiểu boolean JSON, mặc định false, cho `think/slow` và gửi
+`no_news: !say` khi prepare việc mới. Null hoặc kiểu khác bị từ chối trước khi
+nhận việc. Tasks lưu cờ bất biến; `list` và `get_task.task` chỉ có trường này khi
+true. Thiếu/false giữ nguyên lời báo thông thường và cách đọc kho cũ. Cờ tồn tại
+qua lần khởi động lại và được so sánh khi thử lại cùng request-id. Nó không đổi
+lời giao việc, prepared digest, lựa chọn agent, quyền, quan sát hay đọc theo yêu
+cầu. Việc `no_news` đã lưu quan sát cuối có thể trả lại pane ngay, không phải chờ
+60 giây báo câu trả lời; câu trả lời vẫn đọc được sau khi việc tiếp theo dùng
+pane. Việc đang chạy hoặc cần thông tin không được trả pane sớm.
+
+Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả tiến độ và nhịp báo
+đang làm. Nhịp báo kiểm tra metadata; thiếu hoặc không khớp thì không nói.
+Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
+thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
+thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
+không đổi. Xem [hợp đồng slow](../../dev/think-slow.md).
+
+Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
+không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi
+log rằng lời báo đã xin có thể lặp. Với `say` thiếu/false, bridge từ chối nhận
+việc, không gửi lại hoặc confirm. Cần cập nhật cả Tasks và Voice để dùng hợp
+đồng kit chỉ trả chữ; không tự hạ cấp thành việc có lời nói.
