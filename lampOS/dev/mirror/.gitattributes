@@ -1,0 +1,3 @@
+# The built page and the reduced model are made by `npm run build` and `npm run model`: not read as text in a diff.
+dist/** -diff linguist-generated=true
+public/lamp.glb binary

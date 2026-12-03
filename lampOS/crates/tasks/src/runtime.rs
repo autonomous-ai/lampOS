@@ -2040,6 +2040,7 @@ pub fn computer_may(request: &Request) -> bool {
         Request::Status {}
             | Request::Targets {}
             | Request::GetTask { .. }
+            | Request::GetObservation { .. }
             | Request::GetProgress { .. }
             | Request::Prepare { .. }
             | Request::Confirm { .. }
@@ -2048,20 +2049,29 @@ pub fn computer_may(request: &Request) -> bool {
 
 /// The most tasks lamp-control's route prepared and may still confirm.
 const COMPUTER_PREPARED_MOST: usize = 64;
+/// The most tasks it confirmed whose observations it may still read.
+const COMPUTER_STARTED_MOST: usize = 256;
 
 /// The tasks lamp-control's route prepared and has not confirmed, the
 /// newest [`COMPUTER_PREPARED_MOST`]: its trusted `confirm` is taken only
 /// for one of them, never for a spoken task or a skill's awaiting the
-/// person's yes (Seventh's P3 on #9130).
+/// person's yes (Seventh's P3 on #9130). The tasks it confirmed are kept
+/// too, the newest [`COMPUTER_STARTED_MOST`]: it reads an observation (the
+/// agent's final reply, for the computer's `task.done`) only of those,
+/// never of a spoken task's or a skill's.
 #[derive(Default)]
-pub struct ComputerPrepared(std::collections::VecDeque<u64>);
+pub struct ComputerPrepared(
+    std::collections::VecDeque<u64>,
+    std::collections::VecDeque<u64>,
+);
 
 impl ComputerPrepared {
     /// Whether lamp-control's route may ask `request`: a `confirm` only of
-    /// a task it prepared.
+    /// a task it prepared, an observation only of one it confirmed.
     pub fn may(&self, request: &Request) -> bool {
         match request {
             Request::Confirm { id, .. } => self.0.contains(id),
+            Request::GetObservation { id, .. } => self.1.contains(id),
             _ => true,
         }
     }
@@ -2082,7 +2092,15 @@ impl ComputerPrepared {
                     }
                 }
             }
-            (Request::Confirm { id, .. }, Ok(_)) => self.0.retain(|kept| kept != id),
+            (Request::Confirm { id, .. }, Ok(_)) => {
+                self.0.retain(|kept| kept != id);
+                if !self.1.contains(id) {
+                    self.1.push_back(*id);
+                    while self.1.len() > COMPUTER_STARTED_MOST {
+                        self.1.pop_front();
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -3291,10 +3309,15 @@ fn owner<C: Clock>(
                         message: "lamp-control's route only starts a computer's task.",
                     }));
                 } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
-                    // Its trusted confirm: only of a task it prepared itself.
+                    // Its trusted confirm: only of a task it prepared itself;
+                    // an observation: only of a task it confirmed itself.
                     let _ = work.response.try_send(Err(EngineError {
                         code: "not_on_this_route",
-                        message: "lamp-control's route confirms only a task it prepared.",
+                        message: if matches!(work.request, Request::GetObservation { .. }) {
+                            "lamp-control's route reads an observation only of a task it confirmed."
+                        } else {
+                            "lamp-control's route confirms only a task it prepared."
+                        },
                     }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
@@ -7635,6 +7658,46 @@ mod tests {
         }
         assert!(!prepared.may(&confirm(10)));
         assert!(prepared.may(&confirm(11)));
+    }
+
+    /// The agent's final reply, for a computer's `task.done`: lamp-control's
+    /// route reads an observation only of a task it confirmed itself, never
+    /// of a spoken task's or one it only prepared.
+    #[test]
+    fn lamp_controls_route_reads_an_observation_only_of_a_task_it_confirmed() {
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        let confirm = request(&format!(
+            r#"{{"op":"confirm",{guard},"id":4,"prepared_digest":"d","session_id":"s"}}"#
+        ));
+        let prepare = request(&format!(
+            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
+        ));
+        let observation = |id: u64| {
+            request(&format!(
+                r#"{{"op":"get_observation","id":{id},"observation_id":1}}"#
+            ))
+        };
+        assert!(computer_may(&observation(4)), "the route may ask it at all");
+        let mut prepared = ComputerPrepared::default();
+        assert!(!prepared.may(&observation(4)), "nothing confirmed yet");
+        prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": 4})), false);
+        assert!(!prepared.may(&observation(4)), "prepared is not confirmed");
+        prepared.answered(&confirm, &Err::<Value, _>(()), false);
+        assert!(
+            !prepared.may(&observation(4)),
+            "a refused confirm is not a start"
+        );
+        prepared.answered(
+            &confirm,
+            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
+            false,
+        );
+        assert!(prepared.may(&observation(4)));
+        assert!(
+            !prepared.may(&observation(3)),
+            "a spoken task's observation is never read here"
+        );
     }
 
     /// The Reviewer's P3 on #9130: the voice's prepare is the engine's last

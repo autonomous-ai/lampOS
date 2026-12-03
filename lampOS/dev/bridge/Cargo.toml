@@ -1,0 +1,33 @@
+[package]
+name = "lamp-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The lamp's bus and service sockets opened to a laptop over Foxglove's
+# WebSocket protocol (`foxglove.websocket.v1`, JSON encoding) on port 8765,
+# with Mirror, the kit's viewer, on the same port. Fully open, by the
+# product owner's decision of 2 Dec 2026: no pairing, grant or filter. The
+# contract is the developer kit's design (lamp-sdk DESIGN.md); see
+# `src/lib.rs`. Kit code lives under `dev/`, away from the old SDK.
+
+[[bin]]
+name = "lamp-bridge"
+path = "src/main.rs"
+
+[dependencies]
+lamp-bus = { path = "../../crates/bus" }
+# `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.
+lamp-msgs = { path = "../../crates/msgs" }
+serde.workspace = true
+serde_json.workspace = true
+# The camera's JPEG and a block of sound in JSON, as lamp-control encodes them.
+base64 = "0.22"
+# The WebSocket server, pinned as lamp-control, lamp-gemini and lamp-voice pin them.
+tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+
+[lints]
+workspace = true
