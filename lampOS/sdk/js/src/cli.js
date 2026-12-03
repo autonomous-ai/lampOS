@@ -8,6 +8,7 @@
 //   lamp speaker FILE.wav|- [--rate 16000|24000]
 //   lamp skill push FOLDER [LAMP_ID] | lamp skill list [LAMP_ID] | lamp skill remove NAME [LAMP_ID]
 //   lamp app push APP.tar [LAMP_ID] | lamp app list [LAMP_ID] | lamp app remove NAME [LAMP_ID]
+//   lamp ls | echo | hz | pub | call | fast | slow | move   (the bus: src/ros/cli.js)
 import { parseArgs } from 'node:util';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +27,7 @@ const USAGE = `usage: lamp find
        lamp speaker FILE.wav|- [LAMP_ID] [--rate N]
        lamp skill push FOLDER [LAMP_ID] | list [LAMP_ID] | remove NAME [LAMP_ID]
        lamp app push APP.tar [LAMP_ID] | list [LAMP_ID] | remove NAME [LAMP_ID]
+       lamp ls | echo TOPIC | hz TOPIC | pub TOPIC JSON | call SERVICE [JSON] | fast TEXT | slow TEXT | move FRAMES   (the bus; --lamp, --json)
 
   find    lamps on this network
   pair    pair this computer with a lamp, with the owner's code
@@ -35,6 +37,13 @@ const USAGE = `usage: lamp find
   fake    a fake lamp here, paired at once, saying an arrival now and then
   skill   this computer's pushed skills (the skills grant): push, list, remove
   app     this computer's own app packages, format 2 and unsigned (the skills grant): push, list, remove`;
+
+// `lamp ls | echo | hz | pub | call | fast | slow | move`: the lamp's bus, in src/ros/cli.js with its own options.
+if (['ls', 'echo', 'hz', 'pub', 'call', 'fast', 'slow', 'move'].includes(process.argv[2])) {
+  const { main: rosMain } = await import('./ros/cli.js');
+  const interrupt = new Promise((resolve) => process.once('SIGINT', resolve));
+  process.exit(await rosMain(process.argv.slice(2), { interrupt }).catch((error) => { console.error(`lamp: ${error.message}`); return 1; }));
+}
 
 let parsed;
 try {
