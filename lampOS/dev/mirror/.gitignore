@@ -1,0 +1,6 @@
+node_modules/
+.model/
+.venv/
+test-results/
+playwright-report/
+__pycache__/

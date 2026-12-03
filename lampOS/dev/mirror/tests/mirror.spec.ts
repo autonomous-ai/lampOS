@@ -1,0 +1,148 @@
+// Mirror against the fake bridge (dev/fake_bridge.py): the lamp moves, the camera shows, topics update, a service
+// answers, a publish comes back, captions come, Listen plays, and the page comes back after the bridge was gone.
+
+import { expect, test, type Page } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const SHOTS = process.env.MIRROR_SHOTS || join(homedir(), 'lamp-tools', 'lamp-sdk', 'viewer-shots');
+mkdirSync(SHOTS, { recursive: true });
+
+/** Whatever the page says went wrong: an error thrown, or one written to the console. */
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  return errors;
+}
+
+test('Mirror shows the lamp live: pose, camera, topics, a service call, publish, captions and sound', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/');
+  await expect(page).toHaveTitle(/^Mirror/);
+  await expect(page.locator('#bar h1')).toContainText('Mirror');
+  await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
+  await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  await expect(page.locator('#link-state')).toContainText('connected');
+
+  // The lamp: its model comes, and it moves as the joints say
+  expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
+  await expect(page.locator('#lamp-note')).toContainText('live', { timeout: 15_000 });
+  const before = await page.evaluate(() => window.mirror!.drawn());
+  const first = await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-1.png') });
+  await page.waitForTimeout(1500);
+  const after = await page.evaluate(() => window.mirror!.drawn());
+  const second = await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-2.png') });
+  expect(first.equals(second), 'the two pictures of the lamp are the same').toBe(false);
+  const moved = Math.max(...before.map((degrees, i) => Math.abs(degrees - after[i])));
+  expect(moved, `the drawn lamp moved ${moved.toFixed(1)} degrees at most`).toBeGreaterThan(2);
+  await expect(page.locator('#joints dd').first()).toHaveText(/^-?\d+\.\d°$/);
+  await expect(page.locator('#light-chip')).toContainText('·');
+
+  // The camera
+  await expect.poll(() => page.locator('#camera').evaluate((image: HTMLImageElement) => image.naturalWidth), { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(page.locator('#camera-note')).toContainText('Hz');
+  await expect(page.locator('#camera-note')).toContainText(/captured \d+\.\d s ago/);
+  await expect(page.locator('#camera')).toHaveAttribute('data-stale', 'false');
+  await page.locator('#camera-pane').screenshot({ path: join(SHOTS, 'camera.png') });
+
+  // Topics: a value that updates, a rate, one opened, the filter
+  // (a row is read while it is open: the topics list itself reads nothing)
+  await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toHaveText('open to read');
+  await page.locator('.topic[data-topic="ears/level"] .topic-head').click();
+  const level = page.locator('.topic[data-topic="ears/level"] .preview');
+  await expect(level).toContainText('level_db');
+  const was = await level.textContent();
+  await expect.poll(() => level.textContent(), { timeout: 5000 }).not.toBe(was);
+  await expect(page.locator('.topic[data-topic="body/joint_states"] .rate')).toContainText('Hz');
+  await page.locator('.topic[data-topic="light/state"] .topic-head').click();
+  await expect(page.locator('.topic[data-topic="light/state"] pre.json')).toContainText('"colour"');
+  await page.locator('.topic[data-topic="camera/jpeg"] .topic-head').click();
+  await expect(page.locator('.topic[data-topic="camera/jpeg"] pre.json')).toContainText('characters)');
+  await page.locator('.topic[data-topic="camera/jpeg"] .topic-head').click();
+  await expect(page.locator('.topic[data-topic="camera/jpeg"] pre.json')).toBeHidden();
+  await page.fill('#filter', 'voice/');
+  await expect(page.locator('.topic:not([hidden])')).toHaveCount(4);
+  await page.fill('#filter', '');
+  await expect(page.locator('.topic:not([hidden])')).toHaveCount(await page.locator('.topic').count());
+
+  // A service call, and its reply
+  await page.selectOption('#call-service', 'dev/echo');
+  await page.fill('#call-body', '{"hello": "mirror", "n": 7}');
+  await page.click('#call button[type="submit"]');
+  await expect(page.locator('#call-note')).toContainText('replied in');
+  await expect(page.locator('#call-reply')).toContainText('"hello": "mirror"');
+  await expect(page.locator('#call-reply')).toContainText('"n": 7');
+
+  // Publish: the bridge puts it on the bus, and it comes back as a topic
+  await page.fill('#publish-topic', 'mirror/test');
+  await page.fill('#publish-body', '{"x": 42}');
+  await page.click('#publish button[type="submit"]');
+  await expect(page.locator('#publish-note')).toContainText('sent on mirror/test');
+  await expect(page.locator('#publish-note')).toHaveAttribute('data-bad', 'false');
+  await page.locator('.topic[data-topic="mirror/test"] .topic-head').click({ timeout: 5000 });
+  await expect(page.locator('.topic[data-topic="mirror/test"] .preview')).toContainText('{"x":42}', { timeout: 5000 });
+
+  // Captions and the voice's state
+  await expect(page.locator('#captions li.heard').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#captions li.said').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('#voice-state')).toContainText('voice:');
+
+  // Listen: the microphone's blocks are played
+  await page.click('#listen');
+  await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => window.mirror!.soundBlocks()), { timeout: 5000 }).toBeGreaterThan(20);
+  await expect(page.locator('#audio-note')).toContainText('16 kHz · mono');
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(SHOTS, 'mirror-1280.png') });
+  await page.screenshot({ path: join(SHOTS, 'mirror-1280-full.png'), fullPage: true });
+  await page.setViewportSize({ width: 900, height: 820 });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(SHOTS, 'mirror-900.png') });
+  const across = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(across, 'the page is wider than the window at 900 px').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: join(SHOTS, 'mirror-900-full.png'), fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test('Mirror reads a held pose and light exactly, says when the bridge is gone, and comes back by itself', async ({ page }) => {
+  const port = 8796;
+  // (a pose in lamp-school's degrees from standing; the fake turns it into what the body publishes, radians from each
+  // servo's middle, and Mirror must read the same degrees back)
+  const start = (): ChildProcess => spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--pose', '12,-5,-30,-12,10', '--light', 'red,5'],
+    { stdio: 'ignore' });
+  let bridge = start();
+  try {
+    await page.goto(`/?lamp=127.0.0.1:${port}`);
+    await expect(page.locator('#address')).toHaveValue(`127.0.0.1:${port}`);
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(page.locator('#joints dd')).toHaveText(['12.0°', '-5.0°', '-30.0°', '-12.0°', '10.0°'], { timeout: 10_000 });
+    await expect(page.locator('#light-chip')).toContainText('red · 5');
+    expect(await page.evaluate(() => window.mirror!.ready)).toBe(true);
+    await expect.poll(async () => {
+      const drawn = await page.evaluate(() => window.mirror!.drawn());
+      return Math.max(...drawn.map((degrees, i) => Math.abs(degrees - [12, -5, -30, -12, 10][i])));
+    }, { timeout: 5000 }).toBeLessThan(0.2);
+    await page.locator('#lamp-pane').screenshot({ path: join(SHOTS, 'lamp-held-12,-5,-30,-12,10-red.png') });
+    await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveCount(1);
+    await page.locator('.topic[data-topic="ears/level"] .topic-head').click();     // (open: read, and read again after)
+    await expect(page.locator('.topic[data-topic="ears/level"] .preview')).toContainText('level_db');
+    bridge.kill('SIGTERM');
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'closed', { timeout: 10_000 });
+    await expect(page.locator('#link-state')).toContainText('retrying');
+    await expect(page.locator('.topic[data-topic="ears/level"]')).toHaveClass(/gone/);
+    await page.screenshot({ path: join(SHOTS, 'mirror-disconnected.png') });
+    bridge = start();
+    await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
+    await expect(page.locator('.topic[data-topic="ears/level"]')).not.toHaveClass(/gone/);
+    const level = page.locator('.topic[data-topic="ears/level"] .preview');
+    const was = await level.textContent();
+    await expect.poll(() => level.textContent(), { timeout: 5000 }).not.toBe(was);
+  } finally {
+    bridge.kill('SIGTERM');
+  }
+});

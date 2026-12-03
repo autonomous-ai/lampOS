@@ -2320,6 +2320,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-bridge"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "lamp-bus",
+ "lamp-msgs",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "lamp-bus"
 version = "0.1.0"
 dependencies = [
@@ -3046,14 +3061,17 @@ dependencies = [
  "lamp-msgs",
  "lamp-update",
  "nix 0.29.0",
+ "reqwest",
  "rusqlite",
  "rustix",
+ "rustls",
  "ruzstd",
  "serde",
  "serde_json",
  "sha2",
  "signal-hook",
  "tempfile",
+ "tokio",
  "toml",
 ]
 

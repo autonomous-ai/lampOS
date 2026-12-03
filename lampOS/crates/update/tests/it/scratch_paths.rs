@@ -137,9 +137,15 @@ fn scratch_names(text: &str) -> Vec<String> {
 #[test]
 fn no_two_files_of_a_test_binary_build_the_same_scratch_folder() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // The kit's crates under `dev/` (lamp-bridge) are parts too.
+    let kit = fs::read_dir(crates.join("../dev"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().join("Cargo.toml").is_file());
     let mut built: BTreeMap<(String, String, String), BTreeSet<String>> = BTreeMap::new();
     let mut seen = 0;
-    for entry in fs::read_dir(&crates).unwrap().flatten() {
+    for entry in fs::read_dir(&crates).unwrap().flatten().chain(kit) {
         let root = entry.path();
         let Some(name) = root.file_name().and_then(|name| name.to_str()) else {
             continue;
