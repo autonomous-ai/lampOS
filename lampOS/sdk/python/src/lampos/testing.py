@@ -2581,7 +2581,8 @@ class FakeLamp:
                     with contextlib.suppress(ConnectionClosed):
                         await ws.send(json.dumps({
                             "op": "status", "level": 2,
-                            "message": f"{topic}: a message is at most {ROS_PUBLISH_MOST} bytes",
+                            # The door's own words (publish.rs, Refused::TooBig), naming no topic.
+                            "message": f"a message of {len(frame) - 5} bytes: {ROS_PUBLISH_MOST} at most",
                         }))
                     return None
             return frame

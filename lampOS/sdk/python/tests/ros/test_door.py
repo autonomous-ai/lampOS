@@ -389,7 +389,7 @@ def test_ros_a_publish_over_16384_bytes_is_refused_and_the_connection_stays(tmp_
                 assert len(json.dumps(most)) == 16384
                 await _publish(ws, 1, {"x": most["x"] + "a"})
                 said = await asyncio.to_thread(_until, ws, "status")
-                assert said["level"] == 2 and "16384 bytes" in said["message"], said
+                assert said["level"] == 2 and said["message"] == "a message of 16385 bytes: 16384 at most", said
                 assert "demo/big" not in fake.ros_bridge.kept
                 await _publish(ws, 1, most)
                 await _eventually(lambda: fake.ros_bridge.kept.get("demo/big") == most)

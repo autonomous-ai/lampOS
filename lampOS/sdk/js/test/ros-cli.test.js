@@ -115,6 +115,22 @@ test('pub: a bad topic or message is exit 2 before connecting; a topic the bridg
   assert.deepEqual(infinite.err, ['lamp: the message must be JSON: use finite numbers or null instead of NaN or Infinity']);
 });
 
+test('pub: a refusal is never "sent": over 16384 bytes it is said before sending, and a door status naming no topic is exit 1 with its words', async (t) => {
+  // sim-2's run of sync9: the door refused a 16 KB+ message with a status that names no topic, and the CLI printed "sent" with exit 0.
+  const { fake, lamp } = await start(t);
+  const big = await lamp('pub', 'demo/mine/big', JSON.stringify({ s: 'x'.repeat(16384) }));
+  assert.notEqual(big.code, 0);
+  assert.deepEqual(big.out, []);
+  assert.deepEqual(big.err, ['lamp: demo/mine/big: a message of 16392 bytes: 16384 at most on demo/ and app/ topics']);
+  // The door's rate refusal, said on this connection's first message: no topic in it.
+  const rate = '60 messages a second for a pairing, in all: again in 400 ms';
+  fake.wss.on('connection', (ws) => ws.on('message', (data, binary) => { if (binary) ws.send(JSON.stringify({ op: 'status', level: 2, message: rate })); }));
+  const fast = await lamp('pub', 'demo/mine/fast', '{"n": 1}');
+  assert.equal(fast.code, 1);
+  assert.deepEqual(fast.out, []);
+  assert.deepEqual(fast.err, [`lamp: the bridge refused it: ${rate}`]);
+});
+
 test('call prints the answer as lines (whole), --json as one document; an unknown service is exit 1', async (t) => {
   const { fake, lamp } = await start(t);
   fake.ros.service('dev/echo', (request) => ({ ...request, list: [{ a: 1 }, { b: 2 }], big: 'x'.repeat(5000) }));
