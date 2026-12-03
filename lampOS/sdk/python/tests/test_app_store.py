@@ -216,7 +216,8 @@ def test_an_app_folder_checks_and_packs_as_the_reader_takes_it(tmp_path):
         ({"min_build": 0}, "min_build is the lamp build's sequence"),
         ({"triggers": ["go"]}, "fewer than 8 letters"),
         ({"settings": [{"key": "on", "type": "toggle", "label": "On", "default": 1}]}, "the default of a toggle is true or false"),
-        ({"help": "x"}, "unknown field 'help'"),
+        ({"colour": "x"}, "unknown field 'colour'"),
+        ({"help": "x"}, "help is {language: text}"),
     ],
 )
 def test_the_check_refuses_what_the_reader_refuses(tmp_path, change, said):
