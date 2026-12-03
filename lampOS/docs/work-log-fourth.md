@@ -1,3 +1,13 @@
+## 2026-12-03 — Recovery draft counterexample and bridge hardening carry
+
+An independent test of First's staged recovery helper reproduced an additional closure gap: after Control refuses restart twice and stop once while retaining its old process, both choice files are gone but Control remains active with its old network environment. close_for_update then returns success without reloading or restarting it. The executed regression is 0 passed / 1 failed; exact source snapshots and reproducible runner are in /private/tmp/fourth-kit-recovery/control-closure-probe/. Fourth's product worktree was restored afterward; no helper files were changed. Initial attempts (cargo absent from PATH; a partial source overlay that did not include the changed caller) did not run the regression. First has the finding and evidence; this is not a cleared recovery HOLD.
+
+At First's request, carried bridge hardening b3a1d5f2c82b11f3c0e2c046eab2e941e6696ba1 locally into #9438 as b0da9d9d96. Only the handoff paragraph's surrounding context differs; the unit and coverage tests are byte-identical. It hides other parts' private paths and limits bridge/app resources. Native developer tests: 19 passed; full fmt, strict all-target Setup/Update Clippy and documentation (212 / 2,519 links / 0 broken) pass. The first docs invocation used the old root's nonexistent checker; the corrected worktree checker passed. Not pushed yet, pending the recovery composition and restack.
+
+Asked the laptop team's existing Linux/systemd fixture to test the alternate /proc/same-uid-process/root path too: Linux documents that path as the target process's mount view, and bridge and product services share lampos. This is a verification request, not a claimed reproduction or clearance; no Linux/device command ran here. Source: [proc_pid_root](https://man7.org/linux/man-pages/man5/proc_pid_root.5.html). Their direct-path/systemd receipts remain attributed to them, not Fourth.
+
+#9461 at 3ca7da7f92 now has Linux Clippy 47032151461 passing; ARM64 47032146881 is still building. Camera and earlier chain receipts below stand. No device action, activation or merge.
+
 ## 2026-12-03 — Kit jobs also suppress periodic task beats
 
 Published #9461 at 3ca7da7f92aeecb74a7f4f8e626c090ba866bef5. Auditing the newer base found ProgressReader::beat bypassed no_news, including fixed still-working phrases. Every due beat now checks task metadata under the existing 1.5 s deadline on the independent progress reader. Silent, missing or mismatched-store tasks make no offer; valid ordinary and legacy tasks retain their beats. New coverage exercises all five cases with changed and unchanged progress. Voice intake gains no blocking work. No executed failing-before run or hardware timing is claimed.
