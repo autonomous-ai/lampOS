@@ -51,10 +51,10 @@ pub const TRY_EVERY_US: u64 = 1_000_000;
 /// How many computers one lamp keeps paired. 128 (was 16, 3 Dec 2026, the
 /// owner's decision). What held a count of 16 was checked: the store is one
 /// JSON file read whole (no size cap), the paired-by side file's cap
-/// ([`crate::paired_by::FILE_MOST_BYTES`]) holds 128 marks in about a tenth
+/// ([`crate::paired_by::FILE_MOST_BYTES`]) holds 128 marks in about a fifth
 /// of it, and the app's computer list (`control.clients`, read by lamp-cloud
-/// up to 64 KiB) stays under that with 128 computers of the longest names
-/// (`server::tests::the_computers_list_of_128_fits_what_the_app_reads`).
+/// up to 256 KiB) stays under half of that with 128 computers of the longest
+/// names (`server::tests::the_computers_list_of_128_fits_what_the_app_reads`).
 pub const CLIENTS_MAX: usize = 128;
 
 /// A fresh nonce for a connection's `welcome`.
