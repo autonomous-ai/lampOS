@@ -3541,15 +3541,17 @@ def test_ros_needs_the_bus_grant_and_answers_the_protocol_and_caps(tmp_path):
                 with pytest.raises(errors.NoGrantError) as raised:
                     await lamp.ros()
                 assert "bus" in str(raised.value)
-        async with FakeLamp(grants=("bus", "look")) as fake:
+        async with FakeLamp(grants=("bus", "look"), ros=True) as fake:
             ring = await paired(fake, tmp_path / "second")
             async with await Lamp.connect(keyring=ring) as lamp:
                 answer = await lamp.ros()
                 assert answer["protocol"] == "foxglove.websocket.v1"
                 assert answer["grants"] == ["bus", "look"]
                 assert answer["caps"]["connections"] == 4
-                fake.refuse_next("ros", "rate", "this computer already holds 4 ros connections", retry_ms=1000)
+            # After the ok the connection speaks only Foxglove frames (docs/ros-door.md): a refusal is on a fresh one.
+            fake.refuse_next("ros", "rate", "this computer already holds 4 ros connections", retry_ms=1000)
+            async with await Lamp.connect(keyring=ring) as again:
                 with pytest.raises(errors.RateError):
-                    await lamp.ros()
+                    await again.ros()
 
     asyncio.run(session())

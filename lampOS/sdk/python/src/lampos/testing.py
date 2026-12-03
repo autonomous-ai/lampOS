@@ -2330,12 +2330,16 @@ class FakeLamp:
         if id_ is None:
             await self._refuse(ws, None, "bad_request", "ros: an id")
             return
+        grants = self.clients[client]["grants"]
+        if "bus" not in grants:  # as lamp-control's gate: no_hello, then no_grant, then off
+            await self._refuse(ws, id_, "no_grant", _not_granted(["bus"]))
+            return
         if not self.ros_on or self.ros_bridge is None:
             await self._refuse(ws, id_, "off", "the ros layer is off")
             return
-        grants = self.clients[client]["grants"]
-        if "bus" not in grants:
-            await self._refuse(ws, id_, "no_grant", _not_granted(["bus"]))
+        if self._refusals["ros"]:  # a test's refuse_next("ros", ...), e.g. "rate" for the cap of ros connections held
+            code, why, retry_ms = self._refusals["ros"].pop(0)
+            await self._refuse(ws, id_, code, why, retry_ms)
             return
         await self._ok(
             ws, id_,
@@ -2344,7 +2348,7 @@ class FakeLamp:
                 "grants": list(grants),
                 "topics": len(self.ros_bridge.channels),
                 "services": len(self.ros_bridge.services),
-                "caps": {},
+                "caps": {"protocol": ROS_SUBPROTOCOL, "connections": 4, "subscriptions": 64, "queued_max_bytes": 8 << 20, "ping_every_s": 20, "quiet_max_s": 120, "write_stall_s": 10},
             },
         )
         await self._ros_proxy(ws, client)
