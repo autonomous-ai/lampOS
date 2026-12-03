@@ -23,6 +23,19 @@ async function up(port: number) {
 
 const connected = (page: Page) => expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open', { timeout: 30_000 });
 
+/** Waits until a fake bridge says it listens (one whose page is held never answers a fetch of it). */
+function listening(bridge: ChildProcess): Promise<void> {
+  return new Promise((ready, failed) => {
+    const timer = setTimeout(() => failed(new Error('the fake bridge never said it listens')), 30_000);
+    bridge.stdout!.on('data', (data) => {
+      if (String(data).includes('fake lamp-bridge: http')) {
+        clearTimeout(timer);
+        ready();
+      }
+    });
+  });
+}
+
 test("18. Served by a lamp, another lamp's address opens that lamp's own Mirror", async ({ page }) => {
   const [a, b] = [8783, 8782];
   const bridges = [start(a), start(b)];
@@ -95,5 +108,34 @@ test('20. A page on this computer reads any lamp with ?lamp=, and one that turns
     await expect(page.locator('#lamp-mirror')).toBeHidden();
   } finally {
     for (const bridge of bridges) bridge.kill('SIGTERM');
+  }
+});
+
+test("21. A lamp whose page never answers the look holds up no retry: back, Mirror connects (Tests' HOLD on #9514)", async ({ page }) => {
+  const port = 8777;
+  // For its first 8 s it refuses this page's WebSocket and never answers a fetch of its page; then it is itself.
+  const bridge = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--hold-page', '8'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const sockets: number[] = [], letGo: string[] = [];
+  const start = Date.now();
+  page.on('websocket', (socket) => { if (socket.url() === `ws://127.0.0.1:${port}/`) sockets.push(Date.now() - start); });
+  page.on('requestfailed', (request) => { if (request.url() === `http://127.0.0.1:${port}/`) letGo.push(request.failure()?.errorText ?? ''); });
+  try {
+    await listening(bridge);
+    await page.goto(`/?lamp=127.0.0.1:${port}`);
+    await page.evaluate(() => {
+      const pill = document.querySelector('#link-state')!;
+      const seen: string[] = ((window as unknown as { phases: string[] }).phases = []);
+      new MutationObserver(() => seen.push(pill.getAttribute('data-phase') ?? '')).observe(pill, { attributes: true, attributeFilter: ['data-phase'] });
+    });
+    // tried again and again while the looks at its page wait, each look let go (aborted) after 3 s
+    await expect.poll(() => sockets.length, { timeout: 8_000 }).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => letGo.length, { timeout: 8_000 }).toBeGreaterThanOrEqual(1);
+    expect(letGo.every((why) => why === 'net::ERR_ABORTED'), letGo.join(' ')).toBe(true);
+    await connected(page);                                        // the lamp itself again: connected, by itself
+    const phases = await page.evaluate(() => (window as unknown as { phases: string[] }).phases);
+    expect(phases, 'never said to have refused: its page never answered').not.toContain('refused');
+    expect(Date.now() - start).toBeLessThan(25_000);
+  } finally {
+    bridge.kill('SIGTERM');
   }
 });
