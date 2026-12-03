@@ -4709,7 +4709,7 @@ fn a_rich_note_keeps_older_kept_facts_through_a_burst_of_threads() {
 /// and the person's at most [`RICH_FACTS`], however many they have.
 #[test]
 fn a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls() {
-    assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
+    const { assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64) };
     // The shortest a note can tell: one-byte threads with one-digit ids.
     let shortest = |count: u64| {
         let facts: Vec<Value> = (1..=count)
