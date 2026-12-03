@@ -149,7 +149,8 @@ the room. Read what your program prints and what the calls return.
 - Someone is always at the desk until you say otherwise: the sim repeats the last
   `room/presence` published, exactly as given, every second. Play the room from a second shell
   with the venv active and the same `LAMP`, after your program has started listening
-  (an event sent before a program listens is lost):
+  (an event sent before a program listens is lost). Have it print a line when it waits for
+  one, and send after that line shows:
 
 ```sh
 lm pub room/presence '{"someone": false, "nobody_s": 90}'
