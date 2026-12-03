@@ -1629,6 +1629,8 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `installed … beside …` | each new folder, a self-switch's or a climb's updater too |
 | `fetched … into …` | a model the build pins, fetched into the model store |
 | `kept …: it is not the pinned model` | a model file at a path of its own that isn't the pinned one: the lamp's, kept |
+| `… pointed at its pin … again (it named …)` | an up-to-date round or a put-back found a model link naming another store entry than the build the lamp runs pins, and pointed it at the pin (#9317) |
+| `… left at …: its pin … is not whole in the store` | the same, with the pinned entry missing or not its SHA-256: the link is left, nothing fetched, the round goes on |
 | `… is not added: it runs as …, which this lamp lacks; lamp-update install makes them` | a product unit the lamp lacks runs as a user or group it doesn't have, which only `install` makes |
 | `skipping pinned … for …: the installed part uses …current` | a unit pinned for this lamp is passed over, because its part runs through its `current` link |
 | **Settings and the image** (`settings_of`) | |
@@ -2360,6 +2362,16 @@ With the switch on (`LAMP_UPDATE_MODELS=on` in `lamp-update.service`'s environme
   folder as a folder, is restarted and watched with it, even when its own
   binary didn't change, and after a cut too when a path it reads isn't as
   it was.
+- **Links follow the build the lamp runs** (#9317). An up-to-date round
+  and every put-back install nothing, so a link moved since the last switch
+  (a model tried by hand) would stay. An up-to-date round points each model
+  path linked into the store at the pin of the build's `models`; a put-back,
+  once the journal's paths are back, at the pin `state.json`'s `models`
+  records for the build the lamp runs again. Only from the store, its entry
+  checked by SHA-256 first, never fetched: a pin not whole there leaves the
+  link, said, and nothing fails. A file, a missing path and a part's own
+  model are not looked at. A part restarted by the put-back reads the pin;
+  any other part reads it at its next start.
 - **Prune.** A store entry stays while the build the lamp runs or the one
   before it names it (`state.json`'s `models` and `models_before`), or a
   model path under `/opt/lampOS/` links to it now, so a `state.json` set

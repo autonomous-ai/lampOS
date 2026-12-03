@@ -8918,6 +8918,10 @@ impl Engine {
         let shared = &self.shared;
         let lines: Vec<&'static str> = [
             (shared.spoken_stop_ends, crate::spoken_stop::LINE),
+            (
+                shared.spoken_stop_ends,
+                crate::make_skill_local::WONT_MAKE_LINE,
+            ),
             (shared.wordless_asks, crate::cut_in_wordless::LINE),
             (shared.wordless_resumes, crate::cut_in_wordless::BRIDGE),
             (shared.wordless_resumes, crate::cut_in_wordless::AGAIN),
@@ -12981,6 +12985,8 @@ async fn spoken(
             );
         })
         .is_some();
+    // The request whose answer the line cut or followed (#7912).
+    let over = shared.lamp_said.lock().map_or(0, |said| said.0);
     if (shared.spoken_stop_ends
         && !echoed
         && !held
@@ -12988,6 +12994,10 @@ async fn spoken(
         && (marks.over_the_lamps_voice || just_after)
         && !went_on
         && crate::spoken_stop::is_stop_request(&text)
+        // A take-back with more in it over the make's own answer ("Never
+        // mind, make it blue.") is a change: the model is asked, its round
+        // forced to make_skill (#7912, the Reviewer-lead's HOLD on #9405).
+        && !crate::make_skill_local::more_than_a_take_back(request, &text, over)
         && !shared
             .lamp_said
             .lock()
@@ -13016,6 +13026,16 @@ async fn spoken(
             YesLine::of(scope.as_ref()),
             (shared.clock)(),
         );
+        // A stop whose words decline the make under way ends it too, by
+        // the model's no's path, and says so (#7912, First on #7570); a
+        // bare stop ends the speech only.
+        let line = if !quiet_run_stop
+            && crate::make_skill_local::declined_over_speech(request, &text, scope.as_ref(), over)
+        {
+            crate::make_skill_local::WONT_MAKE_LINE
+        } else {
+            crate::spoken_stop::LINE
+        };
         // In the owner's language, as its other fixed lines (#4473).
         eprintln!(
             "lamp-voice second: request {request}: a stop said {}: answered \"{}\", the model not asked ({})",
@@ -13026,7 +13046,7 @@ async fn spoken(
             } else {
                 "over the lamp's answer"
             },
-            shared.fixed(crate::spoken_stop::LINE),
+            shared.fixed(line),
             if quiet_run_stop {
                 "#8475"
             } else {
@@ -13058,7 +13078,7 @@ async fn spoken(
         say_fixed(
             &shared,
             request,
-            crate::spoken_stop::LINE,
+            line,
             if quiet_run_stop {
                 "#8475"
             } else {

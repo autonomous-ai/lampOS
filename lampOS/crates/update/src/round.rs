@@ -932,6 +932,17 @@ impl Run<'_, '_> {
         };
         let (manifest, mut changes, placing) = match self.look(&mut state) {
             Ok(found) => found,
+            // The build the lamp runs: nothing is installed, so its model
+            // links follow its pins here (#9317).
+            Err(Outcome::UpToDate(sequence)) => {
+                let pins = self.seen.as_ref().map(|seen| seen.models.clone());
+                self.follow_models(
+                    pins.iter()
+                        .flatten()
+                        .map(|model| (&model.path, &model.sha256)),
+                );
+                return Outcome::UpToDate(sequence);
+            }
             Err(outcome) => return outcome,
         };
         let build = Build {
@@ -2533,7 +2544,14 @@ impl Run<'_, '_> {
     /// named, then every model path in reverse. A linked unit the switch did
     /// not change is written again with the same bytes. One that fails does
     /// not stop the others: each is tried, and what failed is said.
-    fn put_units_and_links_back(&mut self, backs: &[Back]) -> Result<(), String> {
+    /// `pins` are the model links of the build the lamp runs again
+    /// (`State::models`), which each model path linked into the store
+    /// follows once put back (#9317).
+    fn put_units_and_links_back(
+        &mut self,
+        backs: &[Back],
+        pins: &BTreeMap<String, String>,
+    ) -> Result<(), String> {
         let mut troubles = Vec::new();
         // An added unit is stopped and removed before the reload, so systemd
         // forgets it with the rest put back.
@@ -2585,6 +2603,9 @@ impl Run<'_, '_> {
                 troubles.push(format!("{} cannot be put back: {error}", back.path));
             }
         }
+        // A link no switch moved (one pointed by hand) is not in the
+        // journal: it follows the pins all the same.
+        self.follow_models(pins);
         if let Some(sequence) = self.applying {
             let records = self.records.folder().to_owned();
             if apply::wrote(&records, sequence) {
@@ -2620,6 +2641,16 @@ impl Run<'_, '_> {
             Ok(())
         } else {
             Err(troubles.join("; "))
+        }
+    }
+
+    /// Each model path linked into the store pointed at its pin again,
+    /// said (models::follow).
+    fn follow_models<'p>(&mut self, pins: impl IntoIterator<Item = (&'p String, &'p String)>) {
+        let mut said = Vec::new();
+        models::follow(self.config, pins, &mut |line| said.push(line.to_owned()));
+        for line in &said {
+            self.say(line);
         }
     }
 
@@ -3052,7 +3083,7 @@ impl Run<'_, '_> {
             && !self.auto
             && let Err(why) = self.quiet.for_at_least(self.quiet_needed(), now)
         {
-            let restored = self.put_units_and_links_back(&backs);
+            let restored = self.put_units_and_links_back(&backs, &state.models);
             self.settings_now(state);
             if let Err(error) = restored.and_then(|()| {
                 self.records
@@ -3523,7 +3554,7 @@ impl Run<'_, '_> {
                 build.sequence
             ));
         }
-        let (after, old, files_back) = self.restore(backs, failed);
+        let (after, old, files_back) = self.restore(backs, failed, &state.models);
         self.settings_now(state);
         if !files_back {
             // Not all is as it was: the journal stays, marked as above, for
@@ -3632,6 +3663,7 @@ impl Run<'_, '_> {
         &mut self,
         backs: &[Back],
         failed: Option<&str>,
+        pins: &BTreeMap<String, String>,
     ) -> (Result<(), String>, String, bool) {
         let again = match self.restore_order(backs) {
             Ok(again) => again,
@@ -3642,7 +3674,7 @@ impl Run<'_, '_> {
         let skills = std::mem::take(&mut self.skills_back);
         let skills = product_skills::restore(&self.config.root, &skills, self.world.say);
         let mut troubles = Vec::new();
-        let files_back = match self.put_units_and_links_back(backs) {
+        let files_back = match self.put_units_and_links_back(backs, pins) {
             Ok(()) => true,
             Err(why) => {
                 troubles.push(why);
