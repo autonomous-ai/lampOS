@@ -2889,12 +2889,37 @@ pub fn gateway_said() -> (&'static str, Option<u64>) {
         .and_then(lamp_for)
         .and_then(|direct| direct.not_serving_since())
     {
-        Some(since) => (
-            "switching",
-            since.and_then(|since| unix_ms(SystemTime::now().checked_sub(since.elapsed())?)),
-        ),
+        Some(since) => ("switching", since.and_then(wall_ms)),
         None => ("ready", None),
     }
+}
+
+/// `at` as wall-clock ms, counted from one wall/monotonic pair kept per
+/// process: the same `at` gives the same ms on every read, so the
+/// heartbeat, which journals each change, says a stretch once (Seventh's
+/// P3 on #9210; `now - elapsed` moved by a ms or so per read). The pair is
+/// taken again when the wall clock moved over a second from it (NTP's
+/// first set after a boot with no clock).
+fn wall_ms(at: Instant) -> Option<u64> {
+    static ANCHOR: Mutex<Option<(Instant, SystemTime)>> = Mutex::new(None);
+    let mut anchor = ANCHOR.lock().unwrap_or_else(PoisonError::into_inner);
+    let (now, wall_now) = (Instant::now(), SystemTime::now());
+    let (mono, wall) = *anchor.get_or_insert((now, wall_now));
+    let kept = wall.checked_add(now.duration_since(mono))?;
+    let moved = kept
+        .duration_since(wall_now)
+        .or_else(|_| wall_now.duration_since(kept))
+        .unwrap_or_default();
+    let (mono, wall) = if moved > Duration::from_secs(1) {
+        *anchor.insert((now, wall_now))
+    } else {
+        (mono, wall)
+    };
+    let wall = match at.checked_duration_since(mono) {
+        Some(after) => wall.checked_add(after)?,
+        None => wall.checked_sub(mono.duration_since(at))?,
+    };
+    unix_ms(wall)
 }
 
 /// Whether `engine` is the lamp's default now, or none is read.

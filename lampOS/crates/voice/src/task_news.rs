@@ -2735,8 +2735,7 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     let switched = matches!(state, "stopped" | "failed")
         && data["answer"].as_str().map(str::trim) == Some(SWITCHED_WORDS);
     // Said as the lamp's exact line in its language, never a prompt the chat
-    // model words (`agent_switch_told::ended_note`), as the switch's own
-    // lines are.
+    // model words (`agent_switch_told::ended_note`).
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
     }

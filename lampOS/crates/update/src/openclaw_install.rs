@@ -2048,13 +2048,18 @@ fn steps(
         ));
         return record(records)
             .filter(|said| said.install != "installing")
-            .unwrap_or_else(|| missing(root, now_unix_ms()));
+            .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
     }
     // #8225: what the record goes back to when OpenClaw's config check
-    // did not finish, so the next round asks again.
+    // did not finish, so the next round asks again. Under `installing`
+    // (this round's own) it is `absent`, never [`missing`]'s `installed`:
+    // npm may have placed the command already, and an `installed` with no
+    // version would refuse the app's tap (#9210, Seventh's P2). An
+    // `absent` over a command there is still told as installed
+    // (`engines::runs`).
     let unchecked = record(records)
         .filter(|said| said.install != "installing")
-        .unwrap_or_else(|| missing(root, now_unix_ms()));
+        .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
     write(
         records,
         OpenclawInstall::new("installing", None, now_unix_ms()),

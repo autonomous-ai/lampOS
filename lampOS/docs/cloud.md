@@ -151,8 +151,8 @@ against lamp-06c1.
   fresh; never a path or another field. `engines` also carries the default
   agent's `gateway`, `gateway_reason` and `gateway_at_unix_ms` as
   `update.status` does ("The default agent's gateway" below; lamp-tasks
-  asked on a blocking thread off the ping's loop, left out when it can't
-  be reached). Once said, `engines` is never left out: while lamp-update's
+  asked on a blocking thread, the ping awaiting it within 2 s, left out
+  when it can't be reached). Once said, `engines` is never left out: while lamp-update's
   status is stale or gone (a restart, a round), the last agents said go
   again with `"stale": true`, so an app never reads a missing `engines` as
   "not installed" (#9210); `harness` is then left out. With the switch

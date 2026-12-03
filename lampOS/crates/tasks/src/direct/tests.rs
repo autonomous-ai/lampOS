@@ -2736,6 +2736,17 @@ fn the_gateway_says_switching_while_the_defaults_gateway_is_down_with_no_switch(
     assert_eq!(up, ("ready", None));
 }
 
+/// The switch's wall time is the same on every read (#9210, Seventh's P3):
+/// the heartbeat journals each change of it.
+#[test]
+fn a_stretchs_wall_time_reads_the_same_each_time() {
+    let at = Instant::now();
+    let first = wall_ms(at);
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(wall_ms(at), first);
+    assert!(first.is_some());
+}
+
 /// The agent switch: the new default's session forgets the reconnect
 /// back-off its gateway's refused connects grew (up to 30 s), and while its
 /// engine is the default it is told [`RETRY_WAITING_MOST`] as the longest,

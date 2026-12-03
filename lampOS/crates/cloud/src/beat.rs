@@ -112,8 +112,8 @@ pub async fn once(
 /// lamp-update's kept `update/status` for OpenClaw's and Hermes's install
 /// states and Harness's version ([`Payload::with_engines`]), the last
 /// said kept for a stale status; lamp-tasks is asked for the default's
-/// gateway (#9210, [`crate::engine_default::gateway`]) off the loop, on
-/// a blocking thread, within its short wait.
+/// gateway (#9210, [`crate::engine_default::gateway`]) on a blocking
+/// thread, the ping awaiting it within its short wait.
 #[allow(clippy::too_many_arguments)]
 pub async fn pings(
     accounts: watch::Sender<Option<Account>>,

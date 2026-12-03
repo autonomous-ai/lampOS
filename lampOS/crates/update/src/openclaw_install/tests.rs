@@ -1273,6 +1273,20 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
         );
     }
 
+    // #9210 (Seventh's P2): under the round's own `installing`, with the
+    // command placed already, the record goes back to `absent`, never an
+    // `installed` with no version that would refuse the app's tap.
+    let lamp = set_up();
+    write(&lamp.records(), OpenclawInstall::new("installing", None, 1));
+    let runs = Runs {
+        fail_on: Some("config validate --json"),
+        error: leak(format!("{check}: Killed")),
+        ..Runs::new(&lamp)
+    };
+    let said = install(&lamp, &runs, 7).unwrap();
+    assert!(lamp.at(OPENCLAW).is_file());
+    assert_eq!((said.install.as_str(), said.version), ("absent", None));
+
     // With no usable previous command, OpenClaw's own refusal still
     // fails the install and takes its entry points out.
     let lamp = set_up();
