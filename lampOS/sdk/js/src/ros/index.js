@@ -8,10 +8,22 @@
 //   ros.publish('app/mine/count', { n: 1 }, { latest: true }); await ros.flush();
 //   await ros.close();
 import { Lamp } from '../client.js';
+import { Keyring } from '../keys.js';
+import { choose } from './door.js';
 import { fromReply } from '../errors.js';
 import { Ros } from './client.js';
+import { lightMethods } from './light.js';
+import { moveMethods } from './move.js';
+import { thinkMethods } from './think.js';
 
+// The kit's high-level calls, each in its own file as methods of `Ros` (their `this` is the connection).
+Object.assign(Ros.prototype, lightMethods, moveMethods, thinkMethods);
+
+export { choose } from './door.js';
 export * from './errors.js';
+export * from './light.js';
+export * from './move.js';
+export * from './think.js';
 export { Ros, Listener, Subscription, topicProblem } from './client.js';
 export * as wire from './wire.js';
 
@@ -19,7 +31,13 @@ export * as wire from './wire.js';
 // an already connected `Lamp`, its connection is the one switched: it can no longer be used for control requests.
 export async function connect(lamp, options = {}) {
   const { timeout = 5000, ...rest } = options;
-  const connection = lamp instanceof Lamp ? lamp : await Lamp.connect(lamp, rest);
+  let connection = lamp;
+  if (!(lamp instanceof Lamp)) {
+    // `lamp` is a pairing's id, a kept host or an address, or nothing (then `LAMP`, else the only pairing): see door.js.
+    const keyring = rest.keyring ?? new Keyring();
+    const [pairing, address] = choose(keyring, lamp ?? null, rest.host ?? null);
+    connection = await Lamp.connect(pairing ? pairing.lamp : lamp, { ...rest, keyring, host: address ?? undefined });
+  }
   const { ws } = connection;
   ws.removeAllListeners('message');
   const id = connection.nextId;
