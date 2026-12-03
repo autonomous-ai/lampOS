@@ -1,20 +1,26 @@
 # Clap twice for light
 
-**Level 2 · Simple+ · a reflex with sound and light** · `clap-light/main.py`, 54 lines
+**Level 2 · Simple+ · sound and light** · `clap-light/main.py`, 54 lines
 
 ## What you'll see the lamp do
 
-Clap twice, quickly, within an arm's length of the lamp: the light goes off. Clap twice again: it comes back on, in your own colour and brightness. A knock on the desk beside the lamp works too. One clap does nothing, and talk beside the lamp, music or the lamp's own voice don't count as claps. It hears short sounds, not claps as such: two other sharp sounds can switch it too.
+Clap twice, quickly, within an arm's length: the light goes off. Clap twice again: it comes back on, in your colour and brightness. A knock on the desk works too. One clap does nothing. Talk, music and the lamp's own voice don't count. Other sharp sounds can.
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/level`: the room's loudness ten times a second, its quiet, and whether the lamp's own voice is in it; `ears/sudden`: a sound that rose suddenly and loudly), `lamp.latest` (`light/state`), `lamp.publish` (`light/command`: your lasting light, as the lamp's own light tools set it).
+`lamp.subscribe` (`ears/level`, `ears/sudden`), `lamp.latest` (`light/state`), `lamp.publish` (`light/command`).
 
 ## Run it
 
 ```sh
 export LAMP=lamp-xxxx.local
 python main.py
+```
+
+On `lm sim`, send two claps from a second terminal:
+
+```sh
+for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done
 ```
 
 ## The code
@@ -78,16 +84,12 @@ except KeyboardInterrupt:            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `ears/level` says how loud the last 100 ms were, and the room's quiet. A clap lasts 5 to 10 ms, so it lifts one tenth (two, when it falls across them) 13 dB or more over the quiet, with quiet (under 6 dB over it) just before and after. Talk and music stay loud tenth after tenth, and tenths with the lamp's own voice are left out. On 6.8 minutes of people talking beside a lamp (recorded on its room microphone, its own voice left out), this rule heard 10 clap-like sounds, about 1.5 a minute, and no pair; at 12 dB it heard 13, and one pair.
-2. Why 13 dB, the default `CLAP_RISE_DB` changes: a clap's energy fills one 20 ms block of a tenth's five, so its tenth is about 7 dB under its loudest 20 ms. `ears/sudden` needs that block 30 dB over the quiet, which claps beside a lamp rarely reach; 13 dB in the tenth is about 20 dB in the block. Short test sounds played to a lamp from a laptop's speaker (68 of them, 50 ms each) lifted their tenth 14.7 to 15.8 dB over the quiet: 13 dB heard all 68, 15 dB only 11. `ears/sudden` still counts a loud clap or a knock (short, 25 dB or more over the quiet), and a clap heard both ways counts once.
-3. A second clap 0.2 to 1.2 s after the first flips `on` on `light/command`, keeping the colour and the level you have.
+- `ears/level` gives the loudness of each 100 ms. A clap lifts one reading 13 dB (`CLAP_RISE_DB`) or more over the quiet, with quiet around it.
+- `ears/sudden` also counts a loud clap or a knock: short, 25 dB or more over the quiet.
+- A second clap 0.2 to 1.2 s after the first flips `on` on `light/command`. Colour and level stay.
 
 ## Try changing
 
+- Softer claps: `CLAP_RISE_DB=11 python main.py`. More talk and typing may pass as claps.
+- If talk switches the light: `CLAP_RISE_DB=16 python main.py`. Soft claps are then missed.
 - Three claps for one level brighter (`level + 1`, up to 5).
-- Softer claps: `CLAP_RISE_DB=11 python main.py`, no edit needed (more talk may pass for a clap: at 12 dB, 6.8 minutes of talk made one pair, and key clicks land around there too). Talk that switches the light: `CLAP_RISE_DB=16` (soft claps are missed).
-- A gentler switch: `lamp.light(light["colour"], 1, seconds=2)` just before turning it off, a dim moment first.
-
-*On lm sim, which has no `ears/level`, it says so and hears `ears/sudden` alone. A pair of claps there: `for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done`.*
-
-Its tests, on the kit's fake bridge: `../tests/test_reflexes.py` (`pytest tests` in the showcase folder).
