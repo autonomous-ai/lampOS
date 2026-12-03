@@ -734,6 +734,9 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
+    # A lamp's ears, there from the start: a program listening for claps hears the first one
+    # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
+    bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:

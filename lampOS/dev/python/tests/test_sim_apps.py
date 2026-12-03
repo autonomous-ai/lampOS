@@ -181,3 +181,16 @@ def test_a_bridge_that_doesnt_start_on_deploy_is_asked_to(tmp_path, monkeypatch)
         bridge.close()
     assert [service for service, _ in bridge.calls] == ["apps/deploy", "apps/start"]
     assert done["started"]["state"] == "running"
+
+
+def test_a_program_on_the_simulated_lamp_hears_the_first_clap_published(capsys):
+    """The Mac 3 builder, 3 Dec: its clap program, listening first, lost the first clap lm pub sent:
+    lm sim had no ears/sudden until that publish made it."""
+    clap = '{"peak_db": -20, "floor_db": -60, "loud_ms": 90, "short": true, "ago_ms": 0}'
+    with simulated_lamp() as (_, at), lamp.connect(at) as desk:
+        assert "ears/sudden" in [each["topic"] for each in desk.topics()]
+        heard = desk.listen("ears/sudden", timeout=5)
+        time.sleep(0.3)  # listening before the clap
+        assert cli.main(["pub", "ears/sudden", clap, "--lamp", at]) == 0
+        assert next(iter(heard))["short"] is True
+    assert "is new" not in capsys.readouterr().err
