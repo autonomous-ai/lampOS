@@ -392,3 +392,23 @@ def test_a_malformed_jpeg_is_decoded_or_a_value_error_and_nothing_else(name, dat
     assert not wrong, f"{len(wrong)} wrong, as {wrong[:5]}"
     assert slowest < 0.5, f"{slowest * 1000:.0f} ms for one"
     assert refused  # the changes reached the checks
+
+
+
+def test_an_ac_run_past_the_blocks_end_is_refused():
+    # The Reviewer-lead's and Fifth's P3 on #9506 at be7f5445a1: a run of zeros that took a block
+    # past its 63rd coefficient decoded, into a wrong picture, not the promised ValueError. Here
+    # four runs of 15 zeros and a 1 (0xF1), the fourth ending at coefficient 64.
+    out = bytearray(b"\xff\xd8") + segment(0xE0, JFIF)
+    out += segment(0xDB, bytes([0]) + bytes([8] * 64))
+    out += segment(0xC0, bytes([8]) + (8).to_bytes(2, "big") + (8).to_bytes(2, "big") + bytes([1, 1, 0x11, 0]))
+    out += segment(0xC4, bytes([0x00]) + K3 + bytes(range(12)))
+    ac = codes(bytes([1, 1] + [0] * 14), [0x00, 0xF1])  # a block's end "0", and run 15 size 1 "10"
+    out += segment(0xC4, bytes([0x10, 1, 1] + [0] * 14) + bytes([0x00, 0xF1]))
+    out += segment(0xDA, bytes([1, 1, 0, 0, 63, 0]))
+    out += entropy(DC[0] + (ac[0xF1] + "1") * 4 + ac[0x00]) + b"\xff\xd9"
+    with pytest.raises(ValueError, match="an AC run past the block's end"):
+        lamp.thumbnail(bytes(out))
+    start = bytes(out).index(bytes([0xFF, 0xDA]))  # the same with three runs: within the block, a picture
+    head = bytes(out)[: start + 2 + 8]  # up to the scan's data: its marker and 8 bytes of header
+    assert lamp.thumbnail(head + entropy(DC[0] + (ac[0xF1] + "1") * 3 + ac[0x00]) + b"\xff\xd9", w=1, h=1) == [[128]]

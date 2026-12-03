@@ -75,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 384 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 386 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -239,6 +239,11 @@ reference are Builder #3's.
   state the bridge answered: a program not running (a spawn that failed, one that exited at
   once) fails them (exit 1), with its last exit and `see lm logs NAME`.
 
+- **0.1.41 (#9506's P3s, from the Reviewer-lead and Fifth, 3 Dec):** the JPEG decoder refuses
+  an AC run past a block's 63rd coefficient ("an AC run past the block's end"), as it promises
+  for every broken file, where it decoded a wrong picture; and every function of the module has
+  its Lamp method's words, gesture, flush and features too (their `__doc__` was None). On this
+  line, as #9506's own build stays the published 0.1.37.
 - **The later queue (0.1.40, the owner, 3 Dec):** `lamp.run(main)` runs a program's main and
   exits as it returns, 130 on Ctrl-C without a traceback, the module's connection closed either
   way (the looping examples use it; the tutorials' looping programs are the Tests builder's to
@@ -261,6 +266,14 @@ reference are Builder #3's.
   its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. The
   reflex tutorial (05), the showcase's four looping programs and cli.md's heartbeat run under
   `lamp.run(main)`; the tutorials' tests run main in place.
+- **Physical Skills (0.1.41, #9467):** `lm skill check|push|ls|rm` and `lamp.skills`
+  (`check_skill`, `push_skill`, `list_skills`, `remove_skill`), in modules of their own
+  (`skills.py`, `skill_cli.py`) with one registration in `cli.py`. A folder's files are read
+  once, here (512 files, 1 MiB), and sent to the bridge's `skills/check` and `skills/push`,
+  which run the lamp's own `lamp-skills check` and its manage helper; `ls` lists only what the
+  kit pushed, with why under its table for one the lamp doesn't load now. The lamp takes them
+  only while the kit is on (Connect SDK), says so plainly otherwise, and `lm sim` has no
+  skills/* services yet: Part 2's pages need a real lamp.
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo

@@ -549,7 +549,7 @@ JOINTS = {  # as lamp-body names them on the bus, in its servos' order
     "effort": [],
     "commanded": [],
 }
-# A standing lamp's body/limits and joints, as lamp-dbda said them (2 Dec, 22:40): the base turns
+# A standing lamp's body/limits and joints, as a real lamp said them (2 Dec, 22:40): the base turns
 # 480 counts each way from home, the head's pitch 150 up and 15 down, its roll 1; the arm's degrees
 # count from its stand. joint_states' positions are radians from each encoder's middle (2048).
 LIMITS = {
