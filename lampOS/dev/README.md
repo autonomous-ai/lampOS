@@ -69,7 +69,7 @@ Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears`
 Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
 bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 
-- **Any language:** Python has the library; others talk to the bridge directly (WebSocket, JSON).
+- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
@@ -107,7 +107,7 @@ it, push it, and it runs on the lamp.
 ## Part 3: Code your lamp
 
 Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
-language: others talk to the lamp's bridge directly (WebSocket, JSON).
+language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference/wire.md)).
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -154,3 +154,4 @@ in depth.
   a first program.
 - [The `lm` command](cli.md): every command.
 - [Topics and services](reference/): every one, with its fields and an example.
+- [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.
