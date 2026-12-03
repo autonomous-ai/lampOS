@@ -26,6 +26,8 @@ const CALL_WITHIN: Duration = Duration::from_secs(2);
 const POLL_EVERY: Duration = Duration::from_secs(1);
 const WATCH_WITHIN: Duration = Duration::from_secs(30 * 60);
 const GUARD_TRIES: usize = 3;
+/// Between sends of a confirm Tasks answered `uncertain`, as Voice waits.
+const AGAIN_AFTER: Duration = Duration::from_millis(100);
 
 /// One bridge run owns its bounded watchers. A disconnected requester does
 /// not cancel an accepted agent job; stopping this bridge stops its watches.
@@ -207,8 +209,10 @@ async fn ask(path: &Path, value: &Value) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Only an explicit revision conflict is retried. A missing mutation
-/// response never leads to another prepare or confirm being sent blindly.
+/// Only an explicit revision conflict is retried with a fresh guard, and a
+/// confirm Tasks answers `uncertain` is sent again unchanged. A missing
+/// mutation response never leads to another prepare or confirm being sent
+/// blindly.
 async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), String> {
     let public = dir.join("request.sock");
     let trusted = dir.join("voice.sock");
@@ -253,6 +257,8 @@ async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), Stri
         .ok_or("missing prepared digest")?;
     let task = Task { store, id };
     let mut current = prepared.clone();
+    // Set once Tasks answers `uncertain`: the confirm may have committed.
+    let mut unsure = false;
     for attempt in 0..GUARD_TRIES {
         let reply = ask(
             &trusted,
@@ -260,18 +266,35 @@ async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), Stri
             "id":id, "prepared_digest":digest, "session_id":session}),
         )
         .await;
-        if reply["ok"] == false && reply["error"] == "conflict" && attempt + 1 < GUARD_TRIES {
+        if reply["ok"] == false && reply["error"] == "uncertain" {
+            // Its store's receipt was late. As Voice does (`ASK_AGAIN`), send
+            // the very same guarded line again: Tasks gives back what was
+            // done if it was. Unsure after the last, the watch is kept below.
+            unsure = true;
+            if attempt + 1 < GUARD_TRIES {
+                tokio::time::sleep(AGAIN_AFTER).await;
+                continue;
+            }
+        }
+        // After `uncertain`, a fresh guard could find the task confirmed and
+        // be refused as stale: anything but its confirmation keeps the watch.
+        if !unsure
+            && reply["ok"] == false
+            && reply["error"] == "conflict"
+            && attempt + 1 < GUARD_TRIES
+        {
             current = checked(ask(&public, &json!({"op":"status"})).await)?;
             if current["store_id"] != task.store || current["summary"]["session_id"] != session {
                 return Err("tasks restarted before confirmation".to_owned());
             }
             continue;
         }
-        if reply["ok"] == false {
+        if reply["ok"] == false && !unsure {
             return checked(reply).map(|_| (task, false));
         }
-        // Transport failure, an old server or a malformed response after
-        // confirm may still mean queued: retain this exact id's watch.
+        // Transport failure, an old server, a malformed response or an
+        // answer still unsure after `uncertain` may mean queued: retain this
+        // exact id's watch.
         let confirmed = reply["ok"] == true
             && reply["store_id"] == task.store
             && reply["id"].as_u64() == Some(id)
