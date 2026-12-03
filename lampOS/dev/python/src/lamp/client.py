@@ -38,6 +38,7 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocke
 from websockets.sync.client import connect as _ws_connect
 
 from . import wire
+from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
 log = logging.getLogger("lamp")
@@ -1299,6 +1300,9 @@ class Lamp:
     ) -> dict[str, Any]:
         """deploy() of files already read (app_files): sent as they are, never read again. Only
         ``always`` is said of restarting: without it the bridge's own default holds (on-failure)."""
+        library = self._library_for(files, size)
+        if library.get("shipped"):
+            files = {**files, **library.pop("files")}
         request: dict[str, Any] = {"name": name, "entry": entry, "files": files}
         if always:
             request["restart"] = "always"
@@ -1310,7 +1314,32 @@ class Lamp:
             started = deployed
         else:
             started = self._ask("apps/start", {"name": name}, timeout)
-        return {"name": name, "entry": entry, "files": len(files), "bytes": size, "deployed": deployed, "started": started}
+        return {"name": name, "entry": entry, "files": len(request["files"]) - library.get("shipped_files", 0), "bytes": size,
+                "library": library, "deployed": deployed, "started": started}
+
+    def _library_for(self, files: dict[str, str], size: int) -> dict[str, Any]:
+        """The library a program deployed here runs with: the lamp's own (its bridge carries one,
+        and says which, lamps_library), unless that is older than this one. Then this library's
+        package and the websockets it runs on go with the program, in its folder, which the
+        bridge's bootstrap puts on sys.path before the library it carries (apps.rs, BOOT): the
+        program imports them. Not with a program that has a lamp or websockets folder of its own,
+        nor past the 5 MiB. {"lamp": its version or None, "shipped": this version or None, "why"
+        when it is older and wasn't shipped}; with "files" to send when shipped."""
+        lamps = lamps_library(self.server_info.get("metadata") or {}, urlsplit(self.url).netloc)
+        said: dict[str, Any] = {"lamp": lamps, "shipped": None}
+        if not _older(lamps, _OWN_VERSION):
+            return said
+        if any(path.split("/", 1)[0] in ("lamp", "websockets") for path in files):
+            said["why"] = "the program has its own lamp or websockets folder"
+            return said
+        own = _own_library()
+        more = sum(len(data) for data in own.values())
+        if size + more > _MOST_APP_BYTES:
+            said["why"] = f"with {DISTRIBUTION} {_OWN_VERSION} it would be over 5 MiB"
+            return said
+        said.update(shipped=_OWN_VERSION, shipped_files=len(own), shipped_bytes=more,
+                    files={path: base64.b64encode(data).decode("ascii") for path, data in own.items()})
+        return said
 
     def apps(self, *, timeout: float | None = 30.0) -> Any:
         """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}], each
@@ -2405,6 +2434,55 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
     if entry not in files:
         raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or lm deploy --entry)")
     return files, entry, size
+
+
+def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
+    """The library version a lamp's bridge carries for the programs it runs: as its serverInfo's
+    metadata says it (``library_version``, with ``library`` its distribution, as the bridge's
+    version.rs gives them; an earlier draft's ``lamp_library`` after), or as the wheel it serves at
+    http://<at>/pip/ is named (a bridge from before it said its version); None when it says none
+    of these (lm sim, a fake)."""
+    named, said = metadata.get("library"), metadata.get("library_version")
+    if isinstance(said, str) and said and named in (None, DISTRIBUTION):
+        return said
+    said = metadata.get("lamp_library")
+    if isinstance(said, str) and said:
+        return said
+    import urllib.request
+
+    try:  # never through a proxy: the lamp is on this network
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://{at}/pip/", timeout=3) as page:
+            text = page.read(65536).decode("utf-8", "replace")
+    except Exception:  # no such page, an older bridge: it says nothing
+        return None
+    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*)-py3-none-any\.whl", text)
+    return wheel.group(1) if wheel else None
+
+
+def _older(version: str | None, than: str) -> bool:
+    """Whether ``version`` (as 0.1.23) is older than ``than``; False when either isn't one."""
+    def parts(text: str | None) -> tuple[int, ...] | None:
+        pieces = text.split(".") if isinstance(text, str) else []
+        return tuple(int(piece) for piece in pieces) if pieces and all(piece.isdigit() for piece in pieces) else None
+
+    mine, theirs = parts(than), parts(version)
+    return mine is not None and theirs is not None and theirs < mine
+
+
+def _own_library() -> dict[str, bytes]:
+    """This library's package and the websockets it runs on, as files in a program's folder
+    ({lamp/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the lamp
+    is another machine), nor caches."""
+    import websockets
+
+    found: dict[str, bytes] = {}
+    for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
+        for file in sorted(package.rglob("*")):
+            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name == "py.typed"):
+                continue
+            found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
+    return found
 
 
 def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
