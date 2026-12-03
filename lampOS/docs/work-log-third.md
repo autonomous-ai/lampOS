@@ -1,3 +1,13 @@
+## 2026-12-03 — organisers only; teams use README (#9437)
+
+- Folded the owner's README-only direction into #9577, new head 9bf558bf4a.
+  Deleted QUICKCARD.md. HACKATHON.md is 160 words: five per-lamp checks and
+  one link to the repository front page. Kept doctor; added First's lm find.
+- git diff --check passes; git grep -n QUICKCARD has no matches. Local
+  Markdown audit verifies the five checks, both skill links and README target.
+- Fresh READ ASK on Queue #9075 and PR #9577. No runtime or hardware change;
+  no lamp walkthrough or CI pass claimed. Earlier card-layout read superseded.
+
 ## 2026-12-03 — hackathon morning checklist (#9437)
 
 - Claimed the lead's words-only follow-up; PR #9577 at 4e1195265c on
