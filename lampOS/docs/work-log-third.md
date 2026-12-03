@@ -1,3 +1,29 @@
+## 2026-12-03 — frozen v1 docs and second reads
+
+- #9441 77b788161a addresses both review HOLDs: finished state survives restart
+  only after its asynchronous record is saved; failed/interrupted saves may
+  relaunch. Uses owner-frozen 0.1.35 wheel, includes generated reference, adds
+  full standing height (100%) to organiser/card prep, and states kit check reads
+  the same Connect SDK choice. Latest topics remain after publisher departure;
+  only client-created event topics expire after ten seconds (#9502 a605cf6700).
+- #9429 1c6dfaacb1 aligns wheel/reference wording; #9446 d06d9aad53 fixes the
+  same restart guarantee and marks --always available while preserving historical
+  captures. Both un-drafted on owner's instruction. Fresh exact-head reads posted.
+- Final docs syntax/link/install/CLI-form checks and bounded fake-bridge read
+  pass on available SDK 0.1.33. Ten card rows and recipes are unchanged. No
+  0.1.35 install/runtime, new physical measurement or device activation claim.
+- Second READ-OK on #9445 be1a00ad28: inspected tutorial delta, 31 tests pass
+  on source SDK 0.1.33 in 6.07s; 27 fences/internal links pass. c7362897578.
+- Second READ-OK on #9502 80a9775186: prior detached-scan flaw confirmed,
+  new single scanner/Notify ownership inspected. Exact-function gated probe:
+  100,000 notifications coalesce to two scans, constant Shared owners, released
+  after abort/await; 1 pass in 0.04s. Actual filesystem cancellation not claimed.
+  Internal helper verified carried patches and 4 origin tests; it was closed.
+  Source 50ff8fef12 unresolved; corresponding combined delta inspected directly.
+  No fresh full Cargo/Clippy/ARM64 or native scan replay (about 205 MiB free).
+- Evidence: /private/tmp/third-docs-035-20261203, /private/tmp/third-review-9445,
+  /private/tmp/third-review-9502-audit. Root unrelated untracked files untouched.
+
 ## 2026-12-03 — v1 release notes, wheel install and Connect SDK setup
 
 - Owner's 05:29–05:30 decisions supersede the previous setup/scope: install
