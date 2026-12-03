@@ -51,6 +51,25 @@ export const DEFAULT_TOPICS = Object.freeze({
 
 export const DEFAULT_SERVICES = Object.freeze(['dev/echo', 'voice/say', 'body/mood', 'body/gaze', 'light/request', 'think/fast', 'think/slow']);
 
+// `light/request` as a service, read as the door's own parser reads it (crates/control/src/ros/services.rs, `light_op`): `light`
+// `{ on, colour, level }` (and `pattern`), or `pixels` / `rgb`; the answer is `{ sent: true }`. What the door cannot read fails the call with
+// its own words: the flat `{ colour, level }` among them (the Reviewer's HOLD on #9546: a fake that took it let a fake-only run pass a call
+// the lamp refuses), an off light, a light with no colour.
+function lightRequest(request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('a light request is a JSON object');
+  if ('pixels' in request) {
+    const pixel = (each) => Array.isArray(each) && each.length === 3 && each.every((part) => Number.isInteger(part) && part >= 0 && part <= 255);
+    if (!Array.isArray(request.pixels) || !request.pixels.every(pixel)) throw new Error('pixels are lists of [r, g, b] of 0 to 255');
+    return { sent: true };
+  }
+  if ('rgb' in request) return { sent: true };
+  const light = request.light;
+  if (!light || typeof light !== 'object' || Array.isArray(light)) throw new Error('light is {on, colour, level}');
+  if (light.on === false) throw new Error('a light is asked for with a colour and a level, and lapses by itself');
+  if (typeof light.colour !== 'string') throw new Error('light.colour is one of the ten colours');
+  return { sent: true };
+}
+
 // Programs' own topics (docs/ros-door.md, "Writing", and the door's rule for them, nine's, 3 Dec): `demo/...` is every bus connection's,
 // `app/<client id>/...` only its own pairing's; names are tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most.
 const TOKEN = '[a-z][a-z0-9_]{0,31}';
@@ -103,6 +122,7 @@ export class RosBridge {
         return { sent: true };
       };
     }
+    if (name === 'light/request') return lightRequest;
     return () => ({});
   }
 
