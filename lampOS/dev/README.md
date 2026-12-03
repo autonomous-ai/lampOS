@@ -81,7 +81,7 @@ More in [Concepts](concepts.md).
 
 ## Part 1: CLI
 
-The `lm` command: no code, about 5 minutes each.
+The easiest way to learn how your lamp works, with no coding: the `lm` command, about 5 minutes a step.
 
 1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
 2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
