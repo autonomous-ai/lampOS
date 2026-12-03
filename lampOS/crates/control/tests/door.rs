@@ -1539,14 +1539,21 @@ fn manage_helper_gated(
                     .read_line(&mut line)
                     .unwrap();
                 let request: Value = serde_json::from_str(&line).unwrap();
+                // What an install is asked to take is read BEFORE the ask is
+                // told to the test (which waits on `asked`, then reads
+                // `kept`, then may revoke and so remove the files): the
+                // order the test relies on, and a file already gone is
+                // no panic of this thread's, only no `kept`.
+                if request.get("install_pushed").is_some() {
+                    let taken = std::fs::read(state.join("push/package.tar")).ok().zip(
+                        std::fs::read(state.join("push/push.json"))
+                            .ok()
+                            .and_then(|said| serde_json::from_slice::<Value>(&said).ok()),
+                    );
+                    keep.lock().unwrap().kept = taken;
+                }
                 keep.lock().unwrap().asked.push(request.clone());
                 let answer = if request.get("install_pushed").is_some() {
-                    let package = std::fs::read(state.join("push/package.tar")).unwrap();
-                    let said: Value = serde_json::from_slice(
-                        &std::fs::read(state.join("push/push.json")).unwrap(),
-                    )
-                    .unwrap();
-                    keep.lock().unwrap().kept = Some((package, said));
                     std::thread::sleep(install_takes);
                     json!({"done": {"name": "desk-wave", "version": "0.1.0", "on": true, "held": null}})
                 } else if request.get("list_pushed_by").is_some() {
