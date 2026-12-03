@@ -14,6 +14,8 @@ Needs: mujoco, numpy, trimesh, fast-simplification (pip). Writes DIR/lamp.xml an
 import argparse, json, math, pathlib, re
 import numpy as np, trimesh
 
+from lamp_model import JOINT_LIMIT_DEG  # each joint's range and its actuator's (radians below)
+
 HERE = pathlib.Path(__file__).resolve()
 REPO = next(p for p in HERE.parents if (p / "robots/lamp/hardware/cad/glb/lamp.glb").exists())
 LAMPOS = REPO / "lampOS" if (REPO / "lampOS/docs/lamp.model.json").exists() else REPO
@@ -138,7 +140,7 @@ def main():
         X.append('%s<body name="%s" pos="%s" quat="%s">' % (indent, body, fmt(j["origin_m"]), fmt(q)))
         indent += "  "
         X.append('%s<inertial pos="0 0 0" mass="%g" diaginertia="%g %g %g"/>' % (indent, mass, mass * 1e-4, mass * 1e-4, mass * 1e-4))
-        X.append('%s<joint name="%s" type="hinge" axis="%s" ref="%.8g" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01"/>' % (indent, urdf, fmt(axis), math.radians(j["zero_deg"])))
+        X.append('%s<joint name="%s" type="hinge" axis="%s" ref="%.8g" range="-%.8g %.8g" damping="0.05" armature="0.01" frictionloss="0.01"/>' % (indent, urdf, fmt(axis), math.radians(j["zero_deg"]), math.radians(JOINT_LIMIT_DEG[urdf]), math.radians(JOINT_LIMIT_DEG[urdf])))
         for gn, rgba in geoms[name]:
             X.append('%s<geom name="g_%s" type="mesh" mesh="%s" material="matte" rgba="%s" contype="0" conaffinity="0" group="1"/>' % (indent, gn, gn, fmt(rgba)))
         if name == "roll":
@@ -160,7 +162,7 @@ def main():
     for ind in reversed(closes): X.append('%s</body>' % ind[:-2])
     X.append('    </body>'); X.append('  </worldbody>'); X.append('  <actuator>')
     for _, urdf, *_ in CHAIN:
-        X.append('    <position name="act_%s" joint="%s" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3"/>' % (urdf, urdf))
+        X.append('    <position name="act_%s" joint="%s" kp="30" kv="1.5" ctrlrange="-%.8g %.8g" forcerange="-3 3"/>' % (urdf, urdf, math.radians(JOINT_LIMIT_DEG[urdf]), math.radians(JOINT_LIMIT_DEG[urdf])))
     X.append('  </actuator>'); X.append('  <sensor>')
     for _, urdf, *_ in CHAIN:
         X.append('    <jointpos name="pos_%s" joint="%s"/><jointvel name="vel_%s" joint="%s"/><actuatorfrc name="frc_%s" actuator="act_%s"/>' % ((urdf,) * 6))
