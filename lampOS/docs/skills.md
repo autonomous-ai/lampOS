@@ -7881,11 +7881,15 @@ the same code for both writers.
   drops under <mark>" came back from DeepSeek as no web watch (no skill
   files, or a trigger with no `net` and no fetch), so the make fell back to
   the agent's own skill. The web prompts named a price but not a watch on
-  it. `make_skill_local::net_told` now asks for the `internet:` line with
-  its mark ("internet: the Bitcoin price, under 90000"), and
-  `net_code_told` for a skill on a clock trigger that repeats it, whose
-  script fetches the value, compares it with the mark and prints a line
-  only once it has passed it.
+  it. `make_skill_local::net_told` now asks for a watch as a skill on a
+  clock trigger that repeats it, whose script only prints its `internet:`
+  line with the mark (`print("internet: the Bitcoin price, under 90000")`),
+  never the one line alone: that shape is held as DeepSeek's watch on the
+  web (`web_watch`), so the middle form is told the request runs on its own
+  (`make_no_cannot::ON_ITS_OWN`), where a plain `internet:` line would be
+  made only asked for (30 Nov, C3; Sixth's P2 on #8706). `net_code_told`
+  asks for a skill on a clock trigger whose script fetches the value,
+  compares it with the mark and prints a line only once it has passed it.
   **DeepSeek's watch written as code is its `internet:` line
   (lamp-c0a4, 30 Nov).** On the product, every switch on and Hermes the
   lamp's agent, DeepSeek's first answer to the same ask, though told to

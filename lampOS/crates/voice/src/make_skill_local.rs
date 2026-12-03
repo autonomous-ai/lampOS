@@ -222,8 +222,10 @@ fn net_told() -> String {
          with one line and no blocks: {needs_net} and what it looks up, in a few plain words \
          (\"{needs_net} the weather forecast\"); never {cannot} for it, and never a say telling \
          the person to look it up themselves. A watch on it, to be told when a web value passes \
-         a mark (\"tell me when Bitcoin drops under ninety thousand\"), is such a request too: \
-         the same one line, with the mark (\"{needs_net} the Bitcoin price, under 90000\").",
+         a mark (\"tell me when Bitcoin drops under ninety thousand\"), runs on its own: it is \
+         answered as a skill on a clock trigger that repeats it, whose script only prints its \
+         line with the mark (print(\"{needs_net} the Bitcoin price, under 90000\")), never the \
+         one line alone.",
         needs_net = crate::make_no_cannot::NEEDS_NET,
         cannot = made_skill::CANNOT,
     )
@@ -6733,7 +6735,10 @@ pub(crate) mod tests {
             told.contains("A watch on it, to be told when a web value passes"),
             "{told}"
         );
-        assert!(told.contains("the Bitcoin price, under 90000"), "{told}");
+        assert!(
+            told.contains("print(\"internet: the Bitcoin price, under 90000\")"),
+            "{told}"
+        );
         let told = net_code_told();
         assert!(
             told.contains("on a clock trigger that repeats it"),
@@ -17972,6 +17977,45 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert_eq!(
             web_watch(&draft).as_deref(),
             Some("a trigger on clock/local, a script that says its internet: line, no grants")
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #8079 (Sixth's P2 on #8706 at 7a79103676): a watch answered as
+    /// [`net_told`] tells it, a clock skill whose script only prints its
+    /// `internet:` line with the mark, is held as DeepSeek's watch on the
+    /// web, so the middle form's one more call is told the request runs on
+    /// its own ([`crate::make_no_cannot::ON_ITS_OWN`]), never made only
+    /// asked for as a plain `internet:` line is (30 Nov, C3).
+    #[test]
+    fn a_watch_told_as_its_internet_line_on_the_clock_runs_on_its_own() {
+        lamp_c0a4_here(Some(true));
+        let draft = morning_blue_answer("print(\"internet: the Bitcoin price, under 90000\")");
+        assert!(web_watch(&draft).is_some(), "{draft}");
+        let (root, keeping, _copy) = keeping_copied("watch-on-its-own");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains(crate::make_no_cannot::ON_ITS_OWN),
+            "the middle form's call is told it runs on its own: {}",
+            sent[1]
         );
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);

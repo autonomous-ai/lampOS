@@ -4019,7 +4019,22 @@ cả hai người viết.
   topic for: asked again as a watch on the clock`), chỉ bị từ chối là bộ
   hẹn giờ của đèn khi lại trả lời như vậy. `cannot:` nhắc việc không có
   trigger như thế trước nó ("remind me at 5 pm to call the bakery") vẫn là
-  bộ hẹn giờ của đèn y như trước. **Việc theo dõi DeepSeek viết thành code
+  bộ hẹn giờ của đèn y như trước. **Cả hai prompt về web đều dặn chính
+  việc theo dõi (#8079, 3/12).** Trên lamp-b028 (Hermes) và lamp-9adf
+  (OpenClaw), bản 17889, "tell me when <coin> drops under <mark>" được
+  DeepSeek trả về không phải việc theo dõi trên web (không có file skill,
+  hoặc có trigger nhưng không có `net` và không lấy dữ liệu), nên lần tạo
+  rơi về skill riêng của agent. Các prompt web có nói đến giá nhưng không
+  nói đến việc theo dõi nó. Giờ `make_skill_local::net_told` dặn việc theo
+  dõi là một skill có trigger đồng hồ lặp lại, script chỉ in dòng
+  `internet:` kèm mốc (`print("internet: the Bitcoin price, under
+  90000")`), không bao giờ chỉ một dòng: dạng đó được giữ là việc theo dõi
+  trên web của DeepSeek (`web_watch`), nên dạng giữa được báo yêu cầu tự
+  chạy (`make_no_cannot::ON_ITS_OWN`), còn một dòng `internet:` thường sẽ
+  chỉ được tạo khi được hỏi (30/11, C3; P2 của Sixth trên #8706).
+  `net_code_told` dặn một skill có trigger đồng hồ, script lấy giá trị, so
+  với mốc và chỉ in một dòng khi đã vượt mốc.
+  **Việc theo dõi DeepSeek viết thành code
   là dòng `internet:` của nó (lamp-c0a4, 30/11).** Trên sản phẩm, mọi công
   tắc bật và Hermes là agent của đèn, câu trả lời đầu tiên của DeepSeek
   cho cùng yêu cầu, dù được bảo trả lời `internet:`, là một skill đầy đủ cả
