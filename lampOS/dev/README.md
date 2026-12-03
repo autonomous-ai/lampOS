@@ -126,10 +126,10 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 ## Part 4: Build full programs
 
 Complete programs, simple to advanced. Read them, run them, change them: copy a program from its
-page, or get them all (about 10 MB; a plain clone is about 1 GB, and its default branch lacks them):
+page, or get them all (about 10 MB; a full clone is about 1 GB):
 
 ```sh
-git clone --depth 1 --branch first/kit-integration --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
+git clone --depth 1 --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
 cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev    # showcase/ and examples/
 ```
 
