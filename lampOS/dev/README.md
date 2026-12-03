@@ -36,7 +36,7 @@ then reopen it.
 
 **No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
 Paste the `export LAMP=…` line it prints into your first terminal.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it; Part 2 needs a lamp.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it, but Part 3's step 7; Part 2 needs a lamp.
 
 ## How your lamp works
 
