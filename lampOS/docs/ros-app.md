@@ -14,8 +14,8 @@ Both can be used in one app. The door is the same ([docs/ros-door.md](ros-door.m
 
 ## From the first line to the Store
 
-1. **Pair once** (a lamp or a virtual lamp): `lamp pair CODE --pin PIN --host HOST`, with the grants the program will use, **including `bus`** (the owner ticks it in the app, as for `camera`). `lamp hello` shows what the pairing holds.
-   *No lamp yet?* `lamp fake --ros` is a fake lamp with the layer on, paired at once (every grant, `bus` included): then, with the same `LAMPOS_HOME`, `lamp hello` says `grants ... bus`, `lamp ls` lists its topics and services, `lamp echo room/presence` prints `someone: true`, `lamp call voice/say '{"text":"Hi"}'` answers `outcome: spoken`. The fake is the kit's own fake lamp behind our pairing; it does not repeat `room/presence` as a lamp does (`lamp hz room/presence` says `no new messages`), and it answers `light/request` with `ok: true` where a lamp says `sent: true`. To pair a fake of your own from Python: `FakeLamp(ros=True, grants=[...])` (`lampos.testing`) and `Lamp.pair(...)`.
+1. **Pair once**: `lamp pair CODE --pin PIN --host HOST`. The owner chooses the grants when they make the code (in the app): ask them to tick `bus`, and the grants of the topics you use (`look`, `body`, `light`, `speak`, ...). `lamp hello` shows what the pairing holds. The lamp must run with the ROS layer on (`LAMP_CONTROL_ROS=on`), else `ros` is refused `off`.
+   *No lamp yet?* `lamp fake --ros` is a fake lamp with the layer on, paired at once with every grant, `bus` included: with the same `LAMPOS_HOME`, `lamp hello` says `grants ... bus`, `lamp ls` lists its topics and services, `lamp echo room/presence` prints `someone: true`, `lamp call voice/say '{"text":"Hi"}'` answers `outcome: spoken`. For tests, `FakeLamp(ros=True, grants=[...])` (`lampos.testing`) is the same fake with the grants you choose.
 2. **Write it.** A kit program ports with one line changed:
 
    ```python
@@ -27,7 +27,7 @@ Both can be used in one app. The door is the same ([docs/ros-door.md](ros-door.m
            lamp.call("body/mood", {"gesture": "nod", "source": "skill:hello", "priority": "skill"})
    ```
    Explore what this pairing may use: `lamp ls`, `lamp echo room/presence`, `lamp call voice/say '{"text":"Hi"}'`.
-3. **Try it** on the fake above, then on the virtual lamp, then on your own lamp: the same program, the same pairing.
+3. **Try it** on the fake above, then on your own lamp: the same program, the same pairing. (The virtual lamp does not have the ROS layer yet: its container does not set `LAMP_CONTROL_ROS`, and its `pair` gives no `bus` unless you ask with `--grants`.)
 4. **Make it an app.** An app folder (`app.json`, `src/<name>/...`) whose manifest names `bus` and the grants of the topics and services it uses (`look` for `room/presence`, `body` for `body/mood`, ...). It connects with `lamp.connect_app()`; its grants are the manifest's. A topic it has no grant for is not listed, as on a computer.
 5. **Check and pack**: `lamp app check FOLDER`, `lamp app pack FOLDER`: the same checker as any app.
 6. **Push to your own lamp**: `lamp app push FOLDER` (needs the `skills` grant on the pairing); it runs on the lamp, no computer needed.

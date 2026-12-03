@@ -9,8 +9,8 @@ The kit's `hello-nod` and `see-you` as one app with the ROS-style interface (`im
 
 ```sh
 python -m pytest tests                  # on the fake lamp (lampos.ros.testing), no lamp needed
-lamp app check sdk/examples/ros-hello   # refuses `bus` until the SDK's checker knows it (T16)
+lamp app check sdk/examples/ros-hello
 lamp app pack  sdk/examples/ros-hello
 ```
 
-As a program on your computer (paired, `bus` ticked): `LAMP=lamp-xxxx.local python -c "import lampos.ros as lamp, threading; from ros_hello import app; lamp.connect(); app.run(threading.Event())"` with `src/` on the path.
+As a program on your computer (paired, `bus` ticked): `python -c "import lampos.ros as lamp, threading; from ros_hello import app; lamp.connect(); app.run(threading.Event())"` with `src/` on the path (`LAMP=lamp-xxxx.local` in front only if this computer holds more than one pairing).
