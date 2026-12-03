@@ -2,13 +2,10 @@
 
 ## Background
 
-The body plays named gestures or your own frames. The ring has a saved light setting;
-temporary feedback can override it. Movement and light requests can be refused or overridden.
+The body plays named gestures and your own moves.
+The ring shows the person's saved light. Programs can borrow it for a while.
 
-Stand the lamp fully (100% in the app) and clear its surroundings. Lesson 3's `body/mood`
-call plays `nod`; `body/limits` gives each joint's reach, in servo counts, and
-[Moves and gestures](../../python/README.md#moves-and-gestures) names the gestures.
-Try a small turn and return:
+With the lamp standing fully, turn a little and back:
 
 ```sh
 lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
@@ -32,8 +29,8 @@ Each frame is five joints' degrees from standing:
               ═══╧═══ base              elbow       + lifts the upper arm, − lowers it
 ```
 
-Reuse `team-turn` like a filename: new frames replace it. The body has room for 64 custom move
-names. A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
+[Moves and gestures](../../python/README.md#moves-and-gestures) lists the gestures `body/mood` plays.
+Reuse a move's name: new frames replace it. The body keeps only 64 names.
 
 Change the saved light colour. It is the person's own setting, so note it first:
 
@@ -57,10 +54,7 @@ It prints:
 {"ok": true, "result": {"result": "My light is blue now."}}
 ```
 
-Expected: `ok: true`; wording varies if already blue, and some lamps add response fields.
-This changes the person's base setting, not a temporary flash, and turns the light on if it
-was off. Inspect `light/drawn` in Mirror for the visible ring; `light/state` describes the
-base setting. When finished, put back what you noted: its colour (in place of `warm` below),
+This also turns the light on. Put back what you noted: its colour (in place of `warm` below),
 then `light_off` only if it was off.
 
 ```sh
@@ -83,6 +77,6 @@ It prints:
 {"ok": true, "result": {"result": "My light is off. The faint glow that is left shows I am still listening."}}
 ```
 
-For a temporary light, use Python's `lamp.light` helper: it gives the ring back by itself.
+To borrow the ring, use Python's `lamp.light`: it gives the ring back by itself.
 
 Next → [Think fast](06-think-fast.md)
