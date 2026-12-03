@@ -1,0 +1,17 @@
+version = "1.0.0"
+tool = "celebrate"           # asked: the voice calls it when you say you did it
+needs = ["voice", "body", "light"]
+
+[permissions]
+speak = true
+body = true
+light = true
+
+[[do]]
+body = { gesture = "happy" }
+
+[[do]]
+light = { colour = "yellow", level = 5, for = "20s" }
+
+[[do]]
+say = "Cheer them on in one short, joyful line about what they just did. Then stop, with no question."
