@@ -1,3 +1,16 @@
+## 2026-12-03 — system disk cleanup within Third ownership
+
+- System disk had about 205 MiB free. Third's only large Cargo target (48.4 GiB)
+  and the root target already point to external Storage, which has 399 GiB free;
+  cargo clean there cannot free system space. No external target was cleaned.
+- Removed only clean obsolete worktrees: closed/carried #9498 at pushed
+  18da72b226, and the completed detached SDK read at 836d95399a. Kept both
+  commits, all branches, separate raw evidence, current docs/SDK fixtures and
+  the paused simulator worktrees. Other builders' caches were left alone.
+- These worktrees occupied about 1.24 GiB. The requested 20 GiB cannot be
+  reclaimed from Third's system-disk Cargo caches because none remain there;
+  informed First and asked Reviewer to reclaim its own obsolete caches.
+
 ## 2026-12-03 — frozen v1 docs and second reads
 
 - #9441 77b788161a addresses both review HOLDs: finished state survives restart
