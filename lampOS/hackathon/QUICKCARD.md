@@ -67,4 +67,5 @@ Do not send keys, camera/audio recordings or private task text.
 See [v1 notes](../dev/RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
 The generated reference is included in v1.
 **Physical Skills, no code:** Part 2 of the start page; `lm skill push NAME` puts one on the lamp.
-**No lamp?** `lm sim` is a simulated lamp for everything except Physical Skills.
+**No lamp?** `lm sim` is a simulated lamp for programs and deploy: nothing moves, speaks, sees or hears,
+and it has no Physical Skills ([its limits](../dev/README.md#1-set-up)).
