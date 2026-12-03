@@ -20,6 +20,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocketServer } from './ws.js';
+import { RosBridge } from './ros/fake.js';
 import * as schema from './schema.js';
 
 // The lamp's own words for a call with no answer of the app's (lamp_msgs::AppCalled::LAMP_WORDS).
@@ -434,6 +435,11 @@ const notGranted = (missing) => {
   return missing.some((g) => g === 'camera' || g === 'microphone') ? `${said} (only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)` : said;
 };
 
+// Whether a text frame is a door request ({ id: 3, op: 'ros' }) and not a Foxglove frame (which never has a numeric `id` at its top).
+function doorRequest(data) {
+  try { const frame = JSON.parse(data.toString()); return Number.isInteger(frame?.id) && typeof frame.op === 'string'; } catch { return false; }
+}
+
 export class FakeLamp {
   static async start(options = {}) {
     const fake = new FakeLamp(options);
@@ -447,7 +453,10 @@ export class FakeLamp {
   // no `done` follows them.
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
-  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true } = {}) {
+  constructor({ code = '12345678', grants = ['body', 'light', 'speak', 'bus'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
+    // The kit-style bus bridge a paired connection switches to with op `ros` (src/ros/fake.js): `fake.ros.publish`, `.service`, `.calls`.
+    this.ros = new RosBridge(ros);
+    this.ros.command('light/request', (message, { ws }) => this.lightClaim(ws, message));
     // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
@@ -657,9 +666,19 @@ export class FakeLamp {
     return lamp;
   }
 
+  // A `lampos/ros` connection to this fake, paired and switched to the bus: `const ros = await fake.connectRos();`, then
+  // `fake.ros.publish(...)` and `ros.listen(...)`. `ros.close()` closes it; `stop()` closes any left.
+  async connectRos(options = {}) {
+    const { connect } = await import('./ros/index.js');
+    const lamp = await this.connect(options);
+    return connect(lamp);
+  }
+
   async stop() {
     // A test may have dropped or closed it already (a lease held on a dead
     // socket): that must not mask the test's own result.
+    clearTimeout(this.claimTimer);
+    this.ros.close();
     try {
       for (const lamp of this.connected ?? []) await lamp.close().catch(() => {});
       this.connected = [];
@@ -731,6 +750,79 @@ export class FakeLamp {
 
   // The ring shows a computer's light while it lasts; with `pixels`, a computer's own colours (each `#rrggbb`,
   // as asked of the ring): the nearest named light beside them, and `shows.pixels` while it lasts (docs/control.md).
+  // The colour path of the `light` op, as lamp-control's parts.rs: the pattern checked first, then to the ring, which keeps its own
+  // one-pulse-a-minute (not said back). Null once shown, else why not. Shared by the op and by a claim on the bus's `light/request`.
+  lightColour(client, request) {
+    const [least, why] = PATTERN_LEAST_LEVEL[request.pattern] ?? [1, ''];
+    if (request.level < least) return why;
+    if (request.pattern === 'pulse') {
+      const now = this.clock();
+      if (now - (this.pulsed.get(client) ?? -PULSE_GAP_MS) < PULSE_GAP_MS) {
+        // The ring shows it without its pulse (ring_light.rs's start_moving starts it "as already played"): its colour and level steady,
+        // the old light replaced.
+        this.pulsesDropped.push({ client, request });
+      } else {
+        this.pulsed.set(client, now);
+        this.pulsesPlayed.push({ client, request });
+      }
+    }
+    this.show(request);
+    return null;
+  }
+
+  // A publish on the bus's command topic `light/request` (docs/ros-door.md, "One command topic"): `{ claim: { source, priority, clock_id,
+  // until_us }, light: { on, colour, level }, pattern? }` is turned into the `light` op: colour, level, pattern, `for_ms` = until_us less the
+  // lamp's now (the bus's expression/state stamp if it has one, else this computer's clock), 30 s at most; an until_us already past
+  // gives the claim back, and so does `light.on` false. Refused as the op is (no `light` grant, a refusal queued by `refuseNext('light')` or `refuses.light`, private,
+  // asleep, the pattern's least level, the schema's limits): the text said to the client as an error `status`, the connection staying.
+  // Taken, it is in `asked('light')` as an op is, and the ring's word on it is on `light/drawn`, as the lamp's ring says it. Null or why not.
+  lightClaim(ws, message) {
+    const client = this.clientOf.get(ws);
+    const held = this.clients.get(client)?.grants ?? [];
+    if (!held.includes('light')) return notGranted(['light']);
+    const claim = message?.claim;
+    const light = message?.light;
+    if (!claim || typeof claim !== 'object' || typeof claim.source !== 'string' || !Number.isInteger(claim.until_us) || !light || typeof light !== 'object') {
+      return 'a claim ({ source, priority, clock_id, until_us }) and a light ({ on, colour, level })';
+    }
+    const stamp = this.ros.channels.get('expression/state')?.kept?.stamp;
+    const nowUs = stamp && stamp.clock_id === claim.clock_id ? stamp.at_us : Date.now() * 1000;
+    const forMs = Math.min(30_000, Math.trunc((claim.until_us - nowUs) / 1000));
+    // Already past, or an off light: the claim is given back (as the door's claim_to_light: an off light is a release, never a dark ring),
+    // and the ring says what it shows now.
+    if (forMs <= 0 || light.on === false) {
+      if (this.claim?.source === claim.source) this.releaseClaim();
+      return null;
+    }
+    const queued = this.refusals.get('light');
+    if (queued?.length) return queued.shift().why;
+    if ('light' in this.refuses) return this.refuses.light;
+    if (this.state.lamp.private) return 'the lamp is private';
+    if (this.state.lamp.asleep) return 'the lamp is asleep';
+    const request = { op: 'light', id: null, colour: light.colour, level: light.level, for_ms: forMs, ...(claim.pattern || message.pattern ? { pattern: message.pattern ?? claim.pattern } : {}) };
+    const why = lightRefusal(request) ?? this.lightColour(client, request);
+    if (why) return why;
+    this.requests.push(request);
+    this.claim = { source: claim.source, light: { on: true, colour: light.colour, level: light.level } };
+    this.drawClaim(this.claim.light, forMs);
+    return null;
+  }
+
+  // What the ring says it draws (`light/drawn`), now, and what it draws again when the claim ends: the person's light (`light/state`).
+  drawClaim(light, forMs) {
+    this.ros.publish('light/drawn', light);
+    clearTimeout(this.claimTimer);
+    this.claimTimer = setTimeout(() => this.releaseClaim(), forMs);
+    this.claimTimer.unref();
+  }
+
+  releaseClaim() {
+    clearTimeout(this.claimTimer);
+    this.claim = null;
+    const under = this.ros.channels.get('light/state')?.kept;
+    if (under) this.ros.publish('light/drawn', under);
+  }
+
   show(request, pixels = undefined) {
     if (pixels === undefined) {
       this.shown = { light: { on: true, colour: request.colour, level: request.level }, until: this.clock() + request.for_ms };
@@ -997,6 +1089,7 @@ export class FakeLamp {
     ws.on('ping', () => { this.pings += 1; });
     ws.send(JSON.stringify({ ev: 'welcome', at: now(), nonce: b64(nonce), lamp: this.lamp }));
     ws.on('close', () => {
+      this.ros.detach(ws);
       this.subscribed.delete(ws);
       this.following.delete(ws);
       // A computer gone lifts its mute: its last connection closed.
@@ -1009,6 +1102,9 @@ export class FakeLamp {
       for (const [lease, held] of this.leases) if (held.ws === ws) this.leases.delete(lease);
     });
     ws.on('message', (data, isBinary) => {
+      // After op `ros` the connection speaks Foxglove v1 (src/ros/wire.js), text and binary, never the control protocol.
+      // (A door request still answers: it has a numeric `id` at its top, which no Foxglove frame has; `lamp.ros()` asked twice, the second refused.)
+      if (this.ros.has(ws) && (isBinary || !doorRequest(data))) return this.ros.message(ws, data, isBinary);
       // A speaker stream's frame: binary, never a request.
       if (isBinary) return this.speakerFrame(ws, data);
       let request;
@@ -1016,7 +1112,7 @@ export class FakeLamp {
       this.received.push(request);
       const id = Number.isInteger(request.id) && request.id >= 0 ? request.id : null;
       const appOp = schema.appOps.includes(request.op);
-      if (id === null || (!schema.ops.includes(request.op) && !appOp)) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
+      if (id === null || (!schema.ops.includes(request.op) && !appOp && request.op !== 'ros')) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
       // An app's own ops: only on an app's socket.
       if (appOp && !this.appWs.has(ws)) return this.refuse(ws, id, 'bad_request', `${request.op}: only on an app's socket`);
       // As lamp-control's protocol.rs, before grants or leases: a move it won't
@@ -1268,6 +1364,8 @@ export class FakeLamp {
       'turn.start': ['speak', 'hear'], 'listen.set': ['hear'],
       // A task for the lamp's own agent: the owner's yes is the grant.
       'agent.task': ['agent'],
+      ros: ['bus'],
+      'think.fast': ['agent'],
     }[op] ?? [];
   }
 
@@ -1557,26 +1655,11 @@ export class FakeLamp {
           this.show(request, given);
           return this.ok(ws, id, { to: 'ring', pixels: given.length });
         }
-        // As lamp-control's parts.rs: the pattern checked first, then to the
-        // ring, which keeps its own one-pulse-a-minute (not said back).
-        const [least, why] = PATTERN_LEAST_LEVEL[request.pattern] ?? [1, ''];
-        if (request.level < least) {
+        const why = this.lightColour(client, request);
+        if (why) {
           this.requests.pop();
           return this.refuse(ws, id, 'refused', why);
         }
-        if (request.pattern === 'pulse') {
-          const now = this.clock();
-          if (now - (this.pulsed.get(client) ?? -PULSE_GAP_MS) < PULSE_GAP_MS) {
-            // The ring shows it without its pulse (ring_light.rs's start_moving
-            // starts it "as already played"): its colour and level steady, the
-            // old light replaced.
-            this.pulsesDropped.push({ client, request });
-          } else {
-            this.pulsed.set(client, now);
-            this.pulsesPlayed.push({ client, request });
-          }
-        }
-        this.show(request);
         return this.ok(ws, id, { to: 'ring' });
       }
       case 'camera.snapshot':
@@ -1793,6 +1876,23 @@ export class FakeLamp {
         this.tellClient(client, 'task.done', { task, state: 'finished', result: 'done in the fake' });
         return undefined;
       }
+      case 'think.fast': {
+        // As lamp-tasks' think socket answers: the text is 1 to 8192 bytes, not only white space; the fake's model
+        // answers with the question's own words after "fake model:".
+        const text = request.text ?? '';
+        if (text.trim() === '' || Buffer.byteLength(text) > 8192 || Buffer.byteLength(request.system ?? '') > 4096) {
+          this.requests.pop();
+          return this.refuse(ws, id, 'bad_request', 'text: 1 to 8192 bytes, not only white space');
+        }
+        this.ok(ws, id, { text: `fake model: ${text}` });
+        return undefined;
+      }
+      case 'ros':
+        // As lamp-control's gate says ok (the layer on, `bus` held, checked above), and the connection is the bus's from then on: Foxglove
+        // frames (src/ros/fake.js) and no door op. `refuseNext('ros', 'off', ...)` stands for the layer off, 'rate' for 4 held.
+        this.ok(ws, id, { ros: { protocol: 'foxglove.websocket.v1', grants: [...this.grants].sort(), caps: {protocol: 'foxglove.websocket.v1', connections: 4, subscriptions: 64, queued_max_bytes: 8388608, ping_every_s: 20, quiet_max_s: 120, write_stall_s: 10} } });
+        this.ros.attach(ws, { client });
+        return undefined;
       case 'turn.end': {
         const started = this.turns.get(client);
         if (started === undefined) {

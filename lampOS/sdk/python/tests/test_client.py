@@ -1100,6 +1100,8 @@ def test_the_examples_compile_and_call_only_what_the_client_has():
     examples = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.py"))
     assert len(examples) >= 5
     for example in examples:
+        if example.name.startswith("ros_"):  # `lamp` there is lampos.ros.client.Lamp; tests/ros runs it
+            continue
         tree = ast.parse(example.read_text(), str(example))
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "lamp":
@@ -3229,7 +3231,8 @@ def test_every_example_runs_against_a_fake_lamp_and_sends_what_it_is_for(tmp_pat
     from lampos.testing import hand_track
 
     examples = Path(__file__).resolve().parents[1] / "examples"
-    assert {path.name for path in examples.glob("*.py")} - {"tour.py"} == set(EXAMPLE_RUNS)
+    # ros_latency.py is the ROS interface's and has its own test (tests/ros).
+    assert {path.name for path in examples.glob("*.py")} - {"tour.py", "ros_latency.py"} == set(EXAMPLE_RUNS)
     nudges = {
         "air": lambda fake: fake.set_air(pm2_5=41.0, co2_ppm=1350, feel="stuffy"),
         "stuffy": lambda fake: fake.set_air(co2_ppm=1500, feel="stuffy"),
@@ -3541,3 +3544,47 @@ def test_a_newcomers_first_guesses_work_speak_is_say_light_has_defaults_and_ring
                     await lamp.ring(["#000000"] * 31)
 
     run(go())
+
+
+def test_ros_needs_the_bus_grant_the_layer_on_and_answers_the_protocol_and_caps(tmp_path):
+    async def session():
+        async with FakeLamp(grants=("light",), ros=True) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.NoGrantError) as raised:
+                    await lamp.ros()
+                assert "bus" in str(raised.value)
+        async with FakeLamp(grants=("bus", "look"), ros=True) as fake:
+            ring = await paired(fake, tmp_path / "second")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                answer = await lamp.ros()
+                assert answer["protocol"] == "foxglove.websocket.v1"
+                assert answer["grants"] == ["bus", "look"]
+                assert answer["caps"]["connections"] == 16
+            # After the ok the connection speaks only Foxglove frames (docs/ros-door.md): a refusal is on a fresh one.
+            fake.refuse_next("ros", "rate", "this computer already holds 4 ros connections", retry_ms=1000)
+            async with await Lamp.connect(keyring=ring) as again:
+                with pytest.raises(errors.RateError):
+                    await again.ros()
+
+    asyncio.run(session())
+
+
+def test_think_fast_needs_the_agent_grant_and_answers_the_models_text(tmp_path):
+    async def session():
+        async with FakeLamp(grants=("light",)) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                with pytest.raises(errors.NoGrantError):
+                    await lamp.think_fast("What is one and one?")
+        async with FakeLamp(grants=("agent",)) as fake:
+            ring = await paired(fake, tmp_path / "second")
+            async with await Lamp.connect(keyring=ring) as lamp:
+                assert await lamp.think_fast("What is one and one?", system="Be brief.") == "fake model: What is one and one?"
+                with pytest.raises(errors.BadRequestError):
+                    await lamp.think_fast("   ")
+                fake.refuse_next("think.fast", "off", "Thinking fast is off on this lamp.")
+                with pytest.raises(errors.OffError):
+                    await lamp.think_fast("anything")
+
+    asyncio.run(session())
