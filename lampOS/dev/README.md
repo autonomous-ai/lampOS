@@ -230,6 +230,7 @@ only sends), and says the body's reason when it drops one. The body's own gestur
 | `laugh` | 4.5 s | the head tips back and bobs, the arm sinking a little |
 | `shy` | 6 s | the head ducks and turns a little away |
 | `stretching` | 6.5 s | it stretches up tall, the head lifted |
+
 `body/gaze` does nothing on a folded lamp. Have the organiser stand it first;
 a small `lamp.move` request can begin by unfolding the arm. A folded lamp's first request may be dropped with
 “a hand holds it”, even without someone touching it. Stop and ask the organiser to check;
@@ -275,7 +276,6 @@ See [tutorial 4](tutorials/04-publish.md) for a complete program and readback.
 - [Reference](reference/): every topic and service, generated from the lamp's sources.
 - **Coming later:** the skills framework and the simulator. Links to those components
   elsewhere in the checkout do not make them part of this release.
-- [Hackathon runbook](HACKATHON.md): organiser and team checklists.
 
 | You want | In Python | With `lm` |
 |---|---|---|

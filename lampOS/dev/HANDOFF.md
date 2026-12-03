@@ -95,8 +95,8 @@ reference are Builder #3's.
   (`wait=False` doesn't wait). The ring's words name a source, not a request, so each light is
   its own claim there (0.1.36, Builder #4's P2s on #9506: 0.1.35's record of what each source
   asked could be lost past its bound, and a give-back held up past any wait withdrew the next
-  owner's claim), named for its owner (`source=`, else `skill:NAME`), this run's random nonce
-  and its number, as `skill:red#3fa9c1-2`, cut to the body's Source bounds (64 bytes, no
+  owner's claim), named `<owner>#<run>-<n>`: its owner (`source=`, else `skill:NAME`), this
+  run's random nonce and its number, as `skill:red#3fa9c1-2`, cut to the body's Source bounds (64 bytes, no
   control characters; 0.1.37, Builder #4's P2 on #9506: two processes both said `skill:move`,
   and one's give-back took the other's light): the ring's word, or a give-back however late,
   names that light alone, whatever else runs, and only a word received
@@ -121,10 +121,11 @@ reference are Builder #3's.
   and `.store`. `lamp.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
   #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
   moves are named after `LAMP_APP`, else its folder when its file is `main.py`, else its file.
-  Each light a program asks for without a source has its own, `skill:NAME`, then
-  `skill:NAME#2` and on (the ring keeps one light a source: one glow's release took another's,
-  the second reader's P2 on #9479); a light given a source another of the program's holds
-  replaces it; a release once a light is over does nothing. `lm --version`.
+  Each light a program asks for has its own claim on the ring, `<owner>#<run>-<n>`: its owner
+  (`source=`, else `skill:NAME`), this run's nonce and its number (the ring keeps one light a
+  source: one glow's release took another's, the second reader's P2 on #9479); a light given a
+  source another of the program's holds replaces it; a release once a light is over does
+  nothing. `lm --version`.
 - **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
   `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
   field is sent only then, so a bridge from before answers as it did.

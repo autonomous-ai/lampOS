@@ -411,11 +411,10 @@ def test_a_late_receipt_of_another_connections_light_is_not_this_ones(bridge, co
 
 def test_a_late_receipt_never_confirms_a_light_however_often_its_owner_came_back(bridge, conn, monkeypatch):
     # Builder #4's P2 on #9506 at 850c85ccf5: past 0.1.35's bound on what was asked under each
-    # source (here 2), a source asked under again twice looked known again: red, two others,
+    # source (there 2), a source asked under again twice looked known again: red, two others,
     # blue, red, and only the first red's late receipt said the last shown=True. Each light is
     # its own claim now, with nothing to remember or lose.
     monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
-    monkeypatch.setattr(lamp.client, "_ASKED_LIGHTS", 2, raising=False)
     FakeBody(bridge).known_to(conn)
     FakeRing(bridge, says=None)
     until(lambda: "light/reached" in conn._channel_of)
@@ -468,10 +467,9 @@ def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
 
 def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
     # Builder #4's P2 on #9506 at 850c85ccf5: red's give-back held up past the 2 s 0.1.35 waited
-    # for it (here 0.2 s), another connection took the owner and asked for blue, and the old
-    # give-back, arriving after, withdrew blue's claim: both named one source. Each light is its
-    # own claim now: a give-back, however late, names only its own.
-    monkeypatch.setattr(lamp.client, "_GIVE_BACK_WAIT", 0.2, raising=False)
+    # for it, another connection took the owner and asked for blue, and the old give-back,
+    # arriving after, withdrew blue's claim: both named one source. Each light is its own claim
+    # now: a give-back, however late, names only its own.
     FakeBody(bridge).known_to(conn)
     other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
     gate, held_up = threading.Event(), threading.Event()
