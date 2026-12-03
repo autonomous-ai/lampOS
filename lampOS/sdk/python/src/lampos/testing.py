@@ -27,6 +27,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import ssl
 import sys
@@ -620,6 +621,7 @@ class FakeLamp:
         store_apps: bool = True,
         apps_helper: bool = True,
         ros: bool = False,
+        ros_namespace: bool = True,
     ):
         # `app`: also serve an installed app's socket (a unix socket, `app_path`, what LAMP_APP_SOCKET names on the lamp)
         # for `Lamp.connect_app`: no token and no key, the kernel's word on who connects is the trust, so a connection
@@ -823,6 +825,7 @@ class FakeLamp:
         # connection, frame for frame, to one real `lampos.ros.testing.FakeBridge`, so a client
         # sees exactly what that bridge's own 238 kit tests are checked against.
         self.ros_on = ros
+        self.ros_namespace = ros_namespace  # False: a client may publish anywhere (a program the rule would refuse, kept under test)
         self.ros_bridge: Any = None
         self._ros_mode: dict[int, Any] = {}  # id(ws) of a switched connection -> its inner connection
 
@@ -2304,9 +2307,9 @@ class FakeLamp:
                 "caps": {},
             },
         )
-        await self._ros_proxy(ws)
+        await self._ros_proxy(ws, client)
 
-    async def _ros_proxy(self, ws: ServerConnection) -> None:
+    async def _ros_proxy(self, ws: ServerConnection, client: str) -> None:
         """Frame for frame, both ways, between `ws` and a fresh connection of our own to
         `self.ros_bridge` (a real, separate WebSocket server, sync/threaded as the kit's own):
         what a client sees past "ros" is exactly what that bridge's own tests are checked
@@ -2316,8 +2319,12 @@ class FakeLamp:
         ) as inner:
             self._ros_mode[id(ws)] = inner
             pump = asyncio.ensure_future(self._ros_pump(inner, ws))
+            refused: set[int] = set()  # channel ids this client advertised outside its namespace
             try:
                 async for frame in ws:
+                    frame = await self._ros_namespace(ws, client, frame, refused)
+                    if frame is None:
+                        continue
                     with contextlib.suppress(ConnectionClosed):
                         await inner.send(frame)
             finally:
@@ -2325,6 +2332,42 @@ class FakeLamp:
                 with contextlib.suppress(Exception):
                     await pump
                 self._ros_mode.pop(id(ws), None)
+
+    async def _ros_namespace(self, ws: ServerConnection, client: str, frame: Any, refused: set[int]) -> Any:
+        """docs/ros-door.md, "Writing": a client may advertise and publish only in its own namespace,
+        `app/<client id>/...` or `demo/...` (tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most). A
+        channel outside it is not advertised on: the client gets a `status` frame (level error) naming the rule, and
+        what it publishes on that channel is dropped, as the lamp does. The connection stays. Returns the frame to
+        pass on, or None."""
+        if not self.ros_namespace:
+            return frame
+        if isinstance(frame, bytes):
+            if len(frame) >= 5 and frame[0] == 1 and int.from_bytes(frame[1:5], "little") in refused:
+                return None  # a clientPublish on a refused channel
+            return frame
+        try:
+            message = json.loads(frame)
+        except ValueError:
+            return frame
+        if not isinstance(message, dict) or message.get("op") != "advertise":
+            return frame
+        allowed = re.compile(rf"^(app/{re.escape(client)}|demo)(/[a-z][a-z0-9_]{{0,31}})+$")
+        kept = []
+        for channel in message.get("channels", []):
+            topic = channel.get("topic") if isinstance(channel, dict) else None
+            if isinstance(topic, str) and len(topic.encode()) <= 96 and allowed.match(topic):
+                kept.append(channel)
+                continue
+            if isinstance(channel, dict) and isinstance(channel.get("id"), int):
+                refused.add(channel["id"])
+            with contextlib.suppress(ConnectionClosed):
+                await ws.send(json.dumps({
+                    "op": "status", "level": 2,
+                    "message": f"{topic}: a client may publish only under app/{client}/ or demo/ (names a-z, 0-9 and _, 96 bytes at most)",
+                }))
+        if not kept:
+            return None
+        return json.dumps({**message, "channels": kept})
 
     async def _ros_pump(self, inner: Any, ws: ServerConnection) -> None:
         async for frame in inner:

@@ -36,6 +36,7 @@ Both can be used in one app. The door is the same ([docs/ros-door.md](ros-door.m
 
 - Pairing first; the owner decides the grants, and `bus` is one of them.
 - No `deploy`, `apps`, `logs`, no Mirror page: apps are pushed and installed as above.
-- You may publish only in your own namespace (`app/<id>/...`, `demo/...`); actuators are reached by services (`body/mood`, `light/request`, `voice/say`), which keep leases, rate limits, quiet hours and the safety engine.
+- **Publish only under `app/<id>/` or `demo/`** (names `a-z`, `0-9`, `_`, 96 bytes at most): the kit's tutorial 04 publishes `tutorial/hello/...`, which our door refuses (a status error naming the rule; nothing comes back), so rename it to `demo/hello/...`. The same goes for the kit's showcase `focus-buddy` (`focus/state`, `focus/start`) and `clap-light`, which publishes `light/command`, an actuator topic: ask the light by a service instead (`lamp.light(...)`).
+- Actuators are reached by services (`body/mood`, `light/request`, `voice/say`), which keep leases, rate limits, quiet hours and the safety engine.
 - Our sensors speak by edge; the layer gives each topic a latest value and a once-a-second repeat for the few state topics a kit loop polls. A field the lamp does not have is left out; `lamp.topics()` says which.
 - Never available, whatever the grant: transcripts, face prints, names, memory.
