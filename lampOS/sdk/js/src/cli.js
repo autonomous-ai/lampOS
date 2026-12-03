@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Lamp, SPEAKER_RATES, wavSamples } from './client.js';
 import { find } from './discovery.js';
-import { Keyring, isLoopback } from './keys.js';
+import { Keyring } from './keys.js';
 import { PORT } from './schema.js';
 import { fake } from './fake.js';
 
@@ -52,6 +52,19 @@ const [command, arg, third, fourth] = positionals;
 
 const running = (app) => (app.stopped || app.started === false ? 'stopped' : 'running');
 
+const GONE = new Set(['wrong_lamp', 'unpaired']); // the certificate is another lamp's; the lamp says this computer is not paired with it
+
+// 'gone' (it answers that it is another lamp, or no longer paired with this computer), 'alive' (it answers hello) or 'unknown' (no answer).
+async function oldPairingIs(old, keyring) {
+  try {
+    const lamp = await Promise.race([Lamp.connect(old.lamp, { keyring }), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 8000))]);
+    await lamp.close();
+    return 'alive';
+  } catch (refused) {
+    return GONE.has(refused.code) ? 'gone' : 'unknown';
+  }
+}
+
 async function main() {
   if (values.help || command === 'help') {
     console.log(USAGE);
@@ -71,11 +84,23 @@ async function main() {
       }
       ({ host, port } = lamps[0]);
     }
-    const before = new Keyring().pairings();
-    const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name });
+    const keyring = new Keyring();
+    const before = keyring.pairings();
+    const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name, keyring });
     console.log(`paired with ${pairing.lamp} (${pairing.name}) as ${pairing.client}: ${pairing.grants.join(', ')}`);
+    // An older pairing at the same address may be a lamp that restarted under a new id (dead: `hello` would pick it), or a real lamp that still
+    // answers there (a relay, a lamp that moved): ask it, and remove it only when it says it is another lamp or no longer paired with this computer.
     for (const old of Object.values(before)) {
-      if (isLoopback(host) && old.host === host && old.port === port && old.lamp !== pairing.lamp) console.log(`replaced the old pairing with ${old.lamp} (the same address, ${host}:${port})`);
+      if (old.host !== host || old.port !== port || old.lamp === pairing.lamp) continue;
+      const verdict = await oldPairingIs(old, keyring);
+      if (verdict === 'gone') {
+        keyring.forget(old.lamp);
+        console.log(`replaced the old pairing with ${old.lamp} (at the same address, ${host}:${port}, it is another lamp now or no longer paired with this computer)`);
+      } else if (verdict === 'alive') {
+        console.log(`kept the old pairing with ${old.lamp}: it still answers at ${host}:${port} (\`lamp unpair ${old.lamp}\` removes it)`);
+      } else {
+        console.log(`kept the old pairing with ${old.lamp}: it did not answer at ${host}:${port} (\`lamp unpair ${old.lamp}\` removes it)`);
+      }
     }
   } else if (command === 'fake') {
     return fake({ every: Number(values.every ?? 10), cycles: values.cycles === undefined ? undefined : Number(values.cycles), everything: Boolean(values.everything), hands: Boolean(values.hands) });
