@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/8b132388-2f1a-4ca9-93d6-d4011f4acace
+![The lamp, moving and lighting up](https://github.com/user-attachments/assets/GIF-PENDING)
 
 # Build for your lamp
 
