@@ -30,7 +30,7 @@ test('op ros answers ok, then the connection tells serverInfo, the lamp\'s chann
   const c = await rosConnection(fake);
   assert.equal(c.reply.re, 90);
   assert.equal(c.reply.ok, true);
-  assert.equal(c.reply.protocol, wire.SUBPROTOCOL);
+  assert.equal(c.reply.ros.protocol, wire.SUBPROTOCOL);
   await c.until(() => c.frames.some(sentAs('advertiseServices')));
   const info = c.frames.find(sentAs('serverInfo'));
   assert.deepEqual(info.capabilities, ['clientPublish', 'services']);
