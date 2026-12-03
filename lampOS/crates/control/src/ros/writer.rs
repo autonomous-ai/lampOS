@@ -718,7 +718,7 @@ mod tests {
             seats.take("pairing-a").is_none(),
             "one past the cap is refused"
         );
-        assert_eq!(seats.held_by("pairing-a"), 4);
+        assert_eq!(seats.held_by("pairing-a"), MOST_PER_PAIRING);
         // Another pairing is not held back by it.
         assert!(seats.take("pairing-b").is_some());
         // One goes, one place is free again.
