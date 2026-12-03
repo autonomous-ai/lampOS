@@ -39,26 +39,49 @@ Anything not `ok` comes with its fix.
 
 ## How your lamp works
 
-```mermaid
-flowchart LR
-  P["PROGRAMS<br/>your program, lamp-voice, lamp-eyes, …"] -- "listen to topics" --> T["TOPICS<br/>room/presence, body/joint_states, …"]
-  P -- "publish their own" --> T
-  P -- "call services" --> S["SERVICES<br/>voice/say, body/mood, …"]
-  T -. "the lamp tells" .- L(("Your lamp"))
-  S -. "the lamp does" .- L
+Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
+`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk in two ways:
+
+```text
+  TOPICS: one program tells, any program listens
+
+     lamp-eyes ──▶ room/presence ──┬──▶ lamp-voice
+                                   └──▶ your program
+
+  SERVICES: one program asks, another does it and answers
+
+     your program ──── voice/say "Hi" ────▶ lamp-voice   (speaks "Hi")
+     your program ◀──────── "spoken" ────── lamp-voice
 ```
 
-- **Programs:** your code, in any language. Python has the kit's library; Rust, JavaScript or anything else can talk to the lamp's bridge directly (WebSocket, JSON; see [Reference](reference/)). A program listens to topics and calls services, on your laptop, or on the lamp for Python.
-- **Topics tell:** the lamp says what it senses and does, such as `room/presence`. Programs can publish their own.
-- **Services do:** you ask, it answers, such as `voice/say`.
-- **Moves and gestures:** the body plays its own gestures and your moves, and says when each is done.
-- **Light:** your program lights the ring for a while, then gives it back.
-- **Think fast:** one quick line from the lamp's chat model, in the lamp's own character.
-- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes or whichever agent it runs); you get its steps, then its answer.
+### How you build for it
+
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
+```
+
+Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
+bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
+
+- **Any language:** Python has the library; others talk to the bridge directly (WebSocket, JSON).
+- **Moves and gestures:** the body plays them and says when each is done.
+- **Light:** borrow the ring for a while, then give it back.
+- **Think fast:** a quick line from the lamp's chat model, in its character.
+- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes, …); you get its steps, then its answer.
 
 More in [Concepts](concepts.md).
 
-## Part 1: the `lm` command
+## Part 1: CLI
+
+The easiest way to learn how your lamp works, with no coding: the `lm` command, about 5 minutes a step.
 
 1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
 2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
@@ -68,7 +91,10 @@ More in [Concepts](concepts.md).
 6. [Think](tutorials/cli/06-think.md): ask the fast model and the slow agent.
 7. [Mirror](tutorials/cli/07-mirror.md): watch the lamp live in your browser.
 
-## Part 2: Python
+## Part 2: Code
+
+Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
+language: others talk to the lamp's bridge directly (WebSocket, JSON).
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -80,12 +106,22 @@ More in [Concepts](concepts.md).
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
 9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
+## Part 3: Programs
+
+Six complete programs, simple to advanced. Read them, run them, change them.
+
+1. [Hello nod](showcase/hello-nod/README.md): a 15-line reflex. Back at your desk: a small nod and a warm glow.
+2. [Clap twice for light](showcase/clap-light/README.md): two claps switch the light, in your colour.
+3. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
+4. [See you](showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+5. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+6. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+
 ## Going further
 
 - **Run it on the lamp:** save the [first program](python/README.md#a-first-program) as `hello.py`,
   then `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
 - **No lamp yet?** Run `lm sim`.
-- **The showcase:** [six programs](showcase/), from a 15-line reflex to one that runs all day.
 
 ## How-to guides
 
