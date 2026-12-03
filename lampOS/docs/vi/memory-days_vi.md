@@ -2523,7 +2523,10 @@ theo quyết định của người phụ trách trí nhớ: từ 03:00 đến 0
 phương, sau 20 phút yên lặng và khi công tắc riêng tư mở, ngày hôm trước của
 mỗi người đã biết được gửi qua relay tới mô hình một lần nữa, và Days giữ
 những gì qua được kiểm tra, từng mục một. Không nói hay hiện gì; nhật ký chỉ
-có số đếm.
+có số đếm. Thời gian yên lặng đặt được bằng `LAMP_MEMORY_NIGHTLY_QUIET_S`
+(số giây nguyên từ 60 đến 14400; Leo, 3/12: một lượt thử trên đèn chứng minh
+lượt đêm tự chạy sau vài phút yên lặng); không đặt thì 20 phút, giá trị khác
+được báo một lần và giữ 20 phút.
 
 ## Tìm theo nghĩa (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, tắt)
 
