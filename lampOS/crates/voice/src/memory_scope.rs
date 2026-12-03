@@ -131,8 +131,9 @@ pub struct ScopeSnapshot {
     /// ([`ScopeLease::sticky_held`]).
     sticky: bool,
     /// The name is one the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
-    /// a fresh match: a guest's face may be in its person's place, so a turn
-    /// in it is told no person's note ([`Self::note_person`], S5, #9389).
+    /// a fresh match: a guest's face may be in its person's place, so with
+    /// `LAMP_PRIVATE_ROOM` off a turn in it is told no person's note
+    /// ([`Self::note_person`], S5, #9389).
     /// Not every sticky scope: a line the lamp begins itself to its owner is
     /// sticky but no name the eyes hold, and keeps the owner's note.
     eyes_held: bool,
@@ -154,12 +155,16 @@ impl ScopeSnapshot {
         self.sticky
     }
     /// Whose memory note a turn in this scope is told: its person, the
-    /// room's for a name the eyes hold (its `eyes_held` field). S5 (#9389):
-    /// a guest's face in the owner's place, the owner's name held, was told
-    /// the owner's note and said their kept secret with no call. The lamp's
-    /// own lines to its owner, sticky but not held by the eyes, keep it.
+    /// room's for a name the eyes hold (its `eyes_held` field) with
+    /// `LAMP_PRIVATE_ROOM` off. S5 (#9389): a guest's face in the owner's
+    /// place, the owner's name held, was told the owner's note and said
+    /// their kept secret with no call. The lamp's own lines to its owner,
+    /// sticky but not held by the eyes, keep it. With the private room on,
+    /// whoever speaks is the owner (First's ruling, #7570), so a held name
+    /// keeps its note too; `LAMP_MEMORY_NOTE_RICH` stays off with it on.
     pub fn note_person(&self) -> Option<&str> {
-        self.person().filter(|_| !self.eyes_held)
+        self.person()
+            .filter(|_| !self.eyes_held || crate::person::private_room())
     }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
