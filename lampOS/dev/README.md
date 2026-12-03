@@ -39,9 +39,8 @@ Anything not `ok` comes with its fix.
 
 ## How your lamp works
 
-Your lamp runs a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
-`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Your program is one more.
-Programs talk to each other in two ways:
+Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
+`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk in two ways:
 
 ```text
   TOPICS: one program tells, any program listens
@@ -69,16 +68,14 @@ Programs talk to each other in two ways:
                  your program then runs on the lamp, no laptop needed
 ```
 
-You write and run your program on your laptop, with `lm` to explore and Mirror to watch. Everything
-reaches the lamp's programs through its bridge, over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
+Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
+bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 
-- **Any language:** Python has the kit's library; Rust, JavaScript or anything else can talk to the
-  bridge directly (WebSocket, JSON; see [Reference](reference/)). Programs run on the lamp in Python.
-- **Moves and gestures:** the body plays its own gestures and your moves, and says when each is done.
-- **Light:** your program lights the ring for a while, then gives it back.
-- **Think fast:** one quick line from the lamp's chat model, in the lamp's own character.
-- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes or whichever agent it runs); you get its
-  steps, then its answer.
+- **Any language:** Python has the library; others talk to the bridge directly (WebSocket, JSON).
+- **Moves and gestures:** the body plays them and says when each is done.
+- **Light:** borrow the ring for a while, then give it back.
+- **Think fast:** a quick line from the lamp's chat model, in its character.
+- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes, …); you get its steps, then its answer.
 
 More in [Concepts](concepts.md).
 
