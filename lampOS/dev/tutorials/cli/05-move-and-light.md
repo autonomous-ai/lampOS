@@ -6,7 +6,8 @@ The body plays named gestures or your own frames. The ring has a saved light set
 temporary feedback can override it. Movement and light requests can be refused or overridden.
 
 Stand the lamp fully (100% in the app) and clear its surroundings. Lesson 3's `body/mood`
-call plays `nod`; `body/limits` lists available gestures and joint reach.
+call plays `nod`; `body/limits` gives each joint's reach, in servo counts, and
+[Moves and gestures](../../python/README.md#moves-and-gestures) names the gestures.
 Try a small turn and return:
 
 ```sh
@@ -59,7 +60,8 @@ It prints:
 Expected: `ok: true`; wording varies if already blue, and some lamps add response fields.
 This changes the person's base setting, not a temporary flash, and turns the light on if it
 was off. Inspect `light/drawn` in Mirror for the visible ring; `light/state` describes the
-base setting. When finished, put back what you noted: its colour, then `light_off` if it was off.
+base setting. When finished, put back what you noted: its colour (in place of `warm` below),
+then `light_off` only if it was off.
 
 ```sh
 lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
