@@ -8,14 +8,13 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**1. Install** (Python 3.10 or newer):
+**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
+run `brew install python@3.12` and use `python3.12` below.
 
 ```sh
 python3 -m venv --clear .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
 ```
-
-A Mac's own `python3` is 3.9, too old: run `brew install python@3.12` and use `python3.12` instead.
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
