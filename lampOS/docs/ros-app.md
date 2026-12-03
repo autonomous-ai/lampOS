@@ -15,22 +15,7 @@ Both can be used in one app. The door is the same ([docs/ros-door.md](ros-door.m
 ## From the first line to the Store
 
 1. **Pair once** (a lamp or a virtual lamp): `lamp pair CODE --pin PIN --host HOST`, with the grants the program will use, **including `bus`** (the owner ticks it in the app, as for `camera`). `lamp hello` shows what the pairing holds.
-   *No lamp yet?* `lamp fake` is paired at once but does **not** speak this interface (`lamp ls` answers `lamp: off: the ros layer is off`, and its grants have no `bus`). The same fake with the layer on, from Python, in a terminal of its own with `LAMPOS_HOME` set to a folder:
-
-   ```python
-   import asyncio
-   from lampos import Keyring, Lamp
-   from lampos.testing import FakeLamp
-
-   async def main():
-       async with FakeLamp(ros=True, grants=["bus", "look", "body", "light", "speak"]) as fake:
-           await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring())
-           await asyncio.sleep(3600)
-
-   asyncio.run(main())
-   ```
-
-   Then, with the same `LAMPOS_HOME`: `lamp hello` says `grants bus, look, body, light, speak`, `lamp ls` lists its topics and services, `lamp echo room/presence` prints `someone: true`, `lamp call voice/say '{"text":"Hi"}'` answers `outcome: spoken`. The fake is the kit's own fake lamp behind our pairing; it has no `room/stood_up` yet and lists `voice/heard`, which a real lamp never lists.
+   *No lamp yet?* `lamp fake --ros` is a fake lamp with the layer on, paired at once (every grant, `bus` included): then, with the same `LAMPOS_HOME`, `lamp hello` says `grants ... bus`, `lamp ls` lists its topics and services, `lamp echo room/presence` prints `someone: true`, `lamp call voice/say '{"text":"Hi"}'` answers `outcome: spoken`. The fake is the kit's own fake lamp behind our pairing; it does not repeat `room/presence` as a lamp does (`lamp hz room/presence` says `no new messages`), and it answers `light/request` with `ok: true` where a lamp says `sent: true`. To pair a fake of your own from Python: `FakeLamp(ros=True, grants=[...])` (`lampos.testing`) and `Lamp.pair(...)`.
 2. **Write it.** A kit program ports with one line changed:
 
    ```python
@@ -66,8 +51,8 @@ The kit's `hello-nod` and `see-you` as one app (`sdk/examples/ros-hello`, and a 
 - **Callbacks, not loops:** `lamp.subscribe(topic, fn)` runs `fn` on its own thread per topic, so a nod that waits for the body does not stop the next message on the other topic. `run(stop)` holds the subscriptions until `stop` is set, so a test drives it; `main()` is `lamp.connect_app()` and `run`.
 - **A skill's manners:** every nod, look and light is asked as `source="skill:..."`, `priority="skill"`, so it gives way when someone talks to the lamp, and a refusal (asleep, someone talking, private) is a `LampError` that is printed and let go.
 - **Test it with no lamp:** `python -m pytest tests` in the folder runs each test twice, on the kit's plain fake bridge and through the fake door above (pairing, `bus`, then the bridge).
-- **Check and pack:** `lamp app check`, `lamp app pack` and `lamp app push` (which checks first) all refuse it with `grant 'bus' is not one of the door's` until the checker knows `bus` (T16); the same folder with `bus` taken out of `app.json` checks and packs ok. `tests/` is not packed (an app's files are `src/`, `assets/`, `skills/`): it warns, nothing more.
+- **Check and pack:** `lamp app check`, `lamp app pack` and `lamp app push` (which checks first) accept it (`bus` is a manifest grant), pack it and push it (checked on `lamp fake --ros`: `ros-hello 1.0.0 pushed, running`). `README.md` and `tests/` are not packed (an app's files are `src/`, `assets/`, `skills/`): each warns, nothing more.
 
 ## What was run for this page
 
-Run once, against the fake above: `lamp hello`, `lamp ls`, `lamp echo`, `lamp call`, and `lamp app check`, `lamp app pack`, `lamp app push` (refused for `bus`, as said; the folder without `bus` checks and packs). Not run, for want of a real lamp or a Store account: `lamp pair` with a real code, `lamp login`, `lamp app submit`, and an installed app's `connect_app()` on a lamp.
+Run once, against `lamp fake --ros`: `lamp hello`, `lamp ls`, `lamp echo`, `lamp call`, and `lamp app check`, `lamp app pack`, `lamp app push`, `lamp app list`, `lamp app remove` (all as written). Not run, for want of a real lamp or a Store account: `lamp pair` with a real code, `lamp login`, `lamp app submit`, and an installed app's `connect_app()` on a lamp.
