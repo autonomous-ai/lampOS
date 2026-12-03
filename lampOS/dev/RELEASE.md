@@ -2,7 +2,7 @@
 
 Build a lamp program on your laptop, see its inputs in Mirror, then run it on
 the lamp. This first version brings the bridge, Mirror, the Python library and
-`lm`, think fast, think slow, deploy and the generated reference together.
+`lm`, think fast, think slow, Physical Skills, deploy, a simulated lamp and the generated reference together.
 
 ## Install and connect
 
@@ -37,12 +37,13 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Body and light helpers | `lamp.move` and `lamp.gesture` wait for body completion by default and report supplied refusal reasons. `lamp.light(colour, level)` borrows the ring, released by its context manager or duration. |
 | Think fast | Ask the lamp's configured chat model for a short answer. `lamp.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
 | Think slow | Give the lamp's agent a task with `lamp.think_slow(task, on_step=print)`. It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
-| Generated reference | Browse [topic fields and service shapes](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/reference). |
+| Physical Skills | New lamp behaviours with two small files and no code: `lm skill check`, `push`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
+| Simulated lamp | `lm sim` stands in for a lamp on a laptop without one: topics, services, deploy. Nothing moves or speaks, and it has no camera, microphone or Physical Skills. |
+| Generated reference | Browse [topic fields and service shapes](reference/). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `lm`. |
 
-The [tutorials](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/tutorials)
-and [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples)
-provide complete programs.
+The [tutorials](tutorials/) teach each call, and Part 4 of the [start page](README.md#part-4-build-full-programs)
+has complete programs.
 
 ## Deploy a program
 
@@ -94,7 +95,7 @@ a run of at least 30 seconds resets that delay. Use
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.
-- **Coming later:** the skills framework and simulator.
+- **Simulated lamp:** `lm sim` doesn't run Physical Skills yet; push them to a real lamp.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
 library version, `lm doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
