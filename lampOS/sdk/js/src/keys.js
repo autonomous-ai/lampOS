@@ -36,6 +36,19 @@ export function home() {
   return process.env.LAMPOS_HOME || join(homedir(), '.config', 'lampos');
 }
 
+// A name or address of this computer itself: where one host and port is one lamp (the container or a relay's near end).
+export function isLoopback(host) {
+  const name = String(host).replace(/^\[|\]$/g, '').toLowerCase();
+  return name === 'localhost' || name === '::1' || name.startsWith('127.');
+}
+
+// Whether an older pairing's refusal (`code`) at `host` lets `lamp pair` remove it. `unpaired`: the lamp itself says this computer is no longer
+// paired with it, anywhere. `wrong_lamp`: another certificate answers at the address: only at a loopback host, where the address is one lamp
+// (a virtual lamp that restarted). On a LAN the old lamp may simply have moved (DHCP gave its address to another): its pairing is kept.
+export function oldPairingIsForgotten(code, host) {
+  return code === 'unpaired' || (code === 'wrong_lamp' && isLoopback(host));
+}
+
 export class Keyring {
   constructor(folder = home()) { this.folder = folder; }
 
