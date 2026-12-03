@@ -78,3 +78,33 @@ def test_hello_fails_when_the_lamp_closes_before_answering():
     assert run.returncode == 1, run
     assert run.stdout.splitlines() == ["topics: room/presence", "services: voice/say"]
     assert run.stderr == "the connection closed before the program was done: bridge restarting before reply\n"
+
+
+@pytest.mark.skipif(not node or node_major() < 22, reason="needs Node 22 or newer")
+def test_hello_fails_when_the_nod_is_dropped(bridge):
+    # Tests' HOLD on #9574 (3 Dec): a dropped nod took the success path and exited 0.
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+
+    def mood(request):
+        bridge.emit("body/gesture", {"name": "nod", "state": "began"})
+        bridge.emit("body/gesture", {"name": "nod", "state": "dropped", "why": "a hand holds it"})
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
+    run = subprocess.run([node, str(HELLO)], env={"LAMP": f"127.0.0.1:{bridge.port}"}, capture_output=True, text=True, timeout=20)
+    assert run.returncode == 1, run
+    assert run.stderr == "the nod was not played: dropped, a hand holds it\n"
+    assert "demo/hello" not in run.stdout
+
+
+@pytest.mark.skipif(not node or node_major() < 22, reason="needs Node 22 or newer")
+def test_hello_asks_no_nod_of_a_lamp_without_body_gesture(bridge):
+    # Tests' HOLD on #9574 (3 Dec): with body/gesture missing, the nod was still asked.
+    bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
+    asked = []
+    bridge.add_service("body/mood", lambda request: asked.append(request) or {"sent": True})
+    bridge.remove_topic("body/gesture")
+    run = subprocess.run([node, str(HELLO)], env={"LAMP": f"127.0.0.1:{bridge.port}"}, capture_output=True, text=True, timeout=20)
+    assert run.returncode == 1, run
+    assert run.stderr == "no topic body/gesture on this lamp\n"
+    assert asked == []
