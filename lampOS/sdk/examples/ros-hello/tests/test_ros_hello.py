@@ -14,11 +14,11 @@ def waits(ready, seconds: float = 5.0) -> bool:
 
 
 def nods(fake) -> list[dict]:
-    return [r for r in fake.body.asked if r.get("gesture") == "nod"]
+    return [r for r in fake.asked if r.get("gesture") == "nod"]
 
 
 def moves(fake) -> list[dict]:
-    return [r for r in fake.body.asked if isinstance(r.get("move"), dict)]
+    return [r for r in fake.asked if isinstance(r.get("move"), dict)]
 
 
 def test_back_after_a_minute_the_lamp_nods(program, fake):
