@@ -85,7 +85,9 @@ design says.
   nothing). The declaration stays with the topic on the bus (lamp-bus has no
   undeclare), so the other kind asked later is refused. A topic that was the
   lamp's is never declared here, so none of its programs is refused over a
-  client's kind; one asked without `lamp_kind` stays undeclared. Each
+  client's kind, nor is one of the lamp's own catalogue
+  (`lamp_msgs::declaration_of`) that isn't on the bus yet, after a boot or
+  with its part off; one asked without `lamp_kind` stays undeclared. Each
   `clientMessageData` must be JSON
   and is published with the monotonic clock stamped, its publisher reading
   the topic's subscribers again before each message (lamp-bus otherwise goes
@@ -102,7 +104,9 @@ design says.
   `listen` begins a median 24 ms after its first publish (200 runs here;
   0.8 to 1.8 s on a lamp before). Any topic but
   `camera/image`, the eyes' own (what it names is a file the bridge reads),
-  refused; at most 128 channels per client.
+  and what stays on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`, `… stays on the
+  lamp: no client publishes on it`: one a client wrote would be taken as the
+  lamp's own) refused; at most 128 channels per client.
 - **Client topics go away** (the rc1 developer run: a lamp went from 118 to
   145 topics in an hour of tutorials): a topic a client brings onto the bus
   (none there before its `advertise`) is a channel while a client publishes
@@ -285,7 +289,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 49 end-to-end + 1 reference-examples, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 51 end-to-end + 1 reference-examples, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
