@@ -55,8 +55,14 @@ lamp stays a lamp check. To see where it differs from the SDK's own fake or from
 
 Customer lamps run the stable build, the newest one as lampos-stable serves it.
 The build each row was shown on, and its date, are in the GUIDE's
-[Plan and status](GUIDE.md) table; the newest stable named there is **12587**
-(lamp-75c9, 13 Nov 2026). This page and the SDK pages describe lamp-voice,
+[Plan and status](GUIDE.md) table; the newest stable that table names is **12587**
+(lamp-75c9, 13 Nov 2026). The newest customer stable is **16813** (30 Nov 2026,
+tag `lampos-lamp-voice-16813`, `8ef02c6d98`): its product units and code were
+read on 30 Nov, not run on a lamp, and still do what the rows below say: the
+lamp-control unit passes `--manage-socket` (skill push) and `--apps-manage-socket`
+and no `--microphone`; lamp-body's has `--gaze-socket` but no `--gaze`; lamp-eyes
+sets `LAMP_EYES_FAST_STREAM=on`; lamp-control still refuses a look at a name; and
+nothing announces `_lampos._tcp`. This page and the SDK pages describe lamp-voice,
 which is newer; where stable does less, it is said here. A row that names a
 build tells you when it is old: check it against the GUIDE after the next
 stable.
@@ -92,12 +98,12 @@ person); and a `look` on a resting lamp, which on 10579 and 10824 could end
 `finished` or `clamped` with where the head stopped.
 
 The camera's fast frame path is on in the product (`LAMP_EYES_FAST_STREAM=on`
-in `lamp-eyes.service`; shown on 12587, `fast: true`), so `camera.stream` sends
+in `lamp-eyes.service`; shown on 12587, `fast: true`; the unit at 16813 still sets it), so `camera.stream` sends
 every frame at 640x480 or 1280x720 as asked; on a lamp without it the stream
 is the working frames, about 1 to 2 a second. The microphone's audio is merged
 but off by default (`--microphone`), so it is not on a customer lamp. `look`
 at `name` is "not in this release" on every build; `look` at `face` is
-"not in this release" on 11091 and older; on a customer lamp (stable 12587, no `--gaze` in
+"not in this release" on 11091 and older; on a customer lamp (stable 12587 and 16813: no `--gaze` in
 `lamp-body.service`) it ends `dropped`, "this lamp's gaze is not measured, so it cannot look
 at a face".
 
@@ -186,7 +192,7 @@ done and validated.
 
 ## Coverage map
 
-As of lamp-voice `0df9b3b749` (9 Nov), with the stable column read against the GUIDE's Plan and status table (newest stable named there: 12587, 13 Nov); the evidence column still names the build each run was made on. `lamp` below is a connected client:
+As of lamp-voice `0df9b3b749` (9 Nov), with the stable column read against the GUIDE's Plan and status table (newest stable that table names: 12587, 13 Nov; the units of 16813 read on 30 Nov, see above); the evidence column still names the build each run was made on. `lamp` below is a connected client:
 Python names first, JavaScript where it differs.
 
 ### Connection and state
@@ -209,7 +215,7 @@ Python names first, JavaScript where it differs.
 | Hold the body | `lease.take/renew/release` | `lease("body")` / `withLease` | `lamp://lease`, held per call | done | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): `lease.take` held, `release`d |
 | Built-in gestures | `gesture` | `gesture` | `lamp_gesture` | done | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): `nod` played (the body's journal: `gesture nod`, `gesture over` 3 s later) |
 | A feeling in body and light | `express` | `express` | `lamp_express` | done (3 feelings) | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): `glad` 0.6: `glad-lift` played; light "the light is off" (the person's light was off) |
-| Look at face, hand, name, angle | `look` | `look` | `lamp_look` | done for `ahead` and an angle; `hand` is in development (the lamp doesn't track hands yet, see Follow a hand); `name` "not in this release" (no sound direction); `face`: on a customer lamp (stable 12587, no `--gaze` in `lamp-body.service`) it ends `dropped`, "this lamp's gaze is not measured, so it cannot look at a face"; it turns toward a face only on a lamp with a measured `--gaze`, where it can still end "no face in view" (11091 and older: "not in this release"). On a resting lamp a look could end `cut_short` on 10824; from 11048 it ends `finished` or `clamped` (#5711) | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): `look` yaw 15 taken; `look` at `face` refused "not in this release: look at a face or a name" |
+| Look at face, hand, name, angle | `look` | `look` | `lamp_look` | done for `ahead` and an angle; `hand` is in development (the lamp doesn't track hands yet, see Follow a hand); `name` "not in this release" (no sound direction); `face`: on a customer lamp (stable 12587 and 16813, no `--gaze` in `lamp-body.service`) it ends `dropped`, "this lamp's gaze is not measured, so it cannot look at a face"; it turns toward a face only on a lamp with a measured `--gaze`, where it can still end "no face in view" (11091 and older: "not in this release"). On a resting lamp a look could end `cut_short` on 10824; from 11048 it ends `finished` or `clamped` (#5711) | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): `look` yaw 15 taken; `look` at `face` refused "not in this release: look at a face or a name" |
 | Follow a hand | `look at hand` | `follow_hand` / `followHand` | `lamp_follow_hand`, `lamp_follow_stop` | in development: the door is in; nothing publishes `humans/hands/tracked` and lamp-body refuses `follow` | Nine | not yet |
 | Each joint (pitch, roll, yaw, shoulder, elbow) | `joints` | `joints` | `lamp_joints` | all five on stable from build 11102 (`roll`, `shoulder` and `elbow` as the body's pose, only while the lamp stands, d2da8d8914); 11048 and older: `yaw` and `pitch` only, the others refused "not routed yet" | Ten | 75c9, 7 Nov, stable 10579: pitch alone went; roll refused (again 9 Nov, 10824) |
 | A move of your own | `move` | `move` | `lamp_move` | done | Nine | 75c9, 9 Nov, stock 10824, nine's SDK run (Python): a 2 s yaw move played (`gesture control`, `over` 2 s later) |
