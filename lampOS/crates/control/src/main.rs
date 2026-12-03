@@ -633,7 +633,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     let pair_cue = std::env::var(PAIR_CUE_ENVIRONMENT).as_deref() == Ok("on");
     shared.set_pair_cue(pair_cue);
     shared.set_poses(poses);
-    shared.set_ros_layer(bus.clone(), Arc::new(lamp_control::ros_door::NotYet));
+    shared.set_ros_layer(bus.clone());
     eprintln!(
         "lamp-control: {}",
         if pair_cue {

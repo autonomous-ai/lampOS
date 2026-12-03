@@ -1726,12 +1726,8 @@ impl Shared {
 
     /// The ROS-style layer's own parts, once: its feeds (one for the lamp,
     /// reading the privacy switch as the door does), the bus a client's own
-    /// topics go on, and the router of service calls.
-    pub fn set_ros_layer(
-        self: &Arc<Self>,
-        bus: Option<lamp_bus::Bus>,
-        router: Arc<dyn crate::ros::session::Router>,
-    ) {
+    /// topics go on, (each connection's services are made with its own door ops).
+    pub fn set_ros_layer(self: &Arc<Self>, bus: Option<lamp_bus::Bus>) {
         let weak = Arc::downgrade(self);
         let private: crate::ros::feeds::Private =
             Arc::new(move || weak.upgrade().is_none_or(|shared| shared.is_private()));
@@ -1745,7 +1741,6 @@ impl Shared {
             feeds,
             private,
             bus,
-            router,
         });
     }
 
@@ -1887,8 +1882,11 @@ impl Shared {
             lamp,
             quiet,
             private: layer.private.clone(),
+            // One set of services to each connection, given the connection's
+            // own door ops: the body lease they take is given back through
+            // them.
+            router: Arc::new(crate::ros::services::Services::new(ops.clone())),
             ops,
-            router: layer.router.clone(),
             feeds: layer.feeds.clone(),
             bus: layer.bus.clone(),
             reread: crate::ros::channels::REREAD_EVERY,

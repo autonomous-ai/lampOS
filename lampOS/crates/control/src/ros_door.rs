@@ -130,24 +130,6 @@ pub struct Layer {
     pub feeds: std::sync::Arc<crate::ros::feeds::Feeds>,
     pub private: crate::ros::feeds::Private,
     pub bus: Option<lamp_bus::Bus>,
-    pub router: std::sync::Arc<dyn crate::ros::session::Router>,
-}
-
-/// The router until the service router lands: every call fails, as the kit's
-/// service that is not there does.
-pub struct NotYet;
-
-impl crate::ros::session::Router for NotYet {
-    fn call<'a>(
-        &'a self,
-        _: &'a dyn DoorOps,
-        service: &'a str,
-        _: Value,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send + 'a>>
-    {
-        let said = format!("{service}: not yet");
-        Box::pin(async move { Err(said) })
-    }
 }
 
 /// The longest an op's `done` is waited for after its reply, in seconds.
