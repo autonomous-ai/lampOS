@@ -177,6 +177,22 @@ It lists feature names and notes missing capabilities the guide relies on. Older
 may report features unknown. These notes alone do not fail the check; advertised features
 are not proof that a physical action works.
 
+## `sim` · A simulated lamp, with no lamp
+
+Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
+your programs at it. Run it in one terminal, paste its line in another:
+
+```sh
+lm sim                                   # prints: export LAMP=127.0.0.1:51234
+export LAMP=127.0.0.1:51234              # in a second terminal: the line it printed
+lm doctor
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'    # a clap, for a program listening
+```
+
+It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
+moves or speaks. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
+makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
 ## `deploy` · Put a program on the lamp
 
 Save this as `heartbeat.py`; it prints once a second without moving or speaking.
