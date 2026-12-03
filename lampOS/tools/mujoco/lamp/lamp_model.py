@@ -19,6 +19,12 @@ SIGN = [1.0, 1.0, 1.0, 1.0, -1.0]
 STAND = [2028.0, 2621.0, 2558.0, 2085.0, 1817.0]
 COUNTS_A_TURN = 4096.0
 SERVO_MAX_DPS = 250.0                                # hal SERVO_MAX_DPS (the STS3215)
+# Each joint's stop, degrees either side of home. The base's turn, the head's roll and its pitch take a servo's whole turn
+# (counts 0..4095): lamp-body bounds those goals (its reach, the reach map, each servo's own range), and the map lets a held
+# lamp take them past 90 (yaw to +100, roll to -100, pitch to -97.5; a +-90 stop held the base at 90, oc34). The shoulder
+# and the elbow keep +-90, their stand-in for the arm's own stop: the body's reach for them is inside it (-28 to +87), and a
+# limp arm falls against it as on the lamp. build_assets.py writes the same ranges into lamp.xml.
+JOINT_LIMIT_DEG = {"base_yaw": 180.0, "base_pitch": 90.0, "elbow_pitch": 90.0, "wrist_roll": 180.0, "wrist_pitch": 180.0}
 FORCE_LIMIT = 3.0                                    # N.m, the URDF's placeholder effort (STS3215 stall is about 3 N.m at 12 V; ASSUMED)
 
 
@@ -54,11 +60,11 @@ class LampModel:
         """counts: {joint name: counts} or a list of 5 in servo order; any joint left out keeps its goal."""
         items = counts.items() if isinstance(counts, dict) else zip(SERVO_JOINT, counts)
         for name, c in items:
-            i = SERVO_JOINT.index(name); self.goal_deg[i] = max(-90.0, min(90.0, counts_to_deg(i, float(c))))
+            i = SERVO_JOINT.index(name); lim = JOINT_LIMIT_DEG[name]; self.goal_deg[i] = max(-lim, min(lim, counts_to_deg(i, float(c))))
 
     def set_degrees(self, deg):
         items = deg.items() if isinstance(deg, dict) else zip(SERVO_JOINT, deg)
-        for name, v in items: self.goal_deg[SERVO_JOINT.index(name)] = max(-90.0, min(90.0, float(v)))
+        for name, v in items: lim = JOINT_LIMIT_DEG[name]; self.goal_deg[SERVO_JOINT.index(name)] = max(-lim, min(lim, float(v)))
 
     def step(self, dt):
         """Advance dt seconds; the commanded angle moves toward the goal at most SERVO_MAX_DPS (MuJoCo's position actuator has no speed cap)."""
