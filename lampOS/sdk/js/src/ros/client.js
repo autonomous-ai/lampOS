@@ -11,6 +11,8 @@ const TOKEN = /^[a-z][a-z0-9_]{0,31}$/;
 const FOLDER_NAMES = new Set(['subs', 'latest', 'pubs', 'declaration']);
 const MOST_TOPIC_BYTES = 96;
 const ROOM_WITHIN_MS = 10_000;
+const SERVICES_GRACE_MS = 250;  // how long connect() waits past the topics for the lamp's advertiseServices
+const SERVICES_WAIT_MS = 2000;   // how long a call to a service not heard of waits for the lamp's advertiseServices
 
 function checkTopic(name) {
   if (typeof name !== 'string') throw new TypeError(`a topic is a name such as 'room/presence', not ${typeof name}`);
@@ -151,13 +153,19 @@ export class Ros {
     this.trace = null;
     this.advertised = false;
     this.offered = false;
+    this.grace = null;                // the timer of connect()'s short wait for advertiseServices
     this.ready = new Promise((resolve) => { this.becameReady = resolve; });
+    // The services come in their own frame, which a lamp may send late, or (a door before nine's change, with no service granted) never:
+    // the connection is ready without them, and a call to a service not heard of yet waits for that frame (`call`).
+    this.servicesCame = new Promise((resolve) => { this.becameOffered = resolve; });
     ws.on('message', (data, isBinary) => this.onMessage(data, isBinary));
     ws.on('close', (code, reason) => this.finish(new NotConnected(`the connection to the lamp ended${reason?.length ? `: ${reason}` : ''}`)));
     ws.on('error', () => {});
   }
 
-  // Waits for serverInfo and the first advertise and advertiseServices: what `topics()` and `services()` need.
+  // Waits for serverInfo, the first advertise and advertiseServices: what `topics()` and `services()` need. A lamp with no service granted
+  // may send an empty advertiseServices, or (an older door) none: then it is ready SERVICES_GRACE_MS after the topics, `services()` is
+  // empty, and a call waits a moment for the services to come (`call`).
   async open(timeoutMs = 5000) {
     const timer = new Promise((_, reject) => setTimeout(() => reject(new Timeout(`the bridge did not describe itself within ${timeoutMs / 1000} s`)), timeoutMs));
     timer.catch(() => {});
@@ -330,6 +338,8 @@ export class Ros {
     }
     const payload = encode(request, 'the request');
     this.checkOpen();
+    // Not offered yet: the lamp's advertiseServices may still be coming; wait for it a moment (never past `timeout`), then say so.
+    if (!this.offered && !this.serviceOf.has(service)) await this.offering(Math.min(SERVICES_WAIT_MS, timeout ?? SERVICES_WAIT_MS));
     const id = this.serviceOf.get(service);
     if (id === undefined) throw new UnknownService(unknown('service', service, this.serviceOf.keys(), 'ros.services()'));
     const callId = this.next.call;
@@ -345,6 +355,14 @@ export class Ros {
       clearTimeout(timer);
       this.calls.delete(callId);
     }
+  }
+
+  // Waits up to `ms` for the lamp's advertiseServices (or the connection's end); never throws.
+  async offering(ms) {
+    let timer;
+    await Promise.race([this.servicesCame, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+    clearTimeout(timer);
+    this.checkOpen();
   }
 
   // ---------------------------------------------------------------- the connection
@@ -390,7 +408,7 @@ export class Ros {
       case 'status': this.said.push({ at: Date.now(), level: message.level, text: String(message.message ?? '') }); if (this.said.length > 64) this.said.shift(); break;
       case 'advertise': for (const channel of message.channels ?? []) this.onAdvertise(channel); this.advertised = true; this.maybeReady(); break;
       case 'unadvertise': for (const id of message.channelIds ?? []) this.onUnadvertise(id); break;
-      case 'advertiseServices': for (const service of message.services ?? []) { this.services_.set(service.id, service); this.serviceOf.set(service.name, service.id); } this.offered = true; this.maybeReady(); break;
+      case 'advertiseServices': for (const service of message.services ?? []) { this.services_.set(service.id, service); this.serviceOf.set(service.name, service.id); } this.offered = true; this.becameOffered(); this.maybeReady(); break;
       case 'unadvertiseServices': for (const id of message.serviceIds ?? []) { const s = this.services_.get(id); if (s) this.serviceOf.delete(s.name); this.services_.delete(id); } break;
       case 'serviceCallFailure': {
         const call = this.calls.get(message.callId);
@@ -401,7 +419,13 @@ export class Ros {
     }
   }
 
-  maybeReady() { if (this.advertised && this.offered && this.info) this.becameReady(); }
+  // Ready with serverInfo, the first advertise and the services; a lamp that has said the first two and not the services (a door with no
+  // service granted, before it always sent an empty list) is ready SERVICES_GRACE_MS later without them.
+  maybeReady() {
+    if (!this.advertised || !this.info) return;
+    if (this.offered) { clearTimeout(this.grace); this.becameReady(); return; }
+    this.grace ??= setTimeout(() => this.becameReady(), SERVICES_GRACE_MS);
+  }
 
   onAdvertise(channel) {
     if (typeof channel?.topic !== 'string' || !Number.isInteger(channel.id)) return;
@@ -443,6 +467,8 @@ export class Ros {
     for (const state of this.topics_.values()) for (const inbox of state.inboxes) inbox.end(why);
     for (const call of this.calls.values()) call.reject(why);
     for (const w of this.idle.splice(0)) w(why);
+    this.becameOffered();
+    clearTimeout(this.grace);
     this.openFailed?.(why);
   }
 }

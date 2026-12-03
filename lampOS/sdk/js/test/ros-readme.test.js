@@ -12,7 +12,7 @@ const commands = readme.slice(readme.indexOf('### The `lamp` command'));
 
 test('every public call of Ros, Glow, SlowTask and Subscription is in the bus section', () => {
   const internal = new Set(['constructor', 'open', 'checkOpen', 'kindOf', 'attach', 'appear', 'detach', 'sync', 'control', 'write', 'onMessage', 'onText',
-    'maybeReady', 'onAdvertise', 'onUnadvertise', 'onBinary', 'finish', 'lampNow', 'ask', 'renew', 'forget', 'replaced', 'end', 'toString', 'loop']);
+    'maybeReady', 'offering', 'onAdvertise', 'onUnadvertise', 'onBinary', 'finish', 'lampNow', 'ask', 'renew', 'forget', 'replaced', 'end', 'toString', 'loop']);
   for (const cls of [ros.Ros, ros.Glow, ros.SlowTask, ros.Subscription]) {
     for (const name of Object.getOwnPropertyNames(cls.prototype)) {
       if (internal.has(name)) continue;
