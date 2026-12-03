@@ -236,6 +236,23 @@ reference are Builder #3's.
   a Mac under tmux or SSH (TMUX, SSH_CONNECTION, SSH_TTY) with No route to host gives the SSH
   tunnel (`ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>`, then LAMP=127.0.0.1:8765); the
   tests run as a shell under neither.
+- **lm sim as a lamp, and #9566's holds (0.1.49, 3 Dec night):** the simulated body refuses a move
+  past the product's reach (counts each side of standing: yaw 250, shoulder and elbow 350, head
+  roll and pitch 200; `PRODUCT_REACH`, crates/body moves::FARTHEST), dropped as it is read in the
+  body's words (`a move this body cannot play: move "far": frame 1 takes joint 2 341 counts,
+  farther than 250, this lamp's yaw reach (--reach)`). lm sim runs a deployed program as
+  `python -I -S` with only the lamp library (lamp and its websockets, linked into `.python`) on
+  its path, site's `exit()` put back. `lm skill` on lm sim says it runs no Physical Skills. Its
+  pages have one Content-Type. Its actions/call serves the light's seven functions in the
+  executive's words (light.rs), and actions/tools lists them. A forked process keeps what the
+  library holds per process (`client._Process`: the run's nonce, lights' numbers, connections,
+  the owner and default locks) apart, found by pid where used, never in a fork callback: its
+  lights take claims of their own; a parent's connection used there raises NotConnected saying
+  whose it is, `closed` is True there and `close()` only lets go of its socket's descriptor; its
+  `lamp.connect()` makes its own default. Silent think slow sends `say: false`; refused by a
+  bridge's old parser ("expected {task: string}", exactly), it goes again as {task}, a
+  `lamp.LampWarning` (in lm slow, a first `note:` line or `{"note"}`) said before; nothing else
+  is resent. The tunnel hint keeps the lamp's own port.
 - **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
   lamp's library (serverInfo's `library_version`, else its /pip/ wheel's name, as `lm doctor`
   reads it) is older than this one, `lamp.deploy` and `lm deploy` send this library's package and

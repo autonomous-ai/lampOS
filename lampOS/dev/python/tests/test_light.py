@@ -436,8 +436,8 @@ def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
     checked = lamp.client.Lamp._held_elsewhere
     together = threading.Barrier(2, timeout=1.0)
 
-    def check_then_meet(self, source):
-        checked(self, source)
+    def check_then_meet(self, source, here):
+        checked(self, source, here)
         try:
             together.wait()  # both past the check at once, if they can be
         except threading.BrokenBarrierError:
@@ -634,10 +634,9 @@ def test_two_programs_never_share_a_claim_on_the_ring(bridge):
 def test_a_claims_name_keeps_within_the_bodys_source_bounds(monkeypatch):
     # crates/body moves.rs Source: 1 to 64 bytes, no control characters. A 64-byte owner is cut at
     # a character's edge to leave room for the run and the number.
-    monkeypatch.setattr(lamp.client, "_RUN", "3fa9c1")
     owner = "skill:" + "é" * 29  # 64 bytes
     for number in (1, 12, 123456789):
-        name = lamp.client._claim_name(owner, number)
+        name = lamp.client._claim_name(owner, number, "3fa9c1")
         assert len(name.encode()) <= 64 and name.endswith(f"#3fa9c1-{number}")
         assert name.startswith("skill:é") and not any(char.isprintable() is False for char in name)
-    assert lamp.client._claim_name("skill:red", 2) == "skill:red#3fa9c1-2"
+    assert lamp.client._claim_name("skill:red", 2, "3fa9c1") == "skill:red#3fa9c1-2"

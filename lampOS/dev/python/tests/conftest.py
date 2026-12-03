@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-import itertools
+import os
 import re
 import sys
 import time
@@ -165,8 +165,9 @@ def no_default_lamp(monkeypatch):
     asked for, and no file of its own (whatever ran pytest), so its moves are named "move"."""
     lamp._default = None
     monkeypatch.setattr(lamp.client, "_move_names", set())
-    monkeypatch.setattr(lamp.client, "_glow_numbers", itertools.count(1))
-    monkeypatch.setattr(lamp.client, "_RUN", "a1b2c3")  # this run's nonce, known to the tests
+    # This process's run as a fresh program has it, its nonce known to the tests, its lights
+    # counted from 1 (lamp.client._Process: kept for each process, found by its pid).
+    monkeypatch.setitem(lamp.client._processes, os.getpid(), lamp.client._Process(os.getpid(), "a1b2c3"))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
     for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH

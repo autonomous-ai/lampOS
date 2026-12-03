@@ -332,7 +332,7 @@ def test_fast_and_slow_think(capsys, bridge, at):
     assert lm(capsys, "fast", "A warm hello", "--lamp", at) == (0, "Time for a short walk.\n", "")
     FakeAgent(bridge)
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
-    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n{cli._SLOW_SAYS_IT}\n")
+    assert (code, out) == (0, f"queued\nstarting\nworking\nstep 1: call web_search\nstep 2: reply\n{ANSWER}\n")  # no note: it takes say
 
 
 def test_slow_displays_agent_progress_words_and_keeps_them_in_json(capsys, bridge, at, monkeypatch):
@@ -378,9 +378,9 @@ def test_slow_says_how_long_its_task_has_been_at_it(capsys, bridge, at, monkeypa
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--lamp", at)
     lines = out.splitlines()
     assert code == 0 and lines[:5] == ["queued", "starting", "working", "step 1: call web_search", "step 2: reply"]
-    ticks = lines[5:-2]
+    ticks = lines[5:-1]
     assert 2 <= len(ticks) <= 4 and all(re.fullmatch(r"working, \d+ s", tick) for tick in ticks), lines
-    assert lines[-2:] == [ANSWER, cli._SLOW_SAYS_IT]  # and, once, the note on a lamp that says it anyway
+    assert lines[-1] == ANSWER  # and no note: a lamp that takes say says nothing it wasn't asked to
     code, out, _ = lm(capsys, "slow", "Check tomorrow's weather", "--json", "--lamp", at)
     states = [json.loads(line)["state"] for line in out.splitlines() if '"state"' in line]
     assert states[:3] == ["queued", "starting", "working"]
@@ -448,12 +448,13 @@ def test_move_says_when_the_body_dropped_it_and_why(capsys, bridge, at):
 
 def test_move_says_a_joint_asked_past_its_reach(capsys, bridge, at):
     # FT-10: +12 degrees of the head's pitch said "over" and moved nothing. The body keeps each
-    # joint to its reach (body/limits): lm says which frame asks more, and of which joint.
+    # joint to its reach (body/limits): lm says which frame asks more, and of which joint. (15 degrees
+    # up, past the gaze's 13.2, is within the 200 counts a move may take the pitch: 20 a lamp refuses.)
     FakeBody(bridge)
-    code, out, err = lm(capsys, "move", "[[0,0,0,0,0],[20,5,15,0,0],[0,0,0,0,0]]", "--step-ms", "750", "--lamp", at)
+    code, out, err = lm(capsys, "move", "[[0,0,0,0,0],[15,5,15,0,0],[0,0,0,0,0]]", "--step-ms", "750", "--lamp", at)
     assert (code, out) == (0, "played move, each joint as far as it reaches\n")
     assert err == (
-        "lm: frame 1 asks head_pitch for 20.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): "
+        "lm: frame 1 asks head_pitch for 15.0° up, past its reach on this lamp (1.3° down to 13.2° up from standing): "
         "it goes only as far as it reaches\n"
         "lm: frame 1 asks head_roll for +5.0°, past its reach on this lamp (-0.1° to +0.1° from standing): "
         "it goes only as far as it reaches\n"
