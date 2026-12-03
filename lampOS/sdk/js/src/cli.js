@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Lamp, SPEAKER_RATES, wavSamples } from './client.js';
 import { find } from './discovery.js';
-import { Keyring } from './keys.js';
+import { Keyring, oldPairingIsForgotten } from './keys.js';
 import { PORT } from './schema.js';
 import { fake } from './fake.js';
 
@@ -52,6 +52,17 @@ const [command, arg, third, fourth] = positionals;
 
 const running = (app) => (app.stopped || app.started === false ? 'stopped' : 'running');
 
+// 'alive' (it answers hello), the refusal's code ('unpaired', 'wrong_lamp', ...) or 'unknown' (no answer).
+async function oldPairingIs(old, keyring) {
+  try {
+    const lamp = await Promise.race([Lamp.connect(old.lamp, { keyring }), new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 8000))]);
+    await lamp.close();
+    return 'alive';
+  } catch (refused) {
+    return refused.code || 'unknown';
+  }
+}
+
 async function main() {
   if (values.help || command === 'help') {
     console.log(USAGE);
@@ -71,8 +82,28 @@ async function main() {
       }
       ({ host, port } = lamps[0]);
     }
-    const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name });
+    const keyring = new Keyring();
+    const before = keyring.pairings();
+    const pairing = await Lamp.pair(arg, host, { pin, port, name: values.name, keyring });
     console.log(`paired with ${pairing.lamp} (${pairing.name}) as ${pairing.client}: ${pairing.grants.join(', ')}`);
+    // An older pairing at the same address is asked (a hello). It is removed only when the lamp says this computer is no longer paired with it
+    // (`unpaired`), or, at a loopback host, when another lamp answers there now (`wrong_lamp`: a virtual lamp that restarted). A pairing that
+    // still answers (a relay to a real lamp), that does not answer, or whose address another lamp took on a LAN (it may have moved) is kept.
+    for (const old of Object.values(before)) {
+      if (old.host !== host || old.port !== port || old.lamp === pairing.lamp) continue;
+      const verdict = await oldPairingIs(old, keyring);
+      const hint = `(\`lamp unpair ${old.lamp}\` removes it)`;
+      if (verdict === 'alive') {
+        console.log(`kept the old pairing with ${old.lamp}: it still answers at ${host}:${port} ${hint}`);
+      } else if ((verdict === 'unpaired' || verdict === 'wrong_lamp') && oldPairingIsForgotten(verdict, host)) {
+        keyring.forget(old.lamp);
+        console.log(`replaced the old pairing with ${old.lamp} (${verdict === 'unpaired' ? 'it says this computer is no longer paired with it' : 'another lamp answers at that address now'})`);
+      } else if (verdict === 'wrong_lamp') {
+        console.log(`kept the old pairing with ${old.lamp}: another lamp answers at ${host}:${port} now, and ${old.lamp} may have moved ${hint}`);
+      } else {
+        console.log(`kept the old pairing with ${old.lamp}: it did not answer at ${host}:${port} ${hint}`);
+      }
+    }
   } else if (command === 'fake') {
     return fake({ every: Number(values.every ?? 10), cycles: values.cycles === undefined ? undefined : Number(values.cycles), everything: Boolean(values.everything), hands: Boolean(values.hands) });
   } else if (command === 'speaker' && arg) {

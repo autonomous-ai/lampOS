@@ -78,6 +78,20 @@ class Pairing:
     extra: dict = field(default_factory=dict)
 
 
+def is_loopback(host: str) -> bool:
+    """A name or address of this computer itself: where one host and port is one lamp (the container or a relay's near end)."""
+    host = host.strip("[]").lower()
+    return host == "localhost" or host == "::1" or host.startswith("127.")
+
+
+def old_pairing_is_forgotten(code: str, host: str) -> bool:
+    """Whether an older pairing's refusal (`code`) at `host` lets `lamp pair` remove it. `unpaired`: the lamp itself says this computer
+    is no longer paired with it, anywhere. `wrong_lamp`: another certificate answers at the address: only at a loopback host, where the
+    address is one lamp (a virtual lamp that restarted). On a LAN the old lamp may simply have moved (DHCP gave its address to another):
+    its pairing is kept."""
+    return code == "unpaired" or (code == "wrong_lamp" and is_loopback(host))
+
+
 class Keyring:
     """This computer's key and pairings, in `folder`."""
 
