@@ -89,8 +89,13 @@ design says.
   on with those it read up to 200 ms before): a message a client sends after
   the bridge took on any client's subscribe reaches that subscriber (rc2's
   tutorial 04 lost one `listen` in twenty). A topic no channel had is
-  advertised to every client at its first message, the bus read at once
-  (reads one at a time, in order), not at the next 2 s read: tutorial 04's
+  advertised to every client at its first message, the bus read at once,
+  not at the next 2 s read, by the bridge's one scanner (`scanning`, which
+  reads every 2 s too): a client's first message asks it
+  (`Shared::scan_soon`), one read runs at a time and at most one more waits
+  however many ask, the bridge owns it and ends it when it stops, and a
+  client owns none (a review's probe: 64 first messages while a read was
+  slow had left 64 reads behind a gone client). Tutorial 04's
   `listen` begins a median 24 ms after its first publish (200 runs here;
   0.8 to 1.8 s on a lamp before). Any topic but
   `camera/image`, the eyes' own (what it names is a file the bridge reads),
@@ -277,7 +282,7 @@ design says.
     cargo build --offline --locked -p lamp-bridge                            # ok
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
-    cargo test --offline --locked -p lamp-bridge                             # 39 unit + 2 cli + 48 end-to-end + 1 reference-examples, all pass
+    cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 48 end-to-end + 1 reference-examples, all pass
     bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
