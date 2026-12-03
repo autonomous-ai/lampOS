@@ -29,10 +29,13 @@ thái chuyển giao không được đổi. Agent làm tiếp sẽ chặn câu t
 Failed/stopped/needs-input không trở thành câu trả lời finished. Thiếu bằng
 chứng thì không đoán từ lời bước trên bus.
 
-Chỉ thử lại lỗi xung đột phiên bản rõ ràng, tối đa ba lần mỗi giai đoạn. Mất
-phản hồi prepare thì báo lỗi, không gửi lại. Mất/phản hồi confirm sai định
-dạng thì lỗi ghi đúng kho/việc và vẫn theo dõi vì việc có thể đã bắt đầu.
-Không tự gửi lại khi lỗi mạng hoặc `unknown`.
+Chỉ thử lại lỗi xung đột phiên bản rõ ràng bằng guard mới, tối đa ba lần mỗi
+giai đoạn. Confirm mà Tasks trả `uncertain` (biên nhận của kho đến muộn nên có
+thể đã ghi) được gửi lại nguyên văn trong ba lần đó, như Voice, để Tasks trả
+lại kết quả cũ nếu đã ghi. Mất phản hồi prepare thì báo lỗi, không gửi lại.
+Mất/phản hồi confirm sai định dạng, hoặc vẫn `uncertain` sau ba lần gửi, thì
+lỗi ghi đúng kho/việc và vẫn theo dõi vì việc có thể đã bắt đầu. Không tự gửi
+lại khi lỗi mạng hoặc `unknown`.
 
 Khi Tasks báo chuyển giao chưa chắc chắn với `code:"start_checking"`, Tasks
 vẫn đang kiểm tra lần khởi chạy ban đầu. Cầu nối báo `starting` và tiếp tục
@@ -55,10 +58,10 @@ khôi phục bộ theo dõi hay phát lại sự kiện. Chế độ phát tri�
 Mục tiêu nhận việc khi đã khởi động: dưới 250 ms từ yêu cầu WebSocket đến
 phản hồi xác nhận bền vững; thời gian agent tách riêng. Kiểm thử máy chủ dùng
 socket Tasks giả cục bộ, đo lần đầu/lặp lại và đường WebSocket, kiểm tra đổi
-kho, xung đột, mất xác nhận, câu trả lời cũ, giới hạn, ngắt kết nối, quá tải,
-dừng dịch vụ. Không dùng khóa thật, mạng ngoài, mô hình hay đèn. Vẫn cần lượt
-được phép trên đèn: lần đầu/lặp lại, thời gian đến câu trả lời, phụ thuộc chậm
-và nhận lời nói bình thường khi có tải.
+kho, xung đột, mất xác nhận hoặc xác nhận `uncertain`, câu trả lời cũ, giới
+hạn, ngắt kết nối, quá tải, dừng dịch vụ. Không dùng khóa thật, mạng ngoài, mô
+hình hay đèn. Vẫn cần lượt được phép trên đèn: lần đầu/lặp lại, thời gian đến
+câu trả lời, phụ thuộc chậm và nhận lời nói bình thường khi có tải.
 
 Tái sử dụng giao thức Voice/Tasks hiện hành, mã bền vững và đọc quan sát chính
 xác; không thêm bộ điều phối việc. SDK máy tính cũ và runtime V1 không phải

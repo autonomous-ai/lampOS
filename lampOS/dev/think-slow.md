@@ -44,11 +44,15 @@ the agent working again suppresses an earlier idle answer. Failed/stopped/
 needs-input observations never produce a finished answer. Missing or invalid
 proof is not replaced with bus step words.
 
-Only explicit revision conflicts retry, at most three attempts per phase.
-A lost preparation response returns an error without retrying it. A lost or
-malformed confirmation response names the exact store/task in the error and
-keeps its watcher: the task may already have started. `unknown` does not mean
-safe to submit again. Do not retry a task automatically on transport failure.
+Only explicit revision conflicts retry with a fresh guard, at most three
+attempts per phase. A confirmation Tasks answers `uncertain` (its store’s
+receipt was late, so it may have committed) is sent again unchanged within
+those three, as Voice does, so Tasks gives back the original result if it
+committed. A lost preparation response returns an error without retrying it.
+A lost or malformed confirmation response, or one still `uncertain` after three
+sends, names the exact store/task in the error and keeps its watcher: the task
+may already have started. `unknown` does not mean safe to submit again. Do not
+retry a task automatically on transport failure.
 
 When Tasks reports an uncertain dispatch with `code:"start_checking"`, it is
 still checking the original start. The bridge reports `starting` and keeps
@@ -80,8 +84,9 @@ The target for warm service admission is below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
 local fake Tasks sockets. They cover store changes, explicit conflicts, lost
-confirmation, stale answers, answer bounds, client disconnect, overload and
-shutdown. No external service, real credential, model or lamp is used.
+and `uncertain` confirmations, stale answers, answer bounds, client disconnect,
+overload and shutdown. No external service, real credential, model or lamp is
+used.
 
 An authorized lamp run still needs first-use and repeated admission timing,
 agent-to-final-event timing, slow dependencies and normal voice intake under
