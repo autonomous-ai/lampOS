@@ -364,8 +364,6 @@ connects at `ws://lamp-1a2b.local:8765` (integration later).
 
 - [Reference](reference/): every topic and service, generated from the lamp's sources.
 - [Concepts](concepts.md): body, senses and brains; topics and services; who talks to whom.
-- [Quick card](QUICKCARD.md): the kit on one page.
-- [Hackathon runbook](HACKATHON.md): organiser and team checklists.
 - [The `lm` command guide](cli.md): every command.
 - **Coming later:** the skills framework and the simulator. Links to those components elsewhere in
   the checkout do not make them part of this release.
