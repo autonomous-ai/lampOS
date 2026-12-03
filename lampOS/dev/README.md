@@ -79,7 +79,9 @@ bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 
 More in [Concepts](concepts.md).
 
-## Part 1: the `lm` command
+## Part 1: CLI
+
+The `lm` command: no code, about 5 minutes each.
 
 1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
 2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
@@ -89,7 +91,9 @@ More in [Concepts](concepts.md).
 6. [Think](tutorials/cli/06-think.md): ask the fast model and the slow agent.
 7. [Mirror](tutorials/cli/07-mirror.md): watch the lamp live in your browser.
 
-## Part 2: Python
+## Part 2: Code
+
+Python, step by step: each step does in code what its CLI twin did.
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -101,7 +105,7 @@ More in [Concepts](concepts.md).
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
 9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
-## Part 3: Showcase programs
+## Part 3: Programs
 
 Six complete programs, simple to advanced. Read them, run them, change them.
 
