@@ -308,9 +308,10 @@ pub enum Group {
     Installed,
     /// Made on this lamp by its person ([`MADE_HERE`]).
     MadeHere,
-    /// Pushed from a paired computer (`lamp skill push`), in the pushed
-    /// folder beside the lamp's own: its `.pushed.json` says so. Not
-    /// removed or turned off from the page; `camera_allowed` is the owner's
+    /// Pushed from a paired computer (`lamp skill push`) or the developer
+    /// kit (`lm skill push`), in the pushed folder beside the lamp's own: its
+    /// `.pushed.json` says so. Not turned off from the page, and removed
+    /// from it only when the kit pushed it; `camera_allowed` is the owner's
     /// yes to its seeing the picture.
     Pushed,
 }
@@ -705,7 +706,10 @@ pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Ve
                 client: cut(&from.client, 64),
             });
             listed.group = Group::Pushed;
-            listed.can_remove = false;
+            // A computer's push is removed from that computer; one the
+            // developer kit pushed, from the page too (the manage helper's
+            // `remove` takes it off the pushed folder).
+            listed.can_remove = from.client == lamp_skills::package::KIT_CLIENT;
             listed.can_turn_off = false;
             listed.sha256 = None;
             listed.camera_allowed = listed
@@ -742,10 +746,26 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
         .filter(|name| lamp_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let (folder, loaded) = lamp_skills::load_each(&places.folder)
+    let Some((folder, loaded)) = lamp_skills::load_each(&places.folder)
         .into_iter()
         .find(|(folder, _)| folder.file_name() == Some(std::ffi::OsStr::new(name)))
-        .ok_or_else(|| format!("no skill {name} on this lamp"))?;
+    else {
+        // A skill the developer kit pushed, in the pushed folder, as its
+        // row says it may be removed ([`pushed_rows`]): the helper takes
+        // it off there. Never a computer's push, which its computer removes.
+        let pushed = pushed_dir(places).join(name);
+        if fs::symlink_metadata(&pushed).is_ok_and(|meta| meta.is_dir())
+            && lamp_skills::package::kit_pushed(&pushed)
+        {
+            return changed(
+                places,
+                "skills.remove",
+                &json!({ "remove": name }),
+                ASK_TIMEOUT,
+            );
+        }
+        return Err(format!("no skill {name} on this lamp"));
+    };
     if row(&folder, loaded, None, places.addons).group == Group::Core {
         return Err(format!(
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
@@ -2283,6 +2303,84 @@ pub mod tests {
         ] {
             assert!(!gates(cloud, page), "{cloud:?} {page:?}");
         }
+    }
+
+    /// A skill the developer kit pushed (#9418) may be removed from the page:
+    /// its row says so, and the manage helper takes it off the pushed
+    /// folder. A computer's push stays its computer's to remove.
+    #[test]
+    fn a_skill_the_developer_kit_pushed_is_listed_removable_and_removed_from_the_page() {
+        let places = places("kit-remove");
+        let dev = places.folder.with_file_name("skills-dev");
+        let pushed_places = Places {
+            folder: dev.clone(),
+            ..places.clone()
+        };
+        for (name, client) in [("kit-wave", "kit"), ("mac-wave", "c_1")] {
+            skill(
+                &pushed_places,
+                name,
+                name,
+                "",
+                "kind = \"installable\"\nversion = \"0.1.0\"\n[permissions]\nbody = true",
+            );
+            fs::write(
+                dev.join(name).join(".pushed.json"),
+                format!(r#"{{"computer":"x","client":"{client}","sha256":"ab","at_unix_ms":1}}"#),
+            )
+            .unwrap();
+        }
+        let rows = listed(&places);
+        let of = |name: &str| {
+            rows.iter()
+                .find(|row| row["name"] == name)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(of("kit-wave")["can_remove"], true);
+        assert_eq!(of("mac-wave")["can_remove"], false);
+        // The manage helper as the product runs it, with the pushed folder.
+        let _ = fs::remove_file(&places.manage);
+        let listener = std::os::unix::net::UnixListener::bind(&places.manage).unwrap();
+        let folder = places.folder.clone();
+        let state = places.off.parent().unwrap().to_path_buf();
+        let push = places.folder.with_file_name("push");
+        let key = places.folder.with_file_name("key.pub");
+        let pushed = dev.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let _ = lamp_skills::package::asked(
+                    &folder,
+                    &folder.join("no-made"),
+                    &state,
+                    lamp_skills::package::ASKED_LOCK_WAIT,
+                    None,
+                    Some(lamp_skills::package::Pushes {
+                        dev: &pushed,
+                        push: &push,
+                        asker: lamp_skills::package::Asker::App,
+                        key_file: &key,
+                        kit: None,
+                    }),
+                    &stream,
+                    &stream,
+                );
+            }
+        });
+        let page = remove(&places, &json!({"name": "kit-wave"})).unwrap();
+        assert!(!dev.join("kit-wave").exists());
+        assert!(
+            page["skills"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["name"] != "kit-wave")
+        );
+        assert_eq!(
+            remove(&places, &json!({"name": "mac-wave"})),
+            Err("no skill mac-wave on this lamp".to_owned())
+        );
+        assert!(dev.join("mac-wave").exists());
     }
 
     /// The Skills Store for `places`: a key of its own written where the
