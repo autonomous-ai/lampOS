@@ -41,6 +41,7 @@ import time
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
@@ -164,6 +165,8 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
     sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
+    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build as the lamp's page, for lm mirror "
+                     "(in the lampOS repository: lampOS/dev/mirror/dist)")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
     ls = command("ls", _ls, "every topic, with its type, and every service")
@@ -716,6 +719,15 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
     print("all good: lm ls lists what the lamp has" if not failed else f"{failed} to fix")
 
 
+_SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title>
+<body style="font: 16px/1.5 system-ui; max-width: 34em; margin: 3em auto; padding: 0 1em">
+<h1>The simulated lamp</h1>
+<p>It is running. Mirror, the live page, comes with a real lamp.</p>
+<p>Watch a topic in your terminal: <code>lm echo room/presence</code>. List them all: <code>lm ls</code>.</p>
+<p>With the lampOS repository, Mirror works here too: <code>lm sim --mirror lampOS/dev/mirror/dist</code>.</p>
+"""
+
+
 def _sim(args: argparse.Namespace) -> int:
     """The simulated lamp, lamp.testing's, on this computer until Ctrl-C: the bridge with a lamp's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
@@ -730,6 +742,8 @@ def _sim(args: argparse.Namespace) -> int:
         bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
     except OSError as error:
         return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}", args.json)
+    if args.mirror and not (Path(args.mirror) / "index.html").is_file():
+        raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
@@ -739,6 +753,8 @@ def _sim(args: argparse.Namespace) -> int:
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
+    # What lm mirror opens (the Mac 3 builder, 3 Dec: "not here", a 404): Mirror from a build, else why not.
+    bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else None), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:
