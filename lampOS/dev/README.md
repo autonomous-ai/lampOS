@@ -35,6 +35,10 @@ ok    lampos-kit 0.1.43 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
+**No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
+line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
+microphone or Physical Skills; the rest of this guide works on it.
+
 ## How your lamp works
 
 Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
