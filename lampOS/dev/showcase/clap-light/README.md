@@ -12,6 +12,8 @@ Clap twice, quickly, within an arm's length: the light goes off. Clap twice agai
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
 python main.py
 ```

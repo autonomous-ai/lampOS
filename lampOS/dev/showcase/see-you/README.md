@@ -12,6 +12,8 @@ Stand up to leave after 30 minutes or more at the desk. The lamp turns your way,
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
 python main.py
 ```

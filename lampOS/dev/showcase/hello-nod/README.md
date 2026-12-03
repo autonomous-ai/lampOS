@@ -12,6 +12,8 @@ Come back to your desk after a minute or more. The lamp nods and glows warm for 
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
 python main.py
 ```
