@@ -1723,9 +1723,9 @@ impl Parts for Lamp {
             Op::Play { .. } => Err(waits_for("the door's recorded moves")),
             Op::TurnStart { prompt } => self.turn_start(client, re, prompt.as_deref()),
             // Answered later, off the door's lock ([`Parts::reply`]): never here.
-            Op::AgentTask { .. } => Err(Error::new(
+            Op::AgentTask { .. } | Op::ThinkFast { .. } => Err(Error::new(
                 ErrorCode::BadRequest,
-                "agent.task is answered off the door's lock",
+                "this op is answered off the door's lock",
             )),
             _ => Err(Error::new(ErrorCode::BadRequest, "not an action")),
         }
@@ -1750,6 +1750,18 @@ impl Parts for Lamp {
                 // keeps it from starting (the Reviewer's P2 on #9130).
                 let (ticket, text) = (tasks.ticket(client), text.clone());
                 Ok(Reply::Later(Box::new(move || tasks.start(&ticket, &text))))
+            }
+            // One round trip to lamp-tasks' think socket, up to its model's
+            // wait: off the locks, as an agent task's.
+            Op::ThinkFast { text, system } => {
+                let tasks = self
+                    .agent_tasks
+                    .clone()
+                    .ok_or_else(|| Error::new(ErrorCode::Off, crate::think_fast::OFF))?;
+                let (text, system) = (text.clone(), system.clone());
+                Ok(Reply::Later(Box::new(move || {
+                    crate::think_fast::think(tasks.dir(), &text, system.as_deref())
+                })))
             }
             _ => self.act(client, re, op, now_us).map(Reply::Now),
         }

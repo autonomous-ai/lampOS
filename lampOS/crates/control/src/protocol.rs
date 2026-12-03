@@ -764,6 +764,15 @@ pub enum Op {
     /// lamp's agent").
     #[serde(rename = "agent.task")]
     AgentTask { text: String },
+    /// A short answer from the lamp's chat model (lamp-tasks' think socket):
+    /// `{"text": ...}`. For a computer the owner gave `agent`; never an
+    /// installed app's yet.
+    #[serde(rename = "think.fast")]
+    ThinkFast {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        system: Option<String>,
+    },
     /// The ROS-style session: after the ok the connection speaks Foxglove's
     /// WebSocket protocol (`foxglove.websocket.v1`, JSON text frames) and no
     /// door op any more; the `bus` grant is the owner's yes
@@ -935,7 +944,7 @@ impl Op {
             Self::TurnEnd {} => vec![Grant::Speak],
             // A turn speaks and hears what is said to the lamp.
             Self::TurnStart { .. } => vec![Grant::Speak, Grant::Hear],
-            Self::AgentTask { .. } => vec![Grant::Agent],
+            Self::AgentTask { .. } | Self::ThinkFast { .. } => vec![Grant::Agent],
             Self::Ros {} => vec![Grant::Bus],
             Self::ListenSet { .. } => vec![Grant::Hear],
             // A computer's own software on the lamp, running after it goes:
@@ -1019,6 +1028,9 @@ impl Op {
                 if !base64_of(sig, 64) {
                     return Err("sig: an Ed25519 signature, 64 bytes as base64".to_owned());
                 }
+            }
+            Self::ThinkFast { text, system } => {
+                crate::think_fast::check(text, system.as_deref())?;
             }
             Self::AgentTask { text } => {
                 let chars = text.chars().count();

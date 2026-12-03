@@ -60,4 +60,5 @@ pub mod session;
 pub mod sounds;
 pub mod speaker;
 pub mod task_yes;
+pub mod think_fast;
 pub mod watch;

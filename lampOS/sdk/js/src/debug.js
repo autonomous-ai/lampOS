@@ -20,7 +20,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 export const SECRET = new Set(['proof', 'sig', 'key', 'nonce', 'pin', 'fp', 'value', 'prefix', 'token', 'args', 'result', 'title', 'lines', 'line', 'settings', 'keypoints']);
 // Fields given only as a summary: a said text or a turn's prompt, a pushed
 // skill part's bytes, a camera picture.
-export const SUMMARISED = new Set(['text', 'prompt', 'data', 'jpeg']);
+export const SUMMARISED = new Set(['text', 'prompt', 'data', 'jpeg', 'system']);
 // Every other field the protocol has, printed as it is. A test fails on any
 // field of control.schema.json in none of these, so a new one is decided here,
 // not found later in a log; and at run time a field in none of them prints as
