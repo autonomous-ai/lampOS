@@ -7,8 +7,11 @@ on the service: dispatch, spoken words and completed movement are different outc
 
 Say an exact line:
 
-```console
-$ lm call voice/say '{"text":"Hello from my terminal","exact":true}' --json
+```sh
+lm call voice/say '{"text":"Hello from my terminal","exact":true}' --json
+```
+
+```text
 {"outcome": "spoken"}
 ```
 
@@ -17,8 +20,11 @@ reports that outcome and fails. A timeout does not prove the line was never spok
 
 Stand the lamp fully (100% in the app), clear space around it, then ask for a nod:
 
-```console
-$ lm call body/mood '{"gesture":"nod"}' --timeout 20
+```sh
+lm call body/mood '{"gesture":"nod"}' --timeout 20
+```
+
+```text
 sent: true
 played nod
 ```

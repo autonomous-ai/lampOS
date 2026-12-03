@@ -5,16 +5,22 @@
 Mirror is the lamp's browser page: a live body view, camera, microphone readings,
 topics and service calls. It uses the same bridge as `lm` and Python.
 
-```console
-$ lm mirror
+```sh
+lm mirror
+```
+
+```text
 http://192.168.1.42:8765/
 ```
 
 Expected: your lamp's address and a browser opening it. If none opens, copy the address.
 `lm sim` shows a placeholder page: Mirror comes with a real lamp. To print the address only:
 
-```console
-$ lm mirror --no-open
+```sh
+lm mirror --no-open
+```
+
+```text
 http://192.168.1.42:8765/
 ```
 
