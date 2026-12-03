@@ -6,6 +6,7 @@
 pub mod allow;
 pub mod channels;
 pub mod feeds;
+pub mod publish;
 pub mod rules;
 pub mod services;
 pub mod session;

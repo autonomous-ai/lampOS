@@ -8,14 +8,15 @@
 //! goes through its queue and budget, so a client that does not read costs
 //! the lamp at most the budget, a stalled write ends the connection, and a
 //! silent one is let go.
-use super::allow::{Allow, Kind};
+use super::allow::Allow;
 use super::channels::{self, Channels};
 use super::feeds::{Feeds, Private, Subscription, Update};
+use super::publish;
 use super::wire::{self, Binary, ClientChannel, ClientOp};
 use super::writer::{self, Budget, Heard, Limits, Out};
 use crate::protocol::Grant;
 use futures_util::StreamExt;
-use lamp_bus::{Bus, Declaration, Publisher};
+use lamp_bus::Bus;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -30,8 +31,6 @@ use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 pub const CALLS_AT_ONCE: usize = 16;
 /// How long the writer may drain after the connection ends.
 const DRAIN_WITHIN: Duration = Duration::from_secs(2);
-/// The type a client's own topic is declared as on the bus.
-pub const CLIENT_TYPE: &str = "json";
 const DROPPING: &str = "this client reads more slowly than its topics come: their messages are dropped while 8 MiB wait for it, each late message dropped";
 
 /// A door request run as the connection's client, through the same gates as
@@ -87,16 +86,10 @@ struct Session {
     tasks: JoinSet<()>,
     /// Each subscription by the client's id: its channel and its task.
     subscriptions: HashMap<u32, (u32, tokio::task::AbortHandle)>,
-    /// Each channel the client advertised: its topic and kind, and its
-    /// publisher once a message was sent.
-    publishing: HashMap<u32, Own>,
+    /// The client's own topics (`publish.rs`: its namespace, 20 messages a
+    /// second for the pairing, its caps), one place for every rule.
+    own: publish::Client,
     calls: Arc<Semaphore>,
-}
-
-struct Own {
-    topic: String,
-    kind: Kind,
-    publisher: Option<Publisher>,
 }
 
 /// The connection's whole life, from `serverInfo` to its end.
@@ -127,7 +120,7 @@ where
         budget,
         tasks: JoinSet::new(),
         subscriptions: HashMap::new(),
-        publishing: HashMap::new(),
+        own: publish::Publish::shared(ctx.bus.clone()).client(&ctx.client, &ctx.client),
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         ctx,
     };
@@ -248,7 +241,9 @@ impl Session {
             }
             Ok(ClientOp::Unadvertise(ids)) => {
                 for id in ids {
-                    self.publishing.remove(&id);
+                    if let Err(refused) = self.own.unadvertise(id) {
+                        self.status(wire::ERROR, &refused.to_string()).await?;
+                    }
                 }
             }
             Ok(ClientOp::Other(op)) => {
@@ -295,26 +290,16 @@ impl Session {
     }
 
     /// A client's own topic: only under its own namespace, never one the
-    /// allow-list lists, and only as the bus's rule allows.
+    /// allow-list lists, and only as the bus's rule allows (`publish.rs`).
     async fn advertise(&mut self, channel: ClientChannel) -> Result<(), Ended> {
         if channel.encoding != wire::JSON {
             let why = format!("channel {}: only json is taken", channel.id);
             return self.status(wire::ERROR, &why).await;
         }
-        if self.publishing.contains_key(&channel.id) {
-            let why = format!("channel {} is advertised already", channel.id);
-            return self.status(wire::ERROR, &why).await;
-        }
-        if !self.allow.may_publish(&self.ctx.client, &channel.topic) {
-            let why = format!(
-                "{}: a client advertises only under app/{}/ or demo/",
-                channel.topic, self.ctx.client
-            );
-            return self.status(wire::ERROR, &why).await;
-        }
-        let kind = match channel.lamp_kind.as_deref() {
-            None | Some("event") => Kind::Event,
-            Some("latest") => Kind::Latest,
+        let wanted = match channel.lamp_kind.as_deref() {
+            None => None,
+            Some("event") => Some(publish::Wanted::Event),
+            Some("latest") => Some(publish::Wanted::Latest),
             Some(other) => {
                 let why = format!(
                     "channel {}: lamp_kind is latest or event, not {other}",
@@ -323,15 +308,10 @@ impl Session {
                 return self.status(wire::ERROR, &why).await;
             }
         };
-        self.publishing.insert(
-            channel.id,
-            Own {
-                topic: channel.topic,
-                kind,
-                publisher: None,
-            },
-        );
-        Ok(())
+        match self.own.advertise(channel.id, &channel.topic, wanted) {
+            Ok(()) => Ok(()),
+            Err(refused) => self.status(wire::ERROR, &refused.to_string()).await,
+        }
     }
 
     async fn binary(&mut self, data: &[u8]) -> Result<(), Ended> {
@@ -348,48 +328,9 @@ impl Session {
     }
 
     async fn publish(&mut self, channel: u32, payload: &[u8]) -> Result<(), Ended> {
-        let Some(own) = self.publishing.get_mut(&channel) else {
-            return self
-                .status(
-                    wire::WARNING,
-                    &format!("channel {channel} was not advertised"),
-                )
-                .await;
-        };
-        let Ok(value) = serde_json::from_slice::<Value>(payload) else {
-            let why = format!("a message on {} is not JSON", own.topic);
-            return self.status(wire::WARNING, &why).await;
-        };
-        if own.publisher.is_none() {
-            let Some(bus) = self.ctx.bus.as_ref() else {
-                let why = format!("{}: the bus is not open", own.topic);
-                return self.status(wire::WARNING, &why).await;
-            };
-            let kind = match own.kind {
-                Kind::Latest => lamp_bus::Kind::Latest,
-                Kind::Event => lamp_bus::Kind::Event,
-            };
-            let declaration = Declaration::new(CLIENT_TYPE, 1, kind);
-            match bus.publisher_declared(&own.topic, &declaration, super::feeds::NAME) {
-                Ok(publisher) => own.publisher = Some(publisher),
-                Err(error) => {
-                    let why = format!("{}: {error}", own.topic);
-                    return self.status(wire::WARNING, &why).await;
-                }
-            }
-        }
-        let fault = own
-            .publisher
-            .as_mut()
-            .and_then(|publisher| {
-                publisher
-                    .publish_json(lamp_bus::monotonic_us(), &value)
-                    .err()
-            })
-            .map(|error| format!("{}: {error}", own.topic));
-        match fault {
-            Some(why) => self.status(wire::WARNING, &why).await,
-            None => Ok(()),
+        match self.own.publish(channel, payload) {
+            Ok(()) => Ok(()),
+            Err(refused) => self.status(wire::WARNING, &refused.to_string()).await,
         }
     }
 
