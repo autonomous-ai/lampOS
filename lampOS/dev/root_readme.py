@@ -11,9 +11,9 @@ from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
 ROOT = DEV.parents[1]
-# The banner, a GIF made from the lamp's video (f-banner.mp4, all 5.9 s at 1000 px and 18 fps): GitHub plays
-# a GIF by itself, where a video waits for a click. It is a GitHub upload, posted, so visitors see it.
-GIF = "https://github.com/user-attachments/assets/GIF-PENDING"
+# The banner: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px, 18 fps). GitHub
+# plays a GIF by itself; a video waits for a click.
+GIF = "lampOS/dev/media/banner.gif"
 # The overview this page took over from, as it was (3 Dec 2026).
 BEFORE = "https://github.com/autonomous-ai/lampOS/blob/ad74973ba91725e5c41a35c4eef147ecf265e7cf/README.md"
 LINK = re.compile(r"\]\((?!https?://|#|mailto:|/)([^)]+)\)")
