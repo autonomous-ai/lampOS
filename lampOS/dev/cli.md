@@ -75,6 +75,9 @@ average rate: 12.26 a second (window: 38)
 
 Sends a message on your own topic. **Fake capture.** New topics appear after the two-second rescan. Sent is not confirmed publication; known refusals fail. Native-invalid names fail before sending.
 
+Both `pub` and `call` check JSON before connecting. Quote the whole value, use double
+quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not JSON.
+
 ```console
 $ lm pub demo/hello '{"n":1}'
 sent on demo/hello

@@ -1357,9 +1357,20 @@ def _connect(args: argparse.Namespace, timeout: float = 5.0) -> client.Lamp:
 
 def _json_arg(text: str, what: str) -> Any:
     try:
-        return json.loads(text)
+        value = json.loads(text)
+    except RecursionError:
+        raise _Usage(f"{what} is nested too deeply; use fewer nested arrays or objects") from None
     except ValueError as error:
         raise _Usage(f"{what} is not JSON ({error}); quote it, such as '{{\"n\": 1}}'") from None
+    try:
+        # json.loads accepts NaN, Infinity and overflowing exponents. Reject these before
+        # connecting, including numbers nested inside arrays or objects.
+        client._encode(value, what)
+    except RecursionError:
+        raise _Usage(f"{what} is nested too deeply; use fewer nested arrays or objects") from None
+    except ValueError:
+        raise _Usage(f"{what} must be JSON: use finite numbers or null instead of NaN or Infinity") from None
+    return value
 
 
 def _print_json(value: Any) -> None:

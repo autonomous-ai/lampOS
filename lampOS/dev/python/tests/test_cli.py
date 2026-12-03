@@ -1166,3 +1166,22 @@ def test_busy_sim_port_says_how_to_start_another(capsys, at):
     code, out, err = lm(capsys, 'sim', '--port', at.rsplit(':', 1)[1])
     assert (code, out) == (1, '')
     assert 'run lm sim without --port to choose a free port' in err
+
+
+@pytest.mark.parametrize('command,what', [('pub', 'message'), ('call', 'request')])
+@pytest.mark.parametrize('value', ['NaN', '{"n":Infinity}', '{"n":[-Infinity]}', '{"n":1e9999}'])
+def test_nonfinite_json_fails_before_connecting(capsys, monkeypatch, command, what, value):
+    monkeypatch.delenv('LAMP', raising=False)
+    code, out, err = lm(capsys, command, 'demo/test', value, '--json')
+    assert code == 2 and json.loads(out)['exit'] == 2
+    assert f'the {what} must be JSON: use finite numbers or null' in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize('command', ['pub', 'call'])
+def test_deep_json_is_a_usage_error_with_a_fix(capsys, monkeypatch, command):
+    monkeypatch.delenv('LAMP', raising=False)
+    code, out, err = lm(capsys, command, 'demo/test', '[' * 10000 + '0' + ']' * 10000)
+    assert (code, out) == (2, '')
+    assert 'use fewer nested arrays or objects' in err
+    assert 'Traceback' not in err
