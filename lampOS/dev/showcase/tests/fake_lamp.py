@@ -56,6 +56,7 @@ class FakeLamp(FakeBridge):
         self.voice_kept = True  # False: no voice/state kept, as a lamp whose voice has said nothing since its bridge began
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
+        self.music_scores: list[float] = []  # music's ears/classes scores in turn (a laptop's speaker), else about 0.9
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
         self.tenths: deque[tuple[float, bool]] = deque()  # the next ears/level windows: dB over the quiet, own voice
@@ -206,7 +207,10 @@ class FakeLamp(FakeBridge):
                 level = self.floor_db + random.uniform(-1, 1)
             self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
             if n % 5 == 0:
-                music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
+                if self.music and self.music_scores:
+                    music = self.music_scores[(n // 5) % len(self.music_scores)]
+                else:
+                    music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
                 self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
             if n % 10 == 0:
                 for topic in ("room/presence", "room/activity"):
