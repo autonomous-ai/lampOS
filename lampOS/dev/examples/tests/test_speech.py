@@ -68,7 +68,7 @@ class SpeechTests(unittest.TestCase):
         service, request = self.lamp.call.call_args.args
         self.assertEqual(service, "voice/say")
         self.assertEqual(request, {"skill": "kit-demo", "text": text, "exact": True,
-                                   "quiet": True, "expires_in_ms": 5000})
+                                   "quiet": True, "expires_in_ms": 20000})
         self.assertEqual(self.lamp.call.call_args.kwargs, {"timeout": 30})
 
     def test_sitting_default_waits_full_fifty_minutes_and_runs_once(self):
