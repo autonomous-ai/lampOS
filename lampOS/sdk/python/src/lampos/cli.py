@@ -52,13 +52,13 @@ async def _pair(args) -> int:
             print(f"found {len(lamps)} lamps with that pin; say which with --host", file=sys.stderr)
             return 2
         host, port = lamps[0].host, lamps[0].port
-    from .keys import Keyring
+    from .keys import Keyring, is_loopback
 
     before = Keyring().pairings()
     pairing = await Lamp.pair(args.code, host, pin=args.pin, port=port, name=args.name)
     print(f"paired with {pairing.lamp} ({pairing.name}) as {pairing.client}: {', '.join(pairing.grants)}")
     for old in before.values():
-        if (old.host, old.port) == (host, port) and old.lamp != pairing.lamp:
+        if is_loopback(host) and (old.host, old.port) == (host, port) and old.lamp != pairing.lamp:
             print(f"replaced the old pairing with {old.lamp} (the same address, {host}:{port})")
     return 0
 
