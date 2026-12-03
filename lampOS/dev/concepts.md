@@ -241,7 +241,7 @@ sensing, motion or timing: try those on a lamp.
   THE SIMULATED LAMP
      has      room/presence, ears/sudden, voice/say, body/mood and body/gesture, the ring's word
               on lights, think fast and think slow with made-up answers; lm deploy, run on your laptop
-     has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks, and a
-              busy body never drops: two moves at once both play
-     Mirror   only from the repository: lm sim --mirror lampOS/dev/mirror/dist, then lm mirror
+     has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks; the
+              body drops only what a lamp refuses (lm sim --drop: everything)
+     Mirror   lm mirror shows it in 3D
 ```
