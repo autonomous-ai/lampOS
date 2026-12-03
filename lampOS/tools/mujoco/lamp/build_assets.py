@@ -4,8 +4,8 @@
 Kinematics come from docs/lamp.model.json (the twin's model: bone origins, rest rotations, axes, signs, zero) and the geometry from
 robots/lamp/hardware/cad/glb/lamp.glb, split per link by the node-name prefix; NOT from the URDF, whose axis signs disagree with the
 twin's on yaw, shoulder, elbow and roll (see the plan's "Sign check"). Every joint's qpos IS the body's `deg` (degrees from home, as
-pose.rs / body.state have it, in radians): axis = sign * axis in the bone frame, `ref` = zero_deg. The yaw alone is flipped against the
-twin: lamp-body's documented convention (docs/control.md) is that the base turns RIGHT (clockwise from above) with more counts.
+pose.rs / body.state have it, in radians): axis = sign * axis in the bone frame, `ref` = zero_deg. The yaw needs no flip of its own since the twin's
+model carries sign -1 for it (measured on lamp-75c9, 1 Dec): more counts turn the base RIGHT (clockwise from above), as lamp-body does.
 The model is Z-up (the glTF is Y-up): the root body `lamp_base` carries the 90 degree turn.
 
   python build_assets.py [--out DIR] [--faces 45000]
@@ -29,7 +29,6 @@ CHAIN = [  # json name, hal/urdf joint name, body, mesh prefix, mass kg (ESTIMAT
     ("roll", "wrist_roll", "head", "4_wrist_roll", 0.18),
 ]
 BASE_MASS = 0.9
-YAW_FLIP = -1.0   # lamp-body: the base turns right (clockwise from above) with more counts; the twin draws it the other way
 RING = {"pixels": 32, "y": 0.072, "radius": 0.072, "centre": (0.0, -0.017), "dot": 0.0045}  # scene.js, in the head bone's frame
 CAMERA_LEVEL_AT_STAND = True   # the mount is chosen by lamp-sim's convention (level at STAND), not measured on a lamp
 CAMERA_FOVY = 60.0  # CAMERA_FOV_DEG; the real mount and lens are a guess until measured on the CAD
@@ -133,8 +132,8 @@ def main():
     X.append('      <geom name="base_foot" type="box" size="0.06 0.012 0.06" pos="0 0.012 0" rgba="1 1 1 0" group="3"/>')
     indent = "      "; closes = []
     for name, urdf, body, prefix, mass in CHAIN:
-        j = joints[name]; flip = YAW_FLIP if name == "yaw" else 1.0
-        axis = [flip * j["sign"] * v for v in j["axis"]]
+        j = joints[name]
+        axis = [j["sign"] * v for v in j["axis"]]
         q = quat_wxyz(q2m(j["rest_quat"]))
         X.append('%s<body name="%s" pos="%s" quat="%s">' % (indent, body, fmt(j["origin_m"]), fmt(q)))
         indent += "  "

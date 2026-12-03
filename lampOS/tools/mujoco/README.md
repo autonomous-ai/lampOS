@@ -28,8 +28,8 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
   from home, in radians), so counts <-> deg are exactly `crates/sim/src/pose.rs`: `deg = SIGN * (counts - HOME) * 360 / 4096`, SIGN `[1,1,1,1,-1]`.
 - **The URDF (`robots/lamp/urdf/lamp.urdf`) is not used for kinematics**: its axis signs for yaw, shoulder, elbow and roll disagree with the twin's
   model (only the head's pitch agrees), and its q = 0 is not the CAD's rest pose. Its masses are the only thing taken from it (estimates).
-- **Yaw is the one flip against the twin**: `docs/control.md` says the base turns right (clockwise from above) with more counts, and the real
-  lamp-body is what drives this model. Shoulder, elbow and roll signs are the twin's and are **not measured on a real lamp** (the model file
+- **Yaw**: the twin's model carries sign -1 for it (measured on lamp-75c9, 1 Dec: +yaw is clockwise from above, as `docs/control.md` says), so
+  the model needs no flip of its own (an earlier flip here was removed when that sign landed; a test checks +10 deg turns the base clockwise). Shoulder, elbow and roll signs are the twin's and are **not measured on a real lamp** (the model file
   says so; one motion each on a lamp will settle them). The head's pitch is measured.
 - **The head camera** (`head_cam`, 60 degrees) is tilted so that at STAND (`pose.rs`: "the pose in which the lamp faces the person") it looks
   level; the CAD's shade axis itself points about 40 degrees down. A mount chosen by lamp-sim's convention, not measured. Its position is the ring's centre.
