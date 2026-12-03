@@ -653,7 +653,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 |---|---|---|---|---|---|
 | [`air/state`](#topic-air-state) | `lamp_msgs/AirState` | latest | at least every 5 s | 2 in 4 s | The air at the lamp's sensor, from lamp-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), carbon dioxide (ppm… |
 | [`attention/addressed`](#topic-attention-addressed) | `lamp_msgs/Addressed` | event | as it happens | none in 4 s | One request: its session and number, when its sound began and ended (the lamp's monotonic clock), the room microphone's highest rise over the quiet and whether that is near, how many looks of the e… |
-| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second on a lamp (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured |
+| [`camera/image`](#topic-camera-image) | `lamp_msgs/ImageRef` | latest | about 1.67 a second on a lamp (declared: at least every 500 ms) | not seen on the lamp read | The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. |
 | [`camera/jpeg`](#topic-camera-jpeg) | `foxglove.CompressedImage` | event | about 1.67 a second on a lamp: each new frame of the eyes', at most 5 a second, while their camera is open | not seen on the lamp read | The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). |
 | [`controls/gesture`](#topic-controls-gesture) | `lamp_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
 | [`controls/pet`](#topic-controls-pet) | `lamp_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997), only with `LAMP_HEAD_PET=on` |
@@ -761,7 +761,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/ImageRef` v1 · **Kind** latest · **Rate** about 1.67 a second on a lamp (declared: at least every 500 ms) · **Seen** not seen on the lamp read
 
-The absolute path of the newest frame's file, its width, height and encoding, and when it was captured
+The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes only with `LAMP_EYES_CAMERA_IMAGE=on` and `LAMP_BUS=on`, off unless set and in no product unit (#9416): while the camera is open, at most four a second, each good for 2 s; the file is `/run/lampos-eyes/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `lampos` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
 - **Published by:** Eyes
 - **Listened to by:** not said in docs/bus.md
@@ -4548,7 +4548,7 @@ Example values (made up from the type, not from a lamp):
 How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words
 
 - **Published by:** `lamp-tasks serve --progress`
-- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on`, for progress; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
+- **Listened to by:** The policy's progress question (`lamp-policy --progress`); the voice's task news, for a task newly settled (#560, tasks.md, "Telling") and, with `LAMP_PROGRESS_NEWS=on` or `still`, for progress and the still-working beats; `lamp-peek`'s Tasks section and overview, read as the kept value (peek.md, #7208)
 
 Fields of `TaskStatus` (`crates/msgs/src/tasks.rs`):
 
