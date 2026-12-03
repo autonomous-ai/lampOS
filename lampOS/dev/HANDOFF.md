@@ -75,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 382 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 384 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -227,7 +227,10 @@ reference are Builder #3's.
   file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`. The bridge
   (#9447) starts a program again only after a failure: an exit 0 is `finished`, said as done
   by `lm deploy`, `lm start` and `lm apps`; `always=True` (`lm deploy --always`) sends
-  `restart: "always"`, and only then (a bridge before it restarts every program).
+  `restart: "always"`, and only then (a bridge before it restarts every program). The bridge
+  starts a program as it deploys it and answers with its status: `apps/start` follows only an
+  answer that doesn't say it started (0.1.40: asked anyway, a program that had already finished,
+  the guide's own hello.py, could run twice).
   `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
   `follow=True` each new one after: it listens first (waiting for a channel just made) and only
   then asks for the kept lines, and a kept line's own live copy, come before or after, is given

@@ -1267,7 +1267,8 @@ class Lamp:
     ) -> dict[str, Any]:
         """Run a program on the lamp: a file, or a folder with its entry (main.py), 5 MiB at most.
 
-        Its files go to the bridge (apps/deploy), which keeps them and starts it (apps/start):
+        Its files go to the bridge (apps/deploy), which keeps them and starts it, once (apps/start
+        only when its answer doesn't say it started, as a bridge that doesn't start on deploy):
         Python 3 on the lamp, with ``lamp`` importable and LAMP set, so ``lamp.connect()`` with no
         host reaches the lamp it runs on, and LAMP_APP its name (``deployed()``). It is started
         again after a failure (an exit code other than 0, a signal); an exit 0 is the program done
@@ -1298,7 +1299,13 @@ class Lamp:
         if always:
             request["restart"] = "always"
         deployed = self._ask("apps/deploy", request, timeout, upload=True)
-        started = self._ask("apps/start", {"name": name}, timeout)
+        # The bridge starts a program as it deploys it, and answers with its status (apps.rs: its
+        # state, and when it started): asked to start it again, one that had already finished ran
+        # twice (the guide's own hello.py). apps/start only for an answer that doesn't say so.
+        if _says_it_started(deployed):
+            started = deployed
+        else:
+            started = self._ask("apps/start", {"name": name}, timeout)
         return {"name": name, "entry": entry, "files": len(files), "bytes": size, "deployed": deployed, "started": started}
 
     def apps(self, *, timeout: float | None = 30.0) -> Any:
@@ -2902,6 +2909,17 @@ def _features_of(said: Any) -> frozenset[str] | None:
     if not isinstance(said, list):
         return None
     return frozenset(each.split("=", 1)[0].strip() for each in said if isinstance(each, str) and each.split("=", 1)[0].strip())
+
+
+# A deployed program's states once the bridge has started it (apps.rs status_json): it has a
+# process, or had one, or is waiting to start again.
+_STARTED_STATES = ("starting", "running", "stopping", "restarting", "finished")
+
+
+def _says_it_started(answer: Any) -> bool:
+    """Whether apps/deploy's answer says the bridge started the program: its status, with when it
+    started or a state it has only once started."""
+    return isinstance(answer, dict) and (answer.get("started") is not None or answer.get("state") in _STARTED_STATES)
 
 
 def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | None]:

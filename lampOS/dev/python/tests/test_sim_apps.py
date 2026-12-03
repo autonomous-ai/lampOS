@@ -142,3 +142,42 @@ def test_the_simulated_lamps_apps_take_what_the_bridge_takes(monkeypatch):
             assert "apps/fails/log" not in [each["topic"] for each in conn.topics()]
     finally:
         bridge.close()
+
+
+
+def test_a_program_deployed_runs_once_however_soon_it_ends(tmp_path):
+    # The guide's own lm deploy hello.py: the bridge starts a program as it deploys it, and
+    # lamp.deploy then asked apps/start, which started again one that had already finished.
+    bridge = lamp_bridge(fast=True)
+    SimApps(bridge)
+    once = tmp_path / "once.py"
+    once.write_text("print('once', flush=True)\n")
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+            done = conn.deploy(once)
+            until(lambda: conn.apps()[0]["state"] == "finished")
+            time.sleep(0.5)  # a second run, if there were one, has had its time
+            lines = [each["line"] for each in conn.call("apps/logs", {"name": "once"})["lines"]]
+    finally:
+        bridge.close()
+    assert [line for line in lines if line.startswith("started, pid")] and lines.count("once") == 1, lines
+    assert sum(line.startswith("started, pid") for line in lines) == 1
+    assert "apps/start" not in [service for service, _ in bridge.calls]
+    assert done["started"] == done["deployed"]  # the deploy's own answer: it started it
+
+
+def test_a_bridge_that_doesnt_start_on_deploy_is_asked_to(tmp_path, monkeypatch):
+    # Its answer says nothing of a start (no state, no time it started): apps/start, as before.
+    bridge = lamp_bridge(fast=True)
+    bridge.add_service("apps/deploy", lambda request: {"name": request["name"], "deployed": True})
+    bridge.add_service("apps/start", lambda request: {"name": request["name"], "state": "running", "pid": 7,
+                                                       "started": time.time(), "restarts": 0, "last_exit": None})
+    program = tmp_path / "older.py"
+    program.write_text("print('hi')\n")
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+            done = conn.deploy(program)
+    finally:
+        bridge.close()
+    assert [service for service, _ in bridge.calls] == ["apps/deploy", "apps/start"]
+    assert done["started"]["state"] == "running"
