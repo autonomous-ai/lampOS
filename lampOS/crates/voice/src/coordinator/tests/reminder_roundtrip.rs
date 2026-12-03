@@ -354,6 +354,32 @@ fn actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_comp
     ));
     assert_eq!(test.fixture.offered_count(), offered);
     assert!(test.fixture.parent().offer(monotonic_us()).is_none());
+    // #9199: the real Schedule engine's due line and the voice's turn line
+    // for this reminder, each once, name the same store, id and delivery.
+    let due = test.fixture.due_lines();
+    let turns = crate::reminders::take_turn_lines();
+    assert_eq!((due.len(), turns.len()), (1, 1), "{due:?} {turns:?}");
+    let key = |line: &str| {
+        line.split(' ')
+            .filter(|field| {
+                ["store=", "id=", "delivery="]
+                    .iter()
+                    .any(|name| field.starts_with(name))
+            })
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let token = &test.token.key;
+    assert_eq!(
+        key(&due[0]),
+        [
+            format!("store={}", token.store_id),
+            format!("id={}", token.id),
+            format!("delivery={}", token.delivery)
+        ]
+    );
+    assert_eq!(key(&turns[0]), key(&due[0]));
+    assert!(turns[0].ends_with(" outcome=said"), "{}", turns[0]);
 }
 
 fn cancellation_stays_pending(microphone_denied: bool) {
@@ -394,6 +420,16 @@ fn cancellation_stays_pending(microphone_denied: bool) {
     assert_eq!(test.fixture.settle_parent(), 1);
     assert!(
         matches!(test.fixture.received(), [ToWorker::Abandon { token, .. }] if token == &test.token)
+    );
+    // #9199: one turn line, after some of its audio: cancelled, it dropped.
+    let turns = crate::reminders::take_turn_lines();
+    assert_eq!(turns.len(), 1, "{turns:?}");
+    assert!(
+        turns[0].contains(&format!(" id={} ", test.token.key.id))
+            && !turns[0].contains("started_unix_ms=none")
+            && turns[0].ends_with(" outcome=dropped"),
+        "{}",
+        turns[0]
     );
     test.fixture.tick();
     assert!(test.fixture.pending());

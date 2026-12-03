@@ -287,6 +287,7 @@ impl RoundtripFixture {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            unadmitted_also: Vec::new(),
         });
         self.worker = Some(worker);
         self.parent().poll(monotonic_us());
@@ -488,6 +489,18 @@ impl RoundtripFixture {
     pub(crate) fn received(&self) -> &[ToWorker] {
         &self.received
     }
+    /// The due lines lamp-schedule's engine wrote since the last call
+    /// (#9199).
+    pub(crate) fn due_lines(&self) -> Vec<String> {
+        let schedule = self.schedule.as_ref().unwrap();
+        let mut engine = schedule.engine.lock().unwrap();
+        let store = engine.store_id().to_owned();
+        engine
+            .take_became_due()
+            .iter()
+            .map(|due| lamp_schedule::engine::due_line(&store, due))
+            .collect()
+    }
     pub(crate) fn offered_count(&self) -> usize {
         self.offered
     }
@@ -570,11 +583,23 @@ fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_l
     assert!(marked.rung_offline);
     fixture.parent().wait_for_link(&marked);
     assert!(fixture.parent().offer(monotonic_us()).is_none());
+    crate::reminders::take_turn_lines();
     assert_eq!(fixture.settle_parent(), 1);
     assert!(matches!(
         fixture.received().last(),
         Some(ToWorker::RungOffline { .. })
     ));
+    // #9199: sent back with no ring, its one turn line says it never began
+    // and is offered again.
+    let lines = crate::reminders::take_turn_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains(&format!(" id={} ", marked.token.key.id))
+            && lines[0].contains(" started_unix_ms=none ")
+            && lines[0].ends_with(" outcome=replaced"),
+        "{}",
+        lines[0]
+    );
     fixture.consumer.as_mut().unwrap().next_offer_us = 0;
     let again = fixture.offer();
     assert_eq!(again.token.key, next.token.key, "not held up");

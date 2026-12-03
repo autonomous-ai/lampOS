@@ -1,6 +1,6 @@
 use lamp_msgs::{ClockStamp, ScheduleDue};
 use lamp_schedule::{
-    engine::{Engine, MAX_ITEMS, Persistence},
+    engine::{BecameDue, DueWhy, Engine, MAX_ITEMS, Persistence, due_line},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
     time::{ClockSample, When},
 };
@@ -133,6 +133,122 @@ fn create_reopen_and_new_ids_preserve_the_committed_timer() {
     let mut e = open(disk, &now(1000));
     assert_eq!(get(&mut e, &now(1000), 1)["remaining_ms"], 599_000);
     assert_eq!(set(&mut e, &now(1000), 20)["id"], 2);
+}
+/// #9199: a pending occurrence's due line is written once, at the scan that
+/// finds it due (`new`), not on a later scan. A start writes it again for each
+/// still pending (`start`), so a stop never loses the only line for one
+/// (Reviewer-four on #9207). Ids and times only.
+#[test]
+fn each_occurrence_that_becomes_due_is_taken_once() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 1);
+    e.tick(&now(999)).unwrap();
+    assert_eq!(e.take_became_due(), [], "not yet due");
+    e.tick(&now(1_250)).unwrap();
+    let new = BecameDue {
+        id: 1,
+        delivery: 1,
+        due_unix_ms: WALL + 1_000,
+        found_unix_ms: WALL + 1_250,
+        why: DueWhy::New,
+    };
+    assert_eq!(e.take_became_due(), [new]);
+    e.tick(&now(1_500)).unwrap();
+    assert_eq!(e.take_became_due(), [], "once");
+    drop(e);
+    // Stopped before its line was read, or after: the next start writes it
+    // again, the same occurrence.
+    let mut e = open(disk, &now(2_000));
+    e.tick(&now(2_000)).unwrap();
+    let start = BecameDue {
+        found_unix_ms: WALL + 2_000,
+        why: DueWhy::Start,
+        ..new
+    };
+    assert_eq!(e.take_became_due(), [start]);
+    e.tick(&now(2_500)).unwrap();
+    assert_eq!(e.take_became_due(), [], "once again");
+    let pending = due(&e, &now(2_500)).oldest.unwrap();
+    assert_eq!(
+        (pending.id, pending.delivery, pending.due_unix_ms),
+        (1, 1, WALL + 1_000)
+    );
+    assert_eq!(
+        due_line(STORE, &new),
+        format!(
+            "schedule: reminder due store={STORE} id=1 delivery=1 due_unix_ms={} \
+             found_unix_ms={} why=new",
+            WALL + 1_000,
+            WALL + 1_250
+        )
+    );
+    assert!(due_line(STORE, &start).ends_with(" why=start"));
+}
+/// Reviewer-four on #9207: a repeat held pending past its next due time is
+/// offered as its newest missed occurrence, under the same id and delivery.
+/// A `next` line says so, so its lateness counts from the occurrence
+/// offered, not from an hour before.
+#[test]
+fn a_repeat_held_past_its_next_due_time_writes_a_next_line() {
+    let disk = Disk::default();
+    let mut e = open(disk, &now(0));
+    e.allow_every(true);
+    create(
+        &mut e,
+        &now(0),
+        When::Every {
+            minutes: Some(60),
+            hours: None,
+            from: None,
+            to: None,
+            zone: None,
+        },
+    );
+    let first = u64::try_from(get(&mut e, &now(0), 1)["remaining_ms"].as_i64().unwrap()).unwrap();
+    let due0 = WALL + i64::try_from(first).unwrap();
+    e.tick(&now(first + 1_000)).unwrap();
+    let lines = e.take_became_due();
+    assert_eq!(
+        lines
+            .iter()
+            .map(|due| (due.id, due.delivery, due.due_unix_ms, due.why))
+            .collect::<Vec<_>>(),
+        [(1, 1, due0, DueWhy::New)]
+    );
+    // Held, never acknowledged, past the next one an hour on.
+    let later = now(first + 3_600_000 + 1_000);
+    e.tick(&later).unwrap();
+    let lines = e.take_became_due();
+    assert_eq!(
+        lines
+            .iter()
+            .map(|due| (due.id, due.delivery, due.due_unix_ms, due.why))
+            .collect::<Vec<_>>(),
+        [(1, 1, due0 + 3_600_000, DueWhy::Next)]
+    );
+    // The line stands for the occurrence offered.
+    assert_eq!(
+        due(&e, &later).oldest.unwrap().due_unix_ms,
+        due0 + 3_600_000
+    );
+    e.tick(&now(first + 3_600_000 + 2_000)).unwrap();
+    assert_eq!(e.take_became_due(), [], "once");
+}
+/// #9199: one dropped too late as it comes due (here a timer found eleven
+/// minutes late at a start) is never offered, so it has its own dropped
+/// line and no due line.
+#[test]
+fn an_occurrence_dropped_too_late_as_it_comes_due_is_not_taken() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    set(&mut e, &now(0), 1);
+    drop(e);
+    let back = now(661_000);
+    let mut e = open(disk, &back);
+    e.tick(&back).unwrap();
+    assert_eq!(e.take_became_due(), []);
+    assert_eq!(due(&e, &back).oldest, None);
 }
 #[test]
 fn even_a_one_millisecond_overdue_restart_is_marked_late() {

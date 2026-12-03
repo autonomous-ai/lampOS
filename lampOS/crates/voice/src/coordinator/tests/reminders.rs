@@ -966,10 +966,16 @@ fn a_reminder_held_for_its_skill_keeps_other_unasked_speech_waiting_while_it_is_
 /// #939, (c): a reminder a skill asked for carries the ask's ticket on its
 /// turn: `begun` as the turn is committed, and `spoken` on the very proof
 /// the reminder's acknowledgement takes. Cut off, the reminder is
-/// abandoned and the skill told `dropped`.
+/// abandoned and the skill told `dropped`. Either way its settlement goes
+/// with one journal line (#9199), as on the voice's own path.
 #[test]
 fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() {
     use crate::say::{Answer, Outcome, ticket_for_test};
+    let turn_line = |probe: &Probe| {
+        let lines = probe.turn_lines();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        lines[0].clone()
+    };
     let mut test = Test::new();
     let (ticket, answered) = ticket_for_test("reminders");
     begun_for(Some(ticket), &mut test.reply);
@@ -986,6 +992,11 @@ fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() 
         Some(ToWorker::Complete { .. })
     ));
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+    let said = turn_line(&test.probe);
+    assert!(
+        said.starts_with("lamp-voice: reminder turn store=") && said.ends_with(" outcome=said"),
+        "{said}"
+    );
 
     let mut test = Test::new();
     let (ticket, answered) = ticket_for_test("reminders");
@@ -1008,6 +1019,8 @@ fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() 
         answered.try_recv(),
         Ok(Answer::Done(Outcome::Dropped(_)))
     ));
+    let dropped = turn_line(&test.probe);
+    assert!(dropped.ends_with(" outcome=dropped"), "{dropped}");
 }
 
 #[test]

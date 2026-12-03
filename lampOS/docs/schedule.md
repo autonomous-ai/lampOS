@@ -732,6 +732,107 @@ readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
 is no bus acknowledgement topic: completion is a guarded private `ack` request.
 
+### Reminder timing in the journal (#9199)
+
+Two journal lines, always written, let a reminder's timing be measured by its
+id: from when it was due to when it was said. They hold ids and times only,
+never a reminder's words, and change nothing the lamp does. Every time is in
+Unix milliseconds on the lamp's wall clock.
+
+- **lamp-schedule** writes a line for each pending occurrence:
+
+  ```
+  schedule: reminder due store=<store_id> id=<id> delivery=<delivery> due_unix_ms=<ms> found_unix_ms=<ms> why=<new|next|start>
+  ```
+
+  `due_unix_ms` is the occurrence it stands for, as `schedule/due` says it
+  (after time off, a repeat's newest missed one). `found_unix_ms` is the wall
+  clock of the scan that wrote the line. `why` says why it was written:
+  - `new`: the scan found it due.
+  - `next`: a pending repeat, held past its next due time, moved on to that
+    newer missed occurrence under the same id and delivery. That occurrence
+    is the one offered from then on, so its lateness counts from it, not from
+    the line before (Reviewer-four on #9207).
+  - `start`: it was pending already when the service started. The line
+    carries the occurrence shown at that start. That is the one written
+    before the stop, or one the stop lost. For a repeat whose next due time
+    passed while the service was stopped, it is that newer occurrence, with
+    no `next` line before it (Reviewer-four on #9207).
+
+  The engine writes the line at the scan that commits the occurrence pending,
+  after the commit and before `schedule/due` can offer it
+  (`Engine::write_due_lines`). A stop can lose the line only in the moment
+  after that commit, and the occurrence is then still pending, so the next
+  start's `start` line covers it. So an occurrence has at least one line,
+  and more after a restart (Reviewer-four on #9207). An occurrence dropped
+  too late in the scan that found it due is never offered. It has the
+  existing `dropped, too late to mean anything` line instead.
+- **lamp-voice** writes one line for each attempt, for the reminder and for
+  each one said with it in one line (`Offer::also`):
+
+  ```
+  lamp-voice: reminder turn store=<store_id> id=<id> delivery=<delivery> attempt=<attempt> started_unix_ms=<ms|none> ended_unix_ms=<ms> outcome=<said|rung|replaced|dropped>
+  ```
+
+  `started_unix_ms` is when its first audio came for the speaker
+  (`Receipt::audio`), a moment before it is heard, or `none` if no audio
+  came. `ended_unix_ms` is when it settled. `outcome` is what became of the
+  attempt (`reminders::outcome`):
+  - `said`: completed, or most of it heard before a line cut it.
+  - `rung`: with `LAMP_OFFLINE_RINGS`, the generic offline ring played and its
+    words are told once the link is back.
+  - `replaced`: it is offered again. A person's line cut it in, or it was
+    given up before any of its audio came. That includes an offer withdrawn
+    before its turn began, or one sent back to wait for the link, which have
+    `started_unix_ms=none`. A withdrawal names the others in its line
+    (`FromWorker::Withdraw`'s `also`), so each has its line even when the
+    voice kept no offer (Reviewer-four on #9207).
+  - `dropped`: it ended with neither, and the consumer offers it again or
+    holds it.
+
+  The receipt keeps the times as the attempt settles (`Progress::settle`).
+  The line is written once, as the settlement is sent to the consumer
+  (`Reminders::poll`), so the receipt's destructor still writes nothing. An
+  attempt given up before it was admitted is written as its retirement goes
+  (Reviewer-four on #9207). Every path that says a reminder settles there:
+  - the voice's own turn (`commit_reminder_turn`);
+  - a skill's say on it (`LAMP_SCHEDULE_SPEAK=skill`);
+  - an offline ring;
+  - a reminder held for the Policy before its turn.
+
+A reminder joins by `store`, `id` and `delivery`. A `turn` line's occurrence
+is the one in the newest `due` line for that key at or before the turn's
+start, or its end when it has no start. That key has one `new` line, any
+`next` lines, and `start` lines from restarts. A `start` line repeats the
+`due_unix_ms` before it, or names a newer occurrence when a repeat's next due
+time passed while the service was stopped. Its attempts come in order of
+`attempt`. `store` is the store's identity
+(`schedule/due`'s `store_id`), which is new only when the store is made anew.
+
+The journal times stand in for the moments a person hears. A `turn` line's
+start is when its audio came for the speaker, and its end is the
+settlement; neither is a measured sound.
+
+Tests:
+- `engine::each_occurrence_that_becomes_due_is_taken_once`, with a `start`
+  line after a restart
+- `engine::a_repeat_held_past_its_next_due_time_writes_a_next_line`
+- `engine::an_occurrence_dropped_too_late_as_it_comes_due_is_not_taken`
+- `runtime::the_journal_says_each_reminder_that_becomes_due_once`, the
+  service's own journal, before and after a restart
+- lamp-voice's `reminders::tests::each_reminder_attempt_journals_one_turn_line_as_it_settles`
+- `reminders::tests::a_joined_reminder_line_journals_a_turn_line_for_each`
+- `reminders::tests::withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement`
+- `reminders::tests::a_joined_withdrawal_journals_each_reminder_whatever_offer_was_kept`,
+  with the offer kept, expired, or never sent
+- `reminders::consumer::tests::a_withdrawn_late_line_names_its_joined_attempts`
+- `reminders::consumer::roundtrip_tests::a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_link`
+- `coordinator::tests::reminder_roundtrip::actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_completion`,
+  where the real engine's `due` line and the coordinator's `turn` line name
+  the same key
+- `coordinator::tests::reminders::a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof`,
+  a skill's say
+
 ## Proposed model tools
 
 The six proposals, and `move_reminder` (#8840), are now implemented in Actions' optional adapter and Voice's

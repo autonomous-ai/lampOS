@@ -539,10 +539,18 @@ impl<P: Persistence> Consumer<P> {
     fn withdraw(&mut self) -> io::Result<()> {
         if let Some(current) = &self.current {
             let token = current.token.clone();
+            // The others in its line go with it, so the voice journals each
+            // whether or not it kept the offer, or ever had it (Reviewer-four
+            // on #9207).
+            let also = current
+                .also
+                .iter()
+                .map(|joined| joined.token.clone())
+                .collect();
             self.outgoing.retain(|old| {
                 !matches!(old, FromWorker::Offer { .. } | FromWorker::Withdraw { .. })
             });
-            self.push(FromWorker::Withdraw { token })?;
+            self.push(FromWorker::Withdraw { token, also })?;
         }
         Ok(())
     }

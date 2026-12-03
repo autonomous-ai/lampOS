@@ -708,6 +708,119 @@ fn wait_cli(config: &Config, child: &mut ChildGuard) {
         thread::sleep(Duration::from_millis(10));
     }
 }
+/// The service as the lamp runs it, for `ms`, and what it wrote to its
+/// journal (stderr); with `set`, a reminder due in a second is set as it
+/// opens.
+fn journal_of(config: &Config, ms: u64, set: bool) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-schedule"));
+    command
+        .args([
+            "serve",
+            "--enable",
+            "--trust-clock",
+            "--boot-id",
+            "journal-test",
+            "--zone",
+            "Etc/UTC",
+            "--run-for-ms",
+        ])
+        .arg(ms.to_string())
+        .arg("--dir")
+        .arg(&config.dir)
+        .arg("--socket")
+        .arg(&config.socket)
+        .arg("--bus-root")
+        .arg(&config.bus_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let child = spawned(&mut command);
+    let start = Instant::now();
+    let status = loop {
+        if let Ok(status) = ask(&config.socket, &json!({"op":"status"}))
+            && status["ok"] == true
+        {
+            break status;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "the service did not open"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    if set {
+        let request = json!({"op":"set","guard":{"store_id":status["store_id"],"revision":status["revision"],"request_id":"journal-set"},"text":"Private reminder words","when":{"kind":"after","seconds":1}});
+        assert_eq!(ask(&config.socket, &request).unwrap()["ok"], true);
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stderr).unwrap()
+}
+/// The due lines in `journal`, each as its fields by name.
+fn due_lines(journal: &str) -> Vec<std::collections::BTreeMap<&str, &str>> {
+    const DUE: &str = "schedule: reminder due ";
+    journal
+        .lines()
+        .filter_map(|line| line.strip_prefix(DUE))
+        .map(|fields| {
+            fields
+                .split(' ')
+                .map(|field| field.split_once('=').unwrap())
+                .collect()
+        })
+        .collect()
+}
+/// #9199: the journal says a reminder that becomes due once, from the
+/// service as the lamp runs it: its store, id and delivery, when it was due,
+/// when the scan that found it ran, and why, never its words. A start finds
+/// it pending still and says it again, the same occurrence, as `start`, so a
+/// stop never loses its only line (Reviewer-four on #9207).
+#[test]
+fn the_journal_says_each_reminder_that_becomes_due_once() {
+    let mut s = Running::new();
+    let store = s.ask(json!({"op":"status"}))["store_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.stop();
+    let first = journal_of(&s.config, 3_000, true);
+    let lines = due_lines(&first);
+    assert_eq!(lines.len(), 1, "{first}");
+    let new = &lines[0];
+    assert_eq!(
+        new.keys().copied().collect::<Vec<_>>(),
+        [
+            "delivery",
+            "due_unix_ms",
+            "found_unix_ms",
+            "id",
+            "store",
+            "why"
+        ]
+    );
+    assert_eq!(
+        [new["store"], new["id"], new["delivery"], new["why"]],
+        [store.as_str(), "1", "1", "new"]
+    );
+    let due: i64 = new["due_unix_ms"].parse().unwrap();
+    let found: i64 = new["found_unix_ms"].parse().unwrap();
+    assert!((0..2_000).contains(&(found - due)), "{new:?}");
+    assert!(!first.contains("Private reminder words"), "{first}");
+    let again = journal_of(&s.config, 600, false);
+    let lines = due_lines(&again);
+    assert_eq!(lines.len(), 1, "{again}");
+    let start = &lines[0];
+    assert_eq!(
+        [
+            start["store"],
+            start["id"],
+            start["delivery"],
+            start["due_unix_ms"],
+            start["why"]
+        ],
+        [store.as_str(), "1", "1", new["due_unix_ms"], "start"]
+    );
+}
 #[test]
 fn killed_process_reopens_the_same_store_and_recovers_its_stale_socket() {
     let mut s = Running::new();

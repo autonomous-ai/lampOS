@@ -44,6 +44,7 @@ impl Test {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            unadmitted_also: Vec::new(),
         };
         Self {
             parent,
@@ -172,20 +173,37 @@ fn offered_lease_is_bounded_and_does_not_gain_age_from_parent_poll() {
     }
 }
 
+/// Its turn never began, so its one journal line (#9199) says so, and that it
+/// is offered again (Reviewer-four on #9207).
 #[test]
 fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() {
     let mut test = Test::new();
     let first = offer();
     test.offer(first.clone(), AT);
+    take_turn_lines();
     test.send(
         FromWorker::Withdraw {
             token: first.token.clone(),
+            also: Vec::new(),
         },
         AT,
     );
     let Some(ToWorker::Retire { token, proof, .. }) = test.command() else {
         panic!("missing retirement")
     };
+    let lines = take_turn_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let fields = turn_fields(&lines[0]);
+    assert_eq!(
+        [
+            &fields["id"],
+            &fields["delivery"],
+            &fields["attempt"],
+            &fields["started_unix_ms"],
+            &fields["outcome"]
+        ],
+        ["3", "2", "1", "none", "replaced"]
+    );
     assert_eq!(token, first.token);
     assert_eq!(proof.correlation, token.correlation);
     assert_eq!(proof.retired_by_session, token.correlation.consumer_session);
@@ -206,6 +224,7 @@ fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() 
         test.parent.offer(AT).is_none(),
         "old lease is discarded after settlement"
     );
+    assert_eq!(take_turn_lines(), Vec::<String>::new(), "once");
 }
 
 #[test]
@@ -228,7 +247,13 @@ fn active_lease_is_exact_and_does_not_revoke_an_unrelated_person_turn() {
     test.offer(later.clone(), AT + 200);
     assert!(!test.parent.active_valid(turn, AT + LEASE_US + 100));
     assert!(test.parent.active_valid(owner(2).0, AT + LEASE_US + 100));
-    test.send(FromWorker::Withdraw { token: later.token }, AT + 200);
+    test.send(
+        FromWorker::Withdraw {
+            token: later.token,
+            also: Vec::new(),
+        },
+        AT + 200,
+    );
     assert!(
         test.parent.active_valid(turn, AT + 200),
         "unrelated withdrawal has no authority"
@@ -236,6 +261,7 @@ fn active_lease_is_exact_and_does_not_revoke_an_unrelated_person_turn() {
     test.send(
         FromWorker::Withdraw {
             token: first.token.clone(),
+            also: Vec::new(),
         },
         AT + 200,
     );
@@ -932,4 +958,219 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     // No folder: nothing to clear, and no error.
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
+}
+
+/// A reminder turn line's fields, by name, after its fixed start.
+fn turn_fields(line: &str) -> std::collections::BTreeMap<String, String> {
+    let rest = line
+        .strip_prefix("lamp-voice: reminder turn ")
+        .unwrap_or_else(|| panic!("not a turn line: {line}"));
+    rest.split(' ')
+        .map(|field| {
+            let (name, value) = field.split_once('=').unwrap();
+            (name.to_owned(), value.to_owned())
+        })
+        .collect()
+}
+
+/// #9199: each attempt journals one line as its settlement is sent: its
+/// store, id, delivery and attempt, as lamp-schedule's due line names them,
+/// when its turn began and ended, and what became of it. Polled again, it
+/// journals nothing more; one with no audio began `none`. Its drop writes
+/// nothing itself.
+#[test]
+fn each_reminder_attempt_journals_one_turn_line_as_it_settles() {
+    // An attempt of `offer()` settled by `settle`, sent, and its lines.
+    let attempt = |settle: &dyn Fn(&mut Receipt)| -> Vec<String> {
+        let mut test = Test::new();
+        let first = offer();
+        test.offer(first.clone(), AT);
+        let (turn, privacy) = owner(1);
+        take_turn_lines();
+        let mut receipt = test.parent.admitted(first, turn, privacy, 7);
+        settle(&mut receipt);
+        drop(receipt);
+        assert_eq!(take_turn_lines(), Vec::<String>::new(), "not before sent");
+        test.parent.poll(AT);
+        assert!(test.command().is_some(), "its settlement is sent");
+        let lines = take_turn_lines();
+        test.parent.poll(AT);
+        assert_eq!(take_turn_lines(), Vec::<String>::new(), "once");
+        lines
+    };
+    // Said: its first audio, a retirement and the whole-reply join.
+    let said = attempt(&|receipt| {
+        receipt.audio();
+        receipt.retired(1, 1, 1);
+        receipt.completed();
+    });
+    assert_eq!(said.len(), 1, "{said:?}");
+    let fields = turn_fields(&said[0]);
+    assert_eq!(
+        fields.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "attempt",
+            "delivery",
+            "ended_unix_ms",
+            "id",
+            "outcome",
+            "started_unix_ms",
+            "store"
+        ]
+    );
+    assert_eq!(fields["store"], "0123456789abcdef0123456789abcdef");
+    assert_eq!(
+        [&fields["id"], &fields["delivery"], &fields["attempt"]],
+        ["3", "2", "1"]
+    );
+    assert_eq!(fields["outcome"], "said");
+    let started: u64 = fields["started_unix_ms"].parse().unwrap();
+    let ended: u64 = fields["ended_unix_ms"].parse().unwrap();
+    assert!(started > 0 && started <= ended, "{}", said[0]);
+    assert!(!said[0].contains("kettle"), "never its words");
+
+    // Replaced: a person's line cut it in after some of its audio.
+    let replaced = attempt(&|receipt| {
+        receipt.audio();
+        receipt.interrupted_after_owner_fenced(Some(2));
+    });
+    assert_eq!(replaced.len(), 1, "{replaced:?}");
+    assert_eq!(turn_fields(&replaced[0])["outcome"], "replaced");
+
+    // Dropped with no audio: its turn never began.
+    let dropped = attempt(&|_| {});
+    assert_eq!(dropped.len(), 1, "{dropped:?}");
+    let fields = turn_fields(&dropped[0]);
+    assert_eq!(
+        [&fields["started_unix_ms"], &fields["outcome"]],
+        ["none", "dropped"]
+    );
+}
+
+/// #9199: a line said with others late (`Offer::also`) journals one line for
+/// each, under its own attempt, with the same times and outcome. The words
+/// are never in it.
+#[test]
+fn a_joined_reminder_line_journals_a_turn_line_for_each() {
+    let mut test = Test::new();
+    let mut joined = offer();
+    joined.token.key.id = 4;
+    joined.token.key.delivery = 7;
+    joined.token.attempt = 3;
+    let mut first = offer();
+    first.also = vec![Joined {
+        token: joined.token,
+        text: "The oven timer is due.".into(),
+    }];
+    test.offer(first.clone(), AT);
+    take_turn_lines();
+    let (turn, privacy) = owner(4);
+    let mut receipt = test.parent.admitted(first, turn, privacy, 1);
+    receipt.audio();
+    receipt.retired(1, 1, 1);
+    receipt.completed();
+    drop(receipt);
+    test.parent.poll(AT);
+    assert!(test.command().is_some(), "its settlement is sent");
+    let lines = take_turn_lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let (one, two) = (turn_fields(&lines[0]), turn_fields(&lines[1]));
+    assert_eq!(
+        [&one["id"], &one["delivery"], &one["attempt"]],
+        ["3", "2", "1"]
+    );
+    assert_eq!(
+        [&two["id"], &two["delivery"], &two["attempt"]],
+        ["4", "7", "3"]
+    );
+    for field in ["store", "started_unix_ms", "ended_unix_ms", "outcome"] {
+        assert_eq!(one[field], two[field], "{field}");
+    }
+    assert_eq!(one["outcome"], "said");
+    assert!(lines.iter().all(|line| !line.contains("timer is due")));
+    assert_eq!(
+        turn_line(&offer().token, Some(5), 9, "said"),
+        "lamp-voice: reminder turn store=0123456789abcdef0123456789abcdef id=3 \
+         delivery=2 attempt=1 started_unix_ms=5 ended_unix_ms=9 outcome=said"
+    );
+}
+
+/// Reviewer-four on #9207: a withdrawal names the others in its line, so each
+/// has its own turn line whether the voice kept the offer, dropped it as
+/// expired, or never had it (the consumer's notice aged while its ledger was
+/// written). The consumer retires every one of them.
+#[test]
+fn a_joined_withdrawal_journals_each_reminder_whatever_offer_was_kept() {
+    let mut joined = offer();
+    joined.token.key.id = 4;
+    joined.token.key.delivery = 7;
+    joined.token.attempt = 3;
+    let mut line = offer();
+    line.also = vec![Joined {
+        token: joined.token.clone(),
+        text: "The oven timer is due.".into(),
+    }];
+    for kept in ["fresh", "expired", "never sent"] {
+        let mut test = Test::new();
+        let mut at = AT;
+        match kept {
+            "fresh" => test.offer(line.clone(), at),
+            "expired" => {
+                // Read past its lease: the voice keeps none of it.
+                at = line.expires_at_us + 1;
+                test.offer(line.clone(), at);
+                assert!(test.parent.offer.is_none(), "{kept}");
+            }
+            _ => {}
+        }
+        take_turn_lines();
+        test.send(
+            FromWorker::Withdraw {
+                token: line.token.clone(),
+                also: vec![joined.token.clone()],
+            },
+            at,
+        );
+        assert!(
+            matches!(test.command(), Some(ToWorker::Retire { token, .. }) if token == line.token),
+            "{kept}"
+        );
+        let lines = take_turn_lines();
+        assert_eq!(lines.len(), 2, "{kept}: {lines:?}");
+        let keys: Vec<_> = lines
+            .iter()
+            .map(|line| {
+                let fields = turn_fields(line);
+                assert_eq!(
+                    [&fields["started_unix_ms"], &fields["outcome"]],
+                    ["none", "replaced"],
+                    "{kept}"
+                );
+                (
+                    fields["id"].clone(),
+                    fields["delivery"].clone(),
+                    fields["attempt"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                ("3".into(), "2".into(), "1".into()),
+                ("4".into(), "7".into(), "3".into())
+            ],
+            "{kept}"
+        );
+    }
+    // A named other that is not one of its line's (another store, or the
+    // withdrawn one itself) names no line.
+    let mut stranger = joined.token.clone();
+    stranger.key.store_id = "fedcba9876543210fedcba9876543210".into();
+    assert_eq!(
+        joined_to(
+            &line.token,
+            vec![stranger, line.token.clone(), joined.token.clone()]
+        ),
+        [joined.token]
+    );
 }

@@ -566,7 +566,7 @@ fn cancel_snooze_store_switch_and_missing_due_withdraw_existing_offer() {
             .unwrap();
         no_offer(&consumer);
         assert!(
-            matches!(consumer.outgoing.pop_front(), Some(FromWorker::Withdraw { token }) if token == offered.token),
+            matches!(consumer.outgoing.pop_front(), Some(FromWorker::Withdraw { token, .. }) if token == offered.token),
             "{change}"
         );
         assert!(
@@ -1203,6 +1203,43 @@ fn late_four() -> (Arc<Mutex<Engine<Disk>>>, Socket, u64) {
         )
     });
     (engine, socket, LATE)
+}
+
+/// Reviewer-four on #9207: a withdrawn late line names its others, each
+/// under the attempt it was offered with, so the voice journals each though
+/// it kept no offer. The consumer settles them all with it.
+#[test]
+fn a_withdrawn_late_line_names_its_joined_attempts() {
+    let (engine, socket, late) = late_four();
+    let mut worker = consumer(Disk::default());
+    worker.next_offer_us = 0;
+    let now = monotonic_us();
+    let report = engine
+        .lock()
+        .unwrap()
+        .due(&sample(late), stamp(now, 1), true);
+    worker.tick(&socket.path(), Some(&report), now).unwrap();
+    let first = take_offer(&mut worker);
+    assert_eq!(first.also.len(), 3);
+    worker.withdraw().unwrap();
+    let Some(FromWorker::Withdraw { token, also }) = worker.outgoing.pop_front() else {
+        panic!("no withdrawal: {:?}", worker.outgoing)
+    };
+    assert_eq!(token, first.token);
+    assert_eq!(
+        also,
+        first
+            .also
+            .iter()
+            .map(|joined| joined.token.clone())
+            .collect::<Vec<_>>()
+    );
+    // A line with none sends the packet as before, with no `also`.
+    let lone = FromWorker::Withdraw {
+        token,
+        also: Vec::new(),
+    };
+    assert!(!serde_json::to_string(&lone).unwrap().contains("also"));
 }
 
 /// Each reminder joined to a late line that was given up is treated as the
@@ -2170,7 +2207,7 @@ fn slow_get_withdraws_current_authority_without_refreshing_its_observation() {
         first.observed_at_us
     );
     assert!(
-        matches!(consumer.outgoing.pop_front(), Some(FromWorker::Withdraw { token }) if token == first.token)
+        matches!(consumer.outgoing.pop_front(), Some(FromWorker::Withdraw { token, .. }) if token == first.token)
     );
     assert_eq!(socket.requests().len(), 2);
 }
