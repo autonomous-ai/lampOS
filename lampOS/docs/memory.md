@@ -4169,7 +4169,11 @@ night away).
 - **When:** 03:00 to 06:00 local, after 20 minutes with nothing heard and
   no line handed on (`nightly::stir`), with the privacy slide open and told
   within the last second (`nightly::privacy`). One thread of its own,
-  looking every minute; nothing on a reply's path.
+  looking every minute; nothing on a reply's path. The quiet is
+  `LAMP_MEMORY_NIGHTLY_QUIET_S` when set, whole seconds from 60 to 14400
+  (Leo, 3 Dec: a row proves the pass starts by itself in minutes); any
+  other value is said once and the 20 minutes hold. The journal's
+  `nightly on` line says the quiet in use, in seconds.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
   `lamp_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
@@ -4180,8 +4184,8 @@ night away).
   with their own words.
 - **Any quiet window (`LAMP_NIGHTLY_ANY_QUIET=on`, #9396, a proposal
   waiting for First's yes; off unless set):** the hours are dropped. At
-  any hour, once a day has ended, the first look where the 20 minutes'
-  quiet, the slide and the budget hold runs the pass; the budget (16
+  any hour, once a day has ended, the first look where the
+  quiet (20 minutes, or `LAMP_MEMORY_NIGHTLY_QUIET_S`), the slide and the budget hold runs the pass; the budget (16
   calls, 1 MiB, 200k tokens) is counted per local day with the same caps,
   and weekly chapters follow the same gate. From the night thread's
   first look the voice asks Days `nightly_pending {days_back:3}` (the

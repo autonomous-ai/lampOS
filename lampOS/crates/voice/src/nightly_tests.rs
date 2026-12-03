@@ -28,6 +28,8 @@ const SECRET: &str = "jasmine-tea-secret";
 struct FakeLamp {
     stirs: Arc<AtomicU64>,
     loud: Arc<AtomicBool>,
+    /// How long it has been quiet, when not [`QUIET_FOR`].
+    quiet: Arc<Mutex<Option<Duration>>>,
     closed: Arc<AtomicBool>,
     /// People already noted as heard, given to the night as it is made.
     heard: Arc<Mutex<Vec<(String, u64)>>>,
@@ -52,7 +54,7 @@ impl Lamp for FakeLamp {
         if self.loud.load(Ordering::SeqCst) {
             Duration::ZERO
         } else {
-            QUIET_FOR
+            self.quiet.lock().unwrap().unwrap_or(QUIET_FOR)
         }
     }
     fn open(&self) -> bool {
@@ -1048,4 +1050,39 @@ fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
     night.step();
     night.step();
     assert_eq!(older.pending_lines().len(), 1);
+}
+
+#[test]
+fn the_quiet_is_20_min_unless_its_switch_sets_whole_seconds_in_range() {
+    assert_eq!(QUIET_ENVIRONMENT, "LAMP_MEMORY_NIGHTLY_QUIET_S");
+    assert_eq!(quiet_of(None), Some(Duration::from_secs(20 * 60)));
+    assert_eq!(Bounds::default().quiet_for, QUIET_FOR);
+    assert_eq!(quiet_of(Some("300")), Some(Duration::from_secs(300)));
+    assert_eq!(quiet_of(Some(" 60 ")), Some(QUIET_LEAST));
+    assert_eq!(quiet_of(Some("14400")), Some(QUIET_MOST));
+    // Anything else is no setting: the voice says so and keeps QUIET_FOR.
+    for value in ["59", "14401", "0", "-300", "5m", "300.5", ""] {
+        assert_eq!(quiet_of(Some(value)), None, "{value:?}");
+    }
+}
+
+#[test]
+fn a_pass_waits_for_the_quiet_set_and_starts_once_it_is_reached() {
+    let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+    let lamp = anna_yesterday();
+    let quiet = lamp.quiet.clone();
+    let (mut night, _) = night(
+        memory.clone(),
+        lamp,
+        FakeModel::answering(PROPOSAL),
+        NIGHT_MS,
+    );
+    night.bounds.quiet_for = quiet_of(Some("300")).unwrap();
+    *quiet.lock().unwrap() = Some(Duration::from_secs(299));
+    assert_eq!(night.step(), Step::Waiting);
+    assert!(memory.prepared().is_empty());
+    // At 5 min, well short of the 20 min default, it starts by itself.
+    *quiet.lock().unwrap() = Some(Duration::from_secs(300));
+    assert!(matches!(night.step(), Step::Applied(_)));
+    assert_eq!(memory.prepared().len(), 1);
 }
