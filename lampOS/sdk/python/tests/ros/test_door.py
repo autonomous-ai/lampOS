@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
+import struct
 import time
 
 import pytest
@@ -123,3 +124,79 @@ def test_ros_refuses_a_second_ros_as_the_kits_own_frames_now(tmp_path):
                 await asyncio.to_thread(conn.close)
 
     run(go())
+
+
+async def _listed(fake: FakeLamp, folder, frames: int = 4) -> tuple[set, dict]:
+    """What one `ros` connection is told it may use: its topics' names and its services by name."""
+    ring = await _paired_keyring(fake, folder)
+    conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+    try:
+        deadline = time.monotonic() + 5
+        while not (conn.topics() and conn._services_advertised) and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        assert conn._services_advertised, "no advertiseServices within 5 s"
+        return {each["topic"] for each in conn.topics()}, set(conn.services())
+    finally:
+        await asyncio.to_thread(conn.close)
+
+
+def test_ros_sends_advertise_services_empty_when_no_service_is_granted(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "look"]) as fake:
+            _, services = await _listed(fake, tmp_path)
+            assert services == set()
+
+    run(go())
+
+
+@pytest.mark.parametrize("grant", ["hear", "microphone"])
+def test_ros_hear_and_microphone_list_nothing_more_than_bus_alone(grant, tmp_path):
+    """The allow-list (crates/control/ros-allow.toml) gates no topic or service on either."""
+
+    async def go():
+        seen = []
+        for number, grants in enumerate((["bus"], ["bus", grant])):
+            async with FakeLamp(ros=True, grants=grants) as fake:
+                seen.append(await _listed(fake, tmp_path / str(number)))
+        assert seen[0] == seen[1]
+        assert seen[0][1] == set()
+
+    run(go())
+
+
+def test_ros_a_call_to_a_hidden_services_id_is_no_such_service(tmp_path):
+    """Not listed is not enough: a call made to its id by hand is answered as the door answers it."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "look"]) as fake:
+            ring = await _paired_keyring(fake, tmp_path)
+            ws = await asyncio.to_thread(_switched, fake, ring)
+            try:
+                hidden = next(sid for sid, each in fake.ros_bridge.services.items() if each["name"] == "voice/say")
+                payload = b'{"text":"hi"}'
+                await asyncio.to_thread(ws.send, struct.pack("<BIII", 2, hidden, 7, 4) + b"json" + payload)
+                answer = await asyncio.to_thread(_until, ws, "serviceCallFailure")
+                assert answer == {"op": "serviceCallFailure", "serviceId": hidden, "callId": 7, "message": "there is no such service"}
+                assert not [name for name, _ in fake.ros_bridge.calls if name == "voice/say"]
+            finally:
+                await asyncio.to_thread(ws.close)
+
+    run(go())
+
+
+def _switched(fake: FakeLamp, ring: Keyring):
+    """The raw WebSocket past `hello` and `ros`, for frames the kit's client would never send."""
+    pairing, _ = door.choose(ring, None, None)
+    ws = door._upgrade(f"wss://{fake.host}:{fake.port}/v1", 5.0)
+    nonce = door._welcome(ws, 5.0)
+    door._say(ws, {"id": 1, "op": "hello", "client": pairing.client, "sig": door.b64(ring.hello(nonce))})
+    assert door._reply(ws, 1, 5.0).get("ok")
+    door._switch(ws, 5.0)
+    return ws
+
+
+def _until(ws, op: str) -> dict:
+    while True:
+        frame = ws.recv(timeout=5)
+        if isinstance(frame, str) and json.loads(frame).get("op") == op:
+            return json.loads(frame)
