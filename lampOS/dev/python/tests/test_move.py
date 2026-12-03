@@ -52,9 +52,11 @@ def test_move_sends_exactly_the_bodys_move_on_body_mood(bridge, conn):
 def test_the_module_moves_its_default_lamp_with_the_defaults(bridge):
     # Confirmed by default, as lm move is (the RC1 developer's run, 3 Dec): played, or why not.
     FakeBody(bridge).known_to(lamp.connect("127.0.0.1", bridge.port))
-    frames = [(0, 0, 0, 0, 0), (0, 0, 0, 45, -45), (0, 0, 0, 45, -45), (0, 0, 0, 0, 0)]  # tuples are frames too
+    # Tuples are frames too; 30 degrees of the shoulder and elbow, 341 counts, within the 350 a lamp's body
+    # takes (45, 512 counts, it refuses: lm sim's body now does too).
+    frames = [(0, 0, 0, 0, 0), (0, 0, 0, 30, -30), (0, 0, 0, 30, -30), (0, 0, 0, 0, 0)]
     assert lamp.move(frames) == {"name": "move", "state": "over"}
-    leant = [0, 0, 0, 512, -512]
+    leant = [0, 0, 0, 341, -341]
     assert bridge.calls == [("body/mood", {"move": {"name": "move", "step_ms": 600, "frames": [[0] * 5, leant, leant, [0] * 5]}})]
     assert lamp.move(frames, wait=False) == {"sent": True}  # sent, and nothing waited for
 

@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 import webbrowser
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -47,7 +48,7 @@ from urllib.parse import urlsplit
 
 from . import client
 from ._version import DISTRIBUTION, __version__, install_line
-from .errors import LampError, NotConnected, ServiceError, Timeout
+from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
 INTERRUPTED = 130  # Ctrl-C, as a shell says it: 128 + SIGINT
@@ -252,7 +253,7 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     slow.add_argument(
         "--say", action="store_true",
         help="the lamp says the finished answer, as its task news does: at a quiet moment, someone there "
-        "(default: it doesn't; a lamp from before the 3 Dec evening build says it anyway)",
+        "(default: it doesn't; a lamp from before the 3 Dec evening build says it anyway, and lm slow says so first)",
     )
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
@@ -325,7 +326,7 @@ def _find(args: argparse.Namespace) -> int:
             failed.append((f"{host} doesn't resolve ({error})", _UNRESOLVED_FIX + _linux_mdns(host)))
             continue
         if reached.error is not None:  # the OS's own words, and what fixes them
-            said, fix = _port_trouble(reached.error, args.seconds, reached.address)
+            said, fix = _port_trouble(reached.error, args.seconds, reached.address, port)
             where = _hostport(reached.address, port)
             # An address given is said once (the Mac 3 tester: "192.0.2.10 is 192.0.2.10").
             named_as = "" if reached.tried == [host] else f"{host} is {' or '.join(reached.tried)}, but "
@@ -446,7 +447,7 @@ def _doctor(args: argparse.Namespace) -> int:
     else:
         check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
     if reached.error is not None:
-        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
         check(False, f"{_hostport(address, port)} {said}", fix)
         return done(UNREACHABLE)
     check(True, f"{_hostport(address, port)} takes connections")
@@ -520,7 +521,7 @@ def _forward(args: argparse.Namespace) -> int:
     except OSError as error:
         return _fail(UNREACHABLE, f"{host} doesn't resolve ({error}); {_UNRESOLVED_FIX}", args.json)
     if reached.error is not None:
-        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
         return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}; {fix}", args.json)
     lamp_at = (reached.address, port)
     try:
@@ -705,7 +706,9 @@ _LOCAL_NETWORK_FIX = (
 )
 
 
-def _port_trouble(error: OSError, within: float = _TRY_SECONDS, address: str | None = None) -> tuple[str, str]:
+def _port_trouble(
+    error: OSError, within: float = _TRY_SECONDS, address: str | None = None, port: int = client.DEFAULT_PORT
+) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
         return "refuses connections: nothing listens there", _KIT_OFF_FIX
@@ -713,7 +716,7 @@ def _port_trouble(error: OSError, within: float = _TRY_SECONDS, address: str | N
         return f"doesn't answer within {within:g} s", "check that the lamp is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():
         if _under_tmux_or_ssh():
-            return "is out of reach: No route to host", _tunnel_fix(address)
+            return "is out of reach: No route to host", _tunnel_fix(address, port)
         return "is out of reach: No route to host", _LOCAL_NETWORK_FIX
     if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
         return f"is out of reach: {error.strerror}", "this computer and the lamp are on different networks: join the lamp's Wi-Fi"
@@ -730,12 +733,13 @@ def _under_tmux_or_ssh() -> bool:
     return any(os.environ.get(each) for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"))
 
 
-def _tunnel_fix(address: str | None) -> str:
-    """The way round Local Network for a shell under tmux or SSH: the lamp's port through SSH."""
+def _tunnel_fix(address: str | None, port: int = client.DEFAULT_PORT) -> str:
+    """The way round Local Network for a shell under tmux or SSH: the lamp's port through SSH, the
+    same port at both ends (a bridge on 9876 is 127.0.0.1:9876 here: Tests' HOLD on #9566)."""
     return (
         "this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
-        f"terminal run ssh -N -L 8765:127.0.0.1:8765 <user>@{address or '<lamp address>'}, then here "
-        "export LAMP=127.0.0.1:8765 (or run lm forward from a terminal Local Network allows)"
+        f"terminal run ssh -N -L {port}:127.0.0.1:{port} <user>@{address or '<lamp address>'}, then here "
+        f"export LAMP=127.0.0.1:{port} (or run lm forward from a terminal Local Network allows)"
     )
 
 
@@ -827,7 +831,7 @@ def _mirror(args: argparse.Namespace) -> int:
         reached = _reach(host, port, _TRY_SECONDS)
         address = reached.address
         if reached.error is not None:
-            said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address)
+            said, fix = _port_trouble(reached.error, _TRY_SECONDS, reached.address, port)
             note = (f"Python here couldn't reach {_hostport(address, port)}: it {said}; your browser may still open the page", fix)
     except client._LookupTookAll as slow:
         address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
@@ -1087,19 +1091,28 @@ def _slow(args: argparse.Namespace) -> int:
             print(f"{each}, {seconds:.0f} s" if said and said[-1] == each else each, flush=True)
         said.append(each)
 
-    with _connect(args) as lamp:
-        answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state, say=args.say)
+    shown = warnings.showwarning
+
+    def note(message: Any, category: type[Warning], *rest: Any, **more: Any) -> None:
+        # The library's word before the task starts (a lamp that will say an answer it wasn't asked
+        # to say: Tests' HOLD on #9566), said first, here as lm says things.
+        if not issubclass(category, LampWarning):
+            shown(message, category, *rest, **more)
+        elif args.json:
+            _print_json({"note": str(message)})
+        else:
+            print(f"note: {message}", flush=True)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("always", LampWarning)
+        warnings.showwarning = note
+        with _connect(args) as lamp:
+            answer = lamp.think_slow(args.task, on_step=step, timeout=args.timeout, on_state=state, say=args.say)
     if args.json:
         _print_json({"answer": answer})
     else:
         print(answer if answer is not None else "(finished, with no answer)")
-        print(_SLOW_SAYS_IT)
     return OK
-
-
-# A lamp from before think/slow's {task, say} (the 3 Dec evening build) says every finished answer
-# aloud, as its task news, --say or not.
-_SLOW_SAYS_IT = "note: a lamp from before the 3 Dec evening build also says the answer aloud, --say or not"
 
 
 def _move(args: argparse.Namespace) -> int:
