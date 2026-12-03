@@ -64,6 +64,21 @@ test('for_ms is at most 30 s, and a claim already past gives the ring back to th
   drawn.close();
 });
 
+test('an off light gives the claim back, as the door does: the ring shows the person\'s light again, never a dark ring', async (t) => {
+  const { fake, ros } = await start(t);
+  fake.ros.addTopic('light/state', 'lamp_msgs/Light', 'latest', { on: true, colour: 'warm', level: 3 });
+  const drawn = await ros.listen('light/drawn');
+  assert.deepEqual((await drawn.next()).value, { on: true, colour: 'orange', level: 2 }, 'the ring\'s kept light comes first');
+  await until(() => [...fake.ros.sessions.values()].some((s) => s.subs.size), 'subscribed');
+  ros.publish('light/request', claim('red', 5, 5000));
+  assert.deepEqual((await drawn.next()).value, { on: true, colour: 'red', level: 5 });
+  ros.publish('light/request', { ...claim('red', 5, 5000), light: { on: false, colour: 'red', level: 5 } });
+  assert.deepEqual((await drawn.next()).value, { on: true, colour: 'warm', level: 3 });
+  assert.equal(fake.asked('light').length, 1, 'a give-back asks nothing of the ring');
+  assert.deepEqual(said(ros), []);
+  drawn.close();
+});
+
 test('a private lamp refuses the claim with a status frame, and the connection stays', async (t) => {
   const { fake, ros } = await start(t);
   fake.setPrivate(true);
