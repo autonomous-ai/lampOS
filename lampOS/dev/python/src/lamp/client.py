@@ -474,6 +474,13 @@ class Lamp:
         if not settled:
             raise self._gone()
 
+    def features(self) -> frozenset[str] | None:
+        """What this lamp's bridge says it does, by name, as its serverInfo's metadata
+        ``features`` lists them (deploy.restart_policy, topics.lamp_kind ...); None from a bridge
+        that says none, an older one, whose features are unknown. Read once, as it connected."""
+        metadata = self.server_info.get("metadata")
+        return _features_of(metadata.get("features")) if isinstance(metadata, dict) else None
+
     def _went_out(self, number: int, within: float) -> None:
         """Wait until the frame ``number`` has gone out whole, handed to the network: at most
         ``within`` seconds, then Timeout. NotConnected when the connection failed first."""
@@ -775,7 +782,9 @@ class Lamp:
         on_step: Callable[[dict[str, Any]], Any] | None = None,
         timeout: float | None = 600.0,
         on_state: Callable[[str, float], Any] | None = None,
-    ) -> str | None:
+        *,
+        wait: bool = True,
+    ) -> Any:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
         It listens to the bridge's ``think/slow/events`` before handing
@@ -795,6 +804,10 @@ class Lamp:
         The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
         ``.store``. The lamp may also say a finished task's news by itself, aloud, unless the
         kit's tasks are kept from its news (#9461).
+
+        ``wait=False`` returns once the agent has the task: a SlowTask, followed here as it goes,
+        whose ``.status()`` is its state now and ``.answer()`` waits for its end. It has no
+        cancel: a task handed over can't be stopped from here.
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
         deadline = None if timeout is None else time.monotonic() + timeout
@@ -814,6 +827,7 @@ class Lamp:
             raise ServiceError(
                 f"this lamp's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
             ) from None
+        following = False
         try:
             started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
             task_id = started.get("task_id") if isinstance(started, dict) else None
@@ -823,53 +837,83 @@ class Lamp:
                 raise ServiceError(f"think/slow: {why}" if why else f"think/slow started no task: {started!r}")
             # Both, from start to finish: lamp-tasks numbers tasks per store, and a store made
             # again counts from 1 again, so a number alone may name another store's task.
-            task_id, store = str(task_id), str(store)
-            handed = said_at = time.monotonic()
-            state_said: str | None = None
-            while True:
-                if inbox.dropped:  # its end may have been among them: never wait for it on
-                    raise ServiceError(
-                        f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
-                        "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
-                        "it may have finished on the lamp: don't hand it over again"
-                    )
-                left = _left(deadline)
-                if left is not None and left <= 0:
-                    raise Timeout(
-                        f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
-                        "it goes on on the lamp"
-                    )
-                wait = left
-                if on_state is not None and state_said is not None:  # its next "still at it"
-                    tick = max(0.0, said_at + _PROGRESS_EVERY - time.monotonic())
-                    wait = tick if wait is None else min(wait, tick)
+            handle = SlowTask(str(task_id), str(store))
+            if wait:
+                return self._follow_slow(inbox, handle, deadline, timeout, on_step, on_state)
+
+            def follow() -> None:
                 try:
-                    item = inbox.take(wait)
-                except Timeout:
-                    if on_state is not None and state_said is not None and time.monotonic() - said_at >= _PROGRESS_EVERY:
-                        said_at = time.monotonic()
-                        on_state(state_said, said_at - handed)
-                    continue
-                if item is None:
-                    raise self._gone()
-                try:
-                    event = json.loads(item[2])
-                except ValueError:
-                    continue
-                if not isinstance(event, dict) or str(event.get("task_id")) != task_id or event.get("store") != store:
-                    continue  # another task's, or another store's task of the same number
-                done, answer = _think_slow_end(event, task_id)
-                if done:
-                    return None if answer is None else SlowAnswer(answer, task_id=task_id, store=store)
-                state = event.get("state")
-                if on_state is not None and state in _PROGRESS_STATES and state != state_said:
-                    state_said, said_at = str(state), time.monotonic()
-                    on_state(state_said, said_at - handed)
-                step = event.get("step")
-                if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
-                    on_step(step)
+                    handle._ended(self._follow_slow(inbox, handle, deadline, timeout, on_step, on_state), None)
+                except BaseException as error:  # noqa: BLE001 - kept for answer() to raise
+                    handle._ended(None, error)
+                finally:
+                    self._detach(inbox)
+
+            threading.Thread(target=follow, name=f"lamp think slow {handle.task_id}", daemon=True).start()
+            following = True
+            return handle
         finally:
-            self._detach(inbox)
+            if not following:
+                self._detach(inbox)
+
+    def _follow_slow(
+        self,
+        inbox: _Inbox,
+        handle: SlowTask,
+        deadline: float | None,
+        timeout: float | None,
+        on_step: Callable[[dict[str, Any]], Any] | None,
+        on_state: Callable[[str, float], Any] | None,
+    ) -> SlowAnswer | None:
+        """Follow the task ``handle`` names on think/slow/events until its end: its answer, or
+        what think_slow raises. Its state now is kept on ``handle``."""
+        task_id, store = handle.task_id, handle.store
+        handed = said_at = time.monotonic()
+        state_said: str | None = None
+        while True:
+            if inbox.dropped:  # its end may have been among them: never wait for it on
+                raise ServiceError(
+                    f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
+                    "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
+                    "it may have finished on the lamp: don't hand it over again"
+                )
+            left = _left(deadline)
+            if left is not None and left <= 0:
+                raise Timeout(
+                    f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
+                    "it goes on on the lamp"
+                )
+            wait = left
+            if on_state is not None and state_said is not None:  # its next "still at it"
+                tick = max(0.0, said_at + _PROGRESS_EVERY - time.monotonic())
+                wait = tick if wait is None else min(wait, tick)
+            try:
+                item = inbox.take(wait)
+            except Timeout:
+                if on_state is not None and state_said is not None and time.monotonic() - said_at >= _PROGRESS_EVERY:
+                    said_at = time.monotonic()
+                    on_state(state_said, said_at - handed)
+                continue
+            if item is None:
+                raise self._gone()
+            try:
+                event = json.loads(item[2])
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or str(event.get("task_id")) != task_id or event.get("store") != store:
+                continue  # another task's, or another store's task of the same number
+            state = event.get("state")
+            if isinstance(state, str):
+                handle._state = state
+            done, answer = _think_slow_end(event, task_id)
+            if done:
+                return None if answer is None else SlowAnswer(answer, task_id=task_id, store=store)
+            if on_state is not None and state in _PROGRESS_STATES and state != state_said:
+                state_said, said_at = str(state), time.monotonic()
+                on_state(state_said, said_at - handed)
+            step = event.get("step")
+            if on_step is not None and event.get("state") == "working" and isinstance(step, dict):
+                on_step(step)
 
     def move(
         self,
@@ -2560,6 +2604,46 @@ class SlowAnswer(str):
         return answer
 
 
+class SlowTask:
+    """think_slow(wait=False)'s task: handed to the lamp's agent, and followed as it goes.
+
+    ``status()`` is its state now, as think/slow/events says it: queued, starting, working, then
+    finished, failed, stopped, needs_input or unknown. ``answer(timeout=None)`` waits for its end
+    and returns what think_slow would (its SlowAnswer, or None), or raises what it would. There is
+    no cancel: once the agent has a task, it can't be stopped from here (the bridge's think/slow
+    has none, and lamp-tasks' own cancel holds only before the hand-over, which think/slow has
+    already made by the time it answers)."""
+
+    def __init__(self, task_id: str, store: str) -> None:
+        self.task_id, self.store = task_id, store
+        self._state = "queued"  # handed over: at least queued
+        self._done = threading.Event()
+        self._answer: SlowAnswer | None = None
+        self._error: BaseException | None = None
+
+    def status(self) -> str:
+        return self._state
+
+    @property
+    def done(self) -> bool:
+        """Whether it has ended, or can no longer be followed."""
+        return self._done.is_set()
+
+    def answer(self, timeout: float | None = None) -> SlowAnswer | None:
+        if not self._done.wait(timeout):
+            raise Timeout(f"task {self.task_id} hasn't ended within {timeout:g} s; it goes on on the lamp")
+        if self._error is not None:
+            raise self._error
+        return self._answer
+
+    def _ended(self, answer: SlowAnswer | None, error: BaseException | None) -> None:
+        self._answer, self._error = answer, error
+        self._done.set()
+
+    def __repr__(self) -> str:
+        return f"<lamp.SlowTask {self.task_id} {self._state}>"
+
+
 class Glow:
     """A light asked for with Lamp.light(): held (asked again while held) until its seconds are
     over, ``release()``, which gives the ring back to what it showed, or a newer light of its
@@ -2789,6 +2873,35 @@ def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
     near = difflib.get_close_matches(str(name), list(known), n=3, cutoff=0.6)
     hint = f"did you mean {' or '.join(repr(each) for each in near)}?" if near else f"{lister} lists them"
     return f"no {kind} {name!r} on this lamp; {hint}"
+
+
+# What a page of the kit leans on, by the bridge's own feature names, and what a lamp without one
+# does instead, in plain words (lm doctor --features).
+FEATURES = {
+    "deploy.restart_policy": (
+        "a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
+        "this lamp's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
+    ),
+    "topics.lamp_kind": (
+        "publish(latest=True) and lm pub --latest make a topic that keeps its newest message",
+        "this lamp's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
+    ),
+}
+
+
+def _features_of(said: Any) -> frozenset[str] | None:
+    """The feature names a bridge's metadata says (serverInfo's metadata values are text): a
+    list, its JSON, or names apart by commas or spaces, each maybe with =value; None for none."""
+    if isinstance(said, str) and said.strip().startswith("["):
+        try:
+            said = json.loads(said)
+        except ValueError:
+            return None
+    if isinstance(said, str):
+        said = said.replace(",", " ").split()
+    if not isinstance(said, list):
+        return None
+    return frozenset(each.split("=", 1)[0].strip() for each in said if isinstance(each, str) and each.split("=", 1)[0].strip())
 
 
 def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | None]:

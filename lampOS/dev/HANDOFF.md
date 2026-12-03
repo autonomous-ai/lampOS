@@ -75,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 364 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 372 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -236,6 +236,20 @@ reference are Builder #3's.
   state the bridge answered: a program not running (a spawn that failed, one that exited at
   once) fails them (exit 1), with its last exit and `see lm logs NAME`.
 
+- **The later queue (0.1.40, the owner, 3 Dec):** `lamp.run(main)` runs a program's main and
+  exits as it returns, 130 on Ctrl-C without a traceback, the module's connection closed either
+  way (the looping examples use it; the tutorials' looping programs are the Tests builder's to
+  change). `lm forward [lamp] [--port]`: the lamp's bridge on 127.0.0.1, bytes carried both ways
+  with the standard library only, for Python a Mac keeps from the network (under tmux, SSH or
+  an agent), until Ctrl-C; it prints `export LAMP=127.0.0.1:PORT`. `lamp.features()` and
+  `lm doctor --features`: what the bridge says it does in serverInfo's metadata `features`
+  (from the parked first/kit-python-5-parked), each said, what a page leans on that it doesn't
+  noted; None, "an older bridge", until the bridge says them. `think_slow(..., wait=False)`
+  returns a SlowTask at once, followed on a thread: `.status()` (queued, starting, working, then
+  its end), `.answer(timeout)`, `.done`; no cancel, as the bridge's think/slow has none and
+  lamp-tasks' cancel holds only before the hand-over. `lm pub` on a topic it makes, without
+  `--latest`, says that a listener who comes later won't get the message, and its help says
+  `--latest` keeps it for them (the Mac 1 team's missed one-shot).
 - **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
   announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
   on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo

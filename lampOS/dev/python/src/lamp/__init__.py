@@ -19,11 +19,15 @@
     lamp.__version__                             # this library's version, as lm --version says it
     lamp.think_fast("A warm one-line hello")     # answers as the lamp, about 1 s (persona=False: a plain model call)
     lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
+    task = lamp.think_slow("Plan my evening", wait=False)  # at once: task.status(), task.answer()
+    lamp.features()                              # what the lamp's bridge says it does; None from an older one
     lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]])
                                                  # degrees from standing: a look right, then left; played
     lamp.gesture("nod")                          # one of the body's own (GESTURES), waited for as a move
     other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
     lamp.close()
+
+    lamp.run(main)                               # a program's main(): exits as it returns, 130 on Ctrl-C, quietly
 
 The first connection open is the default one, which the module's functions use; a connection is
 also a Lamp object with the same methods. The lamp's bridge speaks Foxglove's WebSocket protocol v1
@@ -33,13 +37,27 @@ with JSON payloads, on port 8765.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from collections.abc import Callable, Iterable, Mapping
-from typing import Any
+from typing import Any, NoReturn
 
 from . import client
 from ._version import __version__
-from .client import COLOURS, DEFAULT_PORT, GESTURES, MOVE_JOINTS, Glow, Lamp, Listener, SlowAnswer, Subscription, deployed, move_counts
+from .client import (
+    COLOURS,
+    DEFAULT_PORT,
+    GESTURES,
+    MOVE_JOINTS,
+    Glow,
+    Lamp,
+    Listener,
+    SlowAnswer,
+    SlowTask,
+    Subscription,
+    deployed,
+    move_counts,
+)
 from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 from .jpeg import thumbnail
 
@@ -55,6 +73,7 @@ __all__ = [
     "NotConnected",
     "ServiceError",
     "SlowAnswer",
+    "SlowTask",
     "Subscription",
     "Timeout",
     "UnknownService",
@@ -66,6 +85,7 @@ __all__ = [
     "connect",
     "deploy",
     "deployed",
+    "features",
     "flush",
     "gesture",
     "latest",
@@ -76,6 +96,7 @@ __all__ = [
     "move_counts",
     "publish",
     "remove_app",
+    "run",
     "say",
     "services",
     "start_app",
@@ -179,8 +200,28 @@ def think_slow(
     on_step: Callable[[dict[str, Any]], Any] | None = None,
     timeout: float | None = 600.0,
     on_state: Callable[[str, float], Any] | None = None,
-) -> str | None:
-    return _the_lamp().think_slow(task, on_step, timeout, on_state)
+    *,
+    wait: bool = True,
+) -> Any:
+    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait)
+
+
+def features() -> frozenset[str] | None:
+    return _the_lamp().features()
+
+
+def run(main: Callable[[], Any]) -> NoReturn:
+    """Run a program's ``main()``, as `if __name__ == "__main__": lamp.run(main)`, and exit as a
+    command does: with what it returns (None: 0), and quietly with 130 on Ctrl-C, without a
+    traceback. The module's connection is closed either way."""
+    try:
+        try:
+            code = main()
+        finally:
+            close()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    sys.exit(code)
 
 
 def move(

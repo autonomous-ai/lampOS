@@ -348,7 +348,8 @@ def test_publish_keeps_the_bus_topic_rule(conn):
 
 def test_lm_pub_says_sent_and_a_refusal_fails(capsys, bridge):
     at = f"127.0.0.1:{bridge.port}"
-    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", "")
+    code, out, err = lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at)
+    assert (code, out) == (0, "sent on my/hello\n") and err.startswith("lm: my/hello is new")  # a later listener misses it
     code, out, err = lm(capsys, "pub", "invalid//topic", '{"n": 1}', "--lamp", at)
     assert (code, out) == (2, "") and 'topic "invalid//topic" is not a topic' in err
     bridge.refused_topics["my/refused"] = 'topic "my/refused" is declared by another program'
