@@ -13,6 +13,8 @@ python3 -m venv --clear .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
 ```
 
+On a Mac, `python3` is 3.9 and pip refuses the kit: put `python3.12` in its place (`brew install python@3.12`).
+
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
 **3. Find your lamp** by the name on its label:
