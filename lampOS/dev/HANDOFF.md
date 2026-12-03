@@ -58,12 +58,14 @@ reference are Builder #3's.
     and the fakes' names in `conftest.py` (the tutorials' tests load it by its path).
   - `examples/`: `sitting_nudge.py` (`lamp.gesture("stretching")` and `lamp.say`, word for
     word), `think_fast.py`, `think_slow.py`, `joint_states.py`.
-- `README.md`: the start page, core first (Builder #3's #9498): one install line, the release's
-  wheel on GitHub (the owner, 3 Dec: never the lamp's `/pip/`, nor a branch's archive, some 600 MB
-  a laptop); `lm find` by the label's name, a nod and the body's word on it, `lm doctor`, Mirror
-  and `lm`, a 10-line first program, think and move, light and your own topics; deploy, the
-  skills framework, the simulator and the generated reference marked as coming later; every
-  `$ lm` line checked, and the install line against `_version.py`'s `install_line()`.
+- `README.md`: the start page, one screen of navigation (the owner's structure, 3 Dec): set up
+  (the one install line, the release's wheel on GitHub; Connect SDK; `lm doctor`), how the lamp
+  works, Part 1 the `lm` command (tutorials/cli/), Part 2 Python (tutorials/), going further
+  (`lm deploy`, `lm sim`, the showcase), how-tos, concepts and reference. `python/README.md`, the
+  library's page: the first program (`hello.py`), the calls at a glance, what raises and what
+  returns, moves, gestures, light and your own topics. `tests/test_guide.py` runs the start
+  page's `lm` lines and install line, and the library page's first program, on the simulated
+  lamp, fast.
 
 ## Test status
 
