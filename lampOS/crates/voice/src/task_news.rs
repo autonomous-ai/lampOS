@@ -2090,6 +2090,11 @@ fn read_once_with(
             // Work the person said yes to that never reached its agent is
             // news too: the lamp said it was handing it over.
             if let Some(failed) = failed_hand_over(item, now) {
+                // A hand-over the person stopped (`crate::task_stop`): its
+                // stop line was said, so it is never told as one that failed.
+                if crate::task_stop::hand_over_ended_quietly(&store, item) {
+                    continue;
+                }
                 let key = format!("{store}:{id}:hand-over");
                 // The computer has no such folder, or the engine isn't
                 // signed in on it: lamp-tasks says so only with `serve
@@ -2166,6 +2171,32 @@ fn read_once_with(
                 continue;
             };
             let mut data = observation["data"].clone();
+            // Work the person stopped ends quietly: its stop line was
+            // said already (`crate::task_stop`).
+            let end = crate::task_stop::EndSeen {
+                observation: observation_id,
+                at: std::time::Instant::now()
+                    .checked_sub(Duration::from_millis(age_ms))
+                    .unwrap_or_else(std::time::Instant::now),
+            };
+            if crate::task_stop::ended_quietly(&store, id, &data, Some(end)) {
+                continue;
+            }
+            // Its stop was told "not confirmed yet", and is confirmed now
+            // (`task_stop::TOLD_AGAIN_WITHIN`, the lamp row on #8996): that
+            // one line only, never a stopped report.
+            if crate::task_stop::says_stopped_by_person(&data) {
+                news.push(News {
+                    key,
+                    note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
+                    until,
+                    progress: None,
+                    finished: None,
+                    also: Vec::new(),
+                    short: None,
+                });
+                continue;
+            }
             // The watch follows an idle answer and keeps the end the agent
             // went on to; Harness gives that answer with the earlier one at
             // its front (lamp-75c9, 2026-10-16, "…once it finishes.done"),
@@ -2404,6 +2435,10 @@ const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
 /// (`lamp_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
+/// lamp-tasks' last words for a task whose stop it could not resolve in
+/// time, ended `failed` with its end unknown (`lamp_tasks::direct::LOST_TRACK`,
+/// the exact text: lamp-tasks gives no code for it).
+const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// The refusal code a failed hand-over is told by: Harness not running
 /// only when it was refused within
@@ -2511,6 +2546,10 @@ pub fn someone_since(
 /// for the agent's state; none when the news fits one short line already
 /// (an answer of at most [`SHORT_FITS_CHARS`], whole).
 pub(crate) fn short_note(data: &Value) -> Option<String> {
+    // Lost track of: one short line already, never "has stopped".
+    if lost_track(data) {
+        return None;
+    }
     let answer = data["answer"].as_str().unwrap_or_default().trim();
     let line = match data["state"].as_str()? {
         "idle"
@@ -2646,6 +2685,14 @@ pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
     (flat.chars().take(most).collect(), cut)
 }
 
+/// Whether settled look `data` is a task lamp-tasks lost track of after
+/// the person's stop: `failed` (or `stopped`) with [`LOST_TRACK_WORDS`] as
+/// its last words.
+fn lost_track(data: &Value) -> bool {
+    matches!(data["state"].as_str(), Some("failed" | "stopped"))
+        && data["answer"].as_str().map(str::trim) == Some(LOST_TRACK_WORDS)
+}
+
 /// What the model is told, for the agent's state; none when there is
 /// nothing to tell.
 fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<String> {
@@ -2692,6 +2739,14 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     // lines are.
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
+    }
+    // Its stop was never resolved, so its end is unknown (lamp-tasks'
+    // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
+    // `lost_track` line, said whole. Never a stop told, and never the
+    // lamp's own words quoted as the agent's.
+    if lost_track(data) {
+        let line = fill(&words.lost_track, &[("asked", &asked), ("who", who)]);
+        return Some(unprompted(&crate::task_stop::say(&line)));
     }
     let say = |asked: &str, answer: &str, more: &str| {
         let said = format!("{answer}{more}");
@@ -4748,6 +4803,35 @@ mod tests {
             "OpenClaw isn't the lamp's agent right now."
         );
         assert_ne!(Some(told), note_failed(&own(), &task, false, None));
+    }
+
+    /// A task whose stop the tasks part lost track of (failed, its last words
+    /// lamp-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
+    /// told Task news' `lost_track` line, said whole: never a stop told and
+    /// never those words quoted as the agent's; nor its short line "has
+    /// stopped". Another failure keeps the plain words.
+    #[test]
+    fn a_task_whose_stop_was_lost_track_of_is_told_so() {
+        // The words are the tasks part's own: a change there must fail here.
+        assert_eq!(LOST_TRACK_WORDS, lamp_tasks::direct::LOST_TRACK);
+        let task = task("hermes", json!([]));
+        let data = json!({"state":"failed","answer":LOST_TRACK_WORDS,"truncated":false});
+        let told = super::note(&own(), &task, &data, 0).unwrap();
+        let asked = quoted(asked_text(&task).unwrap(), MOST_TASK_CHARS).0;
+        let line = own()
+            .lost_track
+            .replace("{asked}", &asked)
+            .replace("{who}", who(&task));
+        assert!(told.contains(&line), "{told}");
+        assert!(told.contains("Say only this, once"), "{told}");
+        assert!(!told.contains("stopped without finishing"), "{told}");
+        assert!(!told.contains("What it last said"), "{told}");
+        assert!(!told.contains(LOST_TRACK_WORDS), "{told}");
+        assert_eq!(short_note(&data), None);
+        let other = json!({"state":"failed","answer":"I could not reach the repository."});
+        let told = super::note(&own(), &task, &other, 0).unwrap();
+        assert!(told.contains("What it last said"), "{told}");
+        assert!(short_note(&other).is_some());
     }
 
     /// A task ended by the lamp's agent switch (its last words lamp-tasks'
@@ -6818,6 +6902,237 @@ mod tests {
         // Nothing heard since the voice began is nobody, early on too.
         assert!(!someone_there(5_000_000, false, 0, None));
         assert!(someone_there(5_000_000, false, 4_000_000, None));
+    }
+
+    /// "Stop that task" (`crate::task_stop`): a task that ended
+    /// `stopped_by_person` is never told as stopped or failed, nor its
+    /// hand-over as one that failed: its stop line was said already. An
+    /// ordinary stop beside it is still told.
+    #[test]
+    fn stop_news_never_tells_a_task_the_person_stopped() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-stop","items":[
+                        {"id":1,"observations":1},
+                        {"id":2,"observations":1},
+                        {"id":3,"observations":0,"dispatch":{"state":"not_sent",
+                            "code":crate::task_stop::STOPPED_BY_PERSON,"confirmed":{"monotonic_ms":NOW - 2_000},
+                            "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}}}]}),
+                    ("get_task", Some(1)) => {
+                        task("claude", json!([seen(1, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(2)) => {
+                        task("codex", json!([seen(2, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(3)) => task("claude", json!([])),
+                    ("get_observation", Some(1)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"","code":crate::task_stop::STOPPED_BY_PERSON,"truncated":false}}),
+                    ("get_observation", Some(2)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-stop:2:2"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stop the lamp told "not confirmed yet", then confirmed within
+    /// `task_stop::TOLD_AGAIN_WITHIN` (the lamp row on #8996): told once,
+    /// as "It's stopped now." only, never a stopped report; past it, or
+    /// confirmed in the budget, quiet; one that failed is told as failed.
+    /// Counted to the end's own time (one 25 s after its mark read at 35 s
+    /// is told), and offered again until its key is told.
+    #[test]
+    fn stop_news_tells_a_late_confirmed_stop_once() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let store = "s-news-late";
+        let long_ago = std::time::Instant::now()
+            .checked_sub(crate::task_stop::TOLD_AGAIN_WITHIN + Duration::from_secs(1))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 1, std::time::Instant::now());
+        crate::task_stop::keep_told_unconfirmed(store, 2, long_ago);
+        crate::task_stop::keep_told_unconfirmed(store, 4, std::time::Instant::now());
+        // Ended 25 s after its mark, read 35 s after it: told.
+        let marked_35_s_ago = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(35))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 5, marked_35_s_ago);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let by_person = json!({"ok":true,"data":{"state":"stopped",
+                    "answer":"","code":crate::task_stop::STOPPED_BY_PERSON,"truncated":false}});
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-late","items":[
+                        {"id":1,"observations":1},
+                        {"id":2,"observations":1},
+                        {"id":3,"observations":1},
+                        {"id":4,"observations":1},
+                        {"id":5,"observations":1}]}),
+                    ("get_task", Some(5)) => task(
+                        "hermes",
+                        json!([seen(1, "stopped", "boot-a", NOW - 10_000)]),
+                    ),
+                    ("get_task", Some(4)) => {
+                        task("hermes", json!([seen(1, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(_)) => {
+                        task("hermes", json!([seen(1, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(4)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(_)) => by_person,
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["s-news-late:1:1", "s-news-late:4:1", "s-news-late:5:1"],
+            "{news:?}"
+        );
+        let late = &news[0];
+        assert!(late.note.contains("\"It's stopped now.\""), "{}", late.note);
+        assert!(late.note.contains("Say only this, once"), "{}", late.note);
+        assert!(
+            !late.note.contains("stopped without finishing"),
+            "{}",
+            late.note
+        );
+        assert!(late.finished.is_none() && late.short.is_none(), "{late:?}");
+        assert!(
+            !news[1].note.contains("It's stopped now."),
+            "{}",
+            news[1].note
+        );
+        assert!(
+            news[2].note.contains("It's stopped now."),
+            "{}",
+            news[2].note
+        );
+        // Not said yet (someone talking, a gate): read again, still there.
+        let again = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert!(keys.contains(&"s-news-late:1:1"), "{again:?}");
+        // Told: never again.
+        let told: BTreeSet<String> = ["s-news-late:1:1", "s-news-late:5:1"]
+            .map(str::to_owned)
+            .into();
+        let again = read_once(&socket, &now(), &told, &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-late:4:1"], "{again:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A hand-over that failed for a task this voice asked to stop (kept by
+    /// `task_stop`, no code of its own) is dropped end to end through
+    /// `read_once` (`task_stop::hand_over_ended_quietly`); the same failure
+    /// of a task never stopped is still told.
+    #[test]
+    fn stop_news_drops_a_hand_over_failure_of_work_asked_to_stop() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-hand-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::task_stop::keep_stopped("s-news-hand", 4);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let failed = json!({"state":"not_sent","code":"harness_refused",
+                    "confirmed":{"monotonic_ms":NOW - 2_000},
+                    "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}});
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-hand","items":[
+                        {"id":4,"observations":0,"dispatch":failed},
+                        {"id":5,"observations":0,"dispatch":failed}]}),
+                    ("get_task", Some(4 | 5)) => task("claude", json!([])),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-hand:5:hand-over"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stop this voice asked for and never saw confirmed (kept by
+    /// `task_stop`), then the task really failed: end to end through
+    /// `read_once`, that failure is told; and so is the same kept task that
+    /// ended stopped with no `stopped_by_person` (the Reviewer's P2 3 on
+    /// #8996).
+    #[test]
+    fn stop_news_tells_a_failure_after_an_unconfirmed_stop() {
+        let root =
+            std::env::temp_dir().join(format!("task-news-stop-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 6);
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 7);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-unconfirmed","items":[
+                        {"id":6,"observations":1},
+                        {"id":7,"observations":1}]}),
+                    ("get_task", Some(6)) => {
+                        task("claude", json!([seen(6, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(7)) => {
+                        task("codex", json!([seen(7, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(6)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(7)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"","truncated":false}}),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["s-news-unconfirmed:6:6", "s-news-unconfirmed:7:7"],
+            "{news:?}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// A `tasks/status` of store `s1`, run 1, with task 2 `state` at

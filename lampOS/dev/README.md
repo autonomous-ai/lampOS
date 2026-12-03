@@ -13,7 +13,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.45/lampos_kit-0.1.45-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
 ```
 
 **3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
@@ -25,13 +25,13 @@ Settings > Privacy & Security > Local Network, then quit and reopen it.
 ```console
 $ export LAMP=lamp-1a2b.local
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.45
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
 ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.45 here, as on your lamp
+ok    lampos-kit 0.1.46 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -125,8 +125,15 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them: clone this repository,
-or copy a program from its page. Stand the lamp fully (100% in the app) first: a partly standing
+Complete programs, simple to advanced. Read them, run them, change them: copy a program from its
+page, or get them all (about 10 MB; a full clone is about 1 GB):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev    # showcase/ and examples/
+```
+
+Stand the lamp fully (100% in the app) first: a partly standing
 lamp drops moves. On `lm sim` you play the room yourself
 ([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
 there: they need a lamp.

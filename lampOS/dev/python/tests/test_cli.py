@@ -121,7 +121,7 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{serving.port}")
     finally:
         serving.close()
-    assert code == 0 and f"note  lampos-kit {lamp.__version__} here is newer than your lamp's 0.1.1: what you deploy runs 0.1.1" in out
+    assert code == 0 and f"note  lampos-kit {lamp.__version__} here is newer than your lamp's 0.1.1: lm deploy takes it along" in out
     same = FakeBridge(fast=True, metadata={"lamp_library": lamp.__version__})
     try:
         code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{same.port}")

@@ -1020,10 +1020,32 @@ pub const NAME_SERVERS_IMAGE: &str = r#"name_servers="1.1.1.1 8.8.8.8""#;
 /// gone, or `line` last when there is none; every other line kept. A file
 /// that holds it already comes back unchanged.
 pub fn resolvconf_fixed(now: Option<&str>, line: &str) -> String {
+    setting_fixed(now, "name_servers", line)
+}
+
+/// glibc's resolver options on every lamp, in any region: one second on a
+/// name server before the next (glibc's own is 5 s), two rounds, and each
+/// lookup starting at the next server. A dead first server, as a home
+/// router may hand out, then costs a lookup about a second, never the
+/// voice's 5 s first round (lamp-7271 on 3 Dec: 29 of 44 lines unanswered,
+/// each new connection about 6 s; none after). It names no server, so it
+/// sends no lookup anywhere it would not go already.
+pub const RESOLV_OPTIONS: &str = r#"resolv_conf_options="timeout:1 attempts:2 rotate""#;
+
+/// `/etc/resolvconf.conf` as [`resolvconf_fixed`] makes it, for
+/// [`RESOLV_OPTIONS`]'s `resolv_conf_options` line.
+pub fn resolvconf_options(now: Option<&str>) -> String {
+    setting_fixed(now, "resolv_conf_options", RESOLV_OPTIONS)
+}
+
+/// `now` with `line` in place of the first line that sets `key` (a
+/// `key`-prefixed one, so `name_servers` takes `name_servers_append` too)
+/// and any other one gone, or `line` last when there is none.
+fn setting_fixed(now: Option<&str>, key: &str, line: &str) -> String {
     let mut fixed = String::new();
     let mut placed = false;
     for kept in now.unwrap_or_default().lines() {
-        if kept.trim_start().starts_with("name_servers") {
+        if kept.trim_start().starts_with(key) {
             if !placed {
                 fixed.push_str(line);
                 fixed.push('\n');
@@ -1103,7 +1125,8 @@ pub fn body_port(
 /// in [`RESOLVCONF_PATH`] and [`TIMESYNCD`] written. Anything else, or a
 /// missing or unreadable file: the lamp's fallback is left as it is, but
 /// a [`NAME_SERVERS`] line goes back to [`NAME_SERVERS_IMAGE`] and the
-/// drop-in is removed. `resolvconf -u` and `systemctl try-restart
+/// drop-in is removed. In every region, [`RESOLV_OPTIONS`] is kept in
+/// [`RESOLVCONF_PATH`] too. `resolvconf -u` and `systemctl try-restart
 /// systemd-timesyncd` run only after a change; one that fails is said.
 /// Run by install and by `lamp-region.service` (at boot, and on each
 /// change of the region file through `lamp-region.path`).
@@ -1129,8 +1152,10 @@ pub fn region_servers(
             } else {
                 ours.then_some(NAME_SERVERS_IMAGE)
             };
-            let fixed = line.map(|line| resolvconf_fixed(now.as_deref(), line));
-            if let Some(fixed) = fixed.filter(|fixed| now.as_deref() != Some(fixed)) {
+            let servers = line.map(|line| resolvconf_fixed(now.as_deref(), line));
+            // The options on every lamp, whatever its region.
+            let fixed = resolvconf_options(servers.as_deref().or(now.as_deref()));
+            if now.as_deref() != Some(fixed.as_str()) {
                 put(root, RESOLVCONF_PATH, fixed.as_bytes(), 0o644, changed)?;
                 if let Err(why) = host.refresh(&["resolvconf", "-u"]) {
                     say(&format!("resolvconf -u: {why}"));
