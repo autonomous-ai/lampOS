@@ -233,3 +233,184 @@ def test_ros_a_topic_or_service_not_in_the_allow_list_is_never_listed_or_reached
                 await asyncio.to_thread(ws.close)
 
     run(go())
+
+
+async def _pairing(fake: FakeLamp, folder) -> tuple[Keyring, str]:
+    """One more computer paired with the same lamp: its keyring and client id."""
+    ring = await _paired_keyring(fake, folder)
+    return ring, door.choose(ring, None, None)[0].client
+
+
+async def _open(fake: FakeLamp, ring: Keyring):
+    return await asyncio.to_thread(_switched, fake, ring)
+
+
+async def _send(ws, message: dict) -> None:
+    await asyncio.to_thread(ws.send, json.dumps(message))
+
+
+async def _advertise(ws, cid: int, topic: str, kind: str | None = None) -> None:
+    channel = {"id": cid, "topic": topic, "encoding": "json", "schemaName": "my/Type"}
+    if kind:
+        channel["lamp_kind"] = kind
+    await _send(ws, {"op": "advertise", "channels": [channel]})
+
+
+async def _publish(ws, cid: int, payload: dict) -> None:
+    await asyncio.to_thread(ws.send, struct.pack("<BI", 1, cid) + json.dumps(payload).encode())
+
+
+async def _told(ws, topic: str) -> dict:
+    """The channel `topic` as this connection is told of it, at its start or later."""
+    while True:
+        for each in (await asyncio.to_thread(_until, ws, "advertise"))["channels"]:
+            if each["topic"] == topic:
+                return each
+
+
+def _next_data(ws) -> dict:
+    while True:
+        frame = ws.recv(timeout=5)
+        if isinstance(frame, bytes) and frame[0] == 1:
+            return json.loads(frame[13:])
+
+
+async def _topics_now(fake: FakeLamp, ring: Keyring) -> set[str]:
+    ws = await _open(fake, ring)
+    try:
+        return {each["topic"] for each in (await asyncio.to_thread(_until, ws, "advertise"))["channels"]}
+    finally:
+        await asyncio.to_thread(ws.close)
+
+
+async def _eventually(ready) -> None:
+    deadline = time.monotonic() + 5
+    while not ready():
+        assert time.monotonic() < deadline, "not within 5 s"
+        await asyncio.sleep(0.02)
+
+
+def test_ros_a_demo_topic_is_listed_from_its_advertise_and_read_by_another_pairing(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            mine, _ = await _pairing(fake, tmp_path / "a")
+            theirs, _ = await _pairing(fake, tmp_path / "b")
+            writer, reader = await _open(fake, mine), await _open(fake, theirs)
+            try:
+                await _advertise(writer, 1, "demo/state", "latest")
+                for ws in (writer, reader):  # its own and another pairing's, before any message
+                    channel = await _told(ws, "demo/state")
+                    assert (channel["lamp_kind"], channel["schemaName"], channel["encoding"]) == ("latest", "ros/Json", "json")
+                    assert channel["id"] >= 1000
+                await _publish(writer, 1, {"n": 1})
+                await _eventually(lambda: fake.ros_bridge.kept.get("demo/state") == {"n": 1})
+                await _send(reader, {"op": "subscribe", "subscriptions": [{"id": 1, "channelId": channel["id"]}]})
+                assert await asyncio.to_thread(_next_data, reader) == {"n": 1}  # the kept value first
+                await _publish(writer, 1, {"n": 2})
+                assert await asyncio.to_thread(_next_data, reader) == {"n": 2}
+            finally:
+                await asyncio.to_thread(writer.close)
+                await asyncio.to_thread(reader.close)
+
+    run(go())
+
+
+def test_ros_an_app_topic_is_hidden_from_another_pairing(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            mine, me = await _pairing(fake, tmp_path / "a")
+            theirs, other = await _pairing(fake, tmp_path / "b")
+            assert me != other
+            writer, reader = await _open(fake, mine), await _open(fake, theirs)
+            try:
+                topic = f"app/{me}/state"
+                await _advertise(writer, 1, topic, "latest")
+                cid = (await _told(writer, topic))["id"]
+                await _publish(writer, 1, {"n": 1})
+                await _eventually(lambda: topic in fake.ros_bridge.kept)
+                assert topic not in await _topics_now(fake, theirs)
+                assert topic in await _topics_now(fake, mine)
+                await _send(reader, {"op": "subscribe", "subscriptions": [{"id": 1, "channelId": cid}]})
+                assert (await asyncio.to_thread(_until, reader, "status"))["message"] == f"subscribe to unknown channel {cid}"
+            finally:
+                await asyncio.to_thread(writer.close)
+                await asyncio.to_thread(reader.close)
+
+    run(go())
+
+
+def test_ros_latest_stays_after_its_advertiser_and_an_event_goes_with_its_last(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            ring, _ = await _pairing(fake, tmp_path)
+            first, second = await _open(fake, ring), await _open(fake, ring)
+            try:
+                await _advertise(first, 1, "demo/kept", "latest")
+                await _advertise(first, 2, "demo/empty", "latest")
+                await _advertise(first, 3, "demo/ping")  # no lamp_kind: event
+                await _advertise(second, 1, "demo/ping")
+                assert (await _told(first, "demo/ping"))["lamp_kind"] == "event"
+                await _publish(first, 1, {"n": 1})
+                await _eventually(lambda: "demo/kept" in fake.ros_bridge.kept and len(fake._ros_ads) == 4)
+                await _send(first, {"op": "unadvertise", "channelIds": [3]})
+                await _eventually(lambda: len(fake._ros_ads) == 3)
+                assert "demo/ping" in await _topics_now(fake, ring)  # the second still advertises it
+            finally:
+                await asyncio.to_thread(first.close)
+                await asyncio.to_thread(second.close)
+            await _eventually(lambda: not fake._ros_ads)
+            topics = await _topics_now(fake, ring)
+            assert "demo/kept" in topics
+            assert not {"demo/ping", "demo/empty"} & topics
+
+    run(go())
+
+
+def test_ros_a_demo_topic_is_listed_while_private(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            ring, _ = await _pairing(fake, tmp_path)
+            fake.state["lamp"]["private"] = True
+            fake.ros_bridge.add_topic("demo/from_the_lamp", "json", kind="latest", kept={"n": 1})
+            assert "demo/from_the_lamp" in await _topics_now(fake, ring)
+
+    run(go())
+
+
+def test_ros_a_publish_over_16384_bytes_is_refused_and_the_connection_stays(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            ring, _ = await _pairing(fake, tmp_path)
+            ws = await _open(fake, ring)
+            try:
+                await _advertise(ws, 1, "demo/big", "latest")
+                await _told(ws, "demo/big")
+                most = {"x": "a" * (16384 - len('{"x": ""}'))}
+                assert len(json.dumps(most)) == 16384
+                await _publish(ws, 1, {"x": most["x"] + "a"})
+                said = await asyncio.to_thread(_until, ws, "status")
+                assert said["level"] == 2 and "16384 bytes" in said["message"], said
+                assert "demo/big" not in fake.ros_bridge.kept
+                await _publish(ws, 1, most)
+                await _eventually(lambda: fake.ros_bridge.kept.get("demo/big") == most)
+            finally:
+                await asyncio.to_thread(ws.close)
+
+    run(go())
+
+
+def test_ros_a_kept_demo_value_is_still_there_after_the_lamp_turns_private(tmp_path):
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"]) as fake:
+            ring, _ = await _pairing(fake, tmp_path)
+            fake.ros_bridge.add_topic("demo/state", "json", kind="latest", kept={"n": 1})
+            fake.state["lamp"]["private"] = True
+            ws = await _open(fake, ring)
+            try:
+                cid = (await _told(ws, "demo/state"))["id"]
+                await _send(ws, {"op": "subscribe", "subscriptions": [{"id": 1, "channelId": cid}]})
+                assert await asyncio.to_thread(_next_data, ws) == {"n": 1}
+            finally:
+                await asyncio.to_thread(ws.close)
+
+    run(go())

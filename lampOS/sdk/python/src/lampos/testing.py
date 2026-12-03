@@ -596,12 +596,16 @@ ROS_COMMAND_GRANTS = {"light/request": "light"}
 ROS_COMMAND_TOPICS = ("light/request",)
 
 
+#: The most payload a client may publish in one message on demo/ or app/<id>/ (docs/ros-door.md).
+ROS_PUBLISH_MOST = 16384
+
+
 def _ros_listed(table: dict[str, str], name: Any, grants: list[str], client: str | None = None) -> bool:
     """Whether this connection is told of `name`: it is in the allow-list's table, and its grant is held or it
     needs none. A name the table does not have does not exist for the layer, whatever a bridge carries, except,
-    for a topic (`client` given), what is in the connection's own namespace, `app/<client>/` or `demo/`. The
-    lamp's door does not list those (crates/control/src/ros/channels.rs reads the allow-list only): this fake
-    does, so a program can read back what it published."""
+    for a topic (`client` given), `demo/` (every `ros` connection) and `app/<client>/` (that pairing's only).
+    Those are listed while a connection advertises them or a latest value is kept (`FakeLamp._ros_advertised`,
+    `_ros_unadvertised`)."""
     if client is not None and isinstance(name, str) and name.startswith((f"app/{client}/", "demo/")):
         return True
     return name in table and table[name] in ("", *grants)
@@ -963,6 +967,8 @@ class FakeLamp:
         self.ros_on = ros
         self.ros_namespace = ros_namespace  # False: a client may publish anywhere (a program the rule would refuse, kept under test)
         self.ros_bridge: Any = None
+        # demo/ and app/ topics: (connection, its channel id) -> the topic it advertises there
+        self._ros_ads: dict[tuple[int, int], str] = {}
         self._ros_mode: dict[int, Any] = {}  # id(ws) of a switched connection -> its inner connection
 
     def _lamp_known(self) -> dict:
@@ -2505,6 +2511,7 @@ class FakeLamp:
                         await inner.send(frame)
             finally:
                 pump.cancel()
+                self._ros_unadvertised([key for key in self._ros_ads if key[0] == id(ws)])
                 with contextlib.suppress(Exception):
                     await pump
                 self._ros_mode.pop(id(ws), None)
@@ -2551,6 +2558,14 @@ class FakeLamp:
                 if commands.get(channel) == "light/request":
                     await self._ros_light_claim(ws, frame[5:])
                     return None
+                topic = self._ros_ads.get((id(ws), channel))
+                if topic is not None and len(frame) - 5 > ROS_PUBLISH_MOST:
+                    with contextlib.suppress(ConnectionClosed):
+                        await ws.send(json.dumps({
+                            "op": "status", "level": 2,
+                            "message": f"{topic}: a message is at most {ROS_PUBLISH_MOST} bytes",
+                        }))
+                    return None
             return frame
         try:
             message = json.loads(frame)
@@ -2572,6 +2587,9 @@ class FakeLamp:
             if not kept_subs:
                 return None
             return json.dumps({**message, "subscriptions": kept_subs})
+        if message.get("op") == "unadvertise":
+            self._ros_unadvertised([(id(ws), cid) for cid in message.get("channelIds", []) if isinstance(cid, int)])
+            return frame
         if message.get("op") != "advertise":
             return frame
         allowed = re.compile(rf"^(app/{re.escape(client)}|demo)(/[a-z][a-z0-9_]{{0,31}})+$")
@@ -2590,6 +2608,8 @@ class FakeLamp:
                 kept.append(channel)
                 continue
             elif isinstance(topic, str) and len(topic.encode()) <= 96 and allowed.match(topic):
+                if isinstance(cid, int):
+                    self._ros_advertised((id(ws), cid), channel)
                 kept.append(channel)
                 continue
             if isinstance(cid, int):
@@ -2602,6 +2622,31 @@ class FakeLamp:
         if not kept:
             return None
         return json.dumps({**message, "channels": kept})
+
+    def _ros_advertised(self, key: tuple[int, int], channel: dict[str, Any]) -> None:
+        """A demo/ or app/ topic is listed from its advertise, before any message: kind as the bus has it, else as
+        this first advertiser says (none said: event), schemaName ros/Json whatever the client names. One the
+        bridge will refuse (the other kind than declared) is left to it to say."""
+        bridge = self.ros_bridge
+        with bridge.lock:
+            if key in self._ros_ads or bridge._kind_refused({**channel, "id": key[1]}) is not None:
+                return
+            self._ros_ads[key] = topic = channel["topic"]
+            if not any(each["topic"] == topic for each in bridge.channels.values()):
+                bridge.add_topic(topic, "ros/Json", kind=bridge._kind_of(channel))
+
+    def _ros_unadvertised(self, keys: list[tuple[int, int]]) -> None:
+        """Those channels are advertised no more. A topic with no advertiser left goes, unless it is latest and
+        has a value kept (that stays until the lamp restarts; the fake models no expiry)."""
+        bridge = self.ros_bridge
+        with bridge.lock:
+            for topic in {self._ros_ads.pop(key) for key in keys if key in self._ros_ads}:
+                if topic in self._ros_ads.values():
+                    continue
+                if bridge._declared(topic) == "latest" and topic in bridge.kept:
+                    continue
+                bridge.kept.pop(topic, None)
+                bridge.remove_topic(topic)
 
     async def _ros_light_claim(self, ws: ServerConnection, payload: bytes) -> None:
         """`light/request`'s publish (docs/ros-door.md "One command topic"): `{"claim": {"source",
@@ -2680,6 +2725,9 @@ class FakeLamp:
             return frame
         if not isinstance(message, dict):
             return frame
+        if message.get("op") == "unadvertise":
+            told = [cid for cid in message.get("channelIds", []) if cid not in hidden_channels]
+            return json.dumps({**message, "channelIds": told}) if told else None
         # By name, each time: a topic or service the bridge adds later is hidden as one it started with, and
         # its id joins the hidden set `_ros_namespace` refuses.
         for op, key, name, table, hidden, own in (
