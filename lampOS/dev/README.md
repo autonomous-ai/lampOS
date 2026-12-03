@@ -39,22 +39,46 @@ Anything not `ok` comes with its fix.
 
 ## How your lamp works
 
-```mermaid
-flowchart LR
-  P["PROGRAMS<br/>your program, lamp-voice, lamp-eyes, …"] -- "listen to topics" --> T["TOPICS<br/>room/presence, body/joint_states, …"]
-  P -- "publish their own" --> T
-  P -- "call services" --> S["SERVICES<br/>voice/say, body/mood, …"]
-  T -. "the lamp tells" .- L(("Your lamp"))
-  S -. "the lamp does" .- L
+Your lamp runs a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
+`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Your program is one more.
+Programs talk to each other in two ways:
+
+```text
+  TOPICS: one program tells, any program listens
+
+     lamp-eyes ──▶ room/presence ──┬──▶ lamp-voice
+                                   └──▶ your program
+
+  SERVICES: one program asks, another does it and answers
+
+     your program ──── voice/say "Hi" ────▶ lamp-voice   (speaks "Hi")
+     your program ◀──────── "spoken" ────── lamp-voice
 ```
 
-- **Programs:** your code, in any language. Python has the kit's library; Rust, JavaScript or anything else can talk to the lamp's bridge directly (WebSocket, JSON; see [Reference](reference/)). A program listens to topics and calls services, on your laptop, or on the lamp for Python.
-- **Topics tell:** the lamp says what it senses and does, such as `room/presence`. Programs can publish their own.
-- **Services do:** you ask, it answers, such as `voice/say`.
+### How you build for it
+
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌──────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program        │              │           ┌─▶ lamp-eyes    │
+ │  lm      (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror  (browser)   │              │           └─▶ lamp-body …  │
+ └──────────────────────┘              └────────────────────────────┘
+            │                                        ▲
+            └────────────── lm deploy ───────────────┘
+                 your program then runs on the lamp, no laptop needed
+```
+
+You write and run your program on your laptop, with `lm` to explore and Mirror to watch. Everything
+reaches the lamp's programs through its bridge, over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
+
+- **Any language:** Python has the kit's library; Rust, JavaScript or anything else can talk to the
+  bridge directly (WebSocket, JSON; see [Reference](reference/)). Programs run on the lamp in Python.
 - **Moves and gestures:** the body plays its own gestures and your moves, and says when each is done.
 - **Light:** your program lights the ring for a while, then gives it back.
 - **Think fast:** one quick line from the lamp's chat model, in the lamp's own character.
-- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes or whichever agent it runs); you get its steps, then its answer.
+- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes or whichever agent it runs); you get its
+  steps, then its answer.
 
 More in [Concepts](concepts.md).
 
