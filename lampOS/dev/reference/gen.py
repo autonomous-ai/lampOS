@@ -22,8 +22,10 @@ Everything comes from the lamp's own sources, read fresh each run:
 
 Every example shown, real or made up, is read back as its Rust type by a
 program built against `lamp-msgs`: one that is not stops the run. The same
-checks are written to `dev/bridge/tests/reference_examples.rs`, so a page the
-code has drifted from fails CI.
+checks, but those of what stays on the lamp, are written to
+`dev/bridge/tests/reference_examples.rs`, which CI runs, so a type the
+examples no longer fit fails CI. CI doesn't run `gen.py --check`: a page left
+behind its sources doesn't fail it, so run that after changing a source.
 
 A source whose shape changed (a table without its columns, a catalogue the
 generator cannot call, a service it does not describe) stops the run with
@@ -33,6 +35,7 @@ why, never a quietly wrong page.
 from __future__ import annotations
 
 import argparse
+import atexit
 import base64
 import hashlib
 import json
@@ -590,10 +593,28 @@ def toolchain() -> list[str]:
     return ["cargo", f"+{channel.group(1)}"]
 
 
+BUILD: list[Path] = []
+
+
+def build_folder() -> Path:
+    """Where the small programs that read lamp-msgs are built:
+    `LAMP_REFERENCE_BUILD`, else a folder of this run's own, removed when the
+    run ends, never a fixed one in the shared temporary folder."""
+    if not BUILD:
+        given = os.environ.get("LAMP_REFERENCE_BUILD")
+        if given:
+            BUILD.append(Path(given))
+        else:
+            BUILD.append(Path(tempfile.mkdtemp(prefix="lamp-reference-")))
+            atexit.register(shutil.rmtree, BUILD[0], ignore_errors=True)
+    return BUILD[0]
+
+
 def rust_program(name: str, body: list[str]) -> str:
     """What a small program built against lamp-msgs, `body` its `main.rs`,
-    prints."""
-    work = Path(os.environ.get("LAMP_REFERENCE_BUILD", Path(tempfile.gettempdir()) / "lamp-reference-dump"))
+    prints. What it builds is kept in this checkout's own `target/`, so the
+    next run builds lamp-msgs only once it changed."""
+    work = build_folder()
     (work / "src/bin").mkdir(parents=True, exist_ok=True)
     manifest = (
         "[package]\nname = \"lamp-reference-dump\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n"
@@ -613,7 +634,7 @@ def rust_program(name: str, body: list[str]) -> str:
         toolchain() + ["run", "--quiet", "--offline", "--bin", name, "--manifest-path", str(work / "Cargo.toml")],
         capture_output=True,
         text=True,
-        env={**os.environ, "CARGO_TARGET_DIR": str(work / "target")},
+        env={**os.environ, "CARGO_TARGET_DIR": str(LAMPOS / "target" / "lamp-reference")},
     )
     need(run.returncode == 0, f"the program that reads lamp-msgs ({name}) did not build or run:\n" + run.stderr[-3000:])
     return run.stdout
@@ -838,7 +859,13 @@ def bridge() -> dict:
     def number(name: str) -> int:
         value = consts.get(name)
         need(value, f"{rel(SERVICES_RS)} has no {name}")
-        return eval(value.replace("_", ""), {"__builtins__": {}})  # integer arithmetic only
+        # An integer (`30_000`), or a product of them (`1024 * 1024`).
+        shaped = re.fullmatch(r"\s*\d[\d_]*(?:\s*\*\s*\d[\d_]*)*\s*", value)
+        need(shaped, f"{rel(SERVICES_RS)}: {name} is `{value}`, not an integer or a product of integers")
+        product = 1
+        for factor in re.findall(r"\d[\d_]*", value):
+            product *= int(factor.replace("_", ""))
+        return product
 
     tasks_file = re.search(r'sockets\.tasks\.join\("([^"]+)"\)', text)
     need(tasks_file, f"{rel(SERVICES_RS)} no longer joins a socket to Tasks' folder")
@@ -1398,12 +1425,15 @@ OFF_ON_PRODUCT: dict[str, tuple[str, str, str]] = {
     "mic2/sleep_audio": ("lamp-voice.service", "LAMP_SLEEP_HEARS_NAME=on",
                          "on with `LAMP_SLEEP_HEARS_NAME=on` in lamp-voice, and then only while a sleep listens for "
                          "the lamp's name alone"),
+    "camera/image": ("lamp-eyes.service", "LAMP_EYES_CAMERA_IMAGE=on",
+                     "on with `LAMP_EYES_CAMERA_IMAGE=on` (and `LAMP_BUS=on`) in lamp-eyes. `camera/jpeg`, the "
+                     "bridge's own channel, shows the eyes' newest frame without it, from their sight file"),
 }
 
 # How often a topic really comes, where a lamp was measured below what its
 # declaration promises (the rc1 developer run, 3 Dec: 1.67 frames a second).
 RATE_NOTES: dict[str, str] = {
-    "camera/image": "about 1.67 a second on a lamp (declared: at least every 500 ms)",
+    "camera/image": "about 1.67 a second where it is on (declared: at least every 500 ms)",
 }
 
 # What a developer needs to know of a topic that its sources don't say, as
