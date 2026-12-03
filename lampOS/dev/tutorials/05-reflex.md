@@ -1,30 +1,19 @@
 # Your first reflex: presence to nod
 
-## Goal
-
-Request one nod when the room changes from empty to occupied.
-
-**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
-
 ## Background
 
-A reflex reacts locally to a message; it does not need a language model. Presence can come from several sensors. The reflex dispatch target is under 100 ms from the qualifying message arriving at Python to the outgoing nod request, excluding sensor detection, transport and body motion. It is not a named person or proof that someone is looking at the lamp.
-
-Here the reflex is an ordinary program running on your laptop while its connection is open. Deployment of programs onto the lamp is in the first release; the skills framework is **COMING LATER**. Neither is needed for this lesson.
+A reflex reacts to a message without a language model; this one runs on your laptop.
+Presence comes from sensors, not a named person or proof of attention.
 
 ## Before you start
 
-Finish [Publish](04-publish.md). A lamp you can move, with room around it. For the real exercise, leave and return to its sensing area. Automated tests supply synthetic presence only to a test bridge; do not publish fake presence onto the real lamp.
+Finish [Publish](04-publish.md). Use a lamp you may move, with clear space.
+Start the program, leave the desk until presence says empty, then return within 60 seconds.
+Stay away and quiet long enough for that transition; do not inject fake presence onto the lamp.
 
-## Tasks
+## React once
 
-### 1. Prepare
-
-Start the program, leave the desk until presence becomes empty, then return within its 60-second window. An occupied sample already kept at startup must not trigger the nod.
-
-### 2. Run the program
-
-Save this as `05-reflex.py` in your working folder, then run `.venv/bin/python 05-reflex.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+Save as `05-reflex.py`; run `.venv/bin/python 05-reflex.py`.
 
 ```python
 import time
@@ -52,21 +41,23 @@ with lamp.connect(timeout=5):
             raise RuntimeError("Presence stream ended before the transition")
 ```
 
-### 3. Check the result
-
-Expected output (device-dependent fields are shown in angle brackets):
+## Check
 
 ```text
 Waiting for empty, then occupied (up to 60 seconds)
 One nod requested
 ```
 
-The success output requires the false→true transition after startup. The raw service reply checks delivery only, as in [Services](03-services.md); it does not establish a completed nod. If messages stop for two seconds, `Timeout` ends the program; if messages continue without the transition, it stops after about 60 seconds. Missing/unknown presence is not treated as an empty room. This finite example never loops into repeated nods. Payloads do not expose source age through this API: do not use this as a safety or identity gate.
+The program ignores the startup value and requires a later false→true transition.
+Unknown presence is not empty. Two seconds without messages raises `Timeout`;
+continued messages without a transition end the wait after about 60 seconds.
 
-## Summary
+The reply confirms delivery only; observe the nod separately and wait for it to finish
+before starting another move. No automatic retry. Payload source age is unavailable
+through this API, so this is not a safety or identity gate.
 
-You used state and a transition to avoid nodding for every occupied-room sample.
+The dispatch target is under 100 ms from Python receiving the qualifying message to
+sending the nod request, excluding sensing, transport and motion. It is a target,
+not a device guarantee; see [verification](VERIFICATION.md).
 
-## Next steps
-
-Continue with [move](06-move.md).
+Next → [Make a small custom move](06-move.md)
