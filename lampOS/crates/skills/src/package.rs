@@ -2779,9 +2779,15 @@ pub fn install_kit_at(
 }
 
 /// The kit skill `name` taken off the developer folder `dev`, as the
-/// kit's `remove_kit` or the app's `remove` asks it, and the developer
-/// mode's yes to its picture taken back (unless a skill in `skills` has
-/// the name by now). Another computer's push is refused.
+/// kit's `remove_kit` or the app's `remove` asks it. First the owner's yes
+/// to its picture and to its seen_more, kept by name in `state` under the
+/// skills folder's lock, are taken back (unless a skill in `skills` has
+/// the name by now: then they are that skill's); only then is the folder
+/// removed. Either step refused (the lock not had within `wait`, a record
+/// not written), it says why and the kit's folder stays, so the same
+/// remove can be asked again: a folder deleted first left a yes by name
+/// that a Store skill of that name inherited (Tests' P2 on #9515). Another
+/// computer's push is refused.
 pub fn remove_kit_at(
     skills: &Path,
     dev: &Path,
@@ -2802,14 +2808,21 @@ pub fn remove_kit_at(
         }
         None => return Err(format!("no skill {name} pushed from the developer kit")),
     }
+    {
+        let _held = locked_within(skills, wait)?;
+        if !super::task::lamp_has_skill_named(skills, name) {
+            let file = state.join(super::CAMERA_FILE);
+            let failed = |error: io::Error| format!("not removed: {}: {error}", file.display());
+            let mut yes = super::read_names(&file).map_err(failed)?;
+            if yes.remove(name) {
+                super::keep_names(&file, &yes).map_err(failed)?;
+            }
+            forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
+        }
+    }
     let left = taken_off(dev, None, name, Some(wait), Some(KIT_CLIENT))?;
     if let Some(left) = left {
         eprintln!("lamp-skills: asked: removed {name}, but {left}");
-    }
-    if !super::task::lamp_has_skill_named(skills, name)
-        && let Err(why) = camera(skills, state, name, false, wait)
-    {
-        eprintln!("lamp-skills: asked: removed {name}, but its picture's yes stays: {why}");
     }
     Ok(removed_said(name))
 }

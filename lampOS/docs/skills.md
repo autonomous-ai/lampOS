@@ -3053,8 +3053,14 @@ loads it as it loads theirs, within 2 s:
     put on after it took (a computer's push earlier by name, say) is `on:
     false`, its `loads` saying whose, and `lm skill ls` prints that line
     under its table.
-  - `{"remove_kit": NAME}`: a kit skill removed, and the yes to its camera
-    taken back unless the skills folder holds the name by then; a
+  - `{"remove_kit": NAME}`: a kit skill removed, as the app's `remove`
+    removes one. The owner's yes to its camera and to its seen_more, kept
+    by name, are taken back first, under the skills folder's lock (unless
+    the skills folder holds the name by then), and only then the folder.
+    Either step refused (the lock held past the helper's 4 s, `the lamp's
+    skills can't be changed now`, or a record not written), nothing is
+    removed and the same remove can be asked again: a yes left by name
+    would go to a Store skill of that name (Tests' P2 on #9515). A
     computer's push of the name is refused (`not removed: the computer
     NAME pushed NAME, not the developer kit`; `package::remove_kit_at`).
 - **Known by its record.** A kit skill is one whose `.pushed.json`, which

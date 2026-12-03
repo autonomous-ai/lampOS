@@ -403,6 +403,57 @@ fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_
     assert!(!camera.lines().any(|line| line == "desk-look"), "{camera}");
 }
 
+/// Tests' P2 on #9515: a kit skill's remove takes its yeses back before its
+/// folder, under the skills folder's lock. That lock held past the
+/// helper's wait, nothing is removed and it says so, the yeses and the
+/// folder kept for the same remove again; asked again, all three go.
+#[test]
+fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
+    let lamp = lamp();
+    let sha = staged(&lamp, "desk-look", LOOK);
+    assert_eq!(install(&lamp, &sha)["done"]["on"], true);
+    package::seen_more(
+        &lamp.skills,
+        &lamp.state,
+        "desk-look",
+        true,
+        Duration::from_secs(2),
+    )
+    .unwrap();
+    let named = |file: &str| {
+        fs::read_to_string(lamp.state.join(file))
+            .unwrap_or_default()
+            .lines()
+            .any(|line| line == "desk-look")
+    };
+    assert!(named(lamp_skills::CAMERA_FILE) && named(lamp_skills::SEEN_MORE_FILE));
+    for (line, asker) in [
+        (r#"{"remove_kit": "desk-look"}"#, Asker::Bridge),
+        (r#"{"remove": "desk-look"}"#, Asker::App),
+    ] {
+        // Another run holds the skills folder for longer than the wait.
+        let held = fs::File::open(&lamp.skills).unwrap();
+        held.lock().unwrap();
+        let refused = ask(&lamp, line, asker, asker == Asker::Bridge);
+        assert_eq!(refused["refused"], package::BUSY, "{line}: {refused}");
+        assert!(lamp.dev.join("desk-look").exists(), "{line}");
+        assert!(named(lamp_skills::CAMERA_FILE), "{line}");
+        assert!(named(lamp_skills::SEEN_MORE_FILE), "{line}");
+        drop(held);
+    }
+    // The lock given back, the same remove takes both yeses, then the folder.
+    let removed = ask(&lamp, r#"{"remove_kit": "desk-look"}"#, Asker::Bridge, true);
+    assert!(
+        removed["done"]
+            .as_str()
+            .is_some_and(|said| said.starts_with("removed desk-look")),
+        "{removed}"
+    );
+    assert!(!lamp.dev.join("desk-look").exists());
+    assert!(!named(lamp_skills::CAMERA_FILE));
+    assert!(!named(lamp_skills::SEEN_MORE_FILE));
+}
+
 #[test]
 fn only_a_fresh_whole_unsigned_package_is_put_on() {
     let lamp = lamp();
