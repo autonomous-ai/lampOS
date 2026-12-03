@@ -101,7 +101,7 @@ it, push it, and it runs on the lamp.
 5. Goodnight (proactive): you leave late at night; it dims and rests.
 6. Plan my evening (think slow): its agent plans your evening while the light breathes.
 
-## Part 3: Code
+## Part 3: Code your lamp
 
 Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
 language: others talk to the lamp's bridge directly (WebSocket, JSON).
@@ -116,7 +116,7 @@ language: others talk to the lamp's bridge directly (WebSocket, JSON).
 8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
 9. [Think slow](tutorials/09-think-slow.md): the agent's steps, then its answer.
 
-## Part 4: Programs
+## Part 4: Build full programs
 
 Complete programs, simple to advanced. Read them, run them, change them.
 

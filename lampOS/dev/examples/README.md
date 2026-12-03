@@ -1,6 +1,6 @@
 # Small programs
 
-Five programs, one idea each. For complete projects, see [Programs](../README.md#part-4-programs).
+Five programs, one idea each. For complete projects, see [Part 4: Build full programs](../README.md#part-4-build-full-programs).
 
 ## Run one
 
