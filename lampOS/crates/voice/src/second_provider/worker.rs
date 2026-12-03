@@ -15723,7 +15723,8 @@ fn memory_context_carried(
         let quiet = sessions.quiet_long_enough(now);
         let (opened, person) = sessions.open(who.as_deref(), now);
         // The note is the turn's own scope's, the room's for a name the eyes
-        // hold (`ScopeSnapshot::note_person`, S5); its exchanges stay its person's.
+        // hold with `LAMP_PRIVATE_ROOM` off (`ScopeSnapshot::note_person`,
+        // S5); its exchanges stay its person's.
         let (changed, person, whose) = match scope {
             None => (opened, person.clone(), person),
             Some(scope) => {
