@@ -63,6 +63,8 @@ COPY lampOS/crates ./crates
 # serves a one-line page, see its build.rs).
 COPY lampOS/dev/bridge ./dev/bridge
 COPY lampOS/dev/mirror/dist ./dev/mirror/dist
+# lamp-update compiles dev/product/lifecycle.rs in (#[path] in crates/update/src/lib.rs, with its tests.rs): a file a crate reads outside crates/ must be here too.
+COPY lampOS/dev/product ./dev/product
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale lamp-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
