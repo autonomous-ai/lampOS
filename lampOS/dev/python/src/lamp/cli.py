@@ -1259,6 +1259,9 @@ def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
     if args.json:
         _print_json(answer)
     trouble = _not_running(answer, args.name) if method == "start_app" else None
+    if method == "stop_app" and isinstance(answer, dict) and answer.get("state") not in (None, "stopped", "finished"):
+        trouble = (f"{args.name} isn't stopped yet: it is {_cell(answer['state'])}; "
+                   f"run lm apps to check again, and lm logs {args.name} to see why")
     if trouble is not None:  # asked to run it is not running: said as the bridge answered
         return _fail(FAILED, trouble, args.json)
     if not args.json:

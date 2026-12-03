@@ -542,3 +542,12 @@ def test_apps_explains_how_to_stop_a_crash_loop(capsys, bridge, tmp_path):
     assert code == 0 and 'restarting' in out
     assert 'lm logs crash to see why' in err
     assert 'lm stop crash stops restarts while you fix and redeploy' in err
+
+
+@pytest.mark.parametrize('state', ['stopping', 'running'])
+def test_lm_stop_does_not_claim_success_while_the_process_is_alive(capsys, bridge, state):
+    bridge.add_service('apps/stop', lambda request: {'name': 'loop', 'state': state, 'pid': 1234})
+    code, out, err = lm(capsys, 'stop', 'loop', '--lamp', f'127.0.0.1:{bridge.port}')
+    assert (code, out) == (1, '')
+    assert f"loop isn't stopped yet: it is {state}" in err
+    assert 'run lm apps to check again, and lm logs loop to see why' in err

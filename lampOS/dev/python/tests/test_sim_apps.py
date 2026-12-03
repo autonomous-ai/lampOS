@@ -279,3 +279,58 @@ def test_a_replaced_crashing_run_cannot_restart_the_new_run_early(tmp_path, monk
             assert conn.apps()[0]['state'] == 'stopped'
     finally:
         bridge.close()
+
+
+@pytest.mark.parametrize('next_action', ['stop', 'start', 'remove'])
+def test_sim_app_changes_wait_for_an_inflight_stop(tmp_path, monkeypatch, next_action):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr(lamp.testing, 'APP_END_WITHIN', 0.15)
+    path = tmp_path / 'loop.py'
+    path.write_text('import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+                    'print("ready", flush=True)\nwhile True: time.sleep(.01)\n')
+    bridge = lamp_bridge(fast=True)
+    apps = SimApps(bridge)
+    ending, finish = threading.Event(), threading.Event()
+    real_end = apps._end
+    entered = []
+
+    def held_end(app, *, wanted):
+        entered.append(app)
+        ending.set()
+        assert finish.wait(3)
+        return real_end(app, wanted=wanted)
+
+    try:
+        with lamp.connect(f'127.0.0.1:{bridge.port}') as conn:
+            conn.deploy(path)
+            until(lambda: any(e['line'] == 'ready' for e in conn.logs('loop')))
+        monkeypatch.setattr(apps, '_end', held_end)
+        with ThreadPoolExecutor(2) as pool:
+            stopped = pool.submit(apps._stop, {'name': 'loop'})
+            assert ending.wait(2)
+            attempted = threading.Event()
+
+            def change():
+                attempted.set()
+                return getattr(apps, '_' + next_action)({'name': 'loop'})
+
+            next_result = pool.submit(change)
+            try:
+                assert attempted.wait(2)
+                time.sleep(.05)
+                assert not next_result.done(), 'a second change must wait for the first stop'
+                assert len(entered) == 1, 'a second stop must not overlap the first one'
+            finally:
+                finish.set()
+            assert stopped.result(3)['state'] == 'stopped'
+            after = next_result.result(3)
+            if next_action == 'remove':
+                assert after['removed'] and apps._apps == {}
+            else:
+                assert after['state'] == ('running' if next_action == 'start' else 'stopped')
+                assert apps._apps['loop']['pid'] == after['pid']
+    finally:
+        finish.set()
+        bridge.close()

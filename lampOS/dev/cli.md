@@ -299,6 +299,8 @@ startup and history retrieval may take longer, as described above.
 ## `stop` · Stop an app
 
 Stops the named app and keeps its files. **Fake capture.**
+If the reply still says `stopping` or `running`, the command exits 1 and asks you
+to check `lm apps` and `lm logs NAME`; it does not report the app as stopped.
 
 ```console
 $ lm stop heartbeat

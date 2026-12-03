@@ -1234,27 +1234,27 @@ class SimApps:
             return self._status(app)
 
     def _start(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
         with self._lock:
+            app = self._app(request)
             app.update(wanted=True, wait=APP_FIRST_WAIT)
             if app["process"] is None:
                 self._start_now(app)
             return self._status(app)
 
     def _stop(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
-        self._end(app, wanted=False)
         with self._lock:
+            app = self._app(request)
+            self._end(app, wanted=False)
             return self._status(app)
 
     def _remove(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
-        self._end(app, wanted=False)
         with self._lock:
+            app = self._app(request)
+            self._end(app, wanted=False)
             del self._apps[app["name"]]
-        shutil.rmtree(self.root / app["name"], ignore_errors=True)
-        self.bridge.remove_topic(f"apps/{app['name']}/log")
-        return {"name": app["name"], "removed": True}
+            shutil.rmtree(self.root / app["name"], ignore_errors=True)
+            self.bridge.remove_topic(f"apps/{app['name']}/log")
+            return {"name": app["name"], "removed": True}
 
     def _list(self, request: Any) -> list[dict[str, Any]]:
         with self._lock:
