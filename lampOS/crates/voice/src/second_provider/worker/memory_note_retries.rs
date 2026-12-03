@@ -1516,8 +1516,8 @@ fn a_held_name_turn_is_told_no_owner_fact() {
 
 /// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
 /// speaks is the owner, so a held name's turn is told the owner's note, as
-/// before the S5 rule. With the rich note on this is S5's leak (1 of 3 on
-/// Alex, 3 Dec), so `LAMP_MEMORY_NOTE_RICH` stays off while this is on.
+/// before the S5 rule: S5 (a guest in the owner's place) is outside the
+/// private-room design (#5552).
 #[test]
 fn in_the_private_room_a_held_name_turn_is_told_the_owners_note() {
     crate::person::set_private_room_for_test(Some(true));
