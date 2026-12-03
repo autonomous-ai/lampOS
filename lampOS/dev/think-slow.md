@@ -45,8 +45,12 @@ persists this immutable presentation choice and returns it in list/get-task
 metadata. Voice skips its unsolicited joined/checking/failure/completion and
 progress news: the program owns whether and when to say the result. Ordinary
 requests omit the flag (default false), retaining product task news. Stored
-answers, bridge events, on-demand reads, execution and cleanup are unchanged;
-this is not a task cancellation or a claim that the program spoke successfully.
+answers, bridge events, on-demand reads and execution remain available.
+A completed kit task can release the lamp's agent pane as soon as its final
+observation is stored, without the ordinary 60-second untold-answer wait.
+The lamp-owned task's agent may close then too; the answer remains readable,
+including after the next spoken task joins the pane. This does not mark speech
+as played, cancel working tasks or shorten ordinary spoken tasks' telling wait.
 The flag survives Tasks restart and remains set if the program disconnects;
 there is no unsolicited speech fallback. Existing tasks without it are not
 reclassified.
@@ -96,9 +100,9 @@ can be recovered from the newest Tasks observation while the watcher is alive.
 Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
-watchers. Developer mode owns the product listener; normal customer operation
-keeps the kit off. See the developer lifecycle and fast endpoint docs for their
-separate switches.
+watchers. The existing Connect SDK developer setting enables the kit listener
+on customer and developer lamps alike. See the shared developer lifecycle and
+fast endpoint docs for that same setting.
 
 ## Latency and verification
 
