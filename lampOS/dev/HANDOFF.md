@@ -46,7 +46,13 @@ reference are Builder #3's.
     (expression/state every 200 ms); the ring holds one request a source, shows the newest of the
     highest priority, says it on light/drawn (1.2 a second; the person's own light, light/state,
     under it) and light/reached again every 4 s while it shows; body/limits has no gestures and no
-    reach, as product lamps today. `fast=True` (on the bridge; its parts follow it) is the quick
+    reach, as product lamps today. From 0.1.39 (the cli pages run against lm sim): the body says
+    body/joint_states 12.5 a second, whole (name, position, velocity, effort, commanded), a move
+    following its frames exactly and a gesture roughly as its clip moves (`GESTURE_MOTION`), a
+    folded lamp's arm unfolding as it stands; actions/call serves the executive's light_colour as
+    crates/actions answers it (the person's own light, light/state; "My light is blue now.",
+    "already", "That is not a colour my light can show.") and refuses any other name ("I can't do
+    that."), actions/tools listing it. `fast=True` (on the bridge; its parts follow it) is the quick
     one every unit test uses (the tests' `lamp_bridge`, conftest's too). `lm sim [--port]
     [--fast]` (`lm fake` until the owner, 3 Dec: "sounds weird"; no alias) starts all four until
     Ctrl-C and prints `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
@@ -69,7 +75,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 362 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 364 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
