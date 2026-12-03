@@ -70,11 +70,15 @@ def paired(tmp_path, monkeypatch):
     loop.call_soon_threadsafe(loop.stop)
 
 
-def run_program(name: str, home: Path, tmp_path: Path, timeout: float = 60.0) -> subprocess.CompletedProcess:
+def run_program(name: str, home: Path, tmp_path: Path, timeout: float = 60.0, rename: tuple[str, str] | None = None) -> subprocess.CompletedProcess:
     source = (PROGRAMS / f"{name}.py").read_text()
     assert source.count("import lamp\n") == 1, f"{name}: the kit's one import line"
     path = tmp_path / f"{name}.py"
-    path.write_text(source.replace("import lamp\n", "import lampos.ros as lamp\n", 1))
+    source = source.replace("import lamp\n", "import lampos.ros as lamp\n", 1)
+    if rename is not None:  # a second string the door's rules need changed, and said where it is used
+        assert source.count(rename[0]) == 1
+        source = source.replace(*rename)
+    path.write_text(source)
     env = {key: value for key, value in os.environ.items() if key != "LAMP"}
     env.update(LAMPOS_HOME=str(home), PYTHONUNBUFFERED="1")
     return subprocess.run([sys.executable, str(path)], env=env, capture_output=True, text=True, timeout=timeout)
@@ -85,7 +89,6 @@ EXPECTED = {
     "01-connect": ["Connected", "Closed"],
     "02-topics": ["Joint topic: True", "Sample 3 joints:", "Latest available: True"],
     "03-services": ["Speech outcome: spoken", "Nod datagram sent: True"],
-    "04-publish": ["Read back my fresh message"],
     "07-camera-and-mic": ["JPEG bytes:", "Audio topic: mic1/audio", "Sample rate: 16000", "PCM bytes: 640"],
     "06-move": ["Body reported tutorial-turn complete"],
     "08-think-fast": ["Answer:"],
@@ -129,3 +132,23 @@ def test_the_reflex_nods_when_someone_comes_back(paired, tmp_path):
             process.terminate()
     assert process.returncode == 0, out + err
     assert "One nod requested" in out and "Traceback" not in err
+
+
+# docs/ros-door.md, "Writing": a client publishes only under app/<its id>/ or demo/. The kit's tutorial 04 publishes
+# under tutorial/hello/..., so on our door it is REFUSED (a status error naming the rule, and nothing comes back);
+# with that one name changed to demo/hello/... it runs. This is the documented difference (docs/ros-app.md).
+KIT_TOPIC = "tutorial/hello/run_"
+
+
+def test_tutorial_04_as_the_kit_wrote_it_is_refused_by_the_namespace_rule(paired, tmp_path):
+    _, home = paired
+    done = run_program("04-publish", home, tmp_path, timeout=30)
+    assert done.returncode != 0, done.stdout
+    assert "tutorial/hello/run_" in done.stderr and "only under app/" in done.stderr and "demo/" in done.stderr, done.stderr
+
+
+def test_tutorial_04_with_its_topic_in_demo_runs(paired, tmp_path):
+    _, home = paired
+    done = run_program("04-publish", home, tmp_path, rename=(KIT_TOPIC, "demo/hello/run_"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Read back my fresh message" in done.stdout and "Topic: demo/hello/run_" in done.stdout
