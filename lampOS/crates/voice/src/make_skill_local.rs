@@ -577,6 +577,49 @@ fn imports_a_fetcher(statement: &str) -> bool {
         || (from == "http" && imports("client"))
 }
 
+/// DeepSeek's `answer` that [`web_watch`] doesn't take, by its shape alone
+/// for the journal, never the person's words (#8079, lamp-9adf 3 Dec 12:58:
+/// "Make a skill that tells me when Ether drops under two thousand" was kept
+/// as DeepSeek's own, no watch, with no line saying which shape slipped by):
+/// whether a trigger starts it, one on a topic the lamp lacks, `net` among
+/// its grants, and a script that fetches.
+fn not_a_web_watch(answer: &str) -> String {
+    let Ok(files) = made_skill::files(answer) else {
+        return "no skill files".to_owned();
+    };
+    let Ok(table) = files.toml.parse::<toml::Table>() else {
+        return "a skill.toml that doesn't parse".to_owned();
+    };
+    let triggers: Vec<&toml::Value> = match table.get("trigger") {
+        Some(toml::Value::Array(each)) => each.iter().collect(),
+        trigger => trigger.into_iter().collect(),
+    };
+    let lacks = triggers.iter().any(|trigger| {
+        trigger
+            .get("topic")
+            .and_then(toml::Value::as_str)
+            .is_some_and(made_skill::topic_lamp_lacks)
+    });
+    let net = table
+        .get("grants")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|grants| {
+            grants
+                .iter()
+                .any(|grant| grant.as_str() == Some(crate::skill_task_yes::NET.0))
+        });
+    let fetches = files
+        .scripts
+        .iter()
+        .any(|(path, text)| path.ends_with(".py") && fetches_web(text));
+    format!(
+        "a trigger starts it: {}, a trigger on a topic the lamp lacks: {lacks}, net granted: {net}, \
+         a script that fetches: {fetches}, scripts: {}",
+        made_skill::trigger_starts(&table),
+        files.scripts.len()
+    )
+}
+
 /// Whether DeepSeek's `answer`, its first or a repair's, is a watch on the
 /// web ([`web_watch`]), journaled by its shape alone when it is one (#8079).
 fn web_watch_taken(answer: &str) -> bool {
@@ -4532,7 +4575,15 @@ fn made_and_journaled_by(
             Ok(text) if net => {
                 let line = crate::make_no_cannot::says_needs_net(text)
                     || (web_task_held.get() && web_task_for_agent(text));
-                (line, !line && web_watch_held.get() && web_watch_taken(text))
+                let watch = !line && web_watch_held.get() && web_watch_taken(text);
+                if !line && !watch && web_watch_held.get() {
+                    eprintln!(
+                        "lamp-voice: a skill made here: DeepSeek's answer is no watch on the \
+                         web ({}) (#8079)",
+                        not_a_web_watch(text)
+                    );
+                }
+                (line, watch)
             }
             _ => (false, false),
         };
@@ -17464,6 +17515,20 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         );
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The shape of an answer the hold doesn't take, for the journal
+    /// (#8079, lamp-9adf 3 Dec 12:58): counts and flags, never words.
+    #[test]
+    fn an_answer_not_held_is_journaled_by_its_shape() {
+        let draft = morning_blue_answer("print(\"The Bitcoin price was checked.\")");
+        assert_eq!(web_watch(&draft), None);
+        assert_eq!(
+            not_a_web_watch(&draft),
+            "a trigger starts it: true, a trigger on a topic the lamp lacks: false, net granted: \
+             false, a script that fetches: false, scripts: 1"
+        );
+        assert_eq!(not_a_web_watch("no files here"), "no skill files");
     }
 
     /// The guard beside it: the same draft whose script prints anything

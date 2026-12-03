@@ -58,8 +58,9 @@ pub const REQUEST_TOLD: &str = " The lamp acting at a time, on a repeat (\"daily
 
 /// What `set_reminder`'s and `repeat_reminder`'s descriptions add.
 pub const REMINDER_TOLD: &str = " A reminder only tells the person its words at a time. When \
-     they want the lamp itself to do something at a time or every day (read their mail or \
-     calendar, change the light), call make_skill instead, never a reminder.";
+     they want the lamp itself to do something at a time, every day (read their mail or \
+     calendar, change the light) or when a web value passes a mark (a price under a number), \
+     call make_skill instead, never a reminder.";
 
 /// What `service_read`'s description adds, first, beside its rule
 /// (`crate::services::tools_told`), so it is never the part cut.
@@ -134,6 +135,20 @@ mod tests {
                 assert!(told.description.len() <= MOST_DESCRIPTION_BYTES);
             }
         }
+    }
+
+    /// A watch on a web value is told where the model chooses between a
+    /// reminder and a make (#8079, lamp-9adf 3 Dec 12:54: "tell me when
+    /// Bitcoin drops under ninety thousand" answered "a reminder only says
+    /// words at a set time", `make_skill` never called), while a reminder's
+    /// own case, words at a time, stays a reminder's.
+    #[test]
+    fn a_web_value_passing_a_mark_is_told_as_a_make_beside_the_reminders() {
+        assert!(REMINDER_TOLD.contains("when a web value passes a mark"));
+        assert!(REMINDER_TOLD.contains("call make_skill instead, never a reminder"));
+        assert!(
+            REMINDER_TOLD.starts_with(" A reminder only tells the person its words at a time.")
+        );
     }
 
     #[test]
