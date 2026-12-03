@@ -82,10 +82,19 @@ for kind, choices in IDEAS.items():
 
 Check and push it:
 
-```console
-$ lm skill check evening-plan
+```sh
+lm skill check evening-plan
+```
+
+```text
 evening-plan 1.0.0: ready to push. It may use: speak, light. The voice's model may call it in a conversation, as its function evening_plan. It hands one task to the lamp's agent, "Plan my evening in three short steps", running scripts/main.py, and the lamp tells the agent's answer when it is ready.
-$ lm skill push evening-plan
+```
+
+```sh
+lm skill push evening-plan
+```
+
+```text
 pushed evening-plan 1.0.0 (on)
   it changes the light; speaks and plays sounds
 ```

@@ -10,23 +10,26 @@ environment active and `LAMP` set in each terminal. Commands below use that lamp
 
 Find the lamp by the name on its label (replace `lamp-1a2b` with yours; on `lm sim`, skip this one):
 
-```console
-$ lm find lamp-1a2b
+```sh
+lm find lamp-1a2b
+```
+
+```text
 lamp-1a2b.local  192.168.1.42
 ```
 
 Expected: its name and address; your address will differ.
 
-```console
-$ lm doctor
+```sh
+lm doctor
 ```
 
 Expected: `ok` checks ending in `all good: lm ls lists what the lamp has`.
 If a check fails, follow its fix. Passing confirms connectivity; it does not guarantee
 that every sensor, model or motor is ready.
 
-```console
-$ lm ls
+```sh
+lm ls
 ```
 
 Expected: `topics:` with topic names and types, then `services:` with service names.

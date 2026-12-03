@@ -41,27 +41,32 @@ def first_program() -> str:
     return found.group(1)
 
 
+FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+
+
 def console_steps(page: Path) -> list[tuple[str, str, str]]:
-    """Each `$ command` in the page's console blocks: (how it is checked, command, its output)."""
-    steps: list[list[str]] = []
-    check, in_block = "", False
-    for line in page.read_text().splitlines():
-        stripped = line.strip()
-        if not in_block:
-            marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", stripped)
-            if marker:
-                check = marker.group(1)
-            elif stripped == "```console":
-                assert check, f"a console block in {page.name} says nothing of how it is checked"
-                in_block = True
+    """Each command in the page's checked ```sh blocks: (how it is checked, command, its output).
+
+    A checked block has `<!-- checked: fake -->` or `<!-- checked: read-only -->` on the line
+    before it. Its commands run in order, and the ```text block right after it, if any, is its
+    last command's output; so a reader copies an ```sh block and pastes it as it stands."""
+    text = page.read_text()
+    fences = list(FENCE.finditer(text))
+    steps: list[tuple[str, str, str]] = []
+    for i, fence in enumerate(fences):
+        if fence.group(1) != "sh":
             continue
-        if stripped == "```":
-            in_block, check = False, ""
-        elif line.startswith("$ "):
-            steps.append([check, line[2:], ""])
-        else:
-            steps[-1][2] += line + "\n"
-    return [(check, command, output) for check, command, output in steps]
+        before = text[: fence.start()].rstrip().splitlines()
+        marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", before[-1].strip()) if before else None
+        after = fences[i + 1] if i + 1 < len(fences) else None
+        shown = after is not None and after.group(1) == "text" and not text[fence.end():after.start()].strip()
+        if not marker:
+            assert not shown, f"a command block with output in {page.name} says nothing of how it is checked"
+            continue
+        lines = [line for line in fence.group(2).splitlines() if line.strip()]
+        for j, line in enumerate(lines):
+            steps.append((marker.group(1), line, after.group(2) if shown and j == len(lines) - 1 else ""))
+    return steps
 
 
 def guide_bridge() -> tuple[FakeBridge, threading.Event]:
