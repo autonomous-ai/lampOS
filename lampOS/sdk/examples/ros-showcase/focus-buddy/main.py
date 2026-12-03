@@ -15,7 +15,6 @@ import lampos.ros as lamp
 SETTLE_MIN, FOCUS_MIN, BREAK_MIN = 2, 25, 2                  # settling in, a round of focus, a real break
 BREAK_WAIT_MIN, LONG_AWAY_MIN, GONE_S = 10, 45, 120           # no break taken; a new start; unseen = gone
 ROUND_MIN = (0.1, 180)                                       # the rounds demo/focus/start may ask for, in minutes
-AT_DESK = ("at_desk", "leaning_in", "head_down")              # room/activity's states at the desk
 STRETCH = [[0, 0, 0, 0, 0], [0, 0, 0, 5, 5], [4, 0, 0, 10, 10], [6, 0, 0, 10, 10], [4, 0, -4, 5, 5], [0, 0, 0, 0, 0]]
 PROUD = [[0, 0, 0, 0, 0], [0, 0, 6, 4, 4], [3, 0, -6, 4, 4], [0, 0, 6, 4, 4], [0, 0, 0, 0, 0]]  # (pitch: + is up)
 seen, asked = {}, {}                                          # the newest of each topic; the round asked for
@@ -27,16 +26,14 @@ def fresh(topic, within=3.0):
 
 
 def at_desk():
-    activity = fresh("room/activity")
-    if activity is not None:
-        return activity.get("state") in AT_DESK
     return bool((fresh("room/presence") or {}).get("someone"))
 
 
 def free():
     """Nobody is talking with the lamp, and it isn't asleep."""
-    voice = (fresh("voice/state", float("inf")) or {}).get("state")
-    return voice in (None, "resting") and not (fresh("expression/state", 5) or {}).get("asleep")
+    state = fresh("lamp/state", float("inf")) or {}
+    asleep = state.get("asleep") or (fresh("expression/state", 5) or {}).get("asleep")
+    return not (state.get("talking") or asleep)
 
 
 def glow(colour, step, seconds):
@@ -81,7 +78,7 @@ def tell(phase, **more):
 
 def main():
     conn = lamp.connect()
-    for name in ("room/activity", "room/presence", "light/state", "expression/state", "voice/state"):
+    for name in ("room/presence", "light/state", "expression/state", "lamp/state"):
         try:
             lamp.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
         except lamp.UnknownTopic:                         # a lamp (or the sim) without it: do without

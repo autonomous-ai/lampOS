@@ -2,6 +2,7 @@
 bars, then listens again. Louder music, bigger moves; it warms up into each song. It dances as a skill
 does, so the moment someone starts talking to the lamp, the dance gives way."""
 import random
+import sys
 import time
 from collections import deque
 
@@ -9,7 +10,7 @@ import lampos.ros as lamp
 
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
-seen = {}                        # the newest presence and voice state, with when they came
+seen = {}                        # the newest presence and lamp state, with when they came
 floor = [-60.0]                  # the room's quiet: the ears say it once they know it
 
 
@@ -56,10 +57,14 @@ def sway(beat, size):
 
 def dance_when_it_fits():
     lamp.connect()
-    lamp.subscribe("ears/level", hear)
-    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
+    try:
+        lamp.subscribe("ears/level", hear, timeout=3)
+        lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
+    except lamp.UnknownTopic:                        # our door gives no room sound: nothing to dance to
+        print("this lamp gives no room sound (ears/level, ears/classes): it cannot hear music, so no dance")
+        return 1
     lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
-    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    lamp.subscribe("lamp/state", lambda m: seen.update(lamp=(m, time.monotonic())))
     moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
     while True:
         time.sleep(0.5)
@@ -68,7 +73,7 @@ def dance_when_it_fits():
             moves = 0
         presence, at = seen.get("presence", ({}, 0.0))
         someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        resting = seen.get("lamp", ({}, 0.0))[0].get("talking") is False
         loudness = recent(loud)
         if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
             continue                                 # fresh music, someone here, nobody talking with the lamp
@@ -87,6 +92,6 @@ def dance_when_it_fits():
 
 
 try:
-    dance_when_it_fits()
+    sys.exit(dance_when_it_fits())
 except KeyboardInterrupt:                            # Ctrl-C: a quiet end
     pass

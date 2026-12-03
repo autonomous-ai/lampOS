@@ -10,11 +10,12 @@ and dipping 1), and a body that holds a request to the rules body.md gives:
 - an unprompted move (`skill` or `idle`) ends the moment a conversation begins ("ended: by conversation"),
   while the conversation's own play on ("Who may ask over whom").
 
-It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a lamp does.
+It says began / over / dropped on body/gesture. An exact say is no conversation (lamp/state's talking stays false), as on a lamp.
 Each takes a lamp's time, as lm sim's parts do: the body's own gestures lamp.testing.GESTURE_SECONDS, a move
 its frames, a say SAY_SECONDS and SAY_SECONDS_A_CHARACTER a character; none with ``fast``.
-The ears say the room's level every 100 ms (ears/level), its quiet as -55 dBFS; a test can have the next tenths
-be loud ones (a clap's one, talk's many, the lamp's own voice). A test drives the room (presence, activity,
+It has only the topics our door's allow-list has; with ``kit_ears`` also the kit's, which our door does not give:
+the ears say the room's level every 100 ms (ears/level), its quiet as -55 dBFS;
+its music a beat in it. A test drives the room (presence,
 sound, music, air) and reads what a program did:
 ``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
 
@@ -24,7 +25,6 @@ import math
 import random
 import threading
 import time
-from collections import deque
 from typing import Any
 
 from lampos.ros.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
@@ -42,7 +42,8 @@ TALKING = ("listening", "thinking", "speaking")
 class FakeLamp(FakeBridge):
     def __init__(self, *, fast: bool = False, think_fast_text: str = "Good work today. Rest well.",
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
-                 slow_delay: float = 2.0) -> None:
+                 slow_delay: float = 2.0, kit_ears: bool = False) -> None:
+        self.kit_ears = kit_ears  # the kit's ears/level and ears/classes: not on our door's allow-list
         super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
@@ -50,14 +51,12 @@ class FakeLamp(FakeBridge):
         self.clock_id = "f00dfeed-0000-4000-8000-000000000001"
         self.boot = time.monotonic() - 1000.0
         self.someone, self.by, self.nobody_since = False, "face", time.monotonic() - 600
-        self.activity = "away"
         self.sitting_since = None
         self.voice = "resting"
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
-        self.tenths: deque[tuple[float, bool]] = deque()  # the next ears/level windows: dB over the quiet, own voice
         self._room = threading.RLock()  # the room's state and its kept snapshot change together
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
@@ -67,21 +66,21 @@ class FakeLamp(FakeBridge):
         self.not_rendered = 0  # this many says are refused first, as a slow speech service refuses
         self.answer_mid_move = False  # think slow answers 0.15 s after a move has begun (the reviewer's probe)
         self.drop_why: str | None = None  # the body drops every gesture and move, saying this (asleep, say)
+        # Only the topics our door's allow-list has (crates/control/ros-allow.toml).
         latest = {
-            "room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
-            "light/state": "lamp_msgs/Light", "light/command": "lamp_msgs/Light",
-            "expression/state": "lamp_msgs/ExpressionState", "voice/state": "lamp_msgs/VoiceState",
-            "air/state": "lamp_msgs/AirState", "ears/level": "lamp_msgs/RoomSound",
-            "ears/classes": "lamp_msgs/SoundClasses", "voice/mute": "lamp_msgs/VoiceMute",
-            "body/limits": "lamp_msgs/BodyLimits",
+            "room/presence": "lamp_msgs/RoomPresence", "light/state": "lamp_msgs/Light",
+            "light/drawn": "lamp_msgs/Light", "expression/state": "lamp_msgs/ExpressionState",
+            "lamp/state": "json", "air/state": "lamp_msgs/AirState", "body/limits": "lamp_msgs/BodyLimits",
         }
-        for topic, schema in latest.items():
-            self.add_topic(topic, schema, kind="latest")
         events = {
             "ears/sudden": "lamp_msgs/SuddenSound", "room/stood_up": "lamp_msgs/StoodUp",
-            "body/gesture": "lamp_msgs/BodyGesture", "light/request": "lamp_msgs/LightRequest",
-            "voice/said": "lamp_msgs/Speech", "think/slow/events": "json", "tasks/step": "json",
+            "body/gesture": "lamp_msgs/BodyGesture", "think/slow/events": "json",
         }
+        if kit_ears:
+            latest["ears/level"] = "lamp_msgs/RoomSound"
+            latest["ears/classes"] = "lamp_msgs/SoundClasses"
+        for topic, schema in latest.items():
+            self.add_topic(topic, schema, kind="latest")
         for topic, schema in events.items():
             self.add_topic(topic, schema, kind="event")
         self._keep_all()
@@ -104,13 +103,13 @@ class FakeLamp(FakeBridge):
     def arrive(self, by: str = "face") -> None:
         with self._room:
             self.someone, self.by = True, by
-            self.activity, self.sitting_since = "at_desk", time.monotonic()
+            self.sitting_since = time.monotonic()
             self._seen_now()
 
     def leave(self, side: str | None = "left") -> None:
         with self._room:
             sat = time.monotonic() - (self.sitting_since or time.monotonic())
-            self.someone, self.nobody_since, self.activity, self.sitting_since = False, time.monotonic(), "away", None
+            self.someone, self.nobody_since, self.sitting_since = False, time.monotonic(), None
             self._seen_now()
         self.emit("room/stood_up", {"sitting_s": int(sat), **({"side": side} if side else {})})
 
@@ -119,31 +118,13 @@ class FakeLamp(FakeBridge):
         next reads the room as it is now, never the empty desk before), and the news at once."""
         self._keep_all()
         if not self.senses_quiet:
-            for topic in ("room/presence", "room/activity"):
-                self.emit(topic, self.kept[topic])
+            self.emit("room/presence", self.kept["room/presence"])
 
     def stood_up(self, sitting_s: int, side: str = "right") -> None:
         self.emit("room/stood_up", {"sitting_s": sitting_s, "side": side})
 
     def clap(self, peak_db: float = -20.0) -> None:
         self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
-
-    def clap_level(self, over_db: float = 18.0, *, tenths: int = 1, own_voice: bool = False) -> None:
-        """A clap as ears/level hears it: the next tenth (or two) `over_db` over the quiet, then the quiet again;
-        with `own_voice`, as the lamp's own voice is marked."""
-        self.tenths.extend([(over_db, own_voice)] * tenths)
-
-    def loud_clap(self) -> None:
-        """A clap loud enough for ears/sudden too: its tenth in ears/level, and ears/sudden 300 ms after it began,
-        once lamp-ears has watched it, saying so (ago_ms)."""
-        self.clap_level(28.0)
-        threading.Timer(0.3, self.clap).start()
-
-    def talk(self, seconds: float, *, own_voice: bool = False) -> None:
-        """Talk beside the lamp as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
-        never back to the quiet between them (or the lamp's own voice, so marked)."""
-        syllables = (17, 22, 12, 19, 24, 9, 16, 21, 14, 8, 18, 23)
-        self.tenths.extend((syllables[i % len(syllables)], own_voice) for i in range(round(seconds * 10)))
 
     def set_voice(self, state: str) -> None:
         """The voice's state; turning into a conversation ends an unprompted move playing."""
@@ -153,9 +134,12 @@ class FakeLamp(FakeBridge):
             playing["ended"] = True
             self._playing = None
             self._gesture(playing["name"], "dropped", "ended: by conversation")
-        self.emit("voice/state", {"state": state}, keep=True)
+        self.emit("lamp/state", self._lamp_state(), keep=True)
 
     # What the lamp says of itself.
+
+    def _lamp_state(self) -> dict[str, bool]:
+        return {"talking": self.voice in TALKING, "paused": False, "private": False, "asleep": False}
 
     def _keep_all(self) -> None:
         with self._room:
@@ -165,12 +149,9 @@ class FakeLamp(FakeBridge):
         now = time.monotonic()
         nobody = 0 if self.someone else int(now - self.nobody_since)
         presence = {"someone": self.someone, "nobody_s": nobody, **({"by": self.by} if self.someone else {})}
-        sitting = int(now - self.sitting_since) if self.sitting_since else 0
-        activity = {"state": self.activity, "for_s": sitting, "sitting_s": sitting, "baseline": sitting > 120}
         self.kept.update({
             "body/limits": LIMITS,
-            "room/presence": presence, "room/activity": activity, "light/state": dict(self.light),
-            "light/command": dict(self.light), "voice/state": {"state": self.voice}, "voice/mute": {"muted": False},
+            "room/presence": presence, "light/state": dict(self.light), "lamp/state": self._lamp_state(),
             "expression/state": {"stamp": {"clock_id": self.clock_id, "at_us": int((now - self.boot) * 1e6),
                                            "sequence": 1}, "enabled": True, "asleep": False, "behaviours": ["breathing"]},
             "air/state": {"co2_ppm": int(self.co2), "feel": "fresh" if self.co2 < 800 else "fine" if self.co2 < 1200 else "stuffy",
@@ -189,32 +170,23 @@ class FakeLamp(FakeBridge):
             if n % 10 == 0:
                 self.emit("light/state", self.kept["light/state"])
                 self.emit("air/state", self.kept["air/state"])
+                self.emit("lamp/state", self.kept["lamp/state"])
             if self.senses_quiet:
                 continue
+            if n % 10 == 0:
+                self.emit("room/presence", self.kept["room/presence"])
+            if not self.kit_ears:
+                continue
             t = now - start
-            own = False
-            if self.tenths:  # a tenth a test set: a clap, talk, the lamp's own voice
-                over, own = self.tenths.popleft()
-                level = self.floor_db + over + random.uniform(-1, 1)
-            elif self.music:  # a beat: a rise of loud_db at each beat, falling off over it
+            if self.music:  # a beat: a rise of loud_db at each beat, falling off over it
                 phase = (t % self.beat_s) / self.beat_s
                 level = self.floor_db + self.loud_db * math.exp(-4 * phase) + random.uniform(-1, 1)
             else:
                 level = self.floor_db + random.uniform(-1, 1)
-            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
+            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": False}, keep=True)
             if n % 5 == 0:
                 music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
                 self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
-            if n % 10 == 0:
-                for topic in ("room/presence", "room/activity"):
-                    self.emit(topic, self.kept[topic])
-
-    def emit(self, topic: str, payload: Any, *, keep: bool = False) -> None:
-        super().emit(topic, payload, keep=keep)
-        if topic == "light/command" and isinstance(payload, dict):  # a client asked for the lasting light
-            self.light = {k: payload[k] for k in ("on", "colour", "level")}
-            self.kept["light/state"] = dict(self.light)
-            super().emit("light/state", dict(self.light))
 
     # The body: a gesture or a move, held to body.md's rules.
 
@@ -270,7 +242,6 @@ class FakeLamp(FakeBridge):
             return {"outcome": "refused", "why": "no text, over 900 bytes, or a control character"}
         self.says.append(text)
         self.said_at.append(time.monotonic())
-        self.emit("voice/said", {"text": text, "final": True})
         time.sleep(0 if self.fast else SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))  # as lm sim says it
         return {"outcome": "spoken"}
 
