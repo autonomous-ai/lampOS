@@ -58,14 +58,28 @@ restrictions as a complete boundary for untrusted programs.
 
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
-before any service stop and records only previously active Eyes/Tasks. Failed
+before any service stop and records only previously active Eyes/Tasks. A record
+that is invalid or names an unknown reader is read as both Eyes and Tasks
+stopped: the next transition restores both, rewrites the record and removes it
+on success, so it never blocks the app, the CLI or recovery. Failed
 transitions close the shared choice and local-agent door, attempt all reader
 closures, and retain recovery debt. The next updater round attempts recovery
-before fetching. If recovery fails, it removes both choices and attempts to stop
-Bridge, Eyes, Tasks and Control, retains the debt, logs any incomplete closure,
-and continues fetching and applying updates so a fixing build can arrive.
-This fallback also runs for unreadable debt or a failed state query before the
-normal rollback. Inactive readers are not revived. A state-query failure in an
+before fetching. If recovery fails, or before the normal rollback the record
+cannot be read or a state query fails, the round closes only the kit: it
+removes both choices and stops Bridge. Control reads the choices only when it
+starts, and removed files prove nothing about a running Control (a restart and
+stop that failed, or a cut before the reload, leave it holding them). So unless
+that round's change left Control restarted after both were removed and
+reloaded, the round reloads systemd and restarts Control without its network
+door, keeping its local product sockets. Control is stopped only when that
+closure cannot be confirmed (the reload fails or a choice cannot be removed),
+and a later round starts it again. Eyes and Tasks never read the choice from
+their environment and are never stopped by this fallback, so a recovery that
+keeps failing leaves Eyes, Tasks and Control running round after round. A part that a failed
+transition's own rollback stopped comes back at the next successful recovery.
+The round retains the debt, logs any incomplete closure, and continues fetching
+and applying updates so a fixing build can arrive. Apart from an invalid
+record, inactive readers are not revived. A state-query failure in an
 app/CLI transition changes nothing. Success is returned only after the requested transition;
 the marker is then removed. Host fixtures cover On, Off, repeated live toggles,
 locking and failure recovery. The request-to-completed-transition target is
