@@ -226,6 +226,10 @@ export class Ros {
     }
     let state = this.topics_.get(topic);
     if (!state) { state = { inboxes: new Set(), sub: null, last: null }; this.topics_.set(topic, state); }
+    // A topic already listened to here has had its kept value given to the first listener; a latest topic gives it to this one too, first
+    // (the bridge sends it once per subscription, and this one is shared). Never an event topic's last message: old events are not replayed.
+    // Only while subscribed: a topic gone and back is subscribed again, and the bridge sends its kept value afresh.
+    if (state.last && state.sub !== null && this.kindOf(topic) === 'latest') inbox.offer(state.last.value);
     state.inboxes.add(inbox);
     this.sync(topic);
   }
