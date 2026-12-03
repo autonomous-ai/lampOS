@@ -454,10 +454,16 @@ gap's code change is its own follow-up PR.
 6. **`net`** is for script skills, a later format.
 7. ~~**No `format` key.**~~ Done in format 2: `format = 2` is read, and a
    format a lamp doesn't read is refused by name.
-8. **No check without installing.** `lamp-skills install` loads a skill
-   before it installs it. A `lamp-skills check DIR` that loads and says
-   why, and changes nothing, is what the SDKs' `lamp skill check` would
-   call on a lamp.
+8. ~~**No check without installing.**~~ Done: `lamp-skills check [--dir
+   DIR] SKILL_DIR...` holds each folder to every check a push from the
+   developer kit meets, and installs nothing and writes no package: its
+   files plain and within bounds, every `skill.toml` and `SKILL.md` rule as
+   a kit skill is loaded, a package's rules (a `version`, a new skill's
+   bounds, a skill a trigger starts telling only through the lamp's
+   answer), and never a name of the lamp's own skills in `--dir` (the
+   product's skills folder unless given). It says one plain line a folder,
+   ready to push or why not, and exits 1 if one is not ready. The kit's
+   `lm skill check` runs it on the lamp ([the kit's guide](../dev/tutorials/skills/02-first-skill.md)).
 
 ## Checking a skill
 
@@ -469,5 +475,11 @@ the rest:
 - the moves' bounds and the sounds' form.
 
 On a lamp, `lamp-skills install DIR` runs the same load before it
-installs, and refuses with why a skill wouldn't load. There's no check
-that doesn't install yet: that's gap 8.
+installs, and refuses with why a skill wouldn't load. `lamp-skills check
+DIR` runs it with nothing installed (gap 8, done): every check a push from
+the developer kit meets, a `version` and the lamp's own skills' names among
+them, one plain line a folder, such as `pep-talk 1.0.0: ready to push. It
+may use: speak, light, body. The voice's model may call it in a
+conversation, as its function pep_talk.`, and exit 1 if one is not ready.
+The developer kit's `lm skill check FOLDER` sends the folder to the lamp's
+bridge, which runs it there.
