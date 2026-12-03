@@ -20,6 +20,8 @@ Prints the kit's version here, without a lamp. `lm doctor` compares it with the 
 lm --version
 ```
 
+It prints:
+
 ```text
 lm 0.1.43 (lampos-kit)
 ```
@@ -32,6 +34,8 @@ Looks up the name on the lamp's label and checks that its bridge answers. With n
 ```sh
 lm find lamp-1a2b
 ```
+
+It prints:
 
 ```text
 lamp-1a2b.local  192.168.1.42
@@ -46,6 +50,8 @@ All `ok` means the way to the lamp works, not that every sensor or motor does.
 ```sh
 lm doctor
 ```
+
+It prints:
 
 ```text
 ok    python 3.12.16, websockets 16.1.1, lampos-kit 0.1.43
@@ -65,6 +71,8 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 lm ls
 ```
 
+It prints:
+
 ```text
 topics:
   air/state               lamp_msgs/AirState
@@ -79,6 +87,8 @@ or `--timeout`. A latest topic gives its kept value at once; an event topic only
 ```sh
 lm echo light/state --once
 ```
+
+It prints:
 
 ```text
 on: true
@@ -95,6 +105,8 @@ Counts the messages that reach this computer, a line a second, until Ctrl-C or `
 ```sh
 lm hz body/joint_states --seconds 3
 ```
+
+It prints:
 
 ```text
 average rate: 11.38 a second (window: 13)
@@ -114,6 +126,8 @@ quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not
 lm pub demo/hello '{"n":1}' --latest
 ```
 
+It prints:
+
 ```text
 sent on demo/hello
 ```
@@ -127,6 +141,8 @@ wait. `--timeout` (default 30 s) ends your wait, not the request.
 ```sh
 lm call body/mood '{"gesture":"nod"}'
 ```
+
+It prints:
 
 ```text
 sent: true
@@ -144,6 +160,8 @@ your own instructions; `--no-persona` makes it a plain model call.
 lm fast 'Give me one short desk-break tip.'
 ```
 
+It prints:
+
 ```text
 Time for a short walk.
 ```
@@ -158,6 +176,8 @@ A state that lasts repeats every 10 seconds with the time so far. Ctrl-C or `--t
 ```sh
 lm slow "Check tomorrow's weather."
 ```
+
+It prints:
 
 ```text
 queued
@@ -180,6 +200,8 @@ the body dropped it. `--no-wait` only sends it.
 lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
 
+It prints:
+
 ```text
 played team-turn
 ```
@@ -199,6 +221,8 @@ only prints it. On a Mac, the browser needs Local Network access too.
 ```sh
 lm mirror
 ```
+
+It prints:
 
 ```text
 http://192.168.1.42:8765/
@@ -224,6 +248,8 @@ your programs at it. Run it in one terminal:
 ```sh
 lm sim --port 51234
 ```
+
+It prints:
 
 ```text
 export LAMP=127.0.0.1:51234
@@ -270,6 +296,8 @@ retrying: Ctrl-C stops your wait, and the lamp may still finish the request.
 lm deploy heartbeat.py
 ```
 
+It prints:
+
 ```text
 deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
 started heartbeat; lm logs heartbeat -f shows what it says
@@ -290,6 +318,8 @@ Each program's name, state, pid, restarts and last exit. A state is `starting`, 
 lm apps
 ```
 
+It prints:
+
 ```text
 name       state        pid    restarts  last exit
 heartbeat  running 0 s  84333  0
@@ -304,6 +334,8 @@ Long lines come in chunks of at most 16 KiB; only the latest 200 lines or chunks
 ```sh
 lm logs heartbeat
 ```
+
+It prints:
 
 ```text
 [bridge] deployed
@@ -320,6 +352,8 @@ If the reply still says `stopping` or `running`, it exits 1: check `lm apps` and
 lm stop heartbeat
 ```
 
+It prints:
+
 ```text
 stopped heartbeat
 ```
@@ -332,6 +366,8 @@ Starts a stopped or finished program again.
 lm start heartbeat
 ```
 
+It prints:
+
 ```text
 started heartbeat
 ```
@@ -343,6 +379,8 @@ Stops the program and removes it from the lamp.
 ```sh
 lm rm heartbeat
 ```
+
+It prints:
 
 ```text
 removed heartbeat
@@ -364,6 +402,8 @@ Not ready or refused, `check` and `push` say why and exit 1.
 lm skill check pep-talk
 ```
 
+It prints:
+
 ```text
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
@@ -371,6 +411,8 @@ pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model
 ```sh
 lm skill push pep-talk
 ```
+
+It prints:
 
 ```text
 pushed pep-talk 1.0.0 (on)
@@ -381,6 +423,8 @@ pushed pep-talk 1.0.0 (on)
 lm skill ls
 ```
 
+It prints:
+
 ```text
 name      version  on   function  pushed
 pep-talk  1.0.0    yes  pep_talk  9 s ago
@@ -389,6 +433,8 @@ pep-talk  1.0.0    yes  pep_talk  9 s ago
 ```sh
 lm skill rm pep-talk
 ```
+
+It prints:
 
 ```text
 removed pep-talk

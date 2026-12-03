@@ -48,8 +48,9 @@ def console_steps(page: Path) -> list[tuple[str, str, str]]:
     """Each command in the page's checked ```sh blocks: (how it is checked, command, its output).
 
     A checked block has `<!-- checked: fake -->` or `<!-- checked: read-only -->` on the line
-    before it. Its commands run in order, and the ```text block right after it, if any, is its
-    last command's output; so a reader copies an ```sh block and pastes it as it stands."""
+    before it. Its commands run in order, and the ```text block after its "It prints:" line, if
+    any, is its last command's output; so a reader copies an ```sh block and pastes it as it
+    stands, and sees which block is the answer."""
     text = page.read_text()
     fences = list(FENCE.finditer(text))
     steps: list[tuple[str, str, str]] = []
@@ -59,7 +60,7 @@ def console_steps(page: Path) -> list[tuple[str, str, str]]:
         before = text[: fence.start()].rstrip().splitlines()
         marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", before[-1].strip()) if before else None
         after = fences[i + 1] if i + 1 < len(fences) else None
-        shown = after is not None and after.group(1) == "text" and not text[fence.end():after.start()].strip()
+        shown = after is not None and after.group(1) == "text" and text[fence.end():after.start()].strip() == "It prints:"
         if not marker:
             assert not shown, f"a command block with output in {page.name} says nothing of how it is checked"
             continue
@@ -123,6 +124,21 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
     assert lines == [_version.install_line("0.1.46")]
+
+
+def test_every_output_block_says_it_is_what_the_command_prints():
+    # The owner, 3 Dec: an output block right under a command block looked like one more command.
+    # Each one now follows an "It prints:" line, on every page of the guide.
+    unlabelled = []
+    for page in sorted(GUIDE.parent.rglob("*.md")):
+        if "vendor" in page.parts:
+            continue
+        text = page.read_text()
+        fences = list(FENCE.finditer(text))
+        for block, after in zip(fences, fences[1:]):
+            if block.group(1) == "sh" and after.group(1) == "text" and not text[block.end():after.start()].strip():
+                unlabelled.append(f"{page.relative_to(GUIDE.parent)}: {block.group(2).splitlines()[-1]}")
+    assert not unlabelled, unlabelled
 
 
 def test_every_console_block_says_how_it_is_checked():

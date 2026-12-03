@@ -29,6 +29,8 @@ export LAMP=lamp-1a2b.local
 lm doctor
 ```
 
+It prints:
+
 ```text
 ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
 ok    the lamp: lamp-1a2b.local

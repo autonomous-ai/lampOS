@@ -11,6 +11,8 @@ Say an exact line:
 lm call voice/say '{"text":"Hello from my terminal","exact":true}' --json
 ```
 
+It prints:
+
 ```text
 {"outcome": "spoken"}
 ```
@@ -23,6 +25,8 @@ Stand the lamp fully (100% in the app), clear space around it, then ask for a no
 ```sh
 lm call body/mood '{"gesture":"nod"}' --timeout 20
 ```
+
+It prints:
 
 ```text
 sent: true

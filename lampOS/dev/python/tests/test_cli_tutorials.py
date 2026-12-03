@@ -29,17 +29,18 @@ FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 
 
 def commands(page):
-    """Each command in the page's ```sh blocks, with what the ```text block right after shows.
+    """Each command in the page's ```sh blocks, with what the ```text block after it shows.
 
-    A block's commands run in order; its output block, if any, is its last command's output, so
-    every line of an ```sh block can be copied and pasted as it stands (no "$ ", no output)."""
+    A block's commands run in order. Its output block, if any, comes right after an "It prints:"
+    line and is its last command's output, so every line of an ```sh block can be copied and
+    pasted as it stands (no "$ ", no output), and a reader sees which block is the answer."""
     text = page.read_text()
     fences = list(FENCE.finditer(text))
     for i, fence in enumerate(fences):
         if fence.group(1) != "sh":
             continue
         after = fences[i + 1] if i + 1 < len(fences) else None
-        shown = after is not None and after.group(1) == "text" and not text[fence.end():after.start()].strip()
+        shown = after is not None and after.group(1) == "text" and text[fence.end():after.start()].strip() == "It prints:"
         lines = [line for line in fence.group(2).splitlines() if line.strip()]
         for j, line in enumerate(lines):
             yield shlex.split(line), (after.group(2) if shown and j == len(lines) - 1 else "")

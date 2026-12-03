@@ -14,6 +14,8 @@ Find the lamp by the name on its label (replace `lamp-1a2b` with yours; on `lm s
 lm find lamp-1a2b
 ```
 
+It prints:
+
 ```text
 lamp-1a2b.local  192.168.1.42
 ```

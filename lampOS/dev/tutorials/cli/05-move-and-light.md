@@ -13,6 +13,8 @@ Try a small turn and return:
 lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
 
+It prints:
+
 ```text
 played team-turn
 ```
@@ -28,6 +30,8 @@ Change the saved light colour. It is the person's own setting, so note it first:
 lm echo light/state --once --timeout 2 --json
 ```
 
+It prints:
+
 ```text
 {"on": false, "colour": "warm", "level": 1}
 ```
@@ -35,6 +39,8 @@ lm echo light/state --once --timeout 2 --json
 ```sh
 lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
 ```
+
+It prints:
 
 ```text
 {"ok": true, "result": {"result": "My light is blue now."}}
@@ -49,6 +55,8 @@ base setting. When finished, put back what you noted: its colour, then `light_of
 lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
 ```
 
+It prints:
+
 ```text
 {"ok": true, "result": {"result": "My light is warm white now."}}
 ```
@@ -56,6 +64,8 @@ lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
 ```sh
 lm call actions/call '{"name":"light_off","args":{}}' --json
 ```
+
+It prints:
 
 ```text
 {"ok": true, "result": {"result": "My light is off."}}

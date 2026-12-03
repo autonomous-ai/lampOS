@@ -9,6 +9,8 @@ topics and service calls. It uses the same bridge as `lm` and Python.
 lm mirror
 ```
 
+It prints:
+
 ```text
 http://192.168.1.42:8765/
 ```
@@ -19,6 +21,8 @@ Expected: your lamp's address and a browser opening it. If none opens, copy the 
 ```sh
 lm mirror --no-open
 ```
+
+It prints:
 
 ```text
 http://192.168.1.42:8765/

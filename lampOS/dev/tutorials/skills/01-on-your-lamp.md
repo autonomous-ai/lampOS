@@ -26,6 +26,8 @@ See the Physical Skills you pushed from your laptop:
 lm skill ls
 ```
 
+It prints:
+
 ```text
 no skills pushed from the kit on this lamp: lm skill push puts one there
 ```
@@ -46,6 +48,8 @@ Later, take off one you pushed (the lamp's own are never removed this way):
 ```sh
 lm skill rm pep-talk
 ```
+
+It prints:
 
 ```text
 removed pep-talk

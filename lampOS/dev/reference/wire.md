@@ -9,6 +9,8 @@ export LAMP=lamp-1a2b.local
 node examples/hello.mjs
 ```
 
+It prints:
+
 ```text
 topics: air/state body/gesture body/joint_states …
 services: actions/call actions/tools … voice/say

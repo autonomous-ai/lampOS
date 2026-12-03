@@ -9,6 +9,8 @@ You get text back: nothing is spoken, and no tools are used.
 lm fast 'Give me one short desk-break tip.'
 ```
 
+It prints:
+
 ```text
 Time for a short walk.
 ```
