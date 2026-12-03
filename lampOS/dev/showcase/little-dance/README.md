@@ -12,6 +12,8 @@ Play music near the lamp; a laptop speaker a metre away is enough. After about 1
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
 python main.py
 ```

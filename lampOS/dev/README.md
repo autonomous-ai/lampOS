@@ -118,6 +118,7 @@ Each step does in Python what its Part 1 twin did. [Other languages](reference/w
 ## Part 4: Build full programs
 
 Complete programs, simple to advanced, in [showcase/](showcase/) and [examples/](examples/).
+The kit doesn't include them: save a program's code in your folder, under the name its run line uses.
 Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 [play the room yourself](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
