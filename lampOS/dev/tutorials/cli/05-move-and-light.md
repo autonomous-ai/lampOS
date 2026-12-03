@@ -19,10 +19,20 @@ It prints:
 played team-turn
 ```
 
-Each frame is degrees from standing: **head pitch, head roll, base yaw, shoulder, elbow**.
-The base reaches about ±22°; head pitch is limited, and roll is fixed. Reuse `team-turn`
-like a filename: new frames replace it. The body has room for 64 custom move names.
-A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
+Each frame is five joints' degrees from standing:
+
+```text
+  [ head pitch, head roll, base yaw, shoulder, elbow ]
+
+              elbow ●─────────● head    head pitch  + looks up (about 13°), − down (about 1°)
+                   ╱                    head roll   fixed
+                  ╱                     base yaw    + turns to the lamp's right, − its left (about 22°)
+       shoulder  ●                      shoulder    + lifts the lower arm, − lowers it
+              ═══╧═══ base              elbow       + lifts the upper arm, − lowers it
+```
+
+Reuse `team-turn` like a filename: new frames replace it. The body has room for 64 custom move
+names. A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
 
 Change the saved light colour. It is the person's own setting, so note it first:
 
