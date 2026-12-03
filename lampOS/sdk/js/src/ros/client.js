@@ -141,6 +141,8 @@ export class Ros {
     this.said = [];                   // the bridge's statuses: { at, level, text }
     this.next = { sub: 1, channel: 1, call: 1 };
     this.sending = 0;                 // frames handed to the socket and not yet written
+    this.received = 0;                // messages received so far, numbered in order (a helper marks where its own write falls among them)
+    this.taps = new Set();            // fn(topic, value, number) for each message received on a subscribed topic (light.js reads the ring's words with it)
     this.idle = [];
     this.gone = null;
     this.closing = false;
@@ -419,6 +421,8 @@ export class Ros {
       if (!state) return;
       let value;
       try { value = JSON.parse(frame.payload.toString()); } catch { return; }
+      this.received += 1;
+      for (const tap of this.taps) tap(topic, value, this.received);
       state.last = { value };
       for (const inbox of state.inboxes) inbox.offer(value);
     } else if (frame.kind === 'response') {
