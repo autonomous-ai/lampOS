@@ -61,6 +61,10 @@ which logs ENOENT at debug level and returns zero. A dangling .conf link adds
 no settings and does not itself fail unit loading. The new lifecycle removes
 that dependency entirely rather than relying on missing-target behavior.
 
+The combined product reset plan has 68 paths within the 96-path bound; it also
+retains the whole-person-folder and Voice-mark cleanup from #9332. Its new
+hash is registered while all previously shipped plan hashes remain accepted.
+
 Reset stops `lampos.target`, including Bridge, then clears developer.conf,
 developer.pending, the local-agent choice, the obsolete `/etc/lampOS/kit`
 folder, and the entire
