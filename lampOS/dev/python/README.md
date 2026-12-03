@@ -74,7 +74,7 @@ All of them but `ValueError` are a `lamp.LampError`.
 | frames | each `[head pitch, head roll, base yaw, shoulder, elbow]`, degrees from standing (pitch up, yaw to the lamp's right); the first and the last all 0 |
 | step | `step_ms` between frames: 40 to 1000 ms, 600 unless given |
 | length | (frames − 1) × step: 1.5 to 10 s overall |
-| name | 1 to 32 of a-z, 0-9, - and _; reuse it: the body keeps 64 names until it restarts |
+| name | 1 to 32 of a-z, 0-9, - and _; unless given, your program's (`peek.py`: `peek`); reuse it: the body keeps 64 names until it restarts |
 
 The body keeps each joint within its reach; this lamp's is in `body/limits`. A frame past it
 plays only as far as the joint reaches, with a warning; where `body/limits` gives a joint a
