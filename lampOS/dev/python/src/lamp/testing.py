@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import socket
 import struct
 import threading
@@ -39,7 +40,7 @@ from typing import Any
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.server import ServerConnection, serve
 
-from .client import Lamp
+from .client import COLOURS, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
 NO_ANSWER = object()  # a service handler's return for a call it never answers
@@ -637,6 +638,24 @@ def expression(asleep: bool) -> dict[str, Any]:
 # folded lamp stands first, 6.6 s more (Mac 3, 3 Dec: stretching 13.1 s, its 6.5 s and the stand).
 GESTURE_SECONDS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "laugh": 4.4, "shy": 6.0, "stretching": 6.5}
 STAND_UP_SECONDS = 6.6
+# body/joint_states as the body says them, 12.5 a second (a lamp: 13), each list in this joints'
+# order; at rest, the efforts the reference's lamp sent. Each gesture moves the joints roughly as
+# its clip does: the most it takes each from standing (counts, these joints' order), swung this
+# many times over the gesture (a half: out and back). A move's frames go exactly, in its order of
+# joints (head pitch, head roll, base yaw, shoulder, elbow).
+JOINT_STATES_EVERY = 0.08
+JOINT_NAMES = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+RESTING_EFFORT = [0.028, 0.0, 0.0, 0.028, 0.036]
+GESTURE_MOTION = {
+    "nod": ((0, 70, 100, 0, 100), 2.0),
+    "headshake": ((80, 0, 0, 130, 0), 3.0),
+    "greeting": ((0, 220, 150, 0, -120), 0.5),
+    "laugh": ((0, -110, 30, 0, -130), 3.0),
+    "shy": ((40, 115, 80, 0, 100), 0.5),
+    "stretching": ((0, 300, 340, 0, -110), 0.5),
+}
+_RADIANS_A_COUNT = 2 * math.pi / 4096
+_MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joint_states
 
 
 class FakeBody:
@@ -671,6 +690,9 @@ class FakeBody:
         self.bridge = bridge
         self.fast = bridge.fast if fast is None else fast
         self.folded = folded  # stands up first, at its first gesture or move
+        # What the body is playing: (began, stand's seconds, a gesture's name or a move, seconds)
+        self._motion: tuple[float, float, Any, float] | None = None
+        self._was: list[float] | None = None  # the joints at the last state said
         self.drop, self.why, self.reason, self.silent, self.after = drop, why, reason, silent, after
         self.fields: dict[str, Any] | None = None  # a drop's message past name and state, exactly, when set
         self.stale = stale  # an earlier send of the same name is told of first: its over
@@ -688,6 +710,51 @@ class FakeBody:
         self.mood_id = bridge.add_service("body/mood", self._mood)
         if not self.fast:  # the lamp's clock goes on, said every 200 ms, as Expression says it
             threading.Thread(target=self._clock, name="simulated lamp clock", daemon=True).start()
+            bridge.kept["body/joint_states"] = self._joint_state(time.monotonic())  # whole, from the first
+            threading.Thread(target=self._joints, name="simulated joints", daemon=True).start()
+
+    def _posture(self, now: float) -> tuple[list[float], bool]:
+        """Where each joint is now (radians, joint_states' order), and whether the body moves."""
+        standing = list(STANDING["position"])
+        folded = [standing[0], 0.0, 0.0, standing[3], standing[4]]  # shoulder and elbow at their middles
+        motion = self._motion
+        if motion is None:
+            return (folded if self.folded else standing), False
+        began, stand, what, seconds = motion
+        t = now - began
+        if t < stand:  # standing up first: the arm unfolds
+            share = t / stand
+            return [f + (s - f) * share for f, s in zip(folded, standing)], True
+        t -= stand
+        offsets = [0.0] * 5
+        if isinstance(what, dict):  # a move: its frames, in counts from standing, step_ms apart
+            frames, step = what["frames"], what["step_ms"] / 1000
+            at = min(t / step, len(frames) - 1) if step > 0 else 0
+            before, share = int(at), at - int(at)
+            after = min(before + 1, len(frames) - 1)
+            for joint in range(5):
+                counts = frames[before][joint] + (frames[after][joint] - frames[before][joint]) * share
+                offsets[_MOVE_TO_STATE[joint]] = counts * _RADIANS_A_COUNT
+        elif what in GESTURE_MOTION and seconds > 0:
+            most, swings = GESTURE_MOTION[what]
+            wave = math.sin(2 * math.pi * swings * min(t, seconds) / seconds)
+            offsets = [counts * _RADIANS_A_COUNT * wave for counts in most]
+        return [s + o for s, o in zip(standing, offsets)], True
+
+    def _joint_state(self, now: float) -> dict[str, Any]:
+        """body/joint_states now: names, positions, velocities, efforts and what each joint was
+        last asked, following what the body plays."""
+        position, moving = self._posture(now)
+        was, self._was = self._was, position
+        velocity = [0.0] * 5 if was is None else [(p - w) / JOINT_STATES_EVERY for p, w in zip(position, was)]
+        effort = [0.12] * 5 if moving else list(RESTING_EFFORT)
+        return {"name": list(JOINT_NAMES), "position": position, "velocity": velocity, "effort": effort,
+                "commanded": list(position)}
+
+    def _joints(self) -> None:
+        """body/joint_states, 12.5 a second, as the body says them."""
+        while not self.bridge._closed.wait(JOINT_STATES_EVERY):
+            self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
 
     def _clock(self) -> None:
         began = time.monotonic()
@@ -739,18 +806,21 @@ class FakeBody:
         return {"sent": True}
 
     def _takes(self, name: str, request: dict[str, Any]) -> float:
-        """How long the body plays it, a folded lamp's stand first: none when fast."""
+        """How long the body plays it, a folded lamp's stand first: none when fast. What it plays
+        is noted, for body/joint_states to follow."""
         if self.fast:
             return 0.0
         move = request.get("move")
         if isinstance(move, dict) and isinstance(move.get("frames"), list) and isinstance(move.get("step_ms"), int):
             seconds = max(0, len(move["frames"]) - 1) * move["step_ms"] / 1000
+            what: Any = move
         else:
             seconds = GESTURE_SECONDS.get(name, 3.0)
-        if self.folded:
-            self.folded = False
-            seconds += STAND_UP_SECONDS
-        return seconds
+            what = name
+        stand = STAND_UP_SECONDS if self.folded else 0.0
+        self._motion = (time.monotonic(), stand, what, seconds)
+        self.folded = False
+        return stand + seconds
 
     def _play(self, name: str, request: dict[str, Any]) -> None:
         if self.stale:
@@ -765,6 +835,7 @@ class FakeBody:
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
         time.sleep(self.after + self._takes(name, request))
+        self._motion = None  # standing again
         self.bridge.emit("body/gesture", {"name": name, "state": "over"})
         self.told.set()
 
@@ -774,6 +845,12 @@ class FakeBody:
 # RING_REPEAT of them (about 4 s).
 BASE_LIGHT = {"on": True, "colour": "orange", "level": 2}
 RING_TICK, RING_REPEAT = 0.8, 5
+# The executive's one function the simulated lamp serves, as actions/tools says it.
+LIGHT_COLOUR_TOOL = {
+    "name": "light_colour",
+    "description": "Set my light to one of its ten colours.",
+    "parameters": {"type": "object", "properties": {"colour": {"type": "string", "enum": list(COLOURS)}}, "required": ["colour"]},
+}
 
 
 class FakeRing:
@@ -803,8 +880,32 @@ class FakeRing:
         bridge.add_topic("light/state", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.add_topic("light/drawn", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.on_publish.append(self._heard)
+        bridge.add_service("actions/call", self._action)
+        bridge.add_service("actions/tools", lambda request: {"tools": [LIGHT_COLOUR_TOOL]})
         if not self.fast:
             threading.Thread(target=self._showing, name="simulated ring", daemon=True).start()
+
+    def _action(self, request: Any) -> dict[str, Any]:
+        """actions/call as the lamp's executive answers it (crates/actions lib.rs and light.rs):
+        light_colour sets the person's own light (light/state), on, at its level, and says so;
+        anything else it can't do."""
+        name = request.get("name") if isinstance(request, dict) else None
+        args = request.get("args", {}) if isinstance(request, dict) else None
+        if name != "light_colour":
+            return {"ok": False, "error": "I can't do that."}
+        colour = args.get("colour") if isinstance(args, dict) and len(args) == 1 else None
+        if colour not in COLOURS:  # one word, and one of the ten
+            return {"ok": False, "error": "That is not a colour my light can show."}
+        spoken = "warm white" if colour == "warm" else colour
+        with self._lock:
+            base, shown = self.bridge.kept["light/state"], self._shown(self._now())
+            if base.get("on") and base.get("colour") == colour and shown is None:
+                return {"ok": True, "result": {"result": f"My light is already {spoken}."}}
+            base = {"on": True, "colour": colour, "level": base.get("level", 2)}
+        self.bridge.emit("light/state", base, keep=True)
+        if shown is None:  # a program's light covers it until given back
+            self.bridge.emit("light/drawn", base, keep=True)
+        return {"ok": True, "result": {"result": f"My light is {spoken} now."}}
 
     def _now(self) -> int:
         state = self.bridge.kept.get("expression/state")

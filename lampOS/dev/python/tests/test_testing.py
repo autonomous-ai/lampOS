@@ -20,7 +20,7 @@ import pytest
 
 import lamp
 import lamp.testing
-from lamp.testing import FakeAgent, FakeBody, FakeRing, lamp_bridge
+from lamp.testing import STANDING, FakeAgent, FakeBody, FakeRing, lamp_bridge
 
 SRC = Path(lamp.__file__).resolve().parents[1]  # where this lamp comes from: lm sim runs the same
 
@@ -329,3 +329,59 @@ def test_the_simulated_bodys_limits_are_a_product_lamps(bridge):
     FakeBody(bridge)
     limits = bridge.kept["body/limits"]
     assert "gestures" not in limits and not any("reach" in joint for joint in limits["joints"])
+
+
+
+def test_the_simulated_body_says_its_joints_12_times_a_second_following_a_move():
+    # A lamp says body/joint_states about 13 times a second (lm hz; tutorials 02 and 06): names,
+    # positions, velocities, efforts and what each joint was last asked, moving as the body plays.
+    bridge = lamp_bridge()
+    FakeBody(bridge)
+    said: list = []
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+            with conn.subscribe("body/joint_states", said.append):
+                time.sleep(1.0)
+                at_rest = len(said)
+                conn.move([[0, 0, 0, 0, 0], [10, 0, 0, 0, 0], [0, 0, 0, 0, 0]], step_ms=750)
+    finally:
+        bridge.close()
+    assert 9 <= at_rest <= 15, at_rest  # about 12.5 in a second
+    first = said[0]
+    assert first["name"] == ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+    assert all(len(first[field]) == 5 for field in ("position", "velocity", "effort", "commanded"))
+    standing = STANDING["position"][4]
+    pitched = max(abs(each["position"][4] - standing) for each in said[at_rest:])
+    assert pitched > 0.1  # 10 degrees up, as the move asked, then back
+    assert abs(said[-1]["position"][4] - standing) < 0.01  # standing again once played
+
+
+def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys):
+    # cli lesson 05: lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json,
+    # with the executive's answers (crates/actions): it changes the person's own light.
+    from lamp import cli
+
+    bridge = lamp_bridge(fast=True)
+    FakeBody(bridge)
+    FakeRing(bridge)
+    try:
+        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+            assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}}) == {
+                "ok": True, "result": {"result": "My light is blue now."}}
+            assert bridge.kept["light/state"] == bridge.kept["light/drawn"] == {"on": True, "colour": "blue", "level": 2}
+            assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}}) == {
+                "ok": True, "result": {"result": "My light is already blue."}}
+            assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "warm"}})["result"] == {
+                "result": "My light is warm white now."}
+            assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "magenta"}}) == {
+                "ok": False, "error": "That is not a colour my light can show."}
+            assert conn.call("actions/call", {"name": "volume_up", "args": {}}) == {"ok": False, "error": "I can't do that."}
+            assert [tool["name"] for tool in conn.call("actions/tools", {})["tools"]] == ["light_colour"]
+            with conn.light("red", 4):  # a program's light covers the person's until given back
+                conn.call("actions/call", {"name": "light_colour", "args": {"colour": "green"}})
+                assert bridge.kept["light/drawn"]["colour"] == "red" and bridge.kept["light/state"]["colour"] == "green"
+        assert cli.main(["call", "actions/call", '{"name":"light_colour","args":{"colour":"blue"}}', "--json",
+                         "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+        assert '"ok": true' in capsys.readouterr().out
+    finally:
+        bridge.close()

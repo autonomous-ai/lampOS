@@ -27,7 +27,7 @@ reference are Builder #3's.
     82544de0…828dee), with its BSD licence; no C speedups. The bridge embeds it beside
     `src/lamp/`, so a program deployed on the lamp (Python 3.11, no websockets) imports `lamp`.
   - `src/lamp/testing.py` (0.1.34; the two Mac 3 teams, 3 Dec, built a game and a focus buddy
-    against the tests' fake before any lamp): the pretend lamp, in the wheel. `FakeBridge`, the
+    against the tests' fake before any lamp): the simulated lamp, in the wheel. `FakeBridge`, the
     server side from the spec, quiet about a plain TCP probe (lm doctor's, lm mirror's: websockets
     said its handshake failed, with a traceback; a request sent and broken is still said);
     `lamp_bridge()` with a lamp's topics and voice/say, body/mood, think/fast (which refuses a
@@ -35,11 +35,27 @@ reference are Builder #3's.
     Builder #4's P2s on #9506): a plain publish on a topic declared latest keeps its value
     (client.rs at 9df893894e); a topic a client made goes 10 s after its last publisher left, at
     a 2 s rescan (`unpublished_for`, `rescan`, `rescan_once()`), unless latest, which stays with
-    its value (a605cf6700); `record=False` keeps none of what clients send (`lm fake`'s: it
+    its value (a605cf6700); `record=False` keeps none of what clients send (`lm sim`'s: it
     kept every payload for ever), in `FakeBody` and `FakeAgent` too. `FakeBody` (body/gesture,
     body/limits, expression/state, the lamp's clock), `FakeRing` (the ring's word on each light),
-    `FakeAgent` (think slow). `lm fake [--port]` starts all four until Ctrl-C and prints
-    `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
+    `FakeAgent` (think slow). It takes a lamp's time (0.1.38; two Mac 3 teams found the fake far
+    quicker than a lamp, 3 Dec): a gesture its clip's (`GESTURE_SECONDS`, from crates/body's
+    clips), a move its frames' time, a folded lamp's stand first (`STAND_UP_SECONDS`, 6.6 s:
+    stretching took 13.1 s), a say 1 s and 0.06 s a character, think slow queued, starting and a
+    progress line a second (kind progress, about) before its end; the lamp's clock goes on
+    (expression/state every 200 ms); the ring holds one request a source, shows the newest of the
+    highest priority, says it on light/drawn (1.2 a second; the person's own light, light/state,
+    under it) and light/reached again every 4 s while it shows; body/limits has no gestures and no
+    reach, as product lamps today. From 0.1.39 (the cli pages run against lm sim): the body says
+    body/joint_states 12.5 a second, whole (name, position, velocity, effort, commanded), a move
+    following its frames exactly and a gesture roughly as its clip moves (`GESTURE_MOTION`), a
+    folded lamp's arm unfolding as it stands; actions/call serves the executive's light_colour as
+    crates/actions answers it (the person's own light, light/state; "My light is blue now.",
+    "already", "That is not a colour my light can show.") and refuses any other name ("I can't do
+    that."), actions/tools listing it. `fast=True` (on the bridge; its parts follow it) is the quick
+    one every unit test uses (the tests' `lamp_bridge`, conftest's too). `lm sim [--port]
+    [--fast]` (`lm fake` until the owner, 3 Dec: "sounds weird"; no alias) starts all four until
+    Ctrl-C and prints `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
     may hand Ctrl-C's SIGINT to any of its threads and Python acts on it only when the main
     thread runs (an hour's sleep didn't end). `import lamp` never loads it.
   - `tests/`: what the library is tested on, from `lamp.testing`, with the bridge's apps/*
@@ -48,16 +64,18 @@ reference are Builder #3's.
     and the fakes' names in `conftest.py` (the tutorials' tests load it by its path).
   - `examples/`: `sitting_nudge.py` (`lamp.gesture("stretching")` and `lamp.say`, word for
     word), `think_fast.py`, `think_slow.py`, `joint_states.py`.
-- `README.md`: the start page, core first (Builder #3's #9498): one install line, the release's
-  wheel on GitHub (the owner, 3 Dec: never the lamp's `/pip/`, nor a branch's archive, some 600 MB
-  a laptop); `lm find` by the label's name, a nod and the body's word on it, `lm doctor`, Mirror
-  and `lm`, a 10-line first program, think and move, light and your own topics; deploy, the
-  skills framework, the simulator and the generated reference marked as coming later; every
-  `$ lm` line checked, and the install line against `_version.py`'s `install_line()`.
+- `README.md`: the start page, one screen of navigation (the owner's structure, 3 Dec): set up
+  (the one install line, the release's wheel on GitHub; Connect SDK; `lm doctor`), how the lamp
+  works, Part 1 the `lm` command (tutorials/cli/), Part 2 Python (tutorials/), going further
+  (`lm deploy`, `lm sim`, the showcase), how-tos, concepts and reference. `python/README.md`, the
+  library's page: the first program (`hello.py`), the calls at a glance, what raises and what
+  returns, moves, gestures, light and your own topics. `tests/test_guide.py` runs the start
+  page's `lm` lines and install line, and the library page's first program, on the simulated
+  lamp, fast.
 
 ## Test status
 
-- 357 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 364 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
