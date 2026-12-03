@@ -11913,7 +11913,11 @@ no speech receipt is invented, and ordinary tasks still wait for their telling.
 Working tasks and needs-input observations do not gain an early pane release.
 Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
-the answer once. See [the slow bridge contract](../dev/think-slow.md). Existing
+the answer once. Periodic still-working beats also check task metadata, even
+when progress has not changed and the beat would use fixed words. Missing or
+mismatched task metadata suppresses that beat; a valid older Tasks response
+without no_news retains ordinary behavior. See
+[the slow bridge contract](../dev/think-slow.md). Existing
 unmarked jobs are not migrated. A newer bridge retries once without the flag only
 on the exact old parser refusal, keeping its guard/request ID and logging that
 news may repeat. Tasks/Voice must support the flag to suppress speech; mixed

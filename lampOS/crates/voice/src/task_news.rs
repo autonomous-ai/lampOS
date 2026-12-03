@@ -3457,8 +3457,9 @@ impl ProgressReader {
     }
 
     /// Offer each beat due now and not told, the agent's line and task
-    /// fetched only when the line changed since the last beat (`rose`):
-    /// false once nobody takes news.
+    /// fetched only when the line changed since the last beat (`rose`). Task
+    /// metadata is checked for every beat, including fixed words: a kit task
+    /// never produces unsolicited speech. False once nobody takes news.
     fn beat(
         &self,
         still: &Still,
@@ -3491,9 +3492,19 @@ impl ProgressReader {
             let about = progress
                 .as_ref()
                 .and_then(|progress| progress["progress"]["about"].as_str());
-            let task = about.and_then(|_| ask_for("get_task"));
+            // Even a fixed beat must prove this task allows product news.
+            // An unreadable task or a different store cannot establish that.
+            let Some(task) = ask_for("get_task").filter(|task| !no_news(task)) else {
+                continue;
+            };
             let words = NewsWords::installed();
-            let (note, about) = beat_words(&words, beat, still.most, task.as_ref().zip(about), at);
+            let (note, about) = beat_words(
+                &words,
+                beat,
+                still.most,
+                about.map(|about| (&task, about)),
+                at,
+            );
             let news = News {
                 key,
                 note,
@@ -4584,6 +4595,65 @@ mod tests {
             )
             .unwrap();
             assert_eq!(observation["data"]["answer"], "Lumi, Sunny and Archie.");
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_changed_and_fixed_still_beats() {
+        for mode in ["silent", "ordinary", "legacy", "missing", "other-store"] {
+            for changes in [0, 1] {
+                let fixture =
+                    NoNewsSocket::new(&format!("beat-{mode}-{changes}"), move |request| {
+                        match request["op"].as_str().unwrap() {
+                            "get_progress" => json!({"ok":true,"store_id":"s1",
+                            "progress":{"state":"working","run":1,"changes":changes,
+                                "about":"Comparing the other laptops","signs_seen":[]}}),
+                            "get_task" => {
+                                let mut answer = json!({"ok":mode != "missing",
+                                "store_id":if mode == "other-store" { "s2" } else { "s1" },
+                                "task":{"id":2},"text":"Find a laptop",
+                                "target":{"engine":"openclaw"}});
+                                if mode == "silent" || mode == "ordinary" {
+                                    answer["task"]["no_news"] = json!(mode == "silent");
+                                }
+                                answer
+                            }
+                            _ => panic!("unexpected request: {request}"),
+                        }
+                    });
+                let (offer, offered) = mpsc::channel();
+                let reader = ProgressReader {
+                    socket: fixture.socket.clone(),
+                    offer,
+                    told: Arc::new(Mutex::new(BTreeSet::new())),
+                    stopping: Arc::new(AtomicBool::new(false)),
+                    status: Arc::new(Mutex::new(None)),
+                    still: Some(still()),
+                };
+                let status = status_of(AgentState::Working, changes, Some(0));
+                let mut beats = Beats::new();
+                beats.insert(
+                    ("s1".into(), 1, 2),
+                    (Instant::now() - Duration::from_secs(31), 0, 0),
+                );
+                assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
+                assert_eq!(
+                    offered.try_recv().is_ok(),
+                    mode == "ordinary" || mode == "legacy",
+                    "{mode}, changes={changes}"
+                );
+                assert_eq!(
+                    fixture
+                        .requests
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|request| request["op"] == "get_task")
+                        .count(),
+                    1,
+                    "fixed beats also check task metadata"
+                );
+            }
         }
     }
 
@@ -8079,7 +8149,7 @@ mod tests {
     /// (`of`); lamp-tasks restarted, or another store, between the status
     /// and these replies may hand back a reused task id's words. Through
     /// `beat`, `waiting` and `tell`, as the lamp takes them.
-    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> String {
+    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> Option<String> {
         let root = std::env::temp_dir().join(format!("tn-8977-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -8116,33 +8186,31 @@ mod tests {
         let handed = Instant::now() - Duration::from_secs(31);
         beats.insert(("s1".into(), 1, 2), (handed, 0, 0));
         assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
-        let beat = offered.try_recv().expect("beat 0 offered");
-        let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
-        *news.status.lock().unwrap() = Some(status);
-        assert!(news.waiting().is_some());
-        let told = news.tell().expect("beat 0 told").note;
+        let told = offered.try_recv().ok().map(|beat| {
+            let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
+            *news.status.lock().unwrap() = Some(status);
+            assert!(news.waiting().is_some());
+            news.tell().expect("beat 0 told").note
+        });
         std::fs::remove_dir_all(root).unwrap();
         told
     }
 
     #[test]
     fn reviewer_8977_identity_matching_store_and_run_tells_the_agents_line() {
-        let told = reviewer_8977_told("same", "s1", 1);
+        let told = reviewer_8977_told("same", "s1", 1).expect("ordinary beat");
         assert!(told.contains("Comparing the other laptops"), "{told}");
         assert!(told.contains("Book the dentist"), "{told}");
     }
 
     #[test]
     fn reviewer_8977_identity_task_of_another_store_is_no_words() {
-        let told = reviewer_8977_told("store", "s2", 1);
-        assert!(!told.contains("Book the dentist"), "{told}");
-        assert!(!told.contains("Comparing the other laptops"), "{told}");
-        assert!(told.contains("Say only these words, once"), "{told}");
+        assert!(reviewer_8977_told("store", "s2", 1).is_none());
     }
 
     #[test]
     fn reviewer_8977_identity_progress_of_another_run_is_no_words() {
-        let told = reviewer_8977_told("run", "s1", 2);
+        let told = reviewer_8977_told("run", "s1", 2).expect("ordinary fixed beat");
         assert!(!told.contains("Comparing the other laptops"), "{told}");
         assert!(!told.contains("Book the dentist"), "{told}");
         assert!(told.contains("Say only these words, once"), "{told}");
