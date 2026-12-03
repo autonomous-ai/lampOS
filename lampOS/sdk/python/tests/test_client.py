@@ -19,6 +19,16 @@ from lampos import Keyring, Lamp, LampError, NotPaired, Subscription, WrongLamp,
 from lampos.testing import FakeLamp
 
 REPO_SCHEMA = Path(__file__).resolve().parents[3] / "docs" / "control.schema.json"
+
+
+def _example_env() -> dict[str, str]:
+    """This environment, with this checkout's lampos first on the path: an example run in its own
+    folder imports the lampos under test, installed or not (a relative PYTHONPATH=src means
+    nothing there)."""
+    import os
+
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, (src, os.environ.get("PYTHONPATH"))))}
 REPO_MODEL = REPO_SCHEMA.with_name("lamp.model.json")
 
 
@@ -1111,7 +1121,7 @@ def test_the_tour_runs_every_step_against_a_fake_lamp(tmp_path):
         async with FakeLamp(grants=tuple(schema.grants())) as fake:
             await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring(tmp_path))
             ran = await asyncio.create_subprocess_exec(
-                sys.executable, str(tour), env={**os.environ, "LAMPOS_HOME": str(tmp_path)},
+                sys.executable, str(tour), env={**_example_env(), "LAMPOS_HOME": str(tmp_path)},
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             )
             said = (await ran.communicate())[0].decode()
@@ -1141,7 +1151,7 @@ def test_the_camera_example_saves_a_picture_and_a_frame(tmp_path):
             await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring(home))
             ran = await asyncio.create_subprocess_exec(
                 sys.executable, str(example), "0.5", cwd=cwd,
-                env={**os.environ, "LAMPOS_HOME": str(home)},
+                env={**_example_env(), "LAMPOS_HOME": str(home)},
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             )
             said = (await ran.communicate())[0].decode()
@@ -2268,7 +2278,7 @@ def test_lamp_skill_push_list_and_remove_run_as_the_js_clis_do(tmp_path):
         # this event loop meanwhile.
         process = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "lampos.cli", *args,
-            env={**os.environ, "LAMPOS_HOME": str(home)},
+            env={**_example_env(), "LAMPOS_HOME": str(home)},
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         out, err = await process.communicate()
@@ -3242,7 +3252,7 @@ def test_every_example_runs_against_a_fake_lamp_and_sends_what_it_is_for(tmp_pat
             await Lamp.pair(fake.code, fake.host, pin=fake.pin, port=fake.port, keyring=Keyring(home))
             ran = await asyncio.create_subprocess_exec(
                 sys.executable, str(examples / name), *args, cwd=home if name in WRITES_FILES else examples.parent,
-                env={**os.environ, "LAMPOS_HOME": str(home), "PYTHONUNBUFFERED": "1", "DESK_STUFFY_AFTER_S": "1", "SIT_AFTER_S": "1"},
+                env={**_example_env(), "LAMPOS_HOME": str(home), "PYTHONUNBUFFERED": "1", "DESK_STUFFY_AFTER_S": "1", "SIT_AFTER_S": "1"},
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
             )
             said = asyncio.ensure_future(ran.communicate())

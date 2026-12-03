@@ -91,7 +91,6 @@ EXPECTED = {
     "01-connect": ["Connected", "Closed"],
     "02-topics": ["Joint topic: True", "Sample 3 joints:", "Latest available: True"],
     "03-services": ["Speech outcome: spoken", "Nod datagram sent: True"],
-    "07-camera-and-mic": ["JPEG bytes:", "Audio topic: mic1/audio", "Sample rate: 16000", "PCM bytes: 640"],
     "06-move": ["Body reported tutorial-turn complete"],
     "08-think-fast": ["Answer:"],
     "09-think-slow": ["Final:"],
@@ -154,3 +153,12 @@ def test_tutorial_04_with_its_topic_in_demo_runs(paired, tmp_path):
     done = run_program("04-publish", home, tmp_path, rename=(KIT_TOPIC, "demo/hello/run_"))
     assert done.returncode == 0, done.stdout + done.stderr
     assert "Read back my fresh message" in done.stdout and "Topic: demo/hello/run_" in done.stdout
+
+
+def test_tutorial_07_gets_its_picture_and_no_microphone_topic(paired, tmp_path):
+    """The allow-list has camera/jpeg and no microphone topic (docs/ros-door.md): the bridge's mic1/audio
+    does not pass the door, and the kit's program says so."""
+    _, home = paired
+    done = run_program("07-camera-and-mic", home, tmp_path)
+    assert done.returncode != 0, done.stdout
+    assert "JPEG bytes:" in done.stdout and "No microphone topic advertised" in done.stderr, done.stdout + done.stderr

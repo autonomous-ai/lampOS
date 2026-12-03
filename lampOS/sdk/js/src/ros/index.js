@@ -5,7 +5,7 @@
 //   console.log(ros.topics(), ros.services());
 //   for await (const presence of await ros.listen('room/presence')) { ... }
 //   await ros.call('voice/say', { text: 'Hello' });
-//   ros.publish('app/mine/count', { n: 1 }, { latest: true }); await ros.flush();
+//   ros.publish('demo/count', { n: 1 }, { latest: true }); await ros.flush();
 //   await ros.close();
 import { Lamp } from '../client.js';
 import { Keyring } from '../keys.js';

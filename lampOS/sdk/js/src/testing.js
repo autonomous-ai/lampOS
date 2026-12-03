@@ -1895,7 +1895,7 @@ export class FakeLamp {
         // As lamp-control's gate says ok (the layer on, `bus` held, checked above), and the connection is the bus's from then on: Foxglove
         // frames (src/ros/fake.js) and no door op. `refuseNext('ros', 'off', ...)` stands for the layer off, 'rate' for 4 held.
         this.ok(ws, id, { ros: { protocol: 'foxglove.websocket.v1', grants: [...this.grants].sort(), caps: {protocol: 'foxglove.websocket.v1', connections: 4, subscriptions: 64, queued_max_bytes: 8388608, ping_every_s: 20, quiet_max_s: 120, write_stall_s: 10} } });
-        this.ros.attach(ws);
+        this.ros.attach(ws, { client });
         return undefined;
       case 'turn.end': {
         const started = this.turns.get(client);
