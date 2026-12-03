@@ -15,6 +15,8 @@ python3 -m venv --clear .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
 ```
 
+On a Mac, `python3` is 3.9 and pip refuses the kit: put `python3.12` in its place (`brew install python@3.12`).
+
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
 **3. Find your lamp** by the name on its label:
@@ -34,8 +36,9 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No lamp?** Run `lm sim` in a second terminal and paste the `export LAMP=…` line it prints.
-`lm mirror` shows it in 3D. Parts 1 and 3 work on it; Part 2 needs a lamp.
+**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
+Paste the `export LAMP=…` line it prints into your first terminal.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it, but Part 3's step 7; Part 2 needs a lamp.
 
 ## How your lamp works
 
