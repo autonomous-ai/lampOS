@@ -660,6 +660,14 @@ export class FakeLamp {
     return lamp;
   }
 
+  // A `lampos/ros` connection to this fake, paired and switched to the bus: `const ros = await fake.connectRos();`, then
+  // `fake.ros.publish(...)` and `ros.listen(...)`. `ros.close()` closes it; `stop()` closes any left.
+  async connectRos(options = {}) {
+    const { connect } = await import('./ros/index.js');
+    const lamp = await this.connect(options);
+    return connect(lamp);
+  }
+
   async stop() {
     // A test may have dropped or closed it already (a lease held on a dead
     // socket): that must not mask the test's own result.
