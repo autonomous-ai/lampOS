@@ -71,7 +71,7 @@ Watch what it listens to, then leave your desk for five minutes and come back:
 $ lm echo room/presence
 ```
 
-You'll see `"someone": false` with `nobody_s` counting up while you're away, then `"someone": true`
+You'll see `someone: false` with `nobody_s` counting up while you're away, then `someone: true`
 as you sit down, and the lamp nods and glows warm. Back again within half an hour: nothing, that's
 the `cooldown`. Someone already there when you push it isn't welcomed; it waits for an arrival.
 It says nothing: the lamp's own Welcome back says hello, and two hellos would be one too many.

@@ -8,6 +8,7 @@ there, and it runs on the lamp, laptop closed or not.
 
 **A real lamp:** every page in Part 2 needs one, with the kit on (Connect SDK,
 [Set up](../../README.md#1-set-up)); the simulated lamp, `lm sim`, doesn't run skills yet.
+On it, each command here fails with `no service 'skills/…' on this lamp`. You can still write the files.
 
 See what the voice can call: one function for each Physical Skill a person can ask for.
 
@@ -37,7 +38,7 @@ $ lm call skills/call '{"name": "dance", "args": {"style": "calm"}}'
 Expected: `ok: true` and the note the voice would speak from. The answer means the dance started,
 not that it ended: the lamp dances on after it.
 
-Take off one you pushed (the lamp's own are never removed this way):
+Later, take off one you pushed (the lamp's own are never removed this way):
 
 ```console
 $ lm skill rm pep-talk
