@@ -393,6 +393,29 @@ mod tests {
         assert!(before.owner_away(secs(base, 120), OWNER), "Elvis before");
     }
 
+    /// Fifth's P3 on #9382: a look whose faces in view are not known (the
+    /// eyes not reporting, `None`) can't show nobody else came: it ends the
+    /// away window, failing closed, as a face named nobody does. The owner
+    /// named again on a look that counts the faces opens it again.
+    #[test]
+    fn a_look_with_faces_not_known_ends_owner_away() {
+        let base = Instant::now();
+        let mut desk = Desk::new();
+        desk.saw(base, Some(OWNER), Some(1));
+        desk.saw(secs(base, 10), None, Some(0));
+        assert!(desk.owner_away(secs(base, 20), OWNER), "away");
+        desk.saw(secs(base, 30), None, None);
+        assert!(!desk.owner_away(secs(base, 40), OWNER), "the eyes not reporting");
+        desk.saw(secs(base, 50), Some(OWNER), Some(1));
+        assert!(desk.owner_away(secs(base, 60), OWNER), "the owner again");
+        // Named only on a look with no count: never away.
+        let mut uncounted = Desk::new();
+        uncounted.saw(base, Some(OWNER), None);
+        assert!(!uncounted.owner_away(secs(base, 10), OWNER), "uncounted");
+        // Who is at the desk (#9372) is as before.
+        assert_eq!(at(&desk, base, 60), AtDesk::Owner(OWNER.into()));
+    }
+
     /// #9374: `LAMP_OWNER_AWAY_KEEP` off, or on without the desk's own
     /// switch, keeps no line for the owner.
     #[test]

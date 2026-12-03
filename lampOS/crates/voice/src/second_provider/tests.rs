@@ -24301,6 +24301,25 @@ fn a_lone_face_is_named_only_with_the_one_face_tracker_hearing_no_other_voice() 
     assert!(!no_other_voice_known(Some(&heard)), "another voice heard");
 }
 
+/// Fifth's P2 on #9382 (as Heron's on #5404): a line with no face named is
+/// kept for the owner away only where another voice would have been heard;
+/// with no one-face tracker (the rule off, or dropped by a drop-in) it stays
+/// the room's.
+#[test]
+fn the_owner_away_keep_fails_closed_with_no_one_face_tracker() {
+    let owner = || Some("p-owner".to_owned());
+    assert_eq!(owner_away_keeper(owner(), None), None, "no tracker");
+    let quiet = AtomicBool::new(false);
+    assert_eq!(
+        owner_away_keeper(owner(), Some(&quiet)).as_deref(),
+        Some("p-owner"),
+        "tracker, no other voice"
+    );
+    let heard = AtomicBool::new(true);
+    assert_eq!(owner_away_keeper(owner(), Some(&heard)), None, "another voice");
+    assert_eq!(owner_away_keeper(None, Some(&quiet)), None, "not away");
+}
+
 /// The Reviewer-lead's P3 on #5714: only the route's own look is told the
 /// head did not move; a skill's look with no note, which may have moved the
 /// head (`look_for`), gets no such note, and a skill's note is kept as its own.
