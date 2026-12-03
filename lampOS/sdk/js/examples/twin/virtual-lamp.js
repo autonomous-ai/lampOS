@@ -53,6 +53,15 @@ export function parseArguments(args) {
   return out;
 }
 
+// Whether the real voice has the keys its route needs, from `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
+// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
+// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
+export function voiceKeySet(text, route = 'second') {
+  const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
+  if (route === 'live') return set('main.gemini');
+  return set('relay.key') || (set('own.deepseek') && set('own.deepgram') && (set('own.elevenlabs') || set('own.openai')));
+}
+
 // The pairing code and pin, from what `lamp-sim code` printed.
 export function pairingFrom(text) {
   const given = JSON.parse(text.trim().split('\n').pop());
@@ -133,6 +142,9 @@ export async function start(options, log = console.log) {
   const cad = options.glb ?? fileURLToPath(new URL('../../../../../robots/lamp/hardware/cad/glb/lamp.glb', import.meta.url));
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'lamp-sim';
+  // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
+  const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
+  const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
@@ -158,7 +170,7 @@ export async function start(options, log = console.log) {
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
-      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
       env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
     });
     children.push(twin);

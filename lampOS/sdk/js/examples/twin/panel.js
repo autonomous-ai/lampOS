@@ -214,12 +214,16 @@ function showPicture({ id, jpeg }) {
   if (old.startsWith('blob:')) URL.revokeObjectURL(old);
 }
 
-// Hear the lamp in this page (F3): off on every load and never remembered; one click makes the page's one AudioContext (a browser
-// needs a click before any sound), plays a 100 ms test blip and tells the server. What it plays is made by this app: a hum that is a
-// stand-in, a clip's own audio, and the lamp's own words spoken by the browser's voice. A reconnect puts it back to off.
+// Sound (F3, "Hear the lamp in this page"): starts on and is never remembered; the first click, tap or key anywhere (or the button) makes the
+// page's one AudioContext (a browser needs one before any sound), plays a 100 ms test blip and tells the server. What it plays is made by this
+// app: a hum that is a stand-in, a clip's own audio, and the lamp's own words spoken by the browser's voice. A reconnect of an unlocked page
+// puts it back to off.
 const hearing = (() => {
   const available = table.mode !== 'real';
-  let on = false;
+  // Sound starts ON. A browser lets a page make sound only after a click or a key, so until the first one anywhere in the page the button says so
+  // (`unlocked` false) and nothing is played or spoken; the first click or key anywhere then does what pressing the button does.
+  let on = available;
+  let unlocked = false;
   let context = null;
   let language = 'en';
   const button = el('button', { id: 'hear', disabled: !available });
@@ -234,7 +238,7 @@ const hearing = (() => {
   const note = el('div', { className: 'hint', textContent: available
     ? "The lamp's own voice plays here when it has one; with no voice key this browser speaks its lines. The microphone is never played."
     : 'A real lamp speaks through its own speaker.' });
-  const draw = () => { button.textContent = available ? `Hear the lamp in this page: ${on ? `on (${lampPlays() ? "the lamp's own voice" : "this browser's voice, no lamp voice here"})` : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
+  const draw = () => { button.textContent = available ? `Sound: ${on ? (unlocked ? `on (${lampPlays() ? "the lamp's own voice" : "this browser's voice, no lamp voice here"})` : 'on, click anywhere to hear the lamp') : 'off'}` : 'Hear the lamp in this page: a real lamp speaks through its own speaker'; };
   const set = (value) => { on = value && available; if (!on) window.speechSynthesis?.cancel(); draw(); };
   const blip = () => {
     const oscillator = context.createOscillator();
@@ -245,47 +249,77 @@ const hearing = (() => {
     oscillator.start();
     oscillator.stop(context.currentTime + 0.1);
   };
-  button.onclick = async () => {
-    if (!available) return;
-    if (on) {
-      // Off ends the page's place as the lamp's speaker too (page_audio off), so its voice stops here and another page can ask for the audio; a started microphone stays.
-      if (window.twinAudio?.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop();
-      set(false); send({ type: 'hear', on: false }); return;
-    }
+  // What pressing the button on does (and what the first click, tap or key anywhere does): the audio context runs, the page speaks once silently so a
+  // phone's browser lets it speak later, and the page becomes the lamp's speaker (no microphone, no prompt) where a real voice runs behind it.
+  // Each start or Off takes a number; a slower start gives way to a later Off. Says whether it worked: the page says "on" only when the browser
+  // really started its audio.
+  let turn = 0;
+  const enable = async () => {
+    const mine = ++turn;
+    unlocked = true; // set at once: a second gesture while this runs does not start it again
     try {
       const Context = window.AudioContext ?? window.webkitAudioContext;
       if (!Context) throw new Error('this browser has no audio');
       context ??= new Context();
       await context.resume();
+      if (context.state !== 'running') throw new Error('the browser did not start the audio; tap or press a key once more');
       blip();
-      // A phone's browser speaks only after a gesture: one silent line, now, lets the first lamp.said be heard.
       if (typeof window.SpeechSynthesisUtterance === 'function' && window.speechSynthesis) {
         const unlock = new window.SpeechSynthesisUtterance(' ');
         unlock.volume = 0;
         window.speechSynthesis.speak(unlock);
       }
     } catch (error) {
-      say('no', `no sound in this page: ${error?.message ?? error}`);
-      return;
+      if (mine === turn) { unlocked = false; say('no', `no sound in this page: ${error?.message ?? error}`); draw(); }
+      return false;
     }
-    // The page becomes the lamp's speaker (no microphone, no prompt) where the twin has page audio: the lamp's real voice then plays here.
+    if (mine !== turn) return false;
     if (lampVoice && window.twinAudio?.speaker) {
       const attached = await window.twinAudio.speaker();
       if (!attached.ok) say('no', `the lamp's voice cannot play in this page: ${attached.why}; this browser's voice is used`);
+      if (mine !== turn) { if (window.twinAudio.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop(); return false; } // an Off came in meanwhile
     }
     set(true);
     send({ type: 'hear', on: true });
+    return true;
   };
+  button.onclick = async () => {
+    if (!available) return;
+    if (on && unlocked) {
+      // Off ends the page's place as the lamp's speaker too (page_audio off), so its voice stops here and another page can ask for the audio; a started microphone stays.
+      turn += 1;
+      if (window.twinAudio?.speakerOnly?.() && window.twinAudio.state?.() === 'off') window.twinAudio.stop();
+      unlocked = false; set(false); send({ type: 'hear', on: false }); return;
+    }
+    on = true;
+    await enable();
+  };
+  // The first click, tap or key anywhere in the page unlocks the sound that starts on (the button itself does it in its own click). A touch's
+  // `pointerdown` is not a user activation (the spec counts `pointerup` for touch and pen, and a mouse press counts at `pointerdown`, so `pointerup`
+  // covers all three); Escape is not one either and is left alone. The listeners stay until the browser really started its audio.
+  if (available) {
+    const first = async (event) => {
+      if (event.target === button || (event.type === 'keydown' && event.key === 'Escape')) return;
+      if (!on || unlocked) return;
+      if (await enable()) {
+        window.removeEventListener('pointerup', first, true);
+        window.removeEventListener('keydown', first, true);
+      }
+    };
+    window.addEventListener('pointerup', first, true);
+    window.addEventListener('keydown', first, true);
+  }
   draw();
   return {
     node: el('div', { className: 'row', id: 'hear-box' }, button, note),
     get on() { return on; },
-    off: () => set(false),
+    // Before the first unlock the server was never told yes, so a (re)connect has nothing to turn off: the sound that starts on stays on.
+    off: () => { if (unlocked) set(false); },
     // The lamp's language (a code like en, vi or pt-BR), said in the server's answer to the switch.
     language: (value) => { if (typeof value === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(value)) language = value; },
     // A WAV the server made for this page, played once (the bytes stay in memory only).
     async play({ what, wav }) {
-      if (!on || !context || typeof wav !== 'string') return;
+      if (!on || !unlocked || !context || typeof wav !== 'string') return;
       if (lampPlays()) return;   // the lamp's own sound plays through the page's speaker: the twin's stand-in sound stays quiet, so it is heard once
       try {
         const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
@@ -303,7 +337,7 @@ const hearing = (() => {
     },
     // The lamp's own words, in the browser's voice and the lamp's language.
     speak(text) {
-      if (!on || typeof text !== 'string' || !text) return;
+      if (!on || !unlocked || typeof text !== 'string' || !text) return;
       if (lampPlays()) return;   // the lamp's own voice says it in this page: not the browser's as well
       const synth = window.speechSynthesis;
       if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { say('no', "this browser has no speech voice: the line is only in the log"); return; }
