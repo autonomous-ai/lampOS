@@ -1234,7 +1234,7 @@
       "additionalProperties": false
     },
     "ros": {
-      "description": "Switches this connection to the ROS-style session (docs/ros-door.md): after hello and the ok, the connection speaks Foxglove's WebSocket protocol (foxglove.websocket.v1, JSON text frames) and no door op. Needs bus, and no lease. Refused no_hello before hello, no_grant without bus, off with the layer off (LAMP_CONTROL_ROS), rate past 4 ros connections of one pairing. Answered with ros: the protocol, the grants held and the caps (the same as hello's limits.ros). On the app socket the grants are the manifest's.",
+      "description": "Switches this connection to the ROS-style session (docs/ros-door.md): after hello and the ok, the connection speaks Foxglove's WebSocket protocol (foxglove.websocket.v1, JSON text frames) and no door op. Needs bus, and no lease. Refused no_hello before hello, no_grant without bus, off with the layer off (LAMP_CONTROL_ROS), rate past the door's most connections of one pairing. Answered with ros: the protocol, the grants held and the caps (the same as hello's limits.ros). On the app socket the grants are the manifest's.",
       "type": "object",
       "properties": {
         "id": {

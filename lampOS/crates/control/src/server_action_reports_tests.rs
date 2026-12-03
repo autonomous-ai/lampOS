@@ -328,6 +328,7 @@ async fn non_run_connections_emit_no_receipts_even_with_a_shared_reporter() {
         None,
         false,
         None,
+        None,
     ));
     let mut socket = tokio_tungstenite::WebSocketStream::from_raw_socket(
         client,
