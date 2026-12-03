@@ -11,13 +11,8 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 **1. Install** (Python 3.10 or newer):
 
 ```sh
-<<<<<<< HEAD
 python3 -m venv --clear .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
-=======
-python3 -m venv .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.49/lampos_kit-0.1.49-py3-none-any.whl
->>>>>>> bcbd1617bf (lampOS dev: the guide's install line advances to 0.1.49, its install verified)
 ```
 
 **2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
@@ -33,18 +28,7 @@ lm find lamp-1a2b
 It prints:
 
 ```text
-<<<<<<< HEAD
 lamp-1a2b.local  192.168.1.42
-=======
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.49
-ok    the lamp: lamp-1a2b.local
-ok    lamp-1a2b.local is 192.168.1.42
-ok    192.168.1.42:8765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.49 here, as on your lamp
-all good: lm ls lists what the lamp has
->>>>>>> bcbd1617bf (lampOS dev: the guide's install line advances to 0.1.49, its install verified)
 ```
 
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
