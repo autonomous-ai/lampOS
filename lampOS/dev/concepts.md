@@ -224,17 +224,20 @@ an exit 0 starts it again too. More in the [CLI guide](cli.md).
 ## Real lamp and simulated lamp: `lm sim`
 
 No lamp yet? `lm sim` runs a simulated lamp on your laptop: the same protocol and names, with
-made-up senses you can publish yourself. It can't tell you about real sensing, motion or timing:
-try those on a lamp.
+made-up senses you publish yourself, and `lm deploy` works on it too. It can't tell you about real
+sensing, motion or timing: try those on a lamp.
 
 ```text
   TERMINAL 1                       TERMINAL 2
   $ lm sim                         $ export LAMP=127.0.0.1:51234
   export LAMP=127.0.0.1:51234 ──▶  $ python hello.py
                                    $ lm pub room/presence '{"someone": false, "nobody_s": 90}'
+                                   $ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+                                     (a clap; start your program first: an event isn't kept)
 
   THE SIMULATED LAMP
-     has      room/presence, voice/say, body/mood and body/gesture, the ring's word on lights,
-              think fast and think slow, with made-up answers
-     has not  a camera, ears or motion, lm deploy, Physical Skills: nothing moves or speaks
+     has      room/presence, ears/sudden, voice/say, body/mood and body/gesture, the ring's word
+              on lights, think fast and think slow with made-up answers, lm deploy
+     has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks
+     Mirror   only from the repository: lm sim --mirror lampOS/dev/mirror/dist, then lm mirror
 ```
