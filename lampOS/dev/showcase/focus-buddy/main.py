@@ -74,60 +74,64 @@ def tell(phase, **more):
     lamp.publish("focus/state", dict(phase=phase, **more))
 
 
-lamp.connect()
-for name in ("room/activity", "room/presence", "light/state", "expression/state", "voice/state"):
-    try:
-        lamp.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
-    except lamp.UnknownTopic:                                 # a lamp (or the sim) without it: do without
-        print("this lamp has no", name, flush=True)
-lamp.subscribe("body/gesture", lambda m: print("  body:", m["name"], m["state"], m.get("why", ""), flush=True)
-               if m.get("name") == "focus-buddy" else None)
-lamp.publish("focus/start", {"ready": True})                  # makes our command topic, then listens to it
-lamp.subscribe("focus/start", ask, timeout=5)
+def main():
+    lamp.connect()
+    for name in ("room/activity", "room/presence", "light/state", "expression/state", "voice/state"):
+        try:
+            lamp.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
+        except lamp.UnknownTopic:                                 # a lamp (or the sim) without it: do without
+            print("this lamp has no", name, flush=True)
+    lamp.subscribe("body/gesture", lambda m: print("  body:", m["name"], m["state"], m.get("why", ""), flush=True)
+                   if m.get("name") == "focus-buddy" else None)
+    lamp.publish("focus/start", {"ready": True})                  # makes our command topic, then listens to it
+    lamp.subscribe("focus/start", ask, timeout=5)
 
-phase, since, last_here, here_since, focus_min, by_ask = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
-tell(phase)
-while True:
-    time.sleep(1)
-    now, here = time.monotonic(), at_desk()
-    last_here, here_since = (now, here_since or now) if here else (last_here, None)
-    gone = now - last_here                                    # how long nobody has been at the desk
-    try:
-        minutes = asked.pop("minutes", None)
-        if minutes is not None:                               # a round asked for from the laptop
-            focus_min, last_here, phase, since, by_ask = minutes, now, "focus", now, True
-            tell(phase, minutes=focus_min, asked=True)
-        elif phase == "away" and here:
-            phase, since = "settling", now
-            tell(phase)
-        elif phase in ("settling", "focus") and gone > GONE_S and not by_ask:
-            phase = "away"
-            tell(phase)
-        elif phase == "settling" and now - since >= SETTLE_MIN * 60:
-            glow(None, 6, "breathe")                          # one soft breath: I'm with you
-            phase, since, focus_min, by_ask = "focus", now, FOCUS_MIN, False
-            tell(phase, minutes=focus_min)
-        elif phase == "focus" and now - since >= focus_min * 60 and free():
-            move(STRETCH, 700)                                # it stretches itself: your cue
-            glow(None, 6, "pulse")                            # and a soft light goes once round the ring
-            phase, since = "break time", now
-            tell(phase)
-        elif phase == "break time" and gone >= BREAK_MIN * 60:
-            phase, since = "on break", now
-            tell(phase)
-        elif phase == "break time" and now - since > BREAK_WAIT_MIN * 60:
-            phase, since = "focus", now                       # still working: a new round, no nagging
-            tell(phase, minutes=focus_min, kept_working=True)
-        elif phase == "on break" and here_since and now - here_since >= 3:
-            if free():
-                move(PROUD, 450)                              # back from a break: a proud wiggle
-                glow("warm", 8, "breathe")
-            phase, since = "settling", now
-            tell(phase, back_from_break=True)
-        elif phase == "on break" and gone > LONG_AWAY_MIN * 60:
-            phase = "away"
-            tell(phase, long_break=True)
-    except lamp.NotConnected:
-        raise                                                 # the lamp starts a deployed program again
-    except lamp.LampError as e:
-        print("could not:", e, flush=True)
+    phase, since, last_here, here_since, focus_min, by_ask = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
+    tell(phase)
+    while True:
+        time.sleep(1)
+        now, here = time.monotonic(), at_desk()
+        last_here, here_since = (now, here_since or now) if here else (last_here, None)
+        gone = now - last_here                                    # how long nobody has been at the desk
+        try:
+            minutes = asked.pop("minutes", None)
+            if minutes is not None:                               # a round asked for from the laptop
+                focus_min, last_here, phase, since, by_ask = minutes, now, "focus", now, True
+                tell(phase, minutes=focus_min, asked=True)
+            elif phase == "away" and here:
+                phase, since = "settling", now
+                tell(phase)
+            elif phase in ("settling", "focus") and gone > GONE_S and not by_ask:
+                phase = "away"
+                tell(phase)
+            elif phase == "settling" and now - since >= SETTLE_MIN * 60:
+                glow(None, 6, "breathe")                          # one soft breath: I'm with you
+                phase, since, focus_min, by_ask = "focus", now, FOCUS_MIN, False
+                tell(phase, minutes=focus_min)
+            elif phase == "focus" and now - since >= focus_min * 60 and free():
+                move(STRETCH, 700)                                # it stretches itself: your cue
+                glow(None, 6, "pulse")                            # and a soft light goes once round the ring
+                phase, since = "break time", now
+                tell(phase)
+            elif phase == "break time" and gone >= BREAK_MIN * 60:
+                phase, since = "on break", now
+                tell(phase)
+            elif phase == "break time" and now - since > BREAK_WAIT_MIN * 60:
+                phase, since = "focus", now                       # still working: a new round, no nagging
+                tell(phase, minutes=focus_min, kept_working=True)
+            elif phase == "on break" and here_since and now - here_since >= 3:
+                if free():
+                    move(PROUD, 450)                              # back from a break: a proud wiggle
+                    glow("warm", 8, "breathe")
+                phase, since = "settling", now
+                tell(phase, back_from_break=True)
+            elif phase == "on break" and gone > LONG_AWAY_MIN * 60:
+                phase = "away"
+                tell(phase, long_break=True)
+        except lamp.NotConnected:
+            raise                                                 # the lamp starts a deployed program again
+        except lamp.LampError as e:
+            print("could not:", e, flush=True)
+
+
+lamp.run(main)                                       # Ctrl-C ends it quietly

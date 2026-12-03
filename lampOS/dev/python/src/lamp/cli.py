@@ -716,8 +716,9 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
 def _sim(args: argparse.Namespace) -> int:
     """The simulated lamp, lamp.testing's, on this computer until Ctrl-C: the bridge with a lamp's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
-    lamp's clock), the ring's word on each light and what it draws, and the agent (think slow),
-    each taking a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
+    lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
+    the apps (lm deploy's programs, run here as the bridge runs them, ended with it), each taking
+    a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
     from . import testing  # websockets' server: only here
@@ -729,6 +730,7 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
+    testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:
@@ -736,7 +738,7 @@ def _sim(args: argparse.Namespace) -> int:
         else:
             print(f"export LAMP={at}", flush=True)
             print(f"{_name()}: the simulated lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
-                  "body/limits), the ring's word on lights, think fast and slow, "
+                  "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
                   + ("at once" if args.fast else "in a lamp's time")
                   + "; nothing moves or speaks. Ctrl-C ends it", file=sys.stderr, flush=True)
         while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS), and

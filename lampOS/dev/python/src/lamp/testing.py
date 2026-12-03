@@ -26,15 +26,24 @@ from here, so what a program runs against is what the library is tested against.
 
 from __future__ import annotations
 
+import base64
 import itertools
 import json
 import math
+import os
+import re
+import shutil
+import signal
 import socket
+import subprocess
+import sys
+import tempfile
 import struct
 import threading
 import time
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from websockets.exceptions import ConnectionClosed
@@ -127,6 +136,7 @@ class FakeBridge:
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
         self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the lamp hears it
+        self.on_close: list[Callable[[], None]] = []  # each called as the bridge closes, before its clients go
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
         # The topics clients made, as the bridge keeps them (a605cf6700): one nobody publishes on
@@ -253,6 +263,8 @@ class FakeBridge:
 
     def close(self) -> None:
         self._closed.set()
+        for closing in list(self.on_close):  # its parts' own ends: programs run, first
+            closing()
         self.drop_clients()
         self._server.shutdown()
         self._thread.join(3)
@@ -1090,3 +1102,246 @@ class FakeAgent:
             emit(self._event(self.end, error=self.error))
         else:
             emit(self._event(self.end))
+
+
+# Programs deployed onto the simulated lamp, run as lamp-bridge runs them (dev/bridge/src/apps.rs).
+
+# An app's name, as the bridge takes it; the most its files may be, decoded; its kept lines; how a
+# failed one waits to start again (1 s, doubling to 30 s, back to 1 s after a run of 30 s); how long
+# its group has after SIGTERM before SIGKILL.
+APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
+APP_MOST_BYTES = 5 * 1024 * 1024
+APP_KEPT_LINES = 200
+APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN = 1.0, 30.0, 30.0, 2.0
+# How an app is run: its entry as __main__, its folder and the lamp library first on its path
+# (python -I leaves out PYTHON* and the folder, as the bridge's own BOOT does).
+_APP_BOOT = (
+    "import runpy, sys\napp, lib, entry = sys.argv[1:4]\nsys.argv = [entry]\n"
+    "sys.path[:0] = [app, lib]\nrunpy.run_path(entry, run_name='__main__')\n"
+)
+
+
+class SimApps:
+    """The bridge's apps/* services on the simulated lamp, the programs run for real on this
+    computer: apps/deploy {name, entry, files: {path: base64}, restart} keeps a program in a folder
+    of its own (a-z, 0-9 and - for its name, plain relative paths, 5 MiB at most, its entry among
+    its files; restart "on-failure", unless given, or "always") and starts it, a redeploy
+    replacing the version that ran; apps/start, apps/stop and apps/list answer with each one's
+    {name, state, pid, started, restarts, last_exit}; apps/logs with its last 200 lines;
+    apps/remove with {name, removed}. Each runs as `python -I -u` in its folder, with
+    LAMP=127.0.0.1:<the simulated lamp's port> and LAMP_APP=<name>, in a process group of its own:
+    its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
+    out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
+    doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always". A
+    stop, a removal, a redeploy, and the simulated lamp's end, send its group SIGTERM, then
+    SIGKILL 2 s later."""
+
+    def __init__(self, bridge: FakeBridge) -> None:
+        self.bridge = bridge
+        self.root = Path(tempfile.mkdtemp(prefix="lamp-sim-apps-"))
+        self._lock = threading.RLock()
+        self._apps: dict[str, dict[str, Any]] = {}
+        for verb in ("deploy", "start", "stop", "remove", "list", "logs"):
+            bridge.add_service(f"apps/{verb}", getattr(self, f"_{verb}"))
+        bridge.on_close.append(self.close)
+
+    # The services.
+
+    def _named(self, request: Any) -> str:
+        name = request.get("name") if isinstance(request, dict) else None
+        if not isinstance(name, str) or not APP_NAME.fullmatch(name):
+            raise RuntimeError("name is 1 to 32 of a-z, 0-9 and -")
+        return name
+
+    def _app(self, request: Any) -> dict[str, Any]:
+        name = self._named(request)
+        with self._lock:
+            if name not in self._apps:
+                raise RuntimeError(f"no app {name} is deployed")
+            return self._apps[name]
+
+    def _deploy(self, request: Any) -> dict[str, Any]:
+        name = self._named(request)
+        entry = request.get("entry")
+        if not isinstance(entry, str) or not _plain_path(entry):
+            raise RuntimeError("entry is a relative path of the app's files")
+        restart = request.get("restart", "on-failure")
+        if restart not in ("always", "on-failure"):
+            raise RuntimeError('restart is "always" or "on-failure"')
+        given = request.get("files")
+        if not isinstance(given, dict):
+            raise RuntimeError("files is an object of relative path to base64")
+        files, total = {}, 0
+        for path, data in given.items():
+            if not isinstance(path, str) or not _plain_path(path):
+                raise RuntimeError(f"{path!r} is not a relative path of plain parts")
+            if not isinstance(data, str):
+                raise RuntimeError(f"{path} is not base64")
+            files[path] = base64.b64decode(data)
+            total += len(files[path])
+            if total > APP_MOST_BYTES:
+                raise RuntimeError(f"the files are over {APP_MOST_BYTES} bytes")
+        if entry not in files:
+            raise RuntimeError(f"the entry {entry} is not among the files")
+        with self._lock:
+            app = self._apps.get(name)
+            if app is not None:
+                self._end(app, wanted=False)  # the version that ran, all of its group
+            folder = self.root / name
+            shutil.rmtree(folder, ignore_errors=True)
+            for path, data in files.items():
+                (folder / path).parent.mkdir(parents=True, exist_ok=True)
+                (folder / path).write_bytes(data)
+            if app is None:  # the bridge makes the program's log channel, kept across redeploys
+                self.bridge.add_topic(f"apps/{name}/log", "json", kind="event")
+                app = {"name": name, "kept": [], "process": None}
+                self._apps[name] = app
+            app.update(entry=entry, always=restart == "always", state="stopped", pid=None, started=None,
+                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=0)
+            self._say(app, "deployed", "bridge")
+            self._start_now(app)
+            return self._status(app)
+
+    def _start(self, request: Any) -> dict[str, Any]:
+        app = self._app(request)
+        with self._lock:
+            app.update(wanted=True, wait=APP_FIRST_WAIT)
+            if app["process"] is None:
+                self._start_now(app)
+            return self._status(app)
+
+    def _stop(self, request: Any) -> dict[str, Any]:
+        app = self._app(request)
+        self._end(app, wanted=False)
+        with self._lock:
+            return self._status(app)
+
+    def _remove(self, request: Any) -> dict[str, Any]:
+        app = self._app(request)
+        self._end(app, wanted=False)
+        with self._lock:
+            del self._apps[app["name"]]
+        shutil.rmtree(self.root / app["name"], ignore_errors=True)
+        self.bridge.remove_topic(f"apps/{app['name']}/log")
+        return {"name": app["name"], "removed": True}
+
+    def _list(self, request: Any) -> list[dict[str, Any]]:
+        with self._lock:
+            return [self._status(app) for app in self._apps.values()]
+
+    def _logs(self, request: Any) -> dict[str, Any]:
+        app = self._app(request)
+        with self._lock:
+            return {"lines": list(app["kept"])}
+
+    # Running them.
+
+    def _status(self, app: dict[str, Any]) -> dict[str, Any]:
+        return {key: app[key] for key in ("name", "state", "pid", "started", "restarts", "last_exit")}
+
+    def _say(self, app: dict[str, Any], line: str, stream: str = "stdout") -> None:
+        said = {"stream": stream, "line": line, "ts": time.time()}
+        with self._lock:
+            app["kept"].append(said)
+            del app["kept"][:-APP_KEPT_LINES]
+        self.bridge.emit(f"apps/{app['name']}/log", said)
+
+    def _start_now(self, app: dict[str, Any]) -> None:
+        """Run it, under the lock: its own process group, LAMP the simulated lamp's."""
+        library = str(Path(__file__).resolve().parents[1])  # where this lamp comes from
+        folder = self.root / app["name"]
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        env.update(LAMP=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
+        try:
+            process = subprocess.Popen(
+                [sys.executable, "-I", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
+                cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError as error:
+            self._say(app, f"could not start: {error}", "bridge")
+            app.update(state="stopped", pid=None, last_exit={"error": str(error), "at": time.time()})
+            return
+        app.update(process=process, state="running", pid=process.pid, started=time.time(), run=app["run"] + 1)
+        self._say(app, f"started, pid {process.pid}", "bridge")
+        readers = [threading.Thread(target=self._read, args=(app, pipe, stream), daemon=True)
+                   for pipe, stream in ((process.stdout, "stdout"), (process.stderr, "stderr"))]
+        for reader in readers:
+            reader.start()
+        threading.Thread(target=self._watch, args=(app, process, app["run"], readers), daemon=True).start()
+
+    def _read(self, app: dict[str, Any], pipe: Any, stream: str) -> None:
+        for raw in iter(pipe.readline, b""):
+            self._say(app, raw.decode("utf-8", "replace").rstrip("\n")[:16 * 1024], stream)
+        pipe.close()
+
+    def _watch(self, app: dict[str, Any], process: subprocess.Popen, run: int, readers: list[threading.Thread]) -> None:
+        """Its end, said as the bridge says it, and what follows: started again after a failure
+        (or after any exit, with restart "always"); finished after exit 0."""
+        began = time.monotonic()
+        code = process.wait()
+        for reader in readers:
+            reader.join(0.5)  # its last lines first, as the bridge drains them
+        with self._lock:
+            if app.get("process") is not process or app["run"] != run:
+                return  # ended by a stop, a removal or a redeploy, which said so
+            signal_number = -code if code < 0 else None
+            self._say(app, f"ended by signal {signal_number}" if signal_number else f"exited with code {code}", "bridge")
+            app.update(process=None, pid=None, last_exit={"code": None if signal_number else code, "signal": signal_number, "at": time.time()})
+            if self.bridge._closed.is_set() or not app["wanted"]:
+                app["state"] = "stopped"
+                return
+            if code == 0 and not app["always"]:
+                app["state"] = "finished"
+                self._say(app, "finished (exit 0): not started again until apps/start", "bridge")
+                return
+            wait = APP_FIRST_WAIT if time.monotonic() - began >= APP_RAN_WELL else app["wait"]
+            app.update(state="restarting", wait=min(wait * 2, APP_MOST_WAIT))
+            self._say(app, f"restarting in {wait:g} s", "bridge")
+        if self.bridge._closed.wait(wait):
+            return
+        with self._lock:
+            if app.get("state") == "restarting" and app["wanted"] and self._apps.get(app["name"]) is app:
+                app["restarts"] += 1
+                self._start_now(app)
+
+    def _end(self, app: dict[str, Any], *, wanted: bool) -> None:
+        """Stop it and all of its group: SIGTERM, then SIGKILL 2 s later, as the bridge does."""
+        with self._lock:
+            app["wanted"] = wanted
+            process, app["process"] = app.get("process"), None
+            if app.get("state") == "restarting":
+                app["state"] = "stopped"
+        if process is None:
+            return
+        with self._lock:
+            app["state"] = "stopping"
+        for kill in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(process.pid, kill)
+            except (ProcessLookupError, PermissionError):
+                break
+            try:
+                process.wait(APP_END_WITHIN)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        code = process.poll()
+        with self._lock:
+            signal_number = -code if code is not None and code < 0 else None
+            self._say(app, f"ended by signal {signal_number}" if signal_number else f"exited with code {code}", "bridge")
+            app.update(state="stopped", pid=None, last_exit={"code": None if signal_number else code, "signal": signal_number, "at": time.time()})
+
+    def close(self) -> None:
+        """The simulated lamp ends: every program with it, and their folders."""
+        with self._lock:
+            apps = list(self._apps.values())
+        for app in apps:
+            self._end(app, wanted=False)
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+def _plain_path(path: str) -> bool:
+    """A relative path of plain parts, as the bridge takes an app's files and entry."""
+    parts = path.split("/")
+    return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path

@@ -7,7 +7,6 @@ from collections import deque
 
 import lamp
 
-lamp.connect()
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
 seen = {}                        # the newest presence and voice state, with when they came
@@ -26,13 +25,6 @@ def recent(samples, seconds=8.0):
     now = time.monotonic()
     kept = [s for s in list(samples) if now - s[0] <= seconds]
     return kept if kept and now - kept[-1][0] <= 1.5 else []
-
-
-lamp.subscribe("ears/level", hear)
-lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
-lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
-lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
-lamp.subscribe("body/gesture", lambda m: print("  body:", m["state"], m.get("why", "")) if m.get("name") == "little-dance" else None)
 
 
 def beat_seconds(loudness):
@@ -62,24 +54,35 @@ def sway(beat, size):
     return frames + [[0, 0, 0, 0, 0]], round(step * 1000)
 
 
-moves, rest_until = 0, 0.0                           # moves danced to this song; resting until
-while True:
-    time.sleep(0.5)
-    heard = [is_music for _, is_music in recent(music)]
-    if len(heard) < 8 or not any(heard[-8:]):        # 4 s without music, or the ears went quiet: a new song next
-        moves = 0
-    presence, at = seen.get("presence", ({}, 0.0))
-    someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
-    resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
-    loudness = recent(loud)
-    if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
-        continue                                     # fresh music, someone here, nobody talking with the lamp
-    if moves >= 3 or time.monotonic() < rest_until:
-        continue                                     # a few bars a song, with a rest between
-    size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]
-    beat = beat_seconds(loudness)
-    frames, step_ms = sway(beat, size)
-    print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
-    lamp.call("body/mood", {"move": {"name": "little-dance", "step_ms": step_ms, "frames": lamp.move_counts(frames)},
-                            "source": "skill:little-dance", "priority": "skill"})   # a skill's: it gives way to talk
-    moves, rest_until = moves + 1, time.monotonic() + len(frames) * step_ms / 1000 + random.uniform(15, 35)
+def main():
+    lamp.connect()
+    lamp.subscribe("ears/level", hear)
+    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
+    lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
+    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    lamp.subscribe("body/gesture", lambda m: print("  body:", m["state"], m.get("why", "")) if m.get("name") == "little-dance" else None)
+
+    moves, rest_until = 0, 0.0                           # moves danced to this song; resting until
+    while True:
+        time.sleep(0.5)
+        heard = [is_music for _, is_music in recent(music)]
+        if len(heard) < 8 or not any(heard[-8:]):        # 4 s without music, or the ears went quiet: a new song next
+            moves = 0
+        presence, at = seen.get("presence", ({}, 0.0))
+        someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
+        resting = seen.get("voice", ({}, 0.0))[0].get("state") == "resting"
+        loudness = recent(loud)
+        if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
+            continue                                     # fresh music, someone here, nobody talking with the lamp
+        if moves >= 3 or time.monotonic() < rest_until:
+            continue                                     # a few bars a song, with a rest between
+        size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]
+        beat = beat_seconds(loudness)
+        frames, step_ms = sway(beat, size)
+        print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
+        lamp.call("body/mood", {"move": {"name": "little-dance", "step_ms": step_ms, "frames": lamp.move_counts(frames)},
+                                "source": "skill:little-dance", "priority": "skill"})   # a skill's: it gives way to talk
+        moves, rest_until = moves + 1, time.monotonic() + len(frames) * step_ms / 1000 + random.uniform(15, 35)
+
+
+lamp.run(main)                                       # Ctrl-C ends it quietly
