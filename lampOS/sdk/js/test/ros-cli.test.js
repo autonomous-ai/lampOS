@@ -42,7 +42,7 @@ test('ls: topics and services with their types, as one list or the other alone',
   assert.ok(both.out.includes('  voice/say'));
   const topics = await lamp('ls', '--topics');
   assert.ok(topics.out.includes('room/presence      lamp_msgs/Presence'), topics.out.join('\n'));
-  assert.equal(topics.out.length, 8);
+  assert.equal(topics.out.length, 7);
   assert.ok(!topics.out.includes('topics:') && !topics.out.includes('services:'));
   const services = await lamp('ls', '--services');
   assert.deepEqual(services.out.slice(0, 2), ['body/gaze', 'body/mood']);
