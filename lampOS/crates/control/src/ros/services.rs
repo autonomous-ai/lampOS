@@ -655,6 +655,10 @@ impl Router for Services {
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>> {
         Box::pin(Services::call(self, ops, service, request))
     }
+
+    fn slow_events(&self, ops: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
+        Some(Services::slow_events(self, ops))
+    }
 }
 
 #[cfg(test)]

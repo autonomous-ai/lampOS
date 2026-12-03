@@ -53,6 +53,13 @@ pub trait Router: Send + Sync {
         service: &'a str,
         request: Value,
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>>;
+
+    /// The news of `think/slow` tasks for `think/slow/events`, from the
+    /// connection's door events (a topic the door makes, not the bus's); none
+    /// when the router has no such news.
+    fn slow_events(&self, _ops: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
+        None
+    }
 }
 
 /// What a session needs from the door.
@@ -266,6 +273,9 @@ impl Session {
                 .status(wire::ERROR, &format!("there is no channel {channel}"))
                 .await;
         };
+        if topic == super::services::EVENTS_TOPIC {
+            return self.subscribe_news(id, channel).await;
+        }
         let Some(bus) = self.ctx.bus.clone() else {
             return self
                 .status(wire::ERROR, &format!("{topic}: the bus is not open"))
@@ -287,6 +297,37 @@ impl Session {
                     .await
             }
         }
+    }
+
+    /// `think/slow/events` is the door's own news, not a bus topic: its
+    /// events, taken once, go to the first subscription to it.
+    async fn subscribe_news(&mut self, id: u32, channel: u32) -> Result<(), Ended> {
+        let Some(mut news) = self.ctx.router.slow_events(&*self.ctx.ops) else {
+            return self
+                .status(
+                    wire::ERROR,
+                    "think/slow/events: its news is held by a subscription already",
+                )
+                .await;
+        };
+        let (out, budget) = (self.out.clone(), self.budget.clone());
+        let task = self.tasks.spawn(async move {
+            while let Some(event) = news.recv().await {
+                let at_ns = u64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |since| since.as_nanos()),
+                )
+                .unwrap_or(0);
+                let message =
+                    Message::binary(wire::message_data(id, at_ns, event.to_string().as_bytes()));
+                if budget.offer(&out, message).is_err() {
+                    return;
+                }
+            }
+        });
+        self.subscriptions.insert(id, (channel, task));
+        Ok(())
     }
 
     /// A client's own topic: only under its own namespace, never one the
@@ -450,8 +491,13 @@ mod tests {
         }
     }
 
-    struct Says;
+    #[derive(Default)]
+    struct Says(std::sync::Mutex<Option<mpsc::Receiver<Value>>>);
     impl Router for Says {
+        fn slow_events(&self, _: &dyn DoorOps) -> Option<mpsc::Receiver<Value>> {
+            self.0.lock().unwrap().take()
+        }
+
         fn call<'a>(
             &'a self,
             _: &'a dyn DoorOps,
@@ -474,6 +520,14 @@ mod tests {
         grants: &[&str],
         private: Arc<AtomicBool>,
     ) -> (Client, tokio::task::JoinHandle<()>) {
+        start_with(grants, private, Says::default()).await
+    }
+
+    async fn start_with(
+        grants: &[&str],
+        private: Arc<AtomicBool>,
+        router: Says,
+    ) -> (Client, tokio::task::JoinHandle<()>) {
         let (near, far) = tokio::io::duplex(1 << 20);
         let mut server = WebSocketStream::from_raw_socket(near, Role::Server, None).await;
         let client = WebSocketStream::from_raw_socket(far, Role::Client, None).await;
@@ -488,7 +542,7 @@ mod tests {
             quiet: Duration::from_secs(30),
             private: Arc::new(move || flag.load(Ordering::SeqCst)),
             ops: Arc::new(Ops),
-            router: Arc::new(Says),
+            router: Arc::new(router),
             feeds: Arc::new(Feeds::new(
                 Arc::new(AllowRules(Allow::built_in())),
                 Arc::new(|| false),
@@ -639,6 +693,53 @@ mod tests {
         let told = json_frame(&mut client).await;
         assert!(
             told["message"].as_str().unwrap().contains("no channel 999"),
+            "{told}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_news_of_think_slow_goes_to_the_first_subscription_to_its_channel_only() {
+        let (events, news) = mpsc::channel(4);
+        let router = Says(std::sync::Mutex::new(Some(news)));
+        let (mut client, _task) = start_with(&["agent"], Arc::default(), router).await;
+        let channels = json_frame(&mut client).await;
+        assert_eq!(channels["op"], "serverInfo");
+        let channels = json_frame(&mut client).await;
+        let id = channels["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["topic"] == "think/slow/events")
+            .expect("listed under agent")["id"]
+            .as_u64()
+            .unwrap();
+        let ask = json!({"op": "subscribe", "subscriptions": [{"id": 5, "channelId": id}]});
+        client.send(Message::text(ask.to_string())).await.unwrap();
+        events
+            .send(json!({"task_id": "7", "state": "done", "answer": "ok"}))
+            .await
+            .unwrap();
+        let Message::Binary(data) = (loop {
+            let next = frame(&mut client).await;
+            if matches!(next, Message::Binary(_)) {
+                break next;
+            }
+        }) else {
+            unreachable!()
+        };
+        assert_eq!(data[0], 1);
+        assert_eq!(u32::from_le_bytes(data[1..5].try_into().unwrap()), 5);
+        let body: Value = serde_json::from_slice(&data[13..]).unwrap();
+        assert_eq!(body["task_id"], "7");
+        // The news is taken once: a second subscription is told so.
+        let again = json!({"op": "subscribe", "subscriptions": [{"id": 6, "channelId": id}]});
+        client.send(Message::text(again.to_string())).await.unwrap();
+        let told = json_frame(&mut client).await;
+        assert!(
+            told["message"]
+                .as_str()
+                .unwrap()
+                .contains("held by a subscription"),
             "{told}"
         );
     }
