@@ -369,6 +369,8 @@ def _hz(args: argparse.Namespace) -> int:
             kept = lamp._kind(args.topic) == "latest"
         with lamp.listen(args.topic, timeout=0.2, queue_size=10_000) as messages:
             report = time.monotonic() + 1.0
+            if args.seconds is not None:  # a bounded run says its rate by its end at the latest, however late it began to listen
+                report = min(report, started + args.seconds)
             new = 0
             while args.seconds is None or time.monotonic() < started + args.seconds:
                 try:
