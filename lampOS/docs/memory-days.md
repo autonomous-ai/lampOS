@@ -196,10 +196,10 @@ nothing migrates. Without the field the note is the one before it, byte for
 byte, and a frozen note is reused as it opened. An older memory refuses the
 field (`deny_unknown_fields`), so the voice sends it only with its switch on.
 
-**A rich session note** (`rich`, #9389, a proposal, off). With `rich:true` on `session_open` (the voice's `LAMP_MEMORY_NOTE_RICH`, off
+**A rich session note** (`rich`, #9389, on in the product unit). With `rich:true` on `session_open` (the voice's `LAMP_MEMORY_NOTE_RICH`, off
 unless set to exactly `on`, with the Days client only; Leo's proposal of 2
-Dec from 2am's per-message context, waiting for First's yes; nothing in the
-product sets it), three things change, all on the read path:
+Dec from 2am's per-message context; the product unit sets it on, Leo's call
+of 3 Dec), three things change, all on the read path:
 
 - **The cap.** A known person's own note (a `p-` id) may be up to
   `max_bytes`, at most 32,768 bytes (`RICH_NOTE_MOST`); without `max_bytes`,
@@ -245,14 +245,19 @@ product sets it), three things change, all on the read path:
   so a burst of new threads no longer pushes older kept facts out. The fill
   stays greedy, the profile band (with `profile`) is filled first from the
   ranked list, and the facts are written in the ranked order.
-- **Whose turn (the voice, S5).** A person's note, rich or not, is told
-  only to a turn whose scope is freshly theirs. A turn whose scope comes
-  from a name the eyes hold (`LAMP_FACE_STICKY`, `ScopeSnapshot::sticky`) is
-  told the room's note (`ScopeSnapshot::note_person`), and the note is
+- **Whose turn (the voice, S5).** With `LAMP_PRIVATE_ROOM` off, a
+  person's note, rich or not, is never told to a turn in a name the eyes
+  hold. A turn whose scope comes from a name the eyes hold (`LAMP_FACE_STICKY`'s held mark, the scope's
+  `eyes_held`) is told the room's note (`ScopeSnapshot::note_person`); the
+  lamp's own lines to its owner (sticky, but no name the eyes hold) keep
+  the owner's note; and the note is
   asked again for each turn whose note person differs from the last's.
   S5 on Alex (3 Dec): a guest's face in the owner's place, the owner's name
   held, was told the owner's rich note and said their kept secret with no
-  call. The switch is on in no unit until S5 re-rows PASS.
+  call. With `LAMP_PRIVATE_ROOM` on (the product, First's ruling on #7570:
+  whoever speaks is the owner), a held name keeps its person's note as
+  before. S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added: with every batch switch on, `LAMP_PRIVATE_ROOM`
+  on, the secret was told 1 of 3 (Alex, 3 Dec); the product path, 0 of 12.
 
 Without the field, or with `rich:false`, the note is the one before it, byte
 for byte. An older memory refuses the field (`bad_request`,
@@ -2385,7 +2390,7 @@ week. A chapter never reads an exchange; it cites the items it rests on
   `{"week_from","week_to","chapter","about","theirs":true}`. A chapter is
   never in the session note, so no turn's prompt grows by it, except as
   the person's summary of a `rich` note (`LAMP_MEMORY_NOTE_RICH`, #9389,
-  off; "A rich session note" above); a plain
+  on in the product unit; "A rich session note" above); a plain
   `search` can list one as a nightly observation (`nightly.kind` `chapter`).
 - **Privacy:** a known person's own scope only: the room, a rules scope and
   an unknown speaker are `bad_person` on all three ops. A forget of anything

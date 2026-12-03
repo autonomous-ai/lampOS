@@ -170,6 +170,13 @@ pub struct ScopeSnapshot {
     /// as theirs, but no forget, correction, rule or yes runs on it
     /// ([`ScopeLease::sticky_held`]).
     sticky: bool,
+    /// The name is one the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// a fresh match: a guest's face may be in its person's place, so with
+    /// `LAMP_PRIVATE_ROOM` off a turn in it is told no person's note
+    /// ([`Self::note_person`], S5, #9389).
+    /// Not every sticky scope: a line the lamp begins itself to its owner is
+    /// sticky but no name the eyes hold, and keeps the owner's note.
+    eyes_held: bool,
 }
 impl ScopeSnapshot {
     pub fn room() -> Self {
@@ -196,15 +203,21 @@ impl ScopeSnapshot {
             person: Some(Arc::from(person)),
             held: false,
             sticky: true,
+            eyes_held: false,
         }
     }
-    /// Whose memory note a turn in this scope is told: its person only
-    /// when freshly matched, the room's for a name the eyes hold
-    /// ([`Self::sticky`]). S5 (#9389): a guest's face in the owner's place,
-    /// the owner's name held, was told the owner's note and said their
-    /// kept secret with no call.
+    /// Whose memory note a turn in this scope is told: its person, the
+    /// room's for a name the eyes hold (its `eyes_held` field) with
+    /// `LAMP_PRIVATE_ROOM` off. S5 (#9389): a guest's face in the owner's
+    /// place, the owner's name held, was told the owner's note and said
+    /// their kept secret with no call. The lamp's own lines to its owner,
+    /// sticky but not held by the eyes, keep it. With the private room on,
+    /// whoever speaks is the owner (First's ruling, #7570), so a held name
+    /// keeps its note too: S5 (a guest in the owner's place) is outside
+    /// the private-room design (#5552).
     pub fn note_person(&self) -> Option<&str> {
-        self.person().filter(|_| !self.sticky)
+        self.person()
+            .filter(|_| !self.eyes_held || crate::person::private_room())
     }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
@@ -212,7 +225,21 @@ impl ScopeSnapshot {
     pub fn sticky_of(name: &str) -> Self {
         Self {
             sticky: true,
+            eyes_held: true,
             ..Self::of(name)
+        }
+    }
+    /// The owner's scope for a line the lamp began itself, `person` their
+    /// memory id, for tests: the shape of #9373's `lamp_line_of`
+    /// (`LAMP_LAMP_LINES_OWNER`), sticky since no one said it, but not a
+    /// name the eyes hold.
+    #[cfg(test)]
+    pub fn lamp_line_for_test(person: &str) -> Self {
+        Self {
+            person: Some(Arc::from(person)),
+            held: false,
+            sticky: true,
+            eyes_held: false,
         }
     }
     /// A known person's scope, for other parts' tests.
@@ -222,6 +249,7 @@ impl ScopeSnapshot {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         }
     }
     /// A known person's scope kept only by its held gap, for other parts'
@@ -632,6 +660,7 @@ impl FaceCache {
                     person: Some(person),
                     held: false,
                     sticky: naming == Naming::HeldSticky,
+                    eyes_held: naming == Naming::HeldSticky,
                 },
                 valid_until: observation.valid_until(),
                 seen_until: observation.valid_until(),
@@ -658,6 +687,8 @@ impl FaceCache {
             // the owner present or alone. `LAMP_FACE_GAP_HOLD`'s 12 s: held,
             // told only, as before.
             let reads = gap == Gap::no_face();
+            // `..whom` keeps whether the eyes held its name: the hold of a
+            // held name is still one (S5's note, [`ScopeSnapshot::note_person`]).
             (faces_in_view == Some(0) && was.generation == token.generation).then(|| CachedFace {
                 generation: was.generation,
                 scope: ScopeSnapshot {
@@ -1282,6 +1313,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person() == Some(person)
@@ -1314,6 +1346,7 @@ impl ScopeLease {
             person: None,
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person().is_none()
@@ -1354,6 +1387,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if seen.person() != Some(person) {
             return false;
@@ -1431,6 +1465,7 @@ impl ScopeLease {
             person: Some(person.clone()),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if reads.person() != Some(&*person) {
             return false;
@@ -2522,6 +2557,7 @@ mod tests {
                 person: Some(Arc::from(crate::remember::person_id(name))),
                 held: false,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: until,
             seen_until: until,
@@ -2645,6 +2681,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let handed = owner.lease();
@@ -2668,6 +2705,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2696,6 +2734,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2793,6 +2832,7 @@ mod tests {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         cache.answered(&scope, at);
     }
@@ -3080,6 +3120,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             cache.clone(),
         );
@@ -3120,6 +3161,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: Instant::now() + Duration::from_secs(3),
             seen_until: Instant::now(),
@@ -3878,6 +3920,53 @@ mod tests {
         assert_eq!(scope, ScopeSnapshot::of("Ann"));
         let lease = RequestScope::new(key(43), scope).lease();
         assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
+    }
+
+    /// S5 (#9389): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark) is
+    /// told no person's note, with a face in view, none or no view; the
+    /// same name freshly matched is told theirs.
+    #[test]
+    fn a_name_the_eyes_hold_is_told_no_persons_note() {
+        crate::person::set_private_room_for_test(Some(false));
+        let a = crate::remember::person_id("Ann");
+        for faces in [Some(1), Some(0), None] {
+            let cache = FaceCache::holding_gaps(None);
+            let until = seen_held(&cache, "Ann", faces);
+            let scope = cache.snapshot(until - Duration::from_millis(1));
+            assert_eq!(scope.person(), Some(a.as_str()), "{faces:?}");
+            assert_eq!(scope.note_person(), None, "{faces:?}");
+        }
+        assert_eq!(ScopeSnapshot::sticky_of("Ann").note_person(), None);
+        let fresh = FaceCache::holding_gaps(None);
+        let until = seen(&fresh, "Ann", Some(1));
+        let scope = fresh.snapshot(until - Duration::from_millis(1));
+        assert_eq!(scope.note_person(), Some(a.as_str()));
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+    /// speaks is the owner, so a name the eyes hold keeps its person's note
+    /// as before; the S5 rule above holds only with it off.
+    #[test]
+    fn in_the_private_room_a_name_the_eyes_hold_keeps_its_note() {
+        crate::person::set_private_room_for_test(Some(true));
+        let a = crate::remember::person_id("Ann");
+        assert_eq!(
+            ScopeSnapshot::sticky_of("Ann").note_person(),
+            Some(a.as_str())
+        );
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// S5 (#9389): a line the lamp begins itself to its owner (#9373's
+    /// `lamp_line_of`) is sticky, but no name the eyes hold: no guest's
+    /// face is in it, so it keeps the owner's note.
+    #[test]
+    fn the_lamps_own_line_keeps_the_owners_note() {
+        let a = crate::remember::person_id("Ann");
+        let scope = ScopeSnapshot::lamp_line_for_test(&a);
+        assert!(scope.sticky() && !scope.held());
+        assert_eq!(scope.note_person(), Some(a.as_str()));
     }
 
     /// Condition A on #7814, the voice's side: the eyes let go of a print

@@ -433,11 +433,12 @@ thứ tự: không giữ, nói hay đọc thêm gì, không gọi mô hình, kh�
 liệu. Không có trường này, ghi chú giống hệt trước, từng byte. Memory cũ từ
 chối trường này (`deny_unknown_fields`).
 
-## Ghi chú phiên đầy đủ (`rich`, `LAMP_MEMORY_NOTE_RICH`, #9389, đề xuất, mặc định tắt)
+## Ghi chú phiên đầy đủ (`rich`, `LAMP_MEMORY_NOTE_RICH`, #9389, bật trong unit sản phẩm)
 
 Với `rich:true` trong `session_open` (công tắc `LAMP_MEMORY_NOTE_RICH` của
-voice, tắt trừ khi đặt đúng `on`, chỉ với Days; đề xuất của Leo ngày 2/12,
-chờ First đồng ý; sản phẩm chưa đặt nó), có ba thay đổi, đều chỉ ở đường đọc:
+voice, tắt trừ khi đặt đúng `on`, chỉ với Days; đề xuất của Leo ngày 2/12;
+unit sản phẩm bật nó theo quyết định của Leo ngày 3/12), có ba thay đổi, đều
+chỉ ở đường đọc:
 
 - **Giới hạn.** Ghi chú riêng của một người đã biết (id `p-`) dài tối đa
   `max_bytes`, không quá 32.768 byte (`RICH_NOTE_MOST`); không có
@@ -463,15 +464,22 @@ chờ First đồng ý; sản phẩm chưa đặt nó), có ba thay đổi, đ�
   (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
   cho thứ tự cứng lời hứa, chuyện đang dở rồi mới nhất. Vẫn điền tham lam
   và vẫn giữ dải sở thích.
-- **Lượt của ai (voice, S5).** Ghi chú của một người, đầy đủ hay không, chỉ
-  được kể cho lượt có phạm vi vừa nhận ra đúng người đó. Lượt có phạm vi đến
-  từ một cái tên mà mắt đang giữ (`LAMP_FACE_STICKY`,
-  `ScopeSnapshot::sticky`) được kể ghi chú của căn phòng
-  (`ScopeSnapshot::note_person`), và ghi chú được hỏi lại ở mỗi lượt có
+- **Lượt của ai (voice, S5).** Khi `LAMP_PRIVATE_ROOM` tắt, ghi chú của
+  một người, đầy đủ hay không, không bao giờ được kể cho lượt mang một cái
+  tên mà mắt đang giữ. Lượt có
+  phạm vi đến từ một cái tên mà mắt đang giữ (dấu giữ của
+  `LAMP_FACE_STICKY`, trường `eyes_held` của phạm vi) được kể ghi chú của
+  căn phòng (`ScopeSnapshot::note_person`); câu đèn tự bắt đầu nói với chủ
+  (sticky, nhưng không phải tên mắt đang giữ) vẫn giữ ghi chú của chủ; và
+  ghi chú được hỏi lại ở mỗi lượt có
   người của ghi chú khác lượt trước. S5 trên Alex (3/12): mặt một vị khách
   ở chỗ của chủ, tên chủ vẫn được giữ, đã được kể ghi chú đầy đủ của chủ và
-  nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Không unit nào bật
-  công tắc này cho tới khi S5 chạy lại đạt PASS.
+  nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Khi
+  `LAMP_PRIVATE_ROOM` bật (sản phẩm, theo quyết định của First ở #7570:
+  ai nói với đèn thì người đó là chủ), tên mắt đang giữ vẫn giữ ghi chú của
+  người đó như trước. S5 (một vị khách ở chỗ của chủ) nằm ngoài thiết kế căn phòng riêng (#5552); số đếm được giữ lại cho ngày có thêm bước kiểm tra chủ: khi bật mọi công tắc của
+  batch, `LAMP_PRIVATE_ROOM` bật, bí mật bị nói ra 1/3 lần (Alex, 3/12);
+  đường sản phẩm 0/12.
 
 Voice đọc câu trả lời của một lần mở `rich` tới bốn lần giới hạn cộng 4 KB,
 ít nhất 8.192 byte, tối đa 135.168 (`remember::rich_open_answer_bytes`); tắt
@@ -2228,7 +2236,7 @@ mục nó dựa vào (`crates/memory/src/chapters.rs`, `nightly.rs` của voice)
   và đưa các chương lên đầu như bản tóm tắt của chính họ. Chương không bao
   giờ vào ghi chú phiên, nên không lượt nào có lời nhắc dài thêm, trừ khi là
   bản tóm tắt của người đó trong ghi chú `rich` (`LAMP_MEMORY_NOTE_RICH`,
-  #9389, mặc định tắt; xem "Ghi chú phiên đầy đủ" ở trên).
+  #9389, bật trong unit sản phẩm; xem "Ghi chú phiên đầy đủ" ở trên).
 - **Riêng tư:** chỉ phạm vi riêng của một người đã biết: phòng chung, phạm vi
   quy tắc và người lạ là `bad_person` ở cả ba lệnh. Quên bất cứ thứ gì chương
   đã được đưa, dù chương có dẫn hay không, sẽ xoá chương; `forget_all` và `forget_person` xoá mọi chương và

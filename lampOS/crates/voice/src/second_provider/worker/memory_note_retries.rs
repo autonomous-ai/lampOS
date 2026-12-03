@@ -1485,11 +1485,12 @@ fn a_change_of_person_opens_the_turns_own_note() {
 
 /// S5 on Alex: a guest's face in the owner's place, the eyes still holding
 /// the owner's name (`LAMP_FACE_STICKY`): the line's scope is the owner's,
-/// sticky, not a fresh match. It is told the room's note, never the
-/// owner's, with the rich note off and on; the owner's next fresh turn is
-/// told theirs again.
+/// sticky, not a fresh match. With `LAMP_PRIVATE_ROOM` off, it is told the
+/// room's note, never the owner's, with the rich note off and on; the
+/// owner's next fresh turn is told theirs again.
 #[test]
 fn a_held_name_turn_is_told_no_owner_fact() {
+    crate::person::set_private_room_for_test(Some(false));
     let owner = crate::remember::person_id("Owner W");
     for rich in RICH {
         let (_, told) = told_after_the_owners(
@@ -1503,6 +1504,48 @@ fn a_held_name_turn_is_told_no_owner_fact() {
             told[0].contains("of the room") && !told[0].contains(&owner),
             "{rich}: {}",
             told[0]
+        );
+        assert!(
+            told[1].contains(&format!("of {owner}")),
+            "{rich}: {}",
+            told[1]
+        );
+    }
+    crate::person::set_private_room_for_test(None);
+}
+
+/// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+/// speaks is the owner, so a held name's turn is told the owner's note, as
+/// before the S5 rule: S5 (a guest in the owner's place) is outside the
+/// private-room design (#5552).
+#[test]
+fn in_the_private_room_a_held_name_turn_is_told_the_owners_note() {
+    crate::person::set_private_room_for_test(Some(true));
+    let owner = crate::remember::person_id("Owner W");
+    for rich in RICH {
+        let (_, told) = told_after_the_owners(rich, &[ScopeSnapshot::sticky_of("Owner W")]);
+        assert!(
+            told[0].contains(&format!("of {owner}")),
+            "{rich}: {}",
+            told[0]
+        );
+    }
+    crate::person::set_private_room_for_test(None);
+}
+
+/// S5 (#9389): a line the lamp begins itself to its owner (#9373's
+/// `lamp_line_of`, sticky, but no name the eyes hold) is told the owner's
+/// note, after a room's turn, with the rich note off and on.
+#[test]
+fn the_lamps_own_line_is_told_the_owners_note() {
+    let owner = crate::remember::person_id("Owner W");
+    for rich in RICH {
+        let (_, told) = told_after_the_owners(
+            rich,
+            &[
+                ScopeSnapshot::room(),
+                ScopeSnapshot::lamp_line_for_test(&owner),
+            ],
         );
         assert!(
             told[1].contains(&format!("of {owner}")),
