@@ -827,6 +827,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "98cca37832887e063da6d23e7d5eb13fb761c22296759084f6f3dcb16fa5f96c", // #9438 + #9332: kit cleanup with the whole-person and voice-mark reset
     "e44d3fb30c4903720e9d5a6a7e5bee940060e963b39411bf6de12aff5a173a2b", // #9438: independent kit flag and recovery debt
     "a9ff85b4eccc9d7f4847f20b87061f674b506323eca876f6f85674d8b3968751", // #9418: developer-deployed apps
     "91e48461f45bdabb369f074c4dfe2d0b7e35fa84e55f20da6686c38ecdf5e4d7", // #9418: incomplete developer change debt

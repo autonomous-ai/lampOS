@@ -56,6 +56,10 @@ gọi [config_parse](https://github.com/systemd/systemd/blob/v252/src/shared/con
 ghi ENOENT ở mức debug rồi trả về 0. Liên kết .conf thiếu đích không thêm
 thiết lập và tự nó không làm lỗi nạp unit. Vòng đời mới bỏ hẳn sự phụ thuộc này.
 
+Kế hoạch reset sản phẩm kết hợp có 68 đường dẫn, trong giới hạn 96; vẫn giữ
+việc xóa toàn bộ thư mục người dùng và các dấu lưu của Voice từ #9332. Hash mới
+được đăng ký và mọi hash kế hoạch đã phát hành trước đó vẫn được chấp nhận.
+
 Reset dừng `lampos.target`, gồm Bridge, rồi xóa developer.conf,
 developer.pending, lựa chọn local agent, thư mục cũ `/etc/lampOS/kit` và toàn
 bộ kho `/var/lib/lampos-bridge`. Unit tạo kho bằng `StateDirectory`, quyền0700,
