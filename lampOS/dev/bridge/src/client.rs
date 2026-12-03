@@ -246,18 +246,7 @@ where
     let (out, queue) = mpsc::channel::<Out>(QUEUED);
     let budget = Arc::new(Budget::default());
     let mut writer = tokio::spawn(write(sink, queue, budget.clone()));
-    let mut client = Client {
-        shared: shared.clone(),
-        out: out.clone(),
-        budget,
-        tasks: JoinSet::new(),
-        subscriptions: HashMap::new(),
-        advertised: BTreeSet::new(),
-        publishing: HashMap::new(),
-        unlisted: BTreeSet::new(),
-        calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
-        warned: None,
-    };
+    let mut client = Client::new(shared.clone(), out.clone(), budget);
     // Watched before the first telling, so no change falls between.
     let mut changed = shared.changed.subscribe();
     client.hello().await;
@@ -303,15 +292,30 @@ struct Client {
     /// The channels it advertised, by its id: each a bus publisher.
     publishing: HashMap<u32, Publisher>,
     /// Of them, those whose topic was no channel when advertised, or that
-    /// declared their topic: the first message on one has the bus read at
-    /// once, so every client is told of it, and its kind, then, not at the
-    /// next read.
+    /// declared their topic: the first message on one asks for the bus to
+    /// be read at once ([`Shared::scan_soon`]), so every client is told of
+    /// it, and its kind, then, not at the next read.
     unlisted: BTreeSet<u32>,
     calls: Arc<Semaphore>,
     warned: Option<Instant>,
 }
 
 impl Client {
+    fn new(shared: Arc<Shared>, out: mpsc::Sender<Out>, budget: Arc<Budget>) -> Self {
+        Self {
+            shared,
+            out,
+            budget,
+            tasks: JoinSet::new(),
+            subscriptions: HashMap::new(),
+            advertised: BTreeSet::new(),
+            publishing: HashMap::new(),
+            unlisted: BTreeSet::new(),
+            calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
+            warned: None,
+        }
+    }
+
     async fn send(&mut self, value: &Value) {
         let _ = self
             .out
@@ -640,9 +644,9 @@ impl Client {
             self.warn(&fault).await;
         } else if self.unlisted.remove(&channel) {
             // On the bus now (its publisher showed itself with this first
-            // message): every client is told of the channel at once.
-            let shared = self.shared.clone();
-            tokio::spawn(async move { crate::rescan_once(&shared).await });
+            // message): every client is told of the channel at once, by a
+            // read the bridge's scanner makes, which this client doesn't own.
+            self.shared.scan_soon();
         }
     }
 
@@ -776,6 +780,82 @@ fn data(id: u32, frame: &Frame) -> Message {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A first message on a topic no channel has asks the bridge's one
+    /// scanner for a read of the bus (`Shared::scan_soon`). Asked 64 times
+    /// while a read is slow (a review's probe on #9502: 64 same-topic
+    /// advertise, publish and unadvertise cycles), one read runs and one
+    /// more waits; the client owns none of them, and nothing it asked for
+    /// outlives it. Once reads are quick again, a new topic is still told
+    /// of at once, and the scanner ends with the bridge, its hold too.
+    #[tokio::test]
+    async fn first_messages_while_a_read_is_slow_leave_nothing_behind_the_client() {
+        let root = std::path::PathBuf::from(format!("/tmp/lbr-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("bus")).unwrap();
+        let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+        let mut config = crate::Config::new(bus, crate::Sockets::under(&root.join("run")));
+        // No read but those asked for, while this runs.
+        config.rescan = Duration::from_secs(3600);
+        let shared = Arc::new(Shared::new(config, String::new(), String::new()));
+        let scanner = tokio::spawn(crate::scanning(shared.clone()));
+        let owners = Arc::strong_count(&shared);
+        let advertise = |topic: &str| {
+            serde_json::json!({"op": "advertise", "channels": [
+                {"id": 1, "topic": topic, "encoding": "json", "schemaName": "json"}
+            ]})
+            .to_string()
+        };
+        let publish = |n: u32| {
+            let mut data = vec![1];
+            data.extend_from_slice(&1u32.to_le_bytes());
+            data.extend_from_slice(serde_json::json!({"n": n}).to_string().as_bytes());
+            data
+        };
+        // A read lasts as long as this holds the lock.
+        let slow = shared.rescanning.lock().await;
+        let (out, _queue) = mpsc::channel(QUEUED);
+        let mut client = Client::new(shared.clone(), out, Arc::new(Budget::default()));
+        for n in 0..64 {
+            client.text(&advertise("kit/cycle")).await;
+            client.binary(&publish(n)).await;
+            client
+                .text(r#"{"op": "unadvertise", "channelIds": [1]}"#)
+                .await;
+        }
+        assert_eq!(
+            Arc::strong_count(&shared),
+            owners + 1,
+            "nothing but the client holds the bridge's state beside its scanner"
+        );
+        assert!(client.tasks.is_empty());
+        client.end();
+        drop(client);
+        assert_eq!(
+            Arc::strong_count(&shared),
+            owners,
+            "nothing the client asked for outlives it"
+        );
+        // Reads quick again: the waiting read runs, and a new topic is told
+        // of at once, an hour before the next read is due.
+        drop(slow);
+        let (out, _queue) = mpsc::channel(QUEUED);
+        let mut later = Client::new(shared.clone(), out, Arc::new(Budget::default()));
+        later.text(&advertise("kit/after")).await;
+        later.binary(&publish(0)).await;
+        let until = Instant::now() + Duration::from_secs(2);
+        while !shared.channels().has("kit/after") {
+            assert!(Instant::now() < until, "kit/after is not told of");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        later.end();
+        drop(later);
+        // The bridge stops: its scanner ends, and every hold with it.
+        scanner.abort();
+        let _ = scanner.await;
+        assert_eq!(Arc::strong_count(&shared), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// A frame of `bytes` bytes, numbered `n` (its time).
     fn frame(n: u64, bytes: usize) -> Arc<Frame> {

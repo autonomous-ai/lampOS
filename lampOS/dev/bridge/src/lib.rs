@@ -121,6 +121,10 @@ pub(crate) struct Shared {
     /// channels: reads apply in the order they began, so an older one never
     /// takes back a channel a newer one found.
     pub rescanning: tokio::sync::Mutex<()>,
+    /// A read of the bus asked for ([`Shared::scan_soon`]): one waits at
+    /// most, however often it is asked, for the bridge's one scanner
+    /// ([`scanning`]).
+    pub scan_asked: tokio::sync::Notify,
     /// Counts each change of the channels, for every client to catch up.
     pub changed: watch::Sender<u64>,
     pub feeds: feeds::Feeds,
@@ -134,6 +138,33 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
+    /// The bridge's state for `config`, before its first read of the bus:
+    /// this run's `session` and where its deployed apps find it, `lamp`.
+    pub(crate) fn new(config: Config, session: String, lamp: String) -> Self {
+        Self {
+            channels: Mutex::new(channels::Table::new()),
+            client_topics: Mutex::default(),
+            rescanning: tokio::sync::Mutex::default(),
+            scan_asked: tokio::sync::Notify::new(),
+            changed: watch::Sender::new(0),
+            feeds: feeds::Feeds::default(),
+            session,
+            apps: apps::Apps::default(),
+            lamp,
+            connections: AtomicUsize::new(0),
+            config,
+        }
+    }
+
+    /// Have the bus read again soon: at once if the scanner waits, else as
+    /// soon as the read it is running ends. However often it is asked, one
+    /// read waits at most, and the asker owns nothing: nothing it asked for
+    /// outlives it (a review's probe: 64 first messages while a read was
+    /// slow left 64 reads behind their client).
+    pub fn scan_soon(&self) {
+        self.scan_asked.notify_one();
+    }
+
     pub fn channels(&self) -> std::sync::MutexGuard<'_, channels::Table> {
         self.channels.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -184,23 +215,12 @@ pub async fn serve(
         .map_or(0, |since| since.as_millis())
         .to_string();
     let port = listener.local_addr()?.port();
-    let shared = Arc::new(Shared {
-        channels: Mutex::new(channels::Table::new()),
-        client_topics: Mutex::default(),
-        rescanning: tokio::sync::Mutex::default(),
-        changed: watch::Sender::new(0),
-        feeds: feeds::Feeds::default(),
-        session,
-        apps: apps::Apps::default(),
-        lamp: format!("127.0.0.1:{port}"),
-        connections: AtomicUsize::new(0),
-        config,
-    });
+    let shared = Arc::new(Shared::new(config, session, format!("127.0.0.1:{port}")));
     // The first read before the first client, so it sees every topic.
     rescan_once(&shared).await;
     // Every deployed app that was running runs again.
     apps::Apps::start_all(&shared);
-    let rescanning = tokio::spawn(rescan(shared.clone()));
+    let scanner = tokio::spawn(scanning(shared.clone()));
     tokio::pin!(shutdown);
     loop {
         tokio::select! {
@@ -219,7 +239,9 @@ pub async fn serve(
             () = &mut shutdown => break,
         }
     }
-    rescanning.abort();
+    // The scanner ends with the bridge, a read it was running too.
+    scanner.abort();
+    let _ = scanner.await;
     shared.apps.stop_all().await;
     shared.feeds.stop_all(Duration::from_secs(1)).await;
     Ok(())
@@ -254,21 +276,28 @@ fn published_elsewhere(bus: &Bus, topic: &str) -> bool {
     })
 }
 
-/// Read the bus's topics again every `rescan`.
-async fn rescan(shared: Arc<Shared>) {
+/// The bridge's one reader of the bus's topics: every `rescan`, and as soon
+/// as a client asks ([`Shared::scan_soon`]). One read at a time, and at most
+/// one more waiting however often it is asked; the bridge owns it and ends
+/// it when it stops.
+pub(crate) async fn scanning(shared: Arc<Shared>) {
     let mut every = tokio::time::interval(shared.config.rescan);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     every.tick().await;
     loop {
-        every.tick().await;
+        tokio::select! {
+            _ = every.tick() => {}
+            () = shared.scan_asked.notified() => {}
+        }
         rescan_once(&shared).await;
     }
 }
 
 /// Read the bus's topics once and bring the channels to them, every client
-/// told of a change: every `rescan`, and at once after a client's first
-/// message on a topic the channels don't have yet.
-pub(crate) async fn rescan_once(shared: &Arc<Shared>) {
+/// told of a change: before the first client, then by the scanner
+/// ([`scanning`]), every `rescan` and at once after a client's first message
+/// on a topic the channels don't have yet.
+async fn rescan_once(shared: &Arc<Shared>) {
     let _one = shared.rescanning.lock().await;
     let bus = shared.config.bus.clone();
     // The topics clients made that nobody publishes now: left out, unless
