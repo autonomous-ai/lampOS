@@ -1,6 +1,6 @@
-"""A little dance: when music plays and you're at the desk, the lamp sways in time with it for a few
-bars, then listens again. Louder music, bigger moves; it warms up into each song. It dances as a skill
-does, so the moment someone starts talking to the lamp, the dance gives way."""
+"""A little dance: when music plays near the lamp (a laptop's speaker is enough), it sways in time with
+it for a few bars, then listens again. Louder music, bigger moves; it warms up into each song. It dances
+as a skill does, so the moment someone starts talking to the lamp, the dance gives way."""
 import random
 import time
 from collections import deque
@@ -9,7 +9,7 @@ import lamp
 
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
-seen = {}                        # the newest presence and voice state, with when they came
+seen = {}                        # the newest voice state, with when it came
 floor = [-60.0]                  # the room's quiet: the ears say it once they know it
 
 
@@ -47,7 +47,7 @@ def beat_seconds(loudness):
 def sway(beat, size):
     """Side to side, reaching a side on each beat with a bob (the arm dips, the head lifts), back through the middle."""
     step = beat / 2 if beat >= 0.6 else beat         # a quick beat is danced at half time
-    yaw, bob = 5 + 5 * size, 3 + 3 * size            # degrees from standing (pitch: + is up; yaw: + is right)
+    yaw, bob = 12 + 8 * size, 8 + 5 * size           # degrees from standing (pitch: + is up, 13 at most; yaw: + is right)
     frames = [[0, 0, 0, 0, 0]]
     for i in range(int(9 / (2 * step))):             # 9.5 s at most: the body takes 1.5 to 10
         frames += [[0, 0, 0, 0, 0], [bob, 0, yaw if i % 2 else -yaw, -bob / 2, -bob / 2]]
@@ -57,8 +57,7 @@ def sway(beat, size):
 def dance_when_it_fits():
     lamp.connect()
     lamp.subscribe("ears/level", hear)
-    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
-    lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
+    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
     lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
     moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
     while True:
@@ -66,12 +65,10 @@ def dance_when_it_fits():
         heard = [is_music for _, is_music in recent(music)]
         if len(heard) < 8 or not any(heard[-8:]):    # 4 s without music, or the ears went quiet: a new song next
             moves = 0
-        presence, at = seen.get("presence", ({}, 0.0))
-        someone = presence.get("someone") is True and time.monotonic() - at <= 3   # a presence is good for 3 s
         resting = seen.get("voice", ({"state": "resting"}, 0.0))[0].get("state") == "resting"  # none said: at rest
         loudness = recent(loud)
-        if not (len(heard) >= 14 and sum(heard) >= 0.8 * len(heard) and someone and resting and len(loudness) >= 60):
-            continue                                 # fresh music, someone here, nobody talking with the lamp
+        if not (len(heard) >= 14 and sum(heard) >= 0.4 * len(heard) and resting and len(loudness) >= 60):
+            continue                                 # fresh music (a laptop's scores 0.3 or more), nobody talking with it
         if moves >= 3 or time.monotonic() < rest_until:
             continue                                 # a few bars a song, with a rest between
         size = min(1.0, max(0.0, (sorted(db for _, db in loudness)[len(loudness) // 2] - 6) / 24)) * (0.6, 0.85, 1.0)[moves]

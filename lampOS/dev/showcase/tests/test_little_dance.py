@@ -8,6 +8,13 @@ from conftest import moves, requests, states
 
 from fake_lamp import check_move
 
+DEGREES_A_COUNT = 360 / 4096  # a move's frames go to the body in its servos' counts
+
+
+def widest(move, joint):
+    """The farthest a move takes a joint (0 the head's pitch, up; 2 the base's yaw), in degrees from standing."""
+    return max(abs(frame[joint]) for frame in move["frames"]) * DEGREES_A_COUNT
+
 
 def dance_once(fake, run, beat_s):
     fake.arrive("face")
@@ -75,17 +82,30 @@ def test_it_rests_between_bars(fake, run):
     assert program.alive()
 
 
-def test_no_dance_without_music_someone_or_quiet(fake, run):
+def test_no_dance_without_music_or_while_the_lamp_talks(fake, run):
     fake.arrive("face")
     program = run("little-dance")
     time.sleep(10)  # someone there, no music
-    fake.music, fake.someone = True, False  # music, nobody there
+    fake.music, fake.music_scores = True, [0.25]  # a sound under music's 0.3: not music
     time.sleep(10)
-    fake.arrive("face")
+    fake.music_scores = []
     fake.set_voice("speaking")  # music while the lamp talks with someone
     time.sleep(10)
     assert moves(fake, "little-dance") == [], program.lines
     assert program.alive()
+
+
+def test_it_dances_to_a_laptops_speaker_with_nobody_seen_and_shows_it(fake, run):
+    # The lead's walk on a lamp, 3 Dec: a MacBook a metre away scored music 0.5 on 0 to 9 of 16 reads, never the
+    # 80% asked, a seen person was asked too, and its sway at that volume (5 degrees, the head 3) barely showed.
+    fake.music, fake.music_scores, fake.beat_s, fake.loud_db = True, [0.35, 0.1], 0.5, 8.0  # half its reads music
+    program = run("little-dance")
+    program.wait_for(lambda: moves(fake, "little-dance"), timeout=20, what="a dance to a laptop's music")
+    move = moves(fake, "little-dance")[0]
+    assert check_move("little-dance", move["frames"], move["step_ms"]) is None  # within the body's reach and speed
+    assert widest(move, 2) >= 11.9 and widest(move, 0) >= 7.9, move  # 12 degrees side to side, the head up 8
+    assert not fake.someone
+    body_said(fake, program)
 
 
 def test_no_dance_on_stale_music_or_presence(fake, run):
