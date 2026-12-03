@@ -13,7 +13,9 @@ and dipping 1), and a body that holds a request to the rules body.md gives:
 It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a lamp does.
 Each takes a lamp's time, as lm sim's parts do: the body's own gestures lamp.testing.GESTURE_SECONDS, a move
 its frames, a say SAY_SECONDS and SAY_SECONDS_A_CHARACTER a character; none with ``fast``.
-A test drives the room (presence, activity, sound, music, air) and reads what a program did:
+The ears say the room's level every 100 ms (ears/level), its quiet as -55 dBFS; a test can have the next tenths
+be loud ones (a clap's one, talk's many, the lamp's own voice). A test drives the room (presence, activity,
+sound, music, air) and reads what a program did:
 ``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import math
 import random
 import threading
 import time
+from collections import deque
 from typing import Any
 
 from lamp.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
@@ -54,6 +57,7 @@ class FakeLamp(FakeBridge):
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
+        self.tenths: deque[tuple[float, bool]] = deque()  # the next ears/level windows: dB over the quiet, own voice
         self._room = threading.RLock()  # the room's state and its kept snapshot change together
         self.gestures: list[tuple[float, str, str, str]] = []  # (at, name, state, why)
         self._playing: dict[str, Any] | None = None  # {"name", "priority", "ended"}
@@ -124,6 +128,23 @@ class FakeLamp(FakeBridge):
     def clap(self, peak_db: float = -20.0) -> None:
         self.emit("ears/sudden", {"short": True, "loud_ms": 60, "ago_ms": 300, "peak_db": peak_db, "floor_db": -55.0})
 
+    def clap_level(self, over_db: float = 18.0, *, tenths: int = 1, own_voice: bool = False) -> None:
+        """A clap as ears/level hears it: the next tenth (or two) `over_db` over the quiet, then the quiet again;
+        with `own_voice`, as the lamp's own voice is marked."""
+        self.tenths.extend([(over_db, own_voice)] * tenths)
+
+    def loud_clap(self) -> None:
+        """A clap loud enough for ears/sudden too: its tenth in ears/level, and ears/sudden 300 ms after it began,
+        once lamp-ears has watched it, saying so (ago_ms)."""
+        self.clap_level(28.0)
+        threading.Timer(0.3, self.clap).start()
+
+    def talk(self, seconds: float, *, own_voice: bool = False) -> None:
+        """Talk beside the lamp as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
+        never back to the quiet between them (or the lamp's own voice, so marked)."""
+        syllables = (17, 22, 12, 19, 24, 9, 16, 21, 14, 8, 18, 23)
+        self.tenths.extend((syllables[i % len(syllables)], own_voice) for i in range(round(seconds * 10)))
+
     def set_voice(self, state: str) -> None:
         """The voice's state; turning into a conversation ends an unprompted move playing."""
         was, self.voice = self.voice, state
@@ -171,12 +192,16 @@ class FakeLamp(FakeBridge):
             if self.senses_quiet:
                 continue
             t = now - start
-            if self.music:  # a beat: a rise of loud_db at each beat, falling off over it
+            own = False
+            if self.tenths:  # a tenth a test set: a clap, talk, the lamp's own voice
+                over, own = self.tenths.popleft()
+                level = self.floor_db + over + random.uniform(-1, 1)
+            elif self.music:  # a beat: a rise of loud_db at each beat, falling off over it
                 phase = (t % self.beat_s) / self.beat_s
                 level = self.floor_db + self.loud_db * math.exp(-4 * phase) + random.uniform(-1, 1)
             else:
                 level = self.floor_db + random.uniform(-1, 1)
-            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": False}, keep=True)
+            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": own}, keep=True)
             if n % 5 == 0:
                 music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
                 self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
