@@ -1747,7 +1747,8 @@ class Lamp:
         a second connection for them). Needs `bus`, which only the owner
         gives in the app (an app's manifest asks it). Refused `no_grant`
         without it, `off` unless the lamp has LAMP_CONTROL_ROS=on, `rate`
-        with a `retry_ms` when this pairing already holds 4 ros connections."""
+        with a `retry_ms` when this pairing already holds as many ros
+        connections as the door allows one computer (16)."""
         reply = await self._act("ros", False)
         return dict(reply["ros"]) if isinstance(reply.get("ros"), dict) else {}
 
