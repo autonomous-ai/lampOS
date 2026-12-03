@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import multiprocessing
 import sys
+import time
 
 import pytest
 
@@ -63,8 +64,14 @@ def test_fork_children_each_name_their_own_light_and_give_back_only_it():
         before = len(here.recv())
         children[0][0].send("release")
         assert children[0][0].poll(20) and children[0][0].recv() == "released"
-        here.send("published")
-        after = here.recv()[before:]
+        # "released" means it went out, not that the bridge has read it yet: ask until it lands (h3's
+        # gate on ffb2560102 saw an empty list once in the full run).
+        after, deadline = [], time.monotonic() + 10
+        while not after and time.monotonic() < deadline:
+            here.send("published")
+            after = here.recv()[before:]
+            if not after:
+                time.sleep(0.05)
         # The first child's give-back names its own light only, never its sibling's live one.
         assert after and {payload["claim"]["source"] for _, payload in after} == {first}, after
     finally:
