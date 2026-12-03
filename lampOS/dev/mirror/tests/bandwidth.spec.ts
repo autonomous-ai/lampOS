@@ -114,7 +114,7 @@ test('16. Only what the page shows is read: a row is read while open, the camera
     const level = page.locator('.topic[data-topic="ears/level"]');
     await level.locator('.topic-head').click();
     await expect.poll(() => wire.reading()).toContain('ears/level');
-    await expect(level.locator('.preview')).toContainText('rms_db');
+    await expect(level.locator('.preview')).toContainText('level_db');
     await expect(level.locator('.rate')).toContainText('Hz');
     await level.locator('.topic-head').click();
     await expect.poll(() => wire.unsubscribes).toContain('ears/level');
