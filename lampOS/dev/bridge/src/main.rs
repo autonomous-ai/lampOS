@@ -12,7 +12,7 @@ use std::{
 use tokio::net::TcpListener;
 
 const USAGE: &str = "usage: lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root ABSOLUTE_DIR] \
-[--run ABSOLUTE_DIR] [--think-fast SOCKET]
+[--run ABSOLUTE_DIR] [--think-fast SOCKET] [--apps ABSOLUTE_DIR]
 
 Serves the lamp's bus topics and service sockets over Foxglove's WebSocket protocol
 (foxglove.websocket.v1, JSON) and Mirror (the kit's viewer), both on the one port, to anyone who
@@ -20,7 +20,9 @@ can reach it: there is no pairing and no grant.
   --bus-root    the bus (LAMP_BUS_ROOT, else /run/lampos-bus)
   --run         where the lamp's runtime folders are (/run): every service socket and the
                 eyes' sight file under it, as the product's units name them
-  --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)";
+  --think-fast  think/fast's socket (LAMP_BRIDGE_THINK_FAST, else RUN/lampos-tasks/think.sock)
+  --apps        where deployed apps live (LAMP_BRIDGE_APPS, else /var/lib/lampos-bridge/apps,
+                made 0700 on first use)";
 
 /// The environment's say over the think socket, below the flag's.
 const THINK_FAST_ENVIRONMENT: &str = "LAMP_BRIDGE_THINK_FAST";
@@ -31,6 +33,7 @@ struct Options {
     bus_root: Option<PathBuf>,
     run: PathBuf,
     think_fast: Option<PathBuf>,
+    apps: Option<PathBuf>,
 }
 
 impl Options {
@@ -42,6 +45,7 @@ impl Options {
             bus_root: None,
             run: PathBuf::from("/run"),
             think_fast: None,
+            apps: None,
         };
         let mut given = arguments.iter();
         while let Some(flag) = given.next() {
@@ -73,11 +77,25 @@ impl Options {
                 "--bus-root" => options.bus_root = Some(absolute()?),
                 "--run" => options.run = absolute()?,
                 "--think-fast" => options.think_fast = Some(absolute()?),
+                "--apps" => options.apps = Some(absolute()?),
                 other => return Err(format!("{other}: not an option of lamp-bridge")),
             }
         }
         options.address = SocketAddr::new(bind, port);
         Ok(Some(options))
+    }
+
+    /// Where deployed apps live: the flag, else `LAMP_BRIDGE_APPS`, else
+    /// the default.
+    fn apps(&self, environment: impl Fn(&str) -> Option<String>) -> PathBuf {
+        self.apps
+            .clone()
+            .or_else(|| {
+                environment(lamp_bridge::APPS_ENVIRONMENT)
+                    .map(PathBuf::from)
+                    .filter(|path| path.is_absolute())
+            })
+            .unwrap_or_else(|| PathBuf::from(lamp_bridge::DEFAULT_APPS))
     }
 
     fn sockets(&self, environment: impl Fn(&str) -> Option<String>) -> Sockets {
@@ -136,12 +154,25 @@ async fn run(options: Options) -> io::Result<()> {
         .await
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", options.address)))?;
     eprintln!(
-        "lamp-bridge: serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        "lamp-bridge {} ({}): serving http:// and ws:// on {} (foxglove.websocket.v1), bus {}, sockets under {}",
+        lamp_bridge::version::VERSION,
+        lamp_bridge::version::COMMIT,
         options.address,
         bus.root().display(),
         options.run.display()
     );
-    lamp_bridge::serve(listener, Config::new(bus, sockets), stopped()).await?;
+    let mut config = Config::new(bus, sockets);
+    config.apps.root = options.apps(|variable| env::var(variable).ok());
+    eprintln!(
+        "lamp-bridge: apps in {}{}",
+        config.apps.root.display(),
+        if config.apps.library.is_empty() {
+            " (no lamp library built in: deploy is refused)"
+        } else {
+            ""
+        }
+    );
+    lamp_bridge::serve(listener, config, stopped()).await?;
     eprintln!("lamp-bridge: stopped");
     Ok(())
 }
@@ -188,6 +219,15 @@ mod tests {
             PathBuf::from("/run/lampos-tasks/think.sock")
         );
         assert_eq!(parse(&["--help"]), Ok(None));
+        assert_eq!(
+            options.apps(|_| None),
+            PathBuf::from("/var/lib/lampos-bridge/apps")
+        );
+        let environment =
+            |variable: &str| (variable == "LAMP_BRIDGE_APPS").then(|| "/tmp/apps-env".to_owned());
+        assert_eq!(options.apps(environment), PathBuf::from("/tmp/apps-env"));
+        let flagged = parse(&["--apps", "/tmp/apps-flag"]).unwrap().unwrap();
+        assert_eq!(flagged.apps(environment), PathBuf::from("/tmp/apps-flag"));
     }
 
     #[test]
