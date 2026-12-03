@@ -24,6 +24,9 @@
 #   tools/virtual-lamp-docker.sh forget-session    (lamp stopped) clear the agent's conversation, keep its notes and memory
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)
 set -euo pipefail
+# The command this launcher is run as, in the tips it prints. A template that runs it from another folder (the template's scripts/lamp.sh runs it from .vendor/)
+# sets LAMPOS_PAIR_HINT to what the person types there ("scripts/lamp.sh pair"); unset, the tips name this file.
+hint="${LAMPOS_PAIR_HINT:-$0 pair}"; me="${hint% pair}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
 image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
 LOCAL_TAG=lampos-virtual:local
@@ -93,7 +96,7 @@ lamp=$!
   for _ in $(seq 1 600); do
     kill -0 "$lamp" 2>/dev/null || exit 0
     if line="$(docker exec lampos-virtual node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs 2>/dev/null)" && [ -n "$line" ]; then
-      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s pair` makes another):\n\n    %s\n\n' "$0" "$line"
+      printf '\n  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes; `%s` makes another):\n\n    %s\n\n' "$hint" "$line"
       exit 0
     fi
     sleep 1
