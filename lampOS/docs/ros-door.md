@@ -11,6 +11,12 @@ A paired computer may ask the lamp to speak the kit's way: **topics** with types
 
 `ros` is refused with: `no_hello` (before `hello`), `no_grant` (the pairing lacks `bus`), `off` (developer access is off, or the owner switched the layer off in the app), `rate` (more than 4 `ros` connections of this pairing at once, `retry_ms` when one frees), `bad_request` (a second `ros`, or a field it does not know). A refused `ros` leaves the connection a normal door connection.
 
+**What this means for tools** (h3's reading of `control`'s accept): the WebSocket subprotocol negotiated at the upgrade is our v1, not `foxglove.websocket.v1`, so Foxglove Studio and the kit's Mirror cannot connect here; only our SDKs do (they are the goal). The kit's browser `Origin` check is **not** copied: the door already has TLS and pairing. `ros::run` takes the same socket after the pairing proof, with the session's grants and limits; when it ends it takes the normal close path (leases released, run entries removed). The `bus` grant is checked at `ros` time, and the `private` flag is read again on each tick (a sensor topic goes silent and unlisted the moment the lamp turns private). The listener's `max_message_size` applies; the ping, idle and write timers are the ros writer's (T3).
+
+### On the app socket (an installed app)
+
+The app socket (`/run/lampos-apps/apps.sock`, `Lamp.connect_app`) takes the same op: `{"id": N, "op": "ros"}` after its `hello`, with **the manifest's grants** (so `bus` and any topic's own grant must be in the app's manifest). Everything else is as above; an app written for the ROS interface is packed, checked, pushed and published like any other (`lamp app check`, `lamp app pack`, `lamp app push`, the Store). `bus` is a new manifest grant name: the manifest reader (`lamp_skills::app_package`), `docs/apps.md`, the SDKs' `app check` and the Store's reader must all know it before an app can name it.
+
 ## Grants
 
 - **`bus`**: the whole layer; the owner can leave it out of a pairing or switch it off in the app, as for `camera`.
