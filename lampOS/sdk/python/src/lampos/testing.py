@@ -963,6 +963,10 @@ class FakeLamp:
         self.pin = pin_of(x509.load_pem_x509_certificate(cert).public_bytes(serialization.Encoding.DER))
         self.fp = self.pin[:16]
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        # No TLS 1.3 session tickets, as the lamp's door (server.rs acceptor): read by websockets'
+        # sync client on its reading thread while it writes the upgrade request, they lost that
+        # request now and then (the ROS connects that timed out, 3 Dec).
+        context.num_tickets = 0
         with tempfile.TemporaryDirectory() as folder:
             cert_path, key_path = os.path.join(folder, "c.pem"), os.path.join(folder, "k.pem")
             with open(cert_path, "wb") as file:
