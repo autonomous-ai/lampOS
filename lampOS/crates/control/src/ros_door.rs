@@ -192,7 +192,11 @@ pub struct ConnOps {
     waiting: Waiting,
     next: std::sync::atomic::AtomicU64,
     events: Mutex<Option<tokio::sync::mpsc::Receiver<Value>>>,
+    /// The readers of the in-process socket and its keepalive.
     tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// The door's own connection on the other end: it is let end (below),
+    /// never aborted, so the tail that gives back what the client held runs.
+    door: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl ConnOps {
@@ -235,6 +239,11 @@ impl ConnOps {
                     }
                 }
             }
+            // The door's end of the socket is gone (its refused-actions guard
+            // closed it, a revoke, the lamp stopping): an op still waiting
+            // would wait for ever, its sender held in this map. Dropping the
+            // senders ends each wait, answered `unavailable`.
+            routed.lock().expect("waiting").clear();
         });
         let tasks_asked =
             json!({"id": 0, "op": "subscribe", "events": ["task.progress", "task.done"]});
@@ -263,7 +272,8 @@ impl ConnOps {
             waiting,
             next: std::sync::atomic::AtomicU64::new(1),
             events: Mutex::new(Some(events)),
-            tasks: vec![reading, door, keepalive],
+            tasks: vec![reading, keepalive],
+            door: Some(door),
         })
     }
 
@@ -343,10 +353,39 @@ impl<F: FnMut()> Drop for Forget<F> {
     }
 }
 
+/// How long the door's own connection is given to end after its client's close.
+const CLOSE_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
 impl Drop for ConnOps {
+    /// The in-process connection is closed as any client closes, and the
+    /// door's own `connection()` is let run its tail: its entry in `open`
+    /// removed, its count in the door's, what its client still held (leases,
+    /// a mute, a say waiting) given back once it was the last. Aborting it
+    /// would skip that tail, and the client would be held as connected for
+    /// as long as the lamp runs.
     fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
+        use futures_util::SinkExt;
+        let tasks = std::mem::take(&mut self.tasks);
+        let door = self.door.take();
+        let writer = self.writer.clone();
+        let end = async move {
+            let _ = tokio::time::timeout(CLOSE_WITHIN, async {
+                let _ = writer.lock().await.close().await;
+            })
+            .await;
+            if let Some(door) = door {
+                let stop = door.abort_handle();
+                if tokio::time::timeout(CLOSE_WITHIN, door).await.is_err() {
+                    stop.abort();
+                }
+            }
+            for task in tasks {
+                task.abort();
+            }
+        };
+        // With no runtime to close it on, nothing runs the door's end either.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(end);
         }
     }
 }
@@ -450,5 +489,48 @@ mod tests {
         assert_eq!(told["quiet_max_s"], 120);
         assert_eq!(told["write_stall_s"], 10);
         assert_eq!(ok(&["bus".to_owned()])["caps"], told);
+    }
+
+    /// A door whose end of the socket goes while an op waits: the wait ends,
+    /// answered `unavailable`, and the next op is told so at once. (Held in
+    /// the map, the sender of the waiting op would keep it waiting for ever.)
+    #[tokio::test]
+    async fn an_op_waiting_when_the_doors_end_goes_is_answered_not_left_waiting() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let door = tokio::spawn(async move {
+            let mut socket = tokio_tungstenite::accept_async(ours).await.unwrap();
+            socket
+                .send(Message::text("{\"op\":\"welcome\"}"))
+                .await
+                .unwrap();
+            // The tasks' subscribe, then the op: read, answered by nothing.
+            let _ = socket.next().await;
+            let _ = socket.next().await;
+            drop(socket);
+        });
+        let (client, _) = tokio_tungstenite::client_async("ws://door/v1", theirs)
+            .await
+            .unwrap();
+        let ops = ConnOps::attach(client, tokio::spawn(async {}))
+            .await
+            .unwrap();
+        let answer = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            ops.op(json!({"op": "gesture", "name": "nod"})),
+        )
+        .await
+        .expect("the op was left waiting");
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert_eq!(answer["error"]["code"], "unavailable", "{answer}");
+        let again = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            ops.op(json!({"op": "gesture", "name": "nod"})),
+        )
+        .await
+        .expect("the next op was left waiting");
+        assert_eq!(again["error"]["code"], "unavailable", "{again}");
+        door.await.unwrap();
     }
 }
