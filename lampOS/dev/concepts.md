@@ -139,8 +139,8 @@ instant: give feedback first (a nod, a glow), then think.
 
 ## Think fast and think slow
 
-[Think fast](think-fast.md) returns text: nothing is said until you say it. [Think
-slow](think-slow.md) always goes to the lamp's own agent, never to one on a computer; its answer
+[Think fast](tutorials/08-think-fast.md) returns text: nothing is said until you say it. [Think
+slow](tutorials/09-think-slow.md) always goes to the lamp's own agent, never to one on a computer; its answer
 is the agent's report, not proof it worked.
 
 ```text

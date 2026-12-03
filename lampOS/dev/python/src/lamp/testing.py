@@ -1142,6 +1142,7 @@ class FakeAgent:
 APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
 APP_MOST_BYTES = 5 * 1024 * 1024
 APP_KEPT_LINES = 200
+APP_LINE_BYTES = 16 * 1024
 APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN = 1.0, 30.0, 30.0, 2.0
 # How an app is run: its entry as __main__, its folder and the lamp library first on its path
 # (python -I leaves out PYTHON* and the folder, as the bridge's own BOOT does).
@@ -1227,33 +1228,33 @@ class SimApps:
                 app = {"name": name, "kept": [], "process": None}
                 self._apps[name] = app
             app.update(entry=entry, always=restart == "always", state="stopped", pid=None, started=None,
-                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=0)
+                       restarts=0, last_exit=None, wanted=True, wait=APP_FIRST_WAIT, run=app.get("run", 0))
             self._say(app, "deployed", "bridge")
             self._start_now(app)
             return self._status(app)
 
     def _start(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
         with self._lock:
+            app = self._app(request)
             app.update(wanted=True, wait=APP_FIRST_WAIT)
             if app["process"] is None:
                 self._start_now(app)
             return self._status(app)
 
     def _stop(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
-        self._end(app, wanted=False)
         with self._lock:
+            app = self._app(request)
+            self._end(app, wanted=False)
             return self._status(app)
 
     def _remove(self, request: Any) -> dict[str, Any]:
-        app = self._app(request)
-        self._end(app, wanted=False)
         with self._lock:
+            app = self._app(request)
+            self._end(app, wanted=False)
             del self._apps[app["name"]]
-        shutil.rmtree(self.root / app["name"], ignore_errors=True)
-        self.bridge.remove_topic(f"apps/{app['name']}/log")
-        return {"name": app["name"], "removed": True}
+            shutil.rmtree(self.root / app["name"], ignore_errors=True)
+            self.bridge.remove_topic(f"apps/{app['name']}/log")
+            return {"name": app["name"], "removed": True}
 
     def _list(self, request: Any) -> list[dict[str, Any]]:
         with self._lock:
@@ -1301,8 +1302,10 @@ class SimApps:
         threading.Thread(target=self._watch, args=(app, process, app["run"], readers), daemon=True).start()
 
     def _read(self, app: dict[str, Any], pipe: Any, stream: str) -> None:
-        for raw in iter(pipe.readline, b""):
-            self._say(app, raw.decode("utf-8", "replace").rstrip("\n")[:16 * 1024], stream)
+        # Bound the read itself: a program may write forever without a newline. Like the
+        # bridge, split long lines into chunks instead of buffering and then discarding them.
+        for raw in iter(lambda: pipe.readline(APP_LINE_BYTES), b""):
+            self._say(app, raw.rstrip(b"\r\n").decode("utf-8", "replace"), stream)
         pipe.close()
 
     def _watch(self, app: dict[str, Any], process: subprocess.Popen, run: int, readers: list[threading.Thread]) -> None:
@@ -1331,7 +1334,8 @@ class SimApps:
         if self.bridge._closed.wait(wait):
             return
         with self._lock:
-            if app.get("state") == "restarting" and app["wanted"] and self._apps.get(app["name"]) is app:
+            if (app.get("state") == "restarting" and app["wanted"] and app["run"] == run
+                    and self._apps.get(app["name"]) is app):
                 app["restarts"] += 1
                 self._start_now(app)
 

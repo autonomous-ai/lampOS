@@ -1,18 +1,17 @@
-# See and listen to topics
+# Topics
 
 ## Background
 
-A topic is a named stream: **latest** keeps its newest value; **event** carries messages as they happen.
-Reading joint states does not move the lamp, and a kept value does not prove fresh motion.
+A topic is a named stream of messages. A **latest** topic keeps its newest value;
+an **event** topic carries messages only as they happen.
 
 ## Before you start
 
-Finish [Connect](01-connect.md). In Mirror, filter `body/joint_states` and open its row.
-This lesson only reads.
+Finish [Connect](01-connect.md). This step only reads: nothing moves.
 
 ## Read three samples
 
-Save as `02-topics.py`; run `.venv/bin/python 02-topics.py`.
+Save as `02-topics.py`; run `python 02-topics.py`.
 
 ```python
 import lamp
@@ -38,12 +37,10 @@ Sample 3 joints: 5
 Latest available: True
 ```
 
-Compare the raw JSON in Mirror’s Topics pane. Positions are radians from encoder
-centre (2048), ordered by the message’s `name` array. Mirror’s Lamp pane and
-`lamp.move` use degrees from standing with joint signs and offsets; converting raw
-radians alone will not match them.
+`listen` gives messages as they arrive; `latest` gives the kept value, or `None` when there is
+none. A wrong name raises `UnknownTopic`; a quiet topic raises `Timeout`.
 
-`UnknownTopic` or `Timeout` means you should check the bridge/body.
-`latest()` may return `None`; it does not create a measurement or retain event topics.
+Positions here are radians from each encoder's middle, in the order of the message's `name`.
+`lamp.move` and Mirror use degrees from standing instead.
 
-Next → [Say one word and request one nod](03-services.md)
+Next → [Services](03-services.md)

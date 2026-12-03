@@ -1,19 +1,18 @@
-# Make a small custom move
+# A move
 
 ## Background
 
-`lamp.move` takes degrees from standing and waits for the body’s completion report.
-The all-zero frame is standing; the body still enforces reach, speed and gesture rules.
+`lamp.move` plays your own frames, in degrees from standing, and waits until the body says it is done.
+All zeros is standing; the body still keeps its own limits of reach and speed.
 
 ## Before you start
 
-Finish [Reflex](05-reflex.md) and wait for its nod to finish. Check clear space and an
-awake lamp, standing fully (100% in the app): a partly standing lamp drops moves. A folded lamp stands up first, moving its whole arm, and may drop
-the first move. Complete setup before running; do not automatically resend a drop.
+Finish [A reflex](05-reflex.md) and let its nod end. Stand the lamp fully (100% in the app) with
+clear space around it: a partly standing lamp drops moves.
 
-## Turn three degrees and return
+## Turn three degrees and back
 
-Save as `06-move.py`; run `.venv/bin/python 06-move.py`.
+Save as `06-move.py`; run `python 06-move.py`.
 
 ```python
 import lamp
@@ -36,18 +35,13 @@ with lamp.connect(timeout=5):
 Body reported tutorial-turn complete
 ```
 
-Frames are `[head_pitch, head_roll, base_yaw, shoulder, elbow]`; positive pitch is up,
-positive yaw is the lamp’s right. Keep the other joints zero. These frames span two
-one-second intervals after beginning; startup can take longer. Moves must start/end
-at zero, last 1.5–10 seconds and fit body constraints. Pitch has limited reach and may clamp.
+- **A frame** is `[head pitch, head roll, base yaw, shoulder, elbow]`: positive pitch is up,
+  positive yaw is the lamp's right.
+- **A move** starts and ends at zero and lasts 1.5 to 10 seconds.
+- **The name** works like a filename: new frames under `tutorial-turn` replace the old ones.
+- **A drop** raises `ServiceError` with the body's reason; no answer in time raises `Timeout`.
+  Don't send it again by itself.
 
-Reuse `tutorial-turn` like a file name when editing: the name replaces the earlier move.
-`wait=True` waits for matching began/over events within 20 seconds, including admission.
-A drop raises `ServiceError` with the body’s reason; missing completion raises `Timeout`.
-`wait=False` reports delivery only. `lamp.gesture` offers the same waiting behavior for named gestures.
+`lamp.gesture("nod")` waits the same way for a named gesture.
 
-Watch the body and Mirror’s `body/gesture` row. A body report or drawing is not independent
-physical verification. If the move fails, stop; do not enlarge it, wake the lamp automatically,
-or resend to diagnose the refusal.
-
-Next → [Read camera and microphone data](07-camera-and-mic.md)
+Next → [Camera and microphone](07-camera-and-mic.md)

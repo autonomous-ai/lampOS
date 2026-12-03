@@ -1,16 +1,14 @@
-# Your first reflex: presence to nod
+# A reflex
 
 ## Background
 
-A reflex reacts to a message without a language model; this one runs on your laptop.
-Presence comes from sensors, not a named person or proof of attention.
+A reflex reacts to a message with no model in between: here, a nod when someone sits down.
+It runs on your laptop and listens to `room/presence`.
 
 ## Before you start
 
-Finish [Publish](04-publish.md). Use a lamp you may move, with clear space, standing fully (100% in the app): a partly standing
-lamp drops moves.
-Start the program, leave the desk until presence says empty, then return within 60 seconds.
-Stay away and quiet long enough for that transition; do not inject fake presence onto the lamp.
+Finish [Publish](04-publish.md). Stand the lamp fully (100% in the app) with clear space around
+it. Start the program, leave your desk until the lamp sees nobody, then come back within a minute.
 
 On `lm sim` nobody leaves or returns. Play the room in a second terminal, then start the program
 within 5 seconds:
@@ -23,7 +21,7 @@ done
 
 ## React once
 
-Save as `05-reflex.py`; run `.venv/bin/python 05-reflex.py`.
+Save as `05-reflex.py`; run `python 05-reflex.py`.
 
 ```python
 import time
@@ -63,17 +61,8 @@ Waiting for empty, then occupied (up to 60 seconds)
 One nod requested
 ```
 
-`lamp.run(main)` runs the program and ends it quietly on Ctrl-C, as a loop that waits should.
-The program ignores the startup value and requires a later false→true transition.
-Unknown presence is not empty. Two seconds without messages raises `Timeout`;
-continued messages without a transition end the wait after about 60 seconds.
+The first message is the kept value, so the program skips it and waits for a change from nobody
+to someone. Two seconds with no message raises `Timeout`; a minute with no change ends the wait.
+`lamp.run(main)` ends the program quietly on Ctrl-C.
 
-The reply confirms delivery only; observe the nod separately and wait for it to finish
-before starting another move. No automatic retry. Payload source age is unavailable
-through this API, so this is not a safety or identity gate.
-
-The dispatch target is under 100 ms from Python receiving the qualifying message to
-sending the nod request, excluding sensing, transport and motion. It is a target,
-not a device guarantee; see [verification](VERIFICATION.md).
-
-Next → [Make a small custom move](06-move.md)
+Next → [A move](06-move.md)

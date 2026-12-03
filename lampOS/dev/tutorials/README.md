@@ -1,39 +1,38 @@
-# Learn to build with your lamp
+# Tutorials
 
-For Part 1, follow the [start page’s setup](../README.md#1-set-up).
-For Part 2, begin with [Python lesson 1](01-connect.md), which includes setup.
-Both tracks need a compatible lamp with Connect SDK enabled and its bridge ready in Mirror.
+Three tracks, each a few minutes a step. [Set up](../README.md#1-set-up) first; with no lamp,
+`lm sim` is your lamp for Parts 1 and 3.
 
-## Part 1 — The lm command
+## Part 1: CLI
 
-1. [At a glance](cli/01-at-a-glance.md) — Find your lamp and check the connection.
-2. [Read topics](cli/02-topics.md) — Inspect the lamp’s streams and current values.
-3. [Call services](cli/03-services.md) — Send a request and read its reply.
-4. [Publish your own topic](cli/04-your-topic.md) — Send JSON on your own topic.
-5. [Move and light](cli/05-move-and-light.md) — Try a small motion and change the saved light colour.
-6. [Think fast](cli/06-think-fast.md) — Ask the chat model for one quick line.
-7. [Think slow](cli/07-think-slow.md) — Follow an agent task; see which agents a lamp can use.
-8. [Explore in Mirror](cli/08-mirror.md) — See the lamp, its topics and services in the browser.
+1. [At a glance](cli/01-at-a-glance.md): find your lamp, see what it has.
+2. [Topics](cli/02-topics.md): read what the lamp senses, live.
+3. [Services](cli/03-services.md): make it speak and nod.
+4. [Your topic](cli/04-your-topic.md): publish your own messages.
+5. [Move and light](cli/05-move-and-light.md): a move of your own, the ring's light.
+6. [Think fast](cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](cli/07-think-slow.md): a task for the lamp's agent.
+8. [Mirror](cli/08-mirror.md): watch the lamp live in your browser.
 
-## Part 2 — Python
+## Part 2: Physical Skills
 
-Use one folder and `.venv` for all nine lessons; [lesson 1](01-connect.md) sets them up.
-Save each complete Python block under its given filename and run it with `.venv/bin/python`.
+1. [Physical Skills on your lamp](skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](skills/02-first-skill.md): a pep talk with a nod and a warm light.
+3. [Proactive Skills](skills/03-proactive-skills.md): they start themselves.
+4. [Celebrate](skills/04-celebrate.md): say "I did it!" and it cheers.
+5. [Goodnight](skills/05-goodnight.md): you leave late at night; it dims and rests.
+6. [Plan my evening](skills/06-plan-my-evening.md): its agent plans your evening.
 
-1. [Connect and open Mirror](01-connect.md) — Open a connection and inspect its inventory.
-2. [See and listen to topics](02-topics.md) — Read three joint samples and a latest value.
-3. [Say one word and request one nod](03-services.md) — Distinguish playback outcome from delivery.
-4. [Publish your own topic](04-publish.md) — Read back your JSON with a fresh nonce.
-5. [Your first reflex](05-reflex.md) — Request one nod after an empty-to-occupied transition.
-6. [Make a small custom move](06-move.md) — Send three poses and wait for the body’s completion report.
-7. [Read camera and microphone data](07-camera-and-mic.md) — Inspect JPEG/PCM metadata without recording.
-8. [Ask the fast model](08-think-fast.md) — Get text without speaking it.
-9. [Follow a slow task](09-think-slow.md) — Follow optional progress to a final answer.
+## Part 3: Code your lamp
 
-Use a lamp you may operate, with clear space. Keep privacy settings unchanged.
-If a request fails, stop and check it; do not automatically repeat speech, motion or tasks.
+1. [Connect](01-connect.md): your first program.
+2. [Topics](02-topics.md): listen to the joints, read a kept value.
+3. [Services](03-services.md): say one word, request one nod.
+4. [Publish](04-publish.md): your own topic, read back.
+5. [A reflex](05-reflex.md): a nod when someone sits down.
+6. [A move](06-move.md): three poses, in degrees from standing.
+7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
+8. [Think fast](08-think-fast.md): a line from the lamp's chat model.
+9. [Think slow](09-think-slow.md): the agent's steps, then its answer.
 
-[Verification](VERIFICATION.md) records fixture and device results with their limits;
-it does not qualify every step on your current build. For more programs, see the
-[cookbook](../examples/README.md). Deployment and generated reference ship in the first
-release; the skills framework and simulator come later.
+Then [Part 4: Build full programs](../README.md#part-4-build-full-programs).
