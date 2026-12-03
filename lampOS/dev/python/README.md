@@ -96,7 +96,9 @@ don't resend in a loop.
 ## Light
 
 `with lamp.light("warm", 3):` holds a light until the block ends; `seconds=3` gives it back after
-three seconds. The newest light shows; another may outrank it. `light/drawn` is what the ring
+three seconds. Of two lights of the same priority, yours or another program's, the newest shows, and the older
+comes back when it ends. `glow.shown` is the ring's word when you asked, not kept up after: read
+`light/drawn` for what shows now. A light never given back lapses about 10 s after your program ends. `light/drawn` is what the ring
 shows; `light/state` is the person's own setting.
 
 ## Your own topics

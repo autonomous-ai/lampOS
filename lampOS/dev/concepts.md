@@ -86,9 +86,10 @@ body's guards. Reuse a move's name: new frames under it replace the move.
 
 ## The light
 
-Borrow the ring with `lamp.light()` and give it back; one never given back lapses a few seconds
-after your program ends. `Glow.shown` is `None` when the ring said nothing, as while the lamp
-talks. `light/drawn` is what the ring shows; `light/state` is the person's own light.
+Borrow the ring with `lamp.light()` and give it back; one never given back lapses about 10 s
+after your program ends. `Glow.shown` is the ring's word when you asked, not kept up after, and
+`None` when the ring said nothing, as while the lamp talks. Two programs asking alike: the newest
+shows, and the older comes back when it ends. `light/drawn` is what the ring shows; `light/state` is the person's own light.
 
 ```text
   your program                                THE RING
