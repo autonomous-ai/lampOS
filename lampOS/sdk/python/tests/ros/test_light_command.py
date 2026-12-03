@@ -1,7 +1,9 @@
-"""`light/request`, the one command topic (docs/ros-door.md "One command topic", not a bus
-topic, never listed by `lamp ls`): a publish on it is turned into the fake's own light claim,
-refused with a status frame (never just recorded) while the lamp is private, the connection
-staying open either way."""
+"""`light/request`: BOTH a service (colour/level/for_ms/pattern, answers {"sent": ...}) and the
+one command topic (docs/ros-door.md "One command topic", not a bus topic: a publish is the
+claim) — eighth's doc-vs-code (15:11) found the real allow-list has both, which fake3 had
+dropped to only the command topic. Listed under `lamp ls`'s services, never its topics. Both
+paths refuse with the same logic (private/asleep/pattern) while the lamp is private, the
+connection staying open either way."""
 
 from __future__ import annotations
 
@@ -44,15 +46,62 @@ def _claim(fake: FakeLamp) -> dict:
     }
 
 
-def test_light_request_is_not_a_listed_topic(tmp_path):
+def test_light_request_is_not_a_listed_topic_but_is_a_listed_service(tmp_path):
     async def go():
         async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
             ring = await _paired_keyring(fake, tmp_path)
             conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
             try:
                 assert "light/request" not in {t["topic"] for t in conn.topics()}
+                assert "light/request" in conn.services()
             finally:
                 await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_light_request_service_answers_sent_true():
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
+            with tempfile.TemporaryDirectory() as folder:
+                ring = await _paired_keyring(fake, folder)
+                conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+                try:
+                    answer = await asyncio.to_thread(
+                        conn.call, "light/request", {"colour": "orange", "level": 3, "for_ms": 5000}
+                    )
+                    assert answer == {"sent": True}
+                    deadline = time.monotonic() + 5
+                    drawn = None
+                    while time.monotonic() < deadline:
+                        drawn = await asyncio.to_thread(conn.latest, "light/drawn", timeout=1)
+                        if drawn == {"on": True, "colour": "orange", "level": 3}:
+                            break
+                        await asyncio.sleep(0.05)
+                    assert drawn == {"on": True, "colour": "orange", "level": 3}, drawn
+                finally:
+                    await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_light_request_service_refused_while_private():
+    """The same logic as the claim's publish (private/asleep/pattern): {"sent": false, ...},
+    never {"ok": ...} — the door's own wording for this one service, per h1."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
+            with tempfile.TemporaryDirectory() as folder:
+                ring = await _paired_keyring(fake, folder)
+                conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+                try:
+                    fake.state["lamp"]["private"] = True
+                    answer = await asyncio.to_thread(conn.call, "light/request", {"colour": "orange", "level": 3})
+                    assert answer["sent"] is False
+                    assert "private" in answer.get("why", "")
+                    assert isinstance(conn.topics(), list)  # the connection stays
+                finally:
+                    await asyncio.to_thread(conn.close)
 
     run(go())
 
@@ -67,7 +116,9 @@ def test_light_request_claim_shows_on_light_drawn():
                     claim = _claim(fake)
                     await asyncio.to_thread(conn.publish, "light/request", claim)
                     await asyncio.to_thread(conn.flush, timeout=3)
-                    for _ in range(50):
+                    deadline = time.monotonic() + 5
+                    drawn = None
+                    while time.monotonic() < deadline:
                         drawn = await asyncio.to_thread(conn.latest, "light/drawn", timeout=1)
                         if drawn == claim["light"]:
                             break

@@ -66,10 +66,11 @@ def test_the_fakes_topics_are_exactly_the_allow_lists():
         )
         for banned in NEVER_ALLOWED:
             assert banned not in fake_topics, f"{banned}: never allowed, but the fake has it"
-        # light/request is a command, not a service here: the toml's own [[service]] entry for it
-        # exists only for its op mapping, never meant to be advertised as a callable.
+        # light/request: BOTH a service (colour/level/for_ms/pattern, listed under ls's services)
+        # and the one command topic (a publish is the claim, never listed under topics).
         fake_services = {service["name"] for service in bridge.services.values()}
-        assert "light/request" not in fake_services
+        assert "light/request" in fake_services
+        assert "light/request" not in fake_topics
     finally:
         bridge.close()
 
@@ -87,12 +88,10 @@ def test_topic_grants_match_the_toml():
 
 
 def test_service_grants_match_the_toml():
+    """light/request is BOTH a [[service]] and a [[command]] in the toml (eighth's doc-vs-code,
+    15:11): the fake keeps both too, unlike fake3's drop of the service half."""
     allow = _allow()
     toml_services = {service["name"]: service.get("grant", "") for service in allow.get("service", [])}
-    commands = {each["name"] for each in allow.get("command", [])}
-    # light/request's [[service]] entry names its op mapping only (docs/ros-door.md "One command
-    # topic"): the fake, like the real door, never advertises it as a callable.
-    toml_services = {name: grant for name, grant in toml_services.items() if name not in commands}
     assert ROS_SERVICE_GRANTS == toml_services
 
 
@@ -187,6 +186,39 @@ def test_a_connection_without_a_grant_never_sees_or_reaches_what_it_gates(tmp_pa
                     await asyncio.sleep(0.02)
                 assert refused, "a guessed channel id for a hidden topic was not refused as unknown"
                 assert isinstance(conn.topics(), list)  # the connection stays usable
+            finally:
+                await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_a_pairing_without_camera_never_sees_camera_jpeg(tmp_path):
+    """blue's item 3: camera/jpeg (grant "camera") listed with no camera grant held. A separate,
+    narrowly-named test for it, past the general grant test above, since a reviewer looking for
+    this one specific privacy property should find it by name."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light", "speak"]) as fake:
+            ring = await _paired_keyring(fake, tmp_path)
+            conn = await asyncio.to_thread(_REAL_OPEN_DOOR, None, host=fake.host, port=fake.port, keyring=ring)
+            try:
+                assert "camera/jpeg" not in {t["topic"] for t in conn.topics()}
+            finally:
+                await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_a_pairing_with_camera_sees_camera_jpeg(tmp_path):
+    """The other side of the same property: holding the grant shows it, so the test above is
+    checking the grant, not a topic that is simply never built."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light", "speak", "camera"]) as fake:
+            ring = await _paired_keyring(fake, tmp_path)
+            conn = await asyncio.to_thread(_REAL_OPEN_DOOR, None, host=fake.host, port=fake.port, keyring=ring)
+            try:
+                assert "camera/jpeg" in {t["topic"] for t in conn.topics()}
             finally:
                 await asyncio.to_thread(conn.close)
 

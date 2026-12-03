@@ -45,12 +45,13 @@ if [ "$code" -ne 0 ]; then
   fail "ls" "$took" "exit $code: $out"
 else
   missing=""
-  for want in room/presence light/state body/joint_states voice/say body/mood; do
+  for want in room/presence light/state body/joint_states voice/say body/mood light/request; do
     case "$out" in *"\"$want\""*) ;; *) missing="$missing $want";; esac
   done
   case "$out" in
     *"voice/heard"*) fail "ls" "$took" "lists voice/heard: never allowed (docs/ros-door.md)" ;;
-    *"light/request"*) fail "ls" "$took" "lists light/request: it is a command topic, not a bus one" ;;
+    *'"topic": "light/request"'*|*'"topic":"light/request"'*)
+      fail "ls" "$took" "light/request under topics: it is a service and the one command topic, never a bus topic" ;;
     *) if [ -n "$missing" ]; then fail "ls" "$took" "missing:$missing"; else pass "ls" "$took"; fi ;;
   esac
 fi

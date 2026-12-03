@@ -63,8 +63,9 @@ export function parseArguments(args) {
 }
 
 // What "Add a computer" gives a program on this computer unless asked otherwise (`pair --grants a,b`): everything an app needs to drive the lamp, and NOT
-// the camera, the microphone or the speaker (those are asked for).
-export const PAIR_GRANTS = 'body,light,speak,speech,look,hear,sound,air,device,notes,skills';
+// the camera, the microphone or the speaker (those are asked for). `bus` (the ROS-style layer, docs/ros-door.md; LAMP_CONTROL_ROS=on in this container): the
+// virtual lamp could not be tried with it at all before (blue's item 6) — included here as ros-hello's own manifest already asks for it.
+export const PAIR_GRANTS = 'body,light,speak,speech,look,hear,sound,air,device,notes,skills,bus';
 export const PAIR_VALID_MS = 5 * 60 * 1000;   // a code lives five minutes, as on a real lamp (docs/control.md)
 const PAIR_NAME = /^[A-Za-z0-9._-]{1,32}$/;
 const PAIR_GRANT = /^[a-z]+(,[a-z]+)*$/;

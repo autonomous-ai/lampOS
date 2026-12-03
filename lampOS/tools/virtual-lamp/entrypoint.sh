@@ -23,6 +23,10 @@ IP="$(hostname -i | awk '{print $1}')"
 # --remote on. Nothing beyond this computer's loopback can reach the door (the launcher publishes it on 127.0.0.1 only), and the camera and the
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
+# The ROS-style layer (docs/ros-door.md), off on a real lamp by default: on here, so a pairing
+# with the `bus` grant (PAIR_GRANTS below, virtual-lamp.js) can try it against the virtual lamp,
+# not only the fake (blue's item 6: the virtual lamp could not be used with it at all before).
+export LAMP_CONTROL_ROS=on
 SIM=/opt/lampos/lampOS/sdk/js/examples/twin
 # The MuJoCo body renders in software (OSMesa/llvmpipe) and its numpy/BLAS start a thread per CPU: on a small Docker VM that is every CPU, 100 or more threads, and the voice's capture loop
 # waits behind them (stalls past the privacy reading's 50 ms, then "reference RecoveryExhausted", a restart). One thread each for the maths, two for the renderer, and the body 19 nicer than

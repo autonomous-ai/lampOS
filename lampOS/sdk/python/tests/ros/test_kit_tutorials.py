@@ -26,8 +26,10 @@ PROGRAMS = Path(__file__).parent / "kit_tutorials"
 GRANTS = ["bus", "look", "body", "light", "speak", "camera", "microphone", "hear", "air", "agent"]
 
 
-def kit_bridge():
-    """The bridge behind the fake door, as the kit's tutorials need it. lampos.testing's own `_ros_fake_bridge` is
+def kit_bridge(fake=None):
+    """The bridge behind the fake door, as the kit's tutorials need it (`fake`, unused here: only `lampos.testing`'s
+    own `_ros_fake_bridge` needs it, for light/request's private/asleep check; this monkeypatch replaces that
+    whole function with a plain kit bridge, which has no such concept). lampos.testing's own `_ros_fake_bridge` is
     quick (`fast=True`), and a quick FakeBody says body/joint_states never, so tutorial 02's three samples time out,
     and it has no think/slow (FakeAgent), so tutorial 09 cannot follow its task. Here: the kit's own, in a lamp's
     time (a say about 1 s, a move its frames, think slow a few seconds)."""
