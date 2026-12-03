@@ -340,48 +340,28 @@ document.getElementById('copy').addEventListener('click', async () => {
     return headPoint !== null;
   };
   window.twinHeadAt = (x, y) => onHead({ clientX: x, clientY: y }); // for the page's own tests and the hotspots' visuals
-  // One touch per press: `latched` from the press on the head until the pointer is up or cancelled (a browser that
-  // repeats a press, or a long-press menu, adds no second touch), and never two touches within 0.8 s.
-  let down = null;
-  let pet = null;
-  let latched = false;
-  let pressedId = null; // the pointer that made the press: another finger's release or cancel is not its release
-  let lastSent = 0;
-  const touch = (kind) => {
-    const now = Date.now();
-    if (now - lastSent < 800) return;
-    lastSent = now;
-    window.twinSend?.({ type: 'stim', id: now, name: 'touch', args: { kind } });
-  };
-  const finish = () => {
-    clearTimeout(pet);
-    if (down && Date.now() - down.at < 600) { if (down.point) ripple(down.point, 'tap'); touch('tap'); }
-    down = null;
-    latched = false;
-  };
+  // The press, hold and release are hotspots.js's (the thresholds are the real inputs': 0.6 s a pet, a quicker contact a
+  // tap); this block only says which spot the pointer is on, and draws the touch at once, before the lamp answers. The scene's
+  // own hotspots (the base button, ...) call `twinHotspots.press(spot, pointerId)` / `release(pointerId)` the same way.
+  let where = null; // where on the head the press landed
+  const hot = (await import(withToken('/hotspots.js'))).install(window, {
+    onPress: (spot) => { if (spot === 'head' && headPoint) { where = headPoint.clone(); ripple(where, 'press'); } },
+    onGesture: (spot, gesture) => { if (spot === 'head' && where) ripple(where, gesture === 'hold' ? 'pet' : 'tap'); },
+  });
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (latched || !onHead(event)) return;
-    latched = true;
-    pressedId = event.pointerId;
-    // The pointer stays this canvas's until it is up, even if it leaves the canvas first: the release is
-    // always seen, so the hold never stays latched (a lost release would block every later touch).
+    if (!onHead(event) || !hot.press('head', event.pointerId, event.clientX, event.clientY)) return;
+    // The pointer stays this canvas's until it is up, so the release is always seen and the hold is never left latched.
     try { renderer.domElement.setPointerCapture(event.pointerId); } catch { /* a pointer that is already gone */ }
-    down = { x: event.clientX, y: event.clientY, at: Date.now(), point: headPoint?.clone() };
-    if (down.point) ripple(down.point, 'press'); // the finger is felt at once, whatever the lamp answers
-    const where = down.point;
-    pet = setTimeout(() => { if (down) { down = null; if (where) ripple(where, 'pet'); touch('pet'); } }, 600);
   });
   renderer.domElement.addEventListener('pointermove', (event) => {
-    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) { down = null; clearTimeout(pet); }
+    hot.move(event.pointerId, event.clientX, event.clientY);
     // The pointer turns to a hand over the head (at most every 60 ms: a ray costs).
-    if (!down && event.timeStamp - hoverAt > 60) { hoverAt = event.timeStamp; const overHead = onHead(event); renderer.domElement.style.cursor = overHead ? 'pointer' : ''; lightSpot(overHead && pickSpot(event.clientX - view.getBoundingClientRect().left, event.clientY - view.getBoundingClientRect().top, view.clientWidth, view.clientHeight)); }
+    if (!hot.held() && event.timeStamp - hoverAt > 60) { hoverAt = event.timeStamp; const overHead = onHead(event); renderer.domElement.style.cursor = overHead ? 'pointer' : ''; lightSpot(overHead && pickSpot(event.clientX - view.getBoundingClientRect().left, event.clientY - view.getBoundingClientRect().top, view.clientWidth, view.clientHeight)); }
   });
-  renderer.domElement.addEventListener('pointerup', (event) => { if (event.pointerId === pressedId) finish(); });
-  renderer.domElement.addEventListener('pointercancel', (event) => { if (event.pointerId === pressedId) { down = null; finish(); } });
-  // A release outside the canvas, or the page losing focus mid-hold (a switched tab, a dialog), ends the hold too:
-  // no pet from a hold nobody is making, and the latch is let go.
-  window.addEventListener('pointerup', (event) => { if (latched && event.pointerId === pressedId) finish(); });
-  window.addEventListener('blur', () => { down = null; finish(); });
+  renderer.domElement.addEventListener('pointerup', (event) => { hot.release(event.pointerId); });
+  renderer.domElement.addEventListener('pointercancel', (event) => { hot.abort(event.pointerId); });
+  // A release outside the canvas ends the hold too; the page losing focus mid-hold is hotspots.js's `blur`.
+  window.addEventListener('pointerup', (event) => { hot.release(event.pointerId); });
   renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
