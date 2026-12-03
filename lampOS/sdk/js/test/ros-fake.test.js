@@ -138,11 +138,23 @@ test('a client may advertise and publish only under app/ or demo/; its topic is 
 });
 
 test('the control protocol is untouched: a plain connection still works beside a ros one', async (t) => {
-  const fake = await FakeLamp.start({ grants: ['light', 'speak'] });
+  const fake = await FakeLamp.start({ grants: ['light', 'speak', 'bus'] });
   t.after(() => fake.stop());
   const c = await rosConnection(fake);
   const plain = await fake.connect();
   await plain.say('hello');
   assert.deepEqual(fake.asked('say'), [{ text: 'hello' }]);
   assert.equal(c.ws.readyState, 1);
+});
+
+test('op ros needs the bus grant: a computer paired without it is refused no_grant, and the control protocol goes on', async (t) => {
+  const fake = await FakeLamp.start({ grants: ['light', 'speak'] });
+  t.after(() => fake.stop());
+  const lamp = await fake.connect();
+  await assert.rejects(lamp.send(lamp.nextId++, 'ros', {}), (error) => error.code === 'no_grant');
+  await lamp.say('still works');
+  assert.deepEqual(fake.asked('say'), [{ text: 'still works' }]);
+  const { connect } = await import('../src/ros/index.js');
+  const second = await fake.connect();
+  await assert.rejects(connect(second), (error) => error.code === 'no_grant');
 });
