@@ -5,7 +5,7 @@
 **Connect.** Join the organiser's LAN. Match `lamp-xxxx` to your lamp's label.
 Turn on **Connect SDK** in the app; in v1 it also enables the kit.
 Before handing out a lamp, the organiser sets it to stand at **full height (100%)** in the app.
-Install the library with the one line in [the start page](README.md#1-set-up),
+Install the library with the one line in [the start page](../dev/README.md#1-set-up),
 using its virtual environment setup. In that active environment:
 
 ```sh
@@ -64,6 +64,6 @@ card. Bring the lamp label, `lm --version`, `lm doctor` output and exact error.
 Do not send keys, camera/audio recordings or private task text.
 [Full runbook](HACKATHON.md) · [Start and tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md).
 **Deploy:** `lm deploy team.py`, then `lm apps` and `lm logs team`.
-See [v1 notes](RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
+See [v1 notes](../dev/RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
 The generated reference is included in v1.
 **Coming later:** skills framework and simulator.

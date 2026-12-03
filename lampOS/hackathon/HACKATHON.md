@@ -6,7 +6,7 @@ the skills framework and the simulator. No team needs those
 components for this track.
 
 **Teams:** keep the [one-page quick card](QUICKCARD.md) beside your laptop.
-See [v1 release notes](RELEASE.md) for included features and known limits.
+See [v1 release notes](../dev/RELEASE.md) for included features and known limits.
 
 ## Organisers · preparation card
 
@@ -87,7 +87,7 @@ separate local-network prompt too.
 card; open `http://lamp-xxxx.local:8765`, replacing the name with yours.
 
 **2–5 minutes:** make a working folder, then install the library with the one line
-in [the start page](README.md#1-set-up), using its virtual environment setup.
+in [the start page](../dev/README.md#1-set-up), using its virtual environment setup.
 Keep that environment active. Extract the starter ZIP as `examples/` in your
 working folder. `import lamp` and `lm` are unchanged.
 
@@ -141,7 +141,7 @@ body's refusal reason; `lamp.gesture("nod")` also waits. For temporary colour us
 ring, while `light/state` is the lasting setting. For your own topic,
 `lamp.publish("demo/score", {"points": 1}, latest=True)` keeps its newest value
 for later listeners. Tutorials 01–09 teach the core calls without requiring a deploy step.
-To run a finished program on the lamp, follow [Deploy in v1](RELEASE.md#deploy-a-program).
+To run a finished program on the lamp, follow [Deploy in v1](../dev/RELEASE.md#deploy-a-program).
 
 Ctrl-C ends local waiting; submitted motion, speech or
 remote work may continue. Stop programs before changing lamps.

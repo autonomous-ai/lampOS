@@ -9,7 +9,7 @@ the lamp. This first version brings the bridge, Mirror, the Python library and
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
 network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
 kit. Teams do not need shell access. The organiser's fallback is
-`sudo lamp-setup kit on` on the lamp; see the [runbook](HACKATHON.md).
+`sudo lamp-setup kit on` on the lamp.
 
 Install the library with the one line in [the start page](README.md#1-set-up),
 using its virtual environment setup. In that active environment:
@@ -40,8 +40,7 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Generated reference | Browse [topic fields and service shapes](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/reference). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `lm`. |
 
-The [quick card](QUICKCARD.md) has ten copyable calls. The
-[tutorials](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/tutorials)
+The [tutorials](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/tutorials)
 and [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples)
 provide complete programs.
 
