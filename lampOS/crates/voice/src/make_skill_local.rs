@@ -17521,6 +17521,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// (#8079, lamp-9adf 3 Dec 12:58): counts and flags, never words.
     #[test]
     fn an_answer_not_held_is_journaled_by_its_shape() {
+        // Its code needs the scripts' switch, as on the lamp.
+        lamp_c0a4_here(Some(true));
         let draft = morning_blue_answer("print(\"The Bitcoin price was checked.\")");
         assert_eq!(web_watch(&draft), None);
         assert_eq!(
@@ -17529,6 +17531,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
              false, a script that fetches: false, scripts: 1"
         );
         assert_eq!(not_a_web_watch("no files here"), "no skill files");
+        lamp_c0a4_here(None);
     }
 
     /// The guard beside it: the same draft whose script prints anything
