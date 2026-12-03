@@ -35,6 +35,9 @@ ok    lampos-kit 0.1.41 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
+**No lamp yet?** Run `lm sim` in a second terminal and export `LAMP` as it says: a simulated lamp
+for every step here, except `lm find` and Mirror.
+
 ## How your lamp works
 
 Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
