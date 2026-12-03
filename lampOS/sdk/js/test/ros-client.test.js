@@ -142,6 +142,20 @@ test('a publish the bridge refuses comes back as a status, and is never publishe
   assert.deepEqual(fake.ros.heard('body/joint_states'), []);
 });
 
+test('light/request is read as the door reads it: the flat colour and level fail the call with its words, the nested light is sent', async (t) => {
+  // The Reviewer's HOLD on #9546: the fake once answered any light request, so a fake-only run passed the flat form the lamp refuses.
+  const { ros } = await start(t);
+  for (const [request, words] of [
+    [{ colour: 'warm', level: 1, for_ms: 500 }, 'light is {on, colour, level}'],
+    [{ light: { on: false, colour: 'warm' } }, 'a light is asked for with a colour and a level, and lapses by itself'],
+    [{ light: { on: true, level: 2 } }, 'light.colour is one of the ten colours'],
+  ]) {
+    await assert.rejects(ros.call('light/request', request), (e) => e instanceof ServiceError && e.why === words);
+  }
+  assert.deepEqual(await ros.call('light/request', { light: { on: true, colour: 'warm', level: 1 }, for_ms: 500 }), { sent: true });
+  assert.deepEqual(await ros.call('light/request', { pixels: [[255, 128, 0]] }), { sent: true });
+});
+
 test('call() returns the reply; a failure is ServiceError; an unknown service is UnknownService; a slow one Timeout', async (t) => {
   const { fake, ros } = await start(t);
   fake.ros.service('voice/say', (r) => ({ outcome: 'spoken', text: r.text }));

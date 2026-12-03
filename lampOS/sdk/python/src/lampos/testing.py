@@ -696,33 +696,51 @@ def _ros_fake_bridge(fake: Any = None) -> Any:
     bridge.add_service("body/gaze", gaze)
 
     def light_request(request: Any) -> dict[str, Any]:
-        # The service side of light/request (eighth's doc-vs-code, restored after fake3 dropped
-        # it): colour/level/for_ms/pattern, flat, the same refusal logic as the claim's publish
-        # (`FakeLamp._ros_light_claim`), answering {"sent": true/false}, never {"ok": ...} (the
-        # door's own wording for this one, per h1).
+        # The service side of light/request, read as the door's own parser reads it
+        # (crates/control/src/ros/services.rs, `light_op`): `light` {on, colour, level} with an
+        # optional `pattern`, or `pixels`/`rgb`; `for_ms` 10 s unless given, 30 s at most. A request
+        # the door cannot read fails the call with the door's words (serviceCallFailure); the flat
+        # {"colour", "level"} is one of those, as on the lamp (the Reviewer's HOLD on #9546). A lamp
+        # that cannot show it now answers {"sent": false, "why"}, as the claim's publish does
+        # (`FakeLamp._ros_light_claim`); else {"sent": true}, never {"ok": ...}.
         if not isinstance(request, dict):
-            return {"sent": False, "why": "a light request is an object"}
+            raise ValueError("a light request is a JSON object")
+        if "pixels" in request:
+            pixels = request["pixels"]
+            if not (isinstance(pixels, list) and all(
+                isinstance(each, list) and len(each) == 3
+                and all(isinstance(part, int) and 0 <= part <= 255 for part in each) for each in pixels
+            )):
+                raise ValueError("pixels are lists of [r, g, b] of 0 to 255")
+            shown = None  # the ring's own drawing of pixels or rgb is not modelled on light/drawn
+        elif "rgb" in request:
+            shown = None
+        else:
+            light = request.get("light")
+            if not isinstance(light, dict):
+                raise ValueError("light is {on, colour, level}")
+            if light.get("on") is False:
+                raise ValueError("a light is asked for with a colour and a level, and lapses by itself")
+            colour = light.get("colour")
+            if not isinstance(colour, str):
+                raise ValueError("light.colour is one of the ten colours")
+            pattern = request.get("pattern")
+            if isinstance(pattern, dict):
+                pattern = pattern.get("kind")
+            shown = {"on": True, "colour": colour, "level": light.get("level", 3)}
+            if isinstance(pattern, str):
+                shown["pattern"] = pattern
         if fake is not None:
             if fake.state["lamp"]["private"]:
                 return {"sent": False, "why": "the lamp is private"}
             if fake.state["lamp"]["asleep"]:
                 return {"sent": False, "why": "the lamp is asleep"}
-        pattern = request.get("pattern")
-        least, why = PATTERN_LEAST_LEVEL.get(pattern, (1, ""))
-        level = request.get("level", least)
-        if not isinstance(level, (int, float)) or level < least:
-            return {"sent": False, "why": why or "level: too low for this pattern"}
-        colour = request.get("colour")
-        if not isinstance(colour, str):
-            return {"sent": False, "why": "colour is required"}
-        for_ms = request.get("for_ms", 10_000)
-        if not isinstance(for_ms, (int, float)):
-            return {"sent": False, "why": "for_ms is a number of milliseconds"}
-        for_ms = max(1, min(30_000, for_ms))  # the spec's own clamp: 10 s default, 30 s at most
-        shown = {"on": True, "colour": colour, "level": level}
-        if pattern:
-            shown["pattern"] = pattern
-        bridge.emit("light/drawn", shown, keep=True)
+        if shown is not None:
+            least, why = PATTERN_LEAST_LEVEL.get(shown.get("pattern"), (1, ""))
+            level = shown["level"]
+            if not isinstance(level, (int, float)) or level < least:
+                return {"sent": False, "why": why or "level: too low for this pattern"}
+            bridge.emit("light/drawn", shown, keep=True)
         return {"sent": True}
 
     bridge.add_service("light/request", light_request)
