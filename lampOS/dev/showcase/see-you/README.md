@@ -23,6 +23,12 @@ To see it at once:
 python main.py --now
 ```
 
+On `lm sim`, leave from a second terminal:
+
+```sh
+lm pub room/stood_up '{"sitting_s": 3000, "side": "right"}'
+```
+
 ## The code
 
 ```python
