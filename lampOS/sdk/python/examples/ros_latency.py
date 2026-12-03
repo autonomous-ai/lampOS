@@ -13,7 +13,7 @@ Each run connects fresh and measures, in milliseconds:
   readback     a message published on demo/latency/probe by one connection, until a second connection reads it
 
 Then, per metric over the runs: min, median and max (a metric with no value in a run, a topic that says nothing,
-is left out of that run). Nothing here moves the lamp but the glow, and the pairing needs the grants `bus`, `light`
+is left out of that run). Nothing here moves the lamp but the glow, and the pairing needs the grants `bus`, `look` (for room/presence), `light`
 (and `speak` with --speak): `lamp pair CODE --pin PIN --host HOST` first. On a fake: `lamp fake --ros`.
 """
 
