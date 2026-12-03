@@ -34,6 +34,9 @@ struct Held {
 
 pub struct Ring {
     requests: Subscriber,
+    /// The person's own light (`light/command`, the executive's: "make the light blue"): lasting, the ring rests in it when no claim holds.
+    commands: Subscriber,
+    person: Option<Light>,
     marks: Subscriber,
     drawn: Publisher,
     state: Publisher,
@@ -57,6 +60,8 @@ impl Ring {
     pub fn on(bus: &Bus) -> io::Result<Ring> {
         Ok(Ring {
             requests: bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?,
+            commands: bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?,
+            person: None,
             marks: bus.subscribe_typed(RingMark::TOPIC, SOURCE, RingMark::TYPE)?,
             drawn: bus.publisher("light/drawn", Kind::Latest, SOURCE)?,
             state: bus.publisher(Light::TOPICS[1], Kind::Latest, SOURCE)?,
@@ -81,6 +86,11 @@ impl Ring {
     /// One look: take what came, draw, say it. Never waits long.
     pub fn step(&mut self, clock_id: &str) -> io::Result<()> {
         let now = lamp_ipc::monotonic_us();
+        while let Some(message) = self.commands.recv(Duration::from_millis(1))? {
+            if let Ok(light) = message.parse::<Light>() {
+                self.person = Some(light);
+            }
+        }
         while let Some(message) = self.requests.recv(Duration::from_millis(2))? {
             let Ok(request) = message.parse::<LightRequest>() else {
                 continue;
@@ -118,6 +128,7 @@ impl Ring {
             .held
             .as_ref()
             .map(|h| h.request.light.clone())
+            .or_else(|| self.person.clone())
             .unwrap_or_else(rest);
         // The pattern moves a light the asker did not draw pixel by pixel
         // (its `pixels` are "at rest, without a pattern": arbitration.rs).
