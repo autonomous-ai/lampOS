@@ -40,8 +40,9 @@ say is said only when it answers `spoken` (else `dropped`, `expired`, `refused` 
 ## Kept values are not event history
 
 A `latest` topic gives a new listener its newest value at once; an `event` topic only what comes
-next, so listen first. Yours is an event unless `latest=True`; an event topic of yours leaves the
-bridge about 10 s after its last publisher.
+next, so listen first: `lamp.latest()` of an event topic is `None`. Yours is an event unless
+`latest=True`; an event topic of yours leaves the bridge about 10 s after its last publisher.
+Which kind each topic is: the [reference](reference/topics.md).
 
 ```text
                              time ──▶                    │ you start listening
@@ -66,7 +67,8 @@ Treat no fresh presence as unknown, never as nobody.
   lamp.latest("room/presence") ──▶ {"someone": true}   kept, not now
 
   FRESH:    new ones keep coming. lamp.listen("room/presence", timeout=3) raises Timeout if not
-  STAMPED:  a message's stamp.at_us against expression/state's, the lamp's clock now
+  STAMPED:  where a message has a stamp (room/presence has none): its stamp.at_us against
+            expression/state's, the lamp's clock now
 ```
 
 ## Motion and refusal
@@ -86,9 +88,10 @@ body's guards. Reuse a move's name: new frames under it replace the move.
 
 ## The light
 
-Borrow the ring with `lamp.light()` and give it back; one never given back lapses a few seconds
-after your program ends. `Glow.shown` is `None` when the ring said nothing, as while the lamp
-talks. `light/drawn` is what the ring shows; `light/state` is the person's own light.
+Borrow the ring with `lamp.light()` and give it back; one never given back lapses about 10 s
+after your program ends. `Glow.shown` is the ring's word when you asked, not kept up after, and
+`None` when the ring said nothing, as while the lamp talks. Two programs asking alike: the newest
+shows, and the older comes back when it ends. `light/drawn` is what the ring shows; `light/state` is the person's own light.
 
 ```text
   your program                                THE RING
@@ -235,6 +238,7 @@ try those on a lamp.
 
   THE SIMULATED LAMP
      has      room/presence, voice/say, body/mood and body/gesture, the ring's word on lights,
-              think fast and think slow, with made-up answers
-     has not  a camera, ears or motion, lm deploy, Physical Skills: nothing moves or speaks
+              think fast and think slow, with made-up answers; lm deploy, run on your laptop
+     has not  a camera, ears or motion, Physical Skills: nothing moves or speaks, and a busy
+              body never drops: two moves at once both play
 ```

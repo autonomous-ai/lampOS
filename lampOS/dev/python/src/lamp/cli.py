@@ -734,6 +734,8 @@ def _sim(args: argparse.Namespace) -> int:
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
     testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
+    if not args.fast:
+        testing.presence_said(bridge)  # fresh every second, as a lamp's is
     at = f"127.0.0.1:{bridge.port}"
     try:
         if args.json:

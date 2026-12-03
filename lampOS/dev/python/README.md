@@ -44,7 +44,7 @@ the ring shows it: True
 | `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model; `persona=False` for a plain model call |
 | `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes, then its answer; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
-| `lamp.latest(topic)` | A topic's kept value |
+| `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `lamp.flush()` | Waits until all published so far has gone out |
 | `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy` |
@@ -59,7 +59,8 @@ the ring shows it: True
 |---|---|
 | the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
 | `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `refused`, `muted`) |
-| a gesture the body hasn't, a frame past a joint's reach, a colour or level the ring hasn't | `ValueError` at once, nothing sent |
+| a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
+| a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
 | a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
 | a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
 | no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
@@ -73,10 +74,11 @@ All of them but `ValueError` are a `lamp.LampError`.
 | frames | each `[head pitch, head roll, base yaw, shoulder, elbow]`, degrees from standing (pitch up, yaw to the lamp's right); the first and the last all 0 |
 | step | `step_ms` between frames: 40 to 1000 ms, 600 unless given |
 | length | (frames − 1) × step: 1.5 to 10 s overall |
-| name | 1 to 32 of a-z, 0-9, - and _; reuse it: the body keeps 64 names until it restarts |
+| name | 1 to 32 of a-z, 0-9, - and _; unless given, your program's (`peek.py`: `peek`); reuse it: the body keeps 64 names until it restarts |
 
-The body keeps each joint within its reach; this lamp's is in `body/limits`, and a frame past it
-is refused before anything is sent. To give way to talk, ask as a skill:
+The body keeps each joint within its reach; this lamp's is in `body/limits`. A frame past it
+plays only as far as the joint reaches, with a warning; where `body/limits` gives a joint a
+`reach`, such a frame is refused before anything is sent. To give way to talk, ask as a skill:
 `lamp.move(frames, priority="skill", source="skill:my-show")`.
 
 | Gesture | About | What it looks like |
@@ -94,7 +96,9 @@ don't resend in a loop.
 ## Light
 
 `with lamp.light("warm", 3):` holds a light until the block ends; `seconds=3` gives it back after
-three seconds. The newest light shows; another may outrank it. `light/drawn` is what the ring
+three seconds. Of two lights of the same priority, yours or another program's, the newest shows, and the older
+comes back when it ends. `glow.shown` is the ring's word when you asked, not kept up after: read
+`light/drawn` for what shows now. A light never given back lapses about 10 s after your program ends. `light/drawn` is what the ring
 shows; `light/state` is the person's own setting.
 
 ## Your own topics
