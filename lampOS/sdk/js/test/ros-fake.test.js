@@ -113,7 +113,7 @@ test('a client may advertise and publish only under app/ or demo/; its topic is 
   await c.until(() => c.frames.some(sentAs('advertiseServices')));
   c.ws.send(JSON.stringify(wire.clientAdvertise([
     { id: 1, topic: 'body/joint_states', kind: 'latest' },
-    { id: 2, topic: 'light/request' },
+    { id: 2, topic: 'voice/said' },
     { id: 3, topic: 'app/hello/count', kind: 'latest' },
     { id: 4, topic: '../x' },
   ])));

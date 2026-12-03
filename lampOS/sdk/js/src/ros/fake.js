@@ -7,8 +7,9 @@
 //   fake.ros.service('voice/say', (request) => ({ outcome: 'spoken' }));
 //   fake.ros.calls('voice/say')                                     // what was called, oldest first
 //
-// Rules a real door keeps and this fake keeps too: a client may advertise and publish only under `app/` or `demo/` (anything else is
-// refused with an error `status`, never published); a subscribe to a channel that does not exist is refused with `status`; a
+// Rules a real door keeps and this fake keeps too: a client may advertise and publish only under `app/` or `demo/`, and on `light/request` (the
+// ring's asking, which the door routes to the light op); anything else is refused
+// with an error `status`, never published; a subscribe to a channel that does not exist is refused with `status`; a
 // service that is not offered fails with `serviceCallFailure`.
 import * as wire from './wire.js';
 
@@ -21,6 +22,7 @@ export const DEFAULT_TOPICS = Object.freeze({
   'voice/heard': ['lamp_msgs/Speech', 'event', null],
   'voice/said': ['lamp_msgs/Speech', 'event', null],
   'voice/state': ['lamp_msgs/VoiceState', 'latest', { state: 'idle' }],
+  'light/request': ['lamp_msgs/LightRequest', 'event', null],
 });
 
 export const DEFAULT_SERVICES = Object.freeze(['dev/echo', 'voice/say', 'body/mood', 'body/gaze', 'light/request', 'think/fast', 'think/slow']);
@@ -118,7 +120,7 @@ export class RosBridge {
     } else if (op.op === 'advertise') {
       for (const channel of op.channels) {
         if (channel.encoding !== 'json') { this.status(ws, wire.STATUS_ERROR, `channel ${channel.id}: only json is taken, not ${channel.encoding}`); continue; }
-        if (!OWN.test(channel.topic)) { this.status(ws, wire.STATUS_ERROR, `${channel.topic}: a program may use only app/<name>/... or demo/...`); continue; }
+        if (!OWN.test(channel.topic) && channel.topic !== 'light/request') { this.status(ws, wire.STATUS_ERROR, `${channel.topic}: a program may use only app/<name>/... or demo/...`); continue; }
         if (session.own.has(channel.id)) { this.status(ws, wire.STATUS_ERROR, `channel ${channel.id} is advertised already`); continue; }
         session.own.set(channel.id, channel.topic);
         this.addTopic(channel.topic, 'json', channel.kind === 'latest' ? 'latest' : 'event');
