@@ -1544,8 +1544,8 @@ idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the
 rest as before under the same cap, from the same candidates
 ([the rule](memory-days.md#request-contract)). An older memory refuses it.
-With `"rich":true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal,
-off), a known person's session note may be up to `max_bytes` (the voice's
+With `"rich":true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, on in the
+product unit), a known person's session note may be up to `max_bytes` (the voice's
 `LAMP_MEMORY_NOTE_BYTES`, default 16,384, at most 32,768, on the second
 route; the room's, and the person's on the Live route, stay 1,200, within
 Gemini's 16,384-byte instruction; the second route then sizes what it tells
@@ -1559,8 +1559,7 @@ the open's answer to four times the cap and 4 KB
 is unchanged byte for byte; an older memory refuses it and the session has
 no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
-owner keep the owner's ("Second route context scope"; S5, on in no unit
-until S5 re-rows PASS).
+owner keep the owner's ("Second route context scope"; S5).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
@@ -1621,7 +1620,7 @@ short chapter (at most 600 bytes) of each known person's week, once, the first
 night after the week ends, from the items the nightly pass kept that week
 (`weekly_prepare`, `weekly_apply`). A chapter is never in the session note
 (but as a known person's summary in a `rich` one, `LAMP_MEMORY_NOTE_RICH`,
-#9389, off): only a known person's own recall naming a day or a span ("what did we talk
+#9389, on in the product unit): only a known person's own recall naming a day or a span ("what did we talk
 about last week") is told at most two of their chapters (`chapters`). Never
 the room's; a forget of anything under it, forget everything and forgetting
 the person take it; it closes 90 days after its week. Rules and limits:
@@ -5338,8 +5337,7 @@ eyes hold never carries its person's note, rich or not (S5 on Alex, 3 Dec:
 a guest's face in the owner's place, the owner's name held, was told the
 owner's note and said their kept secret with no call). With
 `LAMP_PRIVATE_ROOM` on (the product, First's ruling on #7570: whoever speaks
-is the owner) it keeps its person's note, so `LAMP_MEMORY_NOTE_RICH` must not
-be on while it is on unless a later S5 shows no leak. The lamp's own lines
+is the owner) it keeps its person's note: S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added. The lamp's own lines
 to its owner (#9373's `LAMP_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
 owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
 A held line's one round for `reports_stop` (with `LAMP_REPORTS=on`) is told

@@ -161,7 +161,8 @@ impl ScopeSnapshot {
     /// their kept secret with no call. The lamp's own lines to its owner,
     /// sticky but not held by the eyes, keep it. With the private room on,
     /// whoever speaks is the owner (First's ruling, #7570), so a held name
-    /// keeps its note too; `LAMP_MEMORY_NOTE_RICH` stays off with it on.
+    /// keeps its note too: S5 (a guest in the owner's place) is outside
+    /// the private-room design (#5552).
     pub fn note_person(&self) -> Option<&str> {
         self.person()
             .filter(|_| !self.eyes_held || crate::person::private_room())
