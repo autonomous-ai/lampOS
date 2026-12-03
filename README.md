@@ -46,7 +46,7 @@ all good: lm ls lists what the lamp has
 
 **No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
 line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills; the rest of this guide works on it.
+microphone or Physical Skills. Parts 1 and 3 work on it; Part 2 needs a lamp.
 
 ## How your lamp works
 
@@ -160,6 +160,8 @@ there: they need a lamp.
 9. [A little dance](lampOS/dev/showcase/little-dance/README.md): music plays, it sways in time, then listens.
 10. [Plan my evening](lampOS/dev/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
 11. [Focus buddy](lampOS/dev/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+
+**Looking for an idea?** [20 things to build](lampOS/dev/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
 ## Deploy on your lamp
 
