@@ -93,7 +93,8 @@ The `lm` command: no code, about 5 minutes each.
 
 ## Part 2: Code
 
-Python, step by step: each step does in code what its CLI twin did.
+Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
+language: others talk to the lamp's bridge directly (WebSocket, JSON).
 
 1. [Connect](tutorials/01-connect.md): your first program.
 2. [Topics](tutorials/02-topics.md): listen to the joints, read a kept value.
