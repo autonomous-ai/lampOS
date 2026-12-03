@@ -1723,6 +1723,33 @@ class Lamp:
         reply = await self._act("agent.task", False, text=text)
         return {"task": reply.get("task"), "engine": reply.get("engine")}
 
+    async def think_fast(self, text: str, system: str | None = None) -> str:
+        """A short answer from the lamp's chat model (`think.fast`): `text` is
+        what to ask (1 to 8192 bytes), `system` how to answer (at most 4096
+        bytes); the reply is the answer's text. Needs agent, which only the
+        owner gives in the app; refused `off` when the lamp has no think
+        socket (LAMP_TASKS_THINK), `busy`, `refused` when the model won't
+        answer, `unavailable` when it can't be reached; at most 6 a minute and
+        200 a day. The model, key and endpoint are the lamp's."""
+        reply = await self._act("think.fast", False, text=text, system=system)
+        return reply["text"]
+
+    # The ROS-style session (docs/ros-door.md, "Connecting").
+
+    async def ros(self) -> dict:
+        """Ask the lamp to switch THIS connection to its ROS-style session:
+        the reply is `{"protocol": "foxglove.websocket.v1", "grants": [...],
+        "caps": {...}}` (`topics` and `services`, counts, when the lamp says
+        them). After it the connection carries Foxglove's WebSocket frames
+        and no door op, so this `Lamp` is not used for door ops again (open
+        a second connection for them). Needs `bus`, which only the owner
+        gives in the app (an app's manifest asks it). Refused `no_grant`
+        without it, `off` unless the lamp has LAMP_CONTROL_ROS=on, `rate`
+        with a `retry_ms` when this pairing already holds as many ros
+        connections as the door allows one computer (16)."""
+        reply = await self._act("ros", False)
+        return dict(reply["ros"]) if isinstance(reply.get("ros"), dict) else {}
+
     async def stop(self) -> dict:
         reply = await self._act("stop", False)
         if self._following is not None:
