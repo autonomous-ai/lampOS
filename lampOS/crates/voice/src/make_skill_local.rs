@@ -221,7 +221,9 @@ fn net_told() -> String {
          reads back for the person's yes. A request that needs it, whenever it runs, is answered \
          with one line and no blocks: {needs_net} and what it looks up, in a few plain words \
          (\"{needs_net} the weather forecast\"); never {cannot} for it, and never a say telling \
-         the person to look it up themselves.",
+         the person to look it up themselves. A watch on it, to be told when a web value passes \
+         a mark (\"tell me when Bitcoin drops under ninety thousand\"), is such a request too: \
+         the same one line, with the mark (\"{needs_net} the Bitcoin price, under 90000\").",
         needs_net = crate::make_no_cannot::NEEDS_NET,
         cannot = made_skill::CANNOT,
     )
@@ -243,9 +245,12 @@ fn net_code_told() -> String {
          plain line when the fetch fails), and the lamp's agent that ran it ends with that in a \
          sentence or two, which the lamp says when the person is there. Only a skill the \
          person's words start may have \"speak\" too and say what it found with lamp.say, then \
-         print only \"{said}\", so the agent ends with a dash and it is heard once. Never \
-         {cannot} for it, never {needs_net} for it, and never a say telling the person to look \
-         it up themselves.",
+         print only \"{said}\", so the agent ends with a dash and it is heard once. A watch on \
+         it, to be told when a web value passes a mark (\"tell me when Bitcoin drops under \
+         ninety thousand\"), is such a skill on a clock trigger that repeats it: its script \
+         fetches the value, compares it with the mark and prints a line only once it has passed \
+         it. Never {cannot} for it, never {needs_net} for it, and never a say telling the \
+         person to look it up themselves.",
         net = crate::skill_task_yes::NET.0,
         said = NET_CODE_SAID,
         needs_net = crate::make_no_cannot::NEEDS_NET,
@@ -6713,6 +6718,28 @@ pub(crate) mod tests {
             "{told}"
         );
         assert!(told.contains("\"notes\" when it keeps"), "{told}");
+    }
+
+    /// #8079 (lamp-b028 and lamp-9adf, 3 Dec 21:28-22:06): "tell me when
+    /// <coin> drops under <mark>" came back from DeepSeek as no web watch
+    /// (no skill files, or a trigger with no net and no fetch), so the make
+    /// fell back to the agent's own skill. Both prompts tell the watch: the
+    /// internet line with its mark where the agent looks it up, a clock
+    /// skill whose code fetches and compares where its code reaches the web.
+    #[test]
+    fn a_watch_on_a_web_value_is_told_on_both_web_prompts() {
+        let told = net_told();
+        assert!(
+            told.contains("A watch on it, to be told when a web value passes"),
+            "{told}"
+        );
+        assert!(told.contains("the Bitcoin price, under 90000"), "{told}");
+        let told = net_code_told();
+        assert!(
+            told.contains("on a clock trigger that repeats it"),
+            "{told}"
+        );
+        assert!(told.contains("compares it with the mark"), "{told}");
     }
 
     /// #7679 (`LAMP_MAKE_QUEUE`): a make waiting its turn while a busy room

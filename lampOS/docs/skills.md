@@ -7876,7 +7876,17 @@ the same code for both writers.
   again as a watch on the clock`), refused as the lamp's timer only when
   answered so again. A `cannot:` reminder with no such trigger before it
   ("remind me at 5 pm to call the bakery") is the lamp's own timer exactly
-  as before. **DeepSeek's watch written as code is its `internet:` line
+  as before. **Both web prompts tell the watch itself (#8079, 3 Dec).** On
+  lamp-b028 (Hermes) and lamp-9adf (OpenClaw), 17889, "tell me when <coin>
+  drops under <mark>" came back from DeepSeek as no web watch (no skill
+  files, or a trigger with no `net` and no fetch), so the make fell back to
+  the agent's own skill. The web prompts named a price but not a watch on
+  it. `make_skill_local::net_told` now asks for the `internet:` line with
+  its mark ("internet: the Bitcoin price, under 90000"), and
+  `net_code_told` for a skill on a clock trigger that repeats it, whose
+  script fetches the value, compares it with the mark and prints a line
+  only once it has passed it.
+  **DeepSeek's watch written as code is its `internet:` line
   (lamp-c0a4, 30 Nov).** On the product, every switch on and Hermes the
   lamp's agent, DeepSeek's first answer to the same ask, though told to
   answer `internet:`, was a whole skill 3 of 3: a `[trigger]` on
