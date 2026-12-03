@@ -2,6 +2,8 @@
 
 Start with the [developer guide](README.md). Each idea here has a picture: what a request does,
 and what its answer proves.
+The file used below is [the CLI guide's `heartbeat.py`](cli.md#deploy--put-a-program-on-the-lamp).
+Save it before running the commands.
 
 ## One bridge, several ways in
 
@@ -21,8 +23,9 @@ Connected means the bridge answers, not that every part behind it is ready: `lam
 ## Topics tell; services answer requests
 
 Publishing changes nothing until a program reads that [topic](reference/topics.md). A
-[service](reference/services.md)'s answer proves only what it says: `sent` is taken, not played; a
-say is said only when it answers `spoken` (else `dropped`, `expired`, `refused` or `unsaid`).
+[service](reference/services.md)'s answer proves only what it says: `sent` means the bridge sent
+the request. It does not prove the body accepted or played it. A say is said only when it answers
+`spoken` (else `dropped`, `expired`, `refused` or `unsaid`).
 
 ```text
   TOPICS: one program tells, any program listens; nobody answers
@@ -33,7 +36,7 @@ say is said only when it answers `spoken` (else `dropped`, `expired`, `refused` 
 
   SERVICES: you ask, one program does it and answers; read what the answer proves
 
-     lamp.call("body/mood", {"gesture": "nod"}) ──▶ lamp-body  ──▶ {"sent": true}: taken
+     lamp.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
      lamp.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
 ```
 
@@ -78,9 +81,9 @@ refusal is final: a longer timeout won't change it, so never retry by yourself o
 body's guards. Reuse a move's name: new frames under it replace the move.
 
 ```text
-  lamp.gesture("nod") ── body/mood ──▶ lamp-body ──▶ {"sent": true}   taken; wait=False ends here
+  lamp.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
                                            │
-                                           │ then its word, on body/gesture (an event):
+                                           │ then the body's word, on body/gesture (an event):
                                            ├──▶ began ──▶ over     played: lamp.gesture returns
                                            └──▶ dropped, and why   asleep, busy, a hand holds it,
                                                                    a higher ask: ServiceError
@@ -110,15 +113,15 @@ Every helper is a topic or a service underneath: any language can do the same th
 `lamp.thumbnail()` runs on your side; `lamp.deployed()` is the app's name on the lamp, else `None`.
 
 ```text
-  PYTHON                        UNDERNEATH, the same from any language
-  lamp.say("Hi")           ──▶  voice/say {"text": "Hi", "exact": true}
-  lamp.gesture("nod")      ──▶  body/mood {"gesture": "nod"}, then body/gesture
-  lamp.move(frames)        ──▶  body/mood {"move": …}, then body/gesture
-  lamp.light("warm", 3)    ──▶  light/request, asked again while held
-  lamp.think_fast("…")     ──▶  think/fast
-  lamp.think_slow("…")     ──▶  think/slow/events, then think/slow
-  lamp.deploy("hello.py")  ──▶  apps/deploy, then apps/start
-  lamp.thumbnail(frame)         on your side: a camera/jpeg frame as 30 rows of 40 greys
+  PYTHON                           UNDERNEATH, the same from any language
+  lamp.say("Hi")              ──▶  voice/say {"text": "Hi", "exact": true}
+  lamp.gesture("nod")         ──▶  body/mood {"gesture": "nod"}, then body/gesture
+  lamp.move(frames)           ──▶  body/mood {"move": …}, then body/gesture
+  lamp.light("warm", 3)       ──▶  light/request, asked again while held
+  lamp.think_fast("…")        ──▶  think/fast
+  lamp.think_slow("…")        ──▶  subscribe to think/slow/events, then call think/slow
+  lamp.deploy("heartbeat.py") ──▶  apps/deploy (apps/start only if deploy did not start it)
+  lamp.thumbnail(frame)            on your side: a camera/jpeg frame as 30 rows of 40 greys
 ```
 
 ## Body, senses and brains
@@ -139,9 +142,12 @@ instant: give feedback first (a nod, a glow), then think.
 
 ## Think fast and think slow
 
-[Think fast](tutorials/08-think-fast.md) returns text: nothing is said until you say it. [Think
-slow](tutorials/09-think-slow.md) always goes to the lamp's own agent, never to one on a computer; its answer
-is the agent's report, not proof it worked.
+[Think fast](tutorials/08-think-fast.md) returns text. `say=True` also speaks it before returning.
+It answers in the lamp's character unless you pass `persona=False`.
+[Think slow](tutorials/09-think-slow.md) goes to the lamp's own agent. It is silent by default;
+`say=True` opts into task news when the room is quiet and someone is there. Its answer is the
+agent's report, not proof it worked. On an older lamp that cannot keep it silent, the library
+warns before sending the task.
 
 ```text
   THINK FAST: one quick line from the lamp's chat model, in the lamp's character
@@ -149,16 +155,16 @@ is the agent's report, not proof it worked.
      your program ◀── {"text": "Hello! Lovely to see you."}
 
   THINK SLOW: a task for an agent; its states, then its answer, in seconds to minutes
-     your program ── think/slow {"task": "Plan tonight"} ──▶ the lamp's agent: OpenClaw or Hermes
+     your program ── think/slow {"task": "Plan tonight", "say": false} ──▶ the lamp's agent
      your program ◀── {"task_id": "42", "store": "…"}              taken, not done
-     your program ◀── think/slow/events: queued, starting, working (its steps) …
+     your program ◀── think/slow/events: queued, starting, working (steps when available) …
                                          finished, with its answer
      the voice    ── a spoken ask, through Harness ──▶ Claude Code, Codex or OpenCode on a computer
 ```
 
 ## Stopping and unknown states
 
-Stopping your side never stops what the lamp has already taken.
+Stopping your program ends your wait. Accepted motion, speech or tasks may continue.
 
 ```text
   YOU STOP                                       THE LAMP GOES ON WITH
@@ -197,10 +203,12 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 When it works from your laptop, put it on the lamp: a program runs there at once, a Physical Skill
 when it is asked for or its trigger fires. Both run with your laptop closed.
+Deployed programs get Python's standard library and `lamp`, not your laptop's installed packages.
+Use `urllib.request` for web APIs.
 
 ```text
   YOUR LAPTOP                                            YOUR LAMP
-  hello.py     ── lm deploy hello.py ─────────────────▶  the bridge keeps it and runs it:
+  heartbeat.py ── lm deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
                                                          python3, with LAMP set to this lamp
   pep-talk/    ── lm skill check pep-talk ────────────▶  the lamp checks it; nothing installed
                ── lm skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
@@ -213,8 +221,8 @@ it running: `lm apps` says how it is, `lm logs NAME -f` what it prints. With `lm
 an exit 0 starts it again too. More in the [CLI guide](cli.md).
 
 ```text
-  ON YOUR LAPTOP   python hello.py      runs while your laptop does, through the bridge
-  ON YOUR LAMP     lm deploy hello.py
+  ON YOUR LAPTOP   python heartbeat.py      runs while your laptop does
+  ON YOUR LAMP     lm deploy heartbeat.py
                      │
                      ▼
                    running ── exits 0 ──▶ finished ── lm start, or deploy again ──▶ running
@@ -229,19 +237,27 @@ an exit 0 starts it again too. More in the [CLI guide](cli.md).
 No lamp yet? `lm sim` runs a simulated lamp on your laptop: the same protocol and names, with
 made-up senses you publish yourself, and `lm deploy` works on it too. It can't tell you about real
 sensing, motion or timing: try those on a lamp.
+Use two terminals in the same folder, with the venv active in both. Paste the sim's printed
+`export LAMP=…` line into the second terminal; `51234` below is an example port.
 
 ```text
-  TERMINAL 1                       TERMINAL 2
-  $ lm sim                         $ export LAMP=127.0.0.1:51234
-  export LAMP=127.0.0.1:51234 ──▶  $ python hello.py
-                                   $ lm pub room/presence '{"someone": false, "nobody_s": 90}'
-                                   $ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
-                                     (a clap; start your program first: an event isn't kept)
+  TERMINAL 1                         TERMINAL 2
+  $ . .venv/bin/activate              $ . .venv/bin/activate
+  $ lm sim
+  export LAMP=127.0.0.1:51234 ──────▶ $ export LAMP=127.0.0.1:51234
+                                     $ lm deploy heartbeat.py
+                                     $ lm logs heartbeat
+                                     $ lm mirror
+
+  For a program that listens to senses, publish after it starts listening:
+  $ lm pub room/presence '{"someone": false, "nobody_s": 90}'
+  $ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+    (a clap; an event isn't kept)
 
   THE SIMULATED LAMP
      has      room/presence, ears/sudden, voice/say, body/mood and body/gesture, the ring's word
               on lights, think fast and think slow with made-up answers; lm deploy, run on your laptop
      has not  a camera, a microphone or motion, Physical Skills: nothing moves or speaks; the
               body drops only what a lamp refuses (lm sim --drop: everything)
-     Mirror   lm mirror shows it in 3D
+     Mirror   lm mirror opens its 3D page, served by lm sim from 0.1.50
 ```
