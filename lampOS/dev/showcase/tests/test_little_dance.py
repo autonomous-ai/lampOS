@@ -33,6 +33,15 @@ def test_it_dances_in_time_with_a_half_second_beat(fake, run):
     program.wait_for(lambda: program.said("  danced"), timeout=3, what="the dance waited for to its end")
 
 
+def test_it_dances_on_a_lamp_whose_voice_has_said_nothing(fake, run):
+    # The lead's walk on a lamp, 3 Dec: a voice that has said nothing since the bridge began sends no
+    # voice/state, and the program waited for ever for a "resting" that never came. None said is resting.
+    fake.voice_kept = False
+    program = dance_once(fake, run, 0.5)
+    body_said(fake, program)
+    assert program.alive()
+
+
 def test_it_finds_a_slower_beat(fake, run):
     program = dance_once(fake, run, 0.8)
     body_said(fake, program)
