@@ -123,20 +123,9 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](lampOS/de
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them: copy a program from its
-page, or get them all (about 10 MB; a full clone is about 1 GB):
-
-```sh
-git clone --depth 1 --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev
-```
-
-You end up in `lampOS/dev`, with the programs in `showcase/` and `examples/`.
-
-Stand the lamp fully (100% in the app) first: a partly standing
-lamp drops moves. On `lm sim` you play the room yourself
-([how](lampOS/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 7 and 9 have nothing to sense
-there: they need a lamp.
+Complete programs, simple to advanced, in [showcase/](lampOS/dev/showcase/) and [examples/](lampOS/dev/examples/).
+Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
+[play the room yourself](lampOS/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 1. [Hello nod](lampOS/dev/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](lampOS/dev/examples/new_gesture.py): a gesture of your own.
