@@ -78,8 +78,8 @@ their environment and are never stopped by this fallback, so a recovery that
 keeps failing leaves Eyes, Tasks and Control running round after round. A part that a failed
 transition's own rollback stopped comes back at the next successful recovery.
 The round retains the debt, logs any incomplete closure, and continues fetching
-and applying updates so a fixing build can arrive. Apart from an invalid
-record, inactive readers are not revived. A state-query failure in an
+and applying updates so a fixing build can arrive. Inactive readers are restarted only when the record contains their restoration
+debt or an invalid record requires restoring both. A state-query failure in an
 app/CLI transition changes nothing. Success is returned only after the requested transition;
 the marker is then removed. Host fixtures cover On, Off, repeated live toggles,
 locking and failure recovery. The request-to-completed-transition target is

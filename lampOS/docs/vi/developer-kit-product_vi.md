@@ -73,8 +73,9 @@ lại nó. Eyes và Tasks không đọc lựa chọn từ môi trường và kh�
 này dừng, nên phục hồi lỗi nhiều vòng liền vẫn
 để Eyes, Tasks và Control chạy sau mỗi vòng. Phần nào bị chính rollback của lần
 đổi lỗi dừng sẽ chạy lại ở lần phục hồi thành công kế tiếp. Vòng giữ nợ, ghi log
-nếu đóng chưa xong, rồi vẫn tải và áp dụng cập nhật để bản sửa có thể tới. Ngoài
-marker không hợp lệ, không bật lại reader vốn không chạy. Lỗi đọc trạng thái khi
+nếu đóng chưa xong, rồi vẫn tải và áp dụng cập nhật để bản sửa có thể tới. Reader
+không chạy chỉ được bật lại khi marker ghi nợ khôi phục của nó, hoặc marker
+không hợp lệ yêu cầu khôi phục cả hai. Lỗi đọc trạng thái khi
 app/CLI đổi không đổi gì. Chỉ báo thành công và
 xóa marker sau khi hoàn tất. Fixture kiểm tra bật, tắt, đổi liên tiếp khi đang
 chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn tất dưới10giây; chưa
