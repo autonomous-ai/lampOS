@@ -68,7 +68,7 @@ lm call actions/call '{"name":"light_off","args":{}}' --json
 It prints:
 
 ```text
-{"ok": true, "result": {"result": "My light is off."}}
+{"ok": true, "result": {"result": "My light is off. The faint glow that is left shows I am still listening."}}
 ```
 
 For a temporary light, use Python's `lamp.light` helper: it gives the ring back by itself.

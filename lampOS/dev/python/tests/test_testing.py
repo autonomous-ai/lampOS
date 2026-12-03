@@ -376,7 +376,9 @@ def test_the_simulated_executive_sets_the_persons_light_as_the_lamps_does(capsys
             assert conn.call("actions/call", {"name": "light_colour", "args": {"colour": "magenta"}}) == {
                 "ok": False, "error": "That is not a colour my light can show."}
             assert conn.call("actions/call", {"name": "volume_up", "args": {}}) == {"ok": False, "error": "I can't do that."}
-            assert [tool["name"] for tool in conn.call("actions/tools", {})["tools"]] == ["light_colour"]
+            assert [tool["name"] for tool in conn.call("actions/tools", {})["tools"]] == [
+                "light_on", "light_off", "light_colour", "light_brighter", "light_dimmer", "light_warmer", "light_cooler",
+            ]  # the light's seven, as a lamp with a light lists them (0.1.49)
             with conn.light("red", 4):  # a program's light covers the person's until given back
                 conn.call("actions/call", {"name": "light_colour", "args": {"colour": "green"}})
                 assert bridge.kept["light/drawn"]["colour"] == "red" and bridge.kept["light/state"]["colour"] == "green"

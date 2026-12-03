@@ -21,7 +21,7 @@ def test_it_thinks_visibly_then_says_the_answer_and_nods(fake, run):
     fake.slow_delay = 4.0
     program = run("plan-evening", "Plan my evening in two short sentences.")
     assert program.ends() == 0, "\n".join(program.lines)
-    assert calls(fake, "think/slow") == [{"task": "Plan my evening in two short sentences."}]
+    assert calls(fake, "think/slow") == [{"task": "Plan my evening in two short sentences.", "say": False}]  # it says it itself
     assert program.said("step 1: call web_search") and program.said("step 3: reply")  # each step, no words
     lights = published(fake, "light/request")  # a warm glow on the lamp's clock, then given back
     assert lights[0]["light"] == {"on": True, "colour": "warm", "level": 3}

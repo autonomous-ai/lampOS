@@ -25,7 +25,12 @@ class ServiceError(LampError):
     """The lamp could not carry out a call: the bridge's serviceCallFailure, or a task that failed."""
 
 
+class LampWarning(UserWarning):
+    """Something a program should know that isn't an error, said with warnings.warn before it
+    happens: an older lamp that will say a think slow answer aloud though it wasn't asked to."""
+
+
 # A traceback names them as they are used: lamp.UnknownTopic, not lamp.errors.UnknownTopic.
-for _error in (LampError, NotConnected, Timeout, UnknownTopic, UnknownService, ServiceError):
+for _error in (LampError, NotConnected, Timeout, UnknownTopic, UnknownService, ServiceError, LampWarning):
     _error.__module__ = "lamp"
 del _error
