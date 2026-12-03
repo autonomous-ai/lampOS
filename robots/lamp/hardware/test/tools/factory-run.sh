@@ -34,7 +34,10 @@
 # decides it.
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
-# input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py; the prompts in /var/lib/lamp-test/prompts.
+# input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py,
+# device-tests.sh; the prompts in /var/lib/lamp-test/prompts.
+# Each unset and selftest run, pass or fail, ends by sending the record to the
+# Device Tests API (device-tests.sh; the key in /run/lamp-test, never kept).
 # As root.
 set -uo pipefail
 
@@ -75,6 +78,22 @@ rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "STEPS_SHA=$(sha256sum "$HOME_DIR/steps.sh" | cut -c1-64)"
 say "start $MODE on $(hostname), lamp $ID"
 [[ $(hostname) == "lamp-$ID" ]] || fail "this lamp is $(hostname), not lamp-$ID"
+# Each network interface's MAC address, kept with the record (kyle-aus 30 Nov:
+# the team traces a lamp by its MAC as well as its name).
+for n in wlan0 end0 eth0; do
+  [[ -r /sys/class/net/$n/address ]] && rec "MAC_${n^^}=$(cat /sys/class/net/$n/address)"
+done
+# The record goes to the Device Tests API when the run ends, however it ends.
+began_run=$(date +%s); reported=""
+report() {
+  [[ -n $reported ]] && return; reported=yes
+  local overall=fail out
+  [[ $(sed -n "s/^RESULT_${MODE^^}=//p" "$REC") == PASS ]] && overall=pass
+  [[ -f $HOME_DIR/device-tests.sh ]] || { rec "DEVICE_TESTS_SENT=no (no $HOME_DIR/device-tests.sh)"; return; }
+  out=$(bash "$HOME_DIR/device-tests.sh" "$MODE" "$overall" "$began_run" 2>&1)
+  say "$out"; [[ $out == DEVICE_TESTS_SENT=* ]] && rec "$(tail -1 <<<"$out")"
+}
+trap report EXIT
 
 if [[ $MODE == selftest ]]; then
   status "RUNNING 4c4 self-test"
@@ -121,6 +140,7 @@ if [[ $MODE == selftest ]]; then
   systemctl stop lampos-setup-done.path && systemctl stop lampos.target ${lamp_parts[@]+"${lamp_parts[@]}"} \
     || fail "the lamp could not be stopped before the reset"
   rec "RESET=started $(date '+%F %T %z')"
+  report                                     # while the lamp is still online
   status "PASS selftest, resetting"
   speak factory_resetting
   systemd-run --no-block --collect --unit=lamp-setup-wipe --property=Type=oneshot \
@@ -142,6 +162,7 @@ quiet_voice
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   [[ $voice_on == yes ]] && systemctl start lamp-voice
+  report                                     # this trap replaces report's own
 }
 trap cleanup EXIT
 speak factory_run_start
