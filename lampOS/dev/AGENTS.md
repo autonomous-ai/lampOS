@@ -20,20 +20,18 @@ On another system, use its Python 3.10 or newer to make the venv.
 You get `import lamp` and the `lm` command. Activate this venv in each terminal you use.
 
 - **A lamp:** `export LAMP=lamp-1a2b.local` (the name on its label; Connect SDK on in the app), then `lm doctor`.
-- **No lamp:** run `lm sim` and leave it running. Open another terminal in the same folder,
-  activate the venv, then paste the `export LAMP=…` line it prints. Run your program there.
+- **No lamp:** with the venv active, start `lm sim` in the background and use its printed address:
 
 ```sh
-# Terminal 1 (venv active)
-lm sim
-
-# Terminal 2, in the same folder
-. .venv/bin/activate
-# Paste the export LAMP=… line from terminal 1 here.
+lm sim > sim.out 2>&1 &
+echo $! > sim.pid
+sleep 2
+eval "$(head -1 sim.out)"
 lm doctor
 ```
 
-Stop the sim with Ctrl-C. If you run it in the background, save its PID and stop only that process.
+Stop only that sim with `kill "$(cat sim.pid)"` when you are done.
+People can use [the README's two-terminal way](README.md#set-up-5-minutes).
 `lm doctor` exits 0 when the way to the lamp works. `lm ls` lists its topics and services.
 
 ## A program
