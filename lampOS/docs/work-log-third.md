@@ -1,3 +1,18 @@
+## 2026-12-03 — concise CLI track and separate event handouts
+
+- Owner/First's 08:13 structure: third/kit-docs-cli c35f5e42d7, one commit
+  on integration da500cbba4, ready for First's combined docs PR. Seven CLI
+  lessons, each Background/commands/Next; concepts shortened; HACKATHON and
+  QUICKCARD moved to lampOS/hackathon with no active dev-guide links to them.
+- Exact SDK 0.1.37 be7f5445a1: seven new page checks execute 17 fenced
+  commands against loopback, 7 passed in 4.38s. Fixed output, variable-shape
+  checks and event readback; name lookup/browser/model/action effects faked.
+  Ruff, diff check and 24 relative links/anchors pass. Start setup anchor
+  checked at e941e1a25e; index paths at 541fdddcc1. Tests notified that CLI
+  light_colour changes the saved colour, not a temporary light.
+- Report #9496 c7364270539. Existing PR branches untouched; no device,
+  physical light/motion, actual model, install or 0.1.38 claim.
+
 ## 2026-12-03 — log-follow budget and partial find result
 
 - #9446 8e8ec54390 addresses Fourth c7363822718: --seconds is a follow/
