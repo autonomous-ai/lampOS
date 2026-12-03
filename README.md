@@ -1,4 +1,4 @@
-![The lamp, moving and lighting up](https://github.com/user-attachments/assets/GIF-PENDING)
+![The lamp, moving and lighting up](lampOS/dev/media/banner.gif)
 
 # Build for your lamp
 
