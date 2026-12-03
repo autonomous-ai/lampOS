@@ -1,0 +1,21 @@
+
+> test
+> node --test check.test.mjs
+
+✔ GitHub headings include formatted text, duplicate suffixes and Unicode (10.07738ms)
+✔ explicit HTML anchors survive, but examples and comments do not (2.15715ms)
+✔ inline, reference, image and fragment links resolve with escaped destinations (5.684131ms)
+✔ missing file and wrong fragment are each reported and produce exit 1 (176.542016ms)
+✔ percent-encoded Unicode fragments and root-relative files resolve (2.42211ms)
+✔ network destinations are skipped and historical docs are not scanned (3.110237ms)
+✔ a sibling file or escaping symlink cannot conceal a standalone broken link (2.541347ms)
+✔ deleted docs directory or an empty scan fails rather than passing (2.589127ms)
+✔ HTML anchor values handle entities and quoted greater-than without fake attributes (0.761591ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 423.930287

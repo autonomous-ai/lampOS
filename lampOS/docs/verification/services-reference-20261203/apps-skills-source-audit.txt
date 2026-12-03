@@ -1,0 +1,106 @@
+Fourth services reference audit — read only
+
+Repository: /Users/autonomous/harnesses/worktrees/autonomous-os/brave-fjord/.harness/kit-services-reference
+Audited HEAD/base: a8afb00cdf2846f10ed6bfa0d98277940b9db071 (requested a8afb00cdf).
+All source paths below are relative to that repository; line numbers refer to this head.
+Scope: SERVICES entries apps/deploy,start,stop,remove,list,logs and skills/check,push,list,remove in lampOS/dev/reference/gen.py; their bridge handlers and delegated skills package responses. Source files were read only. No edits, commits, pushes, GitHub comments, devices, or other agents. Only this report was written.
+Method: line-by-line static comparison, including actual serializers and validators rather than relying on Rust doc comments. git status --short was empty and git diff a8afb00cdf for the four primary files was empty. No builds, generated-doc writes, runtime tests, or device tests were run.
+
+DEFINITE CONTRACT CORRECTIONS
+
+1. apps/list (and the status responses referenced by deploy/start/stop): last_exit has an undocumented alternative shape and nullability.
+Doc: lampOS/dev/reference/gen.py:1828; referenced by :1799, :1807, :1814.
+Runtime: lampOS/dev/bridge/src/apps.rs:224-230 defines optional pid, started and last_exit; :336-344 serializes them without omission. :1294-1303 writes last_exit={error,at} on spawn failure. :1755-1768 writes {code,signal,at} after an exit. :618-625 starts a new status with optional fields unset.
+Mismatch: the prose says last_exit is {code,signal,at}, but a failed launch has error instead of code/signal; started may also be null before any successful launch. The examples show last_exit=null but the prose does not define it.
+Suggested doc text: "pid is a process ID or null; started is the last successful start time in seconds since 1970, or null. last_exit is null before an exit or launch failure, {code, signal, at} after an exit (code and signal may be null), or {error, at} when the process could not be started; at is seconds since 1970."
+
+2. Skills helper calls are a 60-second exception to the generated page's blanket 30-second one-line timeout.
+Doc: lampOS/dev/reference/gen.py:1935-1942 says an answer is within services['line'] for one-line calls; skills/push,list,remove entries :1849-1875 give no exception.
+Runtime: lampOS/dev/bridge/src/services.rs:57 defines LINE_WITHIN=30 s; lampOS/dev/bridge/src/skills.rs:43-45 defines HELPER_WITHIN=60 s; :501-502 passes it to one_line; :487, :515, :533 are push/list/remove callers. lampOS/dev/bridge/src/services.rs:334-356, :383-400 enforces the 2-second connect timeout and supplied whole-exchange timeout.
+Suggested doc text: "Most one-line calls wait up to 30 s; skills/push, skills/list and skills/remove allow up to 60 s for the manage helper's exchange (connection still within 2 s). Check and push also run lamp-skills commands, each with a 30 s timeout; these are per-stage limits, not an overall call deadline."
+The 30-second subprocess bound is lampOS/dev/bridge/src/skills.rs:41-42, :281-290; environment, check and pack stages are :319-329, :398-408, :452-462. A check/push can also wait for its serialization lock (:364, :429), so do not document 30/60 seconds as an end-to-end deadline.
+
+MISSING REQUEST/RESPONSE BOUNDS AND BEHAVIOR QUALIFICATIONS
+These are omissions or overly broad wording, not different top-level JSON field names. They can be added concisely without changing runtime code.
+
+3. apps/deploy entry/files omit the exact path restrictions and fail to say the 5 MiB is decoded bytes.
+Doc: lampOS/dev/reference/gen.py:1795-1796.
+Runtime: lampOS/dev/bridge/src/apps.rs:87 (5*1024*1024), :89 (reserved .lamp-app.json), :324-334 (nonempty, <=512 bytes, no NUL/backslash, relative normal components, reserved name rejected), :1082-1086 (entry uses same validator), :1095-1121 (base64 strings, decoded aggregate bound, entry must be an exact files key).
+Suggested doc text: "entry defaults to main.py and must be a key in files. Entry and file paths are nonempty relative paths of plain components, at most 512 UTF-8 bytes, without '..', NUL or backslash; .lamp-app.json is reserved. files maps paths to standard base64 strings, totaling at most 5 MiB after decoding."
+The current main.py default, required membership and restart enum/default are correct.
+
+4. skills/check and skills/push omit the effective file-path grammar and numeric limits enforced by the delegated checker.
+Doc: lampOS/dev/reference/gen.py:1843, :1854 describes only "plain, visible parts".
+Runtime: lampOS/dev/bridge/src/skills.rs:135-145 caps the incoming path at 512 bytes, forbids NUL/backslash, absolute/non-normal and hidden components; :398-408 delegates to check. lampOS/crates/skills/src/package.rs:97 sets MOST_DEPTH=4; :376-400 permits only 1-100 ASCII letters/digits/'-'/'_'/'.' per part, no leading dot, at most four parts; read_folder applies those checks at :467-475. kit_check_in calls read_folder at :2563.
+Suggested doc text: "File paths are relative, at most 512 bytes, and resolve to at most four visible components; each component is 1-100 ASCII letters, digits, '-', '_' or '.', and must not start with '.'. NUL and backslash are refused."
+This exposes a real rejection currently hidden by the prose: a visible filename with a space or non-ASCII character, or a fifth directory component, passes the bridge's initial notion of a normal path but is refused by lamp-skills check.
+
+5. skills/check and skills/push do not state the numeric packed-package bound in the files field.
+Doc: lampOS/dev/reference/gen.py:1840 mentions package size without a value; :1843 and :1854 say 512 files and 1 MiB "in all".
+Runtime: lampOS/dev/bridge/src/skills.rs:39-40, :162-185 enforce <=512 files and <=1 MiB decoded file content. lampOS/crates/skills/src/package.rs:1385-1397 separately bounds the whole tar package to 1 MiB; :2603-2606 enforces that during check and :2704-2708 during installation.
+Suggested doc text: "At most 512 files and 1 MiB of decoded file contents; the packed tar, including its manifest, headers and padding, must also fit within 1 MiB, so a folder at the decoded limit may still be refused."
+
+6. apps/deploy,start,stop,remove omit their shared admission bound and disconnect behavior.
+Doc: lampOS/dev/reference/gen.py:1790-1823; general page text :1941-1942 states only 16 calls per client.
+Runtime: lampOS/dev/bridge/src/apps.rs:287-290 sets MOST_JOBS=8 across all clients; :732-765 admits changes, refuses a ninth immediately and owns jobs after callers leave. :741-742 exempts list/logs. The changing mutex serializes start/stop/remove at :792, :814, :836 and deploy at :1124 (deploy validates/decodes first).
+Suggested doc text: "Across all clients, at most eight apps/deploy, apps/start, apps/stop and apps/remove calls may be in flight; another is refused. Changes are serialized and admitted changes continue if their caller disconnects. apps/list and apps/logs do not use these eight places."
+Do not imply the general 16-call allowance is the only bound.
+
+7. apps/logs omits output chunking and the meaning of 'last 200 lines'.
+Doc: lampOS/dev/reference/gen.py:1833-1835.
+Runtime: lampOS/dev/bridge/src/apps.rs:123-128 sets MOST_LINE=16 KiB and KEPT_LINES=200; :1772-1790 reads at most 16 KiB at a time, removes trailing CR/LF, uses lossy UTF-8, and loops over the remainder; :1798-1806 retains the latest 200 records including bridge notes.
+Suggested doc text: "Returns up to the last 200 log records, oldest first, including bridge notes. stdout/stderr are read in chunks of at most 16 KiB of input; a longer physical line produces multiple records. Trailing CR/LF is removed and invalid UTF-8 is replaced."
+Do not describe long lines as truncated/discarded: the implementation keeps reading the remainder. The encoded JSON/string byte length may exceed 16 KiB after replacement/escaping.
+
+8. apps/stop's SIGKILL statement is unconditional, and its response omits the bounded failure-to-stop case.
+Doc: lampOS/dev/reference/gen.py:1812 says "SIGTERM, SIGKILL 2 s later"; :1814 describes only stopped.
+Runtime: lampOS/dev/bridge/src/apps.rs:115-120 gives 2 s after TERM, 1 s after KILL and retry interval; :1678-1687 skips KILL if the group already ended. :680-703 waits at most 5 s for stopped or errors earlier when stuck; :813-826 returns that failure rather than a stopped status. :231-234 explains a surviving group keeps the state stopping and blocks changes.
+Suggested doc text: "Send SIGTERM to the process group and SIGKILL only if it remains after 2 s. The stop phase waits up to 5 s for the app to be fully stopped. If it cannot stop in that phase, the call fails and the app remains stopping while cleanup continues; a successful response is its stopped status."
+This does not make five seconds a whole-call deadline: a call may first wait for the changing mutex.
+
+9. apps/start omits its settle wait and overstates how much a running response promises; start does not clear previous status history.
+Doc: lampOS/dev/reference/gen.py:1805-1808; deploy already mentions five seconds at :1799.
+Runtime: lampOS/dev/bridge/src/apps.rs:790-811 calls settled; :648-665 waits at most five seconds until state is no longer starting/stopping or is stuck. :605-615 reuses an existing app status and signals run=true, without clearing restarts/last_exit. :1337-1349 makes a start received while running not a queued subsequent run.
+Suggested doc text: "Start a stopped or finished deployed program; an already running program keeps running. After requesting start, wait up to 5 s for it to run, end or fail, then return its current status (not necessarily running). Starting an existing app retains its restarts and last_exit history."
+The current null last_exit example is possible, but should not be read as a promise that a restart clears it.
+
+10. apps/deploy restart-delay wording omits when the backoff resets, and 'only on apps/start' also excludes a redeploy that does run it.
+Doc: lampOS/dev/reference/gen.py:1792; apps/list repeats "not started again until apps/start" at :1828.
+Runtime: lampOS/dev/bridge/src/apps.rs:111-114 defines 1 s, 30 s maximum and 30 s healthy-run reset; :1404-1410 resets the delay after a run lasting at least 30 s. :355-357 explicitly describes start OR redeploy, and deploy creates a fresh Note at :1094 then registers it for running at :1212.
+Suggested doc text: "Failure restarts wait 1 s, doubling up to 30 s; a run lasting at least 30 s resets the next delay to 1 s. With on-failure, exit 0 leaves it finished until apps/start or a redeploy."
+
+11. Name-only entries omit their own validation bounds.
+Doc: lampOS/dev/reference/gen.py:1806, :1813, :1820, :1834 (apps start/stop/remove/logs); :1873 (skills/remove).
+Runtime: lampOS/dev/bridge/src/apps.rs:782-786 validates every app service except list using :317-321 (1-32 ASCII lowercase letters/digits/hyphens). lampOS/dev/bridge/src/skills.rs:523-531 validates remove using :128-132 (1-64 ASCII lowercase letters/digits/hyphens).
+Suggested doc text for apps: "The deployed program's name: 1-32 ASCII lowercase letters, digits or '-'."
+Suggested doc text for skills/remove: "The kit-pushed skill's name: 1-64 ASCII lowercase letters, digits or '-'."
+This is a self-contained-entry completeness gap; the same rules are already correct in the deploy/check/push entries.
+
+12. skills/check response calls the checker output LINE but does not expose multiline/truncation behavior or the operational-failure alternative.
+Doc: lampOS/dev/reference/gen.py:1845; push :1856 also describes only JSON results. The general two-kinds-of-no paragraph :1935-1942 covers transport failures but not the check/pack subprocess distinction.
+Runtime: lampOS/dev/bridge/src/skills.rs:46-47 sets MOST_SAID=16 KiB; :291-307 combines trimmed stdout and stderr separated by newline and truncates at a UTF-8 boundary. :350-353 rewrites staging paths and removes the lamp-skills prefix; :359-372 and :398-413 distinguish validation refusal (ok:false) from setup/spawn/timeout/unexpected-exit errors propagated as failed calls. :425-437 and :448-491 do the analogous work for push. :501-508 propagates malformed helper replies as failed calls too.
+Suggested doc text: "Returns {ok:true, said:TEXT} or {ok:false, error:TEXT} for validation. Checker text may contain multiple lines; captured stdout/stderr is limited to 16 KiB before staging paths are rewritten. Failure to prepare files, obtain the product environment, run the checker/packer, or get a valid helper reply fails the service call instead of returning ok:false."
+The existing top-level JSON success/refusal shapes are correct.
+
+13. skills/list response omits nullable version/tool and on semantics; list/remove omit that they share the kit-on helper gate.
+Doc: lampOS/dev/reference/gen.py:1864-1868, :1872-1874. Push alone states the kit-on requirement at :1851.
+Runtime: lampOS/crates/skills/src/package.rs:2891-2911 returns version/tool as Option values (null when missing/unloadable); on requires load success, enabled=true and absence from the off-name set (:2873, :2901-2902), while loads is solely the loading error. The common kit_answer gate :2830-2850 requires an authorized bridge caller and an enabled kit for install/list/remove. Bridge forwards list/remove at lampOS/dev/bridge/src/skills.rs:514-535.
+Suggested doc text: "version and tool may be null (for example, a trigger-only skill has no tool). on is true only when the skill loads, is enabled and has not been turned off; loads is a load error or null, so on:false need not imply a loads error. Like push, list and remove require the kit to be on."
+This adds response semantics; the eight listed keys and UTC/millisecond timestamp types already match exactly.
+
+UNCHANGED ENTRIES CHECKED / CONFIRMED CONTRACTS
+All ten requested SERVICES entries at the base were checked; none was edited. No unexpected top-level request or response field was found beyond the last_exit variant above.
+
+- apps/deploy: name grammar; entry default main.py and membership; files object/base64 and decoded 5 MiB cap; restart strings on-failure/always and on-failure default; complete folder replacement; status keys; python3 default, working directory, LAMP/LAMP_APP and bundled library path. Sources: apps.rs:317-344, :1082-1121, :1201-1218, :210-217, :136-156, :1710-1738. Its example response is feasible.
+- apps/start: required name, existing deployment, same status shape, stopped/finished resume. Sources: apps.rs:790-811, :605-615. No different request key or success envelope.
+- apps/stop: required name, persistence of stopped note, stopped status on success and example exit shape. Sources: apps.rs:813-826, :1755-1768. No different request key or success envelope.
+- apps/remove: stop-before-removal, files and log-channel removal, exact success {name,removed:true}. Sources: apps.rs:835-852. Its success schema and example need no change; only shared bounds/name details above apply.
+- apps/list: no required request fields; a bare array, not an object; exact six status keys and the six documented state strings. Sources: apps.rs:775-780, :336-344, :618-624, :1275-1289, :1317-1320, :1350, :1391-1393, :1515. Correction needed only to the described variants/semantics above.
+- apps/logs: required name; exact {lines:[{stream,line,ts}]} shape; stdout/stderr/bridge values; seconds timestamp; chronological retained-record order; 200-record cap. Sources: apps.rs:828-833, :1327-1335, :1796-1806.
+- skills/check: correct name grammar, required skill.toml and SKILL.md, file-count/decoded-size bounds, serialized check/push access, no installation, product-unit environment, collision/package validation and ok/said versus ok/error envelopes. Sources: skills.rs:128-196, :319-345, :359-414; package.rs:2551-2608. Its example text matches package.rs:2613-2637 and permissions.said at lampOS/crates/skills/src/lib.rs:2312-2332.
+- skills/push: correct same folder request, delegates checked/packed content to install_kit, correct kit ownership and nonreplacement of core/Store/made/computer pushes, exact returned skill keys name/version/sha256/on/held/asks/shown. Sources: skills.rs:420-492; package.rs:2671-2778, :2865-2870. PushedDone at package.rs:1439-1451 has optional author but skips it when None; kit install sets None at :2777, so author is NOT a missing response field. Example asks/shown order matches package.rs:1486-1497.
+- skills/list: no required request fields, exact ok/skills wrapper and eight entry keys, correct loads/null behavior and pushed_at UTC plus pushed_at_unix_ms. Sources: skills.rs:514-518; package.rs:2872-2915. No missing key in its success example.
+- skills/remove: correct ok/said or ok/error wrapper, kit ownership rejection, and exact successful text "removed NAME: a running lamp-skills lets it go within 2 s". Sources: skills.rs:522-535; package.rs:2791-2827, :2917-2921, :3200-3201. Its success schema/example need no change.
+- All ten service names and routing match services.rs:212-221, :225-235, :299-310. Apps are handled by Apps::call (client.rs:702-709), so services.rs's internal "an apps service is the bridge's own" branch is not a public apps failure. socket=None in the curated entries means no directly exposed service socket; skills check/push/list/remove are bridge-managed operations, not a missing user-supplied socket field.
+
+Interpretation: findings 1 and 2 are direct schema/timeout inaccuracies. Findings 3-13 record omitted bounds or precise behavior needed to make the requested entries complete; several underlying happy-path claims and examples are already correct. All suggested changes are documentation only. Do not turn this report into runtime fixes.

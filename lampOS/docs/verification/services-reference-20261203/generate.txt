@@ -1,0 +1,1 @@
+gen.py: wrote topics.md, services.md, README.md, ../bridge/tests/reference_examples.rs in dev/reference
