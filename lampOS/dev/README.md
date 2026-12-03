@@ -125,6 +125,7 @@ language: others talk to the lamp's bridge directly (WebSocket, JSON).
 ## Part 4: Build full programs
 
 Complete programs, simple to advanced. Read them, run them, change them.
+On `lm sim`, 5, 6, 7 and 9 have nothing to sense: they need a lamp.
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.
