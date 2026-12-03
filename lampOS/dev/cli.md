@@ -26,7 +26,7 @@ lm 0.1.28 (lampos-kit)
 
 ## `find` · Find lamps on this network
 
-Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or Avahi's existing cache on Linux. With none available (normally on macOS), it prints a label-name hint and exits 1. `--seconds 4` sets each port attempt's timeout; this is not a network-wide discovery scan.
+Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or Avahi's existing cache on Linux. With none available (normally on macOS), it prints a label-name hint and exits 1. `--seconds 4` gives each supplied lamp one shared budget across name lookups and all candidate addresses; each connection attempt gets only the remaining time. An in-flight OS lookup cannot be interrupted and may overrun that budget. This is not a network-wide discovery scan.
 
 ```console
 $ lm find lamp-1a2b
@@ -255,7 +255,11 @@ with a gesture prints two documents: the dispatch reply, then the matching body
 completion event. Parse each line separately; `--no-wait` skips the completion
 wait and its second document.
 
-Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
+Exit status is **0** when the CLI reports no error, **1** for a failed operation,
+**2** for usage, **3** for an unreachable lamp, and **130** when Ctrl-C interrupts
+an unfinished one-shot command such as `call`, `move`, `slow` or `echo --once`.
+Ctrl-C ends continuous `echo`, `hz` and following `logs` streams with **0**;
+following logs includes `logs --seconds N`, with or without `-f`.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples).
