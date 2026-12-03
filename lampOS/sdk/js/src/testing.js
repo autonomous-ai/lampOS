@@ -448,7 +448,7 @@ export class FakeLamp {
   // no `done` follows them.
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
-  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
+  constructor({ code = '12345678', grants = ['body', 'light', 'speak', 'bus'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
     // The kit-style bus bridge a paired connection switches to with op `ros` (src/ros/fake.js): `fake.ros.publish`, `.service`, `.calls`.
     this.ros = new RosBridge(ros);
     // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
@@ -1058,6 +1058,8 @@ export class FakeLamp {
       if (request.op === 'ros') {
         if (!client) return this.refuse(ws, id, 'no_hello', 'hello first');
         if (id === null) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
+        // As lamp-control's door: no `bus` grant, no bus (the owner ticks it for this computer in the app).
+        if (!(this.clients.get(client)?.grants ?? []).includes('bus')) return this.refuse(ws, id, 'no_grant', 'the ros op needs the bus grant');
         this.requests.push(request);
         this.ok(ws, id, { protocol: 'foxglove.websocket.v1' });
         this.ros.attach(ws);
