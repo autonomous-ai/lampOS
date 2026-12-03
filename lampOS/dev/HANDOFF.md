@@ -31,7 +31,12 @@ reference are Builder #3's.
     server side from the spec, quiet about a plain TCP probe (lm doctor's, lm mirror's: websockets
     said its handshake failed, with a traceback; a request sent and broken is still said);
     `lamp_bridge()` with a lamp's topics and voice/say, body/mood, think/fast (which refuses a
-    request without a prompt, as lamp-tasks does, before any model); `FakeBody` (body/gesture,
+    request without a prompt, as lamp-tasks does, before any model). As the bridge (0.1.35,
+    Builder #4's P2s on #9506): a plain publish on a topic declared latest keeps its value
+    (client.rs at 9df893894e); a topic a client made goes 10 s after its last publisher left, at
+    a 2 s rescan (`unpublished_for`, `rescan`, `rescan_once()`), unless latest, which stays with
+    its value (a605cf6700); `record=False` keeps none of what clients send (`lm fake`'s: it
+    kept every payload for ever), in `FakeBody` and `FakeAgent` too. `FakeBody` (body/gesture,
     body/limits, expression/state, the lamp's clock), `FakeRing` (the ring's word on each light),
     `FakeAgent` (think slow). `lm fake [--port]` starts all four until Ctrl-C and prints
     `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
@@ -52,7 +57,7 @@ reference are Builder #3's.
 
 ## Test status
 
-- 341 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+- 357 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
 - Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
@@ -87,13 +92,22 @@ reference are Builder #3's.
   asked again every 4 s for 10 s while held, and given back by `release()` or its `with` block
   (a claim until now); it waits 2 s at most for the ring's word, `glow.shown` True on
   `light/reached`, False on `light/outranked` (`outranked_by` its source), None for neither
-  (`wait=False` doesn't wait). The ring's words name a source, not a request, so only one
-  received after this request's write (marked as a move's is) counts, `light/reached` only
-  naming this light, and one an earlier light of the same source could have said (the same
-  light, or `light/outranked`) leaves it None (Reviewer-three's P2 on #9493). Replacing a
-  light is whole, one at a time: the older's renewal or release in flight goes out before the
-  newer is asked for. One source per program: a source another open connection of the program
-  holds a light of is a ValueError. `lamp.gesture(name, timeout=)` has one deadline, the body's
+  (`wait=False` doesn't wait). The ring's words name a source, not a request, so each light is
+  its own claim there (0.1.36, Builder #4's P2s on #9506: 0.1.35's record of what each source
+  asked could be lost past its bound, and a give-back held up past any wait withdrew the next
+  owner's claim), named for its owner (`source=`, else `skill:NAME`), this run's random nonce
+  and its number, as `skill:red#3fa9c1-2`, cut to the body's Source bounds (64 bytes, no
+  control characters; 0.1.37, Builder #4's P2 on #9506: two processes both said `skill:move`,
+  and one's give-back took the other's light): the ring's word, or a give-back however late,
+  names that light alone, whatever else runs, and only a word received
+  after its request's write (marked as a move's is) counts, `light/reached` only naming its
+  light (Reviewer-three's P2 on #9493). `source=` is the light's owner here: a newer light of
+  an owner on the same connection is asked for, then the older given back, its renewal in
+  flight gone out first. One owner per program: one another open connection of the program
+  holds a light of is a ValueError, checked and taken in one step under a lock across the
+  program's connections (0.1.35, Builder #4's and Reviewer-three's P2s on #9506: two at once
+  both took it); a light that couldn't be asked lets its owner go, or leaves the light it
+  would have replaced held. `lamp.gesture(name, timeout=)` has one deadline, the body's
   names read within it, and sends nothing past it. `lamp.thumbnail(jpeg, w=40, h=30)`: a frame's grey thumbnail
   from its blocks' DC coefficients, pure Python (`src/lamp/jpeg.py`, from the team's decoder;
   Pillow's block averages within 3 levels on synthetic fixtures of the camera's shape; 14 ms a
@@ -121,8 +135,12 @@ reference are Builder #3's.
   what was left; it always returns, shutting the socket when a lamp that stopped reading leaves
   the writer stuck sending. `publish()` waits 10 s at most for room to go out, and returns once
   its message is queued, not sent; `flush(timeout=10)` (0.1.34, the second Mac 3 team's readback
-  found nothing) waits until all sent so far has gone out whole, Timeout past it, NotConnected
-  when the connection ended first; nothing confirms the bridge took it. `say()` waits 35 s,
+  found nothing) waits until all sent so far has gone out whole or been taken back (a subscribe
+  with its unsubscribe, a call given up: Reviewer-three's P2 on #9506, it waited for ever on
+  one taken back), Timeout past it, NotConnected when the connection ended with one unsent:
+  what it waits for is the newest frame ever queued, never what is left in a queue that a lost
+  connection empties (0.1.37, Reviewer-three's P2 on #9506: a flush that looked just after the
+  peer went said all had gone out); nothing confirms the bridge took it. `say()` waits 35 s,
   past the bridge's own 30 s expiry of a line (`lamp.say` and `lm call voice/say` too, one
   constant). A `.local` name is looked up IPv4 first (a lamp answers mDNS's A question, not
   AAAA, which stalls 5 s), by the library, `lm find`, `lm doctor` (which says to use the address

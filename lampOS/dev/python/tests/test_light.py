@@ -4,14 +4,18 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 import lamp
-from lamp.testing import FakeBody, FakeRing
+from lamp.testing import FakeBody, FakeRing, lamp_bridge
 
 
 def asked(bridge) -> list[dict]:
@@ -32,7 +36,7 @@ def test_a_light_is_asked_for_with_a_claim_on_the_lamps_clock(bridge, conn):
     (request,) = asked(bridge)
     assert request["light"] == {"on": True, "colour": "pink", "level": 4}
     claim = request["claim"]
-    assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move", "skill", "boot-1203")
+    assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move#a1b2c3-1", "skill", "boot-1203")
     # Held 2 s on the lamp's clock (its stamp, moved on by the moment it took to read it).
     assert 5_000_000_000 + 2_000_000 <= claim["until_us"] < 5_000_000_000 + 2_500_000
     assert glow.held
@@ -57,7 +61,8 @@ def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridg
     until(lambda: asked(bridge)[-1]["claim"]["until_us"] < 5_000_000_000 + 200_000)  # given back
     count = len(asked(bridge))
     last = asked(bridge)[-1]["claim"]
-    assert (last["source"], last["priority"]) == ("skill:moth", "conversation")
+    # Its own claim on the ring, named for its owner, this run and its number.
+    assert (last["source"], last["priority"]) == (glow._claim["source"], "conversation") == ("skill:moth#a1b2c3-1", "conversation")
     time.sleep(0.3)
     assert len(asked(bridge)) == count  # released: asked for no more
     lamp.connect("127.0.0.1", bridge.port)
@@ -184,7 +189,7 @@ def test_a_light_released_under_another_shows_the_one_under_it_again(bridge, con
     outer = conn.light("warm", 3, seconds=8)
     with conn.light("red", 5) as inner:
         assert shown() == "red"
-        assert (outer._claim["source"], inner._claim["source"]) == ("skill:move", "skill:move#2")
+        assert (outer._claim["source"], inner._claim["source"]) == ("skill:move#a1b2c3-1", "skill:move#a1b2c3-2")
     assert shown() == "warm" and outer.held
     outer.release()
     assert shown() is None
@@ -225,8 +230,8 @@ def test_a_release_after_a_light_is_over_takes_nothing(bridge, conn, ticking):
 
 
 def test_a_light_of_a_source_another_holds_replaces_it(bridge, conn, ticking, monkeypatch):
-    # One light a source, as the ring keeps them: a newer light given the same source replaces the
-    # older, which asks no more and gives back nothing, so the two never take turns.
+    # One light an owner: a newer light given the same source replaces the older, which is given
+    # back once the newer is asked and asks no more, so the two never take turns.
     monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.4)
     monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
     FakeBody(bridge).known_to(conn)
@@ -235,7 +240,7 @@ def test_a_light_of_a_source_another_holds_replaces_it(bridge, conn, ticking, mo
     newer = conn.light("red", 5, source="skill:moth")
     assert not older.held and newer.held
     count = len(shown.sent)
-    older.release()  # nothing to give back: it would take the newer's
+    older.release()  # given back already: nothing more
     time.sleep(0.3)
     assert shown() == "red"
     assert all(request["light"]["colour"] == "red" for _, request in shown.sent[count:])
@@ -335,59 +340,223 @@ def test_a_fresh_light_is_confirmed_by_its_own_receipt_and_none_is_unknown(bridg
     assert conn.light("red", 5, seconds=5, source="skill:quiet").shown is None
 
 
-def test_a_receipt_that_could_be_an_earlier_same_lights_is_not_known(bridge, conn, monkeypatch):
-    # The ring's words name a source, never a request: the same light asked again under the same
-    # source, or light/outranked (which names no light) after an earlier light of it, could be
-    # the earlier one's word. Not known, never True or False.
+def test_each_light_is_known_by_its_own_word_whatever_its_owner_asked_before(bridge, conn, monkeypatch):
+    # Each light is its own claim on the ring, so the ring's word names it alone: the same light
+    # asked again under one owner, or light/outranked after an earlier light of it, is this
+    # light's. (Before 0.1.36 the owner was the ring's source too, and such a word wasn't known.)
     monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     ring = FakeRing(bridge)
     until(lambda: "light/reached" in conn._channel_of)
     assert conn.light("red", 5, seconds=5, source="skill:again").shown is True
-    assert conn.light("red", 5, seconds=5, source="skill:again").shown is None  # the same light: either's
-    assert conn.light("blue", 2, seconds=5, source="skill:again").shown is True  # its own light named
+    assert conn.light("red", 5, seconds=5, source="skill:again").shown is True  # its own word
+    assert conn.light("blue", 2, seconds=5, source="skill:again").shown is True
     ring.says = "outranked"
     glow = conn.light("cyan", 4, seconds=5, source="skill:again")
-    assert (glow.shown, glow.outranked_by) == (None, None)  # outranked names no light: either's
-    glow = conn.light("cyan", 4, seconds=5, source="skill:alone")
-    assert (glow.shown, glow.outranked_by) == (False, "skill:dance")  # no earlier light of its source
+    assert (glow.shown, glow.outranked_by) == (False, "skill:dance")
 
 
+def late_receipt_of_the_first(bridge, *, at: int) -> list:
+    """Each light asked for, as the fake hears it (give-backs left out); when the ``at``-th comes,
+    the ring's receipt of the first, late (Builder #4's probes on #9506): after that one went out."""
+    asks: list = []
 
-def test_replacements_of_one_source_go_out_in_order_whole(bridge, conn):
+    def heard(topic: str, payload) -> None:
+        if topic != "light/request":
+            return
+        if payload["claim"]["until_us"] <= bridge.kept["expression/state"]["stamp"]["at_us"] + 100_000:
+            return  # a give-back
+        asks.append(payload)
+        if len(asks) == at:
+            bridge.emit("light/reached", {"source": asks[0]["claim"]["source"], "light": asks[0]["light"]})
+
+    bridge.on_publish.append(heard)
+    return asks
+
+
+@pytest.mark.parametrize("first, second", [(("red", 5), ("blue", 2)), (("warm", 3), ("red", 5))])
+def test_a_late_receipt_of_the_same_light_two_lights_ago_is_not_this_ones(bridge, conn, monkeypatch, first, second):
+    # Builder #4's and Reviewer-three's P2s on #9506 at 27b9bbe718: red 5, blue 2, then red 5 again
+    # under one owner (warm, red, warm), and only the first's receipt, late, after the third went
+    # out: the third said shown=True, with no receipt of its own.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge, says=None)  # the ring says nothing of these: only the late receipt comes
+    until(lambda: "light/reached" in conn._channel_of)
+    asks = late_receipt_of_the_first(bridge, at=3)
+    conn.light(*first, seconds=5, source="skill:aba", wait=False)
+    conn.light(*second, seconds=5, source="skill:aba", wait=False)
+    third = conn.light(*first, seconds=5, source="skill:aba")
+    assert [each["light"]["colour"] for each in asks] == [first[0], second[0], first[0]]
+    assert third.shown is None  # the first's receipt is the first's: none of its own
+    third.release()
+
+
+def test_a_late_receipt_of_another_connections_light_is_not_this_ones(bridge, conn, monkeypatch):
+    # The ring is the lamp's, whichever connection asked: red 5 on one, given back, then blue 2
+    # and red 5 on another under the same owner, the first red's receipt late.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge, says=None)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    try:
+        until(lambda: "light/reached" in conn._channel_of and "light/reached" in other._channel_of)
+        late_receipt_of_the_first(bridge, at=3)  # red, blue, red
+        conn.light("red", 5, source="skill:moved", wait=False).release()
+        other.light("blue", 2, seconds=5, source="skill:moved", wait=False)
+        assert other.light("red", 5, seconds=5, source="skill:moved").shown is None
+    finally:
+        other.close()
+
+
+def test_a_late_receipt_never_confirms_a_light_however_often_its_owner_came_back(bridge, conn, monkeypatch):
+    # Builder #4's P2 on #9506 at 850c85ccf5: past 0.1.35's bound on what was asked under each
+    # source (here 2), a source asked under again twice looked known again: red, two others,
+    # blue, red, and only the first red's late receipt said the last shown=True. Each light is
+    # its own claim now, with nothing to remember or lose.
+    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(lamp.client, "_ASKED_LIGHTS", 2, raising=False)
+    FakeBody(bridge).known_to(conn)
+    FakeRing(bridge, says=None)
+    until(lambda: "light/reached" in conn._channel_of)
+    late_receipt_of_the_first(bridge, at=5)  # red, green, green, blue, red
+    conn.light("red", 5, seconds=10, source="skill:evicted", wait=False)
+    for owner in ("skill:churn-1", "skill:churn-2"):
+        conn.light("green", 1, seconds=10, source=owner, wait=False)
+    conn.light("blue", 2, seconds=10, source="skill:evicted", wait=False)
+    assert conn.light("red", 5, seconds=10, source="skill:evicted").shown is None
+
+
+def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
+    # Builder #4's P2 on #9506 at 27b9bbe718: the check that no other connection held the source,
+    # and the taking of it, were two steps; two connections at once both passed the check (a
+    # barrier just after it), and both held skill:shared.
+    FakeBody(bridge).known_to(conn)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    checked = lamp.client.Lamp._held_elsewhere
+    together = threading.Barrier(2, timeout=1.0)
+
+    def check_then_meet(self, source):
+        checked(self, source)
+        try:
+            together.wait()  # both past the check at once, if they can be
+        except threading.BrokenBarrierError:
+            pass
+
+    monkeypatch.setattr(lamp.client.Lamp, "_held_elsewhere", check_then_meet)
+    held: list = []
+    refused: list = []
+
+    def take(connection, colour) -> None:
+        try:
+            held.append(connection.light(colour, 5, source="skill:shared", wait=False))
+        except ValueError as error:
+            refused.append(str(error))
+
+    try:
+        threads = [threading.Thread(target=take, args=each) for each in ((conn, "red"), (other, "blue"))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        assert len(held) == 1 and len(refused) == 1, (held, refused)
+        assert "holds a light of source 'skill:shared': one source per program" in refused[0]
+        held[0].release()
+    finally:
+        other.close()
+
+
+def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
+    # Builder #4's P2 on #9506 at 850c85ccf5: red's give-back held up past the 2 s 0.1.35 waited
+    # for it (here 0.2 s), another connection took the owner and asked for blue, and the old
+    # give-back, arriving after, withdrew blue's claim: both named one source. Each light is its
+    # own claim now: a give-back, however late, names only its own.
+    monkeypatch.setattr(lamp.client, "_GIVE_BACK_WAIT", 0.2, raising=False)
+    FakeBody(bridge).known_to(conn)
+    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    gate, held_up = threading.Event(), threading.Event()
+    try:
+        red = conn.light("red", 5, seconds=10, source="skill:handed", wait=False)
+        until(lambda: len(asked(bridge)) == 1)
+        send = conn._ws.send
+
+        def slow(frame, *args, **kwargs):
+            if isinstance(frame, bytes) and frame[:1] == b"\x01":  # a message, as a give-back is
+                held_up.set()
+                gate.wait(5)
+            return send(frame, *args, **kwargs)
+
+        monkeypatch.setattr(conn._ws, "send", slow)
+        releasing = threading.Thread(target=red.release)
+        releasing.start()
+        assert held_up.wait(2)
+        releasing.join(3)
+        assert not releasing.is_alive()
+        blue = other.light("blue", 2, seconds=10, source="skill:handed", wait=False)
+        until(lambda: len(asked(bridge)) == 2)
+        gate.set()
+        until(lambda: len(asked(bridge)) == 3)
+        red_ask, blue_ask, red_back = asked(bridge)
+        assert [each["light"]["colour"] for each in (red_ask, blue_ask, red_back)] == ["red", "blue", "red"]
+        assert red_back["claim"]["source"] == red_ask["claim"]["source"] != blue_ask["claim"]["source"]
+        assert blue.held
+        blue.release()
+    finally:
+        gate.set()
+        other.close()
+
+
+def test_a_light_that_couldnt_be_asked_lets_its_source_go(bridge, conn):
+    # Taken before it is asked, so a failure to ask gives the source back, for the program's other
+    # connections too: here a lamp that says no clock.
+    FakeBody(bridge).known_to(conn)
+    clockless = lamp_bridge()
+    other = lamp.Lamp(f"ws://127.0.0.1:{clockless.port}")
+    try:
+        with pytest.raises(lamp.ServiceError, match="no clock"):
+            other.light("red", 5, source="skill:given-back", wait=False)
+        glow = conn.light("red", 5, source="skill:given-back", wait=False)
+        assert glow.held
+        glow.release()
+    finally:
+        other.close()
+        clockless.close()
+
+
+def test_replacements_of_one_owner_leave_one_light_held_and_the_rest_given_back(bridge, conn):
     # An independent pre-read's P2: with the older light's renewal (or release) in flight, two
-    # replacements registered, the second asked for, then the renewal went out: warm, red, warm,
-    # and the newest red said held. One replacement at a time, the older over before the newer asks.
+    # replacements went warm, red, warm, and the newest said held. One replacement at a time:
+    # each light asked for, then the one it replaces given back once that one's renewal in
+    # flight has gone out; at the end one held, and every other's last word a give-back.
     FakeBody(bridge).known_to(conn)
     for in_flight in ("renewal", "release"):
-        source = f"skill:race-{in_flight}"
-        warm = conn.light("warm", 3, source=source, wait=False)
+        owner = f"skill:race-{in_flight}"
+        warm = conn.light("warm", 3, source=owner, wait=False)
         warm._lock.acquire()  # its renewal (or release) under way, as on its own thread
         replacements: list = []
         threads = [
-            threading.Thread(target=lambda colour=colour: replacements.append(conn.light(colour, 5, source=source, wait=False)))
+            threading.Thread(target=lambda colour=colour: replacements.append(conn.light(colour, 5, source=owner, wait=False)))
             for colour in ("red", "pink")
         ]
         for thread in threads:
             thread.start()
-        time.sleep(0.2)  # both replacements begun, neither able to go past the older
+        time.sleep(0.2)  # the first asked, waiting to give warm back; the second waiting its turn
         clock, now = conn._lamp_now()
         until_us = now + (4_000_000 if in_flight == "renewal" else 0)
         conn._publish("light/request", {"claim": dict(warm._claim, clock_id=clock, until_us=until_us), "light": warm._light})
         warm._lock.release()
         for thread in threads:
             thread.join(3)
-        def asked() -> list:
-            return [payload for topic, payload in bridge.published if topic == "light/request" and payload["claim"]["source"] == source]
-
-        until(lambda: len(asked()) >= 3)
-        time.sleep(0.3)  # all that is going out, gone out
         held = [each for each in replacements if each.held]
         assert len(replacements) == 2 and len(held) == 1  # one held: the newest
-        said = [(each["light"]["colour"], each["claim"]["until_us"] > now) for each in asked()]
-        # The older's in-flight word first, then each replacement in turn, the held one last.
-        assert said[1:] == [("warm", in_flight == "renewal"), (replacements[0]._light["colour"], True),
-                            (held[0]._light["colour"], True)], said
+        time.sleep(0.3)  # all that is going out, gone out
+        last: dict = {}
+        for topic, payload in list(bridge.published):
+            if topic == "light/request":
+                last[payload["claim"]["source"]] = payload
+        mine = [warm, *replacements]
+        given_back = {glow._claim["source"]: last[glow._claim["source"]]["claim"]["until_us"] <= now + 500_000 for glow in mine}
+        assert given_back == {glow._claim["source"]: not glow.held for glow in mine}, given_back
         held[0].release()
 
 
@@ -404,11 +573,71 @@ def test_one_light_source_per_program(bridge, conn):
         red = other.light("red", 5, source="skill:shared", wait=False)  # let go: its own now
         assert red.held
         red.release()
-        shared = lambda: [p["light"]["colour"] for t, p in bridge.published if t == "light/request" and p["claim"]["source"] == "skill:shared"]  # noqa: E731
+        claims = (warm._claim["source"], red._claim["source"])
+        shared = lambda: [(p["claim"]["source"], p["light"]["colour"]) for t, p in bridge.published if t == "light/request" and p["claim"]["source"] in claims]  # noqa: E731
         until(lambda: len(shared()) == 4)
-        assert shared() == ["warm", "warm", "red", "red"]  # each asked, then given back: red never under warm
+        # Each asked, then given back, each under its own claim: red never under warm.
+        assert claims[0] != claims[1] and shared() == [(claims[0], "warm"), (claims[0], "warm"), (claims[1], "red"), (claims[1], "red")]
         lingering = other.light("blue", 2, source="skill:closing", wait=False)
         other.close()  # a closed connection holds nothing
         assert lingering.held and conn.light("blue", 2, source="skill:closing", wait=False).held
     finally:
         other.close()
+
+
+def test_two_programs_never_share_a_claim_on_the_ring(bridge):
+    # Builder #4's P2 on #9506 at 3a32103ada: two programs in two processes, owners red and blue,
+    # both said skill:move on the ring (the program's name and a number that each run began
+    # again), so the first's give-back took the second's light. Each run has its own nonce, and
+    # an owner given names the claim: two runs of one program don't share one either.
+    FakeBody(bridge)
+    program = (
+        "import sys, lamp\n"
+        "conn = lamp.Lamp(sys.argv[1])\n"
+        "glow = conn.light(sys.argv[2], 3, seconds=20, source=sys.argv[3] or None, wait=False)\n"
+        "conn.flush()\n"
+        "print(glow._claim['source'], flush=True)\n"
+        "sys.stdin.readline()\n"
+        "glow.release()\n"
+        "conn.flush()\n"
+        "conn.close()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(lamp.__file__).resolve().parents[1])}
+    for owners in (("skill:independent-red", "skill:independent-blue"), ("", "")):  # given, and not
+        bridge.published.clear()
+        runs: list = []
+        claims: list = []
+        try:
+            for colour, owner in zip(("red", "blue"), owners):  # red asked first, then blue
+                runs.append(subprocess.Popen(
+                    [sys.executable, "-c", program, f"ws://127.0.0.1:{bridge.port}", colour, owner],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                ))
+                claims.append(runs[-1].stdout.readline().strip())
+                until(lambda: len(asked(bridge)) == len(runs))
+            assert all(claims) and claims[0] != claims[1], claims
+            runs[0].communicate("release\n", timeout=10)
+            until(lambda: len(asked(bridge)) == 3)
+            red_ask, blue_ask, red_back = asked(bridge)
+            assert [each["light"]["colour"] for each in (red_ask, blue_ask, red_back)] == ["red", "blue", "red"]
+            assert red_back["claim"]["source"] == red_ask["claim"]["source"] != blue_ask["claim"]["source"]
+        finally:
+            for run in runs:
+                if run.poll() is None:
+                    try:
+                        run.communicate("release\n", timeout=10)
+                    except subprocess.TimeoutExpired:
+                        run.kill()
+                        run.communicate()
+
+
+def test_a_claims_name_keeps_within_the_bodys_source_bounds(monkeypatch):
+    # crates/body moves.rs Source: 1 to 64 bytes, no control characters. A 64-byte owner is cut at
+    # a character's edge to leave room for the run and the number.
+    monkeypatch.setattr(lamp.client, "_RUN", "3fa9c1")
+    owner = "skill:" + "é" * 29  # 64 bytes
+    for number in (1, 12, 123456789):
+        name = lamp.client._claim_name(owner, number)
+        assert len(name.encode()) <= 64 and name.endswith(f"#3fa9c1-{number}")
+        assert name.startswith("skill:é") and not any(char.isprintable() is False for char in name)
+    assert lamp.client._claim_name("skill:red", 2) == "skill:red#3fa9c1-2"

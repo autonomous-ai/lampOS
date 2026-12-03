@@ -8,6 +8,7 @@ import socket
 import struct
 import threading
 import time
+from unittest import mock
 
 import pytest
 
@@ -966,3 +967,115 @@ def test_flush_waits_until_what_was_published_has_gone_out(bridge, conn, monkeyp
     conn.close()
     with pytest.raises(lamp.NotConnected):
         conn.flush()
+
+
+
+def test_flush_settles_when_a_frame_it_waits_for_is_taken_back(bridge, conn, monkeypatch):
+    # Reviewer-three's P2 on #9506 at 27b9bbe718: flush took the newest frame's number, a
+    # listener's queued subscribe; the listener closed, so its subscribe was taken back, never
+    # sent, and flush waited for it until its timeout ("backed up"), with an empty queue.
+    held = threading.Event()
+    send = conn._ws.send
+
+    def slow(frame, *args, **kwargs):
+        held.wait(5)  # the network, slow: the first subscribe being written
+        return send(frame, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", slow)
+    first = conn.subscribe("room/presence", lambda message: None)
+    second = conn.subscribe("air/state", lambda message: None)  # queued behind the first
+    newest = conn._outbox.newest
+    taken = threading.Event()
+
+    def noted() -> int:
+        number = newest()
+        taken.set()
+        return number
+
+    monkeypatch.setattr(conn._outbox, "newest", noted)
+    ended: list = []
+    flushing = threading.Thread(target=lambda: ended.append(_raised(lambda: conn.flush(timeout=1.0))))
+    flushing.start()
+    assert taken.wait(2)
+    second.close()  # its subscribe, never sent, is taken back
+    held.set()
+    flushing.join(3)
+    assert ended == [None]  # settled: the first went out, the second was taken back
+    until(lambda: bridge.subscribed() == ["room/presence"])
+    first.close()
+
+
+def _raised(call):
+    try:
+        call()
+    except Exception as error:  # noqa: BLE001 - what it raised, for the test to see
+        return error
+    return None
+
+
+
+def flush_as_the_peer_goes(*, before_its_snapshot: bool) -> list:
+    """Reviewer-three's schedule on #9506 at 3a32103ada: the writer held, a message queued, flush
+    begun, and the peer gone, just before flush takes its snapshot of what to wait for, or just
+    after; what flush raised."""
+    writer, looking, go_on, done = (threading.Event() for _ in range(4))
+    raised: list = []
+    next_frame = lamp.client._Outbox.next
+
+    def held_next(self):
+        assert writer.wait(4)
+        return next_frame(self)
+
+    bridge = lamp_bridge()
+    conn = None
+    try:
+        with mock.patch.object(lamp.client._Outbox, "next", held_next):
+            conn = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+            conn.publish("audit/lost", {"value": 1})
+            newest = conn._outbox.newest
+
+            def looked() -> int:
+                if before_its_snapshot:
+                    looking.set()
+                    assert go_on.wait(3)
+                    return newest()
+                number = newest()
+                looking.set()
+                assert go_on.wait(3)
+                return number
+
+            conn._outbox.newest = looked
+
+            def flushing() -> None:
+                try:
+                    conn.flush(timeout=0.3)
+                except Exception as error:  # noqa: BLE001 - what it raised, for the test to see
+                    raised.append(type(error).__name__)
+                finally:
+                    done.set()
+
+            thread = threading.Thread(target=flushing)
+            thread.start()
+            assert looking.wait(2)
+            bridge.drop_clients()
+            until(lambda: not conn._open)
+            go_on.set()
+            assert done.wait(2)
+            thread.join()
+    finally:
+        writer.set()
+        go_on.set()
+        if conn is not None:
+            conn.close()
+        bridge.close()
+    return raised
+
+
+def test_a_flush_never_counts_what_a_lost_connection_dropped_as_gone_out():
+    # Reviewer-three's P2 on #9506 at 3a32103ada: the peer gone between flush's look at the
+    # connection and its snapshot, the queue emptied, and flush said all had gone out.
+    assert flush_as_the_peer_goes(before_its_snapshot=True) == ["NotConnected"]
+
+
+def test_a_flush_whose_snapshot_came_first_says_the_connection_went_too():
+    assert flush_as_the_peer_goes(before_its_snapshot=False) == ["NotConnected"]
