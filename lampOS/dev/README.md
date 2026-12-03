@@ -159,6 +159,8 @@ there: they need a lamp.
 10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
 11. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
+**Looking for an idea?** [20 things to build](ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
+
 ## Deploy on your lamp
 
 When it works, put it on the lamp: it runs there, no laptop needed.
