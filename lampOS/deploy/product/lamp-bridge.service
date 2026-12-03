@@ -22,7 +22,9 @@ StateDirectory=lampos-bridge
 StateDirectoryMode=0700
 # The first bridge binary is usable by hand; the product unit gates launch.
 ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
-ExecStart=/opt/lampOS/bridge/current/lamp-bridge
+# Each deployed program in a user, mount and PID namespace of its own, with its own /proc listing only its own
+# processes (util-linux's unshare, as the lamp's agents are started); one that can't be put in them doesn't start.
+ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=5s
@@ -70,10 +72,12 @@ OOMPolicy=continue
 TasksMax=512
 CPUQuota=200%
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-ProtectKernelTunables=yes
+# No ProtectKernelTunables=, as in the agents' units, whose programs the lamp already starts the same way: on some
+# kernels its mounts over /proc keep a user namespace from mounting a /proc of its own. Those files are root's to
+# write, and the bridge and its programs are never root. No RestrictSUIDSGID=: lamp-bus gives each topic folder it
+# makes the bus root's set-group-ID bit, which that filter refuses, so no client's new topic could be made.
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictSUIDSGID=yes
 LockPersonality=yes
 RestrictRealtime=yes
 ProtectClock=yes
