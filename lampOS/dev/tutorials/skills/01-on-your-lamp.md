@@ -16,8 +16,8 @@ $ lm call skills/tools
 ```
 
 Expected: `tools:`, one entry per skill, with its `name` (`dance`, `light_scene`, …), what it's for
-(`description`) and what it takes (`parameters`). Proactive Skills aren't listed: they start
-themselves, so no one calls them.
+(`description`) and what it takes (`parameters`). Proactive Skills start themselves, so most
+aren't listed.
 
 See the Physical Skills you pushed from your laptop:
 
