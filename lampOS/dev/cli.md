@@ -7,6 +7,10 @@ export LAMP=lamp-xxxx.local
 lm --help
 ```
 
+If a connection fails, check `LAMP` and run `lm doctor` with the same address.
+For `lm sim`, keep its terminal open and copy its current `export LAMP=…` line;
+restarting it can change the port. If a chosen port is busy, omit `--port`.
+
 **Evidence:** except for `mirror`, `move` and `slow` below, fake captures use `lampos-kit 0.1.17`, client `f57c8bf0e6`, 2 December, with its existing test bridge/FakeBody/FakeApps; model/motion/app replies are synthetic, with no app process launched. The `slow` capture uses `lampos-kit 0.1.21`, client `bf2be1ca89`, 3 December, with a test bridge/FakeAgent and fixture progress/answer; no model was called.
 The `move` capture and local `--version` output use `lampos-kit 0.1.28`, client `cec4185b14`, 3 December; the move uses its test bridge/FakeBody and does not move a lamp.
 `find` injects label resolution and TCP success. The `mirror` capture uses kit 0.1.28 (`cec4185b14`), with successful address resolution/port reach injected and the browser-open request captured; no browser or lamp was contacted.

@@ -480,10 +480,10 @@ def _forward(args: argparse.Namespace) -> int:
     try:
         reached = _reach(host, port, _TRY_SECONDS)
     except OSError as error:
-        return _fail(UNREACHABLE, f"{host} doesn't resolve ({error})", args.json)
+        return _fail(UNREACHABLE, f"{host} doesn't resolve ({error}); {_UNRESOLVED_FIX}", args.json)
     if reached.error is not None:
-        said, _ = _port_trouble(reached.error, _TRY_SECONDS)
-        return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}", args.json)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS)
+        return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}; {fix}", args.json)
     lamp_at = (reached.address, port)
     try:
         here = socket.create_server(("127.0.0.1", args.port))
@@ -671,7 +671,10 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
 
 # The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
-_KIT_OFF_FIX = "the kit is off on this lamp: in the app, open the lamp → </> → Connect SDK, turn it on"
+_KIT_OFF_FIX = (
+    "check the address and turn on Connect SDK in the lamp's app; "
+    "for lm sim or lm forward, keep it running and copy its export LAMP line"
+)
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
 _LOCAL_NETWORK_FIX = (
@@ -741,7 +744,8 @@ def _sim(args: argparse.Namespace) -> int:
     try:
         bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
     except OSError as error:
-        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}", args.json)
+        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
+                     "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     testing.FakeBody(bridge)
@@ -789,7 +793,7 @@ def _mirror(args: argparse.Namespace) -> int:
     except client._LookupTookAll as slow:
         address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
     except OSError as error:
-        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error})") from None
+        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error}); {_UNRESOLVED_FIX}") from None
     # By the address that took the connection: a browser may find no .local name (Chrome says
     # NXDOMAIN) where lm does.
     page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
@@ -1342,7 +1346,8 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 def _target(args: argparse.Namespace) -> str:
     target = (args.lamp or os.environ.get("LAMP", "")).strip()
     if not target:
-        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here")
+        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; "
+                     "without a lamp, run lm sim and copy its export LAMP line")
     return target
 
 

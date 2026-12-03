@@ -80,7 +80,7 @@ def test_doctor_says_a_closed_port_is_the_bridge_off(capsys):
     code, out, _ = lm(capsys, "doctor", "--lamp", f"127.0.0.1:{closed}")
     assert code == 3
     assert f"FAIL  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "fix: the kit is off on this lamp: in the app, open the lamp → </> → Connect SDK, turn it on" in out
+    assert "fix: check the address and turn on Connect SDK in the lamp's app; for lm sim or lm forward, keep it running and copy its export LAMP line" in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -500,16 +500,16 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     # Mirror's page all the same, with why Python couldn't reach it (the Mac 3 tester, 3 Dec).
     assert lm(capsys, "mirror", "--no-open", "--lamp", f"127.0.0.1:{closed}") == (0, f"http://127.0.0.1:{closed}/\n", (
         f"lm: Python here couldn't reach 127.0.0.1:{closed}: it refuses connections: nothing listens there; your "
-        "browser may still open the page\n      fix: the kit is off on this lamp: in the app, open the lamp → </> → Connect "
-        "SDK, turn it on\n"
+        "browser may still open the page\n      fix: check the address and turn on Connect SDK in the lamp's app; "
+        "for lm sim or lm forward, keep it running and copy its export LAMP line\n"
     ))
     monkeypatch.delenv("LAMP", raising=False)
     code, _, err = lm(capsys, "ls")
-    assert code == 2 and err == "lm: which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here\n"
+    assert code == 2 and err == "lm: which lamp? Give --lamp lamp-xxxx.local, or set LAMP; without a lamp, run lm sim and copy its export LAMP line\n"
     # RD-7: a --lamp that is no address is usage (2), not "can't connect" (3).
     for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
         code, out, err = lm(capsys, "ls", "--lamp", wrong)
-        assert (code, out) == (2, "") and err == f"lm: {wrong!r} is not a lamp's address: a name or an IP, with :port if it has its own\n"
+        assert (code, out) == (2, "") and err == f"lm: {wrong!r} is not a lamp's address: use a name or an IP, with :port if it has its own\n"
 
 
 def test_with_json_a_failure_is_json_too(capsys, bridge, at):
@@ -942,7 +942,7 @@ def test_find_and_mirror_say_a_name_doesnt_resolve_though_its_lookup_took_all_th
     assert err.startswith(f"lm: lamp-zzzz.local doesn't resolve ({UNKNOWN})\n      fix: check the name on the lamp's label")
     monkeypatch.setattr(cli, "_TRY_SECONDS", 0.1)
     code, out, err = lm(capsys, "mirror", "--no-open", "--lamp", "lamp-zzzz.local")
-    assert (code, out, err) == (3, "", f"lm: can't find the lamp lamp-zzzz.local: it doesn't resolve ({UNKNOWN})\n")
+    assert (code, out, err) == (3, "", f"lm: can't find the lamp lamp-zzzz.local: it doesn't resolve ({UNKNOWN}); {cli._UNRESOLVED_FIX}\n")
 
 
 def test_an_address_found_once_the_time_is_spent_is_said_never_tried(capsys, monkeypatch):
@@ -1143,3 +1143,26 @@ def test_lm_call_fails_a_say_the_lamp_didnt_make(capsys, bridge, at):
     bridge.remove_service("voice/say")
     bridge.add_service("voice/say", lambda request: {"outcome": "spoken"})
     assert lm(capsys, "call", "voice/say", '{"text": "Hi", "exact": true}', "--lamp", at) == (0, "outcome: spoken\n", "")
+
+
+@pytest.mark.parametrize('target', ['ws://[oops', 'ws://host:nope', 'http://host:65536', 'ftp://host', 'ws://'])
+def test_bad_url_gives_a_usable_address_hint(capsys, target):
+    code, out, err = lm(capsys, 'ls', '--lamp', target)
+    assert (code, out) == (2, '')
+    assert "use a name or an IP, with :port" in err
+
+
+def test_connection_failure_has_a_recovery_step(capsys):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        target = f'127.0.0.1:{sock.getsockname()[1]}'
+    code, out, err = lm(capsys, 'ls', '--lamp', target, '--json')
+    assert code == 3 and json.loads(out)['exit'] == 3
+    assert 'run lm doctor with the same address' in err
+    assert 'copy its export LAMP line' in err
+
+
+def test_busy_sim_port_says_how_to_start_another(capsys, at):
+    code, out, err = lm(capsys, 'sim', '--port', at.rsplit(':', 1)[1])
+    assert (code, out) == (1, '')
+    assert 'run lm sim without --port to choose a free port' in err
