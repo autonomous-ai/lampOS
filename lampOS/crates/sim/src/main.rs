@@ -374,7 +374,7 @@ impl VoicePlan {
             unix_ms,
             home: &self.home,
         };
-        let launch = if self.second {
+        let mut launch = if self.second {
             match lamp_sim::real_voice::second_route(&self.keys).map_err(std::io::Error::other)? {
                 lamp_sim::real_voice::SecondRoute::Own(own) => {
                     lamp_sim::real_voice::prepare_second(&setup, &own)?
@@ -395,6 +395,15 @@ impl VoicePlan {
         if let Some(region) = self.region {
             lamp_sim::real_voice::write_region(&self.dir, region)?;
         }
+        // As the product's lamp-voice.service sets it: the eyes' presence file, kept by the eyes' stand-in (people.rs) from
+        // DIR/people (`lamp-sim people N`, the MuJoCo person), so news held for a person is told once one is in view.
+        launch.set.push((
+            "LAMP_EYES_PRESENCE_FILE".to_owned(),
+            self.dir
+                .join(lamp_sim::people::PRESENT)
+                .display()
+                .to_string(),
+        ));
         Ok(launch)
     }
 }
