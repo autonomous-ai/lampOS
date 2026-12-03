@@ -2,7 +2,7 @@
 # autolamp.sh — hands-free bench round (kyle-aus, 3 Dec: "auto scan network and run, im not here to type").
 # Every minute: find lamps on 192.168.111.0/24 and
 #   no record (fresh boot)       -> factory env
-#   PASS today (or ship verdict) -> burn-in --quick (recorded + API), then reset + power off
+#   PASS today (or ship verdict) -> burn-in --quick (recorded + API), SEN63C (rst.sh), reset + power off
 #   FAIL / old / unknown         -> reported once, left alone; a power-cycle after a fix retries it
 # Never touches EXCLUDE lamps, lamps busy with another run, or lamps it is already working on.
 S=$(cd "$(dirname "$0")" && pwd); export PATH=$S:$PATH
@@ -59,7 +59,9 @@ do_reset(){ # id ip ship
   local id=$1 ip=$2 sc=rst.sh; [ "$3" = 1 ] && sc=rst-ship.sh
   ev "RESET $id: factory reset + power off"
   local out; out=$(bash $S/$sc $id $ip 2>&1 | tail -30); echo "$out" > $A/$id-reset.out
-  if grep -q "VERDICT: all ok" <<<"$out" && grep -q "lamp-$id: off" <<<"$out"; then
+  if grep -q "VERDICT: SEN63C FAIL" <<<"$out"; then
+    ev "FAIL $id: $(grep -m1 "^SEN63C $id:" <<<"$out" | cut -d' ' -f3- | cut -c1-200) - not reset, left on"; mark $id failed
+  elif grep -q "VERDICT: all ok" <<<"$out" && grep -q "lamp-$id: off" <<<"$out"; then
     ev "DONE $id: reset + off ($(grep -m1 '^temp:' <<<"$out"), $(grep -m1 '^build:' <<<"$out" | cut -d' ' -f1-2))"; mark $id done
   else
     ev "ERROR $id: reset/off: $(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"; mark $id failed
@@ -112,9 +114,14 @@ if [ "$1" = run ]; then ev "FORCE $2 ($3): full round asked by the lead"; run_la
 ev "autolamp started (pid $$)"
 while true; do
   for i in $(seq 2 254); do ping -c1 -W 300 -t1 192.168.111.$i >/dev/null 2>&1 & done; wait
-  for ip in $(arp -an | grep -v incomplete | grep -o '192\.168\.111\.[0-9]*' | sort -u); do
+  pids=""
+  for ip in $(arp -an | grep -v incomplete | grep -v permanent | grep -o '192\.168\.111\.[0-9]*' | sort -u); do
     ( nc -z -G 2 $ip 22 2>/dev/null || exit; l=$(rscript $ip $S/remote/info.sh | grep '^LAMP|' | tail -1); [ -n "$l" ] && echo "$l $ip" > $A/scan.$ip ) &
-  done; wait
+    pids="$pids $!"
+  done
+  # one lamp that hangs its probe must not stop the scan (17:38, a probe hung 20+ s)
+  ( sleep 30; kill $pids 2>/dev/null ) & wd=$!
+  [ -n "$pids" ] && wait $pids 2>/dev/null; kill $wd 2>/dev/null
   for f in $A/scan.*; do [ -f "$f" ] || continue; read -r line ip < "$f"; rm -f "$f"; decide "$line" "$ip"; done
   sleep 60
 done
