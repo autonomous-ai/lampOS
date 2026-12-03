@@ -160,7 +160,6 @@ def no_default_lamp(monkeypatch):
     lamp._default = None
     monkeypatch.setattr(lamp.client, "_move_names", set())
     monkeypatch.setattr(lamp.client, "_glow_numbers", itertools.count(1))
-    monkeypatch.setattr(lamp.client, "_ASKED", lamp.client._AskedLights())
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
     yield
