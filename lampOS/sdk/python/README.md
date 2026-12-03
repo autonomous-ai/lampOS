@@ -8,18 +8,16 @@ It runs on your computer, never on a lamp.
 
 **New here?** [docs/develop.md](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
 
-**On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
-and answers once the owner turns on developer access in the app. Five gaps,
-and what to do ([more](../README.md#on-a-customer-lamp-today)):
-- **Play and a look at a face:** `play` is refused, "not routed yet: waits for client packages", and so is `look` at `face` or `name`, "not in this release". Send a recorded move as `move`; look at `ahead` or an angle.
-- **A motion's end:** `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion, not when it ends (the next build ends it at the body's `done`).
+**On a customer lamp today** (whatever stable build lampos-stable serves now; `lamp hello` and `lamp.build` say which one your lamp runs):
+lamp-control is on every lamp and answers once the owner turns on developer access in the app. The one maintained list of what
+works and what does not is [sdk/README.md](../README.md#on-a-customer-lamp-today); this page describes lamp-voice, which is newer. In short:
+- **Play and a look at a face:** `play` of a pushed skill's recorded move works from build 12171 (before it: "not routed yet"). `look` at `face` ends `dropped`, "this lamp's gaze is not measured, so it cannot look at a face"; `look` at `name` is "not in this release".
+- **A motion's end:** `wait` on `gesture`, `move` and `express` returns at the body's `done` from stable 11716; on older builds it returns when the lamp takes the motion.
 - **Limp and pose:** the body's limp and hold-a-pose can't be reached from a computer.
-- **No mDNS:** `lamp find` finds nothing. Pair with `--host lamp-xxxx.local` (the lamp's host name) or its IP address; the address is kept for later connects.
-- **Event times are UTC:** `at` ends in `Z`. Convert to local time yourself:
-  `datetime.fromisoformat(event["at"].replace("Z", "+00:00")).astimezone()`. Key a "today" by your own
-  clock (`datetime.date.today()`), not by `at`'s date: UTC's day turns over at 08:00 in Shenzhen.
+- **No mDNS:** `lamp find` finds nothing. Pair with `--host lamp-xxxx.local` (the lamp's host name) or its IP address; the address is kept.
+- **Event times are UTC:** an event's `at` ends in `Z`. Convert to local time yourself, and key a "today" by your own clock.
 
-In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (the lamp must be standing), a head tap and pet as `touch` events, `body.state`, and a new motion that replaces the one playing instead of being refused `busy`. A `look` on a resting lamp ends `finished` or `clamped` with where the head stopped.
+Skill push works on a stock lamp from 11091, `joints` for all five joints (the lamp must be standing), a head tap and pet are `touch` events.
 
 ## Changes
 
@@ -46,7 +44,7 @@ pip install './lampOS/sdk/python[check]'    # [check] for `lamp skill check`; or
 
 Without a clone: `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-voice#subdirectory=lampOS/sdk/python"`.
 `pip install lampos` from PyPI fails: install from the checkout or that line.
-`[find]` finds no lamp yet: none announces itself on stable 11450.
+`[find]` finds no lamp yet: none announces itself yet (see [sdk/README.md](../README.md#on-a-customer-lamp-today)).
 
 ## Try it with the fake lamp (no lamp needed)
 
@@ -84,7 +82,7 @@ The fake takes what stable 10824 refused: a skill push, and a motion asked while
 lamp pair 12345678 --pin 3f9a… --host lamp-xxxx.local   # the code and the lamp's pin (64 hex), both shown in the app
 ```
 
-No lamp announces itself by mDNS yet (stable 11450), so give `--host`: the
+No lamp announces itself by mDNS yet ([sdk/README.md](../README.md#on-a-customer-lamp-today)), so give `--host`: the
 lamp's host name, `lamp-xxxx.local`, or its IP address. Without it, `lamp
 pair` finds no lamp. The address is kept with the pairing, so
 `Lamp.connect()` needs nothing more; if it changes, pass `host=`.
@@ -369,7 +367,7 @@ here can still be refused there, with its reason.
 
 ## Push a skill to your own lamp
 
-**On customer lamps from stable 11091 on** (11450 today), with a yes at the lamp. On 11048 and older every skill op is
+**On customer lamps from stable 11091 on** (the installed build says which), with a yes at the lamp. On 11048 and older every skill op is
 refused, "skill push is not on this lamp"; try it on `lamp fake`.
 
 With the `skills` grant, which the owner ticks at pairing, a computer can put
@@ -678,7 +676,7 @@ what lamp-control and the ring refuse past, read from
 against the schema before sending, and the lamp checks the rest. A test keeps
 every public method named here.
 
-**Today a lamp (stable 11450) refuses** `look` at `face` (the next build turns once toward the face in view) or `name` (the lamp has no sound direction) ("not in
+**A customer lamp refuses** `look` at `name`; a `look` at `face` ends `dropped` where its gaze is not measured (the lamp has no sound direction) ("not in
 this release") and `play`, with `refused`, "not routed yet: waits for …"; on
 11048 and older also every skill op with `refused`,
 "skill push is not on this lamp", `joints` but for `yaw` and `pitch`, and a gesture, move or feeling's move asked
@@ -708,7 +706,7 @@ fake refuses `joints` naming `roll`, `shoulder` or `elbow` with
 | `lamp.info`, `lamp.grants`, `lamp.limits` | | the lamp's id and name, this computer's grants, the lamp's limits: each rate as `{most, within_ms}` windows (`joints`, `motion`, `light`, `say`, `express`, …), `hold_max_ms` (a light's longest `for_ms`, 30000), `lease_max_ms` (the longest one lease take or renewal asks for, 600000), `say_max_bytes` (the longest say's text in UTF-8 bytes, 900) and `quiet_hours` (`{from, to}`, or `off`, the default). There is no ceiling on renewing a lease, and a say is counted in bytes (older lamps also sent `take_max_ms` and `say_max_chars`). By default the rates are off: `rates: "off"`, and only the `refused` and `phrases` windows (a lamp run with `--rates default` gives every class). The fake lamp sends the same as a lamp with its rates off |
 | `await lamp.close()` | | lets go of every lease, then closes |
 | `await lamp.wait_closed()` | | returns when the connection ends, and raises a subscription's refusal nobody awaited |
-| `await find(seconds=3.0)` (`lampos.discovery`) | `seconds`: how long to listen for mDNS | the lamps on this network (`id`, `name`, `host`, `port`, `fp`). Needs `pip install './lampOS/sdk/python[find]'`. Finds none today: no lamp announces itself (stable 11450) |
+| `await find(seconds=3.0)` (`lampos.discovery`) | `seconds`: how long to listen for mDNS | the lamps on this network (`id`, `name`, `host`, `port`, `fp`). Needs `pip install './lampOS/sdk/python[find]'`. Finds none today: no lamp announces itself |
 
 ### Events and state
 
@@ -833,7 +831,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 
 | command | options |
 |---|---|
-| `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
+| `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |
 | `lamp unpair [LAMP_ID]` | forgets this computer's pairing with that lamp (or the only one); the lamp still lists this computer until its owner removes it in the app |
