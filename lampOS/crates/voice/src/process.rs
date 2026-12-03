@@ -3502,6 +3502,8 @@ fn second_route_worker_environment(
         crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
         crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
         crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
+        // The lamp's own two words heard back over its voice are its echo (#9343).
+        crate::second_provider::OWN_ECHO_SHORT_OVER_ENVIRONMENT,
         crate::second_provider::FACE_NAME_ENVIRONMENT,
         crate::second_provider::STT_WARM_ENVIRONMENT,
         // Read by the speech-to-text stream in this worker (#2527): without
@@ -4090,6 +4092,7 @@ mod tests {
             crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT,
             crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT,
             crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT,
+            crate::second_provider::OWN_ECHO_SHORT_OVER_ENVIRONMENT,
             crate::second_provider::FACE_NAME_ENVIRONMENT,
             crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT,
             crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT,
@@ -5559,6 +5562,7 @@ mod tests {
                     || name == crate::remember::heard::DONE_YES_AGAIN_ENVIRONMENT
                     || name == crate::remember::HITS_ROOM_NOT_ASKER_ENVIRONMENT
                     || name == crate::second_provider::OWN_ECHO_CUT_END_ENVIRONMENT
+                    || name == crate::second_provider::OWN_ECHO_SHORT_OVER_ENVIRONMENT
                     || name == crate::second_provider::FACE_NAME_ENVIRONMENT
                     || name == crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT
                     || name == crate::second_provider::SAME_SPEAKER_CARRIES_ENVIRONMENT
@@ -5915,6 +5919,7 @@ mod tests {
                     "LAMP_SECOND_OPEN_NAME=on",
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
+                    "LAMP_SECOND_OWN_ECHO_SHORT_OVER=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",

@@ -15778,6 +15778,10 @@ pub const OWN_ECHO_ENVIRONMENT: &str = "LAMP_SECOND_OWN_ECHO";
 /// and nothing else.
 pub const OWN_ECHO_CUT_END_ENVIRONMENT: &str = own_echo::CUT_END_ENVIRONMENT;
 
+/// Where the worker reads [`own_echo::SHORT_OVER_ENVIRONMENT`] (#9343):
+/// `on`, and nothing else.
+pub const OWN_ECHO_SHORT_OVER_ENVIRONMENT: &str = own_echo::SHORT_OVER_ENVIRONMENT;
+
 /// The known person's name told to the model each turn, as the Live route
 /// tells it (#2539, the forgotten name): `on`, and nothing else.
 pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
