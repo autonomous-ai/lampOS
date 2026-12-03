@@ -815,6 +815,46 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
     }
 }
 
+/// Nor does a client publish on what stays on the lamp: the lamp's own parts
+/// alone tell it, and one a client wrote would be taken as theirs (the
+/// voice's "why did you do that?" reads what the lamp did).
+#[tokio::test]
+async fn no_client_publishes_on_what_stays_on_the_lamp() {
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut client = Client::connect(&lamp).await;
+    for (id, topic) in (1..).zip(lamp_msgs::STAYS_ON_THE_LAMP) {
+        client.send(advertise(id, topic, Some("event"))).await;
+        assert_eq!(
+            status(&mut client).await,
+            format!("{topic} stays on the lamp: no client publishes on it")
+        );
+        assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+    }
+}
+
+/// A topic of the lamp's own catalogue that isn't on the bus yet (after a
+/// boot, or a part that is off) is never declared for a client's ask:
+/// lamp-bus has no undeclare, so the part's own publisher would be refused
+/// until a reboot. The client still publishes on it, undeclared.
+#[tokio::test]
+async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
+    let topic = lamp_msgs::JointState::TOPIC;
+    assert!(lamp_msgs::declaration_of(topic).is_some());
+    let lamp = Lamp::start(|_, _| {}).await;
+    assert!(
+        lamp.bus
+            .topics()
+            .unwrap()
+            .iter()
+            .all(|found| found.name != topic)
+    );
+    let mut client = Client::connect(&lamp).await;
+    client.send(advertise(1, topic, Some("latest"))).await;
+    client.publish(1, json!({"name": []})).await;
+    client.channel_of_kind(topic, "unknown").await;
+    assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+}
+
 #[tokio::test]
 async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     let lamp = Lamp::start(|bus, _| {
