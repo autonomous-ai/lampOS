@@ -1725,6 +1725,17 @@ class Lamp:
         reply = await self._act("agent.task", False, text=text)
         return {"task": reply.get("task"), "engine": reply.get("engine")}
 
+    async def think_fast(self, text: str, system: str | None = None) -> str:
+        """A short answer from the lamp's chat model (`think.fast`): `text` is
+        what to ask (1 to 8192 bytes), `system` how to answer (at most 4096
+        bytes); the reply is the answer's text. Needs agent, which only the
+        owner gives in the app; refused `off` when the lamp has no think
+        socket (LAMP_TASKS_THINK), `busy`, `refused` when the model won't
+        answer, `unavailable` when it can't be reached; at most 6 a minute and
+        200 a day. The model, key and endpoint are the lamp's."""
+        reply = await self._act("think.fast", False, text=text, system=system)
+        return reply["text"]
+
     # The ROS-style session (docs/ros-door.md, "Connecting").
 
     async def ros(self) -> dict:

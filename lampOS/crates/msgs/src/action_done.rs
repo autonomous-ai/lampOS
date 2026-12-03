@@ -164,6 +164,7 @@ impl ActionServer {
                 "speaker.stream",
                 "agent.task",
                 "ros",
+                "think.fast",
             ],
             Self::Controls | Self::Voice => &[],
         };
