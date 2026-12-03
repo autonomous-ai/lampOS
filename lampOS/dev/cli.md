@@ -219,13 +219,23 @@ terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends 
 ## `sim` · A simulated lamp, with no lamp
 
 Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
-your programs at it. Run it in one terminal, paste its line in another:
+your programs at it. Run it in one terminal:
 
 ```sh
-lm sim                                   # prints: export LAMP=127.0.0.1:51234
-export LAMP=127.0.0.1:51234              # in a second terminal: the line it printed
+lm sim --port 51234
+```
+
+```text
+export LAMP=127.0.0.1:51234
+```
+
+In a second terminal, paste that line, then try it. The last line is a clap, for a program
+listening for one:
+
+```sh
+export LAMP=127.0.0.1:51234
 lm doctor
-lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'    # a clap, for a program listening
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
