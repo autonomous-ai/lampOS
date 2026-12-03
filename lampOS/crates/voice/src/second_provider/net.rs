@@ -65,6 +65,8 @@ pub(crate) const STALL: Duration = Duration::from_secs(30);
 /// sooner than 90 s); that cause isn't shown yet.
 /// `on`, and nothing else; the other clients are unchanged.
 pub const CHAT_KEPT_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_KEPT";
+/// Try the existing speech-triggered warm sooner on the short-lived chat pool.
+pub const CHAT_WARM_EARLY_ENVIRONMENT: &str = "LAMP_SECOND_CHAT_WARM_EARLY";
 /// How long an idle chat connection is kept with [`CHAT_KEPT_ENVIRONMENT`],
 /// counted from when it went back to the pool.
 pub const CHAT_POOL_IDLE: Duration = Duration::from_secs(25);

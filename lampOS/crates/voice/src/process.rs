@@ -3510,6 +3510,7 @@ fn second_route_worker_environment(
         crate::second_provider::FIRST_WORDS_ENVIRONMENT,
         crate::second_provider::CHAT_WARM_ENVIRONMENT,
         crate::second_provider::net::CHAT_KEPT_ENVIRONMENT,
+        crate::second_provider::net::CHAT_WARM_EARLY_ENVIRONMENT,
         // The day's thinking counted in this worker (#7347): numbers only.
         crate::day_tally::SWITCH,
         crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT,
@@ -5476,6 +5477,7 @@ mod tests {
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::CHAT_KEPT_ENVIRONMENT
+                    || name == crate::second_provider::net::CHAT_WARM_EARLY_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::second_provider::CHAT_SECOND_TRY_ENVIRONMENT
                     || name == crate::second_provider::SPEECH_WARM_ENVIRONMENT
@@ -5896,6 +5898,7 @@ mod tests {
                     "LAMP_SECOND_CHAT_KEPT=on",
                     "LAMP_SECOND_CHAT_SECOND_TRY=on",
                     "LAMP_SECOND_CHAT_WARM=on",
+                    "LAMP_SECOND_CHAT_WARM_EARLY=on",
                     "LAMP_SECOND_CHECKING_LINE=on",
                     "LAMP_SECOND_CUE_AFTER_MS=on",
                     "LAMP_SECOND_DEEPSEEK_BASE_URL=https://relay.example.invalid/deepseek",

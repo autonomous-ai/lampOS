@@ -276,6 +276,17 @@ pub const WARM_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// `CHAT_POOL_IDLE` (`LAMP_SECOND_CHAT_KEPT=on`): a little under it, so a line
 /// after its connection went still finds one opened ahead.
 pub const WARM_AFTER_KEPT: std::time::Duration = std::time::Duration::from_secs(20);
+
+const WARM_AFTER_EARLY: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn warm_interval(kept: bool, early: Option<&str>) -> std::time::Duration {
+    match (kept, early) {
+        (true, Some("on")) => WARM_AFTER_EARLY,
+        (true, _) => WARM_AFTER_KEPT,
+        (false, _) => WARM_AFTER,
+    }
+}
+
 /// At most this much of the warming answer is read: enough to finish a
 /// models list, so its connection goes back to the pool.
 const WARM_BYTES: usize = 256 << 10;
@@ -320,8 +331,10 @@ pub struct Chat {
     /// same as before ([`Prefix`]).
     last_prefix: std::sync::Mutex<Option<Prefix>>,
     /// Idle this long, a line's warm opens the connection ahead:
-    /// [`WARM_AFTER`], or [`WARM_AFTER_KEPT`] with a kept client.
+    /// [`WARM_AFTER`], [`WARM_AFTER_KEPT`] or [`WARM_AFTER_EARLY`].
     warm_after: std::time::Duration,
+    // A slow GET may outlive the five-second interval. A POST never takes this lock.
+    warming_early: tokio::sync::Mutex<()>,
     /// Gemini's 400 for a bad key is [`Error::KeyInvalid`]: the person's
     /// own Gemini alone (#8420).
     key_400: bool,
@@ -518,6 +531,11 @@ impl Chat {
     /// connection already made. Its status and how long it took; `None`
     /// when not due, or when it failed (the chat then connects as before).
     pub async fn warm(&self) -> Option<(u16, std::time::Duration)> {
+        let _in_flight = if self.warm_after == WARM_AFTER_EARLY {
+            Some(self.warming_early.try_lock().ok()?)
+        } else {
+            None
+        };
         let models = self.url.replacen("/chat/completions", "/models", 1);
         let key = self.auth.strip_prefix("Bearer ").unwrap_or_default();
         let headers: &[(&'static str, &str)] = if self.anthropic {
@@ -562,7 +580,13 @@ impl Chat {
             client,
             opens,
             last_ended: LastEnded::default(),
-            warm_after: if kept { WARM_AFTER_KEPT } else { WARM_AFTER },
+            warming_early: tokio::sync::Mutex::new(()),
+            warm_after: warm_interval(
+                kept,
+                std::env::var(super::CHAT_WARM_EARLY_ENVIRONMENT)
+                    .ok()
+                    .as_deref(),
+            ),
             key_400: false,
             anthropic: false,
             url: format!("{}/chat/completions", openai_base(base_url)),
@@ -1231,6 +1255,25 @@ impl Deltas {
 mod tests {
     use super::super::post;
     use super::*;
+
+    #[test]
+    fn only_an_explicit_early_warm_on_the_kept_pool_shortens_the_interval() {
+        use std::time::Duration;
+        assert_eq!(warm_interval(true, Some("on")), Duration::from_secs(5));
+        for other in [None, Some("off"), Some("true")] {
+            assert_eq!(warm_interval(true, other), WARM_AFTER_KEPT);
+        }
+        assert_eq!(warm_interval(false, Some("on")), WARM_AFTER);
+    }
+
+    #[tokio::test]
+    async fn another_early_warm_skips_a_get_still_in_flight() {
+        let mut chat = Chat::with("http://127.0.0.1:1", "m", "k", Arc::new(Vec::new)).unwrap();
+        chat.warm_after = WARM_AFTER_EARLY;
+        let _pending = chat.warming_early.lock().await;
+        assert!(chat.warm().await.is_none());
+        assert!(chat.last_sent.lock().unwrap().is_none());
+    }
 
     /// #1712: as a line begins, a chat idle past `WARM_AFTER` opens its
     /// connection with a GET of `models`; one used lately, or warmed just
@@ -2366,3 +2409,6 @@ data: [DONE]
         assert!(!request.contains("\"tools\""));
     }
 }
+
+#[cfg(test)]
+mod warm_replay;
