@@ -991,8 +991,6 @@ class FakeLamp:
             with contextlib.suppress(Exception):
                 await lamp.close()
         self._connected.clear()
-        if self.ros_bridge is not None:
-            self.ros_bridge.close()
         self._server.close()
         await self._server.wait_closed()
         if self._local_server is not None:
@@ -1003,6 +1001,10 @@ class FakeLamp:
             self._app_server.close()
             await self._app_server.wait_closed()
             self._app_dir.cleanup()
+        # The bridge last: a `ros` connection's proxy (`_ros_proxy`) still closing its own connection
+        # to the bridge when the bridge went first waited out its 10 s close timeout.
+        if self.ros_bridge is not None:
+            self.ros_bridge.close()
         for folder in self._folders:
             shutil.rmtree(folder, ignore_errors=True)
         self._folders.clear()
