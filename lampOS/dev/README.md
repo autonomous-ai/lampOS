@@ -125,8 +125,15 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](reference
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them: clone this repository,
-or copy a program from its page. Stand the lamp fully (100% in the app) first: a partly standing
+Complete programs, simple to advanced. Read them, run them, change them: copy a program from its
+page, or get them all (about 10 MB; a plain clone is about 1 GB, and its default branch lacks them):
+
+```sh
+git clone --depth 1 --branch first/kit-integration --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
+cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev    # showcase/ and examples/
+```
+
+Stand the lamp fully (100% in the app) first: a partly standing
 lamp drops moves. On `lm sim` you play the room yourself
 ([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
 there: they need a lamp.
