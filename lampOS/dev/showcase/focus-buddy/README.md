@@ -15,14 +15,12 @@ Sit down: after 2 minutes its light softens a moment. After 25 minutes of focus 
 From the repository root, put it on the lamp and follow its log. Ctrl-C stops following, not the program.
 
 ```sh
-export LAMP=lamp-xxxx.local
 lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
 ```
 
 In a second terminal, start a round now and watch its state:
 
 ```sh
-export LAMP=lamp-xxxx.local
 lm pub focus/start '{"minutes": 25}'
 lm echo focus/state
 ```
