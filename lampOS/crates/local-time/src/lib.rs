@@ -24,8 +24,9 @@ use std::{
 
 /// The lamp's quiet hours, 22:00 to 07:00 local (`docs/control.md`,
 /// "Limits, rates and quiet hours"): the one definition every part that
-/// holds a computer to them reads (Fourteen and Nine on #3504), until the
-/// app has an owner's setting.
+/// holds a computer to them reads (Fourteen and Nine on #3504). The app's
+/// quiet hours (#8866, `quiet/window`) do not move these: they govern the
+/// night ceilings and Bedtime's glow and hum only.
 pub const QUIET_FROM_MINUTE: u16 = 22 * 60;
 pub const QUIET_TO_MINUTE: u16 = 7 * 60;
 

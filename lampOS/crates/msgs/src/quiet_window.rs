@@ -1,5 +1,7 @@
-//! The person's quiet hours (#8866): one window for the whole lamp, set
-//! from the app (`quiet.set`) and kept by Actions, its only keeper.
+//! The person's quiet hours (#8866), set from the app (`quiet.set`) and kept
+//! by Actions, its only keeper. They govern the night ceilings and Bedtime's
+//! glow and hum, not the speech quiet hours, which stay `local-time`'s 22:00
+//! to 07:00.
 //!
 //! Actions says it on `quiet/window` once a second, the latest value. It is
 //! a setting, not a reading: a reader keeps the last one it heard when

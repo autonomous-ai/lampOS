@@ -109,10 +109,12 @@ excluding its end.
 
 ### Quiet hours (#8866)
 
-The three windows above follow the person's quiet hours, one window for
-the whole lamp set from the app (`quiet.set`, [cloud.md](cloud.md), "Quiet
+The three windows above follow the person's quiet hours, set from the app (`quiet.set`, [cloud.md](cloud.md), "Quiet
 hours from the app") and kept by Actions, which says it on `quiet/window`
-([actions.md](actions.md), "The person's quiet hours"). The manifest names
+([actions.md](actions.md), "The person's quiet hours"). They do not move
+the lamp's speech quiet hours, which stay 22:00–07:00 (`local-time`): a
+skill run's say and sound and the body's seated line are refused there
+whatever the app sets. The manifest names
 it rather than fixed hours:
 
 - `[limits] during = "quiet"`: the ceilings hold while the window is on and

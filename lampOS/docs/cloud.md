@@ -3196,7 +3196,10 @@ lists `quiet.set`.
   ("quiet.set takes {\"on\": bool, \"start\": \"HH:MM\", \"end\":
   \"HH:MM\"}"), and the same start and end ("quiet hours need a start and an
   end that differ").
-- **What follows it:** one window for the whole lamp. While it is on and the
+- **What follows it:** the night ceilings and Bedtime's glow and hum, not
+  the lamp's speech quiet hours. Those stay 22:00–07:00 (`local-time`):
+  a skill run's say and sound and the body's seated line are refused there
+  whatever the app sets. While it is on and the
   local time is inside it, the night ceilings hold (volume 35, light 24, the
   ring's too); Bedtime's evening glow may come in the two hours from its
   start and Morning's hum in the five hours from its end, when the window is
