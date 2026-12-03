@@ -1,3 +1,16 @@
+## 2026-12-03 — one central installation step
+
+- Owner's 07:31 decision ends per-page version churn: #9441 0065a06757 and
+  #9429 358731607c point to the start page's install step; no pinned wheel or
+  current kit-version labels remain in the three team pages or cookbook.
+  Environment setup is delegated to that step, with commands continuing in it.
+- Four pointers/paths and anchor verified against #9501 d7b6ca6447; these doc
+  branches depend on the library stack for README. Syntax/diff checks pass;
+  Python/card/recipe/test code and historical evidence unchanged. No new
+  install/runtime/device/model run. Fresh READ ASKs; ready states retained.
+- Evidence /private/tmp/third-install-pointer-20261203. Earlier version update
+  entries remain history, not installation instructions for the current docs.
+
 ## 2026-12-03 — final published installation line 0.1.36
 
 - Owner's 07:27 final version applied: #9441 5384c79200 updates HACKATHON,
