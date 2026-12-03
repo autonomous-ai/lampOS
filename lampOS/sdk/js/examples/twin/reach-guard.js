@@ -4,7 +4,7 @@
 // The map says, for a shoulder and an elbow, which head pitches are safe: the lamp's own anti-tip rule and the CAD's parts not
 // touching each other or the table (its masses are V1's estimates until measured on a lamp, its geometry lamp-4ace's). Poses are
 // in the map's counts: the arm from its folded pose (deg 0 is folded) and the head's pitch from its home (up is fewer counts).
-// Yaw and roll are not in the map and pass as they are.
+// Yaw and roll are in a version 2 map's `turn` block only (`restrictTurn`); on a version 1 map they pass as they are.
 //
 // A goal inside the safe poses is sent as it is, or held at the edge of the safe range, said in words; from a pose the map calls
 // unsafe (the folded pose is one: the head rests on its arm) a goal is sent only if it is no further from safe than the lamp is now,
@@ -165,7 +165,7 @@ export function restrictAll(map, joints, targets, options) {
 }
 
 /**
- * What the map allows each of shoulder, elbow and pitch now, in degrees, for the page to show beside its slider:
+ * What the map allows each of shoulder, elbow and pitch now (and, on a version 2 map at a pose inside it, yaw and roll), in degrees, for the page to show beside its slider:
  * `{ joint: [low, high] }` (the others held at their goals, `shrink` counts in from each end), or `{ joint: null }` when the lamp is in a pose the
  * map calls unsafe (there only a move toward safe is sent). `null` when the lamp has not said its pose.
  */

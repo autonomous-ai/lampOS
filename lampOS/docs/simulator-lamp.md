@@ -165,7 +165,7 @@ from a version 2 map's turn runs. "Allowed here" is the map's range cut to the r
 drawn from that same range, so a pitch the map stops short of the slider's end is shown, not only clipped.
 A folded lamp is outside the map, on a real lamp as here: the map's lamp has its head resting on its arm when folded. So at the fold (the lamp's rest,
 before a nod stands it) the arm and pitch rows say "outside the map here (as the folded rest is): a move toward the map goes", and the yaw and roll rows
-say "free here": the map judges a turn only with the arm up.
+say "free here": the map judges a turn only with the arm up. A version 1 map never judges a turn, so those rows say "not in the map: free". Where the map's range and the body's reach do not meet, the row says so and the slider is still held to the map's range.
 
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,
