@@ -117,7 +117,7 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
     # Advance this pin with the guide only after that release's install has been verified.
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
-    assert lines == [_version.install_line("0.1.43")]
+    assert lines == [_version.install_line("0.1.44")]
 
 
 def test_every_console_block_says_how_it_is_checked():
