@@ -155,13 +155,23 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   that may wait for it`. A call holds one of its client's 16 places until its
   reply (or failure) is written, so a client that never reads has at most 16
   calls taken and the next refused (`16 calls are under way already`).
-- **Services** (ids 1 to 20, in this order): `voice/say`, `body/mood`,
+- **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
   `tasks/call` (lamp-tasks'
   `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
-  `apps/logs` (below), each with
+  `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
+  `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
+  packed by the lamp's own `lamp-skills` in the bridge's stage, with exactly
+  what the product's `lamp-skills.service` sets (`lamp-skills environment`
+  reads the unit and its drop-ins), then asked of
+  root's skills manage helper, which takes the bridge only while the kit is on
+  (the app's Connect SDK, as `lamp_msgs::kit` reads it);
+  `lampOS/dev/tutorials/skills/`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
+  `LAMP_BRIDGE_SKILLS_UNITS`, `LAMP_BRIDGE_SKILLS_STAGE` and
+  `LAMP_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
+  lamp's skills folder for a lamp on a desktop), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the
@@ -443,16 +453,13 @@ the run (57 files built in) and taken out again: not committed on this branch.
 
 ## What is left, in order
 
-1. **think/slow**: the team's Builder #4 writes `src/slow.rs` (a stub now: the
-   call fails, `not yet`). Its hooks: `slow::service(req) -> Result<Value,
-   String>` is called for every call (`Ok` is the response, `Err(why)` fails the
-   call as `serviceCallFailure`), and `slow::publish_event(&Value)` sends on
-   `think/slow/events`. For reference, the voice hands a job over
-   (`crates/voice/src/agent_tasks.rs`): `status`, `prepare` with target `lamp`
-   on `request.sock`, `status` again, `confirm` on `voice.sock` with the
-   prepared id, digest and `summary.session_id`; `uncertain`, `busy` and
-   `timeout` are asked again with the same line. `voice.sock` checks no peer,
-   only its 0600 mode (user `lampos`).
+1. **think/slow** is implemented by Builder #4. `slow::service(&Shared, req)`
+   returns admission after trusted Tasks prepare/confirm and keeps a bounded
+   independent watcher. `Err(why)` is a `serviceCallFailure`; a missing confirm
+   response retains the exact store/task watcher and never resends blindly.
+   Final words require the newest matching observation, checked again after
+   reading. The separate events contract and remaining physical qualification
+   are in [think slow](../think-slow.md). No tool-step words in this cut.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
    "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
    `no such socket` until lamp-tasks serves that socket (Builder #4).
@@ -485,8 +492,11 @@ the run (57 files built in) and taken out again: not committed on this branch.
   bytes to lamp-cloud's forwarder on `127.0.0.1:7741`, which refuses any request
   without the bearer token kept in a credential file (`docs/cloud.md`, "The
   local token"); the bridge reads no key or token file.
-- `think/slow` is a stub and `think/slow/events` a bridge-made channel, both by
-  the coordinator's instruction (Builder #4 owns them).
+- `think/slow` now uses Tasks’ trusted prepare/confirm and exact observation
+  reads. Admission returns `{task_id, store}`; `think/slow/events` carries states
+  and the bounded, unverified final answer. Subscribe before calling and match
+  both identifiers; no replay. The original Tasks bus stays unchanged. Tool-step
+  words are deferred. See [the contract](../think-slow.md) (Builder #4 owns it).
 - `voice/say` sends the caller's fields over `{"skill":"bridge"}` (a caller may
   name another skill), adds `"expires_in_ms": 30000` when none is given (the
   voice refuses a say without it; 30 s is lamp-control's), and adds `"exact":
@@ -504,7 +514,15 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - `actions/call` and `skills/call` fill in `"op":"call"` and `"args":{}` when
   left out and pass every other field as given. `actions/tools` and
   `skills/tools` fail `no such file` without a `tools.json`.
-- `lamp/socket` answers `{"lines": [...]}`, each line as JSON or else as a
+- `lamp/socket` reaches only the kit's own stream sockets
+  (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
+  `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
+  named exactly; any other path is refused before anything connects (the
+  laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
+  settings and apps, are hidden from the unit too; the skills manage helper's
+  folder stays open for `skills/push`, `skills/list` and `skills/remove`, and
+  `lamp/socket` refuses its socket all the same). It
+  answers `{"lines": [...]}`, each line as JSON or else as a
   string, with `"timed_out": true` when its wait ended after some lines (with
   none, the call fails); it takes `line` (JSON, or a string sent as it is),
   `timeout_ms` (5 s unless given, 10 min at most) and `lines` (the most to read,

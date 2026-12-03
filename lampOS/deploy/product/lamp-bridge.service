@@ -63,6 +63,12 @@ InaccessiblePaths=-/run/lampos-control -/run/lampos-apps -/run/lampos-npu -/run/
 InaccessiblePaths=-/run/lampos-services -/run/lampos-voice -/run/lampos-waking -/run/lamp-records -/run/lampos-photos
 InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-eyes-frames -/run/lampos-eyes-camera
 InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks
+# Root's helpers, each a socket systemd holds: restart, Wi-Fi, own keys, settings and apps. The bridge calls none of
+# them (its lamp/socket reaches only the kit's own sockets). The skills' helper, /run/lampos-skills-manage, stays open:
+# skills/push, list and remove ask it, and it takes from the bridge only the kit's three requests, while Connect SDK is
+# on (lampOS/docs/skills.md, "Skills pushed from the developer kit").
+InaccessiblePaths=-/run/lampos-keeper-restart -/run/lampos-setup-wifi -/run/lampos-setup-keys -/run/lampos-setup-change
+InaccessiblePaths=-/run/lampos-apps-manage
 # Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (lamp-tasks is held at 2.1 GB, the
 # Store's apps at 256 MB), 512 tasks as lamp-tasks (the bridge's up to 256 topic threads and its apps), and two of the
 # lamp's 8 cores. OOMPolicy=continue leaves surviving processes running after an OOM kill; it does not

@@ -62,6 +62,18 @@ Không đặt `RestrictSUIDSGID` vì thư mục topic của bus cần bit set-gr
 Không đặt `ProtectKernelTunables` vì mount `/proc` của nó có thể ngăn user
 namespace không đặc quyền mount `/proc` riêng.
 
+`lamp/socket` của Bridge chỉ tới được các stream socket của chính kit, những
+socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
+`skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
+đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
+động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app) cũng bị ẩn khỏi unit, và
+test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit sản phẩm
+đều bị ẩn hoặc được giữ lại kèm lý do. Chỉ một đường dẫn được giữ lại:
+`/run/lampos-skills-manage` của helper quản lý skill, nơi `skills/push`,
+`skills/list` và `skills/remove` của Bridge gọi tới. Helper đó chỉ nhận từ
+bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
+"Skills pushed from the developer kit").
+
 Marker phục hồi là
 `/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
 trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
@@ -118,6 +130,15 @@ Công bố camera, endpoint think/fast của Tasks và helper skills là các ph
 triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riêng tư, tắt tiếng,
 quyền camera và giới hạn cơ cấu chấp hành vẫn có hiệu lực. Kit không tự cấp
 quyền camera hoặc tạo chủ sở hữu camera thứ hai.
+
+Skill từ kit: khi Connect SDK bật, helper quản lý skill (skills manage helper)
+cũng nhận ba yêu cầu kit của Bridge (install_kit, list_kit, remove_kit). Helper
+kiểm tra `lamp_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
+kiểm tra và đóng gói skill với đúng môi trường của lamp-skills.service sản phẩm,
+và đặt mỗi gói vào /var/lib/lampos-bridge/skills. Skill từ kit vẫn được cài và
+tiếp tục chạy khi tắt kit; ứng dụng gỡ được chúng, như `lm skill rm` khi kit
+đang bật. Quy tắc chi tiết ở docs/skills.md, mục "Skills pushed from the
+developer kit".
 
 Kiểm tra trên máy phát triển không chứng minh độ trễ, dữ liệu công bố, socket
 sẵn sàng hay thu hồi riêng tư trên thiết bị. Bridge bản đầu chưa hỗ trợ
