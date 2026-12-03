@@ -2515,8 +2515,13 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   Sáu 11/12)".
   - **Dated:** today, tonight, tomorrow, the day after tomorrow,
     yesterday; "this", "next" or "on" before a weekday; this weekend; next
-    week. Hôm nay, tối nay, ngày mai, "mai" in lower case ("Mai" may be a
-    name), ngày kia, hôm qua; "thứ hai" to "thứ bảy" and "chủ nhật" with
+    week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
+    clear time position: after sáng/trưa/chiều/tối/đêm, or before a
+    speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
+    after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
+    writes the name Mai in lower case too; "mai mốt" (some day) and "mai
+    đi ..." stay as said (`dates::mai_is_tomorrow`); ngày kia, hôm qua;
+    "thứ hai" to "thứ bảy" and "chủ nhật" with
     "tuần sau", "tuần tới", "tuần này" or "này" after them, or "vào"
     before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
     sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days

@@ -12,11 +12,12 @@
 //! are dated, matched whole and without case:
 //! - English: today, tonight, tomorrow, the day after tomorrow, yesterday;
 //!   "this", "next" or "on" before a weekday; this weekend; next week.
-//! - Vietnamese: hôm nay, tối nay, ngày mai, mai (written in lower case
-//!   only: "Mai" may be a name), ngày kia, hôm qua; "thứ hai" to "thứ bảy"
-//!   and "chủ nhật" followed by "tuần sau", "tuần tới", "tuần này" or
-//!   "này", or after "vào" (bare, "thứ hai" is also "second"); cuối tuần
-//!   này; tuần sau, tuần tới, tuần này.
+//! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
+//!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
+//!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
+//!   qua; "thứ hai" to "thứ bảy" and "chủ nhật" followed by "tuần sau",
+//!   "tuần tới", "tuần này" or "này", or after "vào" (bare, "thứ hai" is
+//!   also "second"); cuối tuần này; tuần sau, tuần tới, tuần này.
 //!
 //! "this <weekday>" is today or within 6 days on; "on <weekday>" and "vào
 //! <thứ>" 1 to 7 days on; "next <weekday>" 8 to 14 days on, as
@@ -171,7 +172,7 @@ fn read(
             ("ngày", Some("kia"), ..) => (at + 1, ahead(2), true),
             ("hôm" | "tối", Some("nay"), ..) => (at + 1, ahead(0), true),
             ("hôm", Some("qua"), ..) => (at + 1, ahead(-1), true),
-            ("mai", ..) if raw[at] == "mai" => (at, ahead(1), true),
+            ("mai", ..) if raw[at] == "mai" && mai_is_tomorrow(words, at) => (at, ahead(1), true),
             ("cuối", Some("tuần"), Some("này"), _) => {
                 (at + 2, Meant::Span(monday + 5, monday + 6), true)
             }
@@ -201,6 +202,40 @@ fn read(
         },
     )
 }
+
+/// Whether a bare lower-case "mai" (not after "ngày") means tomorrow.
+/// Speech-to-text writes a name in lower case too, and "mai mốt" is "some
+/// day", so only a clear time position counts: after a time of day ("sáng
+/// mai", tomorrow morning), or before a speaker's pronoun or "nhé"/"nha"
+/// ("mai tôi đi khám", tomorrow I see the doctor; "mai nhé", tomorrow,
+/// okay), and never after a name marker ("chị mai", "với mai", sister Mai,
+/// with Mai). Anything else, "mai mốt" and "mai đi" included, is left as
+/// said.
+fn mai_is_tomorrow(words: &[String], at: usize) -> bool {
+    let before = at.checked_sub(1).map(|k| words[k].as_str());
+    let after = words.get(at + 1).map(String::as_str);
+    let any = |word: Option<&str>, list: &[&str]| word.is_some_and(|word| list.contains(&word));
+    !any(before, MAI_NAMED) && (any(before, MAI_TIME_OF_DAY) || any(after, MAI_FOLLOWED))
+}
+
+/// Words before a name ("chị mai", "với mai"): older sister, older
+/// brother, younger sibling, friend, aunt, uncle, grandparents, little
+/// one, grandchild, child; with, of, for; meet, call, ask, message;
+/// named, is.
+const MAI_NAMED: &[&str] = &[
+    "chị", "anh", "em", "bạn", "cô", "chú", "bác", "bà", "ông", "bé", "cháu", "con", "với", "của",
+    "cho", "gặp", "gọi", "hỏi", "nhắn", "tên", "là",
+];
+
+/// Times of day before "mai": morning, noon, afternoon, evening, night.
+const MAI_TIME_OF_DAY: &[&str] = &["sáng", "trưa", "chiều", "tối", "đêm"];
+
+/// Words after "mai": a speaker's pronoun (I, we, younger one, older
+/// sister, child) or "okay". "anh" is left out: "Mai Anh" is a common
+/// given name.
+const MAI_FOLLOWED: &[&str] = &[
+    "tôi", "mình", "tớ", "tao", "em", "chị", "con", "chúng", "bọn", "nhé", "nha", "nhá",
+];
 
 /// A day as the keep's language writes it: "Thu 3 Dec", "thứ Năm 3/12".
 fn day_told(day: i64, vi: bool) -> String {
@@ -283,7 +318,6 @@ mod tests {
         // Monday this week", "go to the market on Sunday", "outing this
         // weekend", "exams next week".
         ("Khám răng ngày mai", "Khám răng ngày mai (thứ Năm 3/12)"),
-        ("mai đi Đà Lạt", "mai (thứ Năm 3/12) đi Đà Lạt"),
         ("Họp hôm nay", "Họp hôm nay (thứ Tư 2/12)"),
         (
             "Ăn tối với mẹ tối nay",
@@ -305,6 +339,12 @@ mod tests {
             "Đi chơi cuối tuần này (thứ Bảy 5/12–Chủ nhật 6/12)",
         ),
         ("Thi tuần sau", "Thi tuần sau (thứ Hai 7/12–Chủ nhật 13/12)"),
+        // A bare lower-case "mai" in a clear time position: "meeting
+        // tomorrow morning", "tomorrow I go to the doctor", "call back
+        // tomorrow, okay".
+        ("sáng mai họp", "sáng mai (thứ Năm 3/12) họp"),
+        ("mai tôi đi khám", "mai (thứ Năm 3/12) tôi đi khám"),
+        ("gọi lại mai nhé", "gọi lại mai (thứ Năm 3/12) nhé"),
     ];
 
     /// Left exactly as said: no relative day word, an unclear one, a name
@@ -320,6 +360,16 @@ mod tests {
         "Lát nữa gọi lại",
         // "Mai likes tea": Mai is a name, not "tomorrow".
         "Mai thích trà",
+        // "some day (I'll) go to Da Lat": "mai mốt" is "some day", not
+        // "tomorrow".
+        "mai mốt đi Đà Lạt",
+        // A name the speech-to-text wrote in lower case: "call (older
+        // sister) Mai", "go eat with Mai", "Mai said (she) is busy", "Mai
+        // goes to Da Lat" (unsure, so left as said).
+        "gọi cho chị mai",
+        "đi ăn với mai",
+        "mai nói là bận",
+        "mai đi Đà Lạt",
         // "the second child is called Bin": "thứ hai" as an ordinal.
         "Con thứ hai tên Bin",
         "Went to the dentist on Friday",
