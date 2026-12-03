@@ -14,6 +14,7 @@ import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
 import { LIGHT_LASTS_MS, LampClock, ShownLight, ago, captureAge } from './fresh.ts';
+import { foreignTo, hostPort, mirrorOf, servingLamp, switchTo } from './address.ts';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
   const found = document.querySelector<T>(selector);
@@ -34,19 +35,36 @@ const asked = new URLSearchParams(window.location.search);
 const served = window.location.protocol.startsWith('http') && window.location.host;
 const address = asked.get('lamp')?.trim() || (served ? window.location.host : '127.0.0.1:8765');
 const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${address}/`;
-const link = new Link(url);
+// A page served by a lamp reads that lamp only: another lamp turns a page of another address down (#9502), so a
+// ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
+const foreign = foreignTo(window.location, asked.get('lamp'));
+const link = new Link(url, { refused: foreign ?? undefined });
 
 const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
 addressBox.size = Math.max(12, address.length);
+addressBox.title = servingLamp(window.location)
+  ? "Another lamp's address, then Enter: that lamp's own Mirror opens"
+  : "A lamp's address (host:port), then Enter: this page reads it";
 addressBox.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
-  const next = addressBox.value.trim();
-  if (!next || next === address) return;
+  const to = switchTo(window.location, address, addressBox.value);
+  if (!to) return;
+  if ('navigate' in to) {
+    window.location.href = to.navigate;              // (served by a lamp: the other lamp's own page)
+    return;
+  }
   const params = new URLSearchParams(window.location.search);
-  params.set('lamp', next);
+  params.set('lamp', to.lamp);
   window.location.search = params.toString();
 });
+const ownMirror = $<HTMLAnchorElement>('#lamp-mirror');
+const wanted = hostPort(address);
+if (foreign && wanted) {
+  ownMirror.href = mirrorOf(wanted, window.location.protocol);
+  ownMirror.textContent = `open ${wanted}'s own Mirror`;
+  ownMirror.hidden = false;
+}
 document.title = `Mirror · ${address}`;
 
 const pill = $('#link-state');
@@ -54,10 +72,13 @@ const server = $('#server');
 const counts = $('#counts');
 const showState = (state: LinkState) => {
   pill.dataset.phase = state.phase;
-  pill.querySelector('b')!.textContent =
-    state.phase === 'open' ? 'connected' : state.phase === 'connecting' ? 'connecting' : `disconnected, retrying in ${Math.max(1, Math.round((state.retryInMs ?? 0) / 1000))} s`;
+  const retry = `${Math.max(1, Math.round((state.retryInMs ?? 0) / 1000))} s`;
+  pill.querySelector('b')!.textContent = state.phase === 'open' ? 'connected' : state.phase === 'connecting' ? 'connecting'
+    : state.phase === 'refused' ? (state.retryInMs ? `refused, trying again in ${retry}` : 'refused') : `disconnected, retrying in ${retry}`;
   pill.title = state.why ? `last: ${state.why}` : '';
-  server.textContent = link.info?.name ?? '';
+  // (a lamp that turned this page down says why in the header, not a silent retry)
+  server.textContent = state.phase === 'refused' ? (state.why ?? '') : (link.info?.name ?? '');
+  server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
 link.onState = (state) => {
   showState(state);
