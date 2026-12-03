@@ -2330,3 +2330,7 @@ class FakeLamp:
         async for frame in inner:
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(frame)
+        # The bridge behind went away (a restart, `drop_clients`): the client's connection ends with it, as a
+        # lamp's door would end it, so a program that ran on blind learns it.
+        with contextlib.suppress(Exception):
+            await ws.close()
