@@ -109,9 +109,12 @@ def test_deploys_timeout_is_each_answers_from_when_the_files_have_gone_out(apps,
         return send(self, message, *args, **kwargs)
 
     monkeypatch.setattr(ClientConnection, "send", slow_upload)
-    for verb in ("deploy", "start"):  # each answers in 0.1 s, within its own 0.3 s
-        handler = getattr(apps, f"_{verb}")
-        taken_over(conn, f"apps/{verb}", bridge.add_service(f"apps/{verb}", lambda request, handler=handler: (time.sleep(0.1), handler(request))[1]))
+    # Each answers in 0.1 s, within its own 0.3 s; the deploy's as a bridge's that doesn't say it
+    # started the program, so it is asked to start too (a bridge that does says so, and isn't).
+    deploy, start = apps._deploy, apps._start
+    taken_over(conn, "apps/deploy", bridge.add_service(
+        "apps/deploy", lambda request: (time.sleep(0.1), deploy(request), {"name": request["name"], "deployed": True})[2]))
+    taken_over(conn, "apps/start", bridge.add_service("apps/start", lambda request: (time.sleep(0.1), start(request))[1]))
     started = time.monotonic()
     assert conn.deploy(folder, timeout=0.3)["started"]["state"] == "running"
     assert time.monotonic() - started >= 0.55
@@ -245,7 +248,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     assert (code, out) == (1, "deployed main: 1 file, 5 bytes, runs main.py\n")
     assert err == (
         "lm: the lamp couldn't start main: No such file or directory (os error 2); "
-        "the bridge will start it again; see lm logs main\n"
+        "the bridge will start it again; see lm logs main; lm stop main stops it while you fix and redeploy\n"
     )
     code, out, err = lm(capsys, "start", "main", "--lamp", at)
     assert (code, out) == (1, "") and err.startswith("lm: the lamp couldn't start main: No such file")
@@ -255,7 +258,7 @@ def test_lm_deploy_and_start_say_a_program_that_isnt_running(capsys, bridge, tmp
     code, out, err = lm(capsys, "deploy", str(folder), "--json", "--lamp", at)
     lines = [json.loads(line) for line in out.splitlines()]
     assert code == 1 and lines[0]["started"]["state"] == "restarting" and lines[1]["exit"] == 1
-    assert re.fullmatch(r"lm: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see lm logs main\n", err)
+    assert re.fullmatch(r"lm: main exited as it started \(code 3, \d s ago\); the bridge will start it again; see lm logs main; lm stop main stops it while you fix and redeploy\n", err)
     apps.starts = "runs"
     apps.apps["main"]["state"] = "stopped"
     assert lm(capsys, "start", "main", "--lamp", at) == (0, "started main\n", "")
@@ -300,9 +303,9 @@ def test_lm_deploy_apps_logs_and_the_verbs(capsys, apps, bridge, tmp_path, monke
     assert lm(capsys, "start", "nudge", "--lamp", at) == (0, "started nudge\n", "")
     assert lm(capsys, "rm", "nudge", "--lamp", at) == (0, "removed nudge\n", "")
     code, _, err = lm(capsys, "rm", "nudge", "--lamp", at)
-    assert (code, err) == (1, "lm: apps/remove failed: no app nudge is deployed\n")
+    assert (code, err) == (1, "lm: apps/remove failed: no app nudge is deployed; run lm apps for deployed names, or lm deploy PATH to install it\n")
     code, _, err = lm(capsys, "logs", "nudge", "--lamp", at)
-    assert (code, err) == (1, "lm: apps/logs failed: no app nudge is deployed\n")
+    assert (code, err) == (1, "lm: apps/logs failed: no app nudge is deployed; run lm apps for deployed names, or lm deploy PATH to install it\n")
     code, _, err = lm(capsys, "deploy", str(tmp_path / "nowhere"), "--lamp", at)
     assert code == 2 and "no file or folder" in err
 
@@ -348,7 +351,8 @@ def test_publish_keeps_the_bus_topic_rule(conn):
 
 def test_lm_pub_says_sent_and_a_refusal_fails(capsys, bridge):
     at = f"127.0.0.1:{bridge.port}"
-    assert lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at) == (0, "sent on my/hello\n", "")
+    code, out, err = lm(capsys, "pub", "my/hello", '{"n": 1}', "--lamp", at)
+    assert (code, out) == (0, "sent on my/hello\n") and err.startswith("lm: my/hello is new")  # a later listener misses it
     code, out, err = lm(capsys, "pub", "invalid//topic", '{"n": 1}', "--lamp", at)
     assert (code, out) == (2, "") and 'topic "invalid//topic" is not a topic' in err
     bridge.refused_topics["my/refused"] = 'topic "my/refused" is declared by another program'
@@ -412,8 +416,12 @@ def until(ready, timeout: float = 3.0) -> None:
 def test_python_I_ignores_PYTHONPATH_so_a_launcher_puts_lamp_on_sys_path():
     # DESIGN's `python3 -I <entry>` with PYTHONPATH can't import lamp: -I ignores PYTHON* variables
     # (and leaves the app's own folder off sys.path). The bridge must put the paths in sys.path.
+    # Without site-packages (-S), so a lampos-kit installed beside this Python changes nothing (the
+    # RC2 auditor: it failed wherever the venv had one); PYTHONPATH alone finds it without -I.
     env = {**os.environ, "PYTHONPATH": f"{SRC}{os.pathsep}{VENDOR}"}
-    tried = subprocess.run([LAMP_PYTHON, "-I", "-c", "import lamp"], env=env, capture_output=True, text=True)
+    found = subprocess.run([LAMP_PYTHON, "-S", "-c", "import lamp"], env=env, capture_output=True, text=True)
+    assert found.returncode == 0, found.stderr
+    tried = subprocess.run([LAMP_PYTHON, "-I", "-S", "-c", "import lamp"], env=env, capture_output=True, text=True)
     assert tried.returncode != 0 and "No module named 'lamp'" in tried.stderr
 
 
@@ -455,3 +463,91 @@ def test_deploy_from_the_module_uses_the_default_connection(apps, bridge, tmp_pa
     assert [each["name"] for each in lamp.apps()] == ["nudge"]
     request = next(request for service, request in bridge.calls if service == "apps/deploy")
     assert json.loads(json.dumps(request)) == {"name": "nudge", "entry": "nudge.py", "files": {"nudge.py": base64.b64encode(b"pass\n").decode()}}
+
+
+def test_deploy_asks_for_restart_always_only_when_told(apps, bridge, conn, tmp_path):
+    # #9447 (first/kit-deploy at bc96d910ed): the bridge starts a program again only after a
+    # failure, an exit 0 being the program done, unless it was deployed with restart "always".
+    # Only "always" is ever sent: a bridge before it ignores the field and restarts every program.
+    (tmp_path / "hello.py").write_text("print('hi')\n")
+    conn.deploy(tmp_path / "hello.py")
+    lamp.connect("127.0.0.1", bridge.port)
+    lamp.deploy(tmp_path / "hello.py", always=True)  # the module's, on its default lamp
+    sent = [request for service, request in bridge.calls if service == "apps/deploy"]
+    assert "restart" not in sent[0] and sent[1]["restart"] == "always"
+
+
+def test_a_program_that_exits_0_is_finished_unless_deployed_always(apps, conn, tmp_path):
+    # The RC1 developer's run (3 Dec): a program that asked, spoke and exited 0 was started again
+    # for ever. Finished now, and started again only when asked.
+    apps.starts = "finishes"
+    (tmp_path / "hello.py").write_text("print('done for today')\n")
+    done = conn.deploy(tmp_path / "hello.py")
+    assert done["started"]["state"] == "finished" and done["started"]["last_exit"]["code"] == 0
+    assert [app["state"] for app in conn.apps()] == ["finished"]
+    assert conn.start_app("hello")["state"] == "finished"  # started again, it does its work and ends
+    again = conn.deploy(tmp_path / "hello.py", always=True)
+    assert again["started"]["state"] == "restarting" and again["started"]["last_exit"]["code"] == 0
+
+
+def test_lm_deploy_start_and_apps_say_a_finished_program_is_done(capsys, bridge, tmp_path, monkeypatch):
+    apps = FakeApps(bridge)
+    at = f"127.0.0.1:{bridge.port}"
+    assert lm(capsys, "deploy", str(program(tmp_path / "nudge", **{"main.py": "print('hi')\n"})), "--lamp", at)[0] == 0
+    apps.starts = "finishes"
+    (tmp_path / "hello.py").write_text("print('done')\n")
+    assert lm(capsys, "deploy", str(tmp_path / "hello.py"), "--lamp", at) == (0, (
+        "deployed hello: 1 file, 14 bytes, runs hello.py\n"
+        "started hello, and it has finished already (exit 0); lm logs hello shows what it said\n"
+    ), "")
+    apps.apps["nudge"]["started"] = 1_796_224_000.0
+    apps.apps["hello"]["last_exit"]["at"] = 1_796_224_009.4
+    monkeypatch.setattr(cli, "_now", lambda: 1_796_224_014.6)
+    assert lm(capsys, "apps", "--lamp", at) == (0, (  # the new state in its column, the rest in theirs
+        "name   state         pid   restarts  last exit\n"
+        "nudge  running 14 s  4242  0\n"
+        "hello  finished            0         code 0, 5 s ago\n"
+    ), "")
+    monkeypatch.setattr(cli, "_now", time.time)
+    assert lm(capsys, "start", "hello", "--lamp", at) == (0, "started hello, and it has finished already (exit 0)\n", "")
+    code, out, _ = lm(capsys, "logs", "hello", "--lamp", at)
+    assert out.splitlines()[-2:] == ["[bridge] exited with code 0", "[bridge] finished (exit 0): not started again until apps/start"]
+    # Deployed --always, an exit 0 starts it again: one that ends as it starts says so.
+    code, out, err = lm(capsys, "deploy", "--always", str(tmp_path / "hello.py"), "--lamp", at)
+    assert code == 1 and re.fullmatch(r"lm: hello exited as it started \(code 0, \d s ago\); the bridge will start it again; see lm logs hello; lm stop hello stops it while you fix and redeploy\n", err)
+    assert [request.get("restart") for service, request in bridge.calls if service == "apps/deploy"] == [None, None, "always"]
+
+
+@pytest.mark.parametrize('command', ['deploy', 'start', 'stop', 'rm'])
+def test_interrupted_app_command_says_to_check_before_retrying(capsys, bridge, tmp_path, monkeypatch, command):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(lamp.Lamp, '_ask', interrupted)
+    path = tmp_path / 'hello.py'
+    path.write_text('pass\n')
+    target = str(path) if command == 'deploy' else 'hello'
+    code, out, err = lm(capsys, command, target, '--lamp', f'127.0.0.1:{bridge.port}', '--json')
+    assert code == 130 and json.loads(out)['exit'] == 130
+    assert 'run lm apps before retrying' in err
+    assert 'lm stop NAME stops it' in err
+
+
+def test_apps_explains_how_to_stop_a_crash_loop(capsys, bridge, tmp_path):
+    FakeApps(bridge, starts='exits')
+    at = f'127.0.0.1:{bridge.port}'
+    path = tmp_path / 'crash.py'
+    path.write_text('raise SystemExit(3)\n')
+    lm(capsys, 'deploy', str(path), '--lamp', at)
+    code, out, err = lm(capsys, 'apps', '--lamp', at)
+    assert code == 0 and 'restarting' in out
+    assert 'lm logs crash to see why' in err
+    assert 'lm stop crash stops restarts while you fix and redeploy' in err
+
+
+@pytest.mark.parametrize('state', ['stopping', 'running'])
+def test_lm_stop_does_not_claim_success_while_the_process_is_alive(capsys, bridge, state):
+    bridge.add_service('apps/stop', lambda request: {'name': 'loop', 'state': state, 'pid': 1234})
+    code, out, err = lm(capsys, 'stop', 'loop', '--lamp', f'127.0.0.1:{bridge.port}')
+    assert (code, out) == (1, '')
+    assert f"loop isn't stopped yet: it is {state}" in err
+    assert 'run lm apps to check again, and lm logs loop to see why' in err

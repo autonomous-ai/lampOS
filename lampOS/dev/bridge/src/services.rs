@@ -11,6 +11,10 @@
 //! bridge is told another), answered `{"text"}` or `{"error"}` as it comes.
 //! The bridge never looks for a key, token or relay itself: the lamp side
 //! adds the lamp's own credential. `think/slow` is [`crate::slow`]'s.
+//!
+//! `skills/check`, `skills/push`, `skills/list` and `skills/remove` put a
+//! skill folder on the lamp through the skills' manage helper, in developer
+//! mode: [`crate::skills`]'s.
 use serde_json::{Map, Value, json};
 use std::{
     io,
@@ -84,6 +88,9 @@ pub struct Sockets {
     pub think_fast: PathBuf,
     /// The eyes' newest frame (`lamp-eyes --sight-file`).
     pub sight: PathBuf,
+    /// Root's skills manage helper (`lamp-skills-manage.socket`): the kit's
+    /// skills ([`crate::skills`]).
+    pub skills_manage: PathBuf,
 }
 
 impl Sockets {
@@ -101,7 +108,25 @@ impl Sockets {
             tasks: run.join("lampos-tasks"),
             think_fast: run.join("lampos-tasks/think.sock"),
             sight: run.join("lampos-eyes/sight.jpg"),
+            skills_manage: run.join("lampos-skills-manage/manage.sock"),
         }
+    }
+
+    /// The stream sockets `lamp/socket` may reach: those the kit's own
+    /// services call (voice/say, actions/call, skills/call, schedule/call,
+    /// eyes/who, tasks/call, think/fast), each as its line protocol is. No
+    /// other socket: the helpers that restart the lamp or change its Wi-Fi,
+    /// keys, settings, apps or skills are root's, never the kit's.
+    pub fn streams(&self) -> [PathBuf; 7] {
+        [
+            self.say.clone(),
+            self.actions.join("call.sock"),
+            self.skills.join("call.sock"),
+            self.schedule.clone(),
+            self.who.clone(),
+            self.tasks.join("request.sock"),
+            self.think_fast.clone(),
+        ]
     }
 }
 
@@ -133,11 +158,15 @@ pub enum Service {
     AppsRemove,
     AppsList,
     AppsLogs,
+    SkillsCheck,
+    SkillsPush,
+    SkillsList,
+    SkillsRemove,
 }
 
 impl Service {
     /// Every service, in the order of their ids from 1.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::VoiceSay,
         Self::BodyMood,
         Self::BodyGaze,
@@ -158,6 +187,10 @@ impl Service {
         Self::AppsRemove,
         Self::AppsList,
         Self::AppsLogs,
+        Self::SkillsCheck,
+        Self::SkillsPush,
+        Self::SkillsList,
+        Self::SkillsRemove,
     ];
 
     pub fn name(self) -> &'static str {
@@ -182,6 +215,10 @@ impl Service {
             Self::AppsRemove => "apps/remove",
             Self::AppsList => "apps/list",
             Self::AppsLogs => "apps/logs",
+            Self::SkillsCheck => "skills/check",
+            Self::SkillsPush => "skills/push",
+            Self::SkillsList => "skills/list",
+            Self::SkillsRemove => "skills/remove",
         }
     }
 
@@ -216,11 +253,13 @@ impl Service {
 /// voice refused, a tool that could not run). `Err` is the bridge failing
 /// the call (no socket, no reply in time, a request it cannot send), which
 /// the client is told as a `serviceCallFailure`.
-pub async fn call(
+pub(crate) async fn call(
     service: Service,
-    sockets: &Sockets,
+    shared: &std::sync::Arc<crate::Shared>,
     request: Map<String, Value>,
 ) -> Result<Value, String> {
+    let sockets = &shared.config.sockets;
+    let skills = &shared.config.skills;
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
         Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
@@ -253,10 +292,15 @@ pub async fn call(
             )
             .await
         }
-        // `{"task"}` -> `{"task_id"}` at once; its progress is `tasks/step`
-        // and `tasks/status` on the bus.
-        Service::ThinkSlow => crate::slow::service(Value::Object(request)).await,
-        Service::LampSocket => any_socket(&request).await,
+        // Admission returns task_id and store; progress and final words are
+        // correlated on the separate think/slow/events channel.
+        Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
+        Service::LampSocket => any_socket(sockets, &request).await,
+        // A skill folder put on the lamp, while the kit is on.
+        Service::SkillsCheck => crate::skills::check(skills, &request).await,
+        Service::SkillsPush => crate::skills::push(skills, &sockets.skills_manage, &request).await,
+        Service::SkillsList => crate::skills::list(&sockets.skills_manage).await,
+        Service::SkillsRemove => crate::skills::remove(&sockets.skills_manage, &request).await,
         // Answered by `crate::apps`, which holds the apps.
         Service::AppsDeploy
         | Service::AppsStart
@@ -337,7 +381,11 @@ async fn next_line(reader: &mut Reader) -> io::Result<Option<String>> {
 }
 
 /// One JSON line to `path`, and its one reply line, as JSON.
-async fn one_line(path: &Path, request: &Value, within: Duration) -> Result<Value, String> {
+pub(crate) async fn one_line(
+    path: &Path,
+    request: &Value,
+    within: Duration,
+) -> Result<Value, String> {
     let line = request.to_string().into_bytes();
     let asked = async {
         let mut reader = send_line(path, &line).await?;
@@ -447,19 +495,36 @@ async fn tools(folder: &Path) -> Result<Value, String> {
     }
 }
 
-/// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to any
-/// stream socket, and every reply line until it closes, `lines` lines came
-/// (1,000 at most) or `timeout_ms` passed (5 s unless given, 10 min at
-/// most). Each line as JSON, or as a string when it is not JSON. A wait
-/// that runs out with no line fails the call; one that runs out after some
-/// says `"timed_out": true` with them. A reply over 1 MiB in all fails it.
-async fn any_socket(request: &Map<String, Value>) -> Result<Value, String> {
+/// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to one of
+/// the kit's stream sockets ([`Sockets::streams`], named exactly: any other
+/// path is refused before anything connects), and every reply line until it
+/// closes, `lines` lines came (1,000 at most) or `timeout_ms` passed (5 s
+/// unless given, 10 min at most). Each line as JSON, or as a string when it
+/// is not JSON. A wait that runs out with no line fails the call; one that
+/// runs out after some says `"timed_out": true` with them. A reply over
+/// 1 MiB in all fails it.
+async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
         return Err("path is the socket's absolute path".into());
     };
     let path = Path::new(path);
     if !path.is_absolute() {
         return Err("path is the socket's absolute path".into());
+    }
+    let streams = sockets.streams();
+    if !streams
+        .iter()
+        .any(|stream| stream.as_os_str() == path.as_os_str())
+    {
+        let named: Vec<String> = streams
+            .iter()
+            .map(|stream| stream.display().to_string())
+            .collect();
+        return Err(format!(
+            "{}: lamp/socket reaches only the kit's sockets: {}",
+            path.display(),
+            named.join(", ")
+        ));
     }
     let line = match request.get("line") {
         Some(Value::String(text)) => text.clone().into_bytes(),
@@ -546,6 +611,10 @@ mod tests {
                 "apps/remove",
                 "apps/list",
                 "apps/logs",
+                "skills/check",
+                "skills/push",
+                "skills/list",
+                "skills/remove",
             ]
         );
     }
@@ -579,5 +648,9 @@ mod tests {
             Path::new("/run/lampos-tasks/think.sock")
         );
         assert_eq!(sockets.sight, Path::new("/run/lampos-eyes/sight.jpg"));
+        assert_eq!(
+            sockets.skills_manage,
+            Path::new("/run/lampos-skills-manage/manage.sock")
+        );
     }
 }

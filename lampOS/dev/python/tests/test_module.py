@@ -1,12 +1,12 @@
-"""The module is the lamp, rospy-style: lamp.connect() makes the default connection, which
+"""The module is the lamp: lamp.connect() makes the default connection, which
 lamp.listen(), lamp.call() and the module's other functions use."""
 
 from __future__ import annotations
 
 import pytest
-from conftest import PRESENCE, FakeAgent, lamp_bridge
 
 import lamp
+from lamp.testing import PRESENCE, FakeAgent, lamp_bridge
 
 
 def test_the_module_functions_use_the_first_connection(bridge):
@@ -30,7 +30,7 @@ def test_the_module_functions_use_the_first_connection(bridge):
 
 
 def test_a_second_lamp_is_its_own_connection_and_leaves_the_default(bridge):
-    second_bridge = lamp_bridge()
+    second_bridge = lamp_bridge(fast=True)
     try:
         first = lamp.connect("127.0.0.1", bridge.port)
         other = lamp.connect("127.0.0.1", second_bridge.port)
@@ -72,3 +72,15 @@ def test_connect_with_no_host_reads_LAMP(bridge, monkeypatch):
     with lamp.connect() as connection:
         assert connection.url == f"ws://127.0.0.1:{bridge.port}"
         assert lamp.call("voice/say", {"text": "Hello"}) == {"outcome": "spoken"}
+
+
+
+def test_each_function_of_the_module_says_what_it_does():
+    # The Reviewer-lead's and Fifth's P3 on #9506 at be7f5445a1: lamp.gesture and lamp.flush,
+    # newer than the loop that copies the methods' words, had none (their __doc__ None).
+    for name in lamp.__all__:
+        function = getattr(lamp, name)
+        if callable(function) and not isinstance(function, type):
+            assert function.__doc__, name
+    for name in ("gesture", "flush", "features"):
+        assert getattr(lamp, name).__doc__ == getattr(lamp.Lamp, name).__doc__

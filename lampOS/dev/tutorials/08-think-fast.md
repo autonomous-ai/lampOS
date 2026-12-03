@@ -1,32 +1,17 @@
-# Ask the fast model
-
-## Goal
-
-Get a short text answer without speaking it.
-
-**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
+# Think fast
 
 ## Background
 
-Think fast asks the lamp’s configured chat model. It is one request/answer, not a tool-running agent. Network and model latency vary; a topic loop should not wait on it for every sample.
-
-The first-release helper uses the lamp’s character by default and adds your `system` instructions. For a plain model request such as a label or JSON response, pass `persona=False`. Neither mode speaks the returned text automatically.
+`lamp.think_fast` asks the lamp's chat model for one quick answer, in the lamp's character.
+You get text back: nothing is spoken, and no tools are used.
 
 ## Before you start
 
-Finish [Services](03-services.md). The lamp must have its fast model configured and available. An advertised service can still be unavailable. Automated verification uses a fake model.
+Finish [Services](03-services.md). `lm doctor` says whether think fast is on.
 
-The tested RC2 reported `no-fast-socket`; a later [RC3 run](VERIFICATION.md) with client 0.1.34 returned a nonempty answer in 1.18 seconds. That is one observation, not a latency guarantee. Ask the organizer to confirm readiness on the lamp you are using. Installing the laptop library alone does not create the lamp-side endpoint.
+## Ask for one word
 
-## Tasks
-
-### 1. Prepare
-
-Keep this first model answer as text in your terminal. There is no call to `voice/say` and no action tool in this example.
-
-### 2. Run the program
-
-Save this as `08-think-fast.py` in your working folder, then run `.venv/bin/python 08-think-fast.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+Save as `08-think-fast.py`; run `python 08-think-fast.py`.
 
 ```python
 import lamp
@@ -42,20 +27,14 @@ with lamp.connect(timeout=5):
     print("Answer:", answer.strip())
 ```
 
-### 3. Check the result
-
-Expected output (device-dependent fields are shown in angle brackets):
+## Check
 
 ```text
 Answer: Hello
 ```
 
-`Hello` is the requested answer, not a guaranteed model output. The fake bridge supplies exactly that fixture. A real model may answer differently; `ServiceError` can mean the lamp-side socket/provider is not ready, and `Timeout` means the host deadline expired. No speech is sent. The approximately one-second design goal is not a measured promise from this tutorial.
+A real model may word it differently; `lm sim` always answers `Time for a short walk.`
+Add `persona=False` for a plain model answer. With think fast off, the call raises `ServiceError`.
+An answer takes about a second: keep it out of a loop that handles every message.
 
-## Summary
-
-You separated thinking from speaking and checked for an empty answer.
-
-## Next steps
-
-Continue with [think slow](09-think-slow.md).
+Next → [Think slow](09-think-slow.md)

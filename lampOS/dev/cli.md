@@ -1,0 +1,326 @@
+# The `lm` command
+
+Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
+set `LAMP`; `--lamp host[:port]` names another lamp for one command. The captures below are from
+`lm sim`: on your lamp, addresses, counts and wording differ.
+
+```sh
+export LAMP=lamp-1a2b.local
+lm --help
+```
+
+If a connection fails, check `LAMP` and run `lm doctor` with the same address. For `lm sim`,
+keep its terminal open and copy its current `export LAMP=…` line: restarting it can change the port.
+
+## `--version` · Check your installed kit
+
+Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
+
+```console
+$ lm --version
+lm 0.1.43 (lampos-kit)
+```
+
+## `find` · Find your lamp
+
+Looks up the name on the lamp's label and checks that its bridge answers. With no name, it uses
+`LAMP`. `--seconds` is the time it gives each lamp (default 3). It doesn't scan the network.
+
+```console
+$ lm find lamp-1a2b
+lamp-1a2b.local  192.168.1.42
+```
+
+## `doctor` · Check the connection path
+
+Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails.
+All `ok` means the way to the lamp works, not that every sensor or motor does.
+`--features` also lists what the bridge can do.
+
+```console
+$ lm doctor
+ok    python 3.12.16, websockets 16.1.1, lampos-kit 0.1.43
+ok    the lamp: 127.0.0.1:64522
+ok    the address is 127.0.0.1
+ok    127.0.0.1:64522 takes connections
+ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 15 topics, 12 services
+ok    think fast is on: lm fast, lamp.think_fast
+all good: lm ls lists what the lamp has
+```
+
+## `ls` · See what is available
+
+Lists every topic with its type, then every service. `--topics` or `--services` shows one list.
+
+```console
+$ lm ls
+topics:
+  air/state               lamp_msgs/AirState
+  body/gesture            lamp_msgs/BodyGesture
+```
+
+## `echo` · Read a topic
+
+Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
+or `--timeout`. A latest topic gives its kept value at once; an event topic only what comes next.
+
+```console
+$ lm echo light/state --once
+on: true
+colour: blue
+level: 2
+---
+```
+
+## `hz` · Measure the arrival rate
+
+Counts the messages that reach this computer, a line a second, until Ctrl-C or `--seconds`.
+`--window` sets how many messages the rate is taken over.
+
+```console
+$ lm hz body/joint_states --seconds 3
+average rate: 11.38 a second (window: 13)
+average rate: 11.54 a second (window: 24)
+average rate: 11.48 a second (window: 36)
+```
+
+## `pub` · Publish one JSON message
+
+Sends one message on your own topic. It is an event: only who already listens gets it.
+`--latest` keeps it for whoever listens later.
+
+Both `pub` and `call` check JSON before connecting. Quote the whole value, use double
+quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not JSON.
+
+```console
+$ lm pub demo/hello '{"n":1}' --latest
+sent on demo/hello
+```
+
+## `call` · Request one service result
+
+Sends one JSON request and prints the answer. For a gesture or move on `body/mood` it prints
+`sent: true`, then waits for the body: `played`, or why it was dropped. `--no-wait` skips that
+wait. `--timeout` (default 30 s) ends your wait, not the request.
+
+```console
+$ lm call body/mood '{"gesture":"nod"}'
+sent: true
+played nod
+```
+
+Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
+
+## `fast` · Ask the voice model
+
+Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
+your own instructions; `--no-persona` makes it a plain model call.
+
+```console
+$ lm fast 'Give me one short desk-break tip.'
+Time for a short walk.
+```
+
+## `slow` · Follow an agent task
+
+Think slow: hands a task to the lamp's agent and prints its states, its steps where the lamp sends
+them (`lm sim` does, a lamp as shipped doesn't), then its answer.
+A state that lasts repeats every 10 seconds with the time so far. Ctrl-C or `--timeout`
+(default 600 s) ends your wait, not the task: don't send it again.
+
+```console
+$ lm slow "Check tomorrow's weather."
+queued
+starting
+working
+step 0: Reading the request
+step 1: Looking it up
+step 2: Writing the answer
+Sunny tomorrow, 24 C.
+```
+
+## `move` · Play your own poses
+
+Plays frames of degrees from standing: head pitch (up), head roll, base yaw (the lamp's right),
+shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--step-ms` is the
+time between frames. It waits for the body, then prints `played` and the name, or fails with why
+the body dropped it. `--no-wait` only sends it.
+
+```console
+$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+played team-turn
+```
+
+- **The name** works like a filename: new frames under it replace the move. The body keeps 64
+  names until it restarts.
+- **Reach:** the base turns about ±22°; head pitch goes about 13° up and 1° down; roll is fixed.
+  Other lamps may differ.
+- **A folded lamp** takes 5 to 7 seconds to stand and may drop its first move. Stand it fully
+  first, and don't send a dropped move again by itself.
+
+## `mirror` · Open the lamp's page
+
+Prints the address of Mirror, the lamp's live page, and opens it in your browser. `--no-open`
+only prints it. On a Mac, the browser needs Local Network access too.
+
+```console
+$ lm mirror
+http://192.168.1.42:8765/
+```
+
+## `forward` · Reach the lamp through this computer
+
+For a Mac terminal that Local Network keeps from the lamp (under tmux, SSH or an agent). In a
+terminal that does reach it, run:
+
+```sh
+lm forward lamp-1a2b.local
+```
+
+Keep it running, and paste the `export LAMP=127.0.0.1:…` line it prints into the other
+terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends it.
+
+## `sim` · A simulated lamp, with no lamp
+
+Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
+your programs at it. Run it in one terminal, paste its line in another:
+
+```sh
+lm sim                                   # prints: export LAMP=127.0.0.1:51234
+export LAMP=127.0.0.1:51234              # in a second terminal: the line it printed
+lm doctor
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'    # a clap, for a program listening
+```
+
+It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
+moves or speaks. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
+makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
+## `deploy` · Put a program on the lamp
+
+Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
+`--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
+
+```python
+import time
+
+import lamp
+
+
+def main():
+    while True:
+        print("Heartbeat", flush=True)
+        time.sleep(1)
+
+
+lamp.run(main)  # Ctrl-C ends it quietly; lm stop ends it on the lamp
+```
+
+If it crashes, `lm logs NAME` shows the error and `lm stop NAME` stops the restarts; fix the file
+and deploy it again. If you interrupt a deploy, start, stop or removal, check `lm apps` before
+retrying: Ctrl-C stops your wait, and the lamp may still finish the request.
+
+```console
+$ lm deploy heartbeat.py
+deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
+started heartbeat; lm logs heartbeat -f shows what it says
+```
+
+A program that fails starts again, after 1 second, then 2, 4, up to 30. One that ends with
+exit 0 is finished, until `lm start` or the next deploy; `--always` starts it again after any
+exit. In a deployed program, `lamp.deployed()` gives its name.
+
+## `apps` · List deployed programs
+
+Each program's name, state, pid, restarts and last exit. A state is `starting`, `running`,
+`restarting`, `stopping`, `finished` or `stopped`.
+
+```console
+$ lm apps
+name       state        pid    restarts  last exit
+heartbeat  running 0 s  84333  0
+```
+
+## `logs` · Read app output
+
+Prints a program's last lines, up to 200, and ends. `-f` goes on with each new line until
+Ctrl-C; `--seconds` goes on for that long.
+Long lines come in chunks of at most 16 KiB; only the latest 200 lines or chunks are kept.
+
+```console
+$ lm logs heartbeat
+[bridge] deployed
+[bridge] started, pid 84333
+Heartbeat
+```
+
+## `stop` · Stop an app
+
+Stops the program; it stays on the lamp.
+If the reply still says `stopping` or `running`, it exits 1: check `lm apps` and `lm logs NAME`.
+
+```console
+$ lm stop heartbeat
+stopped heartbeat
+```
+
+## `start` · Start a saved app
+
+Starts a stopped or finished program again.
+
+```console
+$ lm start heartbeat
+started heartbeat
+```
+
+## `rm` · Remove an app
+
+Stops the program and removes it from the lamp.
+
+```console
+$ lm rm heartbeat
+removed heartbeat
+```
+
+## `skill` · Put a Physical Skill on the lamp
+
+For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
+It needs a real lamp: `lm sim` doesn't run skills yet. [Part 2](tutorials/skills/01-on-your-lamp.md)
+walks six.
+
+- `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
+- `push` puts it on the lamp. It stays when the kit goes off.
+- `ls` and `rm` list and remove the skills you pushed, never the lamp's own.
+
+Not ready or refused, `check` and `push` say why and exit 1.
+
+```console
+$ lm skill check pep-talk
+pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
+$ lm skill push pep-talk
+pushed pep-talk 1.0.0 (on)
+  it moves the lamp's body; changes the light; speaks and plays sounds
+$ lm skill ls
+name      version  on   function  pushed
+pep-talk  1.0.0    yes  pep_talk  9 s ago
+$ lm skill rm pep-talk
+removed pep-talk
+```
+
+## Output and exit status
+
+`--json` prints JSON Lines: one document a line, a failure too. A waited `lm call body/mood`
+prints two: the answer, then the body's word on whether it played.
+
+| Exit | Meaning |
+|---|---|
+| 0 | done; also Ctrl-C on a stream (`echo`, `hz`, `logs -f`) |
+| 1 | the command failed |
+| 2 | wrong usage |
+| 3 | the lamp can't be reached |
+| 130 | Ctrl-C before a one-shot command ended (`call`, `move`, `slow`, `echo --once`) |
+
+Ctrl-C ends your wait only: a move, a line or a task the lamp already has goes on.
+
+More: [the Python library](python/README.md), [Concepts](concepts.md), and whole programs in
+[Part 4](README.md#part-4-build-full-programs).

@@ -1,0 +1,24 @@
+version = "1.0.0"
+needs = ["eyes", "body", "light"]
+
+[permissions]
+topics = ["room/presence", "voice/state"]   # a rest waits for the voice to be quiet
+body = true
+light = true
+
+[[trigger]]
+topic = "room/presence"
+field = "someone"
+equals = false
+when = "appears"            # you leave: nobody, where there was someone
+during = { from = "22:30", to = "03:00" }
+cooldown = "1h"
+
+[ask]
+policy = "unprompted"
+
+[[do]]
+light = { colour = "warm", level = 1, for = "1m" }
+
+[[do]]
+rest = { op = "rest", during = { from = "22:30", to = "06:30" } }

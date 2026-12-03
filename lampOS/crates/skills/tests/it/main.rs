@@ -11,6 +11,7 @@ mod format;
 mod group_day;
 mod holds;
 mod journal_output;
+mod kit;
 mod made;
 mod make_check;
 mod night_sleep;

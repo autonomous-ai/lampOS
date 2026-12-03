@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import struct
 import threading
 import time
+from unittest import mock
 
 import pytest
-from conftest import JOINTS, PRESENCE, FakeAgent, lamp_bridge
-from fake_bridge import NO_ANSWER, FakeBridge
 
 import lamp
+from lamp.testing import JOINTS, NO_ANSWER, PRESENCE, FakeAgent, FakeBridge, lamp_bridge
 
 
 def until(ready, timeout: float = 3.0) -> None:
@@ -204,11 +205,11 @@ def test_a_service_that_goes_away_mid_call_fails_the_call(bridge, conn):
 def test_unknown_topics_and_services_raise_with_a_suggestion(conn, monkeypatch):
     monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.05)  # each unknown topic waits this long first
     with pytest.raises(lamp.UnknownTopic, match="did you mean 'room/presence'"):
-        conn.listen("room/presense")
+        conn.listen("room/presense", timeout=0.05)  # a timeout given: no topic in it is an error
     with pytest.raises(lamp.UnknownTopic):
-        conn.latest("no/such")
+        conn.latest("no/such", timeout=0.05)
     with pytest.raises(lamp.UnknownTopic):
-        conn.subscribe("no/such", print)
+        conn.subscribe("no/such", print, timeout=0.05)
     with pytest.raises(lamp.UnknownService, match="did you mean 'voice/say'"):
         conn.call("voice/sya", {"text": "Hi"})
     assert issubclass(lamp.UnknownTopic, LookupError)
@@ -327,7 +328,7 @@ def test_connecting_to_nothing_raises_not_connected_at_once():
 
 
 def test_a_server_without_the_foxglove_subprotocol_is_refused():
-    bridge = FakeBridge(subprotocol=None)
+    bridge = FakeBridge(fast=True, subprotocol=None)
     try:
         with pytest.raises(lamp.NotConnected, match="foxglove.websocket.v1"):
             lamp.connect("127.0.0.1", bridge.port, timeout=2)
@@ -336,7 +337,7 @@ def test_a_server_without_the_foxglove_subprotocol_is_refused():
 
 
 def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
-    bridge = FakeBridge(hello=False)
+    bridge = FakeBridge(fast=True, hello=False)
     try:
         started = time.monotonic()
         with pytest.raises(lamp.NotConnected, match="serverInfo"):
@@ -347,7 +348,7 @@ def test_a_server_that_never_says_hello_is_refused_within_the_timeout():
 
 
 def test_a_bridge_without_client_publish_refuses_publish_clearly():
-    bridge = lamp_bridge(capabilities=("services",))
+    bridge = lamp_bridge(fast=True, capabilities=("services",))
     try:
         with lamp.connect("127.0.0.1", bridge.port) as conn:
             with pytest.raises(lamp.LampError, match="clientPublish"):
@@ -418,10 +419,9 @@ def test_a_topic_the_bridge_finds_a_moment_later_is_waited_for(bridge, conn, mon
         bridge.wait_for(lambda: "my/late" in bridge.subscribed())
         bridge.emit("my/late", {"x": 1})
         assert next(late) == {"x": 1}
-    monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.3)
     started = time.monotonic()
     with pytest.raises(lamp.UnknownTopic):
-        conn.listen("my/never")
+        conn.listen("my/never", timeout=0.3)
     assert 0.25 < time.monotonic() - started < 1.5
 
 
@@ -452,7 +452,7 @@ def test_listen_for_seconds_ends_in_silence_and_when_busy(bridge, conn):
 
 
 def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeypatch):
-    # RD-4 (the ROS developer's run, 2 Dec): ROS's habit, listen first and then start the node.
+    # RD-4 (a developer's run, 2 Dec): listen first, then start the program that says it.
     # A topic that comes later than the bridge's rescan is found within the caller's own timeout.
     monkeypatch.setattr(lamp.client, "_RESCAN_WAIT", 0.1)
     threading.Timer(0.5, lambda: bridge.add_topic("my/later")).start()
@@ -466,9 +466,9 @@ def test_a_given_timeout_is_how_long_a_topic_is_waited_for(bridge, conn, monkeyp
         bridge.wait_for(lambda: "my/later_too" in bridge.subscribed())
         bridge.emit("my/later_too", {"x": 2})
         until(lambda: got == [{"x": 2}])
-    # Without one, a name that isn't there is a mistake, said after the rescan's wait; and
-    # seconds bounds the wait as it bounds the listening.
-    for look in (lambda: conn.listen("my/never"), lambda: conn.listen("my/never", seconds=0.2, timeout=5)):
+    # A timeout given, a name not there within it is a mistake; and seconds bounds the wait as it
+    # bounds the listening.
+    for look in (lambda: conn.listen("my/never", timeout=0.1), lambda: conn.listen("my/never", seconds=0.2, timeout=5)):
         started = time.monotonic()
         with pytest.raises(lamp.UnknownTopic):
             look()
@@ -646,3 +646,438 @@ def test_close_interrupted_still_ends_the_connection_and_again_does_nothing_more
     conn.close()  # again: nothing left to do, and no error
     assert conn.closed and not conn._reader.is_alive()
     bridge.wait_for(lambda: not bridge.clients)
+
+
+class StallingRelay:
+    """A TCP relay between a client and the fake bridge that, once ``stall`` is set, stops reading
+    what the client sends, as a lamp whose Wi-Fi dropped: the client's big send fills the
+    buffers and waits in sendall for ever."""
+
+    def __init__(self, port: int) -> None:
+        self.stall = threading.Event()
+        self._listener = socket.create_server(("127.0.0.1", 0))
+        self.port = self._listener.getsockname()[1]
+        self._sockets: list[socket.socket] = [self._listener]
+        threading.Thread(target=self._serve, args=(port,), daemon=True).start()
+
+    def _serve(self, port: int) -> None:
+        client, _ = self._listener.accept()
+        bridge = socket.create_connection(("127.0.0.1", port))
+        self._sockets += [client, bridge]
+        threading.Thread(target=self._pump, args=(client, bridge, True), daemon=True).start()
+        threading.Thread(target=self._pump, args=(bridge, client, False), daemon=True).start()
+
+    def _pump(self, source: socket.socket, sink: socket.socket, stalls: bool) -> None:
+        try:
+            while True:
+                if stalls and self.stall.is_set():
+                    time.sleep(0.05)  # reads nothing more: the client's buffers fill
+                    continue
+                data = source.recv(65536)
+                if not data:
+                    return
+                sink.sendall(data)
+        except OSError:
+            return
+
+    def close(self) -> None:
+        for each in self._sockets:
+            try:
+                each.close()
+            except OSError:
+                pass
+
+
+def test_close_and_publish_return_when_the_lamp_stops_reading(bridge, monkeypatch):
+    # The kit reader's P2 (3 Dec): the lamp stopped reading mid-send (Wi-Fi gone); the writer sat in
+    # sendall holding the socket's lock, so close() waited on it for ever, and publish() waited for
+    # room for ever. Both return now.
+    monkeypatch.setattr(lamp.client, "_ROOM_WITHIN", 0.5, raising=False)
+    relay = StallingRelay(bridge.port)
+    try:
+        conn = lamp.connect("127.0.0.1", relay.port)
+        relay.stall.set()
+        conn.publish("my/big", {"data": "x" * 8_000_000})  # the writer is stuck sending it
+        for n in range(256):  # the queue full behind it
+            conn.publish("my/small", {"n": n})
+        outcome: list[object] = []
+
+        def publish_once_more() -> None:
+            try:
+                conn.publish("my/small", {"n": 256})
+                outcome.append("queued")
+            except lamp.LampError as error:
+                outcome.append(error)
+
+        more = threading.Thread(target=publish_once_more, daemon=True)
+        more.start()
+        more.join(3)
+        assert outcome and isinstance(outcome[0], lamp.Timeout), outcome
+        assert "waited 0.5 s for room to go out, and wasn't sent" in str(outcome[0])
+        closed: list[bool] = []
+        closing = threading.Thread(target=lambda: (conn.close(), closed.append(conn.closed)), daemon=True)
+        started = time.monotonic()
+        closing.start()
+        closing.join(12)
+        assert closed == [True], "close() never returned"
+        assert time.monotonic() - started < 10
+    finally:
+        relay.close()
+
+
+def test_say_waits_past_the_voices_own_expiry(bridge, conn, monkeypatch):
+    # The kit reader's P2: say() gave up at 30 s, the bridge's own expiry of a line (SAY_EXPIRES_MS
+    # 30,000), so the voice's "expired" never came back, and a line spoken late was said again.
+    waited: list[float | None] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append(timeout)
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    assert conn.say("Hi") == {"outcome": "spoken"}
+    assert waited == [35.0] and lamp.client._SAY_WITHIN > 30
+
+
+def test_a_local_name_is_reached_by_ipv4_first_without_the_5_s_ipv6_wait(bridge, monkeypatch):
+    # The laptop run (3 Dec): a lamp answers mDNS's A question but not AAAA, so each lookup of
+    # lamp-dbda.local asking for both stalled 5.0 s (here 1 s). IPv4 alone, first.
+    resolve = socket.getaddrinfo
+
+    def lamp_answers_a_only(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            if family == socket.AF_INET:
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+            time.sleep(1.0)  # the AAAA question, never answered
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lamp_answers_a_only)
+    started = time.monotonic()
+    with lamp.connect(f"lamp-1a2b.local:{bridge.port}") as named:
+        assert named.call("voice/say", {"text": "Hi"}) == {"outcome": "spoken"}
+    assert time.monotonic() - started < 0.8
+
+
+def test_the_module_say_waits_as_the_lamps_does(bridge, monkeypatch):
+    # The Reviewer's P2 on #9468 at 9b1a604d37: Lamp.say waited 35 s, past the voice's own 30 s
+    # expiry, but the module's lamp.say passed its own 30 s. One constant for both.
+    waited: list[float | None] = []
+    call = lamp.Lamp.call
+
+    def recorded(self, service, request=None, *, timeout=30.0):
+        waited.append(timeout)
+        return call(self, service, request, timeout=timeout)
+
+    monkeypatch.setattr(lamp.Lamp, "call", recorded)
+    lamp.connect("127.0.0.1", bridge.port)
+    assert lamp.say("Hi") == {"outcome": "spoken"}
+    assert waited == [lamp.client._SAY_WITHIN] and lamp.client._SAY_WITHIN > 30
+
+
+def test_one_deadline_covers_a_local_names_lookup_addresses_and_handshake(monkeypatch):
+    # The Reviewer's P2 at 9b1a604d37: each IPv4 address, then the handshake, had the whole timeout
+    # anew: connect(timeout=.08) took .249 s. One deadline covers all of it.
+    dead = ("10.9.9.1", "10.9.9.2")
+    resolve, dial = socket.getaddrinfo, socket.create_connection
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port)) for address in dead]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    def unanswered(address, timeout=None, *args, **kwargs):
+        if address[0] in dead or address[0] == "lamp-1a2b.local":
+            time.sleep(timeout or 0)  # no answer: it takes all the time it is given
+            raise TimeoutError("timed out")
+        return dial(address, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(socket, "create_connection", unanswered)
+    started = time.monotonic()
+    with pytest.raises(lamp.NotConnected):
+        lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
+    assert time.monotonic() - started < 0.16
+
+
+def the_budget_spent_on_ipv4(monkeypatch) -> list[int]:
+    """The Reviewer's probe on #9468 at 14a1f20240: lamp-1a2b.local's A lookup at once, its one
+    IPv4 address taking all the time it is given, and the full lookup (IPv6 too) 200 ms; the
+    families looked up, for the test to read."""
+    families: list[int] = []
+    resolve, dial = socket.getaddrinfo, socket.create_connection
+
+    def lookup(host, port, family=0, type=0, *args, **kwargs):
+        if host == "lamp-1a2b.local":
+            families.append(family)
+            if family != socket.AF_INET:
+                time.sleep(0.2)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+        return resolve(host, port, family, type, *args, **kwargs)
+
+    def unanswered(address, timeout=None, *args, **kwargs):
+        if address[0] == "lamp-1a2b.local":  # by name, as the standard library does: it looks it up first
+            socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM)
+            address = ("10.9.9.1", address[1])
+        if address[0] == "10.9.9.1":
+            time.sleep(timeout or 0)
+            raise TimeoutError("timed out")
+        return dial(address, timeout, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    monkeypatch.setattr(socket, "create_connection", unanswered)
+    return families
+
+
+def test_no_fallback_lookup_starts_once_the_budget_is_spent(monkeypatch):
+    # The Reviewer's P2 at 14a1f20240: the IPv4 address took the whole 80 ms, then the fallback
+    # still started its own (blocking) lookup: 0.291 s. None starts once no time is left.
+    families = the_budget_spent_on_ipv4(monkeypatch)
+    started = time.monotonic()
+    with pytest.raises(lamp.NotConnected, match="within 0.08 s"):
+        lamp.connect("lamp-1a2b.local:8765", timeout=0.08)
+    assert time.monotonic() - started < 0.16 and families == [socket.AF_INET]
+
+
+def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_the_time(monkeypatch):
+    # The second reader's P2 on #9468 at 0f3be47d99, in the library too: an A lookup failing only
+    # after the time (a Mac's takes about 5 s) was said "no answer ... is the lamp on?".
+    def unanswered(host, *args, **kwargs):
+        time.sleep(0.15)
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unanswered)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-zzzz.local", timeout=0.1)
+    assert str(raised.value) == (
+        "could not connect to the lamp's bridge at ws://lamp-zzzz.local:8765: "
+        "[Errno 8] nodename nor servname provided, or not known; "
+        "check LAMP, then run lm doctor with the same address; "
+        "for lm sim, keep it running and copy its export LAMP line"
+    )
+
+
+def test_an_address_found_once_the_time_is_spent_is_never_said_silent(monkeypatch):
+    tried: list = []
+
+    def late(host, port, *args, **kwargs):
+        time.sleep(0.15)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.9.9.1", port))]
+
+    def dial(address, *args, **kwargs):
+        tried.append(address)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(socket, "getaddrinfo", late)
+    monkeypatch.setattr(socket, "create_connection", dial)
+    with pytest.raises(lamp.NotConnected) as raised:
+        lamp.connect("lamp-1a2b.local", timeout=0.1)
+    assert re.fullmatch(
+        r"looking up lamp-1a2b\.local took 0\.\d s, all the time given, so 10\.9\.9\.1 wasn't tried: "
+        r"connect by its address, 10\.9\.9\.1, which needs no lookup",
+        str(raised.value),
+    ), raised.value
+    assert tried == []
+
+
+def test_a_topic_not_there_yet_is_waited_for_until_it_comes_without_a_timeout(bridge, conn, caplog):
+    # The RC1 developer's run (3 Dec): a program listening for a teammate's topic failed after
+    # 2.5 s, and its app was restarted again and again. It waits.
+    threading.Timer(3.0, lambda: bridge.add_topic("team/score", kind="event")).start()
+    got: list = []
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        with conn.listen("team/score") as scores, conn.subscribe("team/score", got.append):
+            bridge.wait_for(lambda: "team/score" in bridge.subscribed(), 5)
+            bridge.emit("team/score", {"n": 1})
+            assert next(scores) == {"n": 1}
+            until(lambda: got == [{"n": 1}])
+    assert caplog.records == []  # no name near it: nothing to say
+    # A name near one there is said once, as a warning: a typo would wait for ever otherwise.
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        with conn.listen("room/presense", seconds=0.2) as listened:
+            assert list(listened) == []  # its seconds end it
+    assert [record.getMessage() for record in caplog.records] == [
+        "lamp: no topic 'room/presense' on this lamp yet, waiting for it; did you mean 'room/presence'?"
+    ]
+
+
+def test_a_name_no_topic_can_have_is_refused_at_once(conn):
+    for name in ("Bad Topic", "Room/presence", "room//presence", "/room", "room/", ""):
+        started = time.monotonic()
+        with pytest.raises(ValueError, match="a topic's name is words of a-z, 0-9, _ and -, joined by /"):
+            conn.listen(name)
+        assert time.monotonic() - started < 0.1
+    with pytest.raises(ValueError, match="no topic can be named"):
+        conn.subscribe("Bad Topic", print)
+    with pytest.raises(ValueError, match="no topic can be named"):
+        conn.latest("Bad Topic")
+    with pytest.raises(TypeError, match="a topic is a name"):
+        conn.listen(42)  # type: ignore[arg-type]
+    with conn.listen("apps/desk-nudge/log", seconds=0.05):  # the bridge's own: a program's log
+        pass
+
+
+def test_mirrors_address_is_taken_as_the_lamps(bridge):
+    # The RC1 developer's run: --lamp http://host:8765/, Mirror's address, exited 3.
+    with lamp.connect(f"http://127.0.0.1:{bridge.port}/") as by_page:
+        assert by_page.url == f"ws://127.0.0.1:{bridge.port}"
+    assert lamp.client._url("http://lamp-1a2b.local/", 8765) == "ws://lamp-1a2b.local:8765"
+    assert lamp.client._url("https://10.0.0.5:8443", 8765) == "wss://10.0.0.5:8443"
+
+
+def test_a_topic_published_as_latest_keeps_its_newest_for_who_listens_later(bridge, conn, caplog):
+    # #9491 (first/kit-topics at 9df893894e): a client may advertise a topic it makes as latest,
+    # so programs share a state, said on the advertise as lamp_kind; the default stays an event.
+    conn.publish("team/score", {"n": 3}, latest=True)
+    conn.publish("team/score", {"n": 4}, latest=True)
+    conn.publish("team/chat", {"text": "hi"})
+    until(lambda: len(bridge.published) == 3)
+    advertised = [each["channels"][0] for each in bridge.ops if each.get("op") == "advertise"]
+    assert [(each["topic"], each.get("lamp_kind")) for each in advertised] == [("team/score", "latest"), ("team/chat", None)]
+    with lamp.connect("127.0.0.1", bridge.port) as later:
+        assert later.latest("team/score") == {"n": 4}  # given at once to one that listens later
+        assert later.latest("team/chat", timeout=0.2) is None  # an event keeps nothing
+    with pytest.raises(ValueError, match="team/score is published here as latest topic: a connection publishes a topic as one kind"):
+        conn.publish("team/score", {"n": 5})
+    # A topic the bus declares an event can't keep a value: the bridge says so, and it is logged.
+    with caplog.at_level(logging.WARNING, logger="lamp"):
+        conn.publish("voice/heard", {"text": "hi"}, latest=True)
+        until(lambda: any("voice/heard is declared event: it keeps no value" in each.getMessage() for each in caplog.records))
+
+
+
+def test_flush_waits_until_what_was_published_has_gone_out(bridge, conn, monkeypatch):
+    # The second Mac 3 team: publish only queues its message; a readback at once found nothing.
+    conn.flush()  # nothing sent: at once
+    held = threading.Event()
+    send = conn._ws.send
+
+    def slow(frame, *args, **kwargs):
+        held.wait(5)  # the network, slow
+        return send(frame, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", slow)
+    conn.publish("team/score", {"n": 1})
+    started = time.monotonic()
+    with pytest.raises(lamp.Timeout, match="waited more than 0.2 s to go out"):
+        conn.flush(timeout=0.2)
+    assert 0.15 < time.monotonic() - started < 1.0
+    held.set()
+    conn.flush(timeout=5)
+    until(lambda: ("team/score", {"n": 1}) in bridge.published)
+    conn.close()
+    with pytest.raises(lamp.NotConnected):
+        conn.flush()
+
+
+
+def test_flush_settles_when_a_frame_it_waits_for_is_taken_back(bridge, conn, monkeypatch):
+    # Reviewer-three's P2 on #9506 at 27b9bbe718: flush took the newest frame's number, a
+    # listener's queued subscribe; the listener closed, so its subscribe was taken back, never
+    # sent, and flush waited for it until its timeout ("backed up"), with an empty queue.
+    held = threading.Event()
+    send = conn._ws.send
+
+    def slow(frame, *args, **kwargs):
+        held.wait(5)  # the network, slow: the first subscribe being written
+        return send(frame, *args, **kwargs)
+
+    monkeypatch.setattr(conn._ws, "send", slow)
+    first = conn.subscribe("room/presence", lambda message: None)
+    second = conn.subscribe("air/state", lambda message: None)  # queued behind the first
+    newest = conn._outbox.newest
+    taken = threading.Event()
+
+    def noted() -> int:
+        number = newest()
+        taken.set()
+        return number
+
+    monkeypatch.setattr(conn._outbox, "newest", noted)
+    ended: list = []
+    flushing = threading.Thread(target=lambda: ended.append(_raised(lambda: conn.flush(timeout=1.0))))
+    flushing.start()
+    assert taken.wait(2)
+    second.close()  # its subscribe, never sent, is taken back
+    held.set()
+    flushing.join(3)
+    assert ended == [None]  # settled: the first went out, the second was taken back
+    until(lambda: bridge.subscribed() == ["room/presence"])
+    first.close()
+
+
+def _raised(call):
+    try:
+        call()
+    except Exception as error:  # noqa: BLE001 - what it raised, for the test to see
+        return error
+    return None
+
+
+
+def flush_as_the_peer_goes(*, before_its_snapshot: bool) -> list:
+    """Reviewer-three's schedule on #9506 at 3a32103ada: the writer held, a message queued, flush
+    begun, and the peer gone, just before flush takes its snapshot of what to wait for, or just
+    after; what flush raised."""
+    writer, looking, go_on, done = (threading.Event() for _ in range(4))
+    raised: list = []
+    next_frame = lamp.client._Outbox.next
+
+    def held_next(self):
+        assert writer.wait(4)
+        return next_frame(self)
+
+    bridge = lamp_bridge(fast=True)
+    conn = None
+    try:
+        with mock.patch.object(lamp.client._Outbox, "next", held_next):
+            conn = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+            conn.publish("audit/lost", {"value": 1})
+            newest = conn._outbox.newest
+
+            def looked() -> int:
+                if before_its_snapshot:
+                    looking.set()
+                    assert go_on.wait(3)
+                    return newest()
+                number = newest()
+                looking.set()
+                assert go_on.wait(3)
+                return number
+
+            conn._outbox.newest = looked
+
+            def flushing() -> None:
+                try:
+                    conn.flush(timeout=0.3)
+                except Exception as error:  # noqa: BLE001 - what it raised, for the test to see
+                    raised.append(type(error).__name__)
+                finally:
+                    done.set()
+
+            thread = threading.Thread(target=flushing)
+            thread.start()
+            assert looking.wait(2)
+            bridge.drop_clients()
+            until(lambda: not conn._open)
+            go_on.set()
+            assert done.wait(2)
+            thread.join()
+    finally:
+        writer.set()
+        go_on.set()
+        if conn is not None:
+            conn.close()
+        bridge.close()
+    return raised
+
+
+def test_a_flush_never_counts_what_a_lost_connection_dropped_as_gone_out():
+    # Reviewer-three's P2 on #9506 at 3a32103ada: the peer gone between flush's look at the
+    # connection and its snapshot, the queue emptied, and flush said all had gone out.
+    assert flush_as_the_peer_goes(before_its_snapshot=True) == ["NotConnected"]
+
+
+def test_a_flush_whose_snapshot_came_first_says_the_connection_went_too():
+    assert flush_as_the_peer_goes(before_its_snapshot=False) == ["NotConnected"]
