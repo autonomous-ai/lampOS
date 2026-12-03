@@ -26611,6 +26611,7 @@ mod tests {
                 forgotten: 0,
                 observe_forgets: 0,
                 keeper: None,
+                guest: false,
             })
             .unwrap();
         }
