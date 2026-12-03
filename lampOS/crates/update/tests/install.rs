@@ -4203,6 +4203,32 @@ fn the_product_keeps_tastes_first_marks_maybes_and_leaves_newer_first_off() {
     );
 }
 
+/// A known person's rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389) is on
+/// in the product, Leo's call on 3 Dec; it acts only with Days memory on.
+/// Its cap (`LAMP_MEMORY_NOTE_BYTES`) is left unset, its default, until a
+/// lamp row's numbers pick one.
+#[test]
+fn the_product_tells_a_known_person_their_rich_note() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_NOTE_RICH=on",
+        "Environment=LAMP_MEMORY_DAYS=on",
+    ] {
+        assert!(service.contains(&line), "the voice lacks {line}");
+    }
+    assert!(
+        !service
+            .iter()
+            .any(|line| line.contains("LAMP_MEMORY_NOTE_BYTES")),
+        "the voice sets LAMP_MEMORY_NOTE_BYTES"
+    );
+}
+
 /// A role a seen person gives the lamp lasts with them until they end it
 /// (`LAMP_MEMORY_ROLE`, #5545): a short name kept per known face, read once
 /// with their session's open, and never told as whose on a turn not placed
