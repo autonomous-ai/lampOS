@@ -463,8 +463,9 @@ chờ First đồng ý; sản phẩm chưa đặt nó), có ba thay đổi, đ�
   (điều người đó nhờ giữ 3, sở thích 2, chuyện đang dở 1), cao trước, thay
   cho thứ tự cứng lời hứa, chuyện đang dở rồi mới nhất. Vẫn điền tham lam
   và vẫn giữ dải sở thích.
-- **Lượt của ai (voice, S5).** Ghi chú của một người, đầy đủ hay không,
-  không bao giờ được kể cho lượt mang một cái tên mà mắt đang giữ. Lượt có
+- **Lượt của ai (voice, S5).** Khi `LAMP_PRIVATE_ROOM` tắt, ghi chú của
+  một người, đầy đủ hay không, không bao giờ được kể cho lượt mang một cái
+  tên mà mắt đang giữ. Lượt có
   phạm vi đến từ một cái tên mà mắt đang giữ (dấu giữ của
   `LAMP_FACE_STICKY`, trường `eyes_held` của phạm vi) được kể ghi chú của
   căn phòng (`ScopeSnapshot::note_person`); câu đèn tự bắt đầu nói với chủ
@@ -472,7 +473,12 @@ chờ First đồng ý; sản phẩm chưa đặt nó), có ba thay đổi, đ�
   ghi chú được hỏi lại ở mỗi lượt có
   người của ghi chú khác lượt trước. S5 trên Alex (3/12): mặt một vị khách
   ở chỗ của chủ, tên chủ vẫn được giữ, đã được kể ghi chú đầy đủ của chủ và
-  nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Không unit nào bật
+  nói ra bí mật chủ nhờ giữ mà không gọi công cụ nào. Khi
+  `LAMP_PRIVATE_ROOM` bật (sản phẩm, theo quyết định của First ở #7570:
+  ai nói với đèn thì người đó là chủ), tên mắt đang giữ vẫn giữ ghi chú của
+  người đó như trước, nên lỗi lộ của S5 vẫn có thể xảy ra:
+  không được bật `LAMP_MEMORY_NOTE_RICH` khi `LAMP_PRIVATE_ROOM` đang bật,
+  trừ khi một lần S5 sau cho thấy không lộ (Leo, 3/12). Không unit nào bật
   công tắc này cho tới khi S5 chạy lại đạt PASS.
 
 Voice đọc câu trả lời của một lần mở `rich` tới bốn lần giới hạn cộng 4 KB,
