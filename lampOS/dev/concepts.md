@@ -66,7 +66,8 @@ Treat no fresh presence as unknown, never as nobody.
   lamp.latest("room/presence") ──▶ {"someone": true}   kept, not now
 
   FRESH:    new ones keep coming. lamp.listen("room/presence", timeout=3) raises Timeout if not
-  STAMPED:  a message's stamp.at_us against expression/state's, the lamp's clock now
+  STAMPED:  where a message has a stamp (room/presence has none): its stamp.at_us against
+            expression/state's, the lamp's clock now
 ```
 
 ## Motion and refusal
