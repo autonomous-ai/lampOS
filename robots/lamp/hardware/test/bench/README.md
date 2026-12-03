@@ -9,8 +9,12 @@ Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
   lamp now. State and events in `~/.factory-lamp/auto` (`ID.calibrate` forces calibration).
 - `fenv.sh ID IP` / `frun.sh` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70)
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
-- `rst.sh ID IP` — factory reset, then `rstoff.sh` checks it over the hotspot via opidev1 and
+- `rst.sh ID IP` — SEN63C gate (`sengate.sh`, every reset), factory reset, then `rstoff.sh` checks it over the hotspot via opidev1 and
   powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
+- `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS:
+  SEN63C recorded, a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
+- `camhot.sh ID` — over the lamp's hotspot (opidev1): camera on USB, video node, one frame to `cam/`
+- `offhot.sh ID` — over the lamp's hotspot (opidev1): power it off
 - servo tools: `srvstat.py`, `readrate.py`, `offs.py`, `nudge.py`, `handread.py`,
   `foldoff.py`, `torqueoff.py`; pads: `padwatch.py`
 - `sshpass` + `askpass.sh` — stand-in for Macs without sshpass (`PATH=$PWD:$PATH`)
