@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -32,7 +36,7 @@ def test_a_light_is_asked_for_with_a_claim_on_the_lamps_clock(bridge, conn):
     (request,) = asked(bridge)
     assert request["light"] == {"on": True, "colour": "pink", "level": 4}
     claim = request["claim"]
-    assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move", "skill", "boot-1203")
+    assert (claim["source"], claim["priority"], claim["clock_id"]) == ("skill:move#a1b2c3-1", "skill", "boot-1203")
     # Held 2 s on the lamp's clock (its stamp, moved on by the moment it took to read it).
     assert 5_000_000_000 + 2_000_000 <= claim["until_us"] < 5_000_000_000 + 2_500_000
     assert glow.held
@@ -57,8 +61,8 @@ def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridg
     until(lambda: asked(bridge)[-1]["claim"]["until_us"] < 5_000_000_000 + 200_000)  # given back
     count = len(asked(bridge))
     last = asked(bridge)[-1]["claim"]
-    # Its own claim on the ring, the program's name (skill:moth is its owner here).
-    assert (last["source"], last["priority"]) == (glow._claim["source"], "conversation") == ("skill:move", "conversation")
+    # Its own claim on the ring, named for its owner, this run and its number.
+    assert (last["source"], last["priority"]) == (glow._claim["source"], "conversation") == ("skill:moth#a1b2c3-1", "conversation")
     time.sleep(0.3)
     assert len(asked(bridge)) == count  # released: asked for no more
     lamp.connect("127.0.0.1", bridge.port)
@@ -185,7 +189,7 @@ def test_a_light_released_under_another_shows_the_one_under_it_again(bridge, con
     outer = conn.light("warm", 3, seconds=8)
     with conn.light("red", 5) as inner:
         assert shown() == "red"
-        assert (outer._claim["source"], inner._claim["source"]) == ("skill:move", "skill:move#2")
+        assert (outer._claim["source"], inner._claim["source"]) == ("skill:move#a1b2c3-1", "skill:move#a1b2c3-2")
     assert shown() == "warm" and outer.held
     outer.release()
     assert shown() is None
@@ -579,3 +583,61 @@ def test_one_light_source_per_program(bridge, conn):
         assert lingering.held and conn.light("blue", 2, source="skill:closing", wait=False).held
     finally:
         other.close()
+
+
+def test_two_programs_never_share_a_claim_on_the_ring(bridge):
+    # Builder #4's P2 on #9506 at 3a32103ada: two programs in two processes, owners red and blue,
+    # both said skill:move on the ring (the program's name and a number that each run began
+    # again), so the first's give-back took the second's light. Each run has its own nonce, and
+    # an owner given names the claim: two runs of one program don't share one either.
+    FakeBody(bridge)
+    program = (
+        "import sys, lamp\n"
+        "conn = lamp.Lamp(sys.argv[1])\n"
+        "glow = conn.light(sys.argv[2], 3, seconds=20, source=sys.argv[3] or None, wait=False)\n"
+        "conn.flush()\n"
+        "print(glow._claim['source'], flush=True)\n"
+        "sys.stdin.readline()\n"
+        "glow.release()\n"
+        "conn.flush()\n"
+        "conn.close()\n"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(lamp.__file__).resolve().parents[1])}
+    for owners in (("skill:independent-red", "skill:independent-blue"), ("", "")):  # given, and not
+        bridge.published.clear()
+        runs: list = []
+        claims: list = []
+        try:
+            for colour, owner in zip(("red", "blue"), owners):  # red asked first, then blue
+                runs.append(subprocess.Popen(
+                    [sys.executable, "-c", program, f"ws://127.0.0.1:{bridge.port}", colour, owner],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+                ))
+                claims.append(runs[-1].stdout.readline().strip())
+                until(lambda: len(asked(bridge)) == len(runs))
+            assert all(claims) and claims[0] != claims[1], claims
+            runs[0].communicate("release\n", timeout=10)
+            until(lambda: len(asked(bridge)) == 3)
+            red_ask, blue_ask, red_back = asked(bridge)
+            assert [each["light"]["colour"] for each in (red_ask, blue_ask, red_back)] == ["red", "blue", "red"]
+            assert red_back["claim"]["source"] == red_ask["claim"]["source"] != blue_ask["claim"]["source"]
+        finally:
+            for run in runs:
+                if run.poll() is None:
+                    try:
+                        run.communicate("release\n", timeout=10)
+                    except subprocess.TimeoutExpired:
+                        run.kill()
+                        run.communicate()
+
+
+def test_a_claims_name_keeps_within_the_bodys_source_bounds(monkeypatch):
+    # crates/body moves.rs Source: 1 to 64 bytes, no control characters. A 64-byte owner is cut at
+    # a character's edge to leave room for the run and the number.
+    monkeypatch.setattr(lamp.client, "_RUN", "3fa9c1")
+    owner = "skill:" + "é" * 29  # 64 bytes
+    for number in (1, 12, 123456789):
+        name = lamp.client._claim_name(owner, number)
+        assert len(name.encode()) <= 64 and name.endswith(f"#3fa9c1-{number}")
+        assert name.startswith("skill:é") and not any(char.isprintable() is False for char in name)
+    assert lamp.client._claim_name("skill:red", 2) == "skill:red#3fa9c1-2"
