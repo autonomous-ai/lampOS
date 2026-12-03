@@ -20,9 +20,12 @@ Mirror's URL uses your lamp's address. Find `demo/team` in its topic list and wa
 `ready`. Publish `{"ready":false}` to the same topic to update it.
 `sent on` confirms transmission; the echo or Mirror checks what a listener receives.
 
-For an event, start `lm echo demo/team_event` in a second connected terminal first:
+For an event, start `lm echo demo/team_event` in a second connected terminal first, then
+publish twice: the first makes the topic, and a listener may miss it.
 
 ```console
+$ lm pub demo/team_event '{"button":"pressed"}'
+sent on demo/team_event
 $ lm pub demo/team_event '{"button":"pressed"}'
 sent on demo/team_event
 ```
