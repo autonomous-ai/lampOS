@@ -11,8 +11,9 @@ Both tracks need a compatible lamp with Connect SDK enabled and its bridge ready
 3. [Call services](cli/03-services.md) — Send a request and read its reply.
 4. [Publish your own topic](cli/04-your-topic.md) — Send JSON on your own topic.
 5. [Move and light](cli/05-move-and-light.md) — Try a small motion and change the saved light colour.
-6. [Think fast and slow](cli/06-think.md) — Ask for an answer or follow an agent task.
-7. [Explore in Mirror](cli/07-mirror.md) — See the lamp, its topics and services in the browser.
+6. [Think fast](cli/06-think-fast.md) — Ask the chat model for one quick line.
+7. [Think slow](cli/07-think-slow.md) — Follow an agent task; see which agents a lamp can use.
+8. [Explore in Mirror](cli/08-mirror.md) — See the lamp, its topics and services in the browser.
 
 ## Part 2 — Python
 

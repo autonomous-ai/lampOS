@@ -72,7 +72,8 @@ bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent (OpenClaw, Hermes, …); you get its steps, then its answer.
+- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you get its steps, then its answer.
+  By voice, the lamp can also hand work to Claude Code, Codex or OpenCode on your computer.
 
 More in [Concepts](concepts.md).
 
@@ -85,8 +86,9 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 3. [Services](tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
 5. [Move and light](tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think](tutorials/cli/06-think.md): ask the fast model and the slow agent.
-7. [Mirror](tutorials/cli/07-mirror.md): watch the lamp live in your browser.
+6. [Think fast](tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
+8. [Mirror](tutorials/cli/08-mirror.md): watch the lamp live in your browser.
 
 ## Part 2: Physical Skills
 

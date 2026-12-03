@@ -20,7 +20,7 @@ from lamp.testing import LIMITS_WITH_REACH, STANDING, FakeAgent, FakeBody, lamp_
 PAGES = Path(__file__).resolve().parents[2] / "tutorials" / "cli"
 NAMES = (
     "01-at-a-glance.md", "02-topics.md", "03-services.md", "04-your-topic.md",
-    "05-move-and-light.md", "06-think.md", "07-mirror.md",
+    "05-move-and-light.md", "06-think-fast.md", "07-think-slow.md", "08-mirror.md",
 )
 ADDRESS = "192.168.1.42"
 
@@ -36,7 +36,7 @@ def commands(page):
 def tutorial_bridge(monkeypatch):
     bridge = lamp_bridge(metadata={"library": "lampos-kit", "library_version": lamp.__version__}, rescan=0.05)
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
-    FakeAgent(bridge, answer="Group your tools, clear a writing space, and route cables together.")
+    FakeAgent(bridge)  # lm sim's agent: its states, three progress steps, then its answer
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.add_topic("demo/team_event", "json", kind="event")
     bridge.remove_service("think/fast")
@@ -44,7 +44,7 @@ def tutorial_bridge(monkeypatch):
     def fast(request):
         if not request.get("prompt"):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
-        return {"text": "Stand up and stretch your shoulders."}
+        return {"text": "Time for a short walk."}  # lm sim's answer
 
     def action(request):
         assert request == {"name": "light_colour", "args": {"colour": "blue"}}
@@ -123,10 +123,6 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
             assert all(part in out for part in ("topics:", "services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
         elif argv[1] == "hz":
             assert re.search(r"average rate: \d+\.\d{2} a second \(window: \d+\)", out)
-        elif argv[1] == "slow":
-            assert "queued\n" in out and "working\n" in out
-            assert "step 1:" in out
-            assert out.endswith("Group your tools, clear a writing space, and route cables together.\n")
-        else:
+        else:  # lm slow too: the page shows lm sim's whole run, states, steps and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)

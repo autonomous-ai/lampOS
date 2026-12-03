@@ -31,4 +31,4 @@ This changes the person's base setting, not a temporary flash. Inspect `light/dr
 Mirror for the visible ring; `light/state` describes the base setting. Restore the colour
 with the app when finished. For a temporary light, use Python's `lamp.light` helper.
 
-Next → [Think fast and slow](06-think.md)
+Next → [Think fast](06-think-fast.md)
