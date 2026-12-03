@@ -11,6 +11,11 @@ Read [Think fast](08-think-fast.md); a successful fast call is not required.
 Check `think/slow` in Mirror and ask the organizer to confirm its agent is ready.
 A real task may use tools and leave a task record, even though this prompt asks it not to.
 
+`think_slow` hands the task to the lamp's own agent, OpenClaw or Hermes, which runs on the
+lamp: the one the owner picked in the app, otherwise Hermes. Claude Code, Codex and OpenCode
+on your computer take work through Harness only when the lamp is asked by voice; see
+[Think slow](cli/07-think-slow.md).
+
 ## Follow the answer
 
 Save as `09-think-slow.py`; run `.venv/bin/python 09-think-slow.py`.
