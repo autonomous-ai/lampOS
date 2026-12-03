@@ -5,7 +5,7 @@ Pick a recipe, run it, then change one thing. These eight small Python programs
 use the same `lamp` calls you can use in your own project.
 
 These are **laptop programs for the first-release core kit**: bridge, Mirror,
-lampos-kit 0.1.36 and fast/slow thinking. Deploy also ships in v1; these recipes
+lampos-kit and fast/slow thinking. Deploy also ships in v1; these recipes
 run on your laptop. The generated reference also ships in v1. The skills framework and simulator
 are **coming later**.
 
@@ -14,20 +14,18 @@ are **coming later**.
 Use an awake lamp with room to move. Turn on **Connect SDK** in the app;
 in v1 it also enables the kit. The organiser can use `sudo lamp-setup kit on`
 on the lamp only as a fallback. Run one
-recipe at a time. Python **3.10+** is required. Install the first-release **lampos-kit 0.1.36** wheel from GitHub
-with the command below.
+recipe at a time. Python **3.10+** is required. Install the library with the one
+line in [the start page](../README.md#1-set-up), using its virtual environment
+setup. Keep that environment active.
 `import lamp` and `lm` are unchanged. The PyPI package named `lamp` is
 unrelated. From your checkout's root:
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.36/lampos_kit-0.1.36-py3-none-any.whl
 export LAMP=lamp-xxxx.local
 cd lampOS/dev/examples
 ```
 
-If the release wheel is not published yet, ask the organiser; do not install an
+If the start page’s installation fails, ask the organiser; do not install an
 unrelated package. Replace the lamp name with its physical label. On macOS, enable **Local Network**
 for the terminal/IDE under System Settings → Privacy & Security, and accept the
 browser's separate prompt. Run `lm mirror` to open Mirror at the lamp's IP URL. The
@@ -307,7 +305,7 @@ of clap discrimination; full source freshness or lossless replay. The corrected
 bridge must filter expired retained payloads before lamp qualification. Source
 tests cannot establish these results.
 
-The first-release track uses lampos-kit 0.1.36 with `lamp.move` and the
+The first-release track uses lampos-kit with `lamp.move` and the
 `think/slow/events` contract. Earlier source tests used client `f7dca162b6`;
 that is historical evidence, not the version to install for this track. The shared helper subscribes before submitting
 one task, matches both `task_id` and `store`, and reads the finished event's
