@@ -144,7 +144,7 @@ You end up in `lampOS/dev`, with the programs in `showcase/` and `examples/`.
 
 Stand the lamp fully (100% in the app) first: a partly standing
 lamp drops moves. On `lm sim` you play the room yourself
-([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
+([how](concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 7 and 9 have nothing to sense
 there: they need a lamp.
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
@@ -179,5 +179,6 @@ in depth.
 - [The Python library](python/README.md): every call at a glance, what raises and what returns,
   a first program.
 - [The `lm` command](cli.md): every command.
+- [For coding agents](AGENTS.md): one page an AI coding agent reads to build lamp programs.
 - [Topics and services](reference/): every one, with its fields and an example.
 - [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.
