@@ -2,10 +2,10 @@
 
 ## Background
 
-Say "I did it!" and the lamp cheers with you: a happy move, a bright light and one joyful line.
-Like the pep talk, it's a Physical Skill the voice calls, its steps all at once.
+Say "I did it!" and the lamp cheers with you:
+a happy move, a bright light and one joyful line.
 
-**A real lamp:** every page in Part 2 needs one, with the kit on; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
 
 Make a folder named `celebrate` with these two files.
 
@@ -66,8 +66,7 @@ pushed celebrate 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, I did it!"** You'll see a happy little move and a bright yellow light for 20
-seconds, and hear one joyful line. Try `excited` for the gesture, or another colour: `warm`,
-`green`, `blue`, `purple`, `orange`, `pink`.
+Say **"Hey Lamp, I did it!"**
+Then try the gesture `excited`, or a colour: `warm`, `green`, `blue`, `purple`, `orange`, `pink`.
 
 Next → [Goodnight](05-goodnight.md)

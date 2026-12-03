@@ -2,11 +2,10 @@
 
 ## Background
 
-A Physical Skill that thinks slow: it hands a task to the lamp's agent (OpenClaw, Hermes, …), which
-runs the skill's script and plans your evening while the light breathes. A minute or so later, the
-lamp tells you the plan.
+A Physical Skill that thinks slow: it hands a task to the lamp's agent, which runs the skill's script.
+A minute or so later, the lamp tells you the plan.
 
-**A real lamp:** every page in Part 2 needs one, with the kit on; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
 
 Make a folder named `evening-plan` with these two files and a small script.
 
@@ -103,9 +102,6 @@ pushed evening-plan 1.0.0 (on)
   it changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, plan my evening."** You'll hear a short line that it'll think it over and see a
-slow warm breathing light; a minute or so later, you'll hear three sentences of plan. A task runs
-only when you ask for it by its words or its name. In the lamp's quiet hours, the plan waits until
-they end.
+Say **"Hey Lamp, plan my evening."** In the lamp's quiet hours, the plan waits until they end.
 
 Next → [Part 3: Code your lamp](../01-connect.md)
