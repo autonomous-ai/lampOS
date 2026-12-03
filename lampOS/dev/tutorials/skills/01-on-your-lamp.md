@@ -38,7 +38,7 @@ $ lm call skills/call '{"name": "dance", "args": {"style": "calm"}}'
 Expected: `ok: true` and the note the voice would speak from. The answer means the dance started,
 not that it ended: the lamp dances on after it.
 
-Take off one you pushed (the lamp's own are never removed this way):
+Later, take off one you pushed (the lamp's own are never removed this way):
 
 ```console
 $ lm skill rm pep-talk
