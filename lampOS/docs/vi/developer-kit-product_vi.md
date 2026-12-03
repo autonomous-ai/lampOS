@@ -114,8 +114,10 @@ và dùng `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
 
 Bản phát hành có Bridge yêu cầu updater cấp 14 vì danh sách sản phẩm của
 updater cũ chưa có Bridge. Mã kit nằm dưới `dev/`: `bridge`, `mirror`, `product`.
-Công bố camera, endpoint think/fast của Tasks và helper skills là các phần
-triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riêng tư, tắt tiếng,
+Eyes dùng kiểm tra chung để bật/tắt trực tiếp `camera/image` (#9511); vẫn giữ
+`LAMP_EYES_CAMERA_IMAGE=on` cho thử nghiệm ngoài thiết bị, không bật Bridge.
+Xem [camera/image](camera-image_vi.md). Endpoint think/fast của Tasks và helper
+skills là các phần triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riêng tư, tắt tiếng,
 quyền camera và giới hạn cơ cấu chấp hành vẫn có hiệu lực. Kit không tự cấp
 quyền camera hoặc tạo chủ sở hữu camera thứ hai.
 

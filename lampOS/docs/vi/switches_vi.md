@@ -19,3 +19,11 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 động vẫn có hiệu lực.
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
+
+## Camera/image (#9511)
+
+Connect SDK hoặc `LAMP_EYES_CAMERA_IMAGE=on` bật công bố khi `LAMP_BUS=on`
+và camera được phép. Kiểm tra lựa chọn mỗi 250 ms và trước ghi/đổi tên/phát
+thông báo; tắt xóa tệp, thử lại nợ xóa ở mỗi vòng lặp. Thông báo cũ hết hạn
+trong 2 giây. `camera/jpeg` vẫn đọc sight độc lập. Xem
+[chi tiết và giới hạn đo lường](camera-image_vi.md).
