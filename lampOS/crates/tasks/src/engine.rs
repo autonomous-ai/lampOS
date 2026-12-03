@@ -444,6 +444,9 @@ struct Close {
 struct Task {
     id: u64,
     target_alias: String,
+    /// Immutable presentation choice from prepare; absent in legacy stores.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_news: bool,
     launch: Launch,
     prepared_digest: String,
     prepare_request_id: String,
@@ -915,12 +918,14 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 /// the same session meanwhile (Twelve's read on #6536). The news is the
 /// kept answer's, told by the voice from the store, so the close cannot
 /// cut it. A computer's harness still waits for its telling: the person
-/// may be at that screen.
+/// may be at that screen. A kit program's task (`no_news`, #9461's HOLD)
+/// is never told by the voice, so it is closed as soon as it is done.
 fn closes_untold(task: &Task, now: &Clock) -> bool {
     task.dispatch.joined_on.is_none()
         && task.target_alias == crate::runtime::LAMP_TARGET
         && task.observations.last().is_some_and(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -2359,6 +2364,7 @@ impl<P: Persistence> Engine<P> {
                 target,
                 session,
                 engine: named,
+                no_news,
                 ..
             } => {
                 // Targets written for a newer build: nothing is handed over
@@ -2469,6 +2475,7 @@ impl<P: Persistence> Engine<P> {
                 next.tasks.push(Task {
                     id,
                     target_alias: target.clone(),
+                    no_news: *no_news,
                     launch,
                     prepared_digest,
                     prepare_request_id: guard.request_id.clone(),
@@ -2796,7 +2803,9 @@ impl<P: Persistence> Engine<P> {
     /// earlier boot) and still untold. #7258's P1-a: the next turn joined
     /// to the pane takes over its agent id, and the store keeps one task an
     /// agent, so a pane given on as soon as the answer was read lost that
-    /// answer before it was told.
+    /// answer before it was told. A kit program's task (`no_news`, #9461's
+    /// HOLD) is never told by the voice: it gives the pane on as soon as it
+    /// is spent, its answer kept for the program at the join (#7600).
     pub fn launch_told(&self, name: &str, now: &Clock) -> bool {
         let Some(task) = self
             .state
@@ -2816,7 +2825,8 @@ impl<P: Persistence> Engine<P> {
             return false;
         }
         task.observations.last().is_none_or(|newest| {
-            newest.observed.boot_id != now.boot_id
+            task.no_news
+                || newest.observed.boot_id != now.boot_id
                 || now
                     .monotonic_ms
                     .saturating_sub(newest.observed.monotonic_ms)
@@ -3979,6 +3989,9 @@ fn identity(mut body: Value, store_id: &str, revision: u64) -> Value {
 fn task_metadata(task: &Task) -> Value {
     let mut metadata = json!({"id":task.id,"target_alias":task.target_alias,"prepare_request_id":task.prepare_request_id,"dispatch":task.dispatch,
         "created":task.created,"updated":task.updated,"observations":task.observations.len(),"read":task.read,"close":task.close,"completion":"unverified"});
+    if task.no_news {
+        metadata["no_news"] = true.into();
+    }
     // Waiting for the lamp's one session (#7246): its place, 1 the next,
     // so the voice can say the earlier task is being finished.
     if task.dispatch.state == DispatchState::Queued
@@ -4078,6 +4091,7 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
             guard,
             text,
             target,
+            no_news,
             ..
         } => {
             let task = state
@@ -4085,7 +4099,10 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 .iter()
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
-            if task.launch.prompt != *text || task.target_alias != *target {
+            if task.launch.prompt != *text
+                || task.target_alias != *target
+                || task.no_news != *no_news
+            {
                 return Err(storage());
             }
             Ok(
@@ -4278,6 +4295,7 @@ mod tests {
             text: text.into(),
             target: "desk".into(),
             session: None,
+            no_news: false,
             engine: None,
         }
     }
@@ -4383,6 +4401,90 @@ mod tests {
     }
     fn stored(memory: &Memory) -> State {
         serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn no_news_is_immutable_survives_restart_and_keeps_the_answer_readable() {
+        for choice in [None, Some(false), Some(true)] {
+            let (mut engine, memory) = opened();
+            let mut wire = serde_json::to_value(preparation(&engine, "Plan my evening.")).unwrap();
+            assert!(
+                wire.get("no_news").is_none(),
+                "legacy request stays unchanged"
+            );
+            if let Some(value) = choice {
+                wire["no_news"] = value.into();
+            }
+            let request = Request::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+            let reply = engine.handle(&request, &clock(1), true).unwrap();
+            assert_eq!(engine.handle(&request, &clock(2), true).unwrap(), reply);
+            let id = reply["id"].as_u64().unwrap();
+            let mut changed = request.clone();
+            if let Request::Prepare { no_news, .. } = &mut changed {
+                *no_news = !*no_news;
+            }
+            assert_eq!(
+                engine.handle(&changed, &clock(2), true).unwrap_err().code,
+                "request_conflict"
+            );
+            engine
+                .handle(&confirmation(&engine, id), &clock(3), true)
+                .unwrap();
+            let launch = engine.begin_launch(&clock(4)).unwrap().unwrap();
+            assert_eq!(launch.launch.prompt, "Plan my evening.");
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Created {
+                        agent_id: AGENT.into(),
+                    },
+                    &clock(5),
+                )
+                .unwrap();
+            let observation = observe(&mut engine, id, "Dinner, then a walk.", 6);
+            let wanted = choice == Some(true);
+            assert_eq!(stored(&memory).tasks[0].no_news, wanted);
+            let raw: Value =
+                serde_json::from_slice(memory.0.borrow().bytes.as_ref().unwrap()).unwrap();
+            assert_eq!(
+                raw["tasks"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let mut recovered =
+                Engine::open(memory, targets(), STORE, RESTART, &clock(10)).unwrap();
+            let task = recovered
+                .handle(&Request::GetTask { id }, &clock(11), false)
+                .unwrap();
+            assert_eq!(
+                task["task"].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let list = recovered
+                .handle(
+                    &Request::List {
+                        after_id: 0,
+                        limit: 8,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(
+                list["items"][0].get("no_news"),
+                wanted.then_some(&Value::Bool(true))
+            );
+            let answer = recovered
+                .handle(
+                    &Request::GetObservation {
+                        id,
+                        observation_id: observation,
+                    },
+                    &clock(11),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(answer["data"]["answer"], "Dinner, then a walk.");
+        }
     }
 
     #[test]
@@ -5485,6 +5587,7 @@ mod tests {
             text: "List five fruits that are good when you're sick.".into(),
             target: crate::runtime::LAMP_TARGET.into(),
             session: session.map(str::to_owned),
+            no_news: false,
             engine: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
@@ -6644,6 +6747,30 @@ mod tests {
         );
     }
 
+    /// #9461's HOLD: a kit program's task (`no_news`) is never told by the
+    /// voice, so on the lamp's own agent it lets the agent go as soon as
+    /// its turn is done, not [`UNTOLD_CLOSE_MS`] after: its pane is given
+    /// on ([`Engine::launch_told`]) and its harness closed at once, the
+    /// close not taken as a telling. An ordinary task still waits.
+    #[test]
+    fn a_kit_task_on_the_lamp_lets_its_agent_go_once_done() {
+        for no_news in [false, true] {
+            let (mut engine, id) = lamp_accepted(EngineKind::Openclaw, 0);
+            engine.state.tasks[0].no_news = no_news;
+            let name = engine.state.tasks[0].launch.name.clone();
+            observe(&mut engine, id, "Sunny, 24 degrees.", 10);
+            assert_eq!(engine.launch_told(&name, &clock(11)), no_news);
+            let job = engine.begin_close(&clock(11)).unwrap();
+            assert_eq!(job.is_some(), no_news);
+            if let Some(job) = job {
+                engine
+                    .finish_close(&job, Ok(Closed::Closed), &clock(12))
+                    .unwrap();
+                assert!(!engine.recent(&clock(13))[0].told);
+            }
+        }
+    }
+
     /// One that waits for the person is left to them, however long; one the
     /// person went on with (the read before the close found another turn) is
     /// never asked again; and a task from a store before this version is
@@ -7402,6 +7529,7 @@ mod tests {
             text: "Sort the photos from yesterday.".into(),
             target: target.into(),
             session: None,
+            no_news: false,
             engine: named.map(str::to_owned),
         }
     }

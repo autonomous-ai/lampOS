@@ -125,6 +125,33 @@ def test_talk_the_lamps_own_voice_and_lone_or_soft_claps_switch_nothing(fake, ru
     assert program.alive()
 
 
+def test_typing_beside_the_lamp_switches_nothing(fake, run):
+    # Key clicks: a tenth each, up to 12 dB over the quiet, in typing's rhythm (pairs a clap's distance apart),
+    # then a word's burst. At the default rise, 13 dB, none is a clap.
+    program = run("clap-light")
+    time.sleep(2)
+    for over in (12, 11, 12, 10, 12, 11):
+        fake.clap_level(over)
+        time.sleep(0.3)
+    fake.tenths.extend((over, False) for over in (9, 12, 8, 11, 10, 12, 9))
+    time.sleep(2)
+    assert published(fake, "light/command") == [], program.lines
+    assert program.alive()
+
+
+def test_clap_light_takes_softer_claps_with_its_knob(fake, run, monkeypatch):
+    # The owner's walk, 3 Dec: a recording's softer claps, 8 to 13 dB over the quiet, were missed. CLAP_RISE_DB
+    # lowers the rise for a quiet room, with no edit to the program.
+    monkeypatch.setenv("CLAP_RISE_DB", "9")
+    program = run("clap-light")
+    time.sleep(2)
+    fake.clap_level(10)
+    time.sleep(0.5)
+    fake.clap_level(10)
+    program.wait_for(lambda: published(fake, "light/command"), timeout=3, what="the light, for two soft claps")
+    assert published(fake, "light/command") == [{"on": False, "colour": "orange", "level": 2}]
+
+
 def test_a_loud_clap_heard_both_ways_counts_once(fake, run):
     program = run("clap-light")
     time.sleep(2)

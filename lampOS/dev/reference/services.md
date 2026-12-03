@@ -9,7 +9,7 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
     print(lamp.call("voice/say", {"text": "Hello"}))     # {'outcome': 'spoken'}
 ```
 
-**Two kinds of no.** What the lamp's program answers is the response, its own `error` or refusal included (a say the voice refused, a tool that could not run). When the bridge itself cannot carry the call, the call fails (Foxglove's `serviceCallFailure`, an exception in the Python library) with why: `no such socket` when the program is not running, `permission denied: PATH`, `nobody answers on PATH`, no reply in time (a connection within 2 s, an answer within 30 s for one-line calls), a reply over 1,048,576 bytes, a body socket whose queue stays full for 1 s, or a request that is not a JSON object. A client may have 16 calls under way at once.
+**Two kinds of no.** What the lamp's program answers is the response, its own `error` or refusal included (a say the voice refused, a tool that could not run). When the bridge itself cannot carry the call, the call fails (Foxglove's `serviceCallFailure`, an exception in the Python library) with why: `no such socket` when the program is not running, `permission denied: PATH`, `nobody answers on PATH`, no reply in time (a connection within 2 s, an answer within 30 s for ordinary one-line calls), a reply over 1,048,576 bytes, a body socket whose queue stays full for 1 s, or a request that is not a JSON object. A client may have 16 calls under way at once. `voice/say`, `lamp/socket` and skills management have the waits described below; app changes and slow jobs also have their own shared limits. A call that has reached the lamp may continue after its caller disconnects.
 
 | Service | What it does | Socket |
 |---|---|---|
@@ -22,17 +22,17 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 | [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/lampos-skills` |
 | [`schedule/call`](#topic-schedule-call) | Ask the schedule (timers and reminders), one line and its answer. | `/run/lampos-schedule/call.sock` |
 | [`memory/call`](#topic-memory-call) | Not open to the kit yet: memory's socket is its own user's alone. | `/run/lampos-memory/memory.sock` |
-| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know: remember the face at the lamp under a name, or forget one. | `/run/lampos-eyes/who.sock` |
-| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe`… | `/run/lampos-tasks/request.sock` |
-| [`think/fast`](#topic-think-fast) | Ask the voice's own chat model one question, with the lamp's credential added on the lamp: about a second. | `/run/lampos-tasks/think.sock` |
+| [`eyes/who`](#topic-eyes-who) | Ask the eyes about faces they know. | `/run/lampos-eyes/who.sock` |
+| [`tasks/call`](#topic-tasks-call) | Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_li… | `/run/lampos-tasks/request.sock` |
+| [`think/fast`](#topic-think-fast) | Ask the voice's chat model one question, with the lamp's credential added on the lamp. | `/run/lampos-tasks/think.sock` |
 | [`think/slow`](#topic-think-slow) | Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). | the bridge |
 | [`lamp/socket`](#topic-lamp-socket) | One line to one of the kit's own stream sockets, and every line it answers. | the kit's |
-| [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure… | the bridge |
-| [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished. | the bridge |
-| [`apps/stop`](#topic-apps-stop) | Stop a program: SIGTERM, SIGKILL 2 s later. | the bridge |
+| [`apps/deploy`](#topic-apps-deploy) | Put a program on the lamp and run it: its files replace an earlier version whole. | the bridge |
+| [`apps/start`](#topic-apps-start) | Start a deployed program that was stopped or finished; an already running one keeps running. | the bridge |
+| [`apps/stop`](#topic-apps-stop) | Stop a program's process group: SIGTERM, then SIGKILL if it remains after 2 s. | the bridge |
 | [`apps/remove`](#topic-apps-remove) | Stop a program and remove it, files and all; its log channel goes too. | the bridge |
 | [`apps/list`](#topic-apps-list) | The programs on the lamp and how each is. | the bridge |
-| [`apps/logs`](#topic-apps-logs) | A program's last 200 lines, kept by the bridge; `apps/<name>/log` gives them as they come. | the bridge |
+| [`apps/logs`](#topic-apps-logs) | Up to a program's last 200 log records, including bridge notes; `apps/<name>/log` gives them as they come. | the bridge |
 | [`skills/check`](#topic-skills-check) | Check a skill folder, installing nothing. | the bridge |
 | [`skills/push`](#topic-skills-push) | Put a skill folder on the lamp, as a skill pushed from the developer kit. | the bridge |
 | [`skills/list`](#topic-skills-list) | The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. | the bridge |
@@ -42,16 +42,16 @@ with lamp.connect("lamp-xxxx.local"):                    # your lamp's name or a
 
 ## `voice/say`
 
-Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over.
+Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.
 
 Socket: `/run/lampos-say/say.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `text` | string | The words, at most 900 bytes. |
+| `text` | string | The words: nonblank, at most 900 UTF-8 bytes, with no control characters. |
 | `exact` | boolean | `true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). |
 | `priority` | integer 0 to 9 | 5 unless given; from 8 up a say needs only 1 s of quiet. |
-| `expires_in_ms` | integer | How long the say may wait to begin: 30,000 unless given, at most 3,600,000. |
+| `expires_in_ms` | integer | How long the say may wait to begin: 30,000 unless given, from 1 to 3,600,000. |
 | `quiet` | boolean | With exact words: wait for the quiet a model's say waits for. |
 | `skill` | string | Who asks: `bridge` unless given. |
 | `cue` | string | In place of words: `hum`, the lamp's short hum. |
@@ -69,18 +69,18 @@ lamp.call("voice/say", {"text": "Hello", "priority": 9})
 
 ## `body/mood`
 
-Ask the body for a gesture, a mood or a move, as one datagram. The body plays it, or drops it and says why, on `body/gesture`.
+Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../docs/body.md) gives the move format, bounds and caller restrictions.
 
 Socket: `/run/lampos-body/mood.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `gesture` | string | A gesture by name, such as `nod`. |
-| `mood` | string | A mood by name, with `level`. |
-| `level` | number | How strongly, with `mood`. |
-| `move` | object | A recorded move, played as the body checks it. |
+| `mood` | string | `resting`, `listening`, `thinking`, `speaking` or `reading`, with `level`. |
+| `level` | integer 0 to 255 | Required with `mood`: how strongly. |
+| `move` | object | A recorded move: `{name, step_ms, frames}`, each frame five integer joint offsets; subject to the body's bounds. |
 
-Response: `{"sent":true}` once the datagram is taken: what became of it is on `body/gesture`.
+Response: `{"sent":true}` once the socket accepts the datagram, not proof the body accepted or finished it. For a gesture or move, watch `body/gesture`.
 
 ```python
 lamp.call("body/mood", {"gesture": "nod"})
@@ -119,7 +119,7 @@ Socket: `/run/lampos-actions` (with `call.sock` and `tools.json` in it)
 | `name` | string | The function's name. |
 | `args` | object | Its arguments, as its `parameters` say; `{}` unless given. |
 
-Response: `{"ok":true,"result":{"result":…}}` or `{"ok":false,"error":"…"}`, the executive's own answer (crates/actions); with `LAMP_SHORT_DONE=on` the inner `result` also has `next` and `say`.
+Response: The executive's own answer, commonly `{"ok":true,"result":{"result":…}}` or `{"ok":false,"error":"…"}`. Some functions have their own fields, such as `{"ok":true,"level":…}` for volume. With `LAMP_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.
 
 ```python
 lamp.call("actions/call", {"name": "light_colour", "args": {"colour": "blue"}})
@@ -173,25 +173,25 @@ Socket: `/run/lampos-skills` (with `call.sock` and `tools.json` in it)
 
 Request: `{}` (nothing).
 
-Response: `{"tools":[…]}` as `actions/tools`.
+Response: `{"tools":[…]}` as `actions/tools`, with optional catalogue metadata such as `body`, `core`, `searches`, `when` and `asks`. The bridge returns the whole file unchanged.
 
 ```python
 lamp.call("skills/tools", {})
-# -> {"tools": [{"name": "dance", "description": "…", "parameters": {"type": "object"}}]}
+# Response excerpt (additional fields omitted): {"tools": [{"name": "dance", "description": "…", "parameters": {"type": "object"}}]}
 ```
 
 <a id="topic-schedule-call"></a>
 
 ## `schedule/call`
 
-Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. A change (`set`, `cancel`, `snooze`, `ack`) needs the store's guard from `status`.
+Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.
 
 Socket: `/run/lampos-schedule/call.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `ack` or `noticed`. |
-| `…` | — | The op's own fields (docs/schedule.md). |
+| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`. |
+| `…` | — | The op's own fields ([schedule contract](../../docs/schedule.md)). |
 
 Response: The schedule's answer as it gives it.
 
@@ -221,16 +221,18 @@ lamp.call("memory/call", {"op": "status"})
 
 ## `eyes/who`
 
-Ask the eyes about faces they know: remember the face at the lamp under a name, or forget one.
+Ask the eyes about faces they know. Common requests are below, one operation per call; [Who is there](../../docs/eyes.md#who-is-there) describes the full contract, consent and guarded enrollment. The eyes may refuse a request because of privacy or enrollment settings, including `speaker_required` for an unguarded remember.
 
 Socket: `/run/lampos-eyes/who.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `remember` | string | Take the face at the lamp as this name (it takes a few seconds). |
-| `forget` | string | Forget everything kept of this name. |
+| `forget` | string | Forget everything kept of this name; inspect the reply for incomplete deletion. |
+| `list` | boolean | `true`: list remembered names. |
+| `who` | boolean | `true`: ask who is at the lamp now. |
 
-Response: The eyes' answer. Success includes `{"remembered":NAME,"replaced":[]}` or `{"forgot":true,"name_id_free":true}`, and more fields may come; errors include `{"error":"no_face"}`, `{"error":"too_far"}` and `{"error":"two_faces"}`.
+Response: The eyes' answer. Success includes `{"remembered":NAME,"replaced":[]}` or `{"forgot":true,"name_id_free":true}`. `forgot` and `name_id_free` can be false; `unsearched` counts files that still prevent a complete forget. Other operations and settings add fields; errors include `{"error":"no_face"}`, `{"error":"too_far"}` and `{"error":"two_faces"}`.
 
 ```python
 lamp.call("eyes/who", {"forget": "<a name>"})
@@ -241,14 +243,14 @@ lamp.call("eyes/who", {"forget": "<a name>"})
 
 ## `tasks/call`
 
-Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_progress`, `tasks_now`, and `prepare`, `cancel`, `observe` with a guard.
+Ask the tasks part (work handed to an agent) on its public socket, one line and its answer: `status`, `targets`, `list`, `get_task`, `get_observation`, `get_progress`, `tasks_now`, `work`, `work_list`, and `prepare`, `cancel`, `observe` with a guard. This socket cannot `confirm` prepared work; use `think/slow` to submit a developer job.
 
 Socket: `/run/lampos-tasks/request.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `op` | string | The operation. |
-| `…` | — | Its fields (docs/tasks.md, "Wire interface"). |
+| `…` | — | Its fields ([Tasks wire interface](../../docs/tasks.md#wire-interface)). |
 
 Response: The tasks part's answer as it gives it.
 
@@ -261,31 +263,37 @@ lamp.call("tasks/call", {"op": "targets"})
 
 ## `think/fast`
 
-Ask the voice's own chat model one question, with the lamp's credential added on the lamp: about a second. A thin call to lamp-tasks' think socket.
+Ask the voice's chat model one question, with the lamp's credential added on the lamp. By default the model answers as the lamp, using its shared character text and owner-set name, without live-turn function, camera, hand-over or care instructions; it can answer in words but cannot act here. System messages are ordered: lamp persona, caller's `system`, then the user's `prompt`. DeepSeek routes disable thinking. The cloud forwarder shares the agent's limit (4 concurrent calls, 60 per minute), so fast can return `backend_error` while slow runs. Latency depends on the model and load; the model call has an 8 s deadline. This service returns text; the library's `say=True` option is a separate speech request, not a field here.
 
 Socket: `/run/lampos-tasks/think.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `prompt` | string | What to ask. |
-| `system` | string | Optional: how to answer. |
+| `prompt` | string | Required, nonblank, at most 8,192 UTF-8 bytes. |
+| `system` | string or null | Optional caller instruction, at most 4,096 UTF-8 bytes. |
+| `persona` | boolean | Optional, `true` by default. `false` omits the lamp persona, leaving only the caller's system (if any) and prompt. Unknown request fields are refused. |
 
 Response: `{"text":…}`, or `{"error":…}` from the lamp side.
 
 ```python
 lamp.call("think/fast", {"prompt": "A warm one-line hello"})
 # -> {"text": "Hello! Lovely to see you."}
+lamp.call("think/fast", {"prompt": "Return one colour name", "system": "Answer with one word.", "persona": False})
+# -> {"text": "Blue"}
 ```
 
 <a id="topic-think-slow"></a>
 
 ## `think/slow`
 
-Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields.
+Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.
+
+**Speech contract (requires [#9461](https://github.com/autonomous-ai/lampOS/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `task` | string | The job, in words. |
+| `task` | string | Required, nonblank, at most 3,000 UTF-8 bytes; no control characters except newline, carriage return and tab. |
+| `say` | boolean | Optional with #9461, `false` by default: text only. `true` permits task news through the lamp's usual speech path. An older bridge refuses this field. |
 
 Response: `{"task_id":"42","store":"<32 lowercase hex characters>"}`, the job's number and its store.
 
@@ -304,10 +312,10 @@ One line to one of the kit's own stream sockets, and every line it answers. Thos
 |---|---|---|
 | `path` | string | The socket's absolute path: one of the kit's, exactly. |
 | `line` | JSON or string | What to send: JSON as JSON, a string as it is; a line end is added. |
-| `timeout_ms` | integer | How long to wait for lines: 5,000 unless given, at most 600,000. |
-| `lines` | integer | The most lines to read, at most 1,000. |
+| `timeout_ms` | unsigned integer | Whole exchange deadline, including connect and write: 5,000 unless given, clamped to 1 through 600,000. |
+| `lines` | unsigned integer | The most lines to read: 1,000 unless given, clamped to 1 through 1,000. |
 
-Response: `{"lines":[…]}`, each line as JSON or else a string, until the socket closes; with `"timed_out":true` when the wait ended after some. A wait that ends with no line fails the call.
+Response: `{"lines":[…]}`, each line as JSON or else a string, until the socket closes or the line limit is reached; with `"timed_out":true` when the deadline expires after some. A timeout with no line fails the call; a clean close with no line returns `{"lines":[]}`.
 
 ```python
 lamp.call("lamp/socket", {"path": "/run/lampos-schedule/call.sock", "line": {"op": "status"}})
@@ -318,13 +326,13 @@ lamp.call("lamp/socket", {"path": "/run/lampos-schedule/call.sock", "line": {"op
 
 ## `apps/deploy`
 
-Put a program on the lamp and run it: its files are written into a folder of its own, which takes the place of an earlier version whole, and it is started, supervised: started again after a failure (an exit code other than 0, a signal), 1 s then doubling to 30 s; one that exits 0 is `finished` and runs again only on `apps/start`, unless deployed with `restart: "always"`. Its output comes on the bridge's `apps/<name>/log` channel.
+Put a program on the lamp and run it: its files replace an earlier version whole. After a failure (nonzero exit or signal), it starts again after 1 s, doubling to 30 s; a run lasting at least 30 s resets the delay. Exit 0 leaves it `finished` until `apps/start` or a redeploy, unless `restart` is `always`. Its output comes on `apps/<name>/log`. Across all clients, at most eight changing app calls (`deploy`, `start`, `stop`, `remove`) are admitted at once; changes are serialized and continue if their caller disconnects. `apps/list` and `apps/logs` do not take these places.
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `name` | string | 1 to 32 of `a-z`, `0-9` and `-`. |
-| `entry` | string | The file to run, `main.py` unless given; one of `files`. |
-| `files` | object | Each file's relative path (plain parts, never `..`) to its bytes in base64, at most 5 MiB in all. |
+| `entry` | string | The file to run, `main.py` unless given; a key in `files`, with the same path restrictions. |
+| `files` | object | Relative paths to standard base64 strings, at most 5 MiB decoded in all. Paths are nonempty, at most 512 UTF-8 bytes, with plain components, never `..`, NUL or backslash; `.lamp-app.json` is reserved. |
 | `restart` | string | `on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running. |
 
 Response: The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.
@@ -338,13 +346,13 @@ lamp.call("apps/deploy", {"name": "hello", "entry": "main.py", "files": {"main.p
 
 ## `apps/start`
 
-Start a deployed program that was stopped or finished.
+Start a deployed program that was stopped or finished; an already running one keeps running. Uses the shared changing-app admission limit described under `apps/deploy`.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `name` | string | The program's name. |
+| `name` | string | The program's name: 1 to 32 of `a-z`, `0-9` and `-`. |
 
-Response: The app as `apps/list` gives it.
+Response: The app as `apps/list` gives it, after waiting up to five seconds for the start to settle; inspect its state, which need not be `running`. Previous `restarts` and `last_exit` history is retained.
 
 ```python
 lamp.call("apps/start", {"name": "hello"})
@@ -355,13 +363,13 @@ lamp.call("apps/start", {"name": "hello"})
 
 ## `apps/stop`
 
-Stop a program: SIGTERM, SIGKILL 2 s later. It stays deployed, and stays stopped when the lamp starts again.
+Stop a program's process group: SIGTERM, then SIGKILL if it remains after 2 s. It stays deployed, and stays stopped when the lamp starts again. Uses the shared changing-app admission limit described under `apps/deploy`.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `name` | string | The program's name. |
+| `name` | string | The program's name: 1 to 32 of `a-z`, `0-9` and `-`. |
 
-Response: The app as `apps/list` gives it, `stopped`.
+Response: The app as `apps/list` gives it, `stopped`. The stop phase waits up to five seconds; if it cannot stop, the call fails and its state stays `stopping` while cleanup continues. Waiting for another app change can add time before this phase.
 
 ```python
 lamp.call("apps/stop", {"name": "hello"})
@@ -372,11 +380,11 @@ lamp.call("apps/stop", {"name": "hello"})
 
 ## `apps/remove`
 
-Stop a program and remove it, files and all; its log channel goes too.
+Stop a program and remove it, files and all; its log channel goes too. Uses the shared changing-app admission limit described under `apps/deploy`; failure to stop prevents removal.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `name` | string | The program's name. |
+| `name` | string | The program's name: 1 to 32 of `a-z`, `0-9` and `-`. |
 
 Response: `{"name": NAME, "removed": true}`.
 
@@ -393,7 +401,7 @@ The programs on the lamp and how each is.
 
 Request: `{}` (nothing).
 
-Response: A list (not an object) of `{name, state, pid, started, restarts, last_exit}`: `state` is `starting`, `running`, `stopping`, `restarting`, `finished` (exited 0, not started again until `apps/start`) or `stopped`, `finished` and `stopped` only once nothing of the app runs; `started` seconds since 1970; `last_exit` `{code, signal, at}`.
+Response: A list (not an object) of `{name, state, pid, started, restarts, last_exit}`. `state` is `starting`, `running`, `stopping`, `restarting`, `finished` (exited 0, waiting for `apps/start` or redeploy) or `stopped`; `finished` and `stopped` mean nothing of the app runs. `pid` is a process ID or null; `started` is the last successful start in seconds since 1970, or null. `last_exit` is null before any exit or launch failure, `{code, signal, at}` after an exit (code and signal may be null), or `{error, at}` when starting failed; `at` is seconds since 1970.
 
 ```python
 lamp.call("apps/list", {})
@@ -404,11 +412,11 @@ lamp.call("apps/list", {})
 
 ## `apps/logs`
 
-A program's last 200 lines, kept by the bridge; `apps/<name>/log` gives them as they come.
+Up to a program's last 200 log records, including bridge notes; `apps/<name>/log` gives them as they come. stdout and stderr are read in chunks of at most 16 KiB: a longer line becomes several records, trailing CR/LF is removed, and invalid UTF-8 is replaced.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `name` | string | The program's name. |
+| `name` | string | The program's name: 1 to 32 of `a-z`, `0-9` and `-`. |
 
 Response: `{"lines": [{"stream", "line", "ts"}…]}`, oldest first: `stream` is `stdout`, `stderr` or `bridge` (its own notes: started, exited, restarting), `ts` seconds since 1970.
 
@@ -426,9 +434,9 @@ Check a skill folder, installing nothing. The bridge writes it into its own stat
 | Request field | Type | Meaning |
 |---|---|---|
 | `name` | string | The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`. |
-| `files` | object | Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all. |
+| `files` | object | Relative paths to base64 strings, including `skill.toml` and `SKILL.md`: at most 512 files and 1 MiB of decoded contents. The packed tar, including headers and padding, must also fit in 1 MiB. Paths have at most four visible components, each 1 to 100 ASCII letters, digits, `-`, `_` or `.`, with no leading dot; no NUL or backslash, at most 512 bytes in all. |
 
-Response: `{"ok":true,"said":LINE}`: ready to push, what it may use and how it starts; or `{"ok":false,"error":LINE}`: why not.
+Response: `{"ok":true,"said":TEXT}`: ready to push, what it may use and how it starts; or `{"ok":false,"error":TEXT}`: why not. Checker text can span lines; captured output is capped at 16 KiB before staging paths are rewritten. Setup, subprocess or timeout failures fail the service call instead. Check and push serialize; each product-environment, checker or packer subprocess has its own 30 s timeout, not a whole-call deadline.
 
 ```python
 lamp.call("skills/check", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill.toml": "…"}})
@@ -444,9 +452,9 @@ Put a skill folder on the lamp, as a skill pushed from the developer kit. Checke
 | Request field | Type | Meaning |
 |---|---|---|
 | `name` | string | The skill's name, its folder's: 1 to 64 of `a-z`, `0-9` and `-`. |
-| `files` | object | Each file's relative path (plain, visible parts) to its bytes in base64, `skill.toml` and `SKILL.md` among them: at most 512 files, 1 MiB in all. |
+| `files` | object | The same paths, required files and decoded/packed size bounds as `skills/check`. |
 
-Response: `{"ok":true,"skill":{name, version, sha256, on, held, asks, shown}}`: `asks` the grants it asks, `shown` their words as the app shows them, `held` why it waits, or `null`; or `{"ok":false,"error":…}`: why not.
+Response: `{"ok":true,"skill":{name, version, sha256, on, held, asks, shown}}`: `asks` the grants it asks, `shown` their words as the app shows them, `held` why it waits, or `null`; or `{"ok":false,"error":…}`: why not. Setup, subprocess, timeout or malformed helper replies fail the service call. The manage-helper exchange allows 60 s after the check/pack stages described under `skills/check`.
 
 ```python
 lamp.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill.toml": "…"}})
@@ -457,11 +465,11 @@ lamp.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skil
 
 ## `skills/list`
 
-The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why.
+The skills the developer kit pushed to this lamp, each as the running lamp-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.
 
 Request: `{}` (nothing).
 
-Response: `{"ok":true,"skills":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `loads` why it doesn't load, or `null`; `pushed_at` in UTC; or `{"ok":false,"error":…}`.
+Response: `{"ok":true,"skills":[{name, version, tool, sha256, on, loads, pushed_at, pushed_at_unix_ms}…]}`: `version` and `tool` may be null; `loads` is a loading error or null. `on` requires a loaded, enabled skill that has not been turned off, so `on:false` need not mean a load error. `pushed_at` is UTC and `pushed_at_unix_ms` milliseconds since 1970; or `{"ok":false,"error":…}`.
 
 ```python
 lamp.call("skills/list", {})
@@ -472,11 +480,11 @@ lamp.call("skills/list", {})
 
 ## `skills/remove`
 
-Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused.
+Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. Requires the kit on; the manage-helper exchange allows 60 s.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `name` | string | The skill's name. |
+| `name` | string | The kit-pushed skill's name: 1 to 64 of `a-z`, `0-9` and `-`. |
 
 Response: `{"ok":true,"said":"removed NAME: a running lamp-skills lets it go within 2 s"}`, or `{"ok":false,"error":…}`.
 

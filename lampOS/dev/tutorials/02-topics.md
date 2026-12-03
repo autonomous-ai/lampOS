@@ -2,12 +2,12 @@
 
 ## Background
 
-A topic is a named stream of messages. A **latest** topic keeps its newest value;
-an **event** topic carries messages only as they happen.
+A topic is a named stream of messages.
+A **latest** topic keeps its newest value. An **event** topic keeps nothing.
 
 ## Before you start
 
-Finish [Connect](01-connect.md). This step only reads: nothing moves.
+Finish [Connect](01-connect.md).
 
 ## Read three samples
 
@@ -37,10 +37,9 @@ Sample 3 joints: 5
 Latest available: True
 ```
 
-`listen` gives messages as they arrive; `latest` gives the kept value, or `None` when there is
-none. A wrong name raises `UnknownTopic`; a quiet topic raises `Timeout`.
+A wrong name raises `UnknownTopic`. A silent topic raises `Timeout`.
 
-Positions here are radians from each encoder's middle, in the order of the message's `name`.
-`lamp.move` and Mirror use degrees from standing instead.
+`position` is radians from each encoder's middle, in the order of `name`.
+`lamp.move` takes degrees from standing.
 
 Next → [Services](03-services.md)

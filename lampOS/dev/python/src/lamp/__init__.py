@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import os
 import sys
-import threading
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NoReturn
 
@@ -58,7 +57,7 @@ from .client import (
     deployed,
     move_counts,
 )
-from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
+from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 from .jpeg import thumbnail
 
 __all__ = [
@@ -69,6 +68,7 @@ __all__ = [
     "MOVE_JOINTS",
     "Lamp",
     "LampError",
+    "LampWarning",
     "Listener",
     "NotConnected",
     "ServiceError",
@@ -109,7 +109,6 @@ __all__ = [
 ]
 
 _default: Lamp | None = None
-_default_lock = threading.Lock()
 
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
@@ -118,6 +117,8 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
 
     The first connection open becomes the default one, which lamp.listen(), lamp.call() and the
     module's other functions use; connect again for a second lamp, and use the Lamp it returns.
+    In a process forked from one that had a default, the first connect() there makes that
+    process's own: the parent's stays the parent's, and using it there fails, saying so.
     Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge.
     """
     global _default
@@ -126,8 +127,8 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
         if not host:
             raise NotConnected('which lamp? lamp.connect("lamp-xxxx.local"), or set LAMP=lamp-xxxx.local')
     connection = client.connect(host, port, timeout=timeout)
-    with _default_lock:
-        if _default is None or _default.closed:
+    with client._this_process().default_lock:  # this process's own: never one a parent held as it forked
+        if _default is None or _default.closed:  # a parent's is closed here, untouched
             _default = connection
     return connection
 
@@ -191,8 +192,10 @@ def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITH
     return _the_lamp().say(text, retries=retries, timeout=timeout)
 
 
-def think_fast(prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0) -> str:
-    return _the_lamp().think_fast(prompt, system, persona=persona, timeout=timeout)
+def think_fast(
+    prompt: str, system: str | None = None, *, persona: bool = True, say: bool = False, timeout: float | None = 30.0
+) -> str:
+    return _the_lamp().think_fast(prompt, system, persona=persona, say=say, timeout=timeout)
 
 
 def think_slow(
@@ -202,8 +205,9 @@ def think_slow(
     on_state: Callable[[str, float], Any] | None = None,
     *,
     wait: bool = True,
+    say: bool = False,
 ) -> Any:
-    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait)
+    return _the_lamp().think_slow(task, on_step, timeout, on_state, wait=wait, say=say)
 
 
 def features() -> frozenset[str] | None:

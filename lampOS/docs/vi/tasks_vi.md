@@ -6968,3 +6968,28 @@ Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
+
+Bridge nhận `say` kiểu boolean JSON, mặc định false, cho `think/slow` và gửi
+`no_news: !say` khi prepare việc mới. Null hoặc kiểu khác bị từ chối trước khi
+nhận việc. Tasks lưu cờ bất biến; `list` và `get_task.task` chỉ có trường này khi
+true. Thiếu/false giữ nguyên lời báo thông thường và cách đọc kho cũ. Cờ tồn tại
+qua lần khởi động lại và được so sánh khi thử lại cùng request-id. Nó không đổi
+lời giao việc, prepared digest, lựa chọn agent, quyền, quan sát hay đọc theo yêu
+cầu. Việc `no_news` đã lưu quan sát cuối có thể trả lại pane ngay, không phải chờ
+60 giây báo câu trả lời; câu trả lời vẫn đọc được sau khi việc tiếp theo dùng
+pane. Việc đang chạy hoặc cần thông tin không được trả pane sớm.
+
+Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả tiến độ và nhịp báo
+đang làm. Nhịp báo kiểm tra metadata; thiếu hoặc không khớp thì không nói.
+Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
+thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
+thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
+không đổi. Xem [hợp đồng slow](../../dev/think-slow.md).
+
+Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
+không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi
+log rằng lời báo đã xin có thể lặp. Với `say` thiếu/false, bridge từ chối nhận
+việc, không gửi lại hoặc confirm. Cần cập nhật cả Tasks và Voice để dùng hợp
+đồng kit chỉ trả chữ; không tự hạ cấp thành việc có lời nói.

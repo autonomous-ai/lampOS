@@ -2,12 +2,12 @@
 
 ## Background
 
-Your program can add its own topics, for other programs and Mirror to read.
-Use your own prefix, so you never write on a sensor's topic.
+Your program can publish its own topics, for other programs and Mirror to read.
+Use your own prefix. Never publish on a sensor's topic.
 
 ## Before you start
 
-Finish [Services](03-services.md). The program makes its own event topic under `tutorial/hello/`.
+Finish [Services](03-services.md).
 
 ## Publish and read back
 
@@ -43,10 +43,9 @@ Read back my fresh message
 Topic: tutorial/hello/run_<random>
 ```
 
-The first publish makes the topic; the second, with its random `nonce`, is the one read back.
-An event topic keeps nothing, and leaves the list about 10 seconds after its publisher.
+Publish once before you listen: the first publish makes the topic.
 
 For a value that stays, publish with `latest=True` every time, from the first:
-`lamp.publish(topic, value, latest=True)`. It outlives your program, but not a restart of the lamp.
+`lamp.publish(topic, value, latest=True)`.
 
 Next → [A reflex](05-reflex.md)

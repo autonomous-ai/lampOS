@@ -2,10 +2,10 @@
 
 ## Background
 
-A Proactive Skill for the end of the day: when you leave your desk late at night, the lamp dims its
-light and lies down to rest. The trigger's `during` keeps it to those hours, 22:30 to 03:00.
+A Proactive Skill: leave your desk late at night, and the lamp dims its light and lies down to rest.
+The trigger's `during` sets its hours: 22:30 to 03:00.
 
-**A real lamp:** every page in Part 2 needs one, with the kit on; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
 
 Make a folder named `goodnight` with these two files.
 
@@ -72,7 +72,6 @@ pushed goodnight 1.0.0 (on)
   it moves the lamp's body; changes the light
 ```
 
-After 22:30, leave your desk. When the lamp sees nobody there, you'll see its light go down to a
-dim warm glow for a minute while it lies down to rest. Before 22:30, leaving does nothing.
+To try it, leave your desk after 22:30.
 
 Next → [Plan my evening](06-plan-my-evening.md)

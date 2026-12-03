@@ -731,7 +731,7 @@ fn names_someone_else(name: &str, turn: &str) -> bool {
 
 /// Whether `a` and `b` differ by exactly one letter changed, added or
 /// taken out.
-fn one_letter_apart(a: &str, b: &str) -> bool {
+pub(crate) fn one_letter_apart(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let (short, long) = if a.len() <= b.len() {
         (&a, &b)

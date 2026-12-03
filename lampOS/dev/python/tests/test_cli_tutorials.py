@@ -61,11 +61,12 @@ def tutorial_bridge(monkeypatch):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
         return {"text": "Time for a short walk."}  # lm sim's answer
 
-    # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec).
+    # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
+    # off in the executive's own words (crates/actions light.rs OFF), as lm sim says it.
     said = {
         ("light_colour", "blue"): "My light is blue now.",
         ("light_colour", "warm"): "My light is warm white now.",
-        ("light_off", None): "My light is off.",
+        ("light_off", None): "My light is off. The faint glow that is left shows I am still listening.",
     }
 
     def action(request):
