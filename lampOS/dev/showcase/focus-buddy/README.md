@@ -34,6 +34,26 @@ lm stop focus-buddy
 lm rm focus-buddy
 ```
 
+On `lm sim`, try a six-second round:
+
+```sh
+lm pub focus/start '{"minutes": 0.1}'
+```
+
+At `break time`, say you have left:
+
+```sh
+lm pub room/presence '{"someone": false}' --latest
+```
+
+Wait two minutes for `on break`. Then return:
+
+```sh
+lm pub room/presence '{"someone": true}' --latest
+```
+
+The simulator repeats the latest presence. After a few seconds, the program starts a new round.
+
 ## The code
 
 ```python

@@ -23,6 +23,8 @@ On `lm sim`, send two claps from a second terminal:
 for i in 1 2; do lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'; done
 ```
 
+The simulator does not apply `light/command`. Its saved light stays on, so each pair prints `light off`.
+
 ## The code
 
 ```python
