@@ -1,3 +1,7 @@
+## 2026-12-04 — Ideas marked for the released simulator
+
+Prepared fourth/kit-ideas-sim at fef54c8055dadce500cd8ac5a078f4ecb02ecc35 for #9418: six short tags (12, 14–18) and a legend; original wording preserved. Checked all 20 ideas against their named interfaces and linked starters. The released 0.1.51 wheel adds room/stood_up beyond the branch source, so Lunch fortune was qualified with the ordinary published departure path. Actual lm sim probes pass for movement, knock fallback, fast/slow speech/light and deployed urllib fail/pass handling; 1 ideas test and 22 links pass. [Complete audit and evidence](verification/ideas-sim-20261204/README.md). No lamp touched; PR and READ ASK follow on #9075.
+
 ## 2026-12-03 — Agent simulator recipe restored
 
 Updated [#9592](https://github.com/autonomous-ai/lampOS/pull/9592) to 7f41b4a70dfccc8079d7b1bfc1fe25ac65fd0ec9 after First asked to keep the background recipe for coding agents. Exact start/address/doctor/saved-PID kill flow passes on the released 0.1.50 wheel; 21 local links and shell syntax pass. Concepts is unchanged. [Follow-up evidence](verification/kit-agents-audit-20261203/README.md#agent-background-recipe-follow-up). Requesting a restated read after Reviewer's old-head READ-OK; no physical action.

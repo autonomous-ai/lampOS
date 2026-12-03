@@ -1,0 +1,9 @@
+Released wheel: 0.1.51 /private/tmp/fourth-kit-recovery/ideas-sim/venv/lib/python3.12/site-packages/lamp/__init__.py
+TOPICS: ["air/state", "body/gesture", "body/joint_states", "body/limits", "ears/sudden", "expression/sleep_claim", "expression/state", "light/drawn", "light/outranked", "light/reached", "light/state", "room/presence", "room/stood_up", "tasks/status", "think/slow/events", "voice/heard"]
+SERVICES: ["actions/call", "actions/tools", "apps/deploy", "apps/list", "apps/logs", "apps/remove", "apps/start", "apps/stop", "body/mood", "think/fast", "think/slow", "voice/say"]
+Only owned child PIDs stopped
+Traceback (most recent call last):
+  File "/private/tmp/fourth-kit-recovery/ideas-sim/probe.py", line 39, in <module>
+    assert not topics & missing,topics & missing
+           ^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'room/stood_up'}

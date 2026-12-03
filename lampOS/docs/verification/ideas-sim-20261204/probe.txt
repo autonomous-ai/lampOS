@@ -1,0 +1,35 @@
+Released wheel: 0.1.51 /private/tmp/fourth-kit-recovery/ideas-sim/venv/lib/python3.12/site-packages/lamp/__init__.py
+TOPICS: ["air/state", "body/gesture", "body/joint_states", "body/limits", "ears/sudden", "expression/sleep_claim", "expression/state", "light/drawn", "light/outranked", "light/reached", "light/state", "room/presence", "room/stood_up", "tasks/status", "think/slow/events", "voice/heard"]
+SERVICES: ["actions/call", "actions/tools", "apps/deploy", "apps/list", "apps/logs", "apps/remove", "apps/start", "apps/stop", "body/mood", "think/fast", "think/slow", "voice/say"]
+Unavailable input: body/hand
+Unavailable input: camera/jpeg
+Unavailable input: controls/pet
+Unavailable input: ears/level
+Unavailable input: humans/faces/tracked
+Unavailable input: room/activity
+$ python /Users/autonomous/harnesses/worktrees/autonomous-os/brave-fjord/.harness/kit-ideas-sim/lampOS/dev/examples/new_gesture.py
+Waiting for the body; a folded lamp stands up first.
+{'name': 'kit-curious', 'state': 'over'}
+
+IDEA 12: linked custom move completes
+Departure starter: Time for a short walk. {'outcome': 'spoken'}
+IDEA 14: real event path in See you runs on .51; no --now bypass
+Clap starter: this lamp has no ears/level: it hears loud claps and knocks only
+Clap starter: light off
+IDEAS 15/16: double-knock starter, fixed fast text, light/say/nod/headshake pass; no real trivia generation
+$ python /Users/autonomous/harnesses/worktrees/autonomous-os/brave-fjord/.harness/kit-ideas-sim/lampOS/dev/showcase/plan-evening/main.py Give me tomorrow's weather in one sentence
+thinking: Give me tomorrow's weather in one sentence
+  step 0: Reading the request
+  step 1: Looking it up
+  step 2: Writing the answer
+answer: Sunny tomorrow, 24 C.
+{'outcome': 'spoken'}
+
+IDEA 17: presence and linked slow/weather flow pass; weather answer is made up
+Deployed build probe: running
+Build probe: deployed
+Build probe: started, pid 11935
+Build probe: fail shown
+Build probe: pass shown
+IDEA 18: deployed stdlib urllib probe handles fail/pass HTTP responses with red/green and moves
+Only owned child PIDs stopped
