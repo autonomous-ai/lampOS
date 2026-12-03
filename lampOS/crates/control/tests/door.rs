@@ -5236,3 +5236,118 @@ async fn a_ros_session_ends_when_its_pairing_is_revoked_or_its_grants_change() {
         "a ros session went on with grants the owner took away"
     );
 }
+
+/// The ROS layer as lamp-control starts it (`Shared::wire_ros`, the call
+/// `main` makes), with a bus and no apps, as the virtual lamp runs it: the
+/// privacy switch off, `room/presence` is listed and what the bus says on it
+/// is sent; the switch on, it is gone. Before `wire_ros`, a lamp-control
+/// without the apps never learnt whether it was private and hid every sensor
+/// topic.
+#[tokio::test]
+async fn a_lamp_without_apps_lists_its_sensor_topics_while_not_private_and_hides_them_when_it_is() {
+    /// The channel `topic` is on, among what the session advertises first.
+    async fn channel(socket: &mut Socket, topic: &str) -> Option<u64> {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(3), next(socket))
+                .await
+                .ok()?;
+            if frame["op"] == "advertise" {
+                return frame["channels"]
+                    .as_array()?
+                    .iter()
+                    .find(|channel| channel["topic"] == topic)
+                    .and_then(|channel| channel["id"].as_u64());
+            }
+        }
+    }
+    let lamp = lamp_built("ros-private", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
+    lamp.shared.wire_ros(
+        Some(bus.clone()),
+        &watch,
+        Arc::new(lamp_control::ros::services::Services::new()),
+    );
+    let privacy = |permitted: bool| {
+        let said = json!({"permitted": permitted, "physical_muted": false});
+        watch
+            .lock()
+            .unwrap()
+            .take("voice/privacy", &said, 1_000_000);
+    };
+    privacy(true);
+    let mut socket = paired(&lamp, json!(["bus", "look"]), 71).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    let presence = channel(&mut socket, "room/presence")
+        .await
+        .expect("room/presence listed while not private");
+    socket
+        .send(Message::text(
+            json!({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": presence}]})
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    let mut eyes = bus
+        .publisher_declared(
+            lamp_msgs::RoomPresence::TOPIC,
+            &lamp_msgs::RoomPresence::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    let seen = json!({"someone": true, "nobody_s": 0});
+    let got = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut again = tokio::time::interval(Duration::from_millis(200));
+        loop {
+            tokio::select! {
+                _ = again.tick() => {
+                    eyes.publish_json(lamp_bus::monotonic_us(), &seen).unwrap();
+                }
+                frame = socket.next() => {
+                    if let Some(Ok(Message::Binary(data))) = frame {
+                        return data;
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .expect("room/presence sent to its subscriber");
+    assert!(String::from_utf8_lossy(&got).contains("someone"), "{got:?}");
+    // Private: the sensor topic leaves the list, and a new session never sees it.
+    privacy(false);
+    let gone = tokio::time::timeout(Duration::from_secs(6), async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(text))) => {
+                    let frame: Value = serde_json::from_str(&text).unwrap();
+                    if frame["op"] == "unadvertise"
+                        && frame["channelIds"]
+                            .as_array()
+                            .is_some_and(|ids| ids.iter().any(|id| id.as_u64() == Some(presence)))
+                    {
+                        return;
+                    }
+                }
+                Some(Ok(_)) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    })
+    .await;
+    assert!(gone.is_ok(), "room/presence stayed listed while private");
+    let mut second = paired_after(&lamp, json!(["bus", "look"]), 72).await;
+    assert_eq!(
+        send(&mut second, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut second).await["op"], "serverInfo");
+    assert_eq!(channel(&mut second, "room/presence").await, None);
+}
