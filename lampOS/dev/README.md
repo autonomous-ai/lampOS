@@ -99,7 +99,7 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 
 Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its Physical
 Skills move, light up and speak in the room. Make one with two small files and no code: describe
-it, push it, and it runs on the lamp.
+it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't run skills yet.
 
 1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
