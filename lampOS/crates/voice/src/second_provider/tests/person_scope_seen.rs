@@ -9732,3 +9732,158 @@ async fn q2_with_the_switch_off_a_keep_with_two_silent_faces_is_not_theirs() {
         got.calls
     );
 }
+
+/// A real Days store behind the memory socket, shared with the test so it
+/// can read what was kept once the lines are said.
+struct SharedDays(Arc<Mutex<lamp_memory::days::Days>>);
+
+impl lamp_memory::server::Memory for SharedDays {
+    fn answer(&mut self, line: &[u8], now: u64) -> lamp_memory::protocol::Answer {
+        lamp_memory::days_protocol::answer(&mut self.0.lock().unwrap(), line, now)
+    }
+}
+
+/// Row on #9329 (Finn, 3 Dec 11:02): "Actually, my umbrella is green." on a
+/// line with only the owner's face in view is held for their yes
+/// (`LAMP_ONE_FACE_FORGETS_ON_YES`); their plain "Yes." in the next request
+/// runs it. On a real Days store, the old fact (shown by a recall on the
+/// asking line) is replaced: the new one active, the old one superseded.
+#[tokio::test]
+async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_9329_HELD_CORRECTION") {
+        assert!(
+            said.contains("ran a held forget (remember)"),
+            "ran on the yes: {said}"
+        );
+        return;
+    }
+    let base = 9_932_900;
+    let socket = memory_socket(base);
+    let dir = std::env::temp_dir().join(format!("lv-days-{base}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    // The store asks for a private directory, as the probe's tests make it.
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&dir)
+        .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let mut days = lamp_memory::days::Days::open(
+        lamp_memory::Options {
+            dir: dir.clone(),
+            keep_days: 30,
+            local: lamp_memory::store::LocalTime::zone("America/New_York").unwrap(),
+        },
+        now - 60_000,
+    )
+    .unwrap();
+    let person = lamp_memory::Person::new(&crate::remember::person_id("A")).unwrap();
+    let old = days
+        .remember(&person, now - 60_000, "Umbrella is turquoise.")
+        .unwrap();
+    let days = Arc::new(Mutex::new(days));
+    let _ = std::fs::remove_file(&socket);
+    let server = lamp_memory::Server::bind(&socket).unwrap();
+    let stopper = server.stopper();
+    let serving = {
+        let days = days.clone();
+        std::thread::spawn(move || {
+            let mut memory = SharedDays(days);
+            let _ = server.run(
+                &mut memory,
+                &mut || {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_millis() as u64
+                },
+                &mut |_| {},
+            );
+        })
+    };
+    assert!(crate::remember::days_for_test(&socket));
+    let real = Real {
+        socket: socket.clone(),
+        said: vec!["Shall I remember that instead?", "Done."],
+        base,
+    };
+    let args = json!({"text": "Umbrella is green.", "replaces": old});
+    let mut chats = vec![vec![
+        Ok(ChatEvent::ToolCalls(vec![call(
+            "r1",
+            crate::remember::RECALL,
+            json!({"about": "umbrella"}),
+        )])),
+        Ok(ChatEvent::Done),
+    ]];
+    chats.extend(asks_then(
+        crate::remember::REMEMBER,
+        args.clone(),
+        "Shall I remember that instead?",
+        1,
+    ));
+    crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
+    ONE_FACE_READS.with(|reads| reads.set(true));
+    crate::person::set_private_room_for_test(Some(false));
+    // `LAMP_MEMORY_KEEP_HEARD`, on in the product (lamp-voice.service).
+    crate::remember::heard::set_on_for_test(true);
+    let got = lines_known(
+        "9329-held-correction",
+        vec![
+            line("Actually, my umbrella is green.", vec![("f1", false)], 0),
+            line("Yes.", vec![("f1", false)], 5),
+        ],
+        chats,
+        (BOOT, true, true),
+        None,
+        None,
+        true,
+        true,
+        None,
+        Voice::One,
+        (false, &[]),
+        |_, _| {},
+        (false, None, Some(&real)),
+    )
+    .await;
+    crate::remember::heard::set_on_for_test(false);
+    crate::person::set_private_room_for_test(None);
+    crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
+    stopper.stop();
+    serving.join().unwrap();
+    let _ = std::fs::remove_file(&socket);
+    assert!(
+        held_told(&got, "Not changed yet: this waits for their yes"),
+        "held first: {:?}",
+        got.rounds
+    );
+    assert_eq!(
+        ran_named(&got, crate::remember::REMEMBER),
+        [args],
+        "run once, on the yes: {:?}",
+        got.ran
+    );
+    let days = days.lock().unwrap();
+    let kept: Vec<String> = days
+        .kept(&person, 1 << 16)
+        .unwrap()
+        .into_iter()
+        .map(|kept| kept.text)
+        .collect();
+    assert!(
+        kept.iter().any(|text| text.contains("green")),
+        "the new fact is kept: {kept:?}"
+    );
+    assert!(
+        !kept.iter().any(|text| text.contains("turquoise")),
+        "the old fact is no longer active: {kept:?}"
+    );
+    assert!(
+        days.replaced_at(&person, old).unwrap().is_some(),
+        "the old fact is superseded"
+    );
+    drop(days);
+    let _ = std::fs::remove_dir_all(&dir);
+}

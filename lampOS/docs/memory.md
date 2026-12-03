@@ -2136,7 +2136,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   and the model's "nothing was forgotten" names both ways and says a yes
   isn't one there. The journal says "held a forget",
   "ran a held forget" and "dropped a held forget" with the call's name and
-  the reason, never words. Otherwise a forget not asked for isn't run, the
+  the reason, never words. "ran a held forget" is said only when the run
+  kept or forgot; one refused or failed says "the held forget (<call>) ran
+  but was not kept: <why>", `why` one of `error`, `refused`,
+  `not_remembered`, `not_forgotten`, `not_ok` or `no_outcome`. Otherwise a forget not asked for isn't run, the
   journal says so, and the model is told nothing was forgotten and how to
   ask, never that the person didn't ask. Not on the Live route, whose tool
   runner has neither gate; lamps run the second route.

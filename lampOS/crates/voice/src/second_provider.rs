@@ -19946,6 +19946,17 @@ fn hold_on_face_yes(
         (false, true),
     ) {
         Holding::Held => {
+            // A held correction goes with its line's heard words, as a
+            // carried, near or doubted keep's hold does: their yes runs it
+            // against those, never the yes's own words, which are only a
+            // yes and keep nothing (`remember::heard::yes_alone`; the row
+            // on #9329: "ran", nothing kept).
+            if crate::remember::corrects(&held.name, &held.args)
+                && let Ok(mut hold) = shared.held_forget.lock()
+                && let Some(kept) = hold.held.as_mut().filter(|kept| kept.request == request)
+            {
+                kept.line = Some(said.to_owned());
+            }
             eprintln!(
                 "lamp-voice second: request {request}: {}{} on a line theirs by their face alone in view is held for their yes (LAMP_ONE_FACE_FORGETS_ON_YES)",
                 call.name,
@@ -20148,11 +20159,42 @@ async fn run_held_call(
     if scope.is_some_and(|scope| !scope.is_current()) {
         return HeldRun::Gone;
     }
-    eprintln!(
-        "lamp-voice second: request {request}: ran a held forget ({})",
-        call.name
-    );
+    // "ran" only when it kept or forgot: a refusal or a failed store is
+    // journalled as such (the row on #9329 read "ran" with nothing kept).
+    match held_not_done(&result) {
+        None => eprintln!(
+            "lamp-voice second: request {request}: ran a held forget ({})",
+            call.name
+        ),
+        Some(why) => eprintln!(
+            "lamp-voice second: request {request}: the held forget ({}) ran but was not kept: {why}",
+            call.name
+        ),
+    }
     HeldRun::Ran(result)
+}
+
+/// Why a held call's run kept, changed or forgot nothing, in fixed words
+/// (never the result's own): an error, a field answered `false`, or no
+/// field saying it was done. `None` when it was done.
+fn held_not_done(result: &Value) -> Option<&'static str> {
+    if result.get("error").is_some() {
+        return Some("error");
+    }
+    for (field, why) in [
+        ("kept", "refused"),
+        ("remembered", "not_remembered"),
+        ("forgotten", "not_forgotten"),
+        ("ok", "not_ok"),
+    ] {
+        if result[field] == false {
+            return Some(why);
+        }
+    }
+    let done = ["remembered", "forgotten", "ok"]
+        .iter()
+        .any(|field| result[*field] == true);
+    (!done).then_some("no_outcome")
 }
 
 /// A call held for a yes by their face ([`HeldForget::face_yes`]) whose
@@ -20223,7 +20265,9 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
                 && !asks_anything(answer) =>
         {
             let held = hold.held.take()?;
-            return Some((held.call, held.line));
+            // Run on its own line, whose heard words hold it as any call's
+            // do: never the line a yes on a later one runs against.
+            return Some((held.call, None));
         }
         Some(_) => "the lamp's answer asked nothing about it",
         None => "its answer did not finish",
