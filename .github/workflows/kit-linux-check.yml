@@ -1,0 +1,51 @@
+# A one-off check of the developer kit on Linux, from the first builder's own branch.
+# It runs only on pushes to first/kit-linux-ci and is not meant to merge.
+name: kit on Linux (one-off check)
+on:
+  push:
+    branches: [first/kit-linux-ci]
+jobs:
+  kit:
+    name: kit, ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, python: '3.10'}
+          - {os: ubuntu-24.04, python: '3.12'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the published kit, as the guide says
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl pytest
+          "$RUNNER_TEMP/v/bin/lm" --version
+      - name: lm sim, then the guide's first commands
+        run: |
+          . "$RUNNER_TEMP/v/bin/activate"
+          lm sim --port 51900 > sim.out 2>&1 &
+          echo $! > sim.pid
+          sleep 3
+          eval "$(head -1 sim.out)"
+          lm doctor
+          lm call body/mood '{"gesture":"nod"}' --timeout 20
+          lm pub demo/team '{"ready":true}' --latest
+          lm echo demo/team --once --timeout 2 --json
+          lm mirror --no-open
+          kill "$(cat sim.pid)"
+      - name: The kit's four suites
+        working-directory: lampOS/dev
+        run: |
+          P="$RUNNER_TEMP/v/bin/python"
+          (cd python && PYTHONPATH=src "$P" -m pytest -q -p no:cacheprovider tests)
+          (cd tutorials && PYTHONPATH=../python/src "$P" -m pytest -q -p no:cacheprovider tests)
+          (cd examples && PYTHONPATH=../python/src "$P" -m pytest -q -p no:cacheprovider tests)
+          (cd showcase && PYTHONPATH=../python/src "$P" -m pytest -q -p no:cacheprovider tests)
