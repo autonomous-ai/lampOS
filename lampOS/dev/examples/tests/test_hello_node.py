@@ -19,6 +19,14 @@ def node_major():
 def test_hello_lists_listens_calls_and_publishes(bridge):
     said = []
     bridge.add_service("voice/say", lambda request: said.append(request) or {"outcome": "spoken"})
+
+    def mood(request):
+        bridge.emit("body/gesture", {"name": "idle", "state": "began"})  # the body's own: not printed
+        for state in ("began", "over"):
+            bridge.emit("body/gesture", {"name": request["gesture"], "state": state})
+        return {"sent": True}
+
+    bridge.add_service("body/mood", mood)
     run = subprocess.run(
         [node, str(HELLO)], env={"LAMP": f"127.0.0.1:{bridge.port}"}, capture_output=True, text=True, timeout=20
     )
@@ -30,6 +38,9 @@ def test_hello_lists_listens_calls_and_publishes(bridge):
     assert lines[2:] == [
         'room/presence: {"someone":false,"nobody_s":30}',
         'voice/say: {"outcome":"spoken"}',
+        'body/gesture: {"name":"nod","state":"began"}',
+        'body/gesture: {"name":"nod","state":"over"}',
+        'body/mood: {"sent":true}',
         'demo/hello: {"text":"hi","from":"node"}',
     ]
     assert said == [{"text": "Hello from Node"}]
