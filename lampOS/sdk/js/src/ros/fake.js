@@ -7,7 +7,8 @@
 //   fake.ros.service('voice/say', (request) => ({ outcome: 'spoken' }));
 //   fake.ros.calls('voice/say')                                     // what was called, oldest first
 //
-// Rules a real door keeps and this fake keeps too: a client may advertise and publish only under `app/` or `demo/`, and on a COMMAND topic
+// Rules a real door keeps and this fake keeps too: a client may advertise and publish only under its own `app/<client id>/` or `demo/`
+// (seen: demo/ by every connection, app/<id>/ by its pairing only; 16384 bytes a message), and on a COMMAND topic
 // (`command(topic, handler)`: `light/request`, which the fake lamp routes to its light op): a command is never put on the bus nor listed, its
 // handler answers null (taken) or a refusal, said to the client as an error `status` while the connection stays; anything else is refused
 // with an error `status`, never published; a subscribe to a channel that does not exist is refused with `status`; a
@@ -50,7 +51,19 @@ export const DEFAULT_TOPICS = Object.freeze({
 
 export const DEFAULT_SERVICES = Object.freeze(['dev/echo', 'voice/say', 'body/mood', 'body/gaze', 'light/request', 'think/fast', 'think/slow']);
 
-const OWN = /^(app|demo)\/[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+// Programs' own topics (docs/ros-door.md, "Writing", and the door's rule for them, nine's, 3 Dec): `demo/...` is every bus connection's,
+// `app/<client id>/...` only its own pairing's; names are tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most.
+const TOKEN = '[a-z][a-z0-9_]{0,31}';
+const MOST_TOPIC_BYTES = 96;
+export const MOST_PROGRAM_MESSAGE_BYTES = 16384;   // a client's message on demo/ or app/<id>/ (lead's guard 9)
+const FIRST_PROGRAM_CHANNEL = 1000;                 // programs' topics' channel ids, from 1000 up (point 7)
+const PROGRAM_SCHEMA = 'ros/Json';                  // what a program's topic is advertised as (point 3): never the client's own schemaName
+const isProgramTopic = (topic) => topic.startsWith('demo/') || topic.startsWith('app/');
+// Who sees `topic`: a lamp topic and demo/ every connection; app/<id>/ only pairing <id> (point 1).
+const seenBy = (client, topic) => !topic.startsWith('app/') || (client !== null && topic.split('/')[1] === client);
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const mayWrite = (client, topic) => Buffer.byteLength(topic) <= MOST_TOPIC_BYTES
+  && new RegExp(`^(${client === null ? 'demo' : `app/${escape(client)}|demo`})(/${TOKEN})+$`).test(topic);
 const nowNs = () => BigInt(Date.now()) * 1_000_000n;
 
 export class RosBridge {
@@ -62,9 +75,10 @@ export class RosBridge {
     this.offering = offerServices;
     this.channels = new Map();   // topic -> { id, topic, schemaName, kind, kept }
     this.nextChannel = 1;
+    this.nextProgramChannel = FIRST_PROGRAM_CHANNEL;
     this.handlers = new Map();   // service name -> { id, handler }
     this.nextService = 1;
-    this.sessions = new Map();   // ws -> { subs: Map<subId, topic>, own: Map<channelId, topic> }
+    this.sessions = new Map();   // ws -> { client: pairing id | null, subs: Map<subId, topic>, own: Map<channelId, topic> }
     this.published = [];         // what clients published: { topic, message }
     this.called = [];            // { name, request }
     this.commands = new Map();   // topic -> (message, { ws }) => null | 'why not'
@@ -108,11 +122,33 @@ export class RosBridge {
       if (kept !== null) known.kept = kept;       // a test says what the topic keeps: that is what it keeps
       return known;
     }
-    const channel = { id: this.nextChannel, topic, schemaName, kind, kept };
-    this.nextChannel += 1;
+    const program = isProgramTopic(topic);
+    const channel = { id: program ? this.nextProgramChannel : this.nextChannel, topic, schemaName: program && schemaName === 'json' ? PROGRAM_SCHEMA : schemaName, kind, kept };
+    if (program) this.nextProgramChannel += 1; else this.nextChannel += 1;
     this.channels.set(topic, channel);
-    for (const ws of this.sessions.keys()) this.send(ws, wire.advertise([channel]));
+    this.tell(topic, wire.advertise([channel]));
     return channel;
+  }
+
+  // `frame` to every connection that sees `topic`.
+  tell(topic, frame) {
+    for (const [ws, session] of this.sessions) if (seenBy(session.client, topic)) this.send(ws, frame);
+  }
+
+  // A program's topic whose kept value has expired: it goes too if no connection advertises it any more (point 2).
+  expire(topic) {
+    const channel = this.channels.get(topic);
+    if (!channel) return;
+    channel.kept = null;
+    this.release(topic);
+  }
+
+  // A program's topic stays listed while a connection advertises it, or a latest one keeps a value (point 2); else it goes.
+  release(topic) {
+    const channel = this.channels.get(topic);
+    if (!channel || !isProgramTopic(topic)) return;
+    const advertised = [...this.sessions.values()].some((session) => [...session.own.values()].includes(topic));
+    if (!advertised && !(channel.kind === 'latest' && channel.kept !== null)) this.removeTopic(topic);
   }
 
   // The lamp has no such topic any more: told to every connection (a test of a lamp without a body, a clock...).
@@ -120,7 +156,8 @@ export class RosBridge {
     const channel = this.channels.get(topic);
     if (!channel) return;
     this.channels.delete(topic);
-    for (const ws of this.sessions.keys()) this.send(ws, wire.unadvertise([channel.id]));
+    this.tell(topic, wire.unadvertise([channel.id]));
+    for (const session of this.sessions.values()) for (const [id, name] of session.subs) if (name === topic) session.subs.delete(id);
   }
 
   // A command topic: a client may advertise and publish on it; nothing is listed or kept, and each message goes to `handler` (null: taken,
@@ -157,10 +194,11 @@ export class RosBridge {
   status(ws, level, message) { this.send(ws, wire.status(level, message)); }
 
   // The connection has switched (`ros` op answered): tell it what the lamp has.
-  attach(ws) {
-    this.sessions.set(ws, { subs: new Map(), own: new Map() });
+  // `client`: the pairing's id (an app's or the agent's too), which says what `app/<id>/` it sees and may write.
+  attach(ws, { client = null } = {}) {
+    this.sessions.set(ws, { client, subs: new Map(), own: new Map() });
     this.send(ws, wire.serverInfo({ name: 'fake lamp-bridge (sdk js testing.js)', session: `fake-${this.sessions.size}`, metadata: { bus_root: '/fake' } }));
-    this.send(ws, wire.advertise([...this.channels.values()]));
+    this.send(ws, wire.advertise([...this.channels.values()].filter((channel) => seenBy(client, channel.topic))));
     if (this.offering) this.send(ws, wire.advertiseServices([...this.handlers.values()]));
   }
 
@@ -170,7 +208,12 @@ export class RosBridge {
     for (const ws of this.sessions.keys()) this.send(ws, wire.advertiseServices([...this.handlers.values()]));
   }
 
-  detach(ws) { this.sessions.delete(ws); }
+  // The connection ended: its topics go with it, unless another connection advertises them or a latest one keeps a value.
+  detach(ws) {
+    const session = this.sessions.get(ws);
+    this.sessions.delete(ws);
+    for (const topic of new Set(session?.own.values() ?? [])) this.release(topic);
+  }
 
   has(ws) { return this.sessions.has(ws); }
 
@@ -190,7 +233,7 @@ export class RosBridge {
       const byId = new Map([...this.channels.values()].map((channel) => [channel.id, channel]));
       for (const [id, channelId] of op.subscriptions) {
         const channel = byId.get(channelId);
-        if (!channel) { this.status(ws, wire.STATUS_ERROR, `there is no channel ${channelId}`); continue; }
+        if (!channel || !seenBy(session.client, channel.topic)) { this.status(ws, wire.STATUS_ERROR, `there is no channel ${channelId}`); continue; }
         session.subs.set(id, channel.topic);
         // A `latest` topic's kept value comes first, at once; an event topic has none.
         if (channel.kind === 'latest' && channel.kept !== null) ws.send(wire.messageData(id, nowNs(), JSON.stringify(channel.kept)));
@@ -200,13 +243,22 @@ export class RosBridge {
     } else if (op.op === 'advertise') {
       for (const channel of op.channels) {
         if (channel.encoding !== 'json') { this.status(ws, wire.STATUS_ERROR, `channel ${channel.id}: only json is taken, not ${channel.encoding}`); continue; }
-        if (!OWN.test(channel.topic) && !this.commands.has(channel.topic)) { this.status(ws, wire.STATUS_ERROR, `${channel.topic}: a program may use only app/<name>/... or demo/...`); continue; }
+        if (!this.commands.has(channel.topic) && !mayWrite(session.client, channel.topic)) {
+          const own = session.client === null ? 'demo/' : `app/${session.client}/ or demo/`;
+          this.status(ws, wire.STATUS_ERROR, `${channel.topic}: a client may publish only under ${own} (names a-z, 0-9 and _, 96 bytes at most)`);
+          continue;
+        }
         if (session.own.has(channel.id)) { this.status(ws, wire.STATUS_ERROR, `channel ${channel.id} is advertised already`); continue; }
         session.own.set(channel.id, channel.topic);
-        if (!this.commands.has(channel.topic)) this.addTopic(channel.topic, 'json', channel.kind === 'latest' ? 'latest' : 'event');
+        // Its kind is the bus's if it has one, else the first advertiser's (none said: event); its type ros/Json (point 3). Told at once (point 4).
+        if (!this.commands.has(channel.topic)) this.addTopic(channel.topic, PROGRAM_SCHEMA, channel.kind === 'latest' ? 'latest' : 'event');
       }
     } else if (op.op === 'unadvertise') {
-      for (const id of op.ids) session.own.delete(id);
+      for (const id of op.ids) {
+        const topic = session.own.get(id);
+        session.own.delete(id);
+        if (topic) this.release(topic);
+      }
     } else {
       this.status(ws, wire.STATUS_WARNING, `${op.name}: not served by this bridge`);
     }
@@ -217,6 +269,10 @@ export class RosBridge {
     if (frame.kind === 'publish') {
       const topic = session.own.get(frame.channel);
       if (!topic) { this.status(ws, wire.STATUS_ERROR, `channel ${frame.channel} was not advertised`); return; }
+      if (isProgramTopic(topic) && frame.payload.length > MOST_PROGRAM_MESSAGE_BYTES) {
+        this.status(ws, wire.STATUS_ERROR, `${topic}: a message is at most ${MOST_PROGRAM_MESSAGE_BYTES} bytes (16 KB), not ${frame.payload.length}`);
+        return;
+      }
       let message;
       try { message = JSON.parse(frame.payload.toString()); } catch { this.status(ws, wire.STATUS_ERROR, `a message on ${topic} is not JSON`); return; }
       this.published.push({ topic, message });

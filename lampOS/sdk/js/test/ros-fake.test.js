@@ -106,7 +106,7 @@ test('a service call answers its reply; a thrown error and an unknown service ar
   assert.deepEqual(fake.ros.calls('body/mood'), [{ gesture: 'nod' }]);
 });
 
-test('a client may advertise and publish only under app/ or demo/; its topic is listed, kept and heard by others', async (t) => {
+test('a client may advertise and publish only under its own app/<id>/ or demo/; its topic is listed, kept and heard by others', async (t) => {
   const fake = await FakeLamp.start();
   t.after(() => fake.stop());
   const c = await rosConnection(fake);
@@ -114,11 +114,11 @@ test('a client may advertise and publish only under app/ or demo/; its topic is 
   c.ws.send(JSON.stringify(wire.clientAdvertise([
     { id: 1, topic: 'body/joint_states', kind: 'latest' },
     { id: 2, topic: 'voice/said' },
-    { id: 3, topic: 'app/hello/count', kind: 'latest' },
+    { id: 3, topic: 'demo/hello/count', kind: 'latest' },
     { id: 4, topic: '../x' },
   ])));
   await c.until(() => c.frames.filter(sentAs('status')).length === 3);
-  assert.match(c.frames.filter(sentAs('status'))[0].message, /^body\/joint_states: a program may use only app\//);
+  assert.match(c.frames.filter(sentAs('status'))[0].message, /^body\/joint_states: a client may publish only under app\/c_\w+\/ or demo\//);
   c.ws.send(wire.clientMessageData(3, '{"n":1}'));
   c.ws.send(wire.clientMessageData(1, '{"n":99}'));        // a channel that was refused is not advertised
   c.ws.send(wire.clientMessageData(3, 'not json'));
@@ -127,10 +127,10 @@ test('a client may advertise and publish only under app/ or demo/; its topic is 
   assert.equal(said.length, 2);
   assert.ok(said.some((m) => /channel 1 was not advertised/.test(m)));
   assert.ok(said.some((m) => /not JSON/.test(m)));
-  assert.deepEqual(fake.ros.heard('app/hello/count'), [{ n: 1 }]);
+  assert.deepEqual(fake.ros.heard('demo/hello/count'), [{ n: 1 }]);
   assert.deepEqual(fake.ros.heard('body/joint_states'), []);
   // The topic is on the bus now: advertised to the session, kept for a later subscriber.
-  const channel = c.frames.filter(sentAs('advertise')).flatMap((f) => f.channels).find((ch) => ch.topic === 'app/hello/count');
+  const channel = c.frames.filter(sentAs('advertise')).flatMap((f) => f.channels).find((ch) => ch.topic === 'demo/hello/count');
   assert.equal(channel.lamp_kind, 'latest');
   c.ws.send(JSON.stringify(wire.subscribe([{ id: 7, channelId: channel.id }])));
   await c.until(() => c.frames.some((f) => f.kind === 'message' && f.subscription === 7));

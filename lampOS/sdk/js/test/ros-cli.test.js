@@ -90,19 +90,19 @@ test('hz --window 1 is a usage error, exit 2', async (t) => {
 
 test('pub says "sent on", notes a topic it makes, and --latest keeps it for a later listener', async (t) => {
   const { fake, lamp } = await start(t);
-  const first = await lamp('pub', 'app/mine/hello', '{"n": 1}');
+  const first = await lamp('pub', 'demo/mine/hello', '{"n": 1}');
   assert.equal(first.code, 0);
-  assert.deepEqual(first.out, ['sent on app/mine/hello']);
-  assert.deepEqual(first.err, ["lamp: app/mine/hello is new: nobody listened to it yet, and one who does later won't get this message; --latest keeps it for them"]);
-  assert.deepEqual(fake.ros.heard('app/mine/hello'), [{ n: 1 }]);
-  const kept = await lamp('pub', 'app/mine/count', '{"n": 2}', '--latest', '--json');
-  assert.deepEqual(kept.out, ['{"sent": "app/mine/count"}']);
+  assert.deepEqual(first.out, ['sent on demo/mine/hello']);
+  assert.deepEqual(first.err, ["lamp: demo/mine/hello is new: nobody listened to it yet, and one who does later won't get this message; --latest keeps it for them"]);
+  assert.deepEqual(fake.ros.heard('demo/mine/hello'), [{ n: 1 }]);
+  const kept = await lamp('pub', 'demo/mine/count', '{"n": 2}', '--latest', '--json');
+  assert.deepEqual(kept.out, ['{"sent": "demo/mine/count"}']);
   assert.deepEqual(kept.err, []);
 });
 
 test('pub: a bad topic or message is exit 2 before connecting; a topic the bridge refuses is exit 1 with its words', async (t) => {
   const { lamp } = await start(t);
-  const badMessage = await lamp('pub', 'app/mine/x', '{nope');
+  const badMessage = await lamp('pub', 'demo/mine/x', '{nope');
   assert.equal(badMessage.code, 2);
   assert.match(badMessage.err[0], /^lamp: the message is not JSON \(.*\); quote it, such as '\{"n": 1\}'$/);
   const badTopic = await lamp('pub', 'Room/Presence', '{}');
@@ -111,7 +111,7 @@ test('pub: a bad topic or message is exit 2 before connecting; a topic the bridg
   const refused = await lamp('pub', 'room/presence', '{"people": 9}');
   assert.equal(refused.code, 1);
   assert.match(refused.err[0], /^lamp: the bridge refused it: /);
-  const infinite = await lamp('pub', 'app/mine/x', '1e999');
+  const infinite = await lamp('pub', 'demo/mine/x', '1e999');
   assert.deepEqual(infinite.err, ['lamp: the message must be JSON: use finite numbers or null instead of NaN or Infinity']);
 });
 
