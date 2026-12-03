@@ -45,6 +45,9 @@ pub enum Class {
     /// An `agent.task`: one a minute and 20 a day, kept with `--rates off`
     /// (each starts the lamp's agent on the owner's grant, with no spoken yes).
     AgentTask,
+    /// A `think.fast`: 6 a minute and 200 a day, kept with `--rates off` (each
+    /// is a call to the owner's model).
+    ThinkFast,
     /// Actions a part refused: 20 a second, then the connection closes
     /// (Fourteen's P3 on #3798: a refusal is a round trip to a part, so
     /// spinning refused actions must cost something).
@@ -66,6 +69,7 @@ impl Class {
             Op::NotesSet { .. } | Op::NotesDelete { .. } => Some(Self::NotesWrite),
             Op::NotesGet { .. } | Op::NotesList { .. } => Some(Self::NotesRead),
             Op::AgentTask { .. } => Some(Self::AgentTask),
+            Op::ThinkFast { .. } => Some(Self::ThinkFast),
             _ => None,
         }
     }
@@ -87,6 +91,7 @@ impl Class {
             Self::NotesWrite => &[(30, 60 * S)],
             Self::NotesRead => &[(120, 60 * S)],
             Self::AgentTask => &[(1, 60 * S), (20, 86_400 * S)],
+            Self::ThinkFast => &[(6, 60 * S), (200, 86_400 * S)],
             Self::Refused => &[(20, S)],
         }
     }
@@ -107,6 +112,7 @@ impl Class {
             Self::NotesWrite => "notes.set and notes.delete: 30 a minute",
             Self::NotesRead => "notes.get and notes.list: 120 a minute",
             Self::AgentTask => "One task a minute and 20 a day from a computer.",
+            Self::ThinkFast => "think.fast: 6 a minute and 200 a day",
             Self::Refused => "refused actions: 20 a second",
         }
     }
@@ -115,7 +121,10 @@ impl Class {
     /// phrase-change rate, which bounds `hear` for privacy, not pace
     /// (harness-reviewer's P2 on #4360).
     pub fn kept_when_off(self) -> bool {
-        matches!(self, Self::Phrases | Self::Refused | Self::AgentTask)
+        matches!(
+            self,
+            Self::Phrases | Self::Refused | Self::AgentTask | Self::ThinkFast
+        )
     }
 
     fn longest(self) -> u64 {

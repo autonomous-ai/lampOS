@@ -1269,6 +1269,7 @@ export class FakeLamp {
       // A task for the lamp's own agent: the owner's yes is the grant.
       'agent.task': ['agent'],
       ros: ['bus'],
+      'think.fast': ['agent'],
     }[op] ?? [];
   }
 
@@ -1792,6 +1793,17 @@ export class FakeLamp {
         this.ok(ws, id, { task, engine: 'openclaw' });
         this.tellClient(client, 'task.progress', { task, n: 1, kind: 'reply', result: 'done in the fake' });
         this.tellClient(client, 'task.done', { task, state: 'finished', result: 'done in the fake' });
+        return undefined;
+      }
+      case 'think.fast': {
+        // As lamp-tasks' think socket answers: the text is 1 to 8192 bytes, not only white space; the fake's model
+        // answers with the question's own words after "fake model:".
+        const text = request.text ?? '';
+        if (text.trim() === '' || Buffer.byteLength(text) > 8192 || Buffer.byteLength(request.system ?? '') > 4096) {
+          this.requests.pop();
+          return this.refuse(ws, id, 'bad_request', 'text: 1 to 8192 bytes, not only white space');
+        }
+        this.ok(ws, id, { text: `fake model: ${text}` });
         return undefined;
       }
       case 'ros':

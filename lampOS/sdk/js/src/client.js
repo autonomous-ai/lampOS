@@ -1270,6 +1270,14 @@ export class Lamp {
     const { task, engine } = await this.act('agent.task', { text });
     return { task, engine };
   }
+  // A short answer from the lamp's chat model (`think.fast`): `text` is what to ask (1 to 8192 bytes), `system` how to
+  // answer (at most 4096 bytes); resolves the answer's text. Needs agent, which only the owner gives in the app; refused
+  // `off` when the lamp has no think socket (LAMP_TASKS_THINK), `busy`, `refused` when the model won't answer,
+  // `unavailable` when it can't be reached; at most 6 a minute and 200 a day. The model, key and endpoint are the lamp's.
+  async thinkFast(text, system) {
+    const reply = await this.act('think.fast', system === undefined ? { text } : { text, system });
+    return reply.text;
+  }
   // The ROS-style session (docs/ros-door.md, "Connecting"): asks the lamp to switch THIS connection to it. Resolves
   // `{ protocol: 'foxglove.websocket.v1', grants, caps }` (`topics` and `services`, counts, when the lamp says them).
   // After it the connection carries Foxglove's WebSocket frames and no door op, so this `Lamp` is not used for door

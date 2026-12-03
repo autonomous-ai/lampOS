@@ -289,6 +289,9 @@
         },
         {
           "$ref": "#/$defs/ros"
+        },
+        {
+          "$ref": "#/$defs/think.fast"
         }
       ]
     },
@@ -1224,6 +1227,35 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "think.fast": {
+      "description": "A short answer from the lamp's chat model, asked of lamp-tasks' think socket (LAMP_TASKS_THINK=on there). Needs agent, and no lease; not held to quiet hours; for a computer the owner gave agent, never an installed app's yet (no_grant). Refused off when the lamp has no think socket, busy when lamp-tasks is thinking of four other things, refused when the model won't answer, unavailable when the model can't be reached. At most 6 a minute and 200 a day from a computer, even with the door's rates off. Answered with text. The model, key and endpoint are the lamp's: none is named here.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "think.fast"
+        },
+        "text": {
+          "description": "What to ask: 1 to 8192 bytes, not only white space.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "system": {
+          "description": "Optional: how the model is to answer, at most 4096 bytes.",
+          "type": "string",
+          "maxLength": 4096
         }
       },
       "required": [

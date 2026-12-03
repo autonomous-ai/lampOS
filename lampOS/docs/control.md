@@ -134,6 +134,7 @@ lamp-control reads each topic on its own thread. A state topic's message that sa
 | `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
 | `agent.task` | `text` | lamp-tasks' socket: the task prepared, then confirmed, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
 | `ros` | | none: the door's own gate answers, then hands the connection to the ROS-style session (`crate::ros_door`; docs/ros-door.md). `no_hello` before `hello`, `no_grant` without `bus`, `off` unless `LAMP_CONTROL_ROS=on`, `rate` past the door's per-computer connections (`PER_PEER_MAX`) of one pairing (`retry_ms`); the ok says `ros`: the protocol, the grants held and the caps (`hello`'s `limits.ros`). Both listeners: the TLS door and the app socket (an app's grants are its manifest's) | `bus` | no |
+| `think.fast` | `text`, `system`? | lamp-tasks' `think.sock`: one request line, one answer line (`LAMP_TASKS_THINK=on` there); the model, key and endpoint are lamp-tasks', never named by the caller. `off` with no think socket, `busy`, `refused`, `unavailable`; an app is `no_grant` (not yet). Answered later, off the door's lock, `{"text"}`; 6 a minute and 200 a day, kept with the rates off | `agent` | no |
 | `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (`{"cancel":true}` on the say socket connection that asked it; the voice lets a waiting one go and cuts a playing one, that turn alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
@@ -818,6 +819,7 @@ folded, may wait up to that long for its first motion to begin.
 | `listen.set` | `on`: `true` or `false` | `hear` | — |
 | `agent.task` | `text`: 1 to 2000 characters (Unicode scalar values), not only white space | `agent` | — |
 | `ros` | — | `bus` | — |
+| `think.fast` | `text`: 1 to 8192 bytes, not only white space; `system`: at most 4096 bytes | `agent` | — |
 | `skill.push` | `name` (a skill's, `a-z0-9-`, ≤ 64), `sha256` (64 hex), `size` 1–1,048,576, `part` from 0, `parts` 1–32, `data` (base64, ≤ 49,152 chars) | `skills` | — |
 | `skill.list` | — | `skills` | — |
 | `camera.snapshot` | — | `camera` | — |

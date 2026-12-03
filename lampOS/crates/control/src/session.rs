@@ -1434,6 +1434,13 @@ impl Door {
         // connection (never the local agent's or a run's). The connection
         // answers the ok and hands itself over, or refuses past the
         // pairing's cap.
+        // An installed app asks no model of the lamp yet.
+        if matches!(op, Op::ThinkFast { .. }) && session.app.is_some() {
+            return refuse(
+                ErrorCode::NoGrant,
+                crate::think_fast::NOT_FOR_APPS.to_owned(),
+            );
+        }
         if let Op::Ros {} = &op {
             if !self.ros_on {
                 return refuse(ErrorCode::Off, crate::ros_door::OFF.to_owned());
