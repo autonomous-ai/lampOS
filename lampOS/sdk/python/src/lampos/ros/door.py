@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import ssl
+import sys
 import time
 from typing import Any
 
@@ -84,6 +85,35 @@ def choose(keyring: Keyring, lamp: str | None, host: str | None) -> tuple[Any, s
     return keyring.pairing(None), host
 
 
+# The first tries' share of the timeout. A lamp answers the upgrade in tens of milliseconds; a
+# request that is lost is never answered at all (see _upgrade), so waiting longer buys nothing.
+_TRIES = (1.0, 2.0)
+
+
+def _upgrade(url: str, timeout: float) -> Any:
+    """The TLS connection and the WebSocket upgrade, tried again when the upgrade goes unanswered.
+
+    websockets' sync client starts its reading thread before it writes the upgrade request. A
+    lamp's TLS 1.3 sends session tickets right after the handshake, and that thread reading them
+    while the request is written on the same TLS connection loses the request now and then (about
+    1 in 25 connects on the laptop; the lamp never sees it and the client waits out its timeout).
+    asyncio and the JS client use one thread and are not hit. A fresh connection is not hit again
+    any more often, so short tries within the caller's timeout replace a 5 s stall with a ~1 s one.
+    """
+    deadline = time.monotonic() + timeout
+    for share in (*_TRIES, None):
+        left = deadline - time.monotonic()
+        wait = left if share is None else min(share, left)
+        try:
+            return _connect(url, ssl=door._tls(), max_size=_MAX_MESSAGE, open_timeout=wait, compression=None, proxy=None)
+        except TimeoutError:
+            if share is None or deadline - time.monotonic() <= 0:
+                raise
+            if debug.on():
+                print(f"lampos no answer to the upgrade within {wait:.1f} s: trying a fresh connection", file=sys.stderr, flush=True)
+    raise AssertionError("unreachable")
+
+
 def open_door(lamp: str | None = None, *, host: str | None = None, port: int | None = None, keyring: Keyring | None = None, timeout: float = 5.0) -> client.Lamp:
     """A paired computer's connection: TLS pinned to the lamp's certificate, `hello`, `ros`."""
     keyring = keyring or Keyring()
@@ -94,14 +124,7 @@ def open_door(lamp: str | None = None, *, host: str | None = None, port: int | N
         raise WrongLamp("no pin to check the lamp by: pair again")
     where, number = host or pairing.host, port or pairing.port
     try:
-        ws = _connect(
-            f"wss://{where}:{number}/v{schema.VERSION}",
-            ssl=door._tls(),
-            max_size=_MAX_MESSAGE,
-            open_timeout=timeout,
-            compression=None,
-            proxy=None,
-        )
+        ws = _upgrade(f"wss://{where}:{number}/v{schema.VERSION}", timeout)
     except ssl.SSLError as error:
         raise NotConnected(f"something answered at {where}:{number} but the secure connection failed ({error}): is it the lamp's address?") from error
     except (OSError, TimeoutError, WebSocketException) as error:

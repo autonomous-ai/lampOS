@@ -212,13 +212,12 @@ impl Session {
             "sessionId": format!("{}-{}", self.ctx.client, wire_now()),
         }))
         .await?;
-        if let Some(told) = self.channels.advertise() {
-            self.protocol(told).await?;
-        }
-        if let Some(told) = channels::services(self.allow, &self.ctx.grants).1 {
-            self.protocol(told).await?;
-        }
-        Ok(())
+        // Both lists even when empty: a client is ready once it has them.
+        let topics = self.channels.advertise();
+        self.protocol(topics.unwrap_or_else(|| wire::advertise(&[])))
+            .await?;
+        self.protocol(channels::services(self.allow, &self.ctx.grants).1)
+            .await
     }
 
     /// The list read again: a sensor out while private, back when not.
@@ -654,6 +653,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn both_lists_come_even_when_empty() {
+        let (mut client, _task) = start(&[], Arc::default()).await;
+        assert_eq!(json_frame(&mut client).await["op"], "serverInfo");
+        assert_eq!(json_frame(&mut client).await["op"], "advertise");
+        let services = json_frame(&mut client).await;
+        assert_eq!(services["op"], "advertiseServices");
+        assert_eq!(services["services"], json!([]));
+    }
+
+    #[tokio::test]
     async fn lamp_ls_is_server_info_then_what_the_grants_list() {
         let (mut client, _task) = start(&["speak", "look"], Arc::default()).await;
         let info = json_frame(&mut client).await;
@@ -745,7 +754,7 @@ mod tests {
     async fn going_private_takes_the_sensor_channels_away_and_leaving_it_brings_them_back() {
         let private = Arc::new(AtomicBool::new(false));
         let (mut client, _task) = start(&["look"], private.clone()).await;
-        for _ in 0..2 {
+        for _ in 0..3 {
             frame(&mut client).await;
         }
         private.store(true, Ordering::SeqCst);
@@ -760,7 +769,7 @@ mod tests {
     #[tokio::test]
     async fn a_subscription_with_no_bus_or_no_channel_is_an_error_not_a_hang() {
         let (mut client, _task) = start(&["look"], Arc::default()).await;
-        for _ in 0..2 {
+        for _ in 0..3 {
             frame(&mut client).await;
         }
         let ask = json!({"op": "subscribe", "subscriptions": [{"id": 1, "channelId": 999}]});
