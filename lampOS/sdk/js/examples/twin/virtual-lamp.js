@@ -81,13 +81,16 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 /** The lamp folder's own note of where its door is and which lamp-sim minted it (no secret in it): what `pair` reads. */
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
-// The pairing code and pin, from what `lamp-sim code` printed.
-// Whether `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value) shows a key the real voice can run on: the relay's, an own
-// provider's or the main model's. A lamp told `--real-voice` with none of them has no voice, whatever the flag says.
-export function voiceKeySet(text) {
-  return /^(relay\.key|main\.gemini|own\.(deepseek|deepgram|elevenlabs|openai)): set/m.test(String(text));
+// Whether the real voice has the keys its route needs, from `lamp-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
+// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
+// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
+export function voiceKeySet(text, route = 'second') {
+  const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
+  if (route === 'live') return set('main.gemini');
+  return set('relay.key') || (set('own.deepseek') && set('own.deepgram') && (set('own.elevenlabs') || set('own.openai')));
 }
 
+// The pairing code and pin, from what `lamp-sim code` printed.
 export function pairingFrom(text) {
   const given = JSON.parse(text.trim().split('\n').pop());
   if (typeof given.code !== 'string' || typeof given.pin !== 'string') throw new Error('no pairing code in what lamp-sim printed');
@@ -168,7 +171,8 @@ export async function start(options, log = console.log) {
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'lamp-sim';
   // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
-  const realVoice = options.flags.some((f) => f === '--real-voice' || f === '--real-voice=second') && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => 'relay.key: set'));
+  const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
+  const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
