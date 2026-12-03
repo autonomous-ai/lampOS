@@ -95,7 +95,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
-        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp", as_json)
+        if args.command in ("deploy", "start", "stop", "rm"):
+            next_step = "run lm apps before retrying; lm logs NAME shows errors and lm stop NAME stops it"
+        elif args.command == "slow":
+            next_step = "check lm echo tasks/status --once before submitting another task"
+        elif args.command == "echo":
+            return _fail(INTERRUPTED, "interrupted before a message arrived; run the command again to wait", as_json)
+        else:
+            next_step = "check the lamp's state before trying again"
+        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp; "
+                     + next_step, as_json)
     except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
@@ -480,10 +489,10 @@ def _forward(args: argparse.Namespace) -> int:
     try:
         reached = _reach(host, port, _TRY_SECONDS)
     except OSError as error:
-        return _fail(UNREACHABLE, f"{host} doesn't resolve ({error})", args.json)
+        return _fail(UNREACHABLE, f"{host} doesn't resolve ({error}); {_UNRESOLVED_FIX}", args.json)
     if reached.error is not None:
-        said, _ = _port_trouble(reached.error, _TRY_SECONDS)
-        return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}", args.json)
+        said, fix = _port_trouble(reached.error, _TRY_SECONDS)
+        return _fail(UNREACHABLE, f"{_hostport(reached.address, port)} {said}; {fix}", args.json)
     lamp_at = (reached.address, port)
     try:
         here = socket.create_server(("127.0.0.1", args.port))
@@ -671,7 +680,10 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
 
 # The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
-_KIT_OFF_FIX = "the kit is off on this lamp: in the app, open the lamp → </> → Connect SDK, turn it on"
+_KIT_OFF_FIX = (
+    "check the address and turn on Connect SDK in the lamp's app; "
+    "for lm sim or lm forward, keep it running and copy its export LAMP line"
+)
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
 _LOCAL_NETWORK_FIX = (
@@ -741,7 +753,8 @@ def _sim(args: argparse.Namespace) -> int:
     try:
         bridge = testing.lamp_bridge(port=args.port, record=False, fast=args.fast)  # it may run for days: nothing kept
     except OSError as error:
-        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}", args.json)
+        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
+                     "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
     testing.FakeBody(bridge)
@@ -789,7 +802,7 @@ def _mirror(args: argparse.Namespace) -> int:
     except client._LookupTookAll as slow:
         address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
     except OSError as error:
-        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error})") from None
+        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error}); {_UNRESOLVED_FIX}") from None
     # By the address that took the connection: a browser may find no .local name (Chrome says
     # NXDOMAIN) where lm does.
     page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
@@ -1092,7 +1105,7 @@ def _not_running(status: Any, name: str) -> str | None:
     state, pid, last = status.get("state"), status.get("pid"), status.get("last_exit")
     if (state == "running" and pid is not None) or _finished(status):
         return None
-    see = f"see lm logs {name}"
+    see = f"see lm logs {name}; lm stop {name} stops it while you fix and redeploy"
     then = {"restarting": "the bridge will start it again", "stopped": "it is stopped"}.get(_cell(state), f"it is {_cell(state)}")
     if isinstance(last, dict) and last.get("error"):
         return f"the lamp couldn't start {name}: {last['error']}; {then}; {see}"
@@ -1126,6 +1139,11 @@ def _apps(args: argparse.Namespace) -> int:
     widths = [max(len(column), *(len(row[at]) for row in rows)) for at, column in enumerate(columns)]
     for row in [list(columns), *rows]:
         print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    for each in found:
+        if isinstance(each, dict) and each.get("state") == "restarting":
+            name = _printable(each.get("name", "NAME"))
+            _note(f"{name} is restarting: run lm logs {name} to see why; "
+                  f"lm stop {name} stops restarts while you fix and redeploy")
     return OK
 
 
@@ -1241,6 +1259,9 @@ def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
     if args.json:
         _print_json(answer)
     trouble = _not_running(answer, args.name) if method == "start_app" else None
+    if method == "stop_app" and isinstance(answer, dict) and answer.get("state") not in (None, "stopped", "finished"):
+        trouble = (f"{args.name} isn't stopped yet: it is {_cell(answer['state'])}; "
+                   f"run lm apps to check again, and lm logs {args.name} to see why")
     if trouble is not None:  # asked to run it is not running: said as the bridge answered
         return _fail(FAILED, trouble, args.json)
     if not args.json:
@@ -1277,9 +1298,12 @@ def _printable(value: Any) -> str:
 
 def _in_lm_words(text: str) -> str:
     """The library's hints, as lm's commands give them."""
-    return text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
+    text = text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
         "lamp.services() lists them", "lm ls --services lists them"
     )
+    if text.startswith("apps/") and "no app " in text and " is deployed" in text:
+        text += "; run lm apps for deployed names, or lm deploy PATH to install it"
+    return text
 
 
 def _size(size: int) -> str:
@@ -1342,7 +1366,8 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 def _target(args: argparse.Namespace) -> str:
     target = (args.lamp or os.environ.get("LAMP", "")).strip()
     if not target:
-        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; lm find lists the lamps here")
+        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; "
+                     "without a lamp, run lm sim and copy its export LAMP line")
     return target
 
 
@@ -1352,9 +1377,20 @@ def _connect(args: argparse.Namespace, timeout: float = 5.0) -> client.Lamp:
 
 def _json_arg(text: str, what: str) -> Any:
     try:
-        return json.loads(text)
+        value = json.loads(text)
+    except RecursionError:
+        raise _Usage(f"{what} is nested too deeply; use fewer nested arrays or objects") from None
     except ValueError as error:
         raise _Usage(f"{what} is not JSON ({error}); quote it, such as '{{\"n\": 1}}'") from None
+    try:
+        # json.loads accepts NaN, Infinity and overflowing exponents. Reject these before
+        # connecting, including numbers nested inside arrays or objects.
+        client._encode(value, what)
+    except RecursionError:
+        raise _Usage(f"{what} is nested too deeply; use fewer nested arrays or objects") from None
+    except ValueError:
+        raise _Usage(f"{what} must be JSON: use finite numbers or null instead of NaN or Infinity") from None
+    return value
 
 
 def _print_json(value: Any) -> None:

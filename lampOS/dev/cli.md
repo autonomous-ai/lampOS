@@ -9,6 +9,9 @@ export LAMP=lamp-1a2b.local
 lm --help
 ```
 
+If a connection fails, check `LAMP` and run `lm doctor` with the same address. For `lm sim`,
+keep its terminal open and copy its current `export LAMP=…` line: restarting it can change the port.
+
 ## `--version` · Check your installed kit
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
@@ -85,6 +88,9 @@ average rate: 11.48 a second (window: 36)
 
 Sends one message on your own topic. It is an event: only who already listens gets it.
 `--latest` keeps it for whoever listens later.
+
+Both `pub` and `call` check JSON before connecting. Quote the whole value, use double
+quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not JSON.
 
 ```console
 $ lm pub demo/hello '{"n":1}' --latest
@@ -209,6 +215,10 @@ def main():
 lamp.run(main)  # Ctrl-C ends it quietly; lm stop ends it on the lamp
 ```
 
+If it crashes, `lm logs NAME` shows the error and `lm stop NAME` stops the restarts; fix the file
+and deploy it again. If you interrupt a deploy, start, stop or removal, check `lm apps` before
+retrying: Ctrl-C stops your wait, and the lamp may still finish the request.
+
 ```console
 $ lm deploy heartbeat.py
 deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
@@ -234,6 +244,7 @@ heartbeat  running 0 s  84333  0
 
 Prints a program's last lines, up to 200, and ends. `-f` goes on with each new line until
 Ctrl-C; `--seconds` goes on for that long.
+Long lines come in chunks of at most 16 KiB; only the latest 200 lines or chunks are kept.
 
 ```console
 $ lm logs heartbeat
@@ -245,6 +256,7 @@ Heartbeat
 ## `stop` · Stop an app
 
 Stops the program; it stays on the lamp.
+If the reply still says `stopping` or `running`, it exits 1: check `lm apps` and `lm logs NAME`.
 
 ```console
 $ lm stop heartbeat

@@ -240,7 +240,11 @@ class Lamp:
                 "and its bridge started?"
             ) from e
         except (OSError, WebSocketException, ValueError) as e:
-            raise NotConnected(f"could not connect to the lamp's bridge at {url}: {e}") from e
+            raise NotConnected(
+                f"could not connect to the lamp's bridge at {url}: {e}; "
+                "check LAMP, then run lm doctor with the same address; "
+                "for lm sim, keep it running and copy its export LAMP line"
+            ) from e
         if self._ws.subprotocol != wire.SUBPROTOCOL:
             self._ws.close()
             raise NotConnected(
@@ -2815,13 +2819,22 @@ def _url(host: str, port: int) -> str:
     own, http://host:8765/, as a browser shows it (the RC1 developer's run: --lamp with it exited
     3). ValueError for what is none of these."""
     host = str(host).strip()
+    wrong = ValueError(f"{host!r} is not a lamp's address: use a name or an IP, with :port if it has its own")
     if "://" in host:
-        parts = urlsplit(host)
+        try:
+            parts = urlsplit(host)
+            if parts.scheme not in ("http", "https", "ws", "wss") or not parts.hostname:
+                raise wrong
+            if parts.username is not None or parts.password is not None:
+                raise wrong
+            if parts.port is not None and not 0 < parts.port < 65536:
+                raise wrong
+        except ValueError:
+            raise wrong from None
         if parts.scheme in ("http", "https") and parts.hostname:  # the lamp's page: its bridge, by WebSocket
             netloc = parts.netloc if parts.port else f"{parts.netloc}:{int(port)}"
             return f"{'ws' if parts.scheme == 'http' else 'wss'}://{netloc}"
         return host
-    wrong = ValueError(f"{host!r} is not a lamp's address: a name or an IP, with :port if it has its own")
     if host.startswith("["):  # [IPv6] or [IPv6]:port
         inside, _, rest = host[1:].partition("]")
         if not _is_ip(inside, 6) or (rest and not (rest[:1] == ":" and _is_port(rest[1:]))):
