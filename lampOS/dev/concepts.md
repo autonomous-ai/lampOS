@@ -1,93 +1,240 @@
 # How a lamp program fits together
 
-Start with the [developer guide](README.md). Use this page to understand what a
-request does and what its answer proves.
+Start with the [developer guide](README.md). Each idea here has a picture: what a request does,
+and what its answer proves.
 
 ## One bridge, several ways in
 
-Python, `lm` and browser Mirror connect to the lamp's bridge. By default,
-`lamp.connect("lamp-xxxx.local")` reaches `ws://lamp-xxxx.local:8765`; substitute
-your lamp's name. Connecting proves the bridge is reachable, not that every
-sensor, model or actuator is ready. Discover available names with
-`lamp.topics()` and `lamp.services()`.
+`lamp.connect("lamp-xxxx.local")` reaches the lamp's bridge at `ws://lamp-xxxx.local:8765`.
+Connected means the bridge answers, not that every part behind it is ready: `lamp.topics()` and
+`lamp.services()` say what is there now.
+
+```text
+  Python (import lamp) ──┐
+  lm (terminal)        ──┤
+  Mirror (browser)     ──┼──▶ ws://lamp-xxxx.local:8765 ──▶ BRIDGE ──┬──▶ TOPICS    lamp.topics()
+  any other language   ──┘        WebSocket, JSON                    └──▶ SERVICES  lamp.services()
+
+  CONNECTED: the bridge answers. The eyes, voice or body behind it may still be off or busy.
+```
 
 ## Topics tell; services answer requests
 
-A [topic](reference/topics.md) carries messages to listeners. For example,
-`lamp.listen("room/presence")` yields presence reports. Publishing affects the
-lamp only when a program reads and acts on that topic.
+Publishing changes nothing until a program reads that [topic](reference/topics.md). A
+[service](reference/services.md)'s answer proves only what it says: `sent` is taken, not played; a
+say is said only when it answers `spoken` (else `dropped`, `expired`, `refused` or `unsaid`).
 
-A [service](reference/services.md) accepts a request and returns its defined
-reply. `lamp.call("body/mood", {"gesture": "nod"})` returning `sent: true`
-confirms dispatch, not movement. Speech likewise has outcomes such as `spoken`,
-`dropped`, `refused` and `muted`; read the result.
+```text
+  TOPICS: one program tells, any program listens; nobody answers
+
+     lamp-eyes ──▶ room/presence ──┬──▶ lamp-body, lamp-skills
+                                   └──▶ your program: lamp.listen("room/presence")
+     your program ──▶ my/score ──▶ nobody, until a program reads my/score
+
+  SERVICES: you ask, one program does it and answers; read what the answer proves
+
+     lamp.call("body/mood", {"gesture": "nod"}) ──▶ lamp-body  ──▶ {"sent": true}: taken
+     lamp.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
+```
 
 ## Kept values are not event history
 
-A `latest` topic keeps its newest value for later listeners. An `event` topic
-keeps no history: subscribe before the event. Unknown topic kind gives no
-retention guarantee.
+A `latest` topic gives a new listener its newest value at once; an `event` topic only what comes
+next, so listen first. Yours is an event unless `latest=True`; an event topic of yours leaves the
+bridge about 10 s after its last publisher.
 
-`lamp.publish("my/state", {"ready": True}, latest=True)` publishes retained
-state. Omit `latest=True` for an event. A client-created latest topic and its
-value remain after its publishers disconnect. A client-created event topic
-disappears from the bridge about 10 seconds after its last publisher leaves,
-unless another bus publisher keeps it present. This is topic discovery cleanup, not ten seconds of replay.
+```text
+                             time ──▶                    │ you start listening
+  LATEST  room/presence       a ──── b ──── c ───────────┼──▶ c at once, then d, e …
+  EVENT   body/gesture        a ──── b ──── c ───────────┼──▶ d, e … only
+
+  YOURS   lamp.publish("my/state", {"ready": True}, latest=True)  kept, after you've gone too
+          lamp.publish("my/tap", {"n": 1})                        an event: for listeners now
+```
 
 ## A received value is not proof of freshness
 
-Latest means newest retained, not necessarily recent. Python returns payloads
-without source-age or upstream-loss metadata. A listener's `.dropped` counts
-only its own queue losses. Treat uncertain presence as unknown, not absent.
+Latest means the newest kept, not recent: a part that stops says nothing, and its last value
+stays. Python gives payloads with no age, and a listener's `.dropped` counts only its own losses.
+Treat no fresh presence as unknown, never as nobody.
+
+```text
+  lamp-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
+     {"someone": true}   {"someone": true}   ╳ the eyes stop looking: nothing more is said
+                                             │ ten minutes go by
+                                             ▼
+  lamp.latest("room/presence") ──▶ {"someone": true}   kept, not now
+
+  FRESH:    new ones keep coming. lamp.listen("room/presence", timeout=3) raises Timeout if not
+  STAMPED:  a message's stamp.at_us against expression/state's, the lamp's clock now
+```
 
 ## Motion and refusal
 
-`lamp.move(...)` and `lamp.gesture("nod")` wait for `body/gesture` by default.
-Completion reports what the body said, not an independent physical measurement.
-`wait=False` returns dispatch alone.
+`lamp.gesture()` and `lamp.move()` wait for the body's word: what it says, not a measurement. A
+refusal is final: a longer timeout won't change it, so never retry by yourself or work around the
+body's guards. Reuse a move's name: new frames under it replace the move.
 
-The body enforces movement limits and may refuse because it is asleep, busy
-or yielding to a hand. A longer timeout cannot override refusal. Do not
-retry motion automatically or bypass guards. Reuse move names; changed frames
-replace that name's move.
+```text
+  lamp.gesture("nod") ── body/mood ──▶ lamp-body ──▶ {"sent": true}   taken; wait=False ends here
+                                           │
+                                           │ then its word, on body/gesture (an event):
+                                           ├──▶ began ──▶ over     played: lamp.gesture returns
+                                           └──▶ dropped, and why   asleep, busy, a hand holds it,
+                                                                   a higher ask: ServiceError
+```
+
+## The light
+
+Borrow the ring with `lamp.light()` and give it back; one never given back lapses a few seconds
+after your program ends. `Glow.shown` is `None` when the ring said nothing, as while the lamp
+talks. `light/drawn` is what the ring shows; `light/state` is the person's own light.
+
+```text
+  your program                                THE RING
+  lamp.light("warm", 3) ── light/request ──▶  shows the highest priority held:
+    claim: priority "skill",                    idle < skill < conversation < safety < person
+    until the lamp's clock + 10 s,            with none held, the person's own (light/state)
+    asked again every 4 s while held
+       ◀── light/reached       it shows: Glow.shown is True
+       ◀── light/outranked     held under another: Glow.shown is False
+  .release(), or its with block ends ── light/request until now ──▶ given back
+```
 
 ## Python helpers
 
-`lamp.light("warm", 3)` requests a temporary ring light. Its `Glow` releases
-with `.release()` or at the end of a `with` block. `shown` is `True` when the
-ring confirms it, `False` when outranked, or `None` when unconfirmed.
-`light/drawn` reports the drawn light, including temporary claims;
-`light/state` is the person's base setting.
+Every helper is a topic or a service underneath: any language can do the same through the bridge.
+`lamp.thumbnail()` runs on your side; `lamp.deployed()` is the app's name on the lamp, else `None`.
 
-`lamp.thumbnail(frame)` makes a small greyscale image from JPEG data.
-`lamp.deployed()` returns the app name provided by the launcher, or `None`.
+```text
+  PYTHON                        UNDERNEATH, the same from any language
+  lamp.say("Hi")           ──▶  voice/say {"text": "Hi", "exact": true}
+  lamp.gesture("nod")      ──▶  body/mood {"gesture": "nod"}, then body/gesture
+  lamp.move(frames)        ──▶  body/mood {"move": …}, then body/gesture
+  lamp.light("warm", 3)    ──▶  light/request, asked again while held
+  lamp.think_fast("…")     ──▶  think/fast
+  lamp.think_slow("…")     ──▶  think/slow/events, then think/slow
+  lamp.deploy("hello.py")  ──▶  apps/deploy, then apps/start
+  lamp.thumbnail(frame)         on your side: a camera/jpeg frame as 30 rows of 40 greys
+```
 
 ## Body, senses and brains
 
-A reflex is your code reacting to a topic. [Think fast](think-fast.md) asks the
-chat model for words; returning text does not speak it.
-[Think slow](think-slow.md) hands a task to the agent and follows its work.
-Neither name guarantees latency. Keep immediate feedback independent of slow
-work. An agent's answer is its report, not verified success.
+A reflex is your code acting on a topic at once. The brains give words and plans, and neither is
+instant: give feedback first (a nod, a glow), then think.
+
+```text
+  SENSES (topics)                  YOUR CODE                       BODY, LIGHT AND VOICE
+  room/presence  someone here? ──┐                             ┌──▶ lamp.gesture("nod")
+  ears/sudden    a sharp sound ──┼──▶ a REFLEX: when this,  ───┼──▶ lamp.light("warm", 3)
+  voice/heard    words said    ──┘    do that, at once         └──▶ lamp.say("Welcome back")
+                                           │       ▲
+                                           ▼       │
+                                  BRAINS, when words or a plan help:
+                                  think fast, a line · think slow, a task
+```
+
+## Think fast and think slow
+
+[Think fast](think-fast.md) returns text: nothing is said until you say it. [Think
+slow](think-slow.md) always goes to the lamp's own agent, never to one on a computer; its answer
+is the agent's report, not proof it worked.
+
+```text
+  THINK FAST: one quick line from the lamp's chat model, in the lamp's character
+     your program ── think/fast {"prompt": "A warm hello"} ──▶ the chat model
+     your program ◀── {"text": "Hello! Lovely to see you."}
+
+  THINK SLOW: a task for an agent; its steps, then its answer, in seconds to minutes
+     your program ── think/slow {"task": "Plan tonight"} ──▶ the lamp's agent: OpenClaw or Hermes
+     your program ◀── {"task_id": "42", "store": "…"}              taken, not done
+     your program ◀── think/slow/events: queued, starting, working (its steps) …
+                                         finished, with its answer
+     the voice    ── a spoken ask, through Harness ──▶ Claude Code, Codex or OpenCode on a computer
+```
 
 ## Stopping and unknown states
 
-Ctrl-C or a timeout ends your wait; work already sent may continue on the lamp.
-Closing a connection does not cancel an accepted agent task. A failed, stopped
-or `needs_input` task is not success. If tracking is lost, the outcome is
-unknown: check before submitting again.
+Stopping your side never stops what the lamp has already taken.
 
-## Real lamp and simulated lamp
+```text
+  YOU STOP                                       THE LAMP GOES ON WITH
+  Ctrl-C, or a timeout ── ends your wait ──╳     a nod, a say or a task it already took
+  closing the connection ──────────────────╳     an accepted think slow task
 
-The [simulator](sim/README.md), coming later, accepts the same client protocol. It exercises
-program flow with synthetic inputs; it cannot establish real sensing, physical
-clearance or device timing.
+  A THINK SLOW TASK ENDS
+     finished                          with an answer: the agent's report, not proof
+     failed, stopped or needs_input    not done
+     unknown, or its events lost       it may still run: check before handing it over again
+```
+
+## Physical Skills
+
+Two files and no code, written on your laptop and pushed to the lamp
+([Part 2](README.md#part-2-physical-skills)):
+
+- **Physical Skill:** most agents' skills are digital (email, files, the web); the lamp is a
+  physical agent, so its skills move, light up and speak in the room;
+- **Proactive Skill:** a Physical Skill that starts itself when the lamp notices something (a
+  topic trigger), not only when asked by voice.
+
+```text
+  YOUR LAPTOP                                                  YOUR LAMP
+  pep-talk/SKILL.md     what it does, and when  ── lm skill push ──▶  lamp-skills runs it,
+  pep-talk/skill.toml   how it starts, its steps                      laptop closed or not
+
+  A Physical Skill moves, lights up and speaks in the room. It starts when
+     you ask: "Hey Lamp, a pep talk" ──▶ the voice's model calls its tool, pep_talk ──┐
+     the lamp notices something: room/presence, someone appears ──▶ its [[trigger]] ──┤
+         (a Proactive Skill: it starts itself)                                        ▼
+                                        its STEPS, all at once: a nod, a warm light, words
+```
+
+## Deploy
+
+When it works from your laptop, put it on the lamp: a program runs there at once, a Physical Skill
+when it is asked for or its trigger fires. Both run with your laptop closed.
+
+```text
+  YOUR LAPTOP                                            YOUR LAMP
+  hello.py     ── lm deploy hello.py ─────────────────▶  the bridge keeps it and runs it:
+                                                         python3, with LAMP set to this lamp
+  pep-talk/    ── lm skill check pep-talk ────────────▶  the lamp checks it; nothing installed
+               ── lm skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
+```
 
 ## Laptop program or lamp app?
 
-Laptop programs run locally; deployment copies program files to run on the
-lamp. Check `lm apps` for state and use `lm stop` to stop an app. By default,
-exit 0 becomes `finished`. That survives bridge restarts only after its record
-is saved; a failed or interrupted save can allow another run. Nonzero exits
-restart with backoff. Start or redeploy to run a finished app again.
-See the [CLI guide](cli.md).
+On your laptop, a program lives while your laptop runs it. Deployed, the bridge runs it and keeps
+it running: `lm apps` says how it is, `lm logs NAME -f` what it prints. With `lm deploy --always`,
+an exit 0 starts it again too. More in the [CLI guide](cli.md).
+
+```text
+  ON YOUR LAPTOP   python hello.py      runs while your laptop does, through the bridge
+  ON YOUR LAMP     lm deploy hello.py
+                     │
+                     ▼
+                   running ── exits 0 ──▶ finished ── lm start, or deploy again ──▶ running
+                     │
+                     ├── fails: an exit code, a signal ──▶ restarting, after 1 s, 2, 4 … 30 s
+                     ├── lm stop ──▶ stopped, and stays stopped when the lamp starts again
+                     └── lm rm ──▶ gone, files and all
+```
+
+## Real lamp and simulated lamp: `lm sim`
+
+No lamp yet? `lm sim` runs a simulated lamp on your laptop: the same protocol and names, with
+made-up senses you can publish yourself. It can't tell you about real sensing, motion or timing:
+try those on a lamp.
+
+```text
+  TERMINAL 1                       TERMINAL 2
+  $ lm sim                         $ export LAMP=127.0.0.1:51234
+  export LAMP=127.0.0.1:51234 ──▶  $ python hello.py
+                                   $ lm pub room/presence '{"someone": false, "nobody_s": 90}'
+
+  THE SIMULATED LAMP
+     has      room/presence, voice/say, body/mood and body/gesture, the ring's word on lights,
+              think fast and think slow, with made-up answers
+     has not  a camera, ears or motion, lm deploy, Physical Skills: nothing moves or speaks
+```
