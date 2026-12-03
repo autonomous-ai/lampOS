@@ -492,17 +492,21 @@ fn check_holds_every_rule_of_a_kit_push_but_the_grant_limit() {
 }
 
 #[test]
-fn the_guides_three_skills_are_ready_to_push() {
+fn the_guides_skills_are_ready_to_push() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
     let lamp = lamp();
     let fast = kit_check(&lamp.skills, &examples.join("pep-talk")).unwrap();
     assert_eq!(fast.tool.as_deref(), Some("pep_talk"));
     assert!(fast.task_step().is_none());
-    // The one that starts itself: no function, a trigger on room/presence.
-    let back = kit_check(&lamp.skills, &examples.join("back-at-desk")).unwrap();
-    assert_eq!(back.tool, None);
-    assert_eq!(back.triggers.len(), 1);
-    assert_eq!(back.triggers[0].topic, "room/presence");
+    // The Proactive Skills: no function, a trigger on room/presence.
+    for name in ["back-at-desk", "goodnight"] {
+        let proactive = kit_check(&lamp.skills, &examples.join(name)).unwrap();
+        assert_eq!(proactive.tool, None, "{name}");
+        assert_eq!(proactive.triggers.len(), 1, "{name}");
+        assert_eq!(proactive.triggers[0].topic, "room/presence", "{name}");
+    }
+    let cheer = kit_check(&lamp.skills, &examples.join("celebrate")).unwrap();
+    assert_eq!(cheer.tool.as_deref(), Some("celebrate"));
     let slow = kit_check(&lamp.skills, &examples.join("evening-plan")).unwrap();
     assert_eq!(slow.tool.as_deref(), Some("evening_plan"));
     let step = slow.task_step().expect("a task for the lamp's agent");
@@ -511,10 +515,16 @@ fn the_guides_three_skills_are_ready_to_push() {
 }
 
 #[test]
-fn the_guides_three_skills_pushed_load_as_the_running_program_loads_them() {
+fn the_guides_skills_pushed_load_as_the_running_program_loads_them() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
     let lamp = lamp();
-    for name in ["pep-talk", "back-at-desk", "evening-plan"] {
+    for name in [
+        "pep-talk",
+        "back-at-desk",
+        "celebrate",
+        "goodnight",
+        "evening-plan",
+    ] {
         let out = lamp.dir.path().join("out");
         let _ = fs::remove_dir_all(&out);
         let bytes = fs::read(pack(&examples.join(name), &out).unwrap()).unwrap();
@@ -526,7 +536,9 @@ fn the_guides_three_skills_pushed_load_as_the_running_program_loads_them() {
     }
     let fast = loaded(&lamp, "pep-talk").unwrap();
     assert_eq!(fast.tool.as_deref(), Some("pep_talk"));
-    assert!(loaded(&lamp, "back-at-desk").unwrap().enabled);
+    for name in ["back-at-desk", "celebrate", "goodnight"] {
+        assert!(loaded(&lamp, name).unwrap().enabled, "{name}");
+    }
     // The developer folder's, as a computer's push: its script is carried.
     let slow = loaded(&lamp, "evening-plan").unwrap();
     assert_eq!(slow.pushed_by.as_deref(), Some("developer kit"));
