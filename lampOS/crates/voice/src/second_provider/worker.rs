@@ -3565,6 +3565,19 @@ pub fn serve(
         );
         crate::skill_write_yes::approve_force()
     });
+    // A line that takes a voice make under way back ("Stop. Don't make
+    // it.") must call make_skill, the call that drops it (#7912). Wherever
+    // make_skill is, as a make's note is.
+    let task_yes = first_force(
+        tools.make_skill.then(|| {
+            eprintln!(
+                "lamp-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
+                crate::made_skill::MAKE
+            );
+            crate::make_skill_local::making_force()
+        }),
+        task_yes,
+    );
     // The round after a live figure was held must call the lookup its note
     // names (`LAMP_LIVE_FACT_CHECKED`, #7605).
     let task_yes = first_force(

@@ -73,6 +73,12 @@ pub mod doctor;
 pub use body_sound::*;
 mod lamp_did;
 pub use lamp_did::*;
+
+/// The topics whose messages never leave the lamp: a person's body sounds
+/// (#7685) and what the lamp did and why (#7757). A part that carries the
+/// bus off the lamp, the developer kit's bridge to laptops, never lists or
+/// forwards one, whether or not it is switched on.
+pub const STAYS_ON_THE_LAMP: &[&str] = &[BodySound::TOPIC, LampDid::TOPIC];
 mod sound_classes;
 pub use sound_classes::*;
 mod air;
@@ -2895,6 +2901,14 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
+        assert_eq!(
+            super::STAYS_ON_THE_LAMP,
+            [super::BodySound::TOPIC, super::LampDid::TOPIC]
+        );
+    }
+
     use super::*;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};

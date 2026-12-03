@@ -2408,7 +2408,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      never runs on a marked tree:** its unit has
      `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
      start (at boot, by the keeper, by hand) is skipped, not failed, while
-     the mark is there; a start on the stripped tree would write a fresh
+     the mark is there; lamp-update journals such a start of its own as
+     "lamp-hermes-gateway.service start skipped: ...", and "... started:
+     Hermes is the lamp's agent" only once systemd says the gateway is
+     `active` or `activating` (else "... start asked: ...", #9170); a start
+     on the stripped tree would write a fresh
      `state.db` that the take-back then keeps over the user's (it puts back
      only names the folder lacks, so a name the cut never reached stays
      the user's own). A round writes the unit anew when its text differs,
@@ -2424,10 +2428,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      cut-off carry had moved put back in /var/lib/lampos-hermes before the
      gateway's start"; the ask holds the keeper's next look while it runs,
      and the look after starts the gateway. A recovery that fails leaves
-     the mark and the gateway stopped, and is asked again at every look
-     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
-     once per distinct error (the last kept in the records folder's
-     `hermes-recover-error`); the next install try takes it back too. So
+     the mark and the gateway stopped, and is asked again after a wait
+     that backs off (#9170): 10 s after the first ask, doubled at each ask
+     to 5 min at most (asks at 0, 10, 30, 70, 150 and 310 s, then every
+     5 min: 16 in the first hour, not one per 10 s look), kept in the
+     records folder's `hermes-recover-wait` and started again from 10 s
+     once a look finds the mark gone. It is journaled "Hermes's gateway
+     stays stopped: ..." once per distinct error (the last kept in the
+     records folder's `hermes-recover-error`); the next install try takes
+     it back too. So
      after a cut-off carry the gateway is down for the one-shot's
      recovery and the keeper's next look (10 s at most) plus its own
      start, never until someone logs in. Then two

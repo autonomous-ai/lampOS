@@ -1,0 +1,153 @@
+# lampOS dev: handoff (2 Dec 2026, updated 23:55 GMT+7)
+
+The Python library `lamp`, its command `lm`, deploy's laptop side, and the start page, handed to
+the team builder `eighth`, who owns the pull request (#9427) and upkeep from here. Branch
+`first/kit-python`, from `lamp-voice` 6ec9b1353. The contract is lampOS/dev's DESIGN
+(`~/lamp-tools/lamp-sdk/DESIGN.md`), with the coordinator's changes since. The tutorials are the
+Tests builder's (#9436): a draft of nine pages, a runner and a fake bridge that acts like a lamp
+is on the local branch `first/kit-tutorials-draft` (dd4246a6f). The concepts page and `lm`'s
+reference are Builder #3's.
+
+## Done
+
+- `python/`: the distribution `lampos-kit` (never PyPI's `lamp`, another project), imported as
+  `lamp`, version 0.1.<n> (`src/lamp/_version.py` and `pyproject.toml`, which the bridge reads;
+  `tests/test_version.py` fails when the library changes without the next n). Python 3.10+, one
+  dependency (`websockets>=15,<17`), commands `lm` and `lampctl` (the same).
+  - `src/lamp/client.py`: `Lamp`: `topics`, `services`, `listen`, `subscribe`, `latest`,
+    `publish`, `call`, `think_fast`, `think_slow`, `move`, `deploy`, `apps`, `logs`,
+    `start_app`, `stop_app`, `remove_app`, `close` and `with`. `src/lamp/wire.py`: the framing.
+  - `src/lamp/__init__.py`: the module is the lamp, rospy-style: `lamp.connect()` (with no host,
+    `$LAMP`) makes the default connection the module's functions use.
+  - `src/lamp/cli.py`: `lm find`, `doctor`, `mirror`, `ls`, `echo`, `hz`, `pub`, `call`, `fast`,
+    `slow`, `move`, `deploy`, `apps`, `logs`, `start`, `stop`, `rm`; `--lamp` or `LAMP`,
+    `--json` (failures too, as `{"error", "exit"}`); exit 0 ok, 1 the call failed, 2 usage, 3
+    can't connect. `python -m lamp` too.
+  - `vendor/websockets/`: websockets 15.0.1's Python source, from its PyPI sdist (sha256
+    82544de0…828dee), with its BSD licence; no C speedups. The bridge embeds it beside
+    `src/lamp/`, so a program deployed on the lamp (Python 3.11, no websockets) imports `lamp`.
+  - `tests/`: `fake_bridge.py`, the server side from the spec, with the bridge's apps/* services
+    in `conftest.py`, and a body that answers on `body/gesture`; a deployed program run as the
+    bridge would run it.
+  - `examples/`: `sitting_nudge.py`, `think_fast.py`, `think_slow.py`, `joint_states.py`.
+- `README.md`: the start page: install from the lamp itself (its bridge serves the wheels at
+  `/pip/`), or from GitHub with no lamp yet; `lm find` by the label's name, a nod and the body's
+  word on it, `lm doctor`, Mirror and `lm`, a 10-line first program, think and move; every `$ lm`
+  line checked, and the install lines against `_version.py`.
+
+## Test status
+
+- 188 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
+  3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
+- Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
+  14 services; presence, joints, air, camera, microphone) and `lm ls`, `echo`, `hz`, `doctor`.
+  Nothing that speaks, moves, publishes or deploys was run on it.
+- Fixed with a test each: #9423's two P2s; on #9427, Reviewer-three's two P2s, the Reviewer's
+  P2s (expired calls admitted; events replayed; the topic wait past a caller's deadline; `lm pub`
+  saying "published" for a topic the bus refuses), the second reader's points, Builder #3's
+  store-reset case, and Tests' guide fixes.
+
+## Left, in order
+
+1. Deploy end to end on a lamp, once the bridge has its apps/* services: `lm deploy`, `lm apps`,
+   `lm logs -f`, a restart, `lm rm`.
+2. The calls that speak or move, on a lamp with someone there.
+3. A CI job for `lampOS/dev/python` (Python 3.10 and 3.12, `pip install -e '.[test]'`, `pytest`):
+   no workflow covers `lampOS/dev` yet.
+4. Later, as DESIGN says: `record()` and `replay()`.
+
+## Decisions
+
+- **Names:** `think/fast`, `think/slow`, `think_fast`, `think_slow`; the module `lamp`, the
+  command `lm` (the old SDK owns the import name `lampos` and the command `lamp`).
+- **Connecting:** only to a server that takes `foxglove.websocket.v1`; never through a proxy; no
+  compression; `host:port` and `[IPv6]:port` take their own port.
+- **Threads and queues:** one reader and one writer per connection, one thread per `subscribe()`
+  callback (so a callback may call the lamp); each listener keeps at most 100 messages. At most
+  256 data frames and 4,096 control frames wait; a call's deadline covers its sending and its
+  answer, and a frame whose deadline is spent is never queued. A frame that can't go out ends the
+  connection, saying why (NotConnected); `lm pub` says "sent" only once its frame has gone out.
+- **Think fast:** answers as the lamp (the bridge's `think/fast` puts the lamp's character before
+  `system`, #9464); `persona=False` (`lm fast --no-persona`) is a plain model call, and the
+  field is sent only then, so a bridge from before answers as it did.
+- **Calls:** a bridge fault (`serviceCallFailure`) raises `ServiceError`; a program's own answer
+  comes back as it came, a say's being its outcome. A call given up (its timeout, Ctrl-C) while
+  its request still waits to go out is taken out of the queue, never sent ("it was never sent,
+  so nothing was done"). `close()` ends the connection even when interrupted, and again does
+  what was left. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  room, never waiting on an end it can't see.
+- **Topics:** a topic not advertised yet is waited for up to the caller's timeout (ROS's habit:
+  listen first, then start the publisher), or 2.5 s without one, never past `seconds`. Only a `"lamp_kind": "latest"` channel has a kept value, which every listener gets
+  first; an event's past messages are never replayed. `publish` keeps the bus's name rule
+  (`crates/bus/src/name.rs`, ROS's) before sending, and `lm pub` says "sent", since nothing
+  confirms a message; a refusal the bridge states in a status fails it (exit 1).
+- **think_slow (#9433):** subscribes to `think/slow/events` first, matches both `task_id` and
+  `store`, returns `finished`'s answer, raises `ServiceError` for failed, stopped, needs_input and
+  unknown with an error, and holds one deadline throughout. `on_state(state, seconds)` says each
+  state as it changes (queued, starting, working) and every 10 s it stays one; `lm slow` prints
+  them. A progress step (Builder #4's #9464: `kind` progress, `about` the agent's untrusted
+  words) prints its words, every control or format character made a space and cut at 200
+  characters; `--json` keeps them whole. `lamp.say(text, retries=1)` says words exactly, again once after 2 s only when refused as
+  "not rendered".
+- **move:** degrees from standing in a move's joint order, converted to the body's counts and
+  signs exactly as lamp-school's `toCounts` does. What the body asks of every move (name, 40 to
+  1,000 ms steps, 1.5 to 10 s, standing at both ends) is checked first; a frame past a joint's
+  reach (`body/limits`), or a joint outside it now (`body/joint_states`), is a warning. With
+  `wait=True` (`lm move` and `lm call body/mood` with a gesture wait by default, `--no-wait`
+  not), the body's word on `body/gesture`: `over` returns, `dropped` raises `ServiceError` with
+  its `why`, or `the lamp is asleep (night-sleep holds the body)` from `expression/state`'s
+  `asleep` (the body's own night latch; `expression/sleep_claim` only names the skill holding the
+  nights), or the 64-names hint for a move. A program's moves are named after its file (`move`
+  for `lm`), never anew each run: the body keeps 64 names until it restarts. The body's events
+  carry no request id, so the waiter's inbox numbers each event, and the writer marks the
+  request's write under that inbox's lock, just before and just after: events numbered before
+  the first mark are an earlier send's and left out; nothing is erased. A `dropped` from the
+  first mark on fails it as the body said; a `began`/`over` between the marks (as it was written,
+  or before the writer looked again) makes it "not sure whether NAME played", never played; an
+  `over` counts only after a `began` since; a message lost for room since the write fails it
+  too. Waiting for the second mark, and the reach reads, keep to the move's own timeout.
+  `priority` (idle, skill, conversation, safety, person) and `source` (1 to 64 bytes) go to the
+  body as its arbitration reads them; `lm move --priority/--source` too.
+- **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
+  (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
+  in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then
+  `apps/start`; `timeout` is each answer's, from when the files have gone out. The name is the
+  file's or folder's, as a-z, 0-9 and -; the entry the file itself, or `main.py`.
+  `lamp.logs(name)` gives the bridge's kept lines (`apps/logs`, the last 200), and with
+  `follow=True` each new one after: it listens first (waiting for a channel just made) and only
+  then asks for the kept lines, and a kept line's own live copy, come before or after, is given
+  once (an overlap of the kept lines, ended by the first line newer than them). `lm logs` the
+  same with `-f`, marking `[stderr]` and `[bridge]` lines. `lm deploy` and `lm start` say the
+  state the bridge answered: a program not running (a spawn that failed, one that exited at
+  once) fails them (exit 1), with its last exit and `see lm logs NAME`.
+
+- **Find and doctor:** `lm find lamp-1a2b` resolves the label's name and tries the port (the lamp
+  announces no mDNS service in this release); with no name, `--lamp`/`LAMP`, else avahi's cache
+  on Linux. `lm doctor` compares this library's version with the lamp's (serverInfo
+  `metadata.lamp_library`, else the wheel named at `/pip/`) and gives the lamp's own install line
+  to upgrade; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
+  under 100) or folded. Both try every address a name resolves to, in turn, as connecting does.
+  Ctrl-C stopping a one-shot command exits 130 ("interrupted before it finished"); a stream
+  ends quietly. With `--json` anywhere, a command line argparse refuses is `{"error", "exit"}`.
+- **Streams reconnect:** `lm echo`, `lm hz` and `lm logs -f` connect again when the connection is
+  lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
+  never past their own bounds (`--seconds`, `--once`'s one wait, `--timeout`): past them, exit
+  3. After a reconnect, `lm logs -f` leaves out only the kept lines it said already (by stream,
+  time and text, the last 256), a run at their start; every other line is said, in order. One-shot commands still fail at once (exit
+  3), and so does the library: its own reconnect (listen, subscribe) is left to do.
+
+## For the bridge's author
+
+1. **`python3 -I <entry>` can't import `lamp`:** `-I` ignores every `PYTHON*` variable, so the
+   `PYTHONPATH` DESIGN gives is never read, and it leaves the program's own folder off
+   `sys.path`, so a program of several files can't import its own modules either. What works,
+   still isolated (`test_a_deployed_program_needs_no_host_and_reaches_its_lamp`):
+   `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, LAMP_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
+   with the program's folder as cwd and `LAMP=127.0.0.1:8765`.
+2. **A log line's shape:** `lm logs` reads `{"stream", "line", "ts"}` (a plain string works too),
+   and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).
+3. **The library's version in serverInfo:** `metadata.lamp_library`, `[project] version` of
+   `dev/python/pyproject.toml` (pip.rs reads it already). `lm doctor` reads it, and meanwhile
+   the wheel's name at `/pip/`.
+4. **Steps without words:** `on_step` sees what the agent did, never its arguments or results:
+   the bus keeps them off (#9231).
