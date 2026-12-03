@@ -804,6 +804,7 @@ def _sim(args: argparse.Namespace) -> int:
     # A lamp's ears, there from the start: a program listening for claps hears the first one
     # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
+    bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")  # See you's first leave, too
     # What lm mirror opens: Mirror, the kit's own unless --mirror, so it shows the lamp in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
