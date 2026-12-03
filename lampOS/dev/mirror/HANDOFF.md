@@ -24,6 +24,9 @@ embeds its built page from `lampOS/dev/mirror/dist/`. On 2 Dec it was seen worki
   late, and a lamp (or a fake) starting is up by then, its page answering; the next try opens. Only before the
   page's first connection: a lamp that took it once takes it again (a page's origin doesn't change), so a lamp
   away or restarting later is retried as before, with no look at its page (and no line for it in the console).
+  The look holds up no retry: the connection is tried again as ever while it waits, its fetch is aborted after
+  3 s (`PROBE_WITHIN_MS`), and a look that ends after a newer try began counts for nothing (Tests' HOLD on #9514
+  at 7c32160db2: a page whose fetch never answered was never tried again).
 - **The lamp:** lamp-school's 3D lamp (`lampOS/lamp-school/src/lamp/stage.ts`, `body.ts`, `led.ts`, imported by
   path, nothing copied), posed from `body/joint_states`, with the five joints in degrees. Its ring shows the light
   the lamp shows (`src/fresh.ts` ShownLight): `light/drawn` (what the ring drew, a program's `light/request` glow
@@ -122,8 +125,8 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
 
 - `npm ci`, then `npm run build`: `tsc --noEmit` (lamp-school's lamp modules included) and `vite build` into
   `dist/`, which is committed so the Rust build needs no Node. The build is reproducible (a rebuild leaves `git
-  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,390,743 bytes (`mirror.js`
-  751,191, `lamp.glb` 626,784, `mirror.css` 8,575, `index.html` 4,193).
+  status` clean). Size, by `wc -c` of the four files after `npm run build` on 3 Dec: 1,391,028 bytes (`mirror.js`
+  751,476, `lamp.glb` 626,784, `mirror.css` 8,575, `index.html` 4,193).
 - `npm run model` only to remake `public/lamp.glb`: it fetches lamp-school's pinned 22 MB model through
   lamp-school's own `place()` into `.model/` (gitignored) and reduces it (meshoptimizer, 1.5 mm, normals
   weighted 0.1: 22,256 triangles, 612 KB, hard to tell from the full model on the page; numbers for other
@@ -141,21 +144,25 @@ imported from `../../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`)
   to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
   channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
   this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
-  127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal. It
+  127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal, and
+  `--hold-page S`, for its first S seconds, refuses browsers' WebSockets and never answers a page request. It
   serves `dist/`, so build first.
 - `npm test`: Node's own tests of the player, the Listen button, the capture age, the light shown and the link's
   reading of the bridge's statuses and refusals, and the header's address (a stand-in WebSocket and a test clock),
-  with no browser (`tests/unit/`, 45 tests;
+  with no browser (`tests/unit/`, 50 tests; a look at a lamp's page that never answers, aborted after 3 s with
+  the retries going on, and one that answers after a newer try began, changing nothing, among them;
   the Reviewer's #9470 probes among them: a refused row closed, or its topic taken back, sets no timer over 1.6 s
   and is asked for afresh when advertised again; two one-topic batches refused for room are both asked again; and,
   from the HOLD at f1d26101b4, a refusal for room 5,001 ms, 6 s or 60 s after the subscribe, for one batch or two, and
   a topic's own refusal 6 s late, still have it asked for again, while a topic heard from is left).
 - `npm run test:e2e`: Playwright in this Mac's Chrome (WebGL in SwiftShader), against the fake bridge on 8797.
-  Twenty-two tests, all passing on 3 Dec. `tests/switch.spec.ts` (#9502): served by lamp-a.localhost (the browser
+  Twenty-three tests, all passing on 3 Dec. `tests/switch.spec.ts` (#9502): served by lamp-a.localhost (the browser
   reaches it on loopback, but it is no loopback name to the bridge, as a lamp's address is not), a typed
   lamp-b.localhost opens that lamp's own Mirror, connected; `?lamp=lamp-b…` on lamp A's page says refused and why,
   links B's Mirror and opens no WebSocket; from 127.0.0.1, `?lamp=` reads another fake, and one with
-  `--own-origin-only` is said to have turned the page down. `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
+  `--own-origin-only` is said to have turned the page down; and one whose page never answers (`--hold-page 8`)
+  is tried again and again, each look at its page aborted, never said to have refused, and connected once it is
+  back (on 7c32160db2 it was tried once). `tests/bandwidth.spec.ts`: what one tab reads at a lamp's rates (above:
   under 20,000 B/s, and under 6,000 B/s with the camera closed or but the camera; it read 20,574 B/s before), the
   topics read at load (the eight above), a row read while open and unsubscribed when closed, the camera's likewise,
   a topic another part reads staying read when its row closes, and voice/privacy at 92/s drawn 5 to 11 times in 2 s

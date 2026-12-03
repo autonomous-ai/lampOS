@@ -26,7 +26,9 @@ it with lamp-bridge's words for a feed it cannot open ("TOPIC: ..."); --late-cap
 subscribe to it and says, --late-by seconds later (6 by default), lamp-bridge's "256 subscriptions are held already,
 the most", which names no subscription, as a refusal can come late. As lamp-bridge does (dev/bridge/src/origin.rs),
 a browser page is taken only from the bridge's own address or this machine's loopback: another origin gets a 403;
---own-origin-only takes its own page's only, to show a page what a lamp's refusal looks like.
+--own-origin-only takes its own page's only, to show a page what a lamp's refusal looks like; --hold-page S, for its
+first S seconds, refuses every browser's WebSocket and never answers a page request (a lamp whose page doesn't answer
+a look at it), then is itself again.
 
   /usr/local/bin/python3.12 -m venv .venv && .venv/bin/pip install -r dev/requirements.txt
   npm run build && .venv/bin/python dev/fake_bridge.py [--port 8765] [--host 127.0.0.1]
@@ -152,6 +154,7 @@ class Bridge:
         self.late_capacity: dict[str, int] = {}  # --late-capacity: topic -> late refusals left
         self.late_by = 6.0
         self.own_origin_only = False  # --own-origin-only: no loopback page either, only its own
+        self.hold_until = 0.0  # --hold-page: till then (monotonic), browsers' WebSockets refused, page requests held
         self.camera_age = 0.0
         self.drawn = True  # --no-drawn: light/drawn is not said (a page may still publish it)
         self.services = {
@@ -203,11 +206,17 @@ class Bridge:
 
     # ------------------------------------------------------------------ HTTP: the page's files
 
-    def process_request(self, connection: ServerConnection, request: Request) -> Response | None:
+    async def process_request(self, connection: ServerConnection, request: Request) -> Response | None:
+        holding = time.monotonic() < self.hold_until
         if request.headers.get("Upgrade", "").lower() == "websocket":
-            if not allowed(request.headers.get("Origin"), request.headers.get("Host", ""), loopback=not self.own_origin_only):
+            browser = request.headers.get("Origin") is not None
+            if (holding and browser) or not allowed(request.headers.get("Origin"), request.headers.get("Host", ""),
+                                                    loopback=not self.own_origin_only):
                 return connection.respond(403, "this bridge takes browser connections only from its own pages and local tools\n")
             return None
+        if holding:  # a page that never answers: the browser lets go first
+            await asyncio.sleep(3600)
+            return connection.respond(503, "held\n")
         path = request.path.split("?", 1)[0]
         if path in ("", "/"):
             path = "/index.html"
@@ -550,6 +559,8 @@ async def main() -> None:
     ask.add_argument("--late-by", type=float, default=6.0, help="seconds a --late-capacity refusal comes after the subscribe")
     ask.add_argument("--lamp-rates", action="store_true", help="the camera at a real lamp's 1.67 a second, not 5")
     ask.add_argument("--own-origin-only", action="store_true", help="take a browser's WebSocket only from its own page")
+    ask.add_argument("--hold-page", type=float, default=0.0,
+                     help="for this many seconds from its start, refuse browsers' WebSockets and never answer a page request")
     args = ask.parse_args()
     global HELD
     if args.pose:
@@ -566,10 +577,11 @@ async def main() -> None:
     bridge.late_capacity = {topic: 1 for topic in args.late_capacity}
     bridge.late_by = args.late_by
     bridge.own_origin_only = args.own_origin_only
+    bridge.hold_until = time.monotonic() + args.hold_page if args.hold_page > 0 else 0.0
     tasks = [every(0.08, bridge.joints), every(10.0, bridge.limits), every(0.5, bridge.light), every(0.6 if args.lamp_rates else 0.2, bridge.camera),
              every(0.02, bridge.sound), bridge.talk(), *(every(period, step) for period, step in bridge.others())]
     async with serve(bridge.handle, args.host, args.port, subprotocols=[SUBPROTOCOL], process_request=bridge.process_request,
-                     max_size=8 * 1024 * 1024, compression=None):
+                     max_size=8 * 1024 * 1024, compression=None, open_timeout=None if args.hold_page > 0 else 10):
         print(f"fake lamp-bridge: http://{args.host}:{args.port}/ (the page from {args.dist})", flush=True)
         await asyncio.gather(*tasks)
 
