@@ -1,3 +1,7 @@
+## 2026-12-03 — Agent simulator recipe restored
+
+Updated [#9592](https://github.com/autonomous-ai/lampOS/pull/9592) to 7f41b4a70dfccc8079d7b1bfc1fe25ac65fd0ec9 after First asked to keep the background recipe for coding agents. Exact start/address/doctor/saved-PID kill flow passes on the released 0.1.50 wheel; 21 local links and shell syntax pass. Concepts is unchanged. [Follow-up evidence](verification/kit-agents-audit-20261203/README.md#agent-background-recipe-follow-up). Requesting a restated read after Reviewer's old-head READ-OK; no physical action.
+
 ## 2026-12-03 — Kit agent brief and concepts aligned with 0.1.50
 
 Prepared fourth/kit-agents-audit at fb1e4d914d086b747f5c325be07fa86220ca893d from lamp-voice c6b575df3a, aligned with #9590 bd1ae3dba8, for #9418. Two docs only: Python/venv setup, bundled 3D Mirror, deployment imports and heartbeat file, fast/slow speech opt-ins, and accurate sent/deploy diagrams. Released-wheel checks: 40 focused tests plus the page's pytest example pass; own-sim example/deploy/Mirror smoke passes; all 20 local links pass. [Commands, probe and evidence](verification/kit-agents-audit-20261203/README.md). No lamp touched or browser rendering claimed. PR and READ ASK follow on #9075.

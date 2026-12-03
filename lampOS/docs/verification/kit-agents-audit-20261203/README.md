@@ -20,3 +20,7 @@ Installed the GitHub release wheel in a fresh Python 3.12.10 venv. Import metada
 Python 3.12 was already installed: did not execute Homebrew installation. No physical lamp, camera, microphone, hardware latency or deployment claim. Only owned child PIDs stopped. Sim exit -15 is its requested SIGTERM after heartbeat was stopped and removed.
 
 The saved probe output has trailing spaces removed; its words and results are unchanged.
+
+## Agent background recipe follow-up
+
+At `7f41b4a70dfccc8079d7b1bfc1fe25ac65fd0ec9`, restored the lead's requested background recipe in AGENTS.md. Concepts keeps its human two-terminal instructions; AGENTS links to the README for people. The [exact extracted recipe](background-recipe.sh) passed on the same released 0.1.50 wheel, including doctor and kill of its own saved child PID. [Output](background-result.txt) records expected wait status 143 after SIGTERM. Shell syntax, all 21 local links/anchors and diff whitespace pass. The previous 41 tests and program/Mirror probes carry unchanged; they were not rerun for this shell-only documentation correction.

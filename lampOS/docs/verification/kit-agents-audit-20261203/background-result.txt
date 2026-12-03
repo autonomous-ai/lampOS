@@ -1,0 +1,9 @@
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.50
+ok    the lamp: 127.0.0.1:52555
+ok    the address is 127.0.0.1
+ok    127.0.0.1:52555 takes connections
+ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 15 topics, 12 services
+ok    think fast is on: lm fast, lamp.think_fast
+all good: lm ls lists what the lamp has
+/private/tmp/fourth-kit-recovery/agents-audit/background/recipe.sh: line 10: 62057 Terminated: 15          lm sim > sim.out 2>&1
+Owned sim wait status: 143
