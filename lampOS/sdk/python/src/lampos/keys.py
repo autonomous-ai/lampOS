@@ -78,6 +78,12 @@ class Pairing:
     extra: dict = field(default_factory=dict)
 
 
+def is_loopback(host: str) -> bool:
+    """A name or address of this computer itself: where one host and port is one lamp (the container or its relay)."""
+    host = host.strip("[]").lower()
+    return host == "localhost" or host == "::1" or host.startswith("127.")
+
+
 class Keyring:
     """This computer's key and pairings, in `folder`."""
 
@@ -135,8 +141,10 @@ class Keyring:
 
     def remember(self, pairing: Pairing) -> None:
         pairings = self.pairings()
-        # A lamp that restarted has a new id at the same host and port: the old pairing there is dead and `hello` would pick it.
-        pairings = {lamp: p for lamp, p in pairings.items() if (p.host, p.port) != (pairing.host, pairing.port)}
+        # A virtual lamp that restarted has a new id at the same loopback address: the old pairing there is dead and `hello` would pick it.
+        # On a LAN an address is not a lamp (DHCP gives it to another lamp later): both pairings stay.
+        if is_loopback(pairing.host):
+            pairings = {lamp: p for lamp, p in pairings.items() if (p.host, p.port) != (pairing.host, pairing.port)}
         pairings[pairing.lamp] = pairing
         self._own_folder()
         path = self._path()
