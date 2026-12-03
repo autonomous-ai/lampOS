@@ -37,6 +37,7 @@ The kit's, from `lampOS/dev/bridge/src/wire.rs` (copied, `crate::` ties removed)
 ## Writing
 
 - **Topics**: a client may advertise and publish **only in its own namespace**: `app/<client id>/...` or `demo/...`, names by the bus's rule (tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most). Never `body/*`, `light/*`, `voice/*`, `expression/*` or any allow-listed topic: the actuators are reached only by a service, so leases, rate limits, quiet hours and the safety engine always apply. A refused publish is a `status` frame (level error) naming the rule; the connection stays.
+- **One command topic**: the kit lights the ring by publishing a claim on `light/request` (`{"claim": {"source", "priority", "clock_id", "until_us"}, "light": {...}, "pattern"?}`), and `lamp.light()` does it. The allow-list has `[[command]] light/request`: a publish on it is not put on the bus but turned into the `light` service (colour, level, pattern; `for_ms` = `until_us` minus the lamp's now, at most 30000; an `until_us` already past releases). A refusal (rate, private, lease) is a `status` frame. No other topic outside the own namespace takes a publish; `light/command` (the person's saved light) is not reachable.
 - **Services** are routed by the lamp **to door ops, never to sockets**: `voice/say`->`say`, `body/mood`->`gesture` or `move`, `body/gaze`->`look`, `light/request`->`light`, `think/fast`->the fast model, `think/slow`->`agent.task` (its progress as `think/slow/events`). The lamp takes and renews the lease a call needs (`why` = the service) and gives it back. A reply has the **kit's shape** (`{"outcome":"spoken"}`, `{"sent":true}`, a `body/gesture` began/over) so a kit program runs unchanged; a refusal the door would give (`muted`, `rate`, `quiet_hours`, `busy`, `refused`) is the kit's `refused` or `dropped` with the same `why`. **Not exposed, ever**: `lamp/socket`, `memory/call`, `actions/call`, `apps/*` (a call is `no such service`).
 
 ## Limits
@@ -45,6 +46,8 @@ Per connection: 8 MiB of queued frames (a slower reader is dropped), ping every 
 
 ## What differs from the kit (so a port knows)
 
+- `body/gaze` means "look at the face" only (our `look` has no picture coordinates).
+- Publish only under `app/<id>/` or `demo/` (the kit's tutorial 04 publishes `tutorial/hello/...`: rename it), plus the one command topic above.
 - Pairing first (`lamp pair`), no `LAMP` variable needed after it; the lamp's pin is checked as always.
 - Our sensors speak **by edge** inside; the layer makes the kit's topics from them: a `latest` value, a message on change, and for the state topics a kit loop polls (`room/presence`, `light/state`, `air/state`) a repeat once a second. `body/joint_states` comes at the lamp's own body rate, not promised to equal the kit's.
 - A field the lamp does not have is left out and `topics` says which (`fields`), never made up.
