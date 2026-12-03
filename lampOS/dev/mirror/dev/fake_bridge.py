@@ -440,15 +440,20 @@ class Bridge:
                                        "co2_ppm": int(640 + 40 * math.sin(t / 20)), "sample": n})
 
         def presence(_: int) -> None:
-            self.publish("room/presence", {"present": True, "people": 1, "since_s": int(self.t())})
+            # As the reference says it (lamp_msgs/RoomPresence, crates/msgs/src/presence.rs, lamp.testing): someone
+            # at the desk 40 s of every minute, seen by face, then nobody, for how long.
+            away = self.t() % 60 - 40
+            self.publish("room/presence", {"someone": True, "nobody_s": 0, "by": "face"} if away < 0 else {"someone": False, "nobody_s": int(away)})
 
         def world(n: int) -> None:
             self.publish("world/state", {"person": {"present": True, "facing": n % 6 < 4, "distance_m": round(0.7 + 0.1 * math.sin(self.t() / 3), 2)},
                                          "voice": self.voice, "light": self.colour})
 
         def level(_: int) -> None:
-            rms = -48 + 6 * random.random()
-            self.publish("ears/level", {"rms_db": round(rms, 1), "peak_db": round(rms + 9 + 3 * random.random(), 1)})
+            # As the reference says it (lamp_msgs/RoomSound, crates/msgs/src/ears.rs): the last 100 ms against the
+            # room's quiet, in dBFS, and whether the lamp's own voice is in it.
+            self.publish("ears/level", {"level_db": round(-48 + 6 * random.random(), 1), "floor_db": -51.0,
+                                        "own_voice": self.voice == "speaking"})
 
         def faces(_: int) -> None:
             x = 0.4 + 0.15 * math.sin(self.t() / 2)
