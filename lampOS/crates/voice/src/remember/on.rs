@@ -35,7 +35,7 @@ pub const DESCRIBED: &str = " When what they ask you to keep is about a day they
 pub const PARAMETER: &str = "Only when they named the day: that day, YYYY-MM-DD.";
 
 /// Weekdays, Monday first, and their plurals ("on Fridays").
-const WEEKDAYS: [&str; 7] = [
+pub(super) const WEEKDAYS: [&str; 7] = [
     "monday",
     "tuesday",
     "wednesday",
@@ -70,7 +70,7 @@ const MONTHS: &[(&str, usize)] = &[
 ];
 /// Vietnamese weekdays after "thứ": hai (Monday) to bảy (Saturday), as
 /// days after Monday.
-const VI_WEEKDAYS: &[(&str, i64)] = &[
+pub(super) const VI_WEEKDAYS: &[(&str, i64)] = &[
     ("hai", 0),
     ("ba", 1),
     ("tư", 2),
@@ -285,7 +285,7 @@ fn call_as_heard_on<'a>(
 
 /// Words that make a line about a day past, never a coming one: "last
 /// Friday", "two days ago", "I saw my sister on Sunday".
-const PAST: &[&str] = &[
+pub(super) const PAST: &[&str] = &[
     "last",
     "ago",
     "yesterday",

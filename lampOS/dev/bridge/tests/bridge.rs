@@ -3448,107 +3448,111 @@ fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
 /// only the agent/Tasks endpoint is a local stand-in. No model is called.
 #[tokio::test]
 async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconnect() {
-    const STORE: &str = "55555555555555555555555555555555";
-    let lamp = Lamp::start(|_, _| {}).await;
-    let sockets = Sockets::under(&lamp.run);
-    let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let seen = finished.clone();
-    std::fs::create_dir_all(&sockets.tasks).unwrap();
-    let public = tokio::net::UnixListener::bind(sockets.tasks.join("request.sock")).unwrap();
-    let public_worker = tokio::spawn(async move {
-        loop {
-            let (stream, _) = public.accept().await.unwrap();
-            let seen = seen.clone();
-            tokio::spawn(async move {
-                use tokio::io::AsyncBufReadExt;
-                let mut reader = tokio::io::BufReader::new(stream);
-                let mut line = String::new();
-                reader.read_line(&mut line).await.unwrap();
-                let request: Value = serde_json::from_str(&line).unwrap();
-                let mut answer = match request["op"].as_str().unwrap() {
-                    "status" => {
-                        json!({"summary":{"session_id":"66666666666666666666666666666666"}})
-                    }
-                    "get_task" => json!({"task":{"id":42,"dispatch":{"state":"accepted"}},
+    for say in [None, Some(false), Some(true)] {
+        const STORE: &str = "55555555555555555555555555555555";
+        let lamp = Lamp::start(|_, _| {}).await;
+        let sockets = Sockets::under(&lamp.run);
+        let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let seen = finished.clone();
+        std::fs::create_dir_all(&sockets.tasks).unwrap();
+        let public = tokio::net::UnixListener::bind(sockets.tasks.join("request.sock")).unwrap();
+        let public_worker = tokio::spawn(async move {
+            loop {
+                let (stream, _) = public.accept().await.unwrap();
+                let seen = seen.clone();
+                tokio::spawn(async move {
+                    use tokio::io::AsyncBufReadExt;
+                    let mut reader = tokio::io::BufReader::new(stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).await.unwrap();
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let mut answer = match request["op"].as_str().unwrap() {
+                        "status" => {
+                            json!({"summary":{"session_id":"66666666666666666666666666666666"}})
+                        }
+                        "get_task" => json!({"task":{"id":42,"dispatch":{"state":"accepted"}},
                         "observations":if seen.load(Ordering::Acquire) {
                             json!([{"id":1,"digest":"answer-digest","state":"idle"}])
                         } else {json!([])}}),
-                    "get_observation" => {
-                        assert_eq!(request["id"], 42);
-                        assert_eq!(request["observation_id"], 1);
-                        json!({"id":42,"observation":{"id":1,"digest":"answer-digest"},
+                        "get_observation" => {
+                            assert_eq!(request["id"], 42);
+                            assert_eq!(request["observation_id"], 1);
+                            json!({"id":42,"observation":{"id":1,"digest":"answer-digest"},
                             "data":{"state":"idle","answer":"Tomorrow will be sunny."}})
-                    }
-                    other => panic!("unexpected {other}"),
-                };
-                answer["ok"] = json!(true);
-                answer["store_id"] = json!(STORE);
-                answer["revision"] = json!(0);
-                reader
-                    .get_mut()
-                    .write_all(format!("{answer}\n").as_bytes())
-                    .await
-                    .unwrap();
-            });
+                        }
+                        other => panic!("unexpected {other}"),
+                    };
+                    answer["ok"] = json!(true);
+                    answer["store_id"] = json!(STORE);
+                    answer["revision"] = json!(0);
+                    reader
+                        .get_mut()
+                        .write_all(format!("{answer}\n").as_bytes())
+                        .await
+                        .unwrap();
+                });
+            }
+        });
+        let trusted = fake_stream(&sockets.tasks.join("voice.sock"), move |line| {
+            let request: Value = serde_json::from_str(line).unwrap();
+            let mut reply = match request["op"].as_str().unwrap() {
+                "prepare" => {
+                    assert_eq!(request["target"], "lamp");
+                    assert_eq!(request["no_news"], !say.unwrap_or(false));
+                    json!({"id":42,"prepared_digest":"prepared-digest"})
+                }
+                "confirm" => {
+                    assert_eq!(request["id"], 42);
+                    assert_eq!(request["prepared_digest"], "prepared-digest");
+                    json!({"id":42,"queued":true})
+                }
+                other => panic!("unexpected {other}"),
+            };
+            reply["ok"] = json!(true);
+            reply["store_id"] = json!(STORE);
+            reply["revision"] = json!(1);
+            format!("{reply}\n")
+        });
+        let mut observer = Client::connect(&lamp).await;
+        observer.subscribe(81, "think/slow/events").await;
+        // A response on this connection establishes that subscribe was handled.
+        observer
+            .call("think/fast", json!({"prompt":"barrier"}))
+            .await
+            .unwrap_err();
+        let mut caller = Client::connect(&lamp).await;
+        let mut request = json!({"task":"Check tomorrow's weather"});
+        if let Some(say) = say {
+            request["say"] = json!(say);
         }
-    });
-    let trusted = fake_stream(&sockets.tasks.join("voice.sock"), |line| {
-        let request: Value = serde_json::from_str(line).unwrap();
-        let mut reply = match request["op"].as_str().unwrap() {
-            "prepare" => {
-                assert_eq!(request["target"], "lamp");
-                json!({"id":42,"prepared_digest":"prepared-digest"})
+        let began = Instant::now();
+        let admitted = caller.call("think/slow", request).await.unwrap();
+        let admission_ms = began.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(admitted, json!({"task_id":"42","store":STORE}));
+        assert!(!finished.load(Ordering::Acquire));
+        // Conservative regression bound on a shared host, separate from the
+        // measured <250 ms product target and unmeasured lamp performance.
+        assert!(admission_ms < 1000.0, "{admission_ms} ms");
+        drop(caller);
+        assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
+        assert!(trusted.recv_timeout(WAIT).unwrap().contains("confirm"));
+        finished.store(true, Ordering::Release);
+        let began_final = Instant::now();
+        let event = loop {
+            let event = observer.data(81).await;
+            if event["store"] == STORE && event["task_id"] == "42" && event["state"] == "finished" {
+                break event;
             }
-            "confirm" => {
-                assert_eq!(request["id"], 42);
-                assert_eq!(request["prepared_digest"], "prepared-digest");
-                json!({"id":42,"queued":true})
-            }
-            other => panic!("unexpected {other}"),
         };
-        reply["ok"] = json!(true);
-        reply["store_id"] = json!(STORE);
-        reply["revision"] = json!(1);
-        format!("{reply}\n")
-    });
-    let mut observer = Client::connect(&lamp).await;
-    observer.subscribe(81, "think/slow/events").await;
-    // A response on this connection establishes that subscribe was handled.
-    observer
-        .call("think/fast", json!({"prompt":"barrier"}))
-        .await
-        .unwrap_err();
-    let mut caller = Client::connect(&lamp).await;
-    let began = Instant::now();
-    let admitted = caller
-        .call("think/slow", json!({"task":"Check tomorrow's weather"}))
-        .await
-        .unwrap();
-    let admission_ms = began.elapsed().as_secs_f64() * 1000.0;
-    assert_eq!(admitted, json!({"task_id":"42","store":STORE}));
-    assert!(!finished.load(Ordering::Acquire));
-    // Conservative regression bound on a shared host, separate from the
-    // measured <250 ms product target and unmeasured lamp performance.
-    assert!(admission_ms < 1000.0, "{admission_ms} ms");
-    drop(caller);
-    assert!(trusted.recv_timeout(WAIT).unwrap().contains("prepare"));
-    assert!(trusted.recv_timeout(WAIT).unwrap().contains("confirm"));
-    finished.store(true, Ordering::Release);
-    let began_final = Instant::now();
-    let event = loop {
-        let event = observer.data(81).await;
-        if event["store"] == STORE && event["task_id"] == "42" && event["state"] == "finished" {
-            break event;
-        }
-    };
-    assert_eq!(event["answer"], "Tomorrow will be sunny.");
-    assert_eq!(event["completion"], "unverified");
-    assert_eq!(event["untrusted"], true);
-    eprintln!(
-        "slow local-stub admission_ms={admission_ms:.2} answer_observed_ms={:.2}",
-        began_final.elapsed().as_secs_f64() * 1000.0
-    );
-    public_worker.abort();
+        assert_eq!(event["answer"], "Tomorrow will be sunny.");
+        assert_eq!(event["completion"], "unverified");
+        assert_eq!(event["untrusted"], true);
+        eprintln!(
+            "slow local-stub say={say:?} admission_ms={admission_ms:.2} answer_observed_ms={:.2}",
+            began_final.elapsed().as_secs_f64() * 1000.0
+        );
+        public_worker.abort();
+    }
 }
 
 /// #9433's HOLD: Tasks answers a confirm `uncertain` when its store's

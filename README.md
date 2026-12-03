@@ -1,221 +1,166 @@
-> **This branch ships lampOS (V2).** Everything that runs on a lamp today is in [`lampOS/`](lampOS/).
-> Start there: [`lampOS/README.md`](lampOS/README.md) and [`lampOS/docs/`](lampOS/docs/).
->
-> **The other top-level folders are V1**, the earlier OS. No shipped lamp runs V1's services. They stay for
-> reference, and V2 still uses a few files from them: V1's motion recordings in `hal/recordings/` (to match
-> V1's movement), and the V2 image build in `scripts/imager/` with the lamp's base files in
-> `robots/lamp/rootfs/`. V1's own home is the [`main`](../../tree/main) branch. The rest of this README
-> describes V1.
->
-> | Folder | What it is | Runs on lamps today? |
-> |---|---|---|
-> | `lampOS/` | V2: the OS the lamp ships | **Yes** |
-> | `scripts/imager/`, `robots/lamp/rootfs/` | Used to build V2's image | On the image, not as V1 services |
-> | `system/`, `hal/`, `runtimes/`, the rest of `robots/` and `scripts/`, `skills/`, `integrations/`, `docs/` | V1 | No |
+![The lamp, moving and lighting up](lampOS/dev/media/banner.gif)
 
-# Physical AI Operating System
+# Build for your lamp
 
-We're building the "Android" for physical AI agents.
+Make your lamp sense, move, light up, talk and think, with or without code.
 
-Give Hermes, Claude Code, Codex, and other AI agents eyes, ears, a voice, and a body they can control.
+<a id="1-set-up"></a>
 
-**Bring your AI agents into the physical world.**
+## Set up (5 minutes)
 
-**[Start with Lamp](#autonomous-lamp)** · [Bring your own robot](docs/bring-your-own-robot.md) · [Build a physical skill](#physical-skills)
+**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
+run `brew install python@3.12` and use `python3.12` below.
 
-https://github.com/user-attachments/assets/c80f1255-4355-4f59-9114-6d3b8d4007a2
-
-## Choose your agent
-
-Run Hermes, Claude Code, Codex, OpenClaw, OpenCode, or PicoClaw. Choose a compatible [model](docs/hosted.md) and configure its [voice](hal/drivers/voice/), [personality](robots/lamp/SOUL.md), and tools.
-
-The OS runs on the robot and coordinates hardware and agent tasks. Model inference may use remote services, depending on your configuration.
-
-## Give it a body
-
-Start with [Lamp](#autonomous-lamp), [Intern](#autonomous-intern), or [Reachy Mini](#reachy-mini)—or [add support for your own robot](docs/bring-your-own-robot.md). Physical AI Operating System connects the agent to the hardware that body provides: cameras, microphones, speakers, motors, lights, and sensors.
-
-## Physical skills
-
-Give your agent new ways to sense and interact with its surroundings.
-
-- Follow an object with its camera and movement.
-- Respond to touch with a gesture.
-- Turn a sensor reading into light, movement, or speech.
-
-Start with an existing [physical skill](skills/servo-tracking/), change its instructions, or connect your own tools. Use the [skill creator](skills/skill-creator/) to write a new skill, and see the [contribution guide](#contribute) to share it.
-
-## Try saying
-
-On a configured Lamp, try these in normal voice mode or text-only Web/MQTT chat. These are supported intent examples; selection depends on confidence and available device capabilities. Uncertain requests go to the main agent.
-
-| Say or type | Expected behavior |
-|---|---|
-| “Turn off the lights.” | Turn off Lamp's light through a local command. |
-| “This lamp is too bright.” | Reduce the current light brightness by half. |
-| “You're speaking too loudly.” | Reduce the current speaker volume by half. |
-| “Make this lamp violet.” | Set a solid purple light. |
-| “I need light to read a book.” | Activate the reading lighting scene. |
-
-Context matters too: while working on an image or render, “Make it brighter” goes to the main agent to interpret the task context. It does not automatically brighten the Lamp. Explicit hardware requests such as “Turn off the lights” remain eligible for intent handling while a Harness task is pending.
-
-[Intent configuration and limits](docs/os-server.md#jev-intent-fallback) · [Harness context routing](docs/harness.md#local-intent-versus-digital-task-context)
-
-## Work across your robot and computer
-
-- **Delegate to Harness agents.** [`harness-use`](skills/harness-use/) sends coding and research tasks to agents already running in [Harness](https://github.com/autonomous-ai/openharness) on your paired computer. Ask a named agent to work, answer its follow-up questions, and receive its result through voice or chat. Pair from OS Monitor and Harness Desktop on the same LAN. **Harness-only voice** sends manual tap-to-record turns to the agent focused in Harness. [Get Harness](https://github.com/autonomous-ai/openharness) · [Integration and setup](docs/harness.md).
-- **Use Mac apps through Buddy.** [`computer-use`](skills/computer-use/) lets the device agent inspect an app, click or type, and verify the resulting UI through a paired Autonomous Buddy. Buddy bundles Cua Driver for Accessibility observations and actions, with screenshot support for visual tasks. The device agent owns the task; Buddy executes on the Mac. Harness and Buddy have separate connections and pairing. [Computer-use guide](integrations/companions/autonomous-buddy/docs/computer-use.md).
-- **Route requests with Jev.** For normal voice requests received by os-server and text-only Web/MQTT chat, local rules run first, then the Jev intent fallback (enabled by default). The OS validates the selected command, parameters, confidence, and device capabilities before execution; uncertain requests continue to the main agent. Context-dependent follow-ups bypass intent handling when they need the main agent. Attachments and Harness-only voice retain their separate routes. Separate [skill-preloading integrations](docs/agentic/adding-agent-runtime.md#jev-skill-preloading-across-runtimes) prepare instructions before the main model call through runtime hooks or managed bridges, with native discovery as fallback. New integrations outside Hermes are disabled by default pending native validation, controlled by a Go build switch in each runtime. Jev also supports experimental [Buddy UI-action suggestions](docs/os-server.md#buddy-computer-use-feedback).
-
-## Quick start
-
-The simplest way in is a robot we have already tested it on. What each of them can do: [robot comparison](docs/robot-comparison.md).
-
-### Autonomous Lamp
-
-[Lamp](https://www.autonomous.ai/lamp) is the robot that shows the whole OS — it sees, hears, speaks, moves, and ships with Physical AI Operating System on it.
-
-1. **Add it.** In the Autonomous app ([iOS](https://apps.apple.com/app/id6744885683) | [Android](https://play.google.com/store/apps/details?id=ai.autonomous.connect.wifi)), tap **Add robot → Lamp**.
-2. **Set up Wi-Fi.** Pick your network in the app; it joins the robot's hotspot and hands over the keys and pairing.
-3. **Interact with Lamp.** Say something, it turns to look at you, the ring lights up, and it answers.
-4. **Install a skill** from the Skill Store — one tap, live on the next conversation.
-5. **Build your own skill.** Type what you want it to do in the app and it writes the skill.
-6. **Give it a character.** Edit [`SOUL.md`](robots/lamp/SOUL.md) and it is someone else on the next turn.
-
-### Reachy Mini
-
-[Reachy Mini](https://huggingface.co/docs/reachy_mini) is Hugging Face's desk robot, running our OS beside its own stack.
-
-https://github.com/user-attachments/assets/2f0aaafb-287c-488e-a3b1-a82f0ad9e776
-
-1. **SSH in** — `ssh pollen@reachy-mini.local`.
-2. **Run one command.** Nothing is flashed; the Reachy daemon keeps the motors.
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/autonomous-ai/Physical-AI-Operating-System/main/robots/reachy-mini/install.sh | sudo bash
-   ```
-3. **Add it.** In the app, tap **Add robot → Reachy Mini** and give it `reachy-mini.local`.
-4. **Interact with it.** Say something — the head tilts, the antennas lift, and it answers.
-5. **Install a skill** from the Skill Store, or type what you want it to do and it writes one.
-6. **Give it a character.** Edit `/opt/devices/reachy-mini/SOUL.md`. Everything else, including how to undo the install: [`devices/reachy-mini/README.md`](robots/reachy-mini/README.md).
-7. **Put it next to a Lamp.** Each one hears the other's answer as its next input, so the two of them will hold a conversation until you stop them.
-
-### Autonomous Intern
-
-[Intern](https://www.autonomous.ai/intern) is the always-on desk agent: mic, speaker, LED ring.
-
-<img src="robots/intern-v2/images/intern-hero.webp" alt="Autonomous Intern on a desk beside a laptop, tip glowing blue">
-
-1. **Add it.** In the app, tap **Add robot → Intern**.
-2. **Set up Wi-Fi.** Same flow as Lamp: pick your network and it handles the keys and pairing.
-3. **Interact with it.** Say something and it answers; the ring shows what it is doing.
-4. **Install a skill** from the Skill Store.
-5. **Build your own skill.** Type what you want in the app; it is live on the next conversation.
-6. **Give it a character.** Edit `/opt/devices/intern-v2/SOUL.md`.
-
-## Bring your own robot
-
-Physical AI Operating System runs on any robot you can describe in four markdown files.
-
-- **`ROBOT.md`** — the body: the board and the hardware it has.
-- **`SOUL.md`** — the self: who it is and how it talks.
-- **`SAFETY.md`** — the bounds: how fast, how bright, how late.
-- **`SKILL.md`** — the hands: one thing it can do.
-
-Follow **[the full guide](docs/bring-your-own-robot.md)**.
-
-## Platform architecture
-
-### One voice, three ways to act
-
-A conversation can stay with realtime. A music request can use music and audio skills to play a song at the requested volume, with LED feedback on supported bodies. A computer task can use Harness to reach a paired agent, then return a short spoken result.
-
-![One shared Physical AI Operating System diagram with three routes: realtime answers conversation directly; the main runtime uses music and audio skills to play jazz at 30% volume with HAL LED feedback; or it uses harness-use to update a Blender scene, whose final result returns through OS to HAL for speech.](docs/architecture/platform-flows.svg)
-
-[Download the SVG](docs/architecture/platform-flows.svg) and open it in a browser to see the animation. GitHub shows the static diagram; timing is illustrative.
-
-### The layers behind it
-
-Physical AI Operating System is a software stack. Each layer uses only the layer below it, so any layer can be replaced without touching the others. Every layer is a folder in this repo.
-
-![Physical AI Operating System stack, top down: apps, skills, the agentic runtime, the Go system services, the realtime voice agent, the capabilities a robot declares, the safety gate, drivers, boards, the vendor Linux kernel, and the bodies — one colour per layer, and the rows you can extend yourself drawn dashed](docs/architecture/autonomous-stack-dark.svg)
-
-[View the diagram](docs/architecture/autonomous-stack-dark.svg). Layers show the platform structure, not request execution order.
-
-### [Apps](system/web/)
-
-What a person touches. The Autonomous app adds a robot, sets up Wi-Fi, installs skills from the Skill Store and switches brains; the robot also serves its own setup and monitor UI from `system/web/`. Both talk to os-server on :5000.
-
-### [Skills](skills/)
-
-One folder per behavior, one `SKILL.md` inside: markdown the agent reads. Hardware skills emit `[HW:/path:{json}]` markers for OS dispatch instead of touching a servo bus or GPIO pin. Computer and agent skills use helpers that call OS APIs and return observations or task results. Skills declare required capabilities so they install on compatible robots.
-
-### [Agentic runtime](runtimes/)
-
-The engine that thinks. Six of them — Hermes, OpenClaw, PicoClaw, Codex, Claude Code, OpenCode — behind one 76-method `AgentGateway`. It reads the robot's `SOUL.md` and its installed skills. Switch live from the web UI; persona, memory and connectors move with it.
-
-### [System services](system/)
-
-The Go daemon `os-server` on :5000, one package per box in the figure. `intent` handles eligible voice and text-only Web/MQTT commands through local rules, then a validated Jev fallback (on by default), while deferring contextual follow-ups to the main agent; `harness` delegates work to paired computer agents; `buddy` carries Mac observations and actions; `server` strips `[HW:…]` markers out of a reply and POSTs them to HAL before the words are spoken; `agent` switches engines; `bootstrap` is OTA, its own binary.
-
-### [Realtime voice](hal/realtime/)
-
-HAL supports Gemini Live (default model: `gemini-3.8-live`), OpenAI Realtime, GPT-Live (`gpt-live-1`), and **Pipecat v1** (`pipecat_v1`). In normal voice mode, the realtime agent answers directly or delegates tasks to the main runtime; Harness-only voice routes manual captures directly to Harness.
-
-Pipecat runs the pipeline inside HAL: speech recognition → an OpenAI-compatible LLM (default: `qwen/qwen3.6-35b-a3b`) → text spoken by HAL's TTS. Pipeline orchestration runs on the robot; model calls still use remote services. It supports both committed turns and continuous Live input.
-
-**Smart Turn** runs a local ONNX model to help decide when a person has finished speaking. It supplements silence detection in the shared non-Live capture path and works with Silero VAD in Pipecat Live. Bounded silence fallbacks handle unavailable inference; manual Harness recording still ends on the user's tap. Pipecat and Smart Turn require HAL's optional `pipecat` extra, included in Lamp/Pi/OrangePi setup but excluded from Reachy because of conflicting ONNX dependencies. [Voice architecture, configuration and limits](docs/realtime-voice.md).
-
-### [Capabilities](robots/contract/capabilities.md)
-
-The 13 names a robot may declare — audio, vision, sensing, presence, motion, light, display, expression, lifelike, media, connectivity, companion, system. Ten mount [HTTP routes](hal/routes/) on :5001 (111 endpoints, live Swagger at `/api/hardware/docs`); `presence` and `lifelike` are loops with no route, `companion` lives in os-server. HAL mounts only what `ROBOT.md` declares and fails loud on a missing required driver.
-
-### [Safety gate](hal/safety/)
-
-A pure function of `SAFETY.md`, below the engine and in every request path: brightness, quiet hours, explicit-move speed. No model in the loop — the same clamp whoever asked. What it does not cover yet: [`docs/safety.md`](docs/safety.md).
-
-### [Drivers](hal/drivers/)
-
-One folder per subsystem: motors, rgb, camera, voice, display, sensing, tracking, and the media handover a third-party daemon needs. New hardware is one class and one factory line.
-
-### [Boards](hal/board/boards.json)
-
-One JSON entry per board, matched against `/proc/device-tree/model`. Raspberry Pi 4, Pi 5, CM4 and OrangePi 4 Pro today. A new board is an entry, not a code change.
-
-### Linux
-
-The vendor kernel — Raspberry Pi OS, OrangePi Debian, or the robot's own image. We do not ship one, and nothing above the drivers has a real-time deadline: position control closes in the servo firmware, or in the robot's own daemon.
-
-### [Bodies](robots/)
-
-Four markdown files and a driver per robot. Declarations, not forks — a body is a PR.
-
-Long form: [architecture](docs/architecture/overview.md) · [HAL](docs/architecture/hal.md) · [device spec](robots/contract/ROBOT-SPEC.md) · [capabilities](robots/contract/capabilities.md) · [safety](docs/safety.md) · [developer guide](docs/developer-guide.md).
-
-## Contribute
-
-The easiest way in is a skill: one markdown file, no Go, no hardware, and it lands on every robot that has the parts. PRs welcome, vibe-coded ones included. Questions, half-built ports and show-and-tell go in [Discussions](https://github.com/autonomous-ai/Physical-AI-Operating-System/discussions); gaps we would love help with are labelled [`claim-me`](https://github.com/autonomous-ai/Physical-AI-Operating-System/issues?q=is%3Aissue+is%3Aopen+label%3Aclaim-me) — comment to take one.
-
-| You want to… | You write… | Start from |
-|---|---|---|
-| Teach every robot something new | `skills/<name>/SKILL.md` (+ `skill.json` if it needs hardware) | [`skills/guard/`](skills/guard/) · [`skill-creator`](skills/skill-creator/) |
-| Run the OS on your robot | `robots/<id>/ROBOT.md` + `SAFETY.md` + `SOUL.md` | [`robots/reachy-mini/`](robots/reachy-mini/) — a third-party port, end to end |
-| Support new hardware | a class in `hal/drivers/<subsystem>/` + one factory line | [`reachy_service.py`](hal/drivers/motors/reachy_service.py) |
-| Support a new board | one entry in `hal/board/boards.json` | [`boards.json`](hal/board/boards.json) |
-| Add a brain | an `AgentGateway` implementation in `runtimes/<name>/` | [`adding-agent-runtime.md`](docs/agentic/adding-agent-runtime.md) |
-
-Seven more paths — apps, chat bridges, perception models, voices, safety bounds, CTS probes — and the norms: [`CONTRIBUTING.md`](CONTRIBUTING.md). One rule worth knowing up front: [`robots/contract/`](robots/contract/) is the interface everyone builds on, so open an issue before you change it.
-
-Build locally:
-
-```bash
-make os-build && make os-test          # Go daemon, cross-compiled to linux/arm64
-(cd hal && uv sync) && make hal-dev    # HAL on :5001 with reload
-make web-install && make web-dev       # setup + monitor UI
-make cts                               # is this a valid Autonomous device?
+```sh
+python3 -m venv --clear .venv && . .venv/bin/activate
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.50/lampos_kit-0.1.50-py3-none-any.whl
 ```
 
-## License
+**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
-Everything outside `hal/` is Apache-2.0. `hal/` is GPL-3.0, kept that way by choice so the tree has one license per top-level folder; a driver you commit there is GPL, so a closed vendor SDK wraps out of process.
+**3. Find your lamp** by the name on its label:
 
-A robot running this carries other people's work: Pollen's [`reachy_mini`](https://github.com/pollen-robotics/reachy_mini) SDK, [YOLOv8](https://github.com/ultralytics/ultralytics) for tracking (AGPL-3.0 — read it before you ship), [TEN-VAD](https://github.com/TEN-framework/ten-vad) and [Silero](https://github.com/snakers4/silero-vad) for hearing, [LeRobot](https://github.com/huggingface/lerobot) and the [LeLamp Runtime](https://github.com/humancomputerlab/lelamp_runtime) under the motion code, and the brains we install but do not ship. All of it, including what we copied verbatim: [`CREDITS.md`](CREDITS.md). Security issues: [`SECURITY.md`](SECURITY.md).
+<!-- checked: read-only -->
+```sh
+export LAMP=lamp-1a2b.local
+lm find lamp-1a2b
+```
+
+It prints:
+
+```text
+lamp-1a2b.local  192.168.1.42
+```
+
+Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
+then reopen it.
+
+**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
+Paste the `export LAMP=…` line it prints into your first terminal.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
+
+## How your lamp works
+
+Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
+`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk two ways:
+
+```text
+  TOPICS: one program tells, any program listens
+
+     lamp-eyes ──▶ room/presence ──┬──▶ lamp-voice
+                                   └──▶ your program
+
+  SERVICES: one program asks, another does it and answers
+
+     your program ──── voice/say "Hi" ────▶ lamp-voice   (speaks "Hi")
+     your program ◀──────── "spoken" ────── lamp-voice
+```
+
+### How you build for it
+
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
+```
+
+- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
+- **Moves and gestures:** the body plays them and says when each is done.
+- **Light:** borrow the ring for a while, then give it back.
+- **Think fast:** a quick line from the lamp's chat model, in its character.
+- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
+
+More in [Concepts](lampOS/dev/concepts.md).
+
+## Part 1: CLI
+
+No code: the `lm` command, about 5 minutes a step.
+
+1. [At a glance](lampOS/dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
+2. [Topics](lampOS/dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
+3. [Services](lampOS/dev/tutorials/cli/03-services.md): make it speak and nod.
+4. [Your topic](lampOS/dev/tutorials/cli/04-your-topic.md): publish your own messages.
+5. [Move and light](lampOS/dev/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
+6. [Think fast](lampOS/dev/tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](lampOS/dev/tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
+8. [Mirror](lampOS/dev/tutorials/cli/08-mirror.md): watch the lamp live in your browser.
+
+## Part 2: Physical Skills
+
+Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
+two small files, no code. Needs a real lamp.
+
+1. [Physical Skills on your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](lampOS/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](lampOS/dev/tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
+4. [Celebrate](lampOS/dev/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](lampOS/dev/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+6. [Plan my evening](lampOS/dev/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
+
+## Part 3: Code your lamp
+
+Each step does in Python what its Part 1 twin did. [Other languages](lampOS/dev/reference/wire.md) talk to the bridge directly.
+
+1. [Connect](lampOS/dev/tutorials/01-connect.md): your first program.
+2. [Topics](lampOS/dev/tutorials/02-topics.md): listen to the joints, read a kept value.
+3. [Services](lampOS/dev/tutorials/03-services.md): say one word, request one nod.
+4. [Publish](lampOS/dev/tutorials/04-publish.md): your own topic, read back.
+5. [A reflex](lampOS/dev/tutorials/05-reflex.md): a nod when someone sits down.
+6. [A move](lampOS/dev/tutorials/06-move.md): three poses, in degrees from standing.
+7. [Camera and microphone](lampOS/dev/tutorials/07-camera-and-mic.md): frames and sound, without recording.
+8. [Think fast](lampOS/dev/tutorials/08-think-fast.md): a line from the lamp's chat model.
+9. [Think slow](lampOS/dev/tutorials/09-think-slow.md): a task for the lamp's agent, followed to its answer.
+
+## Part 4: Build full programs
+
+Complete programs, simple to advanced, in [showcase/](lampOS/dev/showcase/) and [examples/](lampOS/dev/examples/).
+Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
+[play the room yourself](lampOS/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+
+1. [Hello nod](lampOS/dev/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+2. [A curious look](lampOS/dev/examples/new_gesture.py): a gesture of your own.
+3. [Clap twice for light](lampOS/dev/showcase/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](lampOS/dev/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+5. [Light that listens](lampOS/dev/examples/sound_light.py): the room's loudness gently brightens the light.
+6. [Stretch reminder](lampOS/dev/examples/sitting_nudge.py): one nudge after a long sitting.
+7. [Look this way](lampOS/dev/examples/turn_to_face.py): it turns toward your face.
+8. [Replay a minute](lampOS/dev/examples/record_replay.py): record a minute of topics, play it back.
+9. [A little dance](lampOS/dev/showcase/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](lampOS/dev/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](lampOS/dev/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+
+**Looking for an idea?** [20 things to build](lampOS/dev/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
+
+## Deploy on your lamp
+
+It runs on the lamp, no laptop needed.
+
+1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+2. **A program:** save [heartbeat.py](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp), then
+   `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
+3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
+
+## Concepts
+
+[How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
+
+## Reference
+
+- [The Python library](lampOS/dev/python/README.md): every call.
+- [The `lm` command](lampOS/dev/cli.md): every command.
+- [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
+- [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
+- [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
+
+## About this repository
+
+lampOS, the OS every Autonomous lamp ships, is in [`lampOS/`](lampOS/README.md); this guide lives in
+[`lampOS/dev/`](lampOS/dev/). The other top-level folders are V1, the earlier OS, kept for
+reference; V1's home is the [`main`](../../tree/main) branch. The overview this page replaced is
+[here](https://github.com/autonomous-ai/lampOS/blob/ad74973ba91725e5c41a35c4eef147ecf265e7cf/README.md).

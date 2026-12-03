@@ -472,6 +472,7 @@ fn went_asking(heard: &str, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Went {
 #[test]
 fn a_skills_own_ask_phrases_call_it_in_code() {
     for (heard, function) in [
+        ("A lamp. Tape a photo.", "photo_booth"),
         ("take a photo", "photo_booth"),
         ("photo booth", "photo_booth"),
         (

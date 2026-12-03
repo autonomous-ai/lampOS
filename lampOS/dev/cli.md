@@ -1,7 +1,9 @@
 # The `lm` command
 
 Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
-set `LAMP`; `--lamp host[:port]` names another lamp for one command. The captures below are from
+set `LAMP`; `--lamp host[:port]` names another lamp for one command, and a command that takes
+nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`) takes the lamp plainly too:
+`lm doctor lamp-1a2b`. The captures below are from
 `lm sim`: on your lamp, addresses, counts and wording differ.
 
 ```sh
@@ -16,8 +18,13 @@ keep its terminal open and copy its current `export LAMP=…` line: restarting i
 
 Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
 
-```console
-$ lm --version
+```sh
+lm --version
+```
+
+It prints:
+
+```text
 lm 0.1.43 (lampos-kit)
 ```
 
@@ -26,19 +33,30 @@ lm 0.1.43 (lampos-kit)
 Looks up the name on the lamp's label and checks that its bridge answers. With no name, it uses
 `LAMP`. `--seconds` is the time it gives each lamp (default 3). It doesn't scan the network.
 
-```console
-$ lm find lamp-1a2b
+```sh
+lm find lamp-1a2b
+```
+
+It prints:
+
+```text
 lamp-1a2b.local  192.168.1.42
 ```
 
 ## `doctor` · Check the connection path
 
-Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails.
+Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails;
+`lm doctor lamp-1a2b` checks that lamp.
 All `ok` means the way to the lamp works, not that every sensor or motor does.
 `--features` also lists what the bridge can do.
 
-```console
-$ lm doctor
+```sh
+lm doctor
+```
+
+It prints:
+
+```text
 ok    python 3.12.16, websockets 16.1.1, lampos-kit 0.1.43
 ok    the lamp: 127.0.0.1:64522
 ok    the address is 127.0.0.1
@@ -52,8 +70,13 @@ all good: lm ls lists what the lamp has
 
 Lists every topic with its type, then every service. `--topics` or `--services` shows one list.
 
-```console
-$ lm ls
+```sh
+lm ls
+```
+
+It prints:
+
+```text
 topics:
   air/state               lamp_msgs/AirState
   body/gesture            lamp_msgs/BodyGesture
@@ -62,10 +85,16 @@ topics:
 ## `echo` · Read a topic
 
 Prints each message as it comes, until Ctrl-C. `--once` prints one and ends; it waits 5 seconds,
-or `--timeout`. A latest topic gives its kept value at once; an event topic only what comes next.
+or `--timeout`. `--seconds` ends it after that long. A latest topic gives its kept value at once;
+an event topic only what comes next.
 
-```console
-$ lm echo light/state --once
+```sh
+lm echo light/state --once
+```
+
+It prints:
+
+```text
 on: true
 colour: blue
 level: 2
@@ -77,8 +106,13 @@ level: 2
 Counts the messages that reach this computer, a line a second, until Ctrl-C or `--seconds`.
 `--window` sets how many messages the rate is taken over.
 
-```console
-$ lm hz body/joint_states --seconds 3
+```sh
+lm hz body/joint_states --seconds 3
+```
+
+It prints:
+
+```text
 average rate: 11.38 a second (window: 13)
 average rate: 11.54 a second (window: 24)
 average rate: 11.48 a second (window: 36)
@@ -92,8 +126,13 @@ Sends one message on your own topic. It is an event: only who already listens ge
 Both `pub` and `call` check JSON before connecting. Quote the whole value, use double
 quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not JSON.
 
-```console
-$ lm pub demo/hello '{"n":1}' --latest
+```sh
+lm pub demo/hello '{"n":1}' --latest
+```
+
+It prints:
+
+```text
 sent on demo/hello
 ```
 
@@ -103,21 +142,33 @@ Sends one JSON request and prints the answer. For a gesture or move on `body/moo
 `sent: true`, then waits for the body: `played`, or why it was dropped. `--no-wait` skips that
 wait. `--timeout` (default 30 s) ends your wait, not the request.
 
-```console
-$ lm call body/mood '{"gesture":"nod"}'
+```sh
+lm call body/mood '{"gesture":"nod"}'
+```
+
+It prints:
+
+```text
 sent: true
 played nod
 ```
 
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
+A group's name, such as `lm call skills`, lists the services in it and how to call one.
 
 ## `fast` · Ask the voice model
 
 Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
-your own instructions; `--no-persona` makes it a plain model call.
+your own instructions; `--no-persona` makes it a plain model call. It only prints the answer;
+`--say` has the lamp say it too, once it is printed.
 
-```console
-$ lm fast 'Give me one short desk-break tip.'
+```sh
+lm fast 'Give me one short desk-break tip.'
+```
+
+It prints:
+
+```text
 Time for a short walk.
 ```
 
@@ -128,8 +179,13 @@ them (`lm sim` does, a lamp as shipped doesn't), then its answer.
 A state that lasts repeats every 10 seconds with the time so far. Ctrl-C or `--timeout`
 (default 600 s) ends your wait, not the task: don't send it again.
 
-```console
-$ lm slow "Check tomorrow's weather."
+```sh
+lm slow "Check tomorrow's weather."
+```
+
+It prints:
+
+```text
 queued
 starting
 working
@@ -139,6 +195,11 @@ step 2: Writing the answer
 Sunny tomorrow, 24 C.
 ```
 
+`--say` has the lamp say the finished answer, as its task news says things: at a quiet moment,
+with someone there. Without it the lamp says nothing, except a lamp from before the 3 Dec
+evening build, which says every answer: then the first line is a `note:` saying so, before the
+task starts (with `--json`, a `{"note": ...}` line).
+
 ## `move` · Play your own poses
 
 Plays frames of degrees from standing: head pitch (up), head roll, base yaw (the lamp's right),
@@ -146,8 +207,13 @@ shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--
 time between frames. It waits for the body, then prints `played` and the name, or fails with why
 the body dropped it. `--no-wait` only sends it.
 
-```console
-$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```sh
+lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```
+
+It prints:
+
+```text
 played team-turn
 ```
 
@@ -163,8 +229,13 @@ played team-turn
 Prints the address of Mirror, the lamp's live page, and opens it in your browser. `--no-open`
 only prints it. On a Mac, the browser needs Local Network access too.
 
-```console
-$ lm mirror
+```sh
+lm mirror
+```
+
+It prints:
+
+```text
 http://192.168.1.42:8765/
 ```
 
@@ -180,25 +251,65 @@ lm forward lamp-1a2b.local
 Keep it running, and paste the `export LAMP=127.0.0.1:…` line it prints into the other
 terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends it.
 
+## Under tmux or SSH on a Mac: an SSH tunnel
+
+macOS's Local Network can't be allowed for a tmux server, nor for what SSH starts, so there
+`lm doctor` says `No route to host`. With no terminal that reaches the lamp for `lm forward`,
+carry the lamp's port through SSH instead. In another terminal, with the lamp's address:
+
+```sh
+ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>
+```
+
+Keep it running, and in the first:
+
+```sh
+export LAMP=127.0.0.1:8765
+```
+
+A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `lm doctor` gives
+`ssh -N -L 9876:127.0.0.1:9876` and `export LAMP=127.0.0.1:9876`.
+
 ## `sim` · A simulated lamp, with no lamp
 
 Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
-your programs at it. Run it in one terminal, paste its line in another:
+your programs at it. Run it in one terminal:
 
 ```sh
-lm sim                                   # prints: export LAMP=127.0.0.1:51234
-export LAMP=127.0.0.1:51234              # in a second terminal: the line it printed
+lm sim --port 51234
+```
+
+It prints:
+
+```text
+export LAMP=127.0.0.1:51234
+```
+
+In a second terminal, paste that line, then try it. The last line is a clap, for a program
+listening for one:
+
+```sh
+export LAMP=127.0.0.1:51234
 lm doctor
-lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'    # a clap, for a program listening
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
-moves or speaks. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
-makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+moves or speaks. Its body holds a move to the lamp's reach, as a lamp does: one past it is
+dropped, in the body's words (`lm move` says why). So is a gesture the body doesn't have.
+`--drop` makes the body drop every gesture and move, as a hand on the lamp does: use it to test
+your program's `except lamp.ServiceError`. The light's seven functions on `actions/call`
+answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
+(`python -I -S`), with only the lamp library on its path: a package from this computer, such as
+`pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
+on this computer's Python. `--port` fixes its port. `lm mirror` shows it in 3D; `--mirror DIR`
+serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 ## `deploy` · Put a program on the lamp
 
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
+It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
+To call a web API, use `urllib.request`.
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
 
 ```python
@@ -220,23 +331,35 @@ If it crashes, `lm logs NAME` shows the error and `lm stop NAME` stops the resta
 and deploy it again. If you interrupt a deploy, start, stop or removal, check `lm apps` before
 retrying: Ctrl-C stops your wait, and the lamp may still finish the request.
 
-```console
-$ lm deploy heartbeat.py
+```sh
+lm deploy heartbeat.py
+```
+
+It prints:
+
+```text
 deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
 started heartbeat; lm logs heartbeat -f shows what it says
 ```
 
 A program that fails starts again, after 1 second, then 2, 4, up to 30. One that ends with
 exit 0 is finished, until `lm start` or the next deploy; `--always` starts it again after any
-exit. In a deployed program, `lamp.deployed()` gives its name.
+exit. In a deployed program, `lamp.deployed()` gives its name. A lamp whose library is older than
+yours gets yours with the program, about 1 MB, and `lm deploy` says so in one line: `shipped
+lampos-kit 0.1.46 with the program; the lamp has 0.1.23`.
 
 ## `apps` · List deployed programs
 
 Each program's name, state, pid, restarts and last exit. A state is `starting`, `running`,
 `restarting`, `stopping`, `finished` or `stopped`.
 
-```console
-$ lm apps
+```sh
+lm apps
+```
+
+It prints:
+
+```text
 name       state        pid    restarts  last exit
 heartbeat  running 0 s  84333  0
 ```
@@ -247,8 +370,13 @@ Prints a program's last lines, up to 200, and ends. `-f` goes on with each new l
 Ctrl-C; `--seconds` goes on for that long.
 Long lines come in chunks of at most 16 KiB; only the latest 200 lines or chunks are kept.
 
-```console
-$ lm logs heartbeat
+```sh
+lm logs heartbeat
+```
+
+It prints:
+
+```text
 [bridge] deployed
 [bridge] started, pid 84333
 Heartbeat
@@ -259,8 +387,13 @@ Heartbeat
 Stops the program; it stays on the lamp.
 If the reply still says `stopping` or `running`, it exits 1: check `lm apps` and `lm logs NAME`.
 
-```console
-$ lm stop heartbeat
+```sh
+lm stop heartbeat
+```
+
+It prints:
+
+```text
 stopped heartbeat
 ```
 
@@ -268,8 +401,13 @@ stopped heartbeat
 
 Starts a stopped or finished program again.
 
-```console
-$ lm start heartbeat
+```sh
+lm start heartbeat
+```
+
+It prints:
+
+```text
 started heartbeat
 ```
 
@@ -277,15 +415,20 @@ started heartbeat
 
 Stops the program and removes it from the lamp.
 
-```console
-$ lm rm heartbeat
+```sh
+lm rm heartbeat
+```
+
+It prints:
+
+```text
 removed heartbeat
 ```
 
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real lamp: `lm sim` doesn't run skills yet. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real lamp: on `lm sim`, each says the simulated lamp doesn't run Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
@@ -294,16 +437,46 @@ walks six.
 
 Not ready or refused, `check` and `push` say why and exit 1.
 
-```console
-$ lm skill check pep-talk
+```sh
+lm skill check pep-talk
+```
+
+It prints:
+
+```text
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
-$ lm skill push pep-talk
+```
+
+```sh
+lm skill push pep-talk
+```
+
+It prints:
+
+```text
 pushed pep-talk 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
-$ lm skill ls
+```
+
+```sh
+lm skill ls
+```
+
+It prints:
+
+```text
 name      version  on   function  pushed
 pep-talk  1.0.0    yes  pep_talk  9 s ago
-$ lm skill rm pep-talk
+these are the skills pushed from a laptop: the lamp's own aren't listed here
+```
+
+```sh
+lm skill rm pep-talk
+```
+
+It prints:
+
+```text
 removed pep-talk
 ```
 

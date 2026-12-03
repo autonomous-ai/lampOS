@@ -1,20 +1,26 @@
 # Plan my evening
 
-**Level 5 · Advanced · think slow with the lamp's agent (OpenClaw)** · `plan-evening/main.py`, 104 lines
+**Level 5 · Advanced · think slow** · `plan-evening/main.py`, 104 lines
 
 ## What you'll see the lamp do
 
-Ask, and the lamp thinks where you can see it: its light glows warm and its head sways slowly, "hmm", at the start and every 20 s while the agent works, sooner when the agent streams a step (at most once in 8 s). Then it says the agent's answer and gives a small nod.
+While its agent works, the light glows warm and the head sways slowly: at the start, then every 20 s. Then the lamp says the answer and nods.
 
 ## Features it uses
 
-`lamp.think_slow(task, on_step=...)` (each step as the agent works, then its answer), `lamp.light("warm", 3)` held while it works and released after, `lamp.move(...)` (it waits for the body's word that the move is over), `lamp.say(text, retries=1)`.
+`lamp.think_slow` (with `on_step`), `lamp.light`, `lamp.move`, `lamp.say`.
 
 ## Run it
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py  # Or: python main.py "Give me tomorrow's weather in one sentence"
+python main.py
+```
+
+Or give it your own task:
+
+```sh
+python main.py "Give me tomorrow's weather in one sentence"
 ```
 
 ## The code
@@ -128,15 +134,11 @@ sys.exit(code)
 
 ## How it works
 
-1. `think_slow` hands the task to the lamp's agent and follows its events; `on_step` gets each step (a tool call, a reply) as it comes.
-2. A warm light is held while the agent works: the kit asks for it again every 4 s on a thread of its own, so a move waited for never lets it lapse, and gives it back (`release()`) when the agent ends. A thread sways now and then, each sway waited for to its end, so the final nod never cuts one short.
-3. The answer is the agent's words on one line (white space collapsed, control characters made spaces), cut to the voice's 900 bytes of UTF-8 at a word where it can be; said exactly as written, never run, tried once more if the speech wasn't made in time; a nod only once it was heard, else it exits 1. Ctrl-C ends it quietly (exit code 130), the light given back.
+- `think_slow` gives the task to the lamp's agent. `on_step` gets each step it sends.
+- The glow is held until `release()`. One thread plays the sways, so moves never overlap.
+- The answer is cut to 900 bytes and said as written. The nod comes only once it was heard.
 
 ## Try changing
 
 - A morning briefing: "Today's weather and my first meeting, in two sentences."
-- Let the light tell progress: a brighter `lamp.light("warm", 4, seconds=1)` at each step, over the held glow.
-
-*An agent that streams no steps still shows its thinking: the sway comes every 20 s.*
-
-Its tests, on the kit's fake bridge: `../tests/test_plan_evening.py` (`pytest tests` in the showcase folder).
+- Brighter at each step: `lamp.light("warm", 4, seconds=1)` in `on_step`.

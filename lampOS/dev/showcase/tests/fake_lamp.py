@@ -288,8 +288,11 @@ class FakeLamp(FakeBridge):
         return {"text": self.think_fast_text}
 
     def _think_slow(self, request: dict[str, Any]) -> dict[str, Any]:
-        if not isinstance(request, dict) or set(request) != {"task"}:
-            raise RuntimeError("expected {task: string}")
+        # The bridge's think/slow as lm sim's agent takes it: {task, say?}, say true or false (#9418).
+        if not isinstance(request, dict) or not isinstance(request.get("task"), str) or not set(request) <= {"task", "say"}:
+            raise RuntimeError("expected {task: string, say?: bool}")
+        if not isinstance(request.get("say", False), bool):
+            raise RuntimeError("say is true or false")
         if "think/slow/events" not in self.subscribed():
             self.violations.append("think/slow called before subscribing to think/slow/events")
         threading.Thread(target=self._agent, daemon=True).start()

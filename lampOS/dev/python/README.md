@@ -26,7 +26,9 @@ the ring shows it: True
 {'outcome': 'spoken'}
 ```
 
-- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it.
+- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it. A connection is
+  the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
+  `lamp.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
   heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
 - An asleep lamp drops what it's asked (`the body dropped nod: the lamp is asleep`): say "Hey
@@ -41,13 +43,13 @@ the ring shows it: True
 | `lamp.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
 | `lamp.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
 | `lamp.say(text)` | Words aloud, as written; returns the outcome |
-| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said until you `lamp.say` it; `persona=False` for a plain model call |
-| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
+| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
+| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
 | `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
 | `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
 | `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
 | `lamp.flush()` | Waits until all published so far has gone out |
-| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy` |
+| `lamp.deploy(path, always=False)` | Runs your program on the lamp, as `lm deploy`; a lamp with an older library gets this one with it (`["library"]` says which) |
 | `lamp.call(service, request)` | Any service, with its answer |
 | `lamp.topics()`, `lamp.services()` | What this lamp has; `lamp.features()`, what its bridge says it does |
 | `lamp.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |
@@ -58,14 +60,15 @@ the ring shows it: True
 | When | You get |
 |---|---|
 | the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
-| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `refused`, `muted`) |
+| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `expired`, `refused`, `unsaid`) |
 | a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
+| a frame that isn't five numbers, a request that isn't a dict | `TypeError` at once, nothing sent |
 | a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
 | a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
 | a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
 | no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
 
-All of them but `ValueError` are a `lamp.LampError`.
+All of them but `ValueError` and `TypeError` are a `lamp.LampError`.
 
 ## Moves and gestures
 
@@ -95,8 +98,11 @@ don't resend in a loop.
 
 ## Light
 
-`with lamp.light("warm", 3):` holds a light until the block ends; `seconds=3` gives it back after
-three seconds. Of two lights of the same priority, yours or another program's, the newest shows, and the older
+`with lamp.light("warm", 3):` holds a light until the block ends. `seconds=3` gives it back after
+three seconds. To release it yourself, keep `glow = lamp.light("warm", 3)` and call `glow.release()`.
+`wait=False` returns without waiting for the ring's receipt; `glow.shown` is `None`.
+Use it to ask for light before slow work.
+Of two lights of the same priority, yours or another program's, the newest shows, and the older
 comes back when it ends. `glow.shown` is the ring's word when you asked, not kept up after: read
 `light/drawn` for what shows now. A light never given back lapses about 10 s after your program ends. `light/drawn` is what the ring
 shows; `light/state` is the person's own setting.

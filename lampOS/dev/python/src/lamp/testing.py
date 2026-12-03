@@ -43,6 +43,7 @@ import struct
 import threading
 import time
 import logging
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 from websockets.sync.server import ServerConnection, serve
 
-from .client import COLOURS, Lamp
+from .client import COLOURS, GESTURES, MOVE_JOINTS, SIMULATED_BRIDGE, Lamp
 
 SUBPROTOCOL = "foxglove.websocket.v1"
 NO_ANSWER = object()  # a service handler's return for a call it never answers
@@ -79,6 +80,16 @@ class _NotAWebSocket(logging.Filter):
 
 _SERVER_LOG = logging.getLogger("lamp.testing.bridge")
 _SERVER_LOG.addFilter(_NotAWebSocket())
+
+
+def _html(connection: ServerConnection, page: str) -> Response:
+    """A page, sent with one Content-Type: respond() gives it text/plain, and setting the header
+    adds a second (websockets' Headers keeps each value set), which lm sim's page was sent with
+    (curl -si, 3 Dec)."""
+    response = connection.respond(200, page)
+    del response.headers["Content-Type"]
+    response.headers["Content-Type"] = "text/html; charset=utf-8"
+    return response
 
 
 class Client:
@@ -311,9 +322,7 @@ class FakeBridge:
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         if request.path == "/pip/" and self.pip_page is not None:
-            response = connection.respond(200, self.pip_page)
-            response.headers["Content-Type"] = "text/html; charset=utf-8"
-            return response
+            return _html(connection, self.pip_page)
         path = request.path.split("?", 1)[0]
         if self.pages is not None:
             file = (self.pages / (path.lstrip("/") or "index.html")).resolve()
@@ -321,9 +330,7 @@ class FakeBridge:
                 kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
                 return Response(200, "OK", Headers({"Content-Type": kind}), file.read_bytes())
         elif path == "/" and self.front_page is not None:
-            response = connection.respond(200, self.front_page)
-            response.headers["Content-Type"] = "text/html; charset=utf-8"
-            return response
+            return _html(connection, self.front_page)
         return connection.respond(404, "not here\n")
 
     def _handle(self, ws: ServerConnection) -> None:
@@ -334,7 +341,7 @@ class FakeBridge:
                 client.json(
                     {
                         "op": "serverInfo",
-                        "name": "simulated lamp-bridge",
+                        "name": SIMULATED_BRIDGE,
                         "capabilities": self.capabilities,
                         "supportedEncodings": self.encodings,
                         "metadata": self.metadata,
@@ -359,11 +366,15 @@ class FakeBridge:
                 self.clients.remove(client)
                 self._unpublishing({each["topic"] for each in client.channels.values()})
 
-    def _violation(self, client: Client, text: str) -> None:
+    def _violation(self, client: Client, text: str, said: str | None = None) -> None:
+        """Keep a client's break of the spec, and tell the client in an error status: in the
+        bridge's own words where it has some (``said``, from dev/bridge/src client.rs), else
+        ``text``. ``said`` empty sends no status, as the bridge sends none."""
         with self.lock:
             if self.record:
                 self.violations.append(text)
-        client.json({"op": "status", "level": 2, "message": text})
+        if said != "":
+            client.json({"op": "status", "level": 2, "message": text if said is None else said})
 
     def _on_text(self, client: Client, text: str) -> None:
         try:
@@ -401,10 +412,12 @@ class FakeBridge:
             sub, channel = each.get("id"), each.get("channelId")
             if not isinstance(sub, int) or not isinstance(channel, int):
                 self._violation(client, f"a subscription without integer ids: {each}")
-            elif sub in client.subscriptions or sub in client.ended:
+            elif sub in client.subscriptions:
+                self._violation(client, f"subscription id {sub} used twice", f"subscription {sub} is in use already")
+            elif sub in client.ended:
                 self._violation(client, f"subscription id {sub} used twice")
             elif channel not in self.channels:
-                self._violation(client, f"subscribe to unknown channel {channel}")
+                self._violation(client, f"subscribe to unknown channel {channel}", f"there is no channel {channel}")
             elif channel in client.subscriptions.values():
                 self._violation(client, f"a second subscription to channel {channel}")
             else:
@@ -504,9 +517,9 @@ class FakeBridge:
             encoding = data[13 : 13 + length].decode()
             service = self.services.get(service_id)
             failure = {"op": "serviceCallFailure", "serviceId": service_id, "callId": call_id}
-            if service is None:
-                self._violation(client, f"a call to unknown service {service_id}")
-                client.json(dict(failure, message="no such service"))
+            if service is None:  # the bridge fails the call, and says nothing else
+                self._violation(client, f"a call to unknown service {service_id}", "")
+                client.json(dict(failure, message="there is no such service"))
                 return
             if encoding not in self.encodings:
                 self._violation(client, f"a call in an encoding not offered: {encoding}")
@@ -577,16 +590,23 @@ LIMITS = {
     ],
     "speed": 300.0, "acceleration": 1800.0, "force": 600, "heat_stop": 69, "stands": True,
 }
+# How far a product lamp's body takes a move sent whole, counts each side of standing, in
+# body/limits' order of joints (base yaw, shoulder, elbow, head roll, head pitch): crates/body's
+# moves::FARTHEST ([200, 200, 250, 350, 350] in a move's order: pitch, roll, yaw, shoulder, elbow)
+# with the base's yaw at its --reach 250 (Reach::today). A frame past it is refused as the body
+# refuses it (check_reach), in its words: MOVE_REFUSED, then why (lamp-body's Heard::Refused).
+PRODUCT_REACH = (250, 350, 350, 200, 200)
+MOVE_REFUSED = "a move this body cannot play"
 # The same lamp's body/limits from a body that says each joint's move reach (#9484, first/kit-
 # drop-why at 61f547d774: bus_out.rs body_limits, msgs JointReach): what a move sent is held to,
 # counts each side of standing, `low` toward fewer (the head's pitch: up). The product's today's
-# reach, moves::FARTHEST with the base's yaw at its --reach 250: wider than min and max for the
-# head's pitch (200 against 150 up), narrower for the base (250 against the gaze's 480).
+# reach, PRODUCT_REACH: wider than min and max for the head's pitch (200 against 150 up), narrower
+# for the base (250 against the gaze's 480).
 LIMITS_WITH_REACH = {
     **LIMITS,
     "joints": [
         {**joint, "reach": {"low": reach, "high": reach}}
-        for joint, reach in zip(LIMITS["joints"], (250, 350, 350, 200, 200))
+        for joint, reach in zip(LIMITS["joints"], PRODUCT_REACH)
     ],
 }
 # With the app's reach (LAMP_BODY_APP_REACH with the reach map holding): 90% of each joint's own
@@ -622,6 +642,16 @@ def lamp_bridge(**options: Any) -> FakeBridge:
     return bridge
 
 
+def mirror_pages() -> Path | None:
+    """Mirror's built pages for lm sim: the wheel's lamp/mirror, else a lampOS checkout's
+    dev/mirror/dist; None when neither is here."""
+    here = Path(__file__).resolve().parent
+    for pages in (here / "mirror", here.parents[2] / "mirror" / "dist"):
+        if (pages / "index.html").is_file():
+            return pages
+    return None
+
+
 def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
     """room/presence said again every second, as the eyes say it (at least every 1 s): the kept
     value, a program's own publish included, so listen("room/presence", timeout=3), the guide's
@@ -642,11 +672,27 @@ def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
 SAY_SECONDS, SAY_SECONDS_A_CHARACTER = 1.0, 0.06
 
 
+# The voice's own checks of a say (crates/voice say.rs parse_from), in its words.
+SAY_FIELDS = ("note", "text", "from", "sound", "clip", "recording", "cue")
+SAY_ONE_OF = "exactly one of note, text, from, sound, clip, recording and cue"
+SAY_WORDS = "note or text is 1 to 900 bytes, with no control characters"
+
+
 def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
-    """voice/say, answered once said, in a lamp's time; at once when the bridge is fast."""
-    text = request.get("text")
-    if not bridge.fast and isinstance(text, str):
-        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))
+    """voice/say as the voice answers it. A request without exactly one of its fields, or with
+    empty, long or control-character text, is refused in the voice's words. Otherwise it is said
+    in a lamp's time, or at once on a fast bridge."""
+    given = [field for field in SAY_FIELDS if request.get(field) is not None]
+    if len(given) != 1:
+        return {"outcome": "refused", "why": SAY_ONE_OF}
+    words = request[given[0]]
+    if given[0] in ("note", "text") and not (
+        isinstance(words, str) and words.strip() and len(words.encode()) <= 900
+        and not any(unicodedata.category(char) == "Cc" for char in words)
+    ):
+        return {"outcome": "refused", "why": SAY_WORDS}
+    if not bridge.fast and isinstance(words, str):
+        time.sleep(SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(words))
     return {"outcome": "spoken"}
 
 
@@ -700,6 +746,15 @@ _RADIANS_A_COUNT = 2 * math.pi / 4096
 _MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joint_states
 
 
+def _mark(request: Any) -> str:
+    """A refused move's mark, as lamp-body tells it with the drop (crates/body moves.rs mark):
+    FNV-1a over the datagram, here the request as the bridge passes it on (compact JSON), as hex."""
+    mark = 0xCBF29CE484222325
+    for byte in json.dumps(request, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode():
+        mark = ((mark ^ byte) * 0x100000001B3) % (1 << 64)
+    return f"{mark:016x}"
+
+
 class FakeBody:
     """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
@@ -711,7 +766,11 @@ class FakeBody:
     body/joint_states, expression/state and expression/sleep_claim (night-sleep on). Each takes a
     lamp's time (GESTURE_SECONDS, a move's frames, a folded lamp's stand first) unless the bridge,
     or ``fast``, is fast. Its body/limits, as a product lamp's today, name no gestures and no reach
-    unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH)."""
+    unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH). A move with a frame past a
+    joint's reach (body/limits' where it says one, else the product's, PRODUCT_REACH) is dropped as
+    it is read, as a lamp's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
+    lm sim played a yaw of 341 counts that a lamp refuses past 250). So is a gesture it hasn't:
+    body/limits' names, else the product's six (GESTURES)."""
 
     def __init__(
         self,
@@ -830,11 +889,19 @@ class FakeBody:
             self.asked.append(request)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
-        known = (self.bridge.kept.get("body/limits") or {}).get("gestures")
-        if request.get("gesture") is not None and known and name not in known:
-            # #9484 (first/kit-drop-why at 9582b16a8f): a name the body hasn't is dropped as it is
-            # read, at once, its message as the body's own test has it.
+        # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
+        # lm sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
+        # body's reason (first/kit-drop-why at 9582b16a8f).
+        known = (self.bridge.kept.get("body/limits") or {}).get("gestures") or GESTURES
+        if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
+            threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
+            return {"sent": True}
+        refused = self._refused(move) if isinstance(move, dict) and isinstance(name, str) else None
+        if refused is not None:
+            # Refused as it is read (lamp-body's Heard::Refused, #8999): told on body/gesture as a
+            # drop, why in the body's words, with its datagram's mark; body/mood took it all the same.
+            said = {"name": name, "state": "dropped", "why": f"dropped: {MOVE_REFUSED}: {refused}", "mark": _mark(request)}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
             return {"sent": True}
         if name and self.flood:
@@ -846,6 +913,45 @@ class FakeBody:
         elif name and not self.silent:
             threading.Thread(target=self._play, args=(name, request), daemon=True).start()
         return {"sent": True}
+
+    def _reach(self) -> list[tuple[int, int]]:
+        """How far a move may take each joint, (toward fewer counts, toward more) from standing, in a
+        move's order of joints: body/limits' reach where it says one, else the product's."""
+        limits = self.bridge.kept.get("body/limits")
+        said = {
+            joint.get("name"): joint.get("reach")
+            for joint in (limits.get("joints") or [] if isinstance(limits, dict) else [])
+            if isinstance(joint, dict)
+        }
+        product = dict(zip(JOINT_NAMES, PRODUCT_REACH))
+        reach = []
+        for joint in MOVE_JOINTS:
+            each = said.get(joint)
+            if isinstance(each, dict) and isinstance(each.get("low"), int) and isinstance(each.get("high"), int):
+                reach.append((each["low"], each["high"]))
+            else:
+                reach.append((product[joint], product[joint]))
+        return reach
+
+    def _refused(self, move: dict[str, Any]) -> str | None:
+        """Why the body refuses a move sent whole for its reach, as crates/body's check_reach says
+        it: the first frame (counted from the first, 0) that takes a joint (by its place in a
+        move's frames) farther than its reach on that side. None when it takes it, or the frames
+        aren't a move's (the body's other checks are move_request()'s, before anything is sent)."""
+        frames, reach = move.get("frames"), self._reach()
+        if not isinstance(frames, list):
+            return None
+        for at, frame in enumerate(frames[1:], start=1):
+            if not (isinstance(frame, list) and len(frame) == 5):
+                return None
+            for joint, offset in enumerate(frame):
+                if not isinstance(offset, int) or isinstance(offset, bool):
+                    return None
+                side = reach[joint][0] if offset < 0 else reach[joint][1]
+                if abs(offset) > side:
+                    whose = ", this lamp's yaw reach (--reach)" if joint == 2 else ", this lamp's reach"
+                    return f"move {json.dumps(move.get('name'))}: frame {at} takes joint {joint} {offset} counts, farther than {side}{whose}"
+        return None
 
     def _takes(self, name: str, request: dict[str, Any]) -> float:
         """How long the body plays it, a folded lamp's stand first: none when fast. What it plays
@@ -887,11 +993,134 @@ class FakeBody:
 # RING_REPEAT of them (about 4 s).
 BASE_LIGHT = {"on": True, "colour": "orange", "level": 2}
 RING_TICK, RING_REPEAT = 0.8, 5
-# The executive's one function the simulated lamp serves, as actions/tools says it.
-LIGHT_COLOUR_TOOL = {
-    "name": "light_colour",
-    "description": "Set my light to one of its ten colours.",
-    "parameters": {"type": "object", "properties": {"colour": {"type": "string", "enum": list(COLOURS)}}, "required": ["colour"]},
+# The executive's functions the simulated lamp serves, its light's seven, as actions/tools says
+# them on a lamp with a light (crates/actions lib.rs): their names, and what the voice's model is
+# told of each.
+LIGHT_TOOLS = [
+    {"name": "light_on", "description": "Switch your own light on, when someone asks for light and names no colour."},
+    {"name": "light_off", "description": "Switch your own light off."},
+    {
+        "name": "light_colour",
+        "description": (
+            "Your light can change colour: set your own light to one of its colours by name: white, warm (a warm "
+            "white), orange, yellow, red, pink, purple (violet), blue, cyan or green. White and warm are colours here, "
+            'not brightness: "make your light white" is white, and a bare "make it warm" or "warm light" is warm. For '
+            'a step from where it is, "warmer", "cooler", or a little, a bit, a touch or slightly warm(er) or cool(er), '
+            "use light_warmer or light_cooler."
+        ),
+        "parameters": {"type": "object", "properties": {"colour": {"type": "string", "enum": list(COLOURS)}}, "required": ["colour"]},
+    },
+    {
+        "name": "light_brighter",
+        "description": (
+            "Make your own light a step brighter, keeping its colour, when someone asks for more light or to turn the "
+            "light up. Not for white or whiter: white is a colour (light_colour, or light_cooler for a step). Not for "
+            '"turn yourself up": that is your voice (volume_up).'
+        ),
+    },
+    {
+        "name": "light_dimmer",
+        "description": (
+            "Make your own light a step dimmer, keeping its colour, when someone says it is too bright or harsh, or asks "
+            'for it softer, a touch softer, gentler or lower, or to turn the light down. "Softer" with nothing said of '
+            'your voice or sound is your light. Not for "turn yourself down": that is your voice (volume_down).'
+        ),
+    },
+    {
+        "name": "light_warmer",
+        "description": (
+            "Make your own light a step warmer in tone (white, then warm, then orange), keeping its brightness, when "
+            "someone asks for it warmer, cosier or more golden, or a little, a bit, a touch or slightly warm or warmer "
+            '("make the light a little warm" is a step). Only a bare "make it warm" or "warm light", or another colour '
+            "by name, is light_colour."
+        ),
+    },
+    {
+        "name": "light_cooler",
+        "description": (
+            "Make your own light a step cooler in tone (orange, then warm, then white), keeping its brightness, when "
+            "someone asks for it cooler, whiter, a cooler white, crisper or more like daylight, or a little, a bit, a "
+            'touch or slightly cool or cooler ("make the light a little cool" is a step). Only a bare "make it white" '
+            'or "white light", or another colour by name, is light_colour.'
+        ),
+    },
+]
+LIGHT_COLOUR_TOOL = LIGHT_TOOLS[2]
+# What the light's functions answer, as the executive says it (crates/actions light.rs): off is
+# never dark, the ring keeping a faint glow, and the answer says so; levels 1 to 5; the light's
+# warmth, coolest first.
+LIGHT_OFF_SAID = "My light is off. The faint glow that is left shows I am still listening."
+BRIGHTEST = 5
+WARMTH = ("white", "warm", "orange")
+Lit = tuple[dict[str, Any] | None, str]  # the light asked for (None: already so), and the answer
+
+
+def _spoken(colour: Any) -> Any:
+    """A colour as every answer says it: warm is a warm white."""
+    return "warm white" if colour == "warm" else colour
+
+
+def _light_on(now: dict[str, Any], covered: bool) -> Lit:
+    if now.get("on") and not covered:
+        return None, "My light is already on."
+    return {**now, "on": True}, f"My light is on, {_spoken(now.get('colour'))}."
+
+
+def _light_off(now: dict[str, Any], covered: bool) -> Lit:
+    if not now.get("on") and not covered:
+        return None, "My light is already off."
+    return {**now, "on": False}, LIGHT_OFF_SAID
+
+
+def _light_colour(now: dict[str, Any], colour: str, covered: bool) -> Lit:
+    if now.get("on") and now.get("colour") == colour and not covered:
+        return None, f"My light is already {_spoken(colour)}."
+    return {"on": True, "colour": colour, "level": now.get("level", 2)}, f"My light is {_spoken(colour)} now."
+
+
+def _light_brighter(now: dict[str, Any], covered: bool) -> Lit:
+    level = now.get("level", 2)
+    if not now.get("on"):  # asked for more light, the first thing is to have any
+        return {**now, "on": True}, f"My light is on, at level {level} of {BRIGHTEST}."
+    if level >= BRIGHTEST:
+        return (now, "My light is at its brightest.") if covered else (None, "My light is already at its brightest.")
+    return {**now, "level": level + 1}, f"My light is a step brighter, at level {level + 1} of {BRIGHTEST}."
+
+
+def _light_dimmer(now: dict[str, Any], covered: bool) -> Lit:
+    level = now.get("level", 2)
+    if not now.get("on"):
+        return (now, LIGHT_OFF_SAID) if covered else (None, "My light is already off.")
+    if level <= 1:  # the lowest level is not off: darkness is asked for by name
+        return (now, "My light is at its dimmest.") if covered else (
+            None, "My light is already at its dimmest. I can switch it off if you like.")
+    return {**now, "level": level - 1}, f"My light is a step dimmer, at level {level - 1} of {BRIGHTEST}."
+
+
+def _light_warmth(now: dict[str, Any], covered: bool, warmer: bool) -> Lit:
+    """A step along white, warm and orange, at its level; a colour off that scale becomes warm
+    (warmer) or white (cooler), said as a colour asked for."""
+    colour, (way, end) = now.get("colour"), (("warmer", "warm") if warmer else ("cooler", "cool"))
+    if colour in WARMTH:
+        at = WARMTH.index(colour) + (1 if warmer else -1)
+        step = WARMTH[at] if 0 <= at < len(WARMTH) else None
+    else:
+        step = "warm" if warmer else "white"
+    if step is None:
+        if now.get("on") and not covered:
+            return None, f"My light is already as {end} as it goes, {colour}."
+        return {**now, "on": True}, f"My light is on, as {end} as it goes, {colour}."
+    said = f"My light is a step {way}, from {_spoken(colour)} to {_spoken(step)}." if colour in WARMTH else f"My light is {_spoken(step)} now."
+    return {"on": True, "colour": step, "level": now.get("level", 2)}, said
+
+
+_LIGHT_STEPS: dict[str, Callable[[dict[str, Any], bool], Lit]] = {
+    "light_on": _light_on,
+    "light_off": _light_off,
+    "light_brighter": _light_brighter,
+    "light_dimmer": _light_dimmer,
+    "light_warmer": lambda now, covered: _light_warmth(now, covered, True),
+    "light_cooler": lambda now, covered: _light_warmth(now, covered, False),
 }
 
 
@@ -923,31 +1152,34 @@ class FakeRing:
         bridge.add_topic("light/drawn", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.on_publish.append(self._heard)
         bridge.add_service("actions/call", self._action)
-        bridge.add_service("actions/tools", lambda request: {"tools": [LIGHT_COLOUR_TOOL]})
+        bridge.add_service("actions/tools", lambda request: {"tools": [dict(tool) for tool in LIGHT_TOOLS]})
         if not self.fast:
             threading.Thread(target=self._showing, name="simulated ring", daemon=True).start()
 
     def _action(self, request: Any) -> dict[str, Any]:
         """actions/call as the lamp's executive answers it (crates/actions lib.rs and light.rs):
-        light_colour sets the person's own light (light/state), on, at its level, and says so;
-        anything else it can't do."""
+        the light's seven functions (light_on, light_off, light_colour, light_brighter,
+        light_dimmer, light_warmer, light_cooler) on the person's own light (light/state), each
+        answered in the executive's words, "already" so when nothing changes (never while a
+        program's light covers it); anything else, a step given arguments among it, it can't do
+        (a dry run, 3 Dec: the guide's light_off got "I can't do that." here)."""
         name = request.get("name") if isinstance(request, dict) else None
-        args = request.get("args", {}) if isinstance(request, dict) else None
-        if name != "light_colour":
+        args = request.get("args") if isinstance(request, dict) else None
+        colour = None
+        if name == "light_colour":
+            colour = args.get("colour") if isinstance(args, dict) and len(args) == 1 else None
+            if not isinstance(colour, str) or colour not in COLOURS:  # one word, and one of the ten
+                return {"ok": False, "error": "That is not a colour my light can show."}
+        elif name not in _LIGHT_STEPS or (isinstance(args, dict) and args):  # the steps take nothing
             return {"ok": False, "error": "I can't do that."}
-        colour = args.get("colour") if isinstance(args, dict) and len(args) == 1 else None
-        if colour not in COLOURS:  # one word, and one of the ten
-            return {"ok": False, "error": "That is not a colour my light can show."}
-        spoken = "warm white" if colour == "warm" else colour
         with self._lock:
-            base, shown = self.bridge.kept["light/state"], self._shown(self._now())
-            if base.get("on") and base.get("colour") == colour and shown is None:
-                return {"ok": True, "result": {"result": f"My light is already {spoken}."}}
-            base = {"on": True, "colour": colour, "level": base.get("level", 2)}
-        self.bridge.emit("light/state", base, keep=True)
-        if shown is None:  # a program's light covers it until given back
-            self.bridge.emit("light/drawn", base, keep=True)
-        return {"ok": True, "result": {"result": f"My light is {spoken} now."}}
+            now, covered = dict(self.bridge.kept["light/state"]), self._shown(self._now()) is not None
+            wanted, said = _light_colour(now, colour, covered) if colour is not None else _LIGHT_STEPS[name](now, covered)
+        if wanted is not None:
+            self.bridge.emit("light/state", wanted, keep=True)
+            if not covered:  # a program's light covers it until given back
+                self.bridge.emit("light/drawn", wanted, keep=True)
+        return {"ok": True, "result": {"result": said}}
 
     def _now(self) -> int:
         state = self.bridge.kept.get("expression/state")
@@ -1013,7 +1245,9 @@ AGENT_PACE = 1.0
 
 class FakeAgent:
     """think/slow as the bridge gives it (Builder #4's #9433, lampOS/dev/bridge/src/slow.rs at
-    0cd5ab1110; the shape accepted on #9419): the request is exactly {"task"}, the answer
+    0cd5ab1110; the shape accepted on #9419): the request is {"task"}, or {"task", "say": true or
+    false} (#9418's contract, 3 Dec: whether the lamp says the finished answer; each kept in
+    ``says``), the answer
     {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
     {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
@@ -1046,14 +1280,18 @@ class FakeAgent:
         self.other_store_first = other_store_first  # a store made again has its own task 42 too
         self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
         self.requests: list[Any] = []
+        self.says: list[bool] = []  # each task's say: whether the lamp is to say its answer
         bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
         bridge.add_service("think/slow", self._start)
 
     def _start(self, request: Any) -> dict[str, Any]:
         if self.bridge.record:
             self.requests.append(request)
-        if not isinstance(request, dict) or set(request) != {"task"}:
-            raise RuntimeError("expected {task: string}")
+        if not isinstance(request, dict) or "task" not in request or not set(request) <= {"task", "say"}:
+            raise RuntimeError("expected {task: string, say?: bool}")
+        if not isinstance(request.get("say", False), bool):
+            raise RuntimeError("say is true or false")
+        self.says.append(request.get("say", False))
         if EVENTS not in self.bridge.subscribed() and self.bridge.record:
             self.bridge.violations.append(f"think/slow called before subscribing to {EVENTS}")
         threading.Thread(target=self._work, daemon=True).start()
@@ -1146,10 +1384,13 @@ APP_KEPT_LINES = 200
 APP_LINE_BYTES = 16 * 1024
 APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN, APP_GONE_WITHIN = 1.0, 30.0, 30.0, 2.0, 1.0
 APP_DRAIN_WITHIN = 0.5
-# How an app is run: its entry as __main__, its folder and the lamp library first on its path
-# (python -I leaves out PYTHON* and the folder, as the bridge's own BOOT does).
+# How an app is run: its entry as __main__, its folder and the lamp library first on its path,
+# as the bridge's own BOOT does. python -I -S: neither PYTHON* nor the folder, nor this computer's
+# site-packages (pip, numpy: a lamp's Python, 3.11, has none of them, only the library the bridge
+# unpacks beside its apps); site's exit(), quit() and help(), which a lamp's Python has, put back.
 _APP_BOOT = (
-    "import runpy, sys\napp, lib, entry = sys.argv[1:4]\nsys.argv = [entry]\n"
+    "import runpy, site, sys\nsite.setquit(); site.setcopyright(); site.sethelper()\n"
+    "app, lib, entry = sys.argv[1:4]\nsys.argv = [entry]\n"
     "sys.path[:0] = [app, lib]\nrunpy.run_path(entry, run_name='__main__')\n"
 )
 
@@ -1161,7 +1402,9 @@ class SimApps:
     its files; restart "on-failure", unless given, or "always") and starts it, a redeploy
     replacing the version that ran; apps/start, apps/stop and apps/list answer with each one's
     {name, state, pid, started, restarts, last_exit}; apps/logs with its last 200 lines;
-    apps/remove with {name, removed}. Each runs as `python -I -u` in its folder, with
+    apps/remove with {name, removed}. Each runs as `python -I -S -u` in its folder, with only the
+    lamp library (lamp and its websockets, as the bridge unpacks them) on its path, never this
+    computer's packages (a dry run, 3 Dec: `import pip` worked here and fails on a lamp), with
     LAMP=127.0.0.1:<the simulated lamp's port> and LAMP_APP=<name>, in a process group of its own:
     its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
     out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
@@ -1324,15 +1567,31 @@ class SimApps:
             del app["kept"][:-APP_KEPT_LINES]
         self.bridge.emit(f"apps/{app['name']}/log", said)
 
+    def _library(self) -> Path:
+        """The lamp library alone, in a folder beside the apps, as the bridge unpacks it there
+        (<apps>/.python, which no app's name can be): lamp and the websockets it runs on, linked
+        from where this lamp runs; installed into site-packages, that folder held every package."""
+        folder = self.root / ".python"
+        if not folder.is_dir():
+            import websockets
+
+            folder.mkdir()
+            for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
+                try:
+                    (folder / package.name).symlink_to(package, target_is_directory=True)
+                except OSError:  # no symbolic links here: a copy
+                    shutil.copytree(package, folder / package.name, ignore=shutil.ignore_patterns("__pycache__"))
+        return folder
+
     def _start_now(self, app: dict[str, Any]) -> None:
         """Run it, under the lock: its own process group, LAMP the simulated lamp's."""
-        library = str(Path(__file__).resolve().parents[1])  # where this lamp comes from
+        library = str(self._library())
         folder = self.root / app["name"]
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
         env.update(LAMP=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
         try:
             process = subprocess.Popen(
-                [sys.executable, "-I", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
+                [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
                 cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=True,
             )

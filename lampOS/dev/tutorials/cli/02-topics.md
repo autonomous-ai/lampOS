@@ -2,27 +2,35 @@
 
 ## Background
 
-A topic carries JSON messages. A **latest** topic keeps its newest value for late listeners;
-an **event** topic keeps no history, so listen before the event happens.
+A topic carries JSON messages. A **latest** topic keeps its newest value for late listeners.
+An **event** topic keeps nothing: listen before it happens.
 
-Read one presence report. This is an example; your values will differ:
+Read one presence report:
 
-```console
-$ lm echo room/presence --once --timeout 2 --json
+```sh
+lm echo room/presence --once --timeout 2 --json
+```
+
+It prints:
+
+```text
 {"someone": false, "nobody_s": 4410}
 ```
 
-A kept value can be old. `--once` ends after one message; a timeout is a failure, not a reading.
-To watch continuously, run `lm echo room/presence` and press Ctrl-C to stop.
+To watch every report, run `lm echo room/presence`. Ctrl-C stops it.
 
-Measure incoming joint reports:
+Measure how often the joints report, each second for 3 seconds:
 
-```console
-$ lm hz body/joint_states --seconds 3
-average rate: 12.50 a second (window: 13)
+```sh
+lm hz body/joint_states --seconds 3
 ```
 
-Expected: rate lines about once a second. Rates and window sizes vary; `no new messages`
-means none arrived during that interval, not that the lamp is disconnected.
+It prints:
+
+```text
+average rate: 12.50 a second (window: 13)
+average rate: 12.50 a second (window: 25)
+average rate: 12.50 a second (window: 38)
+```
 
 Next → [Call services](03-services.md)

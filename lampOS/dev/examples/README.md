@@ -1,50 +1,41 @@
 # Small programs
 
-Five programs, one idea each. For complete projects, see [Part 4: Build full programs](../README.md#part-4-build-full-programs).
+Six programs, one idea each.
 
 ## Run one
 
-Follow the [start page’s setup](../README.md#1-set-up). Keep that environment active,
-set `LAMP` to your lamp’s address, and run one program at a time from this folder.
-Use an awake, standing lamp with clear space; keep privacy settings unchanged.
+[Set up](../README.md#1-set-up) and set `LAMP`. Run one program at a time from this folder, on an
+awake, standing lamp with clear space around it.
 
 | Program | Run | What to expect |
 |---|---|---|
-| [Look this way](turn_to_face.py) | `python turn_to_face.py` | Follow one nearby face after three agreeing observations; clear the gaze on loss or exit while connected. |
-| [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second yaw/arm gesture; wait up to 20 seconds for completion. Reuse the name `kit-curious`. |
-| [Light that listens](sound_light.py) | `python sound_light.py` | Smooth room loudness into brightness levels 1–3, preserving colour and ignoring the lamp’s own voice. |
-| [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | A six-second demo: continuous presence, one nod request, then a stretch invitation. Omit the flag for 50 minutes. |
-| [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Record one minute of presence/joint payloads. Then run `python record_replay.py replay minute.json`. |
+| [Look this way](turn_to_face.py) | `python turn_to_face.py` | It turns to follow one nearby face. |
+| [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second look to each side. |
+| [Light that listens](sound_light.py) | `python sound_light.py` | Room loudness sets brightness 1–3. Your colour stays. |
+| [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | After 6 seconds at the desk: a nod and a spoken stretch invitation. Without the flag: 50 minutes. |
+| [Knock for a thought](knock_thought.py) | `python knock_thought.py` | Knock once. It asks for purple light, then warm light while it says a short thought. It rests for 20 seconds. |
+| [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Records a minute of presence and joints. Replay it: `python record_replay.py replay minute.json`. |
 
-Not Python? [hello.mjs](hello.mjs) is a whole program in Node with no packages (`node hello.mjs`):
-it lists, listens, says hello and publishes over [the bridge's wire](../reference/wire.md).
-
-Want a welcome, a clap switch or a spoken agent answer? Use
-[Hello nod](../showcase/hello-nod/README.md),
-[Clap twice for light](../showcase/clap-light/README.md) or
-[Plan my evening](../showcase/plan-evening/README.md).
+Not Python? [hello.mjs](hello.mjs) says hello and nods over [the bridge's wire](../reference/wire.md),
+from Node 22 or newer with no packages: `node hello.mjs`.
 
 ## Know the limits
 
-- **Motion:** a folded lamp may stand first or drop a move; gaze does not stand it up.
-  Stop on refusal, inspect the reason and do not retry automatically or disable the guard.
-  The body’s completion report is separate from observing actual movement.
-- **Light:** `sound_light` changes the lasting setting. Before its next brightness change,
-  it checks for another writer and stops if the setting differs. On exit it restores the
-  starting setting only while connected and still matching its last command. This is best
-  effort; a killed process or disconnect can leave the changed setting.
-- **Presence:** gaps, unknown samples and dropped messages reset the nudge’s dwell.
-  Presence is not identity or posture. Speech already submitted may continue after departure;
-  avoid running this beside another stretch reminder.
-- **Recording:** use a fresh filename; overwrite is refused. Optional topic names follow it,
-  for example `python record_replay.py record light.json light/state`. Files are limited to
-  1 MiB and 10,000 messages. Replay validates the whole file, then publishes once at 1× under
-  `demo/replay/`, never onto the original sensor/actuator topics. Watch those demo topics in
-  Mirror. Receipt times and retained startup values are recorded; source age and upstream loss
-  are not reconstructed. Keep recordings local.
+- **Light:** `sound_light` changes your saved light. It stops if something else changes the light,
+  and restores yours on exit while still connected.
+- **Recording:** use a new filename; it won't overwrite. To record other topics, name them after the
+  filename: `python record_replay.py record light.json light/state`. Replay publishes under
+  `demo/replay/`, never on the original topics. Watch them in Mirror.
+- **Silence:** the face follower and room-loudness program stop when their input goes silent.
 
-Ctrl-C stops local work; it does not retract submitted speech or motion. Face and sound
-programs also stop when their input goes silent. Nothing retries actuator requests automatically.
+Try Knock for a thought on `lm sim`. With the program running, send a knock from a second terminal:
+
+```sh
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+```
+
+Other sharp sounds can count as knocks. The light gives way to the lamp's conversation.
+If think fast fails or takes more than five seconds, it uses a short fallback line.
 
 ## Check locally
 
@@ -56,7 +47,4 @@ python -m pytest -q lampOS/dev/examples/tests
 python -m compileall -q lampOS/dev/examples
 ```
 
-Tests use the real Python client with a local fake bridge and deterministic clocks.
-They cover refusal, loss, cleanup, units and bounded recording/replay; they do not establish
-physical movement, acoustic timing or a 50-minute device run. If the SDK is in another checkout,
-set `LAMP_PYTHON_SOURCE` to its `lampOS/dev/python` directory.
+No lamp needed: the tests use a fake bridge.

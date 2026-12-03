@@ -2,13 +2,12 @@
 
 ## Background
 
-`lamp.think_slow` hands a task to the lamp's agent, OpenClaw or Hermes, which can use tools.
-It works for seconds to minutes, then answers; `on_step` gets its steps, where the lamp sends them.
+`lamp.think_slow` gives a task to the lamp's agent, OpenClaw or Hermes, which can use tools.
+It answers in seconds to minutes. `on_step` gets each step the agent sends.
 
 ## Before you start
 
-Finish [Think fast](08-think-fast.md). The lamp needs an agent, picked in the app;
-[Think slow](cli/07-think-slow.md) in Part 1 says which one yours has.
+Finish [Think fast](08-think-fast.md). The lamp needs an agent, picked in the app.
 
 ## Follow the answer
 
@@ -41,9 +40,9 @@ Step: <agent progress text>
 Final: <final answer>
 ```
 
-Those steps are `lm sim`'s: it prints three, then `Final: Sunny tomorrow, 24 C.` A lamp as shipped
-sends no steps, so there you see only `Final:` and the answer, which it may also say aloud.
-
-Ctrl-C or the timeout ends your wait, not the task: don't send it again.
+`lm sim` prints three steps, then `Final: Sunny tomorrow, 24 C.`
+A shipped lamp sends no steps: you see only `Final:`.
+Add `say=True` to have the lamp say it, at a quiet moment with someone there.
+Ctrl-C or the timeout ends your wait, not the agent's task.
 
 Next → [Part 4: Build full programs](../README.md#part-4-build-full-programs)

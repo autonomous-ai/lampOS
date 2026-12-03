@@ -220,6 +220,58 @@ reference are Builder #3's.
   character Rust's `is_control` calls a control) go to the body as its arbitration reads them;
   `lm move --priority/--source` too. A wait with a source takes no event that names another
   source. Why a move dropped is read within the move's own time.
+- **The owner's walk through the guide (0.1.48, 3 Dec evening):** `lamp.think_fast(..., say=True)` and
+  `lm fast --say` have the lamp say the answer, word for word through voice/say, once it is had
+  (a say not made is a warning in the library, exit 1 in lm); by default nothing is said.
+  `lamp.think_slow(..., say=True)` and `lm slow --say` send think/slow's `say: true` (#9418's
+  {task, say?} contract: the lamp says the finished answer as its task news does, at a quiet
+  moment with someone there), only when asked; a bridge from before it refuses the field
+  ("expected {task: string}") before handing anything over, and the task goes again as
+  {task}, its lamp saying the answer anyway; `lm slow` notes that a lamp from before the 3 Dec
+  evening build says it, --say or not. lm sim's agent takes `say` and keeps each in
+  `FakeAgent.says`. A command that takes nothing else takes the lamp plainly (`lm doctor
+  lamp-340d`: doctor, mirror, ls, apps, skill ls, as find and forward did), two lamps said a
+  usage error. `lm skill ls` says in a line that it lists skills pushed from a laptop, not the
+  lamp's own. `lm call skills`, a group, lists its services and how to call one. `lm doctor` on
+  a Mac under tmux or SSH (TMUX, SSH_CONNECTION, SSH_TTY) with No route to host gives the SSH
+  tunnel (`ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>`, then LAMP=127.0.0.1:8765); the
+  tests run as a shell under neither.
+- **lm sim as a lamp, and #9566's holds (0.1.49, 3 Dec night):** the simulated body refuses a move
+  past the product's reach (counts each side of standing: yaw 250, shoulder and elbow 350, head
+  roll and pitch 200; `PRODUCT_REACH`, crates/body moves::FARTHEST), dropped as it is read in the
+  body's words (`a move this body cannot play: move "far": frame 1 takes joint 2 341 counts,
+  farther than 250, this lamp's yaw reach (--reach)`). lm sim runs a deployed program as
+  `python -I -S` with only the lamp library (lamp and its websockets, linked into `.python`) on
+  its path, site's `exit()` put back. `lm skill` on lm sim says it runs no Physical Skills. Its
+  pages have one Content-Type. Its actions/call serves the light's seven functions in the
+  executive's words (light.rs), and actions/tools lists them. A forked process keeps what the
+  library holds per process (`client._Process`: the run's nonce, lights' numbers, connections,
+  the owner and default locks) apart, found by pid where used, never in a fork callback: its
+  lights take claims of their own; a parent's connection used there raises NotConnected saying
+  whose it is, `closed` is True there and `close()` only lets go of its socket's descriptor; its
+  `lamp.connect()` makes its own default. Silent think slow sends `say: false`; refused by a
+  bridge's old parser ("expected {task: string}", exactly), it goes again as {task}, a
+  `lamp.LampWarning` (in lm slow, a first `note:` line or `{"note"}`) said before; nothing else
+  is resent. The tunnel hint keeps the lamp's own port.
+- **The simulated lamp in 3D (0.1.50, 3 Dec night):** the wheel carries Mirror's pages as
+  `lamp/mirror`, copied from `dev/mirror/dist` at build time (`setup.py`), not kept in `src/lamp`,
+  which the bridge builds into every lamp. `lm sim` serves them unless `--mirror DIR`, so
+  `lm mirror` shows the lamp in 3D with no clone. Its body says `body/joint_states` 12.5 times a
+  second, moving through each gesture and move. A Mirror change takes a new library version.
+- **Mac 3 test drivers (0.1.50, 3 Dec night):** lm sim's body drops a gesture it doesn't have, with
+  the body's reason. Its voice refuses a say as the voice does: exactly one of note, text, from,
+  sound, clip, recording and cue; text 1 to 900 bytes. Its bridge answers an unknown channel, a
+  subscription id in use and an unknown service in lamp-bridge's words. `lm echo --seconds` ends
+  after that long. `lm sim --drop` drops every gesture and move, to test a program's
+  `except lamp.ServiceError`.
+- **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
+  lamp's library (serverInfo's `library_version`, else its /pip/ wheel's name, as `lm doctor`
+  reads it) is older than this one, `lamp.deploy` and `lm deploy` send this library's package and
+  the websockets it runs on (their .py files, about 1 MB) in the program's folder, which the
+  bridge's BOOT puts on sys.path before its own library (`sys.path[:0] = [app, lib]`, since
+  the bridge's first apps, 2 Dec), so the program imports them; not with a program that has a `lamp` or
+  `websockets` folder of its own, nor past 5 MiB, and `lm deploy` says which in one line. A lamp
+  that says nothing of its library (lm sim) gets the program alone.
 - **Deploy:** `lamp.deploy(path, name=None, entry=None)` sends a file, or a folder's plain files
   (not hidden ones, `__pycache__`, `.pyc`, links or pipes), each read once with the 5 MiB counted
   in the bytes read, as `{name, entry, files: {path: base64}}` to `apps/deploy`, then

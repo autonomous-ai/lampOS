@@ -1718,6 +1718,22 @@ idea of [memory-tiers](memory-tiers.md), adapted), `session_open` fills the
 note with preferences and kept facts first, in at most 600 bytes, then the
 rest as before under the same cap, from the same candidates
 ([the rule](memory-days.md#request-contract)). An older memory refuses it.
+With `"rich":true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, on in the
+product unit), a known person's session note may be up to `max_bytes` (the voice's
+`LAMP_MEMORY_NOTE_BYTES`, default 16,384, at most 32,768, on the second
+route; the room's, and the person's on the Live route, stay 1,200, within
+Gemini's 16,384-byte instruction; the second route then sizes what it tells
+after its steady prompt by its own 65,536 bytes, `SECOND_TOLD_BYTES`) and carries their summary in its own `"summary"` field (their latest
+weekly chapter, else their newest talk note, at most 8,192 bytes), told as
+background and never listed; every note's facts are ranked promises and
+dated first, then kind weight times recency, at most 20 (so the room's and
+the person's leave the voice's 64 sources room for recalls); the voice reads
+the open's answer to four times the cap and 4 KB
+([the rule](memory-days.md#opt-in-voice-client-task-29)). Absent, the note
+is unchanged byte for byte; an older memory refuses it and the session has
+no note. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
+never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
+owner keep the owner's ("Second route context scope"; S5).
 With `"role":true` (the voice's `LAMP_MEMORY_ROLE`), `session_open` also
 answers the known person's role (`"role"`, a name or null); `role_set_session` and
 `role_end_session` keep and end it ([the rule](memory-days.md#request-contract)).
@@ -1776,8 +1792,9 @@ With the voice's `LAMP_MEMORY_WEEKLY_CHAPTERS=on` beside
 owner's yes on 16 Nov, C109), the night thread also writes one
 short chapter (at most 600 bytes) of each known person's week, once, the first
 night after the week ends, from the items the nightly pass kept that week
-(`weekly_prepare`, `weekly_apply`). A chapter is never in the session note:
-only a known person's own recall naming a day or a span ("what did we talk
+(`weekly_prepare`, `weekly_apply`). A chapter is never in the session note
+(but as a known person's summary in a `rich` one, `LAMP_MEMORY_NOTE_RICH`,
+#9389, on in the product unit): only a known person's own recall naming a day or a span ("what did we talk
 about last week") is told at most two of their chapters (`chapters`). Never
 the room's; a forget of anything under it, forget everything and forgetting
 the person take it; it closes 90 days after its week. Rules and limits:
@@ -2678,6 +2695,43 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     forms, a yes to an offer and to none, a yes after a second offer, a no,
     a yes after a no and a second offer, a correction after a yes);
     `remember::tests` for the observation pass's bare answers, on and off.
+- **A keep's relative day words get their date** (#9377,
+  `LAMP_KEEP_DATES=on`, both voice routes and both clients; off unless
+  set). "Remember I have a doctor's appointment tomorrow" was kept as
+  said, so days later the lamp still spoke of "tomorrow". With the switch,
+  every `remember`'s text, as `remember::request` sends it (the one place
+  a keep's text is written from, on either memory), goes through
+  `remember::dates::keep_text`: each clear relative day word keeps its
+  words and gains its date in parentheses, from the lamp's local day at
+  the moment it is kept (`wall_ms` in `wall_zone`, the system zone), in
+  the phrase's own language: "tomorrow (Thu 3 Dec)", "next week (Mon 7
+  Dec–Sun 13 Dec)", "ngày mai (thứ Năm 3/12)", "thứ sáu tuần sau (thứ
+  Sáu 11/12)".
+  - **Dated:** today, tonight, tomorrow, the day after tomorrow,
+    yesterday; "this", "next" or "on" before a weekday; this weekend; next
+    week. Hôm nay, tối nay, ngày mai; a bare lower-case "mai" only in a
+    clear time position: after sáng/trưa/chiều/tối/đêm, or before a
+    speaker's pronoun (tôi, mình, em, chị, con, ...) or nhé/nha, and never
+    after a name marker (chị, bạn, với, của, cho, ...), since speech-to-text
+    writes the name Mai in lower case too; "mai mốt" (some day) and "mai
+    đi ..." stay as said (`dates::mai_is_tomorrow`); ngày kia, hôm qua;
+    "thứ hai" to "thứ bảy" and "chủ nhật" with
+    "tuần sau", "tuần tới", "tuần này" or "này" after them, or "vào"
+    before them (alone "thứ hai" is also "second"); cuối tuần này; tuần
+    sau, tuần tới, tuần này. "this <weekday>" is today or within 6 days
+    on, "on <weekday>" and "vào <thứ>" 1 to 7 days on, "next <weekday>"
+    8 to 14 days on (as `on::names_the_day` reads a kept fact's `on`); a
+    week is Monday to Sunday.
+  - **Left as said:** unclear words (soon, later, some day, sắp, lát
+    nữa), a word already followed by "(", a keep with none, and a "this",
+    "on" or "vào" weekday in a line with a past word (went, last, met, đã,
+    rồi, trước: "went to the dentist on Friday" is no coming Friday). Off,
+    the text is byte for byte as before. With the switch a kept thing is
+    shown to the session in its dated words, as the store has it, so a
+    correction or a "said again" matches it.
+  - Tests: `remember::dates::tests` (the English and Vietnamese table for
+    Wednesday 2 December 2026 at UTC+7, the unchanged lines, off, and the
+    lamp's local day against UTC).
 - **A note for each new session.** Every session is told that it has a
   memory and when to consult it ("when someone asks about an earlier
   conversation, or about something they told you before that you do not
@@ -5489,7 +5543,17 @@ request's scope alone (`Thread::recall_for`/`recent_for`): a person's
 exchanges for that person, the room's for a room request, never the sticky
 session owner's or those of whoever is in view when the chat begins. The Days
 note is asked for that scope and asked again when the scope differs from the
-previous turn's. A request revoked while its context was built is not asked.
+previous turn's. With `LAMP_PRIVATE_ROOM` off, a scope from a name the eyes
+hold (`LAMP_FACE_STICKY`'s held mark, the scope's `eyes_held`, not every
+sticky scope) is told the room's note, never the person's (`ScopeSnapshot::note_person`, in
+`Sessions::whose_note`, `Ahead::begin` and the context's take): a name the
+eyes hold never carries its person's note, rich or not (S5 on Alex, 3 Dec:
+a guest's face in the owner's place, the owner's name held, was told the
+owner's note and said their kept secret with no call). With
+`LAMP_PRIVATE_ROOM` on (the product, First's ruling on #7570: whoever speaks
+is the owner) it keeps its person's note: S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added. The lamp's own lines
+to its owner (#9373's `LAMP_LAMP_LINES_OWNER`, sticky, no one's face in it) keep the
+owner's note. Its exchanges and recall are still the scope's person's. A request revoked while its context was built is not asked.
 A held line's one round for `reports_stop` (with `LAMP_REPORTS=on`) is told
 for its admitted scope in the same way (`told`), never for the sticky session
 owner (Second's P2 on #1925). The unscoped builder is used only for a request
@@ -5715,8 +5779,9 @@ with the conversation's bounds instead of 12 s (`memory_scope::Gap::no_face`):
 up to 30 s past the face's last fresh sighting (`NO_FACE_SEEN`, the eyes'
 `GONE_AFTER`) and 2 min past the lamp's last answer to them (`NO_FACE_QUIET`),
 whichever ends first, never renewed. Under the plan's single-user decision
-the held line is theirs, `ScopeSnapshot::sticky`: their memory is read, a
-keep is kept and the exchange is journalled as theirs. The accepted risk, as
+the held line is theirs, `ScopeSnapshot::sticky`: their memory is read (its
+note theirs, the room's only when the held line's name was one the eyes
+hold, S5), a keep is kept and the exchange is journalled as theirs. The accepted risk, as
 the plan states it: someone off camera in that window is answered from the
 person's memory. It still runs no forget of any kind, correction, rule or
 yes, and is never the owner present or alone ("A name the eyes hold"). Any
@@ -5740,7 +5805,10 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   single-item yes (#5627) included (`second_provider::one_face_refused`,
   `ScopeLease::sticky_held`, `tools`); only undoing the line's own keep runs.
   Nothing is asked about it, and no face or voice check is added to any
-  confirmation. Narrowed to the room, nothing of this is left.
+  confirmation. Narrowed to the room, nothing of this is left. Its memory
+  note, though, is the room's, never theirs, with `LAMP_PRIVATE_ROOM` off: a
+  name the eyes hold (`ScopeSnapshot::note_person`, S5; "Second route
+  context scope").
 - **Never the owner present or alone.** A sticky line, from the mark or the
   no-face hold, has no owner in `services::owner_among`. While the mark is
   fresh, the checks
