@@ -9930,6 +9930,7 @@ mod tests {
                             why: None,
                             by: None,
                             mark: None,
+                            reason: None,
                         },
                     )
                     .unwrap();

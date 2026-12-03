@@ -158,12 +158,25 @@ pub const LIMITS_EVERY: Duration = Duration::from_secs(10);
 /// to the body's own bounds for the pose it is in.
 /// With the app's reach (`app`, #8983) on a lamp that stands, the shoulder's and the elbow's bounds are that reach
 /// around the stand, and the head's pitch's widen to it around the stand's pitch: what a computer's hold now takes.
+/// Each joint's `reach` is what a move may take it from the pose: the app's reach as a move begins, where the body takes
+/// it, else `taken`, what a move sent is held to as the body takes it (`moves::admission_reach`), left out where that is
+/// [`crate::moves::Reach::ANY`] (nothing but the bounds holds a move) or unknown.
 pub fn body_limits(
     limits: &Limits,
     standing: Option<&Standing>,
     home: [u16; 3],
     app: Option<crate::moves::Reach>,
+    taken: Option<crate::moves::Reach>,
+    gestures: &[String],
 ) -> BodyLimits {
+    let moves = app.or(taken.filter(|reach| *reach != crate::moves::Reach::ANY));
+    // Its reach by `moves::Reach`'s order: pitch, roll, yaw, shoulder, elbow.
+    let reach = |index: usize| {
+        moves.map(|reach| lamp_msgs::JointReach {
+            low: reach.low[index],
+            high: reach.high[index],
+        })
+    };
     let [pitch, roll, yaw] = home;
     let around = |at: u16, less: f32, more: f32| {
         let at = f32::from(at);
@@ -197,23 +210,32 @@ pub fn body_limits(
         pitch_least = pitch_least.min(up.pose[0].saturating_sub(reach.low[0]));
         pitch_most = pitch_most.max(up.pose[0].saturating_add(reach.high[0]).min(4_095));
     }
-    let joint = |name: &str, (min, max): (u16, u16), home, folded, stand| JointLimits {
+    let joint = |name: &str, (min, max): (u16, u16), home, folded, stand, reach| JointLimits {
         name: name.to_owned(),
         min,
         max,
         home,
         folded,
         stand,
+        reach,
     };
     BodyLimits {
         joints: vec![
-            joint(JOINTS[0], (yaw_least, yaw_most), Some(yaw), None, None),
+            joint(
+                JOINTS[0],
+                (yaw_least, yaw_most),
+                Some(yaw),
+                None,
+                None,
+                reach(2),
+            ),
             joint(
                 JOINTS[1],
                 arm[0],
                 None,
                 standing.map(|up| up.folded[0]),
                 standing.map(|up| up.pose[3]),
+                reach(3),
             ),
             joint(
                 JOINTS[2],
@@ -221,14 +243,23 @@ pub fn body_limits(
                 None,
                 standing.map(|up| up.folded[1]),
                 standing.map(|up| up.pose[4]),
+                reach(4),
             ),
-            joint(JOINTS[3], (roll_least, roll_most), Some(roll), None, None),
+            joint(
+                JOINTS[3],
+                (roll_least, roll_most),
+                Some(roll),
+                None,
+                None,
+                reach(1),
+            ),
             joint(
                 JOINTS[4],
                 (pitch_least, pitch_most),
                 Some(pitch),
                 None,
                 None,
+                reach(0),
             ),
         ],
         speed: f64::from(limits.speed),
@@ -237,6 +268,7 @@ pub fn body_limits(
         heat_stop: limits.temperature,
         stands: standing.is_some(),
         app_reach: app.is_some(),
+        gestures: gestures.to_vec(),
     }
 }
 
@@ -563,7 +595,7 @@ enum Out {
     /// A step, whether the lamp is paused, and when the body saw it.
     Step(Glimpse, bool, Instant),
     /// The body's limits and pose to stand in, for `body/limits`.
-    Bounds(Box<(Limits, Option<Standing>)>),
+    Bounds(Box<(Limits, Option<Standing>, crate::moves::Reach, Vec<String>)>),
     Stopped(Diagnostic),
     Gesture(BodyGesture),
 }
@@ -762,9 +794,30 @@ pub fn tell(
     tell_told(&news, step, bus, false, journal);
 }
 
+/// Why a gesture asked by a name this body doesn't have is dropped, its
+/// `reason` on `body/gesture` (#9484); the journal says the datagram, `not a
+/// mood or a gesture this body has`.
+pub const UNKNOWN_GESTURE: &str = "not a gesture this body has";
+
+/// A drop's or an end's fate (`dropped: a hand holds it`, `ended: by a
+/// hand`) in plain words, for `body/gesture`'s `reason`: `a hand holds it`,
+/// `ended by a hand`; an end by no one, what ended it (`replaced by a newer
+/// motion`).
+pub fn reason(fate: &str) -> String {
+    if let Some(why) = fate.strip_prefix("dropped: ") {
+        return why.to_owned();
+    }
+    match fate.strip_prefix("ended: ") {
+        Some(by) if by.starts_with("by ") => format!("ended {by}"),
+        Some(what) => what.to_owned(),
+        None => fate.to_owned(),
+    }
+}
+
 /// The same, and with `telling` (`lamp-body --arbitration on`, #940), a
 /// drop or an end on `body/gesture` also says whose it was, why, and who
-/// holds the body; without it, the message is as it always was.
+/// holds the body; without it, the message is as it always was. Either
+/// way a drop or an end says its `reason` ([`reason`]), last, for the kit.
 pub fn tell_told(
     news: &[ToldNews],
     step: u64,
@@ -779,10 +832,11 @@ pub fn tell_told(
             GestureState::Dropped => {}
         }
         if let Some(bus) = bus.as_deref_mut() {
+            let said = why.map(reason);
             if telling {
-                bus.gesture_told(name, *state, *why, *told);
+                bus.gesture_marked(name, *state, *why, *told, None, said.as_deref());
             } else {
-                bus.gesture(name, *state);
+                bus.gesture_marked(name, *state, None, Told::default(), None, said.as_deref());
             }
         }
     }
@@ -825,7 +879,7 @@ struct Publishing {
     resisted_in_all: u32,
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
-    bounds: Option<(Limits, Option<Standing>)>,
+    bounds: Option<(Limits, Option<Standing>, crate::moves::Reach, Vec<String>)>,
     limits_said: Option<Instant>,
     /// `lamp/did`, only under [`DID_ENVIRONMENT`], with when one was last told
     /// and how many the cap let go.
@@ -926,12 +980,20 @@ impl Publishing {
 
     fn step(&mut self, glimpse: &Glimpse, paused: bool, seen: Instant) {
         let now = Instant::now();
-        if let (Some((limits, standing)), Some(home)) = (&self.bounds, glimpse.home)
+        if let (Some((limits, standing, taken, gestures)), Some(home)) =
+            (&self.bounds, glimpse.home)
             && self
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
+            let said = body_limits(
+                limits,
+                standing.as_ref(),
+                home,
+                glimpse.app_reach,
+                Some(*taken),
+                gestures,
+            );
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);
@@ -972,7 +1034,7 @@ impl Publishing {
                 publishing
                     .bounds
                     .as_ref()
-                    .map_or(crate::body::Standing::TEMPERATURE, |(limits, _)| {
+                    .map_or(crate::body::Standing::TEMPERATURE, |(limits, ..)| {
                         limits.temperature
                     }),
             );
@@ -1071,11 +1133,20 @@ impl BusOut {
     }
 
     /// The body's own limits and pose to stand in, said on `body/limits`
-    /// once home is found and every [`LIMITS_EVERY`] after.
-    pub fn limits(&mut self, limits: Limits, standing: Option<Standing>) {
+    /// once home is found and every [`LIMITS_EVERY`] after, with `taken`,
+    /// what a move sent is held to as the body takes it
+    /// (`moves::admission_reach`), each joint's `reach`, and the names it
+    /// plays as gestures.
+    pub fn limits(
+        &mut self,
+        limits: Limits,
+        standing: Option<Standing>,
+        taken: crate::moves::Reach,
+        gestures: Vec<String>,
+    ) {
         let _ = self
             .steps
-            .try_send(Out::Bounds(Box::new((limits, standing))));
+            .try_send(Out::Bounds(Box::new((limits, standing, taken, gestures))));
     }
 
     /// What became of a gesture, for `body/gesture`: passed on whatever the
@@ -1088,14 +1159,39 @@ impl BusOut {
     /// The same, saying whose it was, why and who holds the body, each
     /// when known (#940).
     pub fn gesture_told(&mut self, name: &str, state: GestureState, why: Option<&str>, told: Told) {
-        self.gesture_marked(name, state, why, told, None);
+        self.gesture_marked(name, state, why, told, None, None);
     }
 
     /// A move refused as it was read, dropped with why and its datagram's
     /// mark ([`crate::moves::mark`]), so lamp-control knows which of its
     /// sends it was (#8999).
+    /// A gesture asked by a name this body doesn't have, dropped as it was
+    /// read (#9484): said `dropped` with its `reason`, [`UNKNOWN_GESTURE`],
+    /// and with `telling` (`--arbitration on`) its why, as any drop, so its
+    /// asker isn't left waiting for a gesture that never begins.
+    pub fn gesture_unknown(&mut self, name: &str, telling: bool) {
+        let why = format!("dropped: {UNKNOWN_GESTURE}");
+        let why = telling.then_some(why.as_str());
+        self.gesture_marked(
+            name,
+            GestureState::Dropped,
+            why,
+            Told::default(),
+            None,
+            Some(UNKNOWN_GESTURE),
+        );
+    }
+
     pub fn gesture_refused(&mut self, name: &str, why: &str, told: Told, mark: &str) {
-        self.gesture_marked(name, GestureState::Dropped, Some(why), told, Some(mark));
+        let said = reason(why);
+        self.gesture_marked(
+            name,
+            GestureState::Dropped,
+            Some(why),
+            told,
+            Some(mark),
+            Some(&said),
+        );
     }
 
     fn gesture_marked(
@@ -1105,6 +1201,7 @@ impl BusOut {
         why: Option<&str>,
         told: Told,
         mark: Option<&str>,
+        reason: Option<&str>,
     ) {
         let gesture = BodyGesture {
             name: name.to_owned(),
@@ -1113,6 +1210,7 @@ impl BusOut {
             why: why.map(str::to_owned),
             by: told.by.map(|by| by.as_str().to_owned()),
             mark: mark.map(str::to_owned),
+            reason: reason.map(str::to_owned),
         };
         if self.steps.try_send(Out::Gesture(gesture)).is_err() {
             self.gestures_let_go += 1;
@@ -1163,7 +1261,7 @@ mod tests {
     fn the_body_says_each_joints_bounds_and_poses_from_its_own_limits() {
         // A folded lamp found at pitch 2000, roll 2044, yaw 2015.
         let limits = Limits::FOLDED;
-        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None);
+        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None, None, &[]);
         said.check().unwrap();
         let names: Vec<&str> = said
             .joints
@@ -1194,7 +1292,7 @@ mod tests {
             (69, 69)
         );
         // A pitch home near the window's edge is cut to the window.
-        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None);
+        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None, None, &[]);
         assert_eq!((edge.joints[4].min, edge.joints[4].max), (1_740, 1_765));
     }
 
@@ -1214,6 +1312,8 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             None,
+            None,
+            &[],
         );
         said.check().unwrap();
         assert!(said.stands);
@@ -1249,6 +1349,8 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             Some(reach),
+            Some(crate::moves::Reach::ANY),
+            &[],
         );
         said.check().unwrap();
         assert!(said.app_reach);
@@ -1272,6 +1374,8 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             None,
+            None,
+            &[],
         );
         assert!(!before.app_reach);
         assert!(
@@ -1280,6 +1384,68 @@ mod tests {
                 .get("app_reach")
                 .is_none()
         );
+    }
+
+    /// Each joint says how far a move may take it from the pose: today's
+    /// reach, in `moves::Reach`'s order mapped to the joints'; the app's reach
+    /// where the body takes it; none where nothing but the bounds holds a
+    /// move, or where it isn't known.
+    #[test]
+    fn the_body_limits_say_what_a_move_is_held_to() {
+        let reaches = |said: &BodyLimits| -> Vec<Option<(u16, u16)>> {
+            said.joints
+                .iter()
+                .map(|joint| joint.reach.map(|reach| (reach.low, reach.high)))
+                .collect()
+        };
+        let home = [2_000, 2_044, 2_044];
+        let today = crate::moves::Reach::today(250);
+        let said = body_limits(&Limits::FOLDED, None, home, None, Some(today), &[]);
+        said.check().unwrap();
+        // Yaw, shoulder, elbow, roll, pitch.
+        assert_eq!(
+            reaches(&said),
+            [
+                Some((250, 250)),
+                Some((350, 350)),
+                Some((350, 350)),
+                Some((200, 200)),
+                Some((200, 200)),
+            ]
+        );
+        let json = serde_json::to_value(&said).unwrap();
+        assert_eq!(
+            json["joints"][0]["reach"],
+            serde_json::json!({"low": 250, "high": 250})
+        );
+        let app = crate::moves::Reach {
+            low: [400, 15, 150, 918, 870],
+            high: [1_000, 15, 150, 378, 378],
+        };
+        let said = body_limits(
+            &Limits::FOLDED,
+            None,
+            home,
+            Some(app),
+            Some(crate::moves::Reach::ANY),
+            &[],
+        );
+        assert_eq!(
+            reaches(&said),
+            [
+                Some((150, 150)),
+                Some((918, 378)),
+                Some((870, 378)),
+                Some((15, 15)),
+                Some((400, 1_000)),
+            ]
+        );
+        for taken in [Some(crate::moves::Reach::ANY), None] {
+            let said = body_limits(&Limits::FOLDED, None, home, None, taken, &[]);
+            assert_eq!(reaches(&said), [None; 5]);
+            let json = serde_json::to_string(&said).unwrap();
+            assert!(!json.contains("reach"), "{json}");
+        }
     }
 
     use super::*;
@@ -2074,7 +2240,8 @@ mod tests {
 
     /// #940, the fifth's sixth condition: with `telling` a drop says whose
     /// it was, why and who holds the body; without it, the message is byte
-    /// for byte as before, whatever the news holds.
+    /// for byte as before, whatever the news holds, but for its `reason`,
+    /// last, said either way.
     #[test]
     fn a_drop_says_whose_it_was_why_and_who_holds_the_body_only_when_telling() {
         let root = std::path::PathBuf::from(format!("/tmp/lb-told-{}", std::process::id()));
@@ -2111,13 +2278,207 @@ mod tests {
             got,
             [
                 "{\"name\":\"nod\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
-                 \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",
+                 \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\",\
+                 \"reason\":\"busy, skill\"}",
                 "{\"name\":\"shy\",\"state\":\"began\"}",
-                "{\"name\":\"nod\",\"state\":\"dropped\"}",
+                "{\"name\":\"nod\",\"state\":\"dropped\",\"reason\":\"busy, skill\"}",
                 "{\"name\":\"shy\",\"state\":\"began\"}",
             ]
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Each gesture news's messages, as the body's step says them through
+    /// `tell_told` with `telling` or not.
+    fn told_on_the_bus(news: &[ToldNews], telling: bool, tag: &str) -> Vec<String> {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gestures = bus
+            .subscribe_typed(BodyGesture::TOPIC, "test", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        tell_told(news, 1, Some(&mut out), telling, |_| {});
+        let got = news
+            .iter()
+            .map(|_| {
+                let message = gestures
+                    .recv(Duration::from_secs(5))
+                    .unwrap()
+                    .expect("a gesture");
+                String::from_utf8(message.payload).unwrap()
+            })
+            .collect();
+        std::fs::remove_dir_all(root).unwrap();
+        got
+    }
+
+    /// The body's reason for a drop or an end reaches `body/gesture` in
+    /// plain words, `--arbitration` off as the product runs and on: a
+    /// gesture a hand stops before it began, one playing a hand ends, one
+    /// asked while paused, asleep or past the reach.
+    #[test]
+    fn a_drop_and_an_end_say_their_reason_with_arbitration_off_and_on() {
+        let mut said = GestureSaid::default();
+        let mut news = Vec::new();
+        for step in 0..4 {
+            let mut seen = glimpse(step);
+            seen.gesture = (1..3).contains(&step).then_some("nod");
+            if step == 1 {
+                seen.gesture_fates.push(("shy", "dropped: a hand holds it"));
+                seen.gesture_fates.push(("laugh", "dropped: paused"));
+                seen.gesture_fates.push(("wave", "dropped: asleep"));
+            }
+            if step == 3 {
+                seen.gesture_fates.push(("nod", "ended: by a hand"));
+            }
+            news.extend(said.step_told(&seen));
+        }
+        let reasons = |messages: Vec<String>| -> Vec<(String, Option<String>, Option<String>)> {
+            messages
+                .iter()
+                .map(|message| {
+                    let gesture: BodyGesture = serde_json::from_str(message).unwrap();
+                    (gesture.name, gesture.reason, gesture.why)
+                })
+                .collect()
+        };
+        let plain = [
+            ("shy", Some("a hand holds it")),
+            ("laugh", Some("paused")),
+            ("wave", Some("asleep")),
+            ("nod", None),
+            ("nod", Some("ended by a hand")),
+        ];
+        for telling in [false, true] {
+            let got = reasons(told_on_the_bus(&news, telling, "reason"));
+            let wanted: Vec<_> = plain
+                .iter()
+                .zip(&news)
+                .map(|((name, reason), ((_, _, why), _))| {
+                    (
+                        (*name).to_owned(),
+                        reason.map(str::to_owned),
+                        why.filter(|_| telling).map(str::to_owned),
+                    )
+                })
+                .collect();
+            assert_eq!(got, wanted, "telling {telling}");
+        }
+        // A move refused as it was read, past the reach: said with why and
+        // its mark as before, and its reason.
+        let root = std::path::PathBuf::from(format!("/tmp/lb-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gestures = bus
+            .subscribe_typed(BodyGesture::TOPIC, "test", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        let why = "dropped: a move this body cannot play: frame 1 takes joint 2 300 counts, farther than 250, this lamp's yaw reach (--reach)";
+        out.gesture_refused("wiggle", why, Told::default(), "00000000000000aa");
+        let message = gestures.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            String::from_utf8(message.payload).unwrap(),
+            format!(
+                "{{\"name\":\"wiggle\",\"state\":\"dropped\",\"why\":{},\"mark\":\"00000000000000aa\",\"reason\":{}}}",
+                serde_json::json!(why),
+                serde_json::json!(&why["dropped: ".len()..])
+            )
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A gesture asked by a name this body doesn't have is told back as
+    /// dropped (#9484), so its asker isn't left waiting: its reason, and its
+    /// why only with `--arbitration on`, as any drop.
+    #[test]
+    fn a_gesture_this_body_doesnt_have_is_told_dropped() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-unknown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut gestures = bus
+            .subscribe_typed(BodyGesture::TOPIC, "test", BodyGesture::TYPE)
+            .unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.gesture_unknown("nosuchgesture", false);
+        out.gesture_unknown("nosuchgesture", true);
+        let got: Vec<String> = (0..2)
+            .map(|_| {
+                let message = gestures.recv(Duration::from_secs(5)).unwrap().unwrap();
+                String::from_utf8(message.payload).unwrap()
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "{\"name\":\"nosuchgesture\",\"state\":\"dropped\",\
+                 \"reason\":\"not a gesture this body has\"}",
+                "{\"name\":\"nosuchgesture\",\"state\":\"dropped\",\
+                 \"why\":\"dropped: not a gesture this body has\",\
+                 \"reason\":\"not a gesture this body has\"}",
+            ]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+        // The names it does have, in `body/limits`.
+        let names = ["nod".to_owned(), "wiggle".to_owned()];
+        let said = body_limits(
+            &Limits::FOLDED,
+            None,
+            [2_000, 2_044, 2_044],
+            None,
+            None,
+            &names,
+        );
+        assert_eq!(said.gestures, names);
+    }
+
+    /// With `--arbitration` off, as the product runs, each message on
+    /// `body/gesture` is byte for byte what it was before `reason`, with
+    /// `reason` added last on a drop or an end: no old reader sees another
+    /// field change.
+    #[test]
+    fn with_arbitration_off_the_rest_of_each_message_is_as_it_was() {
+        let news: Vec<ToldNews> = [
+            ("nod", GestureState::Began, None),
+            ("nod", GestureState::Over, None),
+            (
+                "shy",
+                GestureState::Dropped,
+                Some("dropped: another gesture plays"),
+            ),
+            (
+                "nod",
+                GestureState::Dropped,
+                Some("ended: replaced by a newer motion"),
+            ),
+        ]
+        .into_iter()
+        .map(|news| (news, Told::default()))
+        .collect();
+        let now = told_on_the_bus(&news, false, "asitwas");
+        for (((name, state, why), _), now) in news.iter().zip(&now) {
+            let before = serde_json::to_string(&serde_json::json!({
+                "name": name,
+                "state": state,
+            }))
+            .unwrap();
+            let wanted = match why {
+                None => before,
+                Some(fate) => format!(
+                    "{},\"reason\":{}}}",
+                    &before[..before.len() - 1],
+                    serde_json::json!(reason(fate))
+                ),
+            };
+            assert_eq!(now, &wanted);
+        }
+        assert_eq!(
+            reason("ended: replaced by a newer motion"),
+            "replaced by a newer motion"
+        );
     }
 
     #[test]
@@ -2161,6 +2522,7 @@ mod tests {
             why: None,
             by: None,
             mark: None,
+            reason: None,
         };
         assert_eq!(
             got,

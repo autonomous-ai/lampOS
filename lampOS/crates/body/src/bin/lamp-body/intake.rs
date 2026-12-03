@@ -118,7 +118,9 @@ impl Door {
             // The old parser's refusal text can contain arbitrary names
             // and content. All unplayable/malformed requests get the same
             // coarse code, without interpreting or copying that text.
-            Heard::Dropped(_) | Heard::Refused(_, _) => (None, Some(ActionReason::BadRequest)),
+            Heard::Dropped(_) | Heard::Refused(_, _) | Heard::Unknown(_) => {
+                (None, Some(ActionReason::BadRequest))
+            }
             Heard::Mood(_, _) | Heard::Quiet(_) => (None, None),
         };
         // The returned selection is the one the loop applies. A later
