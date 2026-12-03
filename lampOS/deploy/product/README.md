@@ -79,4 +79,4 @@ in Docker on the development Mac), with an empty executable at each
 `current/` path and the two users made: no complaint. The same check finds
 an unknown key and a missing binary in a unit made wrong on purpose.
 
-`lamp-bridge.service` serves port 8765 only in developer mode. Bridge, Eyes and Tasks use the shared validated Connect SDK setting; obsolete unit-local `developer-kit.conf` links are removed; see [developer kit lifecycle](../../docs/developer-kit-product.md).
+`lamp-bridge.service` serves port 8765 only in developer mode. Bridge, Eyes and Tasks use the shared validated Connect SDK setting; obsolete unit-local `developer-kit.conf` links are removed; see [developer kit lifecycle](../../docs/developer-kit-product.md). The paths of every other part's state, settings and credentials are hidden from the bridge and what it runs (`InaccessiblePaths=`, held by lamp-update's `the_bridge_reaches_no_other_parts_state_config_or_credentials`), which together have 1 GiB, 512 tasks, two cores and Unix and IP sockets only.

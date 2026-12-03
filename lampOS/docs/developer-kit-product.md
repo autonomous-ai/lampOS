@@ -35,6 +35,20 @@ in `lampos-parts.slice`; its condition names developer.conf and its
 and metadata, so presence alone is insufficient. No provider key or privileged
 Bridge execution is added.
 
+Bridge runs what anyone on the lamp's network deploys as `lampos`, the user
+other parts run as, so its unit hides the paths of every other part's state,
+settings and credentials (`InaccessiblePaths=`): each product unit's state,
+settings, private runtime folders, credentials and writable paths, the private
+tmpfiles folders, everything the reset wipes, and the agents' homes and keys.
+It keeps the bus, the sockets its services call, the eyes' sight file, its own
+store, the lamp's skills folders (read only) and developer.conf. Bridge and its apps
+together have `MemoryMax=1G` (`OOMPolicy=continue`: an app past it is ended
+alone and Bridge starts it again), `TasksMax=512`, `CPUQuota=200%` and Unix
+and IP sockets only, with the kernel's tunables, modules, control groups and
+clock protected. The updater crate's test
+`the_bridge_reaches_no_other_parts_state_config_or_credentials` fails when
+another product unit's path is left reachable.
+
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
 before any service stop and records only previously active Eyes/Tasks. Failed
