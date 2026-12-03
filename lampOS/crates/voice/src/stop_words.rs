@@ -597,6 +597,16 @@ fn short_stop_over(heard: &str, lamp: &str) -> bool {
             .any(|&(at, len)| at == 0 || at + len == said.len())
 }
 
+/// Whether `heard` over the lamp opens by calling it by name
+/// ([`StopWords::set_name_stops`]), with no "lamp" in the lamp's own words
+/// of late, `lamp`, that it could be.
+fn named_over(heard: &str, lamp: &str) -> bool {
+    crate::attention::opens_by_the_lamps_name(heard)
+        && !words(lamp)
+            .iter()
+            .any(|word| word == "lamp" || word == "lamb")
+}
+
 /// Where a yield's words come from.
 pub trait Ears: Send {
     /// A reply has begun: have a stream ready for a yield in it.
@@ -698,6 +708,10 @@ pub struct StopWords {
     /// [`LAMP_WORDS_US`], a stop heard and not yet taken, and whether this
     /// reply's one stop has been heard.
     always: bool,
+    /// With `always`, under the duck's hold (`LAMP_CUT_IN_DUCK_MS`, #9247):
+    /// words over the lamp that open by calling it by name stop it too
+    /// ([`Self::set_name_stops`]).
+    name_stops: bool,
     lamp: VecDeque<(u64, String)>,
     stopped: bool,
     stop_heard: bool,
@@ -816,6 +830,7 @@ impl StopWords {
             holds: Vec::new(),
             vietnamese: false,
             asides: false,
+            name_stops: false,
             lamp_asked: false,
             tells_yields: false,
             yield_words: String::new(),
@@ -879,6 +894,17 @@ impl StopWords {
     pub fn with_backchannel_holds(mut self, on: bool) -> Self {
         self.tells_yields = on && self.always;
         self
+    }
+
+    /// With `on` and [`Listen::Always`], words heard over the lamp that open
+    /// by calling it by name ("Lamp, what about …", "Hey Lamp, wait …";
+    /// [`crate::attention::opens_by_the_lamps_name`]) stop it as a short stop
+    /// does, unless the lamp's own words of late name it. Set only for the
+    /// duck's hold (#9247): the hold lets a line over the answer go, so these
+    /// words are the only sign left that the line was said to the lamp; on
+    /// lamp-9adf on 3 Dec lamp-name heard no name over the lamp's voice.
+    pub fn set_name_stops(&mut self, on: bool) {
+        self.name_stops = on && self.always;
     }
 
     /// With `on`, [`ASIDES`] are backchannels too: `LAMP_ASIDES_HOLD=on`,
@@ -1153,9 +1179,18 @@ impl StopWords {
             }
             let lamp: Vec<&str> = self.lamp.iter().map(|(_, text)| text.as_str()).collect();
             // Only a short command stops the lamp over its voice here: this
-            // listener hears the whole room, not a yield (#4868).
-            let mut stops =
-                replying && !self.stop_heard && short_stop_over(&heard, &lamp.join(" "));
+            // listener hears the whole room, not a yield (#4868). Under the
+            // duck's hold, so does a line that opens with its name (#9247).
+            let lamp = lamp.join(" ");
+            let short = short_stop_over(&heard, &lamp);
+            let mut stops = replying
+                && !self.stop_heard
+                && (short || self.name_stops && named_over(&heard, &lamp));
+            if stops && !short {
+                eprintln!(
+                    "lamp-voice: stop words: a line opening with the lamp's name was heard over its voice: a stop under the duck's hold"
+                );
+            }
             if stops && self.hold {
                 // Decided below, against the lamp's words as they then are.
                 let held = self.held.get_or_insert_with(|| Held {
@@ -3671,6 +3706,54 @@ mod tests {
                 backchannel: false
             }
         );
+    }
+
+    /// #9247: under the duck's hold ([`StopWords::set_name_stops`]) a line
+    /// over the lamp that opens with its name stops it, as a short stop
+    /// does; room talk with no name doesn't, nor a name the lamp's own words
+    /// had. Without the hold, or without `heard-always`, a named ask longer
+    /// than a short stop stops nothing, as before.
+    #[test]
+    fn under_the_ducks_hold_a_line_over_the_lamp_that_opens_with_its_name_stops_it() {
+        let stops = |name_stops: bool, lamp: &str, heard: &str| {
+            let script = Arc::new(Mutex::new(Script::default()));
+            let mut words = StopWords::always(Box::new(Scripted(Arc::clone(&script))));
+            words.set_name_stops(name_stops);
+            words.block(true, true, false, None, None, 10_000, &block(1));
+            words.lamp_said(lamp, 10_000, false);
+            script.lock().unwrap().words = Some(heard.into());
+            words.block(true, true, false, None, None, 20_000, &block(2));
+            words.spoken_stop()
+        };
+        let story = "And so the fox had to wait for the spring.";
+        for named in [
+            "Lamp, what about tomorrow?",
+            "Hey Lamp, can you spell beautiful?",
+            "Um, lamb, how far is the moon?",
+        ] {
+            assert!(stops(true, story, named), "{named}");
+            assert!(!stops(false, story, named), "{named}: no hold");
+        }
+        for room in [
+            "The bus is late again today.",
+            "Hey Lance, over here.",
+            "I left the lamp on in the kitchen.",
+        ] {
+            assert!(!stops(true, story, room), "{room}");
+        }
+        assert!(!stops(
+            true,
+            "Lamp is my name, and I light your desk.",
+            "Lamp is my name"
+        ));
+        // A short stop stops as before, with or without the hold.
+        assert!(stops(true, story, "Stop, stop."));
+        assert!(stops(false, story, "Stop, stop."));
+        // Only the stream that hears everything takes it.
+        let mut yields =
+            StopWords::new(Box::new(Scripted(Arc::new(Mutex::new(Script::default())))));
+        yields.set_name_stops(true);
+        assert!(!yields.name_stops);
     }
 
     /// With `heard-always`: every block goes to the stream while the lamp

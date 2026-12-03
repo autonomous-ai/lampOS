@@ -1106,6 +1106,13 @@ fn opens_with_the_name(heard: &str) -> bool {
         .is_some_and(|word| word.eq_ignore_ascii_case("lamp") || word.eq_ignore_ascii_case("lamb"))
 }
 
+/// Whether `heard` opens by calling the lamp by its name itself, past one
+/// filler: "Lamp, …" ([`opens_with_the_name`]) or "Hey Lamp, …"
+/// ([`greets_the_lamp_by_name`]). Not a word written for it.
+pub(crate) fn opens_by_the_lamps_name(heard: &str) -> bool {
+    opens_with_the_name(heard) || greets_the_lamp_by_name(heard)
+}
+
 /// Whether `heard` opens with one of [`HEY_GREETINGS`] and then the lamp's
 /// name itself, past one filler: "Hey Lamp, …", "Hello, Lamp. …", "Um, hi
 /// lamb". Not "Hey man, …" nor "Hey, Lynn.".

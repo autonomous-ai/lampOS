@@ -471,21 +471,25 @@ fn over_bed_holds(
 /// Whether the duck's hold is in force (`LAMP_CUT_IN_DUCK_MS` set, #9247),
 /// and the voice's journal line at start about it: only with the lamp's
 /// name heard by `lamp-name` (its own reader, [`hold_needs_own_names`], or
-/// the second look's) and a stop word heard by its own listener
-/// (`LAMP_STOP_HEARD`). Without the name no line over an
-/// answer could cut it; without the stop listener a doubled "Stop, stop"
-/// with no name would be let go before its words came back, where today it
-/// stops the answer (`LAMP_SPOKEN_STOP_ENDS`; Sixth's P1 on #9266).
+/// the second look's) and the stop stream over the lamp's
+/// voice (`LAMP_STOP_WORDS=heard-always`), which stops the answer for a
+/// short stop, or under the hold a line that opens with the lamp's name,
+/// said over it ([`crate::stop_words::StopWords::set_name_stops`]). Without
+/// the name no line over an answer could cut it; without the stream a
+/// doubled "Stop, stop" with no name would be let go, where today it stops
+/// the answer (`LAMP_SPOKEN_STOP_ENDS`; Sixth's P1 on #9266). On lamp-9adf
+/// on 3 Dec `LAMP_STOP_HEARD`'s listener heard no stop and lamp-name no
+/// name over the lamp's voice, and the hold let all 11 barge-ins go.
 fn duck_holds_switch(duck: bool, name: bool, stop: bool) -> (bool, Option<&'static str>) {
     let (holds, line) = match (duck, name, stop) {
         (false, ..) => return (false, None),
         (true, true, true) => (
             true,
-            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name or a stop word in it, else it is let go and the answer plays on",
+            "lamp-voice: talk over an answer: its line cuts the answer only with the lamp's name or a stop word in it, heard or in its words over the lamp, else it is let go and the answer plays on",
         ),
         (true, ..) => (
             false,
-            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs lamp-name's hearings on the bus (LAMP_BUS=on) and a stop heard by its own listener (LAMP_STOP_HEARD=on)",
+            "lamp-voice: talk over an answer: taken as a line, as before; the duck's hold needs lamp-name's hearings on the bus (LAMP_BUS=on) and the stop stream over the lamp's voice (LAMP_STOP_WORDS=heard-always)",
         ),
     };
     (holds, Some(line))
@@ -8304,14 +8308,6 @@ fn conversation_with_gate_inner(
             )
         })
         .flatten();
-    let (duck_holds, duck_holds_line) = duck_holds_switch(
-        duck_ms.is_some(),
-        name_in.is_some() || hold_names.is_some(),
-        stop_in.is_some(),
-    );
-    if let Some(line) = duck_holds_line {
-        eprintln!("{line}");
-    }
     // A resume counts as fruitless only when its yield's evidence window
     // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
     // Off unless set.
@@ -8485,6 +8481,23 @@ fn conversation_with_gate_inner(
             }
         })
         .flatten();
+    // The duck's hold is in force only with the stop stream over the lamp's
+    // voice (`LAMP_STOP_WORDS=heard-always`): it lets a line over the
+    // answer go, and that stream is what still stops the answer for a stop,
+    // or a line that opens with the lamp's name, in it (#9247).
+    let (duck_holds, duck_holds_line) = duck_holds_switch(
+        duck_ms.is_some(),
+        name_in.is_some() || hold_names.is_some(),
+        stop_words
+            .as_ref()
+            .is_some_and(crate::stop_words::StopWords::hears_always),
+    );
+    if let Some(line) = duck_holds_line {
+        eprintln!("{line}");
+    }
+    if let Some(words) = stop_words.as_mut() {
+        words.set_name_stops(duck_holds);
+    }
     leases.keep(rig, owner, &mut stalls)?;
     // A waited sound's words (`LAMP_WAIT_KEEPS_ANSWER=words`, #1123 step
     // 2), from a stream of their own through the second voice's
