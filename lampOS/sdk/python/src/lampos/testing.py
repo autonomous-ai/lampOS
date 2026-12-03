@@ -2481,7 +2481,7 @@ class FakeLamp:
             commands: dict[int, str] = {}  # channel id -> the command topic it was advertised as
             try:
                 async for frame in ws:
-                    frame = await self._ros_namespace(ws, client, frame, refused, commands, grants, hidden_channels)
+                    frame = await self._ros_namespace(ws, client, frame, refused, commands, grants, hidden_channels, hidden_services)
                     if frame is None:
                         continue
                     with contextlib.suppress(ConnectionClosed):
@@ -2501,6 +2501,7 @@ class FakeLamp:
         commands: dict[int, str],
         grants: list[str],
         hidden_channels: set[int],
+        hidden_services: set[int],
     ) -> Any:
         """docs/ros-door.md, "Writing": a client may advertise and publish only in its own namespace,
         `app/<client id>/...` or `demo/...` (tokens `[a-z][a-z0-9_]{0,31}` joined by `/`, 96 bytes at most), plus
@@ -2513,8 +2514,19 @@ class FakeLamp:
         naming a channel in `hidden_channels` (this connection's own grants: T16) is answered as the bridge
         answers one it has never heard of, "subscribe to unknown channel N" — not refused, unknown, as if it
         were not there, even reached by a channel id guessed outright, never offered. The connection stays
-        either way. Returns the frame to pass on, or None."""
+        either way. A binary Service Call Request for an id in `hidden_services` is answered as the door answers
+        a service it does not list, `serviceCallFailure` "there is no such service"
+        (crates/control/src/ros/session.rs), and not passed on. Returns the frame to pass on, or None."""
         if isinstance(frame, bytes):
+            if len(frame) >= 13 and frame[0] == 2:
+                service = int.from_bytes(frame[1:5], "little")
+                if service in hidden_services:
+                    with contextlib.suppress(ConnectionClosed):
+                        await ws.send(json.dumps({
+                            "op": "serviceCallFailure", "serviceId": service,
+                            "callId": int.from_bytes(frame[5:9], "little"), "message": "there is no such service",
+                        }))
+                    return None
             if len(frame) >= 5 and frame[0] == 1:
                 channel = int.from_bytes(frame[1:5], "little")
                 if channel in refused:
@@ -2636,10 +2648,11 @@ class FakeLamp:
     def _ros_hide(frame: Any, hidden_channels: set[int], hidden_services: set[int]) -> Any:
         """The bridge->client direction's half of T16: a channel or service this connection's own
         grants don't reach is never advertised to it, so it is never offered in the first place
-        (docs/ros-door.md, "Grants": "not listed"). Message Data and Service Call Response
+        (docs/ros-door.md, "Grants": "not listed"). A list with nothing left is still sent, empty, as the door
+        sends both. Message Data and Service Call Response
         binary frames carry only a subscription/call id the client itself chose (never the bare
-        channel/service id), so they need no filtering here: a hidden channel is never
-        subscribed, and a hidden service never called (`_ros_namespace` keeps both true)."""
+        channel/service id), so they need no filtering here. Hiding a name from the lists does not stop a client
+        guessing its id: `_ros_namespace` refuses a subscribe or a service call that names a hidden one."""
         if not isinstance(frame, str):
             return frame
         try:
@@ -2650,12 +2663,8 @@ class FakeLamp:
             return frame
         if message.get("op") == "advertise" and hidden_channels:
             kept = [c for c in message.get("channels", []) if not (isinstance(c, dict) and c.get("id") in hidden_channels)]
-            if not kept:
-                return None
             return json.dumps({**message, "channels": kept})
         if message.get("op") == "advertiseServices" and hidden_services:
             kept = [s for s in message.get("services", []) if not (isinstance(s, dict) and s.get("id") in hidden_services)]
-            if not kept:
-                return None
             return json.dumps({**message, "services": kept})
         return frame
