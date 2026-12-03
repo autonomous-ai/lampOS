@@ -275,7 +275,16 @@ pub const DEFAULT_AGENT: &str = "default_agent";
 /// named is about the work, never asked again to hand it over (the
 /// Reviewer-lead's P1 on #6786: "Hermes, go ahead and run it" confirms).
 pub fn is_task_tool(name: &str) -> bool {
-    [START, CONFIRM, CHECK, NOW, STATUS, DEFAULT_AGENT].contains(&name)
+    [
+        START,
+        CONFIRM,
+        CHECK,
+        NOW,
+        STATUS,
+        DEFAULT_AGENT,
+        crate::task_stop::STOP,
+    ]
+    .contains(&name)
 }
 /// [`START`]'s parameter that names who does the work.
 pub const WHO: &str = "who";
@@ -2411,6 +2420,8 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
             parameters: None,
             silent: false,
         });
+        // "Stop that task" finds the work going in the same record.
+        tools.push(crate::task_stop::tool());
     }
     if place.harness_status {
         tools.push(Tool {
@@ -4057,6 +4068,7 @@ pub fn is_tool(name: &str) -> bool {
         || name == NOW
         || name == STATUS
         || name == DEFAULT_AGENT
+        || name == crate::task_stop::STOP
         || crate::sign_in::is_tool(name)
 }
 
@@ -6555,6 +6567,14 @@ fn run_for_asked(
             }
             tasks_now(place, left())
         }
+        // "Stop that task": with tasks_now's switch only, whatever the
+        // model calls.
+        crate::task_stop::STOP => {
+            if !place.now {
+                return (crate::tools::unavailable(), false);
+            }
+            crate::task_stop::run(place, &call.args, request, left())
+        }
         // Never without its switch, whatever the model calls (#6061 B).
         STATUS => {
             if !place.harness_status {
@@ -8096,6 +8116,9 @@ fn plain_state(state: &str) -> &'static str {
         "idle" => "finished",
         "needs_input" => "waiting for the person to answer it on their computer",
         "stopped" | "failed" => "stopped without finishing",
+        // Confirmed, waiting in the tasks part's dispatch queue (#8996):
+        // not handed over yet, never at work and never over.
+        "queued" => "waiting its turn, not handed over yet",
         "offline" => "its computer is offline",
         "missing" => "its session is gone",
         _ => "handed over, not looked at yet",
@@ -13522,7 +13545,10 @@ pub(crate) mod tests {
                 .collect()
         };
         assert_eq!(names(&off), [START, CONFIRM, CHECK]);
-        assert_eq!(names(&on), [START, CONFIRM, CHECK, NOW]);
+        assert_eq!(
+            names(&on),
+            [START, CONFIRM, CHECK, NOW, crate::task_stop::STOP]
+        );
         assert!(is_tool(NOW));
         let described = |place: &Place, name: &str| {
             super::declared(place, &[])
@@ -13949,6 +13975,23 @@ pub(crate) mod tests {
         assert_eq!(super::status_name(&"x".repeat(41)), None);
         assert_eq!(super::status_name(""), None);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// #8996: a confirmed task still in the tasks part's dispatch queue
+    /// (`"state":"queued"`) is told as waiting its turn: never at work (no
+    /// quiet agent), never over (no `told`), never "handed over".
+    #[test]
+    fn tasks_now_tells_a_queued_task_as_waiting_its_turn() {
+        let queued = json!({"task":4,"agent":"claude","target":"office","state":"queued",
+            "since_ms":5_000,"last_active_ms":400_000,"last_step":null,"told":false});
+        let entry = now_entry(&queued, Some("Fix the parser"));
+        assert_eq!(
+            entry["state"], "waiting its turn, not handed over yet",
+            "{entry}"
+        );
+        assert!(entry.get("told").is_none(), "{entry}");
+        assert!(entry.get("quiet_for").is_none(), "{entry}");
+        assert_eq!(entry["asked"], "Fix the parser");
     }
 
     /// #4342: "how's it going?", "what is Claude doing?" and "did the poem
@@ -19912,5 +19955,40 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call, 9, true, PEER_WAIT);
         assert_eq!(told["error"], NO_TAKEN_CONFIRM, "{told}");
         assert!(PENDING.lock().unwrap().is_none());
+    }
+
+    /// "Stop that task": `stop_agent_task` is declared with `tasks_now`
+    /// (it finds the work going from the same record), is one of the task
+    /// tools, and is never run without that switch.
+    #[test]
+    fn stop_tool_is_declared_with_tasks_now() {
+        let off = place(Path::new("/run/t"), false);
+        let on = Place {
+            now: true,
+            ..off.clone()
+        };
+        let names = |place: &Place| -> Vec<String> {
+            super::declared(place, &[])
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect()
+        };
+        assert!(!names(&off).contains(&crate::task_stop::STOP.to_owned()));
+        assert!(names(&on).contains(&crate::task_stop::STOP.to_owned()));
+        assert!(is_tool(crate::task_stop::STOP));
+        assert!(is_task_tool(crate::task_stop::STOP));
+        let call = ToolCall {
+            id: "c".into(),
+            name: crate::task_stop::STOP.into(),
+            args: json!({}),
+        };
+        let nowhere = Place {
+            directory: "/nonexistent/lamp-tasks".into(),
+            ..off
+        };
+        assert_eq!(
+            run_for(&nowhere, &[], &call, 3, true, Duration::from_millis(50)),
+            (crate::tools::unavailable(), false)
+        );
     }
 }

@@ -24,10 +24,15 @@ serde.workspace = true
 serde_json.workspace = true
 # The camera's JPEG and a block of sound in JSON, as lamp-control encodes them.
 base64 = "0.22"
+# A staged skill package named by its SHA-256 (`src/skills.rs`).
+sha2.workspace = true
 # The WebSocket server, pinned as lamp-control, lamp-gemini and lamp-voice pin them.
-tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal"] }
+tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros", "io-util", "signal", "process"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+# A deployed app's process group ended (SIGTERM, then SIGKILL), with
+# rustix's safe calls, as lamp-ipc ends its children.
+rustix = { version = "1.1", features = ["process"] }
 
 [lints]
 workspace = true

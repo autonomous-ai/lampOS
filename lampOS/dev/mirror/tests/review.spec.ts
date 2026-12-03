@@ -224,8 +224,13 @@ test('7. The ring shows what the lamp draws: a glow on light/drawn while current
   let bridge: ChildProcess = spawn('.venv/bin/python', ['dev/fake_bridge.py', '--port', String(port), '--light', 'warm,3', '--no-drawn'], { stdio: 'ignore' });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  // (the browser's own line for each refused reconnect, while the bridge is down on purpose, is no fault of the page)
-  page.on('console', (message) => { if (message.type() === 'error' && !message.text().startsWith('WebSocket connection to')) errors.push(message.text()); });
+  // (the browser's own line for each refused reconnect, while the bridge is down on purpose, is no fault of the page;
+  // nor its line for the look at the lamp's page that a connection failing before the first one takes, link.ts)
+  const lookedAt = (message: { text(): string; location(): { url: string } }) =>
+    message.text() === 'Failed to load resource: net::ERR_CONNECTION_REFUSED' && message.location().url === `http://127.0.0.1:${port}/`;
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().startsWith('WebSocket connection to') && !lookedAt(message)) errors.push(message.text());
+  });
   const chip = page.locator('#light-chip');
   const ring = () => page.evaluate(() => window.mirror!.ring());
   const warm = async () => { const [red, green, blue] = await ring(); return red > blue && green > 0.3; };

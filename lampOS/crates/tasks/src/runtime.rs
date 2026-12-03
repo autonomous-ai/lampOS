@@ -40,7 +40,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
     },
     thread,
@@ -50,6 +50,50 @@ use std::{
 pub const READ_DEADLINE: Duration = Duration::from_millis(300);
 pub const REQUEST_DEADLINE: Duration = Duration::from_millis(1100);
 pub const CLIENT_DEADLINE: Duration = Duration::from_millis(1200);
+/// A `stop`'s bound on the request socket, in place of [`REQUEST_DEADLINE`]:
+/// it waits up to [`crate::direct::STOP_CONFIRM_MOST`] for the engine's
+/// confirmation, and a little more for its reply.
+pub const STOP_REQUEST_DEADLINE: Duration =
+    Duration::from_secs(crate::direct::STOP_CONFIRM_MOST.as_secs() + 2);
+/// The most `stop` replies awaited at once, each on a thread of its own
+/// ([`serve_client`]): a stop never holds one of the [`WORKERS`] for its
+/// wait (the Reviewer-lead's P2 on #8996), and past this a stop is refused
+/// `busy` at once, so the threads stay few.
+pub const MOST_STOP_REPLIES: usize = 4;
+/// The `stop` replies awaited now ([`MOST_STOP_REPLIES`]).
+static STOP_REPLIES: AtomicUsize = AtomicUsize::new(0);
+
+/// One of the [`MOST_STOP_REPLIES`], let go when its reply is written (or
+/// its thread never started).
+struct StopReply;
+
+impl StopReply {
+    fn take() -> Option<Self> {
+        STOP_REPLIES
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |now| {
+                (now < MOST_STOP_REPLIES).then_some(now + 1)
+            })
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for StopReply {
+    fn drop(&mut self) {
+        STOP_REPLIES.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+/// How long the request socket waits on the owner for `request`'s answer:
+/// a person's stop waits for its engine's confirmation
+/// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
+/// [`REQUEST_DEADLINE`].
+fn request_bound(request: &Request) -> Duration {
+    if matches!(request, Request::Stop { .. }) {
+        STOP_REQUEST_DEADLINE
+    } else {
+        REQUEST_DEADLINE
+    }
+}
 pub const STALE_AFTER: Duration = Duration::from_millis(1500);
 /// How often the part says how it is on `diagnostics` while nothing changes
 /// ([`Config::report_every`] on a lamp).
@@ -2555,6 +2599,9 @@ fn owner<C: Clock>(
     ): Switches,
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
+    // The direct tasks whose person's stop is under way, by task id: one
+    // stop per task in flight (the Reviewer-lead's P2 on #8996).
+    let stopping: Arc<Mutex<BTreeSet<u64>>> = Arc::new(Mutex::new(BTreeSet::new()));
     // The owner's last "forget everything" (#7930), kept beside the store:
     // the tasks it held are never on the work records again.
     let forgotten_file = session_index.with_file_name(crate::works::FORGOTTEN_FILE);
@@ -3577,7 +3624,48 @@ fn owner<C: Clock>(
                         machines_due = Instant::now();
                     }
                     requests = requests.saturating_add(1);
-                    let _ = work.response.try_send(answer);
+                    match answer {
+                        // A person's stop of a direct task at work: the
+                        // wait for its engine's confirmation (up to
+                        // `direct::STOP_CONFIRM_MOST`) runs on a thread of
+                        // its own, never on this loop.
+                        // One stop per task in flight: another of the same
+                        // task meanwhile answers `unconfirmed` at once (its
+                        // stop was asked and is not confirmed yet), with no
+                        // thread or abort of its own.
+                        Ok(body)
+                            if body["stop"] == crate::direct::STOPPING
+                                && !begin_stop(&stopping, &body) =>
+                        {
+                            let _ = work.response.try_send(Ok(stop_in_flight(body)));
+                        }
+                        Ok(body) if body["stop"] == crate::direct::STOPPING => {
+                            let response = work.response.clone();
+                            let id = body["id"].as_u64();
+                            let flying = stopping.clone();
+                            let spawned =
+                                thread::Builder::new()
+                                    .name("tasks-stop".into())
+                                    .spawn(move || {
+                                        let _ = response.try_send(Ok(crate::direct::stop_finish(
+                                            body,
+                                            crate::direct::STOP_CONFIRM_MOST,
+                                        )));
+                                        end_stop(&flying, id);
+                                    });
+                            if let Err(error) = spawned {
+                                end_stop(&stopping, work_stop_id(&work.request));
+                                eprintln!("tasks: the person's stop not started: {error}");
+                                let _ = work.response.try_send(Err(EngineError {
+                                    code: "busy",
+                                    message: "The stop could not be started; ask again.",
+                                }));
+                            }
+                        }
+                        answer => {
+                            let _ = work.response.try_send(answer);
+                        }
+                    }
                     if engine.failed() {
                         return Err(io::Error::other("Tasks storage failed; restart required"));
                     }
@@ -5592,6 +5680,49 @@ fn request_call(reporter: &Reporter, route: Route, stream: &UnixStream) -> Call 
     }
 }
 
+/// Whether the person's stop `body` ([`crate::direct::STOPPING`]) of its
+/// task may go: none of that task is under way in `stopping`, which now
+/// holds it.
+fn begin_stop(stopping: &Mutex<BTreeSet<u64>>, body: &Value) -> bool {
+    let Some(id) = body["id"].as_u64() else {
+        return true;
+    };
+    stopping
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id)
+}
+
+/// Task `id`'s stop is no longer under way.
+fn end_stop(stopping: &Mutex<BTreeSet<u64>>, id: Option<u64>) {
+    if let Some(id) = id {
+        stopping
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+/// The task id a `stop` request names.
+fn work_stop_id(request: &Request) -> Option<u64> {
+    match request {
+        Request::Stop { id, .. } => Some(*id),
+        _ => None,
+    }
+}
+
+/// The reply to a stop of a task whose stop is already under way: the
+/// first's outcome is not known yet, so `unconfirmed`, never `busy` (which
+/// the voice says as a task being handed over).
+fn stop_in_flight(mut body: Value) -> Value {
+    if let Some(object) = body.as_object_mut() {
+        object.remove("agent");
+    }
+    body["stop"] = "unconfirmed".into();
+    body["data"]["stop"] = "unconfirmed".into();
+    body
+}
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -5604,36 +5735,57 @@ fn serve_client(
         call.finish(ActionOutcome::Failed, Some(ActionReason::Io));
         return;
     }
+    // The reply's write bound: past a `stop`'s longer wait too.
+    let mut write_by = accepted + CLIENT_DEADLINE;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
                 call.operation(request.name());
+                // A person's stop may wait 32 s for its engine: its reply
+                // is awaited on a thread of its own, so this worker serves
+                // the next client at once (the Reviewer-lead's P2 on #8996).
+                let stop = matches!(request, Request::Stop { .. });
+                let slot = if stop { StopReply::take() } else { None };
                 let (tx, rx) = mpsc::sync_channel(1);
-                let deadline = accepted + REQUEST_DEADLINE;
-                match owner.try_send(Work {
-                    request,
-                    route,
-                    deadline,
-                    response: tx,
-                }) {
-                    Ok(()) => match remaining(deadline)
-                        .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                    {
-                        Ok(Ok(value)) => value,
-                        Ok(Err(error)) => refusal(error.code, error.message),
-                        Err(_) => refusal(
-                            "uncertain",
-                            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
-                        ),
-                    },
-                    Err(TrySendError::Full(_)) => refusal(
+                let deadline = accepted + request_bound(&request);
+                write_by = deadline + (CLIENT_DEADLINE - REQUEST_DEADLINE);
+                if stop && slot.is_none() {
+                    refusal(
                         "busy",
-                        "Tasks request queue is full; this request did not start.",
-                    ),
-                    Err(TrySendError::Disconnected(_)) => refusal(
-                        "unavailable",
-                        "Tasks owner is unavailable; this request did not start.",
-                    ),
+                        "Too many stops are awaiting their engines; this one did not start.",
+                    )
+                } else {
+                    match owner.try_send(Work {
+                        request,
+                        route,
+                        deadline,
+                        response: tx,
+                    }) {
+                        Ok(()) => {
+                            if let Some(slot) = slot {
+                                // A thread that cannot start drops the
+                                // stream: the client reads no answer, which
+                                // it takes as a stop not confirmed.
+                                let _ = thread::Builder::new()
+                                    .name("tasks-stop-reply".into())
+                                    .spawn(move || {
+                                        let reply = awaited(&rx, deadline);
+                                        write_reply(&mut stream, &reply, write_by, call);
+                                        drop(slot);
+                                    });
+                                return;
+                            }
+                            awaited(&rx, deadline)
+                        }
+                        Err(TrySendError::Full(_)) => refusal(
+                            "busy",
+                            "Tasks request queue is full; this request did not start.",
+                        ),
+                        Err(TrySendError::Disconnected(_)) => refusal(
+                            "unavailable",
+                            "Tasks owner is unavailable; this request did not start.",
+                        ),
+                    }
                 }
             }
             Err(_) => refusal(
@@ -5649,15 +5801,33 @@ fn serve_client(
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    let (mut outcome, mut reason) = action_result(&reply);
-    if let Ok(mut bytes) = serde_json::to_vec(&reply) {
+    write_reply(&mut stream, &reply, write_by, call);
+}
+
+/// The owner's answer on `rx`, waited for until `deadline`.
+fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -> Value {
+    match remaining(deadline).and_then(|left| rx.recv_timeout(left).map_err(io::Error::other)) {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => refusal(error.code, error.message),
+        Err(_) => refusal(
+            "uncertain",
+            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
+        ),
+    }
+}
+
+/// Writes `reply` on `stream` as one bounded line, by `write_by`, and
+/// finishes `call` with its outcome.
+fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+    let (mut outcome, mut reason) = action_result(reply);
+    if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
             bytes = b"{\"ok\":false,\"error\":\"reply_bound\"}".to_vec();
             outcome = ActionOutcome::Failed;
             reason = Some(ActionReason::Limit);
         }
         bytes.push(b'\n');
-        if write_bytes(&mut stream, &bytes, accepted + CLIENT_DEADLINE).is_err() {
+        if write_bytes(stream, &bytes, write_by).is_err() {
             outcome = ActionOutcome::Failed;
             reason = Some(ActionReason::Io);
         }
@@ -5927,6 +6097,14 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // A separate bounded lane; its guard joins on every exit, including errors.
+    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
+        Ok(running) => running,
+        Err(_) => {
+            eprintln!("tasks: think unavailable");
+            None
+        }
+    };
     let cancelled = stop.clone();
     // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
     // nothing is bound. A socket that can't be bound or no home leaves
@@ -7230,6 +7408,132 @@ mod tests {
     }
 
     use super::*;
+
+    /// A person's stop waits on the owner up to its own bound; every other
+    /// op keeps the usual 1.1 s, so no slow op holds a client 32 s.
+    #[test]
+    fn only_a_stop_waits_past_the_usual_request_deadline() {
+        assert_eq!(REQUEST_DEADLINE, Duration::from_millis(1100));
+        assert!(STOP_REQUEST_DEADLINE > crate::direct::STOP_CONFIRM_MOST);
+        let guard = crate::protocol::Guard {
+            store_id: "s".into(),
+            revision: 0,
+            request_id: "r".into(),
+        };
+        let stop = Request::Stop {
+            guard: guard.clone(),
+            id: 1,
+        };
+        assert_eq!(request_bound(&stop), STOP_REQUEST_DEADLINE);
+        for other in [
+            Request::Cancel { guard, id: 1 },
+            Request::TasksNow {},
+            Request::parse(br#"{"op":"status"}"#).unwrap(),
+        ] {
+            assert_eq!(request_bound(&other), REQUEST_DEADLINE, "{}", other.name());
+        }
+    }
+    /// The Reviewer-lead's P2 on #8996: a stop awaiting its engine never
+    /// holds a worker. One worker serves more stops than may be awaited
+    /// at once, none answered by the owner, and then a `status` and a
+    /// `tasks_now`: each is served at once. The stop past
+    /// [`MOST_STOP_REPLIES`] is refused `busy` at once; the others are
+    /// answered on their own threads when the owner answers.
+    #[test]
+    fn stops_awaiting_their_engines_never_hold_a_worker() {
+        use std::io::{BufRead, BufReader};
+        let (owner_tx, owner_rx) = mpsc::sync_channel::<Work>(REQUEST_QUEUE);
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let keep = held.clone();
+        let owner = thread::spawn(move || {
+            for work in owner_rx {
+                if matches!(work.request, Request::Stop { .. }) {
+                    keep.lock().unwrap().push(work.response);
+                } else {
+                    let _ = work
+                        .response
+                        .try_send(Ok(json!({"ok":true,"op":work.request.name()})));
+                }
+            }
+        });
+        let line = |client: &UnixStream| -> Value {
+            let mut text = String::new();
+            BufReader::new(client).read_line(&mut text).unwrap();
+            serde_json::from_str(&text).unwrap()
+        };
+        let ask = |text: &str| -> UnixStream {
+            let (mut client, server) = UnixStream::pair().unwrap();
+            // Set before the reply: macOS refuses it once the peer closed.
+            client
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            client.write_all(text.as_bytes()).unwrap();
+            client.write_all(b"\n").unwrap();
+            let served = Instant::now();
+            let call = Reporter::default().begin_stream(&server, "unknown");
+            serve_client(server, served, Route::Voice, &owner_tx, call);
+            // Never held for the owner's answer.
+            assert!(
+                served.elapsed() < Duration::from_millis(500),
+                "{text}: held {:?}",
+                served.elapsed()
+            );
+            client
+        };
+        let began = Instant::now();
+        let mut stops: Vec<UnixStream> = (0..=MOST_STOP_REPLIES)
+            .map(|id| {
+                ask(&format!(
+                    r#"{{"op":"stop","guard":{{"store_id":"s","revision":0,"request_id":"r{id}"}},"id":{id}}}"#
+                ))
+            })
+            .collect();
+        for op in ["status", "tasks_now"] {
+            let client = ask(&format!(r#"{{"op":"{op}"}}"#));
+            assert_eq!(line(&client)["op"], op);
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        let over = stops.pop().unwrap();
+        assert_eq!(line(&over)["error"], "busy");
+        let waiting: Vec<_> = held.lock().unwrap().drain(..).collect();
+        assert_eq!(waiting.len(), MOST_STOP_REPLIES);
+        for response in waiting {
+            response
+                .try_send(Ok(json!({"ok":true,"stop":"stopped"})))
+                .unwrap();
+        }
+        for client in &stops {
+            assert_eq!(line(client)["stop"], "stopped");
+        }
+        drop(owner_tx);
+        owner.join().unwrap();
+    }
+
+    /// One person's stop per task under way: another of the same task
+    /// meanwhile is `unconfirmed` at once, never `busy` and never a second
+    /// abort; another task's goes; once ended, the task's goes again.
+    #[test]
+    fn one_stop_per_task_is_under_way() {
+        let stopping = Mutex::new(BTreeSet::new());
+        let body = |id: u64| {
+            json!({"ok":true,"id":id,"stop":crate::direct::STOPPING,"agent":"a",
+                "data":{"id":id,"stop":crate::direct::STOPPING}})
+        };
+        assert!(begin_stop(&stopping, &body(7)));
+        assert!(!begin_stop(&stopping, &body(7)));
+        assert!(begin_stop(&stopping, &body(8)));
+        let again = stop_in_flight(body(7));
+        assert_eq!(again["stop"], "unconfirmed");
+        assert_eq!(again["data"]["stop"], "unconfirmed");
+        assert!(again.get("agent").is_none(), "{again}");
+        end_stop(&stopping, Some(7));
+        assert!(begin_stop(&stopping, &body(7)));
+    }
+
     use std::os::unix::fs::symlink;
 
     /// #8105: lamp-update, root in its own unit, may read the lamp's

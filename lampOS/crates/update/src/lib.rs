@@ -19,6 +19,9 @@ pub mod auto;
 pub mod cdn_feed;
 pub mod check_units;
 pub mod companion;
+// Default-off product integration; kit lifecycle implementation lives under dev/.
+#[path = "../../../dev/product/lifecycle.rs"]
+pub mod developer;
 pub mod engines;
 pub mod fetch;
 pub mod first_update;

@@ -77,6 +77,7 @@ differs. Folders are what the unit makes or names.
 
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
+| bridge | `lamp-bridge` (port 8765, existing developer setting only) | lampos | `/var/lib/lampos-bridge` (0700) | validated Connect SDK setting | bus and local service sockets |
 | voice | `lamp-voice serve` | root | `/var/lib/lampOS/voice/` (sessions, first output, reminder delivery); `/run/lampos-voice/` (0700, kept across restarts) | `/etc/lampOS/voice/provider.json` and the credential it names; the character file | the thread `/run/lampos-voice/thread.json` |
 | body | `lamp-body` | orangepi, `dialout` | `/run/lampos-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `lamp-eyes` | orangepi, `video` | `/var/lib/lampos-eyes/` (0700, `people.json`); `/run/lampos-eyes/` (0755); the camera lock folder | two models, `/opt/lampOS/eyes/*.onnx`, outside the build's folder | `permit.sock`, `who.sock`, `present`, `known`, `sight.jpg` |
@@ -1133,11 +1134,22 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
      (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
-     a test holds it so), and timesyncd's own. Nothing is written or run,
-     except on a lamp no longer placed in China: the `CN` line goes back to
+     a test holds it so), and timesyncd's own. Nothing more is written or run
+     for the region (the options below apply to every lamp), except on a
+     lamp no longer placed in China: the `CN` line goes back to
      the image's and the drop-in is removed, each followed by its refresh.
      A lamp outside China never sends a lookup its router misses, or a time
      query, to Alibaba or Tencent (the Reviewer-lead's privacy HOLD on #6386).
+   - **Every lamp, in any region.** `/etc/resolvconf.conf` also keeps
+     `resolv_conf_options="timeout:1 attempts:2 rotate"` (`RESOLV_OPTIONS`,
+     in place of any other `resolv_conf_options` line, else last), then
+     `resolvconf -u`. With it, glibc waits 1 s on a name server, not its own
+     5 s, and each lookup starts at the next server. So a dead first server,
+     as a home router may hand out, costs a lookup about a second, not the
+     voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
+     a dead DHCP server made 29 of 44 lines go unanswered, and none did with
+     these options. A new image writes the line too
+     (`scripts/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that
@@ -4138,3 +4150,5 @@ Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
 and inactive unless `LAMP_UNPLUG=on` is set on Skills, Body, Expression and
 Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
 all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+
+The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

@@ -34,7 +34,7 @@ class FakeSocket {
   }
 }
 Object.assign(globalThis, { window: globalThis, WebSocket: FakeSocket });
-const { Link } = await import('../../src/link.ts');
+const { Link, PROBE_WITHIN_MS, REFUSED_WHY } = await import('../../src/link.ts');
 
 /** A link to a bridge with these channels, connected, with a clock the test moves. */
 function connected(channels: [number, string][]) {
@@ -289,4 +289,122 @@ test("a topic's own refusal, said late: the subscription not heard from is refus
   assert.equal(link.refusalOf('air/state')?.why, 'air/state: the feed could not be opened');
   later(1000); mock.timers.tick(1000);
   assert.equal(subscribed(socket).length, 2);
+});
+
+// #9502: a lamp's bridge turns a page of another address down with a 403, which a browser hides (a close 1006
+// before the socket opened). The lamp's own page answering tells that from a lamp not there.
+
+/** Whatever was due to run once the promises now settled have: a look's answer, say. */
+const settled = () => new Promise((done) => setImmediate(done));
+
+test('a lamp that turned the page down twice in a row is said to have, with why, and tried again only after a long wait', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => true });
+  const states: string[] = [];
+  link.onState = (state) => states.push(`${state.phase} ${state.retryInMs ?? ''} ${state.why === REFUSED_WHY ? 'why' : ''}`.trim());
+  const turnedDown = async () => {
+    FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+    await new Promise((done) => setImmediate(done));
+  };
+  await turnedDown();                                             // (once may be a lamp starting: tried again soon)
+  mock.timers.tick(500);
+  await turnedDown();
+  assert.deepEqual(states, ['closed 500', 'connecting', 'closed 1000', 'refused 30000 why']);
+  assert.match(link.state.why ?? '', /^the lamp turned this page down: it takes only its own page/);
+  mock.timers.tick(29_999);
+  assert.equal(link.state.phase, 'refused');
+  mock.timers.tick(1);
+  FakeSocket.last!.open();                                        // (taken, after all: a lamp of another rule)
+  assert.equal(link.state.phase, 'open');
+});
+
+test('a lamp starting, its page up a moment after its WebSocket failed, is not said to have refused', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => true });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual([link.state.phase, link.state.why], ['closed', 'no answer']);
+  mock.timers.tick(500);
+  FakeSocket.last!.open();
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });         // (and lost later: an ordinary loss, no probe)
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['closed', 'no answer', 500]);
+});
+
+test('a lamp that took the page once is not looked into when it is away later: a restart, never a refusal', async () => {
+  let probes = 0;
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => { probes += 1; return true; } });
+  FakeSocket.last!.open();
+  for (let lost = 0; lost < 3; lost += 1) {
+    FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual([link.state.phase, link.state.why], ['closed', 'no answer']);
+    mock.timers.tick(5000);
+  }
+  assert.equal(probes, 0);
+});
+
+test('a lamp not there is still "no answer", retried soon', async () => {
+  const link = new Link('ws://lamp-b:8765/', { probe: async () => false });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['closed', 'no answer', 500]);
+});
+
+test('a lamp that never can take the page is not tried at all', () => {
+  const before = FakeSocket.last;
+  const link = new Link('ws://lamp-b:8765/', { refused: 'lamp-b takes only its own page' });
+  assert.equal(FakeSocket.last, before, 'no socket opened');
+  assert.deepEqual([link.state.phase, link.state.why, link.state.retryInMs], ['refused', 'lamp-b takes only its own page', undefined]);
+});
+
+// Tests' HOLD on #9514 at 7c32160db2: the look at a lamp's page had no deadline, and every retry waited for it.
+
+test("a look at the lamp's page that never answers holds up no retry, is let go after 3 s, and the lamp back connects", () => {
+  const looks: AbortSignal[] = [];
+  const link = new Link('ws://lamp-b:8765/', { probe: (_url, signal) => { looks.push(signal); return new Promise<boolean>(() => undefined); } });
+  const phases: string[] = [];
+  link.onState = (state) => phases.push(state.phase);
+  const first = FakeSocket.last!;
+  first.onclose?.({ code: 1006, reason: '' });                    // turned down, or not there: a look, never answered
+  assert.deepEqual([link.state.phase, link.state.retryInMs], ['closed', 500], 'tried again as ever, at once');
+  mock.timers.tick(500);
+  const second = FakeSocket.last!;
+  assert.notEqual(second, first, 'a new try while the look waits');
+  second.onclose?.({ code: 1006, reason: '' });                   // and another look, never answered
+  mock.timers.tick(PROBE_WITHIN_MS - 500);                        // 3 s after the first look: its fetch let go
+  assert.deepEqual(looks.map((signal) => signal.aborted), [true, false]);
+  mock.timers.tick(500);
+  assert.deepEqual(looks.map((signal) => signal.aborted), [true, true]);
+  const third = FakeSocket.last!;                                 // (tried 1 s after the second failed, looks or not)
+  assert.notEqual(third, second);
+  third.open();                                                   // the lamp back
+  assert.equal(link.state.phase, 'open');
+  assert.ok(!phases.includes('refused'), phases.join(' '));
+});
+
+test('a look that answers after a newer try began is no strike', async () => {
+  const answers: ((there: boolean) => void)[] = [];
+  const link = new Link('ws://lamp-b:8765/', { probe: () => new Promise<boolean>((done) => { answers.push(done); }) });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });         // look 1, still out
+  mock.timers.tick(500);                                          // a newer try
+  answers[0](true);                                               // look 1 answers now, late
+  await settled();
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });         // the newer try fails too: look 2, the page there
+  answers[1](true);
+  await settled();
+  assert.deepEqual([link.state.phase, link.state.retryInMs], ['closed', 1000], 'one strike, not two');
+});
+
+test('a look that answers late changes nothing of a newer connection under way', async () => {
+  const answers: ((there: boolean) => void)[] = [];
+  const link = new Link('ws://lamp-b:8765/', { probe: () => new Promise<boolean>((done) => { answers.push(done); }) });
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });
+  answers[0](true);                                               // one strike: the page there
+  await settled();
+  mock.timers.tick(500);
+  FakeSocket.last!.onclose?.({ code: 1006, reason: '' });         // look 2, out
+  mock.timers.tick(1000);                                         // a newer try, connecting
+  answers[1](true);                                               // look 2 answers now: it would be the second strike
+  await settled();
+  assert.equal(link.state.phase, 'connecting');
+  FakeSocket.last!.open();
+  assert.equal(link.state.phase, 'open');
 });
