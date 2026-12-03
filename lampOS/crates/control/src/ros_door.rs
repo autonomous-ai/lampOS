@@ -150,6 +150,22 @@ impl crate::ros::session::Router for NotYet {
     }
 }
 
+/// The grants a ROS-style session lists by for a connection that is `remote`
+/// (from beyond the lamp's own network): without the camera, the microphone
+/// and the speaker, which never go beyond it, as the door's own ops
+/// (`session::LOCAL_ONLY`): such a connection is listed nothing that needs one.
+pub fn reachable(
+    held: &std::collections::BTreeSet<crate::protocol::Grant>,
+    remote: bool,
+) -> std::collections::BTreeSet<crate::protocol::Grant> {
+    use crate::protocol::Grant;
+    let mut grants = held.clone();
+    if remote {
+        grants.retain(|grant| !matches!(grant, Grant::Camera | Grant::Microphone | Grant::Speaker));
+    }
+    grants
+}
+
 /// The longest an op's `done` is waited for after its reply, in seconds.
 const DONE_WITHIN_S: u64 = 120;
 /// The events a session holds for its reader before dropping the oldest news.
@@ -373,6 +389,53 @@ mod tests {
         drop(held);
         drop(again);
         assert_eq!(counts.held("c_aa"), 0);
+    }
+
+    /// From beyond the lamp's own network a session is listed no camera
+    /// stream, no microphone stream and no speaker service, whatever the
+    /// pairing holds (the door refuses those ops to it too); on the lamp's
+    /// own network it is.
+    #[test]
+    fn a_remote_session_is_listed_nothing_that_needs_the_camera_the_microphone_or_the_speaker() {
+        use crate::protocol::Grant;
+        use crate::ros::allow::Allow;
+        use crate::ros::channels::{self, Channels};
+        let held: std::collections::BTreeSet<Grant> = [
+            Grant::Bus,
+            Grant::Look,
+            Grant::Camera,
+            Grant::Microphone,
+            Grant::Speaker,
+        ]
+        .into_iter()
+        .collect();
+        let allow = Allow::built_in();
+        let topics = |grants: &std::collections::BTreeSet<Grant>| -> Vec<String> {
+            let told = Channels::read(allow, grants, false).advertise().unwrap();
+            told["channels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|channel| channel["topic"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(topics(&reachable(&held, false)).contains(&"camera/jpeg".to_owned()));
+        let remote = reachable(&held, true);
+        assert!(!topics(&remote).contains(&"camera/jpeg".to_owned()));
+        assert!(
+            topics(&remote).contains(&"room/presence".to_owned()),
+            "look stays"
+        );
+        for service in channels::services(allow, &remote).0 {
+            assert!(
+                allow.service(&service.1).is_some_and(|listed| !matches!(
+                    listed.grant,
+                    Grant::Camera | Grant::Microphone | Grant::Speaker
+                )),
+                "{}",
+                service.1
+            );
+        }
     }
 
     /// The numbers `hello` tells are the module's constants, in one place.

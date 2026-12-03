@@ -5173,3 +5173,59 @@ async fn a_ros_sessions_door_ops_run_as_its_client_through_the_doors_own_gates()
     let mut taken_again = ops.events();
     assert!(taken_again.recv().await.is_none());
 }
+
+/// A ROS-style session lists and feeds by the grants it began with, so it must
+/// not outlive them: the owner revoking the computer, or pairing it again with
+/// other grants (the `bus` taken away in the app), ends the session within a
+/// couple of seconds, as the door's own connections are closed or refreshed.
+#[tokio::test]
+async fn a_ros_session_ends_when_its_pairing_is_revoked_or_its_grants_change() {
+    async fn ended(socket: &mut Socket) -> bool {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match socket.next().await {
+                    None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                    Some(Ok(_)) => {}
+                }
+            }
+        })
+        .await
+        .is_ok()
+    }
+    let lamp = lamp_built("ros-lapse", Box::new(session::Unrouted), |door, _| {
+        door.with_ros(true)
+    })
+    .await;
+    lamp.shared
+        .set_ros_layer(None, Arc::new(lamp_control::ros::services::Services::new()));
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[61; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    // Revoked.
+    let mut socket = paired(&lamp, json!(["bus", "look"]), 61).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    assert_eq!(
+        admin(&lamp, json!({"revoke": client})).await["revoked"],
+        true
+    );
+    assert!(
+        ended(&mut socket).await,
+        "a revoked computer's ros session went on"
+    );
+    // Paired again with other grants (no bus any more).
+    let mut socket = paired_after(&lamp, json!(["bus", "look"]), 61).await;
+    assert_eq!(
+        send(&mut socket, json!({"id": 3, "op": "ros"})).await["ok"],
+        true
+    );
+    assert_eq!(next(&mut socket).await["op"], "serverInfo");
+    let _other = paired_after(&lamp, json!(["look"]), 61).await;
+    assert!(
+        ended(&mut socket).await,
+        "a ros session went on with grants the owner took away"
+    );
+}

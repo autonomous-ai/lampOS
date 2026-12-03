@@ -231,6 +231,8 @@ fn tell_until_answered(socket: &std::path::Path, request: &Value) -> bool {
     }
 }
 
+/// How often a ROS-style session looks whether its pairing or grants changed.
+const ROS_WATCH: Duration = Duration::from_secs(1);
 /// How often leases are checked for a lapse.
 pub const LEASE_TICK: Duration = Duration::from_millis(250);
 
@@ -1873,15 +1875,20 @@ impl Shared {
         client: &str,
         ops: Option<crate::ros_door::ConnOps>,
         quiet: Duration,
-    ) -> Option<crate::ros::session::Ctx> {
+        remote: bool,
+    ) -> Option<(crate::ros::session::Ctx, BTreeSet<Grant>)> {
         let layer = self.ros_layer.get()?;
         let ops: Arc<dyn crate::ros::session::DoorOps> = Arc::new(ops?);
-        let (lamp, grants) = {
+        let (lamp, held) = {
             let door = self.door.lock().expect("door");
             let grants = door.clients().get(client)?.grants.clone();
             (door.lamp_name(), grants)
         };
-        Some(crate::ros::session::Ctx {
+        // The camera, the microphone and the speaker never go beyond the
+        // lamp's own network, as the door's own ops: a connection from
+        // beyond it is listed nothing that needs one of them.
+        let grants = crate::ros_door::reachable(&held, remote);
+        let ctx = crate::ros::session::Ctx {
             client: client.to_owned(),
             grants,
             lamp,
@@ -1892,7 +1899,29 @@ impl Shared {
             feeds: layer.feeds.clone(),
             bus: layer.bus.clone(),
             reread: crate::ros::channels::REREAD_EVERY,
-        })
+        };
+        Some((ctx, held))
+    }
+
+    /// Resolves once `client`'s pairing is revoked or its grants are no longer
+    /// `held`: a ROS-style session lists and feeds by the grants it began
+    /// with, so it ends (to be opened again with the grants now) as soon as
+    /// the owner changes them in the app, as the door's own connections are
+    /// closed or refreshed.
+    async fn ros_lapsed(&self, client: &str, held: &BTreeSet<Grant>) {
+        loop {
+            tokio::time::sleep(ROS_WATCH).await;
+            let now = self
+                .door
+                .lock()
+                .expect("door")
+                .clients()
+                .get(client)
+                .map(|paired| paired.grants.clone());
+            if now.as_ref() != Some(held) {
+                return;
+            }
+        }
     }
 
     /// A connection made inside the lamp for `client`'s ROS-style session,
@@ -2946,8 +2975,16 @@ async fn connection<S>(
                         let ops = shared
                             .conn_ops(&client, session.app_peer().cloned(), remote)
                             .await;
-                        if let Some(ctx) = shared.ros_ctx(&client, ops, quiet) {
-                            crate::ros::session::run(&mut socket, ctx).await;
+                        if let Some((ctx, held)) = shared.ros_ctx(&client, ops, quiet, remote) {
+                            tokio::select! {
+                                () = crate::ros::session::run(&mut socket, ctx) => {}
+                                () = shared.ros_lapsed(&client, &held) => {
+                                    shared.close_reasons.lock().expect("close reasons").insert(
+                                        id,
+                                        "the owner changed this computer's grants: connect again",
+                                    );
+                                }
+                            }
                         }
                         break;
                     }
