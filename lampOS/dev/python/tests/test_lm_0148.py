@@ -94,7 +94,8 @@ def test_doctor_under_tmux_or_ssh_on_a_mac_gives_the_ssh_tunnel(bridge, capsys, 
         code, out, _ = lm(capsys, "doctor", at)
         assert code == 3 and f"FAIL  {at} is out of reach: No route to host" in out
         assert ("fix: this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
-                "terminal run ssh -N -L 8765:127.0.0.1:8765 <user>@127.0.0.1, then here export LAMP=127.0.0.1:8765") in out, out
+                f"terminal run ssh -N -L {bridge.port}:127.0.0.1:{bridge.port} <user>@127.0.0.1, then here "
+                f"export LAMP=127.0.0.1:{bridge.port}") in out, out  # its own port at both ends (0.1.49)
         monkeypatch.delenv(shell)
     code, out, _ = lm(capsys, "doctor", at)  # a terminal of its own: allow it in Local Network, as before
     assert "fix: allow your terminal (or IDE) in System Settings > Privacy & Security > Local Network" in out

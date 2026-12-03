@@ -31,8 +31,9 @@ def test_think_slow_follows_its_events_and_returns_the_finished_answer(bridge, c
     steps = []
     assert conn.think_slow("Check tomorrow's weather", on_step=steps.append, timeout=5) == ANSWER
     # Builder #3's probe (#9418, #9429): it listens to think/slow/events before the call (the
-    # fake bridge counts a call before it as a violation), and asks with exactly {"task"}.
-    assert agent.requests == [{"task": "Check tomorrow's weather"}]
+    # fake bridge counts a call before it as a violation), and asks with {"task", "say"}: say false
+    # unless asked (Tests' HOLD on #9566: an older bridge refuses it, and is told apart).
+    assert agent.requests == [{"task": "Check tomorrow's weather", "say": False}]
     # Its own task's steps, each the lamp's tasks/step message, not another task's.
     assert [(step["task"], step["n"], step["kind"], step["tool"]) for step in steps] == [
         (42, 1, "call", "web_search"),

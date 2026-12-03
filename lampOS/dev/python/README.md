@@ -26,7 +26,9 @@ the ring shows it: True
 {'outcome': 'spoken'}
 ```
 
-- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it.
+- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it. A connection is
+  the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
+  `lamp.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
   heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
 - An asleep lamp drops what it's asked (`the body dropped nod: the lamp is asleep`): say "Hey

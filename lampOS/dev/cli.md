@@ -192,12 +192,12 @@ step 0: Reading the request
 step 1: Looking it up
 step 2: Writing the answer
 Sunny tomorrow, 24 C.
-note: a lamp from before the 3 Dec evening build also says the answer aloud, --say or not
 ```
 
 `--say` has the lamp say the finished answer, as its task news says things: at a quiet moment,
 with someone there. Without it the lamp says nothing, except a lamp from before the 3 Dec
-evening build, which says every answer: the note says so once.
+evening build, which says every answer: then the first line is a `note:` saying so, before the
+task starts (with `--json`, a `{"note": ...}` line).
 
 ## `move` · Play your own poses
 
@@ -266,6 +266,9 @@ Keep it running, and in the first:
 export LAMP=127.0.0.1:8765
 ```
 
+A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `lm doctor` gives
+`ssh -N -L 9876:127.0.0.1:9876` and `export LAMP=127.0.0.1:9876`.
+
 ## `sim` · A simulated lamp, with no lamp
 
 Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
@@ -291,7 +294,12 @@ lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
-moves or speaks. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
+moves or speaks. Its body holds a move to the lamp's reach, as a lamp does: one past it is
+dropped, in the body's words (`lm move` says why). The light's seven functions on `actions/call`
+answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
+(`python -I -S`), with only the lamp library on its path: a package from this computer, such as
+`pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
+on this computer's Python. `--port` fixes its port. `--mirror lampOS/dev/mirror/dist` (from the repository)
 makes `lm mirror` open Mirror on it. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 ## `deploy` · Put a program on the lamp
@@ -415,7 +423,7 @@ removed heartbeat
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real lamp: `lm sim` doesn't run skills yet. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real lamp: on `lm sim`, each says the simulated lamp doesn't run Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.

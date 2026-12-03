@@ -37,6 +37,10 @@ _MOST_FILES = 512
 _MOST_BYTES = 1024 * 1024
 _NEEDED = ("skill.toml", "SKILL.md")
 _A_SKILL = "a skill is a folder holding skill.toml and SKILL.md"
+# What each skills/* call says on the simulated lamp (lm sim), which runs none.
+NOT_ON_THE_SIMULATED_LAMP = (
+    "the simulated lamp doesn't run Physical Skills: push them to a lamp, as lm skill push FOLDER --lamp NAME"
+)
 
 
 def skill_files(path: str | os.PathLike[str]) -> tuple[str, dict[str, str], int]:
@@ -189,7 +193,12 @@ def _send(
 ) -> dict[str, Any]:
     """One of the skills/* calls, and the bridge's answer: {"ok": true, ...}, or {"ok": false,
     "error"} when the lamp says no. ServiceError for any other answer. With ``upload`` (a skill's
-    files), ``timeout`` counts from when the request has gone out, as deploy's does."""
+    files), ``timeout`` counts from when the request has gone out, as deploy's does. On the
+    simulated lamp, which has no skills/*, ServiceError says it runs none, and where they go (a
+    dry run, 3 Dec: lm skill ls there was told "no service 'skills/list'... did you mean
+    'apps/list'?")."""
+    if lamp.server_info.get("name") == client.SIMULATED_BRIDGE and service not in lamp._service_of:
+        raise ServiceError(NOT_ON_THE_SIMULATED_LAMP)
     answer = lamp._ask(service, request, timeout, upload=upload)
     if not isinstance(answer, dict) or not isinstance(answer.get("ok"), bool):
         raise ServiceError(f"{service} answered with something other than ok: {answer!r}")
