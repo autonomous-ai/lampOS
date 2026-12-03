@@ -5424,6 +5424,11 @@ pub fn serve(
         );
     }
     engine = engine.saying_at_once(say_at_once);
+    let read_reply = std::env::var(super::read_reply::ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    engine = engine.answering_reads_at_once(says_at_once(read_reply, language));
     // At the usage limit, a plain light or volume ask done with no model
     // (`LAMP_LIMIT_LOCAL_ASKS=on`, #7346): its words are matched in English,
     // and its lines are the acting part's English ones.

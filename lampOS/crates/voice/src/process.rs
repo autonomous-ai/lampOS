@@ -3527,6 +3527,7 @@ fn second_route_worker_environment(
         crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
         crate::second_provider::SAID_ONCE_ENVIRONMENT,
         crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
+        crate::second_provider::read_reply::ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
         lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
         // A plain keep answered at once, with no second round (C59).
@@ -4021,6 +4022,7 @@ mod tests {
             crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT,
             crate::second_provider::SAID_ONCE_ENVIRONMENT,
             crate::second_provider::SAY_WITH_CALL_ENVIRONMENT,
+            crate::second_provider::read_reply::ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::keep_at_once::ENVIRONMENT,
             crate::action_claim::ENVIRONMENT,
@@ -5488,6 +5490,7 @@ mod tests {
                     || name == crate::second_provider::worker::WHILE_THEY_APPLY_ENVIRONMENT
                     || name == crate::second_provider::SAID_ONCE_ENVIRONMENT
                     || name == crate::second_provider::SAY_WITH_CALL_ENVIRONMENT
+                    || name == crate::second_provider::read_reply::ENVIRONMENT
                     || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::keep_at_once::ENVIRONMENT
                     || name == crate::action_claim::ENVIRONMENT
@@ -5917,6 +5920,7 @@ mod tests {
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
                     "LAMP_SECOND_PREPARED=on",
                     "LAMP_SECOND_QUIET_HELD=on",
+                    "LAMP_SECOND_READ_REPLY=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
                     "LAMP_SECOND_SAID_ONCE=on",
                     "LAMP_SECOND_SAY_WITH_CALL=on",

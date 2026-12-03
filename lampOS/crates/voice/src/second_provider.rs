@@ -80,6 +80,7 @@ pub mod net;
 mod own_echo;
 pub mod policy;
 pub mod probe;
+pub(crate) mod read_reply;
 mod second_try;
 mod services;
 pub mod speech_tags;
@@ -2298,6 +2299,8 @@ struct Shared {
     checking_line: bool,
     /// [`Engine::saying_at_once`] (#2135).
     say_at_once: bool,
+    /// Speak a complete desk or schedule read in its own turn (#9189).
+    read_reply: bool,
     /// [`Engine::keeping_at_once`] (C59).
     keep_at_once: bool,
     /// [`Engine::rendering_make_opening`] (#7554).
@@ -5801,6 +5804,7 @@ impl Engine {
                 opens_further: false,
                 checking_line: false,
                 say_at_once: false,
+                read_reply: false,
                 keep_at_once: false,
                 make_opening_ahead: false,
                 action_claims: false,
@@ -7531,6 +7535,14 @@ impl Engine {
     pub fn saying_at_once(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.say_at_once = on;
+        }
+        self
+    }
+
+    /// Answer a supported spoken read from the tool's result (#9189).
+    pub fn answering_reads_at_once(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.read_reply = on;
         }
         self
     }
@@ -20848,6 +20860,18 @@ async fn answer(
         Some(jpeg) => Message::user_seeing(said, &jpeg),
         None => Message::user(said),
     };
+    // A direct read may finish synthesis after its lease changed. Both halves
+    // check the same snapshot, including after waiting for each audio packet.
+    let read_scope_for_speech = std::sync::OnceLock::<(
+        crate::memory_scope::ScopeLease,
+        crate::memory_scope::ScopeSnapshot,
+    )>::new();
+    let bind_read_scope = &read_scope_for_speech;
+    let may_voice_read = || {
+        read_scope_for_speech
+            .get()
+            .is_none_or(|(lease, original)| lease.scope() == Some(original))
+    };
     let writing_times = times.clone();
     // Whether the model called anything in the turn, any round.
     let called_any = AtomicBool::new(false);
@@ -24205,10 +24229,20 @@ async fn answer(
             // forget ran before them, and the model said no words beside
             // them. Any word is beyond the ask (a call written as words
             // too), and the turn goes on as without the switch.
-            let may_answer_short = (shared.short_done || shared.say_at_once)
-                && first_calls
-                && !held_forget_ran
-                && !text.chars().any(char::is_alphanumeric);
+            let silent_first_calls =
+                first_calls && !held_forget_ran && !text.chars().any(char::is_alphanumeric);
+            let may_answer_short = (shared.short_done || shared.say_at_once) && silent_first_calls;
+            let read =
+                if shared.read_reply && heard && round == 1 && silent_first_calls && !queue.started
+                {
+                    read_reply::asked(&heard_words, &calls)
+                } else {
+                    None
+                };
+            // A read belongs to the scope that ran it. The lease can narrow
+            // to the room or be revoked before the result reaches speech.
+            let read_scope = read.and_then(|_| scope.as_ref()?.scope());
+            let mut read_line = None;
             // Or the model's own words came with those calls, though it is
             // told to say nothing beside them (`worker::QUIET_WITH_CALL_NOTE`):
             // when each call did what was asked, those words answered a single
@@ -25312,6 +25346,9 @@ async fn answer(
                         picture_note(&answer.told),
                     ));
                 }
+                if let Some(read) = read {
+                    read_line = read.line(&answer.told);
+                }
                 if may_answer_short || may_end_worded {
                     short_told.push(answer.told.clone());
                 }
@@ -25658,6 +25695,27 @@ async fn answer(
                 }
                 return Ok(());
             }
+            if let Some(line) = read_line
+                && !queue.started
+                && read_scope.is_none_or(|snapshot| !snapshot.held())
+            {
+                if scope
+                    .as_ref()
+                    .is_some_and(|lease| !lease.is_current() || lease.scope() != read_scope)
+                {
+                    return Err(Stop::Gone);
+                }
+                if let (Some(lease), Some(original)) = (scope.as_ref(), read_scope) {
+                    let _ = bind_read_scope.set((lease.clone(), original.clone()));
+                }
+                queue.push(line).await?;
+                eprintln!(
+                    "lamp-voice second: request {request} chat round {round}: {} answered from its own result, no second round ({})",
+                    calls[0].name,
+                    read_reply::ENVIRONMENT
+                );
+                return Ok(());
+            }
             // Every call a light or volume change answered short: the calls'
             // own line is kept, and the next round is told the change is
             // answered, to add only what else was asked, or nothing
@@ -25790,6 +25848,9 @@ async fn answer(
                 );
                 return Err(Stop::Gone);
             }
+            if !may_voice_read() {
+                return Err(Stop::Gone);
+            }
             // Its words, kept for a piece said with the next (#4338).
             let own = text.clone();
             // The announcement is heard, not written: the coordinator reads
@@ -25868,6 +25929,9 @@ async fn answer(
                 let Some(packet) = packet else {
                     break;
                 };
+                if !may_voice_read() {
+                    return Err(Stop::Gone);
+                }
                 let samples = match packet {
                     // Not started twice, and none of it played: kept for the
                     // next piece (#4338). The announcement is never carried.
