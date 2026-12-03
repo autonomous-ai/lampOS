@@ -12,24 +12,9 @@ const CLOCK = 5_000_000_000;
 const until = async (check, what, ms = 3000) => { for (let i = 0; i < ms / 10 && !(await check()); i += 1) await sleep(10); assert.ok(await check(), `never: ${what}`); };
 const asked = (fake) => fake.ros.heard('light/request');
 
-// The kit's bridge lets a program publish light/request; this fake lets a client advertise only app/ and demo/, so the test lets it.
-function allowLight(fake) {
-  const text = fake.ros.text.bind(fake.ros);
-  fake.ros.text = (ws, op) => {
-    if (op.op === 'advertise') {
-      const keep = [];
-      for (const channel of op.channels) {
-        if (channel.topic === 'light/request') {
-          fake.ros.sessions.get(ws).own.set(channel.id, 'light/request');
-          fake.ros.addTopic('light/request', 'lamp_msgs/LightRequest', 'event');
-        } else keep.push(channel);
-      }
-      if (!keep.length) return undefined;
-      return text(ws, { ...op, channels: keep });
-    }
-    return text(ws, op);
-  };
-}
+// The fake bus has light/request as a command topic of the lamp's light op, so nothing is allowed here any more: `allowLight` is kept as the
+// place the tests name it.
+function allowLight() {}
 
 // A lamp with a clock (expression/state's stamp, still unless `ticking`), and the options of the test.
 async function start(t, { clock = true, tune = {} } = {}) {
@@ -61,9 +46,10 @@ class FakeRing {
     this.held = new Map(); this.places = 0;
     fake.ros.addTopic('light/reached', 'lamp_msgs/LightReached', 'event');
     fake.ros.addTopic('light/outranked', 'lamp_msgs/LightOutranked', 'event');
-    const publish = fake.ros.publish.bind(fake.ros);
-    this.say = publish;
-    fake.ros.publish = (topic, message) => { publish(topic, message); if (topic === 'light/request') this.heard(message); };
+    this.say = fake.ros.publish.bind(fake.ros);
+    // What the lamp's light op takes of a claim on light/request is what this ring is asked.
+    const taken = fake.ros.commands.get('light/request');
+    fake.ros.command('light/request', (message, context) => { const why = taken(message, context); if (!why) this.heard(message); return why; });
   }
 
   now() { return this.fake.ros.channels.get('expression/state').kept.stamp.at_us; }
@@ -361,14 +347,15 @@ test('each light is known by its own word, whatever its owner asked before', asy
 // Each light asked for, as the fake hears it (give-backs left out); when the `at`-th comes, the ring's receipt of the first, late.
 function lateReceiptOfTheFirst(fake, ring, at) {
   const asks = [];
-  const publish = fake.ros.publish.bind(fake.ros);
-  fake.ros.publish = (topic, payload) => {
-    publish(topic, payload);
-    if (topic !== 'light/request') return;
-    if (payload.claim.until_us <= fake.ros.channels.get('expression/state').kept.stamp.at_us + 100_000) return;      // a give-back
+  const taken = fake.ros.commands.get('light/request');
+  fake.ros.command('light/request', (payload, context) => {
+    const why = taken(payload, context);
+    if (why) return why;
+    if (payload.claim.until_us <= fake.ros.channels.get('expression/state').kept.stamp.at_us + 100_000) return null;      // a give-back
     asks.push(payload);
     if (asks.length === at) ring.say('light/reached', { source: asks[0].claim.source, light: asks[0].light });
-  };
+    return null;
+  });
   return asks;
 }
 
