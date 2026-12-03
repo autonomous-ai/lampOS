@@ -15,18 +15,21 @@ BREAK_S = 5 * 60  # five minutes away counts as a break
 def main(address: str | None = None) -> None:
     with lamp.connect(address):
         since = None
-        for presence in lamp.listen("room/presence"):  # {"someone": bool, "nobody_s": int}
+        for presence in lamp.listen("room/presence"):  # {"someone": bool, "nobody_s": int, "by": "face"}
             now = time.monotonic()
             if presence["someone"]:
                 if since is None:
                     since = now
                 if now - since >= SIT_S:
-                    lamp.call("body/mood", {"gesture": "stretching"})
-                    lamp.call("voice/say", {"text": "Two hours already. Time to stand up and stretch?"})
+                    try:
+                        lamp.gesture("stretching")  # one of the body's own, waited for until it has played
+                    except lamp.ServiceError as dropped:  # a hand on it, asleep, busy: the words still come
+                        print(dropped)
+                    print(lamp.say("Two hours already. Time to stand up and stretch?"))  # word for word: its outcome
                     since = now  # the next nudge in two more hours
             elif presence["nobody_s"] >= BREAK_S:
                 since = None
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))  # Ctrl-C ends it quietly

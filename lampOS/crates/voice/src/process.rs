@@ -1829,6 +1829,10 @@ fn worker_command(
             role,
             var(crate::remember::OBSERVE_ENVIRONMENT).as_deref(),
         ))
+        .envs(memory_observe_folds_worker_environment(
+            role,
+            var(crate::remember::OBSERVE_FOLDS_ENVIRONMENT).as_deref(),
+        ))
         .envs(conversation_summary_worker_environment(
             role,
             var(crate::conversation_summary::ENVIRONMENT).as_deref(),
@@ -1881,6 +1885,10 @@ fn worker_command(
         .envs(face_gap_worker_environment(
             role,
             var(crate::memory_scope::GAP_ENVIRONMENT).as_deref(),
+        ))
+        .envs(desk_owner_hold_worker_environment(
+            role,
+            var(crate::at_desk::ENVIRONMENT).as_deref(),
         ))
         .envs(face_no_face_hold_worker_environment(
             role,
@@ -2666,6 +2674,17 @@ fn memory_observe_worker_environment(
         .then_some((crate::remember::OBSERVE_ENVIRONMENT, "on"))
 }
 
+// Each fold of the running summary observed too (#9399), passed the same
+// narrow way: the exact `on`, to the second route alone, the one with the
+// observation pass and the summary.
+fn memory_observe_folds_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::remember::OBSERVE_FOLDS_ENVIRONMENT, "on"))
+}
+
 // The conversation's running summary (#1693's long-conversation plan, step
 // 3), passed the same narrow way: the exact `on`, to the second route
 // alone, the one with the chat's model to ask.
@@ -3119,6 +3138,16 @@ fn face_gap_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "second" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::memory_scope::GAP_ENVIRONMENT, "on"))
+}
+
+// Who is at the desk (#9372), to the one route whose face cache feeds it
+// (`at_desk::saw`, from `FaceCache::replace_marked`): the exact `on`.
+fn desk_owner_hold_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "second" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::at_desk::ENVIRONMENT, "on"))
 }
 
 // The sticky plan's no-face hold (T1), to the one route whose memory scope
@@ -4911,6 +4940,12 @@ mod tests {
                         "LAMP_MEMORY_OBSERVE",
                         ["second"].as_slice(),
                     ),
+                    // Each fold of the running summary observed too (#9399).
+                    (
+                        memory_observe_folds_worker_environment,
+                        "LAMP_MEMORY_OBSERVE_FOLDS",
+                        ["second"].as_slice(),
+                    ),
                     // The conversation's running summary, the route with a
                     // model (#1693's long-conversation plan, step 3).
                     (
@@ -5235,6 +5270,7 @@ mod tests {
                     crate::remember::THREADS_ENVIRONMENT,
                     crate::remember::EVENTS_ENVIRONMENT,
                     crate::remember::OBSERVE_ENVIRONMENT,
+                    crate::remember::OBSERVE_FOLDS_ENVIRONMENT,
                     crate::conversation_summary::ENVIRONMENT,
                     crate::second_provider::worker::REOPEN_QUIET_ENVIRONMENT,
                     crate::nightly::ENVIRONMENT,
@@ -5276,6 +5312,7 @@ mod tests {
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
                     crate::memory_scope::GAP_ENVIRONMENT,
+                    crate::at_desk::ENVIRONMENT,
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
                     crate::second_provider::worker::CARRIED_JOURNAL_ENVIRONMENT,
@@ -5624,6 +5661,7 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_ASKS=on",
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
+                    "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_DID_KEEP=on",
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
@@ -5694,6 +5732,7 @@ mod tests {
                     "LAMP_MEMORY_NEWER_FIRST=on",
                     "LAMP_MEMORY_NIGHTLY=on",
                     "LAMP_MEMORY_OBSERVE=on",
+                    "LAMP_MEMORY_OBSERVE_FOLDS=on",
                     "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
                     "LAMP_MEMORY_PROFILE=on",
                     "LAMP_MEMORY_RECALL_V2=on",

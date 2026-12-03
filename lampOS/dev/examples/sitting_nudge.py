@@ -39,7 +39,7 @@ def main(address=None, minutes=50):
                         print("Presence changed or became unknown; no speech submitted.")
                         return
                     reply = lamp.call("voice/say", {"skill": "kit-demo", "text": "How about a quick stretch?",
-                                      "exact": True, "quiet": True, "expires_in_ms": 5000}, timeout=30)
+                                      "exact": True, "quiet": True, "expires_in_ms": 20000}, timeout=30)
                     print("voice/say:", reply)
                     if not isinstance(reply, dict) or reply.get("outcome") != "spoken" or reply.get("error"):
                         raise RuntimeError(f"Stretch invitation was not spoken: {reply!r}")

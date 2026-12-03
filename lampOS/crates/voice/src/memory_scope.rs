@@ -176,6 +176,14 @@ impl ScopeSnapshot {
     }
 }
 
+// For tests: run once in the next refresh, after its generation checks and
+// before it feeds the desk (#9372).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static BEFORE_DESK_SAW: std::cell::Cell<Option<fn(&FaceCache)>> =
+        const { std::cell::Cell::new(None) };
+}
+
 struct CachedFace {
     generation: u64,
     scope: ScopeSnapshot,
@@ -410,7 +418,8 @@ impl FaceCache {
         }
     }
 
-    /// Revoke cached observations without waiting for I/O or a held mutex.
+    /// Revoke cached observations without waiting for I/O or the refresh's
+    /// mutex (the desk's, `LAMP_DESK_OWNER_HOLD`, is held only briefly).
     /// This makes old data unusable; it does not promise immediate erasure.
     pub fn invalidate(&self) {
         let _ = self
@@ -418,6 +427,12 @@ impl FaceCache {
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
                 Some(generation.saturating_add(1))
             });
+        // Nobody from before a privacy change is held at the desk (#9372).
+        // After the bump: a refresh feeding the desk past it forgets again
+        // ([`Self::replace_marked`]).
+        if crate::at_desk::on() {
+            crate::at_desk::forget();
+        }
         // Nothing known in the new generation until the next refresh.
         self.went_cold(Instant::now());
         if let Ok(mut seen) = self.last_seen_until.lock() {
@@ -607,6 +622,21 @@ impl FaceCache {
             })
         };
         let named = next.is_some();
+        // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
+        // look: the known face named now, if any, and the faces in view.
+        // A privacy change since `current()` above may have forgotten the
+        // desk before this feeds it: checked again after, forgotten again.
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_DESK_SAW.take() {
+            hook(self);
+        }
+        crate::at_desk::saw(
+            next.as_ref().and_then(|face| face.scope.person.as_deref()),
+            faces_in_view,
+        );
+        if !current() && crate::at_desk::on() {
+            crate::at_desk::forget();
+        }
         // The newest fresh sighting, for why a later line is the room's.
         if let Some(face) = next.as_ref()
             && let Ok(mut seen) = self.last_seen_until.lock()
@@ -2566,6 +2596,29 @@ mod tests {
         drop(held);
         assert!(cache.snapshot(now).person().is_some());
     }
+    /// #9372: a refresh that passed its generation checks and then meets a
+    /// privacy change before it feeds the desk never puts the person from
+    /// before the change back at the desk.
+    #[test]
+    fn a_refresh_racing_a_privacy_change_leaves_nobody_at_the_desk() {
+        let _desk = crate::at_desk::TEST_DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::forget();
+        let cache = FaceCache::default();
+        let path =
+            std::env::temp_dir().join(format!("memory-scope-desk-race-{}", std::process::id()));
+        std::fs::write(&path, "A").unwrap();
+        let old = cache.begin_refresh();
+        BEFORE_DESK_SAW.set(Some(|cache: &FaceCache| cache.invalidate()));
+        assert!(!cache.replace_seen(old, FaceObservation::read(&path), Some(1)));
+        std::fs::remove_file(path).unwrap();
+        let at_desk = crate::at_desk::now();
+        crate::at_desk::set_on_for_test(false);
+        assert_eq!(at_desk, crate::at_desk::AtDesk::Nobody);
+    }
+
     #[test]
     fn invalidation_never_waits_for_a_refresh_lock_and_retires_inflight_reads() {
         let cache = FaceCache::default();

@@ -187,6 +187,15 @@ pub fn make_with(
             units.push(unit);
         }
     }
+    if units.iter().any(|unit| {
+        unit.lamp == manifest::PRODUCT_LAMP && unit.on_lamp() == crate::developer::BRIDGE
+    }) {
+        min_updater = Some(
+            min_updater
+                .unwrap_or(1)
+                .max(manifest::DEVELOPER_KIT_UPDATER),
+        );
+    }
     units.sort_by(|a, b| (&a.lamp, &a.unit).cmp(&(&b.lamp, &b.unit)));
     if units.iter().any(|unit| unit.lamp == manifest::PRODUCT_LAMP) {
         min_updater = Some(
@@ -274,6 +283,47 @@ pub fn make_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn developer_kit_publication_requires_the_new_updater_and_carries_its_binary() {
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("out");
+        let deploy = root.path().join("deploy");
+        fs::create_dir_all(&out).unwrap();
+        fs::create_dir_all(deploy.join("product")).unwrap();
+        fs::write(out.join("lamp-update"), "update").unwrap();
+        fs::write(out.join("lamp-bridge"), "bridge").unwrap();
+        fs::write(
+            deploy.join("product/lamp-bridge.service"),
+            include_str!("../../../deploy/product/lamp-bridge.service"),
+        )
+        .unwrap();
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let made = make(
+            &out,
+            &deploy,
+            &skills,
+            "lamp-voice",
+            2,
+            &"c".repeat(40),
+            "https://channel.test/build-2/",
+            None,
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(made.min_updater, Some(manifest::DEVELOPER_KIT_UPDATER));
+        assert!(made.files.iter().any(|file| file.name == "lamp-bridge"));
+        assert!(
+            made.units
+                .iter()
+                .any(|unit| unit.on_lamp() == crate::developer::BRIDGE)
+        );
+        let bytes = serde_json::to_vec(&made).unwrap();
+        assert_eq!(
+            manifest::too_old(&bytes, 13).unwrap().needed,
+            manifest::DEVELOPER_KIT_UPDATER
+        );
+    }
 
     #[test]
     fn product_services_and_linked_lamp_overrides_are_carried_with_the_level_that_adds() {

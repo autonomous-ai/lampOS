@@ -123,11 +123,6 @@ def level(**changes):
     return {"level_db": -30, "floor_db": -65, "own_voice": False, **changes}
 
 
-def clap(**changes):
-    return {"peak_db": -20, "floor_db": -65, "short": True,
-            "loud_ms": 60, "ago_ms": 300, **changes}
-
-
 LIGHT = {"on": False, "colour": "warm", "level": 4}
 
 
@@ -259,37 +254,6 @@ def test_sound_keyboard_interrupt_restores(load):
     assert fake.published[-1][2] == LIGHT
 
 
-@pytest.mark.parametrize("bad", [clap(short=False), clap(loud_ms=200), clap(loud_ms=-1),
-                                    clap(ago_ms=1001), clap(ago_ms=-1), clap(peak_db=-41),
-                                    clap(floor_db=-40), clap(peak_db=float("nan")),
-                                    clap(floor_db=None), clap(short=1), {}])
-def test_clap_long_stale_and_invalid_sounds_do_nothing(load, bad):
-    module, fake = load("clap_light", [(0, bad)], LIGHT)
-    module.main()
-    assert not fake.published and not fake.reads
-
-
-def test_clap_first_event_counts_double_suppressed_and_state_reread(load):
-    other = {"on": True, "colour": "blue", "level": 5}
-    def change(fake):
-        fake.state = other.copy()
-        return clap()
-    module, fake = load("clap_light", [(0, clap()), (.2, clap()), (1.99, clap()), (2, change)], LIGHT)
-    module.main()
-    assert fake.published == [(0, "light/command", {**LIGHT, "on": True}),
-                              (2, "light/command", {**other, "on": False})]
-    assert len(fake.reads) == 2
-    assert fake.subscription == ("ears/sudden", {"queue_size": 1, "timeout": None})
-
-
-@pytest.mark.parametrize("state", [None, {}, {**LIGHT, "colour": "unknown"}, {**LIGHT, "level": True}])
-def test_clap_unknown_state_refuses_without_retry(load, state):
-    module, fake = load("clap_light", [(0, clap()), (3, clap())], state)
-    with pytest.raises(RuntimeError, match="Known light/state"):
-        module.main()
-    assert len(fake.reads) == 1 and not fake.published
-
-
 def test_face_initial_choice_is_largest_and_timeout_clears(load):
     bigger = face("b", xmin=.05, xmax=.5, ymin=.1, ymax=.9)
     events = [(0, faces()), (.1, faces(face(), bigger)), (.2, faces(face(), bigger)),
@@ -313,19 +277,6 @@ def test_face_slow_service_does_not_queue_or_retry(load, monkeypatch):
     monkeypatch.setattr(module.lamp, "call", slow)
     module.main()
     assert [at for at, _ in moves(fake)] == [.3, 1.2]
-
-
-def test_clap_publication_failure_is_not_retried(load, monkeypatch):
-    module, fake = load("clap_light", [(0, clap()), (3, clap())], LIGHT)
-    attempts = []
-    def fail(topic, value):
-        attempts.append(value)
-        raise ConnectionError("gone")
-    monkeypatch.setattr(module.lamp, "publish", fail)
-    with pytest.raises(ConnectionError):
-        module.main()
-    assert len(attempts) == 1
-    assert fake.closed and fake.listener_closed
 
 
 def test_sound_disconnect_skips_impossible_restore(load):
@@ -398,17 +349,4 @@ def test_sound_real_client_publishes_and_restores_on_timeout(bridge, monkeypatch
         with pytest.raises(lamp.Timeout):
             future.result(timeout=3)
     assert bridge.published[-1] == ("light/command", LIGHT)
-    assert not bridge.violations
-
-
-def test_clap_real_client_first_event_toggles_latest_setting(bridge):
-    bridge.add_topic("ears/sudden")
-    bridge.add_topic("light/state", kept=LIGHT)
-    with running_example("clap_light") as future:
-        bridge.wait_for(lambda: "ears/sudden" in bridge.subscribed())
-        bridge.emit("ears/sudden", clap())
-        bridge.wait_for(lambda: bool(bridge.published))
-        assert bridge.published == [("light/command", {**LIGHT, "on": True})]
-        lamp.close()
-        future.result(timeout=3)
     assert not bridge.violations

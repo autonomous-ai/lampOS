@@ -1,28 +1,18 @@
-# Say one word and request one nod
-
-## Goal
-
-Call two services and distinguish completion from delivery.
-
-**Time needed:** 5 minutes (up to 8 minutes for first-time setup).
+# Services
 
 ## Background
 
-A service accepts a request and returns a response. Speech reports its outcome after playback; the body adapter reports that a datagram was sent. Those replies mean different things.
+A service takes a request and answers. `voice/say` answers when the line is spoken;
+`body/mood` answers when the request is sent, not when the nod ends.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). Use a lamp you can speak through and move, with clear space around it. Automated tests use a fake bridge response; check the actual sound and motion separately.
+Finish [Topics](02-topics.md). Stand the lamp fully (100% in the app) with clear space around
+it: a partly standing lamp drops moves.
 
-## Tasks
+## Say one word, request one nod
 
-### 1. Prepare
-
-Check that `voice/say` and `body/mood` appear in Mirror’s **Call a service** list. Do not press **Call** as well: the Python program below sends each request once.
-
-### 2. Run the program
-
-Save this as `03-services.py` in your working folder, then run `.venv/bin/python 03-services.py` with the same Python environment. Copy the whole block, without the Markdown fence lines.
+Save as `03-services.py`; run `python 03-services.py`.
 
 ```python
 import lamp
@@ -42,25 +32,19 @@ with lamp.connect(timeout=5):
         raise RuntimeError("Nod request was not delivered")
 ```
 
-### 3. Check the result
-
-Expected output (device-dependent fields are shown in angle brackets):
+## Check
 
 ```text
 Speech outcome: spoken
 Nod datagram sent: True
 ```
 
-Listen and observe the actual lamp separately. `sent: true` is not a claim that the body accepted or completed a nod. A muted/dropped/refused speech result stops this script before the nod. Closing Python or pressing Ctrl-C does not retract a request already sent.
+A muted lamp, or one that refuses the line, stops the program before the nod. Ctrl-C doesn't
+take back a request the lamp already has.
 
-For a program that needs the body’s completion report, 0.1.32 also provides `lamp.gesture("nod", timeout=20)`. It waits by default for the matching began/over lifecycle and returns the `over` event. A dropped gesture raises `lamp.ServiceError` with the body’s reason; missing completion raises `lamp.Timeout`. The raw call above is intentional: it teaches the narrower meaning of delivery. Do not send both requests for one nod. [Move](06-move.md) uses the same completion-waiting behavior for custom frames.
+- **Wait for the nod to end:** `lamp.gesture("nod", timeout=20)` in place of the `body/mood`
+  call. A drop raises `ServiceError` with the body's reason.
+- **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it
+  back. The saved light setting stays as it was.
 
-For temporary ring feedback, `lamp.light("warm", 2, seconds=2)` asks for warm light at level 2 of 5. It returns a `Glow`; call its `release()` method, or use it as a context manager, to give up the light early. A higher-priority light or conversation may take precedence. This helper makes a temporary light request, rather than changing the lamp’s saved setting; it is not part of the two-call example above.
-
-## Summary
-
-You made one speech request and one gesture request, checked their distinct responses, and closed the connection.
-
-## Next steps
-
-Continue with [publish](04-publish.md).
+Next → [Publish](04-publish.md)

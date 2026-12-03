@@ -18,7 +18,7 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.23", "d13adb44f2b79a57")
+BUILD = ("0.1.45", "b31f5ae455c12b6e")
 
 
 def build_files() -> list[Path]:
@@ -73,9 +73,14 @@ def test_pyproject_says_the_same_version_and_the_bridges_name_for_it():
     assert re.fullmatch(r"0\.1\.\d+", lamp.__version__)
 
 
-def test_the_install_line_from_the_lamp():
-    assert _version.install_line("lamp-1a2b.local") == (
-        "pip install --no-index --find-links http://lamp-1a2b.local:8765/pip/ "
-        "--trusted-host lamp-1a2b.local --upgrade lampos-kit"
+def test_the_install_line_is_a_releases_wheel_on_github():
+    # The owner (3 Dec): one line, the library's wheel on its GitHub release; never the lamp's
+    # /pip/, nor a branch's archive (some 600 MB a laptop).
+    assert _version.install_line() == (
+        f"pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-{lamp.__version__}/"
+        f"lampos_kit-{lamp.__version__}-py3-none-any.whl"
     )
-    assert _version.install_line("127.0.0.1", 18765).startswith("pip install --no-index --find-links http://127.0.0.1:18765/pip/ ")
+    assert _version.install_line("0.1.40") == (
+        "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/"
+        "lampos_kit-0.1.40-py3-none-any.whl"
+    )

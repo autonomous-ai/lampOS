@@ -495,6 +495,82 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
     assert_eq!(store.join().unwrap(), 4);
 }
 
+/// Tests' P2 on #9515: a skill the developer kit pushed, its camera yes kept
+/// by name, removed by the app while another run holds the skills folder,
+/// is not removed and says so, its folder and its yes both kept; removed
+/// once the folder is free, its yes goes first, so a Store package of the
+/// same name that asks the camera is refused until the owner says yes again.
+#[test]
+fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = skills(dir.path());
+    let camera = skills
+        .with_extension("state")
+        .join(lamp_skills::CAMERA_FILE);
+    // Desk tutor pushed from the kit, as its install leaves it, and its yes kept.
+    let dev = dir.path().join("skills-dev");
+    let kit = tutor(&dev);
+    fs::write(
+        kit.join(lamp_skills::PUSHED_FROM),
+        format!(
+            r#"{{"computer":"{}","client":"{}","sha256":"{}","at_unix_ms":0}}"#,
+            package::KIT_COMPUTER,
+            package::KIT_CLIENT,
+            "0".repeat(64)
+        ),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&camera).unwrap(), "desk-tutor\n");
+    let channel = key(1);
+    let key_file = key_file(dir.path(), &channel);
+    let bytes = packed(dir.path(), Some(&channel));
+    let (port, store) = serve(vec![ok(&bytes)]);
+    let asked = |request: serde_json::Value, wait: Duration| {
+        let mut channel = Local(port);
+        let mut output = Vec::new();
+        package::asked(
+            &skills,
+            &skills.with_extension("made"),
+            &skills.with_extension("state"),
+            wait,
+            Some(Store {
+                key_file: key_file.clone(),
+                channel: &mut channel,
+            }),
+            Some(package::Pushes {
+                dev: &dev,
+                push: &dir.path().join("push"),
+                asker: package::Asker::Any,
+                key_file: &key_file,
+                kit: None,
+            }),
+            format!("{request}\n").as_bytes(),
+            &mut output,
+        )
+        .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&output).unwrap()
+    };
+    let remove = serde_json::json!({ "remove": "desk-tutor" });
+    let held = fs::File::open(&skills).unwrap();
+    held.lock().unwrap();
+    let answer = asked(remove.clone(), Duration::from_millis(300));
+    assert_eq!(refused(&answer), package::BUSY);
+    assert!(kit.exists());
+    assert_eq!(fs::read_to_string(&camera).unwrap(), "desk-tutor\n");
+    drop(held);
+    let answer = asked(remove, package::ASKED_LOCK_WAIT);
+    assert!(answer["done"].is_string(), "{answer}");
+    assert!(!kit.exists());
+    assert_eq!(fs::read_to_string(&camera).unwrap(), "");
+    let answer = asked(install(URL), package::ASKED_LOCK_WAIT);
+    assert_eq!(
+        refused(&answer),
+        "not installed: desk-tutor: it asks the camera, and the owner hasn't said yes"
+    );
+    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(store.join().unwrap(), 1);
+}
+
 /// The Reviewer-lead's P2 on #4875: a Store package never replaces a skill
 /// of the owner's under the same name (made here, shared, pushed, or put
 /// in by hand, so no Store record), nor one whose record predates

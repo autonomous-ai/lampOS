@@ -1442,7 +1442,12 @@ should ever remove one is a separate decision, not taken.
   `lamp-skills`' `camera` first, under the same lock, so a skill put on
   again by that name asks again (`skills.camera` below).
 - **Who may be removed.** An `installed` or `made_here` skill, whether it
-  loads or not. A `core` skill is refused, `dance is a core skill: it comes
+  loads or not, and a `pushed` skill the developer kit pushed (`lm skill
+  push`, its `.pushed.json` naming the client `kit`): its row says
+  `can_remove`, and the helper takes it off the pushed folder
+  (`lamp_skills::package::remove_kit_at`, [skills.md](skills.md), "Skills
+  pushed from the developer kit"). A paired computer's push is its
+  computer's to remove. A `core` skill is refused, `dance is a core skill: it comes
   with the lamp, so it can't be removed`, and `lamp-skills` refuses it
   again under its lock. A `name` that is not a skill's, 1 to 64 lowercase
   letters, digits and hyphens (`lamp_skills::package::skill_name_ok`), is
@@ -3757,6 +3762,17 @@ never does refused once the wait passes); setup's
 ## Hermes' DeepSeek, forwarded on the lamp (#5978, `LAMP_HERMES_ON_LAMP`)
 
 This forwarder now serves OpenClaw on the lamp too (#6226, below).
+
+**On a desk or in a container, with no lamp.** `cargo build --release -p lamp-cloud --example forwarder`
+builds the forwarder alone (`crates/cloud/examples/forwarder.rs`): none of the rest of lamp-cloud runs (no broker, no ping,
+no reports, no admin socket). `LAMP_RELAY_KEY=<the relay key> forwarder --state DIR [--second-json FILE]`: the key is read
+from the environment only, never from the command line; `DIR` (made 0700) keeps `hermes-token` and `search-token`
+(0600, made once), the files an agent reads its local token from (on a lamp: `/var/lib/lampos-cloud`); `--second-json` is the
+voice's `second.json`, as above. It listens on `127.0.0.1:7741` only, so an agent in a container must share its network
+namespace, and runs until SIGTERM or Ctrl-C. Run on the 8x5090 server with a dummy key (2 Dec): it listens, `GET
+/v1/deepseek/models` with the token reaches the relay (which refuses the dummy key, 401 in the relay's words), a wrong or
+missing token is refused 401 in the forwarder's own words (`"type":"lamp_forwarder"`), another path is 404, and
+no key is exit 2.
 
 Hermes on the lamp (#5978) asks the lamp's own DeepSeek, through the
 Autonomous relay, with the same key the voice uses, without that key ever
