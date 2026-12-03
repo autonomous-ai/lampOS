@@ -31,10 +31,18 @@ struct Lamp {
     bus: Bus,
     /// Whether the lamp is private, which a test turns on and off.
     private: Arc<AtomicBool>,
+    /// Each op the parts were given, as the protocol says it.
+    log: Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
-/// Parts whose `say` is taken and finishes at once; every other op is taken.
-struct SaysAtOnce(lamp_control::parts::Events);
+/// Parts whose `say` is taken and finishes at once, whose `light` is refused
+/// while the lamp is private, and that note each op they were given; every
+/// other op is taken.
+struct SaysAtOnce {
+    events: lamp_control::parts::Events,
+    log: Arc<std::sync::Mutex<Vec<Value>>>,
+    private: Arc<AtomicBool>,
+}
 
 impl session::Parts for SaysAtOnce {
     fn act(
@@ -44,8 +52,21 @@ impl session::Parts for SaysAtOnce {
         op: &lamp_control::protocol::Op,
         _: u64,
     ) -> Result<Value, lamp_control::protocol::Error> {
-        if let lamp_control::protocol::Op::Say { .. } = op {
-            (self.0)(client, json!({"ev": "done", "re": re, "how": "finished"}));
+        self.log
+            .lock()
+            .unwrap()
+            .push(serde_json::to_value(op).unwrap());
+        match op {
+            lamp_control::protocol::Op::Say { .. } => {
+                (self.events)(client, json!({"ev": "done", "re": re, "how": "finished"}));
+            }
+            lamp_control::protocol::Op::Light { .. } if self.private.load(Ordering::SeqCst) => {
+                return Err(lamp_control::protocol::Error::new(
+                    lamp_control::protocol::ErrorCode::Private,
+                    "the lamp is private",
+                ));
+            }
+            _ => {}
         }
         Ok(json!({"to": "voice"}))
     }
@@ -57,6 +78,27 @@ impl session::Parts for SaysAtOnce {
 
 /// A lamp with the ROS layer on, a bus of its own and the real router.
 async fn lamp(name: &str, layer: bool) -> Lamp {
+    let log: Arc<std::sync::Mutex<Vec<Value>>> = Arc::default();
+    let private = Arc::new(AtomicBool::new(false));
+    let (kept, flag) = (log.clone(), private.clone());
+    lamp_made(name, layer, log, private, move |events| {
+        Box::new(SaysAtOnce {
+            events,
+            log: kept,
+            private: flag,
+        })
+    })
+    .await
+}
+
+/// A lamp whose parts are made from the server's own events.
+async fn lamp_made(
+    name: &str,
+    layer: bool,
+    log: Arc<std::sync::Mutex<Vec<Value>>>,
+    private: Arc<AtomicBool>,
+    parts: impl FnOnce(lamp_control::parts::Events) -> Box<dyn session::Parts + Send>,
+) -> Lamp {
     let dir = std::env::temp_dir().join(format!("lamp-control-ros-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("bus")).unwrap();
@@ -69,14 +111,11 @@ async fn lamp(name: &str, layer: bool) -> Lamp {
         Some(dir.join("clients.json")),
     )
     .with_ros(layer);
-    let shared = server::Shared::new_with(door, identity.pin.clone(), |events| {
-        Box::new(SaysAtOnce(events))
-    });
+    let shared = server::Shared::new_with(door, identity.pin.clone(), parts);
     shared.set_listening(true);
     let bus = Bus::new(dir.join("bus"))
         .unwrap()
         .rescan_every(Duration::from_millis(10));
-    let private = Arc::new(AtomicBool::new(false));
     let flag = private.clone();
     shared.set_private(Arc::new(move || flag.load(Ordering::SeqCst)));
     shared.set_ros_layer(
@@ -100,6 +139,7 @@ async fn lamp(name: &str, layer: bool) -> Lamp {
         dir,
         bus,
         private,
+        log,
     }
 }
 
@@ -575,4 +615,322 @@ async fn json_frame_within(socket: &mut Socket, within: Duration) -> Value {
         Message::Text(text) => serde_json::from_str(text.as_str()).unwrap(),
         other => panic!("a text frame, not {other:?}"),
     }
+}
+
+/// The lights the parts were asked for, as ops.
+fn lights(lamp: &Lamp) -> Vec<Value> {
+    lamp.log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|op| op["op"] == "light")
+        .cloned()
+        .collect()
+}
+
+/// The kit's light claim, as `lamp.light()` publishes it on `light/request`.
+fn claim(source: &str, until_us: u64, light: Value) -> Value {
+    json!({
+        "claim": {"source": source, "priority": "skill", "clock_id": "c", "until_us": until_us},
+        "light": light,
+    })
+}
+
+async fn until_lights(lamp: &Lamp, count: usize) -> Vec<Value> {
+    for _ in 0..200 {
+        let seen = lights(lamp);
+        if seen.len() >= count {
+            return seen;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!(
+        "{count} lights were never asked of the parts: {:?}",
+        lights(lamp)
+    );
+}
+
+/// `light/request` is a command topic: never listed, advertised only with the
+/// `light` grant, a claim published on it is the door's `light` for what is
+/// left of its time, and a claim whose time is up is its owner's release.
+#[tokio::test]
+async fn a_claim_on_light_request_is_the_light_the_door_runs_and_its_end_the_release() {
+    let lamp = lamp("claim", true).await;
+    let mut ros = ros(&lamp, &GRANTS, 71).await;
+    assert!(
+        !ros.channels.contains_key("light/request"),
+        "a command topic is never listed: {:?}",
+        ros.channels.keys().collect::<Vec<_>>()
+    );
+    let advertise = |id: u32, topic: &str| {
+        Message::text(
+            json!({"op": "advertise", "channels": [
+                {"id": id, "topic": topic, "encoding": "json"}]})
+            .to_string(),
+        )
+    };
+    ros.socket
+        .send(advertise(300, "light/request"))
+        .await
+        .unwrap();
+    let now = lamp_bus::monotonic_us();
+    ros.socket
+        .send(client_message(
+            300,
+            &claim(
+                "skill:test",
+                now + 10_000_000,
+                json!({"on": true, "colour": "blue", "level": 4}),
+            ),
+        ))
+        .await
+        .unwrap();
+    let seen = until_lights(&lamp, 1).await;
+    assert_eq!(seen[0]["colour"], "blue", "{seen:?}");
+    assert_eq!(seen[0]["level"], 4);
+    let for_ms = seen[0]["for_ms"].as_u64().unwrap();
+    assert!(
+        (8_000..=10_000).contains(&for_ms),
+        "what is left of its 10 s: {for_ms}"
+    );
+    // Not on the bus: the claim is a command, never a message of a topic.
+    assert!(lamp.bus.latest("light/request").unwrap().is_none());
+    // A time that is up is that owner's release: its light lapses at once.
+    ros.socket
+        .send(client_message(
+            300,
+            &claim(
+                "skill:test",
+                1,
+                json!({"on": true, "colour": "blue", "level": 4}),
+            ),
+        ))
+        .await
+        .unwrap();
+    let seen = until_lights(&lamp, 2).await;
+    assert_eq!(seen[1]["for_ms"], 1, "{seen:?}");
+    // A claim for longer than the door's 30 s is 30 s.
+    ros.socket
+        .send(client_message(
+            300,
+            &claim(
+                "skill:long",
+                now + 900_000_000,
+                json!({"on": true, "colour": "red", "level": 2}),
+            ),
+        ))
+        .await
+        .unwrap();
+    let seen = until_lights(&lamp, 3).await;
+    assert_eq!(seen[2]["for_ms"], 30_000, "{seen:?}");
+    // The connection stays: the next call is answered.
+    let say = ros.services["voice/say"];
+    ros.socket
+        .send(call_request(say, 31, &json!({"text": "still here"})))
+        .await
+        .unwrap();
+    let (_, _, answer) = binary_frame(frame(&mut ros.socket).await);
+    assert_eq!(answer["outcome"], "spoken");
+}
+
+/// The command topic needs the `light` grant, `light/command` and the lamp's
+/// other topics are refused, and a light the lamp refuses (private) is a
+/// status frame and the connection stays.
+#[tokio::test]
+async fn the_command_topic_needs_the_light_grant_and_a_refused_light_is_a_status_frame() {
+    let lamp = lamp("claim-refused", true).await;
+    let mut dark = ros(&lamp, &["bus", "body"], 72).await;
+    dark.socket
+        .send(Message::text(
+            json!({"op": "advertise", "channels": [
+                {"id": 1, "topic": "light/request", "encoding": "json"}]})
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let told = json_frame(&mut dark.socket).await;
+    assert_eq!(told["level"], 2, "{told}");
+    assert!(
+        told["message"].as_str().unwrap().contains("light grant"),
+        "{told}"
+    );
+    // One pairing try a second.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let mut ros = ros(&lamp, &GRANTS, 73).await;
+    ros.socket
+        .send(Message::text(
+            json!({"op": "advertise", "channels": [
+                {"id": 2, "topic": "light/command", "encoding": "json"}]})
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    let told = json_frame(&mut ros.socket).await;
+    assert_eq!(told["level"], 2, "light/command is the lamp's: {told}");
+    // Private: the lamp refuses the light, and says so as a status frame.
+    ros.socket
+        .send(Message::text(
+            json!({"op": "advertise", "channels": [
+                {"id": 3, "topic": "light/request", "encoding": "json"}]})
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+    lamp.private.store(true, Ordering::SeqCst);
+    let now = lamp_bus::monotonic_us();
+    ros.socket
+        .send(client_message(
+            3,
+            &claim(
+                "skill:test",
+                now + 10_000_000,
+                json!({"on": true, "colour": "green", "level": 3}),
+            ),
+        ))
+        .await
+        .unwrap();
+    loop {
+        let told = json_frame_within(&mut ros.socket, Duration::from_secs(6)).await;
+        if told["op"] == "status" {
+            assert_eq!(told["level"], 1, "{told}");
+            let message = told["message"].as_str().unwrap();
+            assert!(
+                message.contains("light/request") && message.contains("private"),
+                "{told}"
+            );
+            break;
+        }
+    }
+    lamp.private.store(false, Ordering::SeqCst);
+    // And the connection stays and is served.
+    let say = ros.services["voice/say"];
+    ros.socket
+        .send(call_request(say, 41, &json!({"text": "still here"})))
+        .await
+        .unwrap();
+    loop {
+        match frame(&mut ros.socket).await {
+            message @ Message::Binary(_) => {
+                let (_, _, answer) = binary_frame(message);
+                assert_eq!(answer["outcome"], "spoken");
+                break;
+            }
+            Message::Text(_) => continue,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// A stand-in lamp-tasks for `agent.task` in `dir`: its public socket says
+/// `status` and `targets`, its app socket takes a `prepare` and a confirm.
+fn lamp_tasks(dir: &std::path::Path) {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixListener;
+    let public = UnixListener::bind(dir.join("request.sock")).unwrap();
+    let app = UnixListener::bind(dir.join("app.sock")).unwrap();
+    std::thread::spawn(move || {
+        for stream in public.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let asked: Value = serde_json::from_str(&line).unwrap();
+            let answer = match asked["op"].as_str() {
+                Some("status") => {
+                    json!({"ok": true, "store_id": "s", "revision": 1, "summary": {"session_id": "v"}})
+                }
+                _ => json!({"ok": true, "targets": [{"alias": "lamp", "engine": "openclaw"}]}),
+            };
+            writeln!(&stream, "{answer}").unwrap();
+        }
+    });
+    std::thread::spawn(move || {
+        for stream in app.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let Ok(op) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let answer = if op["op"] == "prepare" {
+                json!({"ok": true, "id": 3, "prepared_digest": "d"})
+            } else {
+                json!({"ok": true, "id": 3, "queued": true})
+            };
+            let _ = writeln!(&stream, "{answer}");
+        }
+    });
+}
+
+/// `think/slow`: subscribed to `think/slow/events` first, a call hands the
+/// task to the lamp's agent (a stand-in lamp-tasks), the answer is the kit's
+/// `{task_id, store}`, and the door's own news of the task comes on the
+/// subscription as the kit's events.
+#[tokio::test]
+async fn think_slow_hands_a_task_to_the_agent_and_its_news_comes_on_the_events_channel() {
+    let tasks = std::env::temp_dir().join(format!("lamp-control-ros-tasks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tasks);
+    std::fs::create_dir_all(&tasks).unwrap();
+    lamp_tasks(&tasks);
+    let news: Arc<std::sync::Mutex<Option<lamp_control::parts::Events>>> = Arc::default();
+    let (kept, dir) = (news.clone(), tasks.clone());
+    let lamp = lamp_made(
+        "slow",
+        true,
+        Arc::default(),
+        Arc::new(AtomicBool::new(false)),
+        move |events| {
+            *kept.lock().unwrap() = Some(events.clone());
+            Box::new(
+                lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+                    .telling_tasks(dir, Vec::new()),
+            )
+        },
+    )
+    .await;
+    let mut grants = GRANTS.to_vec();
+    grants.push("agent");
+    let mut ros = ros(&lamp, &grants, 74).await;
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[74; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    // Subscribe to the news before asking, as the kit's library does.
+    let channel = ros.channels["think/slow/events"];
+    ros.socket
+        .send(Message::text(
+            json!({"op": "subscribe", "subscriptions": [{"id": 5, "channelId": channel}]})
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    let slow = ros.services["think/slow"];
+    ros.socket
+        .send(call_request(
+            slow,
+            51,
+            &json!({"task": "tidy my downloads"}),
+        ))
+        .await
+        .unwrap();
+    let (opcode, call, answer) = binary_frame(frame(&mut ros.socket).await);
+    assert_eq!((opcode, call), (3, slow as u32));
+    assert_eq!(answer["task_id"], "3", "{answer}");
+    assert!(answer["store"].is_string(), "{answer}");
+    // The door's news of task 3, as lamp-tasks' would come.
+    let events = news.lock().unwrap().clone().unwrap();
+    events(
+        &client,
+        json!({"ev": "task.progress", "at": "2026-12-03T09:12:04Z", "task": 3, "n": 1, "kind": "call", "tool": "files.list"}),
+    );
+    events(
+        &client,
+        json!({"ev": "task.done", "at": "2026-12-03T09:12:40Z", "task": 3, "state": "finished", "result": "Moved 14 files."}),
+    );
+    let (opcode, subscription, working) = binary_frame(frame(&mut ros.socket).await);
+    assert_eq!((opcode, subscription), (1, 5));
+    assert_eq!(working["state"], "working", "{working}");
+    assert_eq!(working["task_id"], "3");
+    assert_eq!(working["step"]["tool"], "files.list");
+    let (_, _, done) = binary_frame(frame(&mut ros.socket).await);
+    assert_eq!(done["state"], "finished", "{done}");
+    assert_eq!(done["answer"], "Moved 14 files.");
+    assert_eq!(done["completion"], "unverified");
+    let _ = std::fs::remove_dir_all(&tasks);
 }
