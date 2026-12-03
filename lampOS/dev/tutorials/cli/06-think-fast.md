@@ -5,8 +5,13 @@
 Think fast asks the lamp's chat model for one quick line, in the lamp's character.
 You get text back: nothing is spoken, and no tools are used.
 
-```console
-$ lm fast 'Give me one short desk-break tip.'
+```sh
+lm fast 'Give me one short desk-break tip.'
+```
+
+It prints:
+
+```text
 Time for a short walk.
 ```
 

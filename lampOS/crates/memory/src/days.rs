@@ -43,6 +43,37 @@ pub const NOTE_BYTES: usize = 1200;
 /// most [`PROFILE_FACTS`] facts, half of [`NOTE_BYTES`].
 pub const PROFILE_BYTES: usize = 600;
 pub const PROFILE_FACTS: usize = 30;
+/// With `rich` (`Days::session_open_rich`, the voice's
+/// `LAMP_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
+/// this many bytes, whatever the voice asks; the room's and any other
+/// scope's stay at [`NOTE_BYTES`].
+pub const RICH_NOTE_MOST: usize = 32_768;
+/// A known person's cap with `rich` when the request names none
+/// (`LAMP_MEMORY_NOTE_BYTES` unset on the voice).
+pub const RICH_NOTE_BYTES: usize = 16_384;
+/// With `rich`, the person's summary (their latest weekly chapter, else
+/// their newest talk note) takes at most this many bytes, and never more
+/// than half of the note's cap.
+pub const SUMMARY_BYTES: usize = 8_192;
+/// With `rich`, a note holds at most this many facts. The voice keeps at
+/// most 64 sources in a session's context (`remember::SOURCE_IDS`) and
+/// stops journalling past them; the room's note of 1,200 bytes holds at
+/// most [`ROOM_NOTE_MOST_FACTS`] even of the shortest facts, so the room's
+/// and the person's together leave at least [`RECALL_SOURCES`] for the
+/// session's recalls (Fifth's P2 on #9397).
+pub const RICH_FACTS: usize = 20;
+/// The room's 1,200-byte note's most facts: one-byte threads with
+/// one-digit ids, the shortest a note can tell
+/// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
+pub const ROOM_NOTE_MOST_FACTS: usize = 30;
+/// What the room's and a person's rich note leave of the voice's 64
+/// sources: two recalls of six.
+pub const RECALL_SOURCES: usize = 12;
+const _: () = assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
+/// With `rich`, a fact's score halves about every 21 days
+/// (`exp(-age_days / RICH_DAYS)`), times its kind's weight
+/// ([`rich_weight`]).
+const RICH_DAYS: f64 = 30.0;
 pub const UNUSED_DAYS: u64 = 30;
 pub const MAX_RECORDS: u64 = 50_000;
 pub const MAX_OBSERVATIONS: u64 = 2048;
@@ -1894,8 +1925,35 @@ impl Days {
         max_bytes: usize,
         profile: bool,
     ) -> Result<Note> {
+        self.session_open_rich(person, session, max_bytes, profile, false)
+    }
+
+    /// [`Days::session_open_with`], and with `rich` (the voice's
+    /// `LAMP_MEMORY_NOTE_RICH`, #9389, a proposal off unless set): a known
+    /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
+    /// ([`note_cap`]), and holds their summary in its own field,
+    /// `"summary"` (their latest current weekly chapter, else their newest
+    /// talk note, its oldest key facts left out to fit; at most
+    /// [`SUMMARY_BYTES`] and half the cap). The room's, a rules scope's and
+    /// any other scope's note has no summary and keeps [`NOTE_BYTES`]. In
+    /// every scope the facts are ranked: promises and facts with an event
+    /// day first, then by kind weight times `exp(-age_days / 30)`
+    /// ([`rich_weight`]), at most [`RICH_FACTS`], filled greedily, the
+    /// profile band first with `profile`, and written in that order. A
+    /// forget that takes a chapter or a talk note invalidates the person's
+    /// frozen notes as any forget does, and the next open no longer finds
+    /// it. Without `rich`, the note is [`Days::session_open_with`]'s, byte
+    /// for byte.
+    pub fn session_open_rich(
+        &mut self,
+        person: &Person,
+        session: &str,
+        max_bytes: usize,
+        profile: bool,
+        rich: bool,
+    ) -> Result<Note> {
         identifier(session)?;
-        let cap = max_bytes.min(NOTE_BYTES);
+        let cap = note_cap(person, max_bytes, rich);
         if let Some((note, previous_cap)) = self.note(person, session)? {
             if cap != previous_cap {
                 return Err(bad("a session's byte cap cannot change after it opens"));
@@ -1926,19 +1984,43 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let render = |facts: &Vec<serde_json::Value>| {
-            serde_json::json!({"scope":scope,"untrusted":true,"facts":facts}).to_string()
+        let mut summary = if rich && lamp_msgs::known::is_person_id(person.as_str()) {
+            self.note_summary(person, SUMMARY_BYTES.min(cap / 2))?
+        } else {
+            None
         };
+        let render_with = |facts: &Vec<serde_json::Value>, summary: &Option<String>| {
+            let mut note = serde_json::json!({"scope":scope,"untrusted":true,"facts":facts});
+            if let Some(summary) = summary {
+                note["summary"] = serde_json::json!(summary);
+            }
+            note.to_string()
+        };
+        // A summary its escaping took past the cap is left out.
+        if render_with(&facts, &summary).len() > cap {
+            summary = None;
+        }
+        // What the summary adds, which the profile band does not count.
+        let summary_bytes = render_with(&facts, &summary).len() - render_with(&facts, &None).len();
+        let render = |facts: &Vec<serde_json::Value>| render_with(facts, &summary);
         let mut text = render(&facts);
         if text.len() > cap {
             text.clear();
         }
-        let candidates:Vec<u64>=self.db.prepare("SELECT id FROM entries WHERE person=? AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'') NOT IN ('episode','fact','pattern','ahead','feeling','chapter') ORDER BY CASE category WHEN 'promise' THEN 0 WHEN 'thread' THEN 1 ELSE 2 END,at_unix_ms DESC,id DESC LIMIT 256")?.query_map([person.as_str()],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        // With `rich`, promises first and then the newest, so the ranking
+        // below sees every kind; without it, today's order.
+        let order = if rich {
+            "CASE category WHEN 'promise' THEN 0 ELSE 1 END"
+        } else {
+            "CASE category WHEN 'promise' THEN 0 WHEN 'thread' THEN 1 ELSE 2 END"
+        };
+        let candidates:Vec<u64>=self.db.prepare(&format!("SELECT id FROM entries WHERE person=? AND active=1 AND kind IN ('kept','observation') AND coalesce(category,'') NOT IN ('episode','fact','pattern','ahead','feeling','chapter') ORDER BY {order},at_unix_ms DESC,id DESC LIMIT 256"))?.query_map([person.as_str()],|r|r.get(0))?.collect::<rusqlite::Result<_>>()?;
         // The day a fact is about, apart from when it was said (#3987): a
         // session opened after a restart told only "dentist on Friday" took
         // it against the new day. Older voices ignore the field.
         let days = self.event_days(person)?;
         let mut all = Vec::with_capacity(candidates.len());
+        let mut ranks: Vec<(bool, f64)> = vec![];
         for id in candidates {
             let record = self
                 .record(person, id)?
@@ -1953,7 +2035,20 @@ impl Days {
             if let Some(day) = days.get(&id) {
                 fact["on"] = serde_json::json!(day);
             }
+            if rich {
+                let first = category == "promise" || days.contains_key(&id);
+                let age_days = self.now.saturating_sub(record.at_unix_ms) as f64 / DAY_MS as f64;
+                let score = rich_weight(&record.kind, category) * (-age_days / RICH_DAYS).exp();
+                ranks.push((!first, -score));
+            }
             all.push((id, category == PLAIN_FACT, fact));
+        }
+        // With `rich`: promises and dated facts first, then the highest
+        // score; a tie keeps the candidates' order (the sort is stable).
+        if rich {
+            let mut ranked: Vec<_> = ranks.into_iter().zip(all).collect();
+            ranked.sort_by(|(a, _), (b, _)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            all = ranked.into_iter().map(|(_, fact)| fact).collect();
         }
         // The band (with `profile`): preferences and kept facts, in the
         // candidates' order, which is newest first among them.
@@ -1968,7 +2063,7 @@ impl Days {
                     break;
                 }
                 facts.push(fact.clone());
-                if render(&facts).len() > band {
+                if render(&facts).len() > band + summary_bytes {
                     facts.pop();
                     continue;
                 }
@@ -1979,6 +2074,9 @@ impl Days {
             if chosen[at] {
                 continue;
             }
+            if rich && facts.len() == RICH_FACTS {
+                break;
+            }
             facts.push(fact.clone());
             if render(&facts).len() > cap {
                 facts.pop();
@@ -1986,8 +2084,9 @@ impl Days {
             }
             chosen[at] = true;
         }
-        // Written in the candidates' order: a note's length does not hang
-        // on its facts' order, so the cap holds as chosen.
+        // Written in the candidates' order (with `rich`, the ranked order):
+        // a note's length does not hang on its facts' order, so the cap
+        // holds as chosen.
         let facts: Vec<serde_json::Value> = all
             .into_iter()
             .zip(chosen)
@@ -2010,6 +2109,26 @@ impl Days {
         };
         self.db.execute("INSERT INTO sessions(person,session,opened_unix_ms,generation,max_bytes,note,ids) VALUES(?1,?2,?3,?4,?5,?6,?7)",params![person.as_str(),session,self.now,note.generation,cap,note.note,serde_json::to_string(&note.source_ids).map_err(|_|bad("note IDs could not be encoded"))?])?;
         Ok(note)
+    }
+    /// A known person's summary for a `rich` note, at most `room` bytes:
+    /// their latest current weekly chapter (`chapters`), else their newest
+    /// talk note, its oldest key facts left out to fit. None when they
+    /// have neither, or neither fits. Read only: a note's summary is not a
+    /// recall, so nothing is marked used.
+    fn note_summary(&self, person: &Person, room: usize) -> Result<Option<String>> {
+        let chapter: Option<String> = self
+            .db
+            .query_row(
+                "SELECT e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='chapter' ORDER BY e.day DESC,e.id DESC LIMIT 1",
+                [person.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(chapter) = chapter.filter(|chapter| chapter.len() <= room) {
+            return Ok(Some(chapter));
+        }
+        let (notes, _) = self.talk_notes(person, None, None, 1, room)?;
+        Ok(notes.into_iter().next().map(|(_, _, text)| text))
     }
     fn note(&self, person: &Person, session: &str) -> Result<Option<(Note, usize)>> {
         let found=self.db.query_row("SELECT opened_unix_ms,generation,note,ids,invalidated,max_bytes FROM sessions WHERE person=? AND session=?",params![person.as_str(),session],|r|Ok((r.get::<_,u64>(0)?,r.get::<_,u64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,bool>(4)?,r.get::<_,usize>(5)?))).optional()?;
@@ -2547,8 +2666,10 @@ impl Days {
     /// observation from any of them, even after the exchanges expired (by
     /// their ids, kept in `origins`), and `forget_all`. Dated by its
     /// newest exchange, the conversation's day. Kept until forgotten: no
-    /// expiry and no count but the store's own. Never in a session's note,
-    /// a search or the observation pass; only [`Self::talk_notes`] reads it.
+    /// expiry and no count but the store's own. Never in a search or the
+    /// observation pass, nor in a session's note but as a known person's
+    /// `rich` summary ([`Self::session_open_rich`], #9389); otherwise only
+    /// [`Self::talk_notes`] reads it.
     pub fn talk_note(&mut self, person: &Person, text: &str, source_ids: &[u64]) -> Result<u64> {
         if !talk_text_is_valid(text) {
             return Err(bad(
@@ -3593,6 +3714,28 @@ fn kept_day(on: &str, at: u64, local: &LocalTime) -> Option<Day> {
 /// The label a plain fact carries in a session note, the one voice reads
 /// for a kept fact (`voice/src/remember.rs`).
 const PLAIN_FACT: &str = "preference";
+/// A session note's byte cap ([`Days::session_open_rich`]): `max_bytes`,
+/// at most [`RICH_NOTE_MOST`] for a known person's own note with `rich`,
+/// else at most [`NOTE_BYTES`].
+pub fn note_cap(person: &Person, max_bytes: usize, rich: bool) -> usize {
+    if rich && lamp_msgs::known::is_person_id(person.as_str()) {
+        max_bytes.min(RICH_NOTE_MOST)
+    } else {
+        max_bytes.min(NOTE_BYTES)
+    }
+}
+
+/// A fact's kind weight in a `rich` note's ranking: a thing the person
+/// asked to keep weighs most, then a preference the lamp noticed, then an
+/// open thread (and a promise, which comes first anyway).
+fn rich_weight(kind: &str, shown: &str) -> f64 {
+    match (kind, shown) {
+        ("kept", _) => 3.0,
+        (_, "preference") => 2.0,
+        _ => 1.0,
+    }
+}
+
 fn category_name(category: &tidy::Category) -> &'static str {
     match category {
         tidy::Category::Promise => "promise",

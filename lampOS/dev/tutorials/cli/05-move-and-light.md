@@ -9,8 +9,13 @@ Stand the lamp fully (100% in the app) and clear its surroundings. Lesson 3's `b
 call plays `nod`; `body/limits` lists available gestures and joint reach.
 Try a small turn and return:
 
-```console
-$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```sh
+lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```
+
+It prints:
+
+```text
 played team-turn
 ```
 
@@ -19,16 +24,53 @@ The base reaches about ±22°; head pitch is limited, and roll is fixed. Reuse `
 like a filename: new frames replace it. The body has room for 64 custom move names.
 A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
 
-Change the saved light colour:
+Change the saved light colour. It is the person's own setting, so note it first:
 
-```console
-$ lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```sh
+lm echo light/state --once --timeout 2 --json
+```
+
+It prints:
+
+```text
+{"on": false, "colour": "warm", "level": 1}
+```
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+It prints:
+
+```text
 {"ok": true, "result": {"result": "My light is blue now."}}
 ```
 
 Expected: `ok: true`; wording varies if already blue, and some lamps add response fields.
-This changes the person's base setting, not a temporary flash. Inspect `light/drawn` in
-Mirror for the visible ring; `light/state` describes the base setting. Restore the colour
-with the app when finished. For a temporary light, use Python's `lamp.light` helper.
+This changes the person's base setting, not a temporary flash, and turns the light on if it
+was off. Inspect `light/drawn` in Mirror for the visible ring; `light/state` describes the
+base setting. When finished, put back what you noted: its colour, then `light_off` if it was off.
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```
+
+It prints:
+
+```text
+{"ok": true, "result": {"result": "My light is warm white now."}}
+```
+
+```sh
+lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+It prints:
+
+```text
+{"ok": true, "result": {"result": "My light is off."}}
+```
+
+For a temporary light, use Python's `lamp.light` helper: it gives the ring back by itself.
 
 Next → [Think fast](06-think-fast.md)

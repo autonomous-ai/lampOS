@@ -153,6 +153,13 @@ enum Extra {
         /// on its own. The room's is always null. Absent, as before.
         #[serde(default)]
         role: bool,
+        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, a proposal off
+        /// unless set): a known person's note is up to `max_bytes` (default
+        /// `RICH_NOTE_BYTES`, at most `RICH_NOTE_MOST`) with their summary,
+        /// and every note's facts are ranked (`Days::session_open_rich`).
+        /// Absent, as before; an older memory refuses the field.
+        #[serde(default)]
+        rich: bool,
     },
     /// Legacy unfenced role set, retained only for an explicit refusal.
     RoleSet {
@@ -1071,10 +1078,16 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             profile,
             strength,
             role,
+            rich,
         } => {
-            let cap = max_bytes.unwrap_or(1200).min(1200) as usize;
             let person = one(person)?;
-            let snapshot = store.session_open_with(&person, &session, cap, profile)?;
+            let asked = match max_bytes {
+                Some(asked) => usize::try_from(asked).unwrap_or(usize::MAX),
+                None if rich => crate::days::RICH_NOTE_BYTES,
+                None => crate::days::NOTE_BYTES,
+            };
+            let cap = crate::days::note_cap(&person, asked, rich);
+            let snapshot = store.session_open_rich(&person, &session, cap, profile, rich)?;
             let mut answer = if strength {
                 let snapshot = serde_json::to_value(&snapshot).expect("a note is JSON values only");
                 json!({"ok":true,"snapshot":labelled_note(snapshot, cap)})

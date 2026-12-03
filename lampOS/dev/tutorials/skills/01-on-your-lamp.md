@@ -12,8 +12,8 @@ On it, each command here fails with `no service 'skills/…' on this lamp`. You 
 
 See what the voice can call: one function for each Physical Skill a person can ask for.
 
-```console
-$ lm call skills/tools
+```sh
+lm call skills/tools
 ```
 
 Expected: `tools:`, one entry per skill, with its `name` (`dance`, `light_scene`, …), what it's for
@@ -22,8 +22,13 @@ aren't listed.
 
 See the Physical Skills you pushed from your laptop:
 
-```console
-$ lm skill ls
+```sh
+lm skill ls
+```
+
+It prints:
+
+```text
 no skills pushed from the kit on this lamp: lm skill push puts one there
 ```
 
@@ -31,8 +36,8 @@ None yet; the next page pushes one.
 
 Run one as the voice would. Stand the lamp fully and clear the space around it, then:
 
-```console
-$ lm call skills/call '{"name": "dance", "args": {"style": "calm"}}'
+```sh
+lm call skills/call '{"name": "dance", "args": {"style": "calm"}}'
 ```
 
 Expected: `ok: true` and the note the voice would speak from. The answer means the dance started,
@@ -40,8 +45,13 @@ not that it ended: the lamp dances on after it.
 
 Later, take off one you pushed (the lamp's own are never removed this way):
 
-```console
-$ lm skill rm pep-talk
+```sh
+lm skill rm pep-talk
+```
+
+It prints:
+
+```text
 removed pep-talk
 ```
 

@@ -25,11 +25,25 @@ NAMES = (
 ADDRESS = "192.168.1.42"
 
 
+FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+
+
 def commands(page):
-    for block in re.findall(r"^```console\n(.*?)^```$", page.read_text(), re.MULTILINE | re.DOTALL):
-        for step in re.split(r"^\$ ", block, flags=re.MULTILINE)[1:]:
-            command, _, output = step.partition("\n")
-            yield shlex.split(command), output
+    """Each command in the page's ```sh blocks, with what the ```text block after it shows.
+
+    A block's commands run in order. Its output block, if any, comes right after an "It prints:"
+    line and is its last command's output, so every line of an ```sh block can be copied and
+    pasted as it stands (no "$ ", no output), and a reader sees which block is the answer."""
+    text = page.read_text()
+    fences = list(FENCE.finditer(text))
+    for i, fence in enumerate(fences):
+        if fence.group(1) != "sh":
+            continue
+        after = fences[i + 1] if i + 1 < len(fences) else None
+        shown = after is not None and after.group(1) == "text" and text[fence.end():after.start()].strip() == "It prints:"
+        lines = [line for line in fence.group(2).splitlines() if line.strip()]
+        for j, line in enumerate(lines):
+            yield shlex.split(line), (after.group(2) if shown and j == len(lines) - 1 else "")
 
 
 @pytest.fixture
@@ -38,6 +52,7 @@ def tutorial_bridge(monkeypatch):
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
     FakeAgent(bridge)  # lm sim's agent: its states, three progress steps, then its answer
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
+    bridge.add_topic("light/state", "lamp_msgs/Light", kept={"on": False, "colour": "warm", "level": 1}, kind="latest")
     bridge.add_topic("demo/team_event", "json", kind="event")
     bridge.remove_service("think/fast")
 
@@ -46,9 +61,17 @@ def tutorial_bridge(monkeypatch):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
         return {"text": "Time for a short walk."}  # lm sim's answer
 
+    # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec).
+    said = {
+        ("light_colour", "blue"): "My light is blue now.",
+        ("light_colour", "warm"): "My light is warm white now.",
+        ("light_off", None): "My light is off.",
+    }
+
     def action(request):
-        assert request == {"name": "light_colour", "args": {"colour": "blue"}}
-        return {"ok": True, "result": {"result": "My light is blue now."}}
+        key = (request.get("name"), (request.get("args") or {}).get("colour"))
+        assert key in said, request
+        return {"ok": True, "result": {"result": said[key]}}
 
     bridge.add_service("think/fast", fast)
     bridge.add_service("actions/call", action)

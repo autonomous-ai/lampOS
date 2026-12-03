@@ -2,11 +2,16 @@
 
 Python has the library. Any other language talks to the lamp's bridge itself: one WebSocket,
 JSON messages. This page is all of it. A whole program: [hello.mjs](../examples/hello.mjs), in
-Node with no packages.
+Node with no packages. Use your lamp's name, or the `export LAMP=…` line `lm sim` prints:
 
-```console
-$ export LAMP=lamp-1a2b.local        # or what lm sim says
-$ node examples/hello.mjs
+```sh
+export LAMP=lamp-1a2b.local
+node examples/hello.mjs
+```
+
+It prints:
+
+```text
 topics: air/state body/gesture body/joint_states …
 services: actions/call actions/tools … voice/say
 room/presence: {"someone":true,"nobody_s":0,"by":"face"}

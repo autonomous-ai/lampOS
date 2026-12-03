@@ -7,12 +7,33 @@ and choose retained state (`--latest`) or a one-time event (the default).
 
 Open Mirror, then publish a value:
 
-```console
-$ lm mirror
+```sh
+lm mirror
+```
+
+It prints:
+
+```text
 http://192.168.1.42:8765/
-$ lm pub demo/team '{"ready":true}' --latest
+```
+
+```sh
+lm pub demo/team '{"ready":true}' --latest
+```
+
+It prints:
+
+```text
 sent on demo/team
-$ lm echo demo/team --once --timeout 2 --json
+```
+
+```sh
+lm echo demo/team --once --timeout 2 --json
+```
+
+It prints:
+
+```text
 {"ready": true}
 ```
 
@@ -23,10 +44,23 @@ Mirror's URL uses your lamp's address. Find `demo/team` in its topic list and wa
 For an event, start `lm echo demo/team_event` in a second connected terminal first, then
 publish twice: the first makes the topic, and a listener may miss it.
 
-```console
-$ lm pub demo/team_event '{"button":"pressed"}'
+```sh
+lm pub demo/team_event '{"button":"pressed"}'
+```
+
+It prints:
+
+```text
 sent on demo/team_event
-$ lm pub demo/team_event '{"button":"pressed"}'
+```
+
+```sh
+lm pub demo/team_event '{"button":"pressed"}'
+```
+
+It prints:
+
+```text
 sent on demo/team_event
 ```
 

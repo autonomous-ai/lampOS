@@ -12,13 +12,27 @@ Sit down and settle: its light softens a moment, once. After 25 minutes it stret
 
 ## Run it
 
+From the repository root, put it on the lamp and follow its log (Ctrl-C stops following, not the
+program):
+
 ```sh
 export LAMP=lamp-xxxx.local
-# From the repository root:
 lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
-lm pub focus/start '{"minutes": 25}'      # a round now
-lm echo focus/state                         # what it is doing
-lm stop focus-buddy; lm rm focus-buddy
+```
+
+In a second terminal, start a round now, then watch what it is doing:
+
+```sh
+export LAMP=lamp-xxxx.local
+lm pub focus/start '{"minutes": 25}'
+lm echo focus/state
+```
+
+To end it and take it off the lamp:
+
+```sh
+lm stop focus-buddy
+lm rm focus-buddy
 ```
 
 ## The code

@@ -1923,6 +1923,8 @@ pub async fn run_with_continuation(
     // What it remembers from other days, if this lamp has a memory: each
     // known person's apart when it has eyes that know faces.
     if let Some(socket) = &files.tools.memory {
+        // A rich note stays today's size here (#9389).
+        crate::remember::on_the_live_route();
         crate::remember::start(
             socket.clone(),
             files

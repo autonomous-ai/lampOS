@@ -28,8 +28,13 @@ seconds to minutes: you see its states as it goes, then its answer.
 One agent per lamp: the owner picks it in the app, otherwise it is Hermes (OpenClaw where
 Hermes isn't installed). A task can't name another.
 
-```console
-$ lm slow "Check tomorrow's weather."
+```sh
+lm slow "Check tomorrow's weather."
+```
+
+It prints:
+
+```text
 queued
 starting
 working

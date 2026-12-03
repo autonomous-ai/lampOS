@@ -1,9 +1,8 @@
 # Lamp hackathon · 4 December 2026
 
 **First-release kit:** bridge, Mirror, lampos-kit, laptop programs,
-topics/services, moves/light, think fast and think slow, deploy and generated reference. **Coming later:**
-the skills framework and the simulator. No team needs those
-components for this track.
+topics/services, moves/light, think fast and think slow, deploy and generated reference,
+Physical Skills with no code (`lm skill`), and a simulated lamp (`lm sim`) for a laptop without one.
 
 **Teams:** keep the [one-page quick card](QUICKCARD.md) beside your laptop.
 See [v1 release notes](../dev/RELEASE.md) for included features and known limits.
@@ -12,8 +11,8 @@ See [v1 release notes](../dev/RELEASE.md) for included features and known limits
 
 **Fill each handout before doors open:** network/password · lamp's `.local` name ·
 core kit release/commit · start-guide install command · starter ZIP · help-desk contact.
-Take the tested kit version from [#9418](https://github.com/autonomous-ai/lampOS/issues/9418),
-then freeze the downloads. This draft does not designate a release.
+Lamps: build 17871 or newer (on stable since 3 December 17:30; it carries Physical Skills and think slow).
+Library: the version in the start page's install line. Freeze the downloads once both are checked.
 
 - [ ] **Bring our own router.** Put lamps and laptops on the same LAN, with
   guest/client isolation disabled and mDNS allowed. Rehearse laptop → lamp access:
@@ -70,8 +69,8 @@ The program row reflects the first-release scope; the gesture list can vary by b
 | Unavailable topic | `ears/body` is off/not advertised on this lamp. Do not depend on it for the first-program track; inspect `lm ls` for the current topic set. |
 | Ring observation | `light/drawn` reports what the ring draws; `light/state` is the person's base setting. |
 
-Use one set of [starter programs](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples):
-`lampOS/dev/examples/` in the integration checkout, packaged as `examples/`
+Use one set of [starter programs](../dev/examples/):
+`lampOS/dev/examples/` in the repository, packaged as `examples/`
 in the handout ZIP. These are the same programs, not a second examples collection.
 
 ---
@@ -97,9 +96,10 @@ export LAMP=lamp-xxxx.local
 
 Check `lm --version` against the start page’s current version. If the
 download fails or the version differs, ask the organiser.
-Without a lamp, prepare Python and read the [tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/tutorials/README.md);
-use an assigned lamp or the organiser's spare for the connection check. The
-simulator is coming later and is not the fallback for this release.
+Without a lamp, run `lm sim` in a second terminal and use the `export LAMP=…` line it prints.
+Parts 1 and 3 of the [start page](../dev/README.md#1-set-up) work on it, and so does the connection check below:
+it serves the joints, topics and services, but nothing moves, speaks, sees or hears.
+Part 2 (Physical Skills) and programs that sense the room need a lamp with Connect SDK on.
 
 **5–7 minutes:** connect and read one value; this program finishes by itself.
 
@@ -134,8 +134,8 @@ The body refuses yaw beyond 250 counts. In RC2, `body/limits` reports each
 joint's `reach: {low, high}` in counts; check your assigned lamp's values.
 These are the observed lamp's limits, not a promise for every lamp. Reuse the move name like a file name, and run one copy at a time.
 Change one small pose value and
-explain it to a teammate. The [starter run sheet](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/examples/README.md)
-has seven more programs. `lamp.move` waits by default and reports the
+explain it to a teammate. Part 4 of the [start page](../dev/README.md#part-4-build-full-programs)
+has ten more, simple to advanced. `lamp.move` waits by default and reports the
 body's refusal reason; `lamp.gesture("nod")` also waits. For temporary colour use
 `lamp.light("blue", 3, seconds=2)` inside a connection; `light/drawn` shows the
 ring, while `light/state` is the lasting setting. For your own topic,

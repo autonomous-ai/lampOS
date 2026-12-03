@@ -130,6 +130,13 @@ pub struct ScopeSnapshot {
     /// as theirs, but no forget, correction, rule or yes runs on it
     /// ([`ScopeLease::sticky_held`]).
     sticky: bool,
+    /// The name is one the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// a fresh match: a guest's face may be in its person's place, so with
+    /// `LAMP_PRIVATE_ROOM` off a turn in it is told no person's note
+    /// ([`Self::note_person`], S5, #9389).
+    /// Not every sticky scope: a line the lamp begins itself to its owner is
+    /// sticky but no name the eyes hold, and keeps the owner's note.
+    eyes_held: bool,
 }
 impl ScopeSnapshot {
     pub fn room() -> Self {
@@ -147,13 +154,40 @@ impl ScopeSnapshot {
     pub fn sticky(&self) -> bool {
         self.sticky
     }
+    /// Whose memory note a turn in this scope is told: its person, the
+    /// room's for a name the eyes hold (its `eyes_held` field) with
+    /// `LAMP_PRIVATE_ROOM` off. S5 (#9389): a guest's face in the owner's
+    /// place, the owner's name held, was told the owner's note and said
+    /// their kept secret with no call. The lamp's own lines to its owner,
+    /// sticky but not held by the eyes, keep it. With the private room on,
+    /// whoever speaks is the owner (First's ruling, #7570), so a held name
+    /// keeps its note too: S5 (a guest in the owner's place) is outside
+    /// the private-room design (#5552).
+    pub fn note_person(&self) -> Option<&str> {
+        self.person()
+            .filter(|_| !self.eyes_held || crate::person::private_room())
+    }
     /// A known person's scope from a name the eyes hold, for other parts'
     /// tests.
     #[cfg(test)]
     pub fn sticky_of(name: &str) -> Self {
         Self {
             sticky: true,
+            eyes_held: true,
             ..Self::of(name)
+        }
+    }
+    /// The owner's scope for a line the lamp began itself, `person` their
+    /// memory id, for tests: the shape of #9373's `lamp_line_of`
+    /// (`LAMP_LAMP_LINES_OWNER`), sticky since no one said it, but not a
+    /// name the eyes hold.
+    #[cfg(test)]
+    pub fn lamp_line_for_test(person: &str) -> Self {
+        Self {
+            person: Some(Arc::from(person)),
+            held: false,
+            sticky: true,
+            eyes_held: false,
         }
     }
     /// A known person's scope, for other parts' tests.
@@ -163,6 +197,7 @@ impl ScopeSnapshot {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         }
     }
     /// A known person's scope kept only by its held gap, for other parts'
@@ -174,6 +209,14 @@ impl ScopeSnapshot {
             ..Self::of(name)
         }
     }
+}
+
+// For tests: run once in the next refresh, after its generation checks and
+// before it feeds the desk (#9372).
+#[cfg(test)]
+thread_local! {
+    pub(crate) static BEFORE_DESK_SAW: std::cell::Cell<Option<fn(&FaceCache)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 struct CachedFace {
@@ -410,7 +453,8 @@ impl FaceCache {
         }
     }
 
-    /// Revoke cached observations without waiting for I/O or a held mutex.
+    /// Revoke cached observations without waiting for I/O or the refresh's
+    /// mutex (the desk's, `LAMP_DESK_OWNER_HOLD`, is held only briefly).
     /// This makes old data unusable; it does not promise immediate erasure.
     pub fn invalidate(&self) {
         let _ = self
@@ -418,6 +462,12 @@ impl FaceCache {
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
                 Some(generation.saturating_add(1))
             });
+        // Nobody from before a privacy change is held at the desk (#9372).
+        // After the bump: a refresh feeding the desk past it forgets again
+        // ([`Self::replace_marked`]).
+        if crate::at_desk::on() {
+            crate::at_desk::forget();
+        }
         // Nothing known in the new generation until the next refresh.
         self.went_cold(Instant::now());
         if let Ok(mut seen) = self.last_seen_until.lock() {
@@ -575,6 +625,7 @@ impl FaceCache {
                     person: Some(person),
                     held: false,
                     sticky: held_name,
+                    eyes_held: held_name,
                 },
                 valid_until: observation.valid_until(),
                 seen_until: observation.valid_until(),
@@ -601,6 +652,8 @@ impl FaceCache {
             // the owner present or alone. `LAMP_FACE_GAP_HOLD`'s 12 s: held,
             // told only, as before.
             let reads = gap == Gap::no_face();
+            // `..whom` keeps whether the eyes held its name: the hold of a
+            // held name is still one (S5's note, [`ScopeSnapshot::note_person`]).
             (faces_in_view == Some(0) && was.generation == token.generation).then(|| CachedFace {
                 generation: was.generation,
                 scope: ScopeSnapshot {
@@ -614,6 +667,21 @@ impl FaceCache {
             })
         };
         let named = next.is_some();
+        // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
+        // look: the known face named now, if any, and the faces in view.
+        // A privacy change since `current()` above may have forgotten the
+        // desk before this feeds it: checked again after, forgotten again.
+        #[cfg(test)]
+        if let Some(hook) = BEFORE_DESK_SAW.take() {
+            hook(self);
+        }
+        crate::at_desk::saw(
+            next.as_ref().and_then(|face| face.scope.person.as_deref()),
+            faces_in_view,
+        );
+        if !current() && crate::at_desk::on() {
+            crate::at_desk::forget();
+        }
         // The newest fresh sighting, for why a later line is the room's.
         if let Some(face) = next.as_ref()
             && let Ok(mut seen) = self.last_seen_until.lock()
@@ -1208,6 +1276,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person() == Some(person)
@@ -1240,6 +1309,7 @@ impl ScopeLease {
             person: None,
             held: true,
             sticky: false,
+            eyes_held: false,
         };
         let carried = self.context.carried.get_or_init(|| held);
         carried.person().is_none()
@@ -1280,6 +1350,7 @@ impl ScopeLease {
             person: Some(Arc::from(person)),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if seen.person() != Some(person) {
             return false;
@@ -1357,6 +1428,7 @@ impl ScopeLease {
             person: Some(person.clone()),
             held: false,
             sticky: false,
+            eyes_held: false,
         });
         if reads.person() != Some(&*person) {
             return false;
@@ -2323,6 +2395,7 @@ mod tests {
                 person: Some(Arc::from(crate::remember::person_id(name))),
                 held: false,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: until,
             seen_until: until,
@@ -2401,6 +2474,29 @@ mod tests {
         drop(held);
         assert!(cache.snapshot(now).person().is_some());
     }
+    /// #9372: a refresh that passed its generation checks and then meets a
+    /// privacy change before it feeds the desk never puts the person from
+    /// before the change back at the desk.
+    #[test]
+    fn a_refresh_racing_a_privacy_change_leaves_nobody_at_the_desk() {
+        let _desk = crate::at_desk::TEST_DESK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::at_desk::set_on_for_test(true);
+        crate::at_desk::forget();
+        let cache = FaceCache::default();
+        let path =
+            std::env::temp_dir().join(format!("memory-scope-desk-race-{}", std::process::id()));
+        std::fs::write(&path, "A").unwrap();
+        let old = cache.begin_refresh();
+        BEFORE_DESK_SAW.set(Some(|cache: &FaceCache| cache.invalidate()));
+        assert!(!cache.replace_seen(old, FaceObservation::read(&path), Some(1)));
+        std::fs::remove_file(path).unwrap();
+        let at_desk = crate::at_desk::now();
+        crate::at_desk::set_on_for_test(false);
+        assert_eq!(at_desk, crate::at_desk::AtDesk::Nobody);
+    }
+
     #[test]
     fn invalidation_never_waits_for_a_refresh_lock_and_retires_inflight_reads() {
         let cache = FaceCache::default();
@@ -2446,6 +2542,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let handed = owner.lease();
@@ -2469,6 +2566,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2497,6 +2595,7 @@ mod tests {
             person: Some(Arc::from("p-0123456789abcdef")),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         let owner = RequestScope::new(key(1), person.clone());
         let lease = owner.lease();
@@ -2594,6 +2693,7 @@ mod tests {
             person: Some(Arc::from(crate::remember::person_id(name))),
             held: false,
             sticky: false,
+            eyes_held: false,
         };
         cache.answered(&scope, at);
     }
@@ -2881,6 +2981,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             cache.clone(),
         );
@@ -2921,6 +3022,7 @@ mod tests {
                 person: Some(Arc::from("p-0123456789abcdef")),
                 held: true,
                 sticky: false,
+                eyes_held: false,
             },
             valid_until: Instant::now() + Duration::from_secs(3),
             seen_until: Instant::now(),
@@ -3583,6 +3685,53 @@ mod tests {
         assert_eq!(scope, ScopeSnapshot::of("Ann"));
         let lease = RequestScope::new(key(43), scope).lease();
         assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
+    }
+
+    /// S5 (#9389): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark) is
+    /// told no person's note, with a face in view, none or no view; the
+    /// same name freshly matched is told theirs.
+    #[test]
+    fn a_name_the_eyes_hold_is_told_no_persons_note() {
+        crate::person::set_private_room_for_test(Some(false));
+        let a = crate::remember::person_id("Ann");
+        for faces in [Some(1), Some(0), None] {
+            let cache = FaceCache::holding_gaps(None);
+            let until = seen_held(&cache, "Ann", faces);
+            let scope = cache.snapshot(until - Duration::from_millis(1));
+            assert_eq!(scope.person(), Some(a.as_str()), "{faces:?}");
+            assert_eq!(scope.note_person(), None, "{faces:?}");
+        }
+        assert_eq!(ScopeSnapshot::sticky_of("Ann").note_person(), None);
+        let fresh = FaceCache::holding_gaps(None);
+        let until = seen(&fresh, "Ann", Some(1));
+        let scope = fresh.snapshot(until - Duration::from_millis(1));
+        assert_eq!(scope.note_person(), Some(a.as_str()));
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+    /// speaks is the owner, so a name the eyes hold keeps its person's note
+    /// as before; the S5 rule above holds only with it off.
+    #[test]
+    fn in_the_private_room_a_name_the_eyes_hold_keeps_its_note() {
+        crate::person::set_private_room_for_test(Some(true));
+        let a = crate::remember::person_id("Ann");
+        assert_eq!(
+            ScopeSnapshot::sticky_of("Ann").note_person(),
+            Some(a.as_str())
+        );
+        crate::person::set_private_room_for_test(None);
+    }
+
+    /// S5 (#9389): a line the lamp begins itself to its owner (#9373's
+    /// `lamp_line_of`) is sticky, but no name the eyes hold: no guest's
+    /// face is in it, so it keeps the owner's note.
+    #[test]
+    fn the_lamps_own_line_keeps_the_owners_note() {
+        let a = crate::remember::person_id("Ann");
+        let scope = ScopeSnapshot::lamp_line_for_test(&a);
+        assert!(scope.sticky() && !scope.held());
+        assert_eq!(scope.note_person(), Some(a.as_str()));
     }
 
     /// Condition A on #7814, the voice's side: the eyes let go of a print

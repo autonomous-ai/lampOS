@@ -2401,6 +2401,11 @@ struct Shared {
     /// with [`crate::spoken_stop::LINE`], not asked of the model
     /// (`LAMP_SPOKEN_STOP_ENDS`, #3985).
     spoken_stop_ends: bool,
+    /// The model is offered `stop_agent_task` (`LAMP_TASKS_NOW`, the tasks
+    /// part's `place.now`, [`Engine::offering_task_stops`]): only then may
+    /// a stop that names the agent's work skip [`Self::spoken_stop_ends`]'s
+    /// line, and only while work handed over may be going.
+    task_stops: bool,
     /// A cut-in that ended the lamp's answer with no words is answered
     /// [`crate::cut_in_wordless::LINE`] (`LAMP_CUT_IN_WORDLESS_ASKS`).
     wordless_asks: bool,
@@ -5856,6 +5861,7 @@ impl Engine {
                 limit_local: false,
                 language: crate::language::at_start(),
                 spoken_stop_ends: false,
+                task_stops: false,
                 wordless_asks: false,
                 wordless_eyes: None,
                 wordless_asked_at: Mutex::new(None),
@@ -7987,6 +7993,17 @@ impl Engine {
     pub fn ending_spoken_stops(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.spoken_stop_ends = on;
+        }
+        self
+    }
+
+    /// The model is offered `stop_agent_task` (`LAMP_TASKS_NOW`): a stop
+    /// that names the agent's work ([`crate::spoken_stop::names_agent_work`])
+    /// said while work handed over may be going is asked of the model, not
+    /// answered with [`crate::spoken_stop::LINE`]. Before any turn only.
+    pub fn offering_task_stops(mut self, on: bool) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.task_stops = on;
         }
         self
     }
@@ -12920,6 +12937,13 @@ async fn spoken(
     // (the Reviewer-lead's P2 on #4004).
     // Or just after the answer ended (Sixth's item 6 on #4710): a stop
     // always gets the same short line.
+    // Never a stop that names the agent's work ("Stop that task.") while
+    // the model can stop it: with `stop_agent_task` offered
+    // (`LAMP_TASKS_NOW`) and work handed over that may be going
+    // (`agent_tasks::work_handed`, memory only, no I/O), the model hears it
+    // and stops it (`spoken_stop::names_agent_work`). Otherwise it is a
+    // stop as any (the Reviewer-lead's P2 on #8996): the line, the close,
+    // the agent ask forgotten.
     let just_after = !marks.over_the_lamps_voice
         && crate::spoken_stop::just_after(
             said.lock().map_or(0, |said| said.0),
@@ -12963,6 +12987,9 @@ async fn spoken(
         // mind, make it blue.") is a change: the model is asked, its round
         // forced to make_skill (#7912, the Reviewer-lead's HOLD on #9405).
         && !crate::make_skill_local::more_than_a_take_back(request, &text, over)
+        && !(shared.task_stops
+            && crate::agent_tasks::work_handed()
+            && crate::spoken_stop::names_agent_work(&text))
         && !shared
             .lamp_said
             .lock()

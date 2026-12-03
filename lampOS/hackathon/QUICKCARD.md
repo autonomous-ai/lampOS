@@ -62,8 +62,10 @@ local waiting; submitted speech, motion or a remote task may continue.
 **Help.** Stop the program and visit the organiser/help desk named on your lamp
 card. Bring the lamp label, `lm --version`, `lm doctor` output and exact error.
 Do not send keys, camera/audio recordings or private task text.
-[Full runbook](HACKATHON.md) · [Start and tutorials](https://github.com/autonomous-ai/lampOS/blob/first/kit-integration/lampOS/dev/README.md).
+[Full runbook](HACKATHON.md) · [Start and tutorials](../dev/README.md).
 **Deploy:** `lm deploy team.py`, then `lm apps` and `lm logs team`.
 See [v1 notes](../dev/RELEASE.md#deploy-a-program) for the lamp's packages and restart policy.
 The generated reference is included in v1.
-**Coming later:** skills framework and simulator.
+**Physical Skills, no code:** Part 2 of the start page; `lm skill push NAME` puts one on the lamp.
+**No lamp?** Run `lm sim` and use the `export LAMP=…` line it prints: Parts 1 and 3 of the start page work on it
+(nothing moves, speaks, sees or hears). Part 2's Physical Skills need a lamp with Connect SDK on.

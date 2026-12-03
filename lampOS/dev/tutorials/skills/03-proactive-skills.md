@@ -57,18 +57,31 @@ light = { colour = "warm", level = 3, for = "20s" }
 
 Check and push it:
 
-```console
-$ lm skill check back-at-desk
+```sh
+lm skill check back-at-desk
+```
+
+It prints:
+
+```text
 back-at-desk 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
-$ lm skill push back-at-desk
+```
+
+```sh
+lm skill push back-at-desk
+```
+
+It prints:
+
+```text
 pushed back-at-desk 1.0.0 (on)
   it moves the lamp's body; changes the light
 ```
 
 Watch what it listens to, then leave your desk for five minutes and come back:
 
-```console
-$ lm echo room/presence
+```sh
+lm echo room/presence
 ```
 
 You'll see `someone: false` with `nobody_s` counting up while you're away, then `someone: true`
