@@ -56,6 +56,7 @@ It prints:
 
 This also turns the light on. Put back what you noted: its colour (in place of `warm` below),
 then `light_off` only if it was off.
+On `lm sim` it was on and `orange`: put back `orange` and skip `light_off`.
 
 ```sh
 lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
