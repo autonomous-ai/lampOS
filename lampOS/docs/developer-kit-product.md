@@ -65,6 +65,18 @@ falls back to an unisolated program.
 bit. `ProtectKernelTunables` is omitted because its `/proc` mounts can prevent
 an unprivileged user namespace from mounting its private `/proc`.
 
+Bridge's `lamp/socket` reaches only the kit's own stream sockets, the ones its
+other services call (`voice/say`, `actions/call`, `skills/call`,
+`schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); any other path is
+refused before it connects. Root's helper sockets (restart, Wi-Fi, own keys,
+settings change and apps manage) are hidden from the unit too, and the updater
+crate's test requires every product socket unit's listening path to be hidden
+or kept for a reason. One is kept: the skills manage helper's
+`/run/lampos-skills-manage`, which Bridge's `skills/push`, `skills/list` and
+`skills/remove` ask. That helper takes only the kit's three requests from the
+bridge, and only while Connect SDK is on (docs/skills.md, "Skills pushed from
+the developer kit").
+
 The existing recovery record is
 `/etc/systemd/system/lamp-control.service.d/developer.pending`. It is synced
 before any service stop and records only previously active Eyes/Tasks. A record
@@ -127,6 +139,15 @@ think/fast endpoint, and the skills helper are separate implementation cuts;
 they must use the shared Connect SDK check. Physical privacy, software mute,
 camera permits, and actuator safety remain authoritative. This lifecycle does
 not grant a camera permit or create a second camera owner.
+
+Skills from the kit: while Connect SDK is on, the skills manage helper also
+takes Bridge's three kit requests (install_kit, list_kit, remove_kit). It
+checks `lamp_msgs::kit::on()` at each request and refuses them while the kit is
+off. Bridge checks and packs a skill with exactly the environment of the
+product's lamp-skills.service and stages each package in
+/var/lib/lampos-bridge/skills. Kit skills stay installed and keep running when
+the kit goes off; the app removes them, as `lm skill rm` does while it is on.
+docs/skills.md, "Skills pushed from the developer kit", has the rules.
 
 No device timing, publication, socket readiness, or privacy-revocation result is
 claimed by host tests. The bridge's first cut does not implement `--version`.

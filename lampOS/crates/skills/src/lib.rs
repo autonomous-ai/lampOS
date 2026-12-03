@@ -45,6 +45,7 @@ pub mod knowledge;
 pub mod known;
 pub mod limits;
 pub mod package;
+pub mod product_env;
 pub mod relay_share;
 pub mod remind;
 pub mod requested_audio;
@@ -6985,13 +6986,10 @@ fn stands_in_holds(skill: &Skill, held: &Skill) -> bool {
 /// The manage helper checks the same at install, and this check holds a
 /// folder put there by any other path to it too.
 pub fn pushed_refuses(skill: &Skill) -> Option<String> {
-    let permissions = &skill.permissions;
-    if skill.kind != SkillKind::Installable {
-        return Some(format!(
-            "a pushed skill is installable, never kind = \"{}\"",
-            skill.kind.name()
-        ));
+    if let Some(why) = kit_refuses(skill) {
+        return Some(why);
     }
+    let permissions = &skill.permissions;
     let beyond = [
         ("actions", !permissions.actions.is_empty()),
         ("messages", permissions.messages),
@@ -7007,6 +7005,32 @@ pub fn pushed_refuses(skill: &Skill) -> Option<String> {
             "a pushed skill may not ask {what}: only the protocol's grants"
         ));
     }
+    if let Some(topic) = permissions
+        .topics
+        .iter()
+        .find(|topic| !PUSHED_TOPICS.contains(&topic.as_str()))
+    {
+        return Some(format!(
+            "a pushed skill may not read {topic}: only presence and the topics no grant needs"
+        ));
+    }
+    None
+}
+
+/// Why a skill the developer kit pushed may not run (its
+/// [`PUSHED_FROM`] names [`package::KIT_CLIENT`]), or none: the load
+/// checks of [`pushed_refuses`] but its grant limit. The kit turned on is the
+/// owner's yes to whatever its `[permissions]` ask, the camera included,
+/// and the app shows them as for any skill (`docs/skills.md`, "Skills
+/// pushed from the developer kit"). It is still installable, and never
+/// holds a lamp skill's chance.
+pub fn kit_refuses(skill: &Skill) -> Option<String> {
+    if skill.kind != SkillKind::Installable {
+        return Some(format!(
+            "a pushed skill is installable, never kind = \"{}\"",
+            skill.kind.name()
+        ));
+    }
     // Never another skill's chance held for its word (#5620, the
     // reviewer's P1 on #5704).
     if skill
@@ -7018,15 +7042,6 @@ pub fn pushed_refuses(skill: &Skill) -> Option<String> {
             "a pushed skill may not use stands_in_for_group: it never holds a lamp skill's chance"
                 .into(),
         );
-    }
-    if let Some(topic) = permissions
-        .topics
-        .iter()
-        .find(|topic| !PUSHED_TOPICS.contains(&topic.as_str()))
-    {
-        return Some(format!(
-            "a pushed skill may not read {topic}: only presence and the topics no grant needs"
-        ));
     }
     None
 }
@@ -7175,6 +7190,24 @@ pub fn load_each_with(
     root: &Path,
     pushed: Option<Pushed>,
 ) -> Vec<(PathBuf, Result<Skill, String>)> {
+    let folders = pushed.map(|pushed| folders_in(pushed.dir));
+    load_each_among(
+        root,
+        pushed
+            .zip(folders.as_deref())
+            .map(|(pushed, folders)| (folders, pushed.picture_yes)),
+    )
+}
+
+/// [`load_each_with`] with the developer folder's skill folders given as
+/// `folders`, in the order the running program takes them (by their
+/// names), with the pushed skills the owner said yes to seeing the
+/// picture: what the lamp would load with a skill put among them, before it
+/// is (`package::install_kit_at`, `package::kit_check_in`).
+pub fn load_each_among(
+    root: &Path,
+    pushed: Option<(&[PathBuf], &BTreeSet<String>)>,
+) -> Vec<(PathBuf, Result<Skill, String>)> {
     let mut loaded: Vec<(PathBuf, Result<Skill, String>)> = folders_in(root)
         .into_iter()
         .map(|folder| {
@@ -7219,8 +7252,8 @@ pub fn load_each_with(
             Err(_) => apart_group_in(folder),
         })
         .collect();
-    if let Some(pushed) = pushed {
-        for folder in folders_in(pushed.dir) {
+    if let Some((folders, picture_yes)) = pushed {
+        for folder in folders.iter().cloned() {
             let name = folder
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned());
@@ -7241,7 +7274,15 @@ pub fn load_each_with(
                 Err("a skill of that name is already on the lamp: a pushed skill never takes its place".to_owned())
             } else {
                 load(&folder).and_then(|mut skill| {
-                    if let Some(why) = pushed_refuses(&skill) {
+                    // The developer kit's own push: the kit turned on was
+                    // the owner's yes to what it asks (`package::install_kit_at`).
+                    let kit = package::kit_pushed(&folder);
+                    let refused = if kit {
+                        kit_refuses(&skill)
+                    } else {
+                        pushed_refuses(&skill)
+                    };
+                    if let Some(why) = refused {
                         return Err(why);
                     }
                     // Pushed by the owner's computer, never made here (#6305).
@@ -7264,8 +7305,11 @@ pub fn load_each_with(
                     }
                     skill.pushed_by = Some(pushed_by(&folder));
                     // Held off for the owner's yes: a push never grants the
-                    // picture (#3859's split, #3869).
-                    if skill.permissions.sees_picture() && !pushed.picture_yes.contains(&skill.name)
+                    // picture (#3859's split, #3869). A kit push's yes was
+                    // the kit turned on, kept by its install.
+                    if skill.permissions.sees_picture()
+                        && !kit
+                        && !picture_yes.contains(&skill.name)
                     {
                         skill.enabled = false;
                     }
@@ -15865,6 +15909,7 @@ mod tests {
         let (push, dev) = (dir.path().join("push"), dir.path().join("dev"));
         let key = dir.path().join("key");
         let pushes = |asker| package::Pushes {
+            kit: None,
             dev: &dev,
             push: &push,
             asker,
