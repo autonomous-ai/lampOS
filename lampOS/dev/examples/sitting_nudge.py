@@ -3,6 +3,7 @@
 # Run: python sitting_nudge.py [address] [--minutes 50]; or set LAMP.
 import argparse
 import math
+import sys
 import time
 
 import lamp
@@ -48,9 +49,17 @@ def main(address=None, minutes=50):
         print("Stopped; missing presence is unknown. Any submitted remote speech may continue.")
 
 
-if __name__ == "__main__":
+def cli(argv=None):
     parser = argparse.ArgumentParser(description="Presence proxy demo; default threshold is 50 minutes.")
     parser.add_argument("address", nargs="?")
     parser.add_argument("--minutes", type=float, default=50, help="continuous observed presence minutes (default: 50)")
-    args = parser.parse_args()
-    main(args.address, args.minutes)
+    args = parser.parse_args(argv)
+    try:
+        return main(args.address, args.minutes)
+    except (RuntimeError, lamp.LampError) as error:
+        # A nod or line the lamp didn't take is an outcome, not a crash: its reason, exit 1.
+        sys.exit(" ".join(str(error).split()))
+
+
+if __name__ == "__main__":
+    cli()
