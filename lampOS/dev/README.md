@@ -96,12 +96,12 @@ Most agents' skills are digital: email, files, the web. Your lamp is a physical 
 Skills move, light up and speak in the room. Make one with two small files and no code: describe
 it, push it, and it runs on the lamp.
 
-1. Physical Skills on your lamp: list them, run one, remove one.
-2. Your first Physical Skill: a pep talk with a nod and a warm light, when you ask.
-3. Proactive Skills: they start themselves when the lamp notices something, like you arriving.
-4. Celebrate: say "I did it!" and it cheers, with a happy move and a bright light.
-5. Goodnight (proactive): you leave late at night; it dims and rests.
-6. Plan my evening (think slow): its agent plans your evening while the light breathes.
+1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
+4. [Celebrate](tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+6. [Plan my evening](tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Part 3: Code your lamp
 
