@@ -29,4 +29,4 @@ need Local Network permission; either can work while the other is blocked.
 For all flags, see [the command reference](../../cli.md). For message fields, see
 [topics and services](../../reference/README.md).
 
-Next → [Python tutorials](../README.md)
+Next → [Part 2: Skills](../skills/01-on-your-lamp.md)
