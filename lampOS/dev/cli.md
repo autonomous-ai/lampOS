@@ -26,7 +26,7 @@ lm 0.1.28 (lampos-kit)
 
 ## `find` · Find lamps on this network
 
-Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or Avahi's existing cache on Linux. With none available (normally on macOS), it prints a label-name hint and exits 1. `--seconds 4` sets each port attempt's timeout; this is not a network-wide discovery scan.
+Resolves the label name (adding `.local`) and checks its bridge port. **Fake capture.** With no name, uses `--lamp`, `LAMP`, or Avahi's existing cache on Linux. With none available (normally on macOS), it prints a label-name hint and exits 1. `--seconds 4` gives each supplied lamp one shared budget across name lookups and all candidate addresses; each connection attempt gets only the remaining time. An in-flight OS lookup cannot be interrupted and may overrun that budget. This is not a network-wide discovery scan.
 
 ```console
 $ lm find lamp-1a2b
@@ -166,17 +166,17 @@ while True:
 Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
 
 With the restart policy in bridge `bc96d910ed` (#9447), a program that ends
-with exit 0 is **finished**: it is not started again until `lm start` or a
-redeploy, including when the lamp restarts. A one-shot program (ask, speak,
-exit) therefore runs once. One that fails (a nonzero exit code or a crash)
+with exit 0 is **finished** and stops automatic restarts in the current bridge
+session. Once the bridge saves its finished record, that state survives restart
+until `lm start` or redeploy. If saving fails or shutdown interrupts it, the
+program may start again. One that fails (a nonzero exit code or a crash)
 starts again after 1 second, then 2, 4, and so on up to 30 seconds. A run of
 at least 30 seconds resets that backoff to 1 second. Older bridges may restart
 successful exits too; this policy requires the updated bridge.
 
-For a program that should restart even after exit 0, the upcoming library
-batch adds `lm deploy --always`. **Kit 0.1.28 does not yet accept this flag.**
-The bridge's `always` restart policy is already in #9447; use the CLI option
-only after upgrading to a library that lists it in `lm deploy --help`.
+For a program that should restart even after exit 0, use
+`lm deploy heartbeat.py --always`. The release library supports this flag;
+the historical kit 0.1.28 captures below predate it.
 The launcher sets `LAMP_APP` to the deployed program's name; in Python,
 `lamp.deployed()` returns it.
 
@@ -255,7 +255,11 @@ with a gesture prints two documents: the dispatch reply, then the matching body
 completion event. Parse each line separately; `--no-wait` skips the completion
 wait and its second document.
 
-Exit status is **0** when the CLI reports no error, **1** for a failed operation, **2** for usage and **3** for an unreachable lamp.
+Exit status is **0** when the CLI reports no error, **1** for a failed operation,
+**2** for usage, **3** for an unreachable lamp, and **130** when Ctrl-C interrupts
+an unfinished one-shot command such as `call`, `move`, `slow` or `echo --once`.
+Ctrl-C ends continuous `echo`, `hz` and following `logs` streams with **0**;
+following logs includes `logs --seconds N`, with or without `-f`.
 Ctrl-C ends local waiting; an already accepted move, speech or task may continue.
 For the Python helpers `lamp.light`, `lamp.thumbnail` and `lamp.deployed`, see [concepts](concepts.md#python-helpers).
 For whole programs, start with the [cookbook](https://github.com/autonomous-ai/lampOS/tree/first/kit-integration/lampOS/dev/examples).

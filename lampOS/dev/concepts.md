@@ -185,13 +185,14 @@ root with `lm deploy lampOS/dev/showcase/focus-buddy` (or use
 Inside an app, `lamp.connect()` uses the lamp-local target provided by the
 launcher. Deployment copies program files, not your laptop's virtual environment.
 
-With bridge `bc96d910ed` (#9447), a program that exits 0 is `finished` and
-stays finished across lamp restarts until `lm start` or a redeploy. A one-shot
-program therefore runs once. Nonzero exits and crashes restart after 1, 2, 4,
-and up to 30 seconds; a run lasting at least 30 seconds resets the delay.
-Older bridges may restart successful exits too. The upcoming library's
-`lm deploy --always` will opt into restarting after every exit; kit 0.1.28
-does not yet accept that option. Check `lm deploy --help` after upgrading.
+With bridge `bc96d910ed` (#9447), exit 0 stops automatic restarts in the
+current bridge session. Once its finished record is saved, the app stays
+finished across restarts until `lm start` or redeploy. A failed or interrupted
+save can let it start again after restart. Nonzero exits and crashes restart
+after 1, 2, 4, and up to 30 seconds; a run lasting at least 30 seconds resets
+the delay. Older bridges may restart successful exits too. The release
+library's `lm deploy heartbeat.py --always` opts into restarting after every
+exit; the historical kit 0.1.28 captures predate that option.
 The launcher sets `LAMP_APP` to the app's name (`lamp.deployed()` in Python).
 
 Use `lm stop heartbeat` to stop it while keeping its files; `lm rm heartbeat` stops and removes it. `lm logs heartbeat` prints the
