@@ -1,0 +1,18 @@
+# Bench launchers (hw-first)
+
+Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
+`../tools` and `~/.factory-lamp/kit`. Call them from bash (zsh does not split `$O`).
+
+- `autolamp.sh` — hands-free round: scans 192.168.111.0/24 every minute; new lamps get
+  factory env, today's PASS lamps get burn-in (recorded + API) then reset and power off;
+  failures are reported and retried after a power-cycle. `autolamp.sh run ID IP` runs one
+  lamp now. State and events in `~/.factory-lamp/auto` (`ID.calibrate` forces calibration).
+- `fenv.sh ID IP` / `frun.sh` — factory env, watched to PASS/FAIL (LAMP_VOLUME 70)
+- `burn.sh ID IP` — burn-in --quick, watched to its verdict
+- `rst.sh ID IP` — factory reset, then `rstoff.sh` checks it over the hotspot via opidev1 and
+  powers off; `rst-ship.sh` does the same for a lamp with the lead's SHIP_VERDICT
+- servo tools: `srvstat.py`, `readrate.py`, `offs.py`, `nudge.py`, `handread.py`,
+  `foldoff.py`, `torqueoff.py`; pads: `padwatch.py`
+- `sshpass` + `askpass.sh` — stand-in for Macs without sshpass (`PATH=$PWD:$PATH`)
+
+The Device Tests key stays in `~/.factory-lamp/device-tests.key`; never put it here.
