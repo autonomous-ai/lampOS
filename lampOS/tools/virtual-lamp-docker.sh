@@ -11,7 +11,9 @@
 # OpenClaw, 8737 the page. A program of yours pairs the way it pairs with a REAL lamp: this command prints one line, `lamp pair CODE --pin PIN --host
 # 127.0.0.1 --port 7731 --name my-computer`, in this terminal once the lamp is up (the page's "add a computer" button and `pair` below make another; a code
 # lives five minutes). The code and pin are shown here and on the page and nowhere else: never in `docker logs`, never in a file. A pairing code gives no
-# camera, microphone or speaker unless you ask: `pair --grants body,light,camera`.
+# camera, microphone or speaker unless you ask: `pair --grants body,light,camera`. It holds `bus` by default, so a program can also try the ROS-style
+# layer (docs/ros-door.md, LAMP_CONTROL_ROS=on in this container) once it lands in the SDK: `lamp ls` / `lampos.ros.connect()`, then the allow-list's
+# topics and services.
 # The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
 # browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
 # only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
