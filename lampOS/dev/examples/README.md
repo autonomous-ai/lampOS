@@ -1,6 +1,6 @@
 # Small programs
 
-Five programs, one idea each.
+Six programs, one idea each.
 
 ## Run one
 
@@ -13,6 +13,7 @@ awake, standing lamp with clear space around it.
 | [A curious look](new_gesture.py) | `python new_gesture.py` | A 2.7-second look to each side. |
 | [Light that listens](sound_light.py) | `python sound_light.py` | Room loudness sets brightness 1–3. Your colour stays. |
 | [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | After 6 seconds at the desk: a nod and a spoken stretch invitation. Without the flag: 50 minutes. |
+| [Knock for a thought](knock_thought.py) | `python knock_thought.py` | Knock once. It asks for purple light, then warm light while it says a short thought. It rests for 20 seconds. |
 | [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Records a minute of presence and joints. Replay it: `python record_replay.py replay minute.json`. |
 
 Not Python? [hello.mjs](hello.mjs) says hello and nods over [the bridge's wire](../reference/wire.md),
@@ -25,7 +26,16 @@ from Node 22 or newer with no packages: `node hello.mjs`.
 - **Recording:** use a new filename; it won't overwrite. To record other topics, name them after the
   filename: `python record_replay.py record light.json light/state`. Replay publishes under
   `demo/replay/`, never on the original topics. Watch them in Mirror.
-- **Silence:** face and sound programs stop when their input goes silent.
+- **Silence:** the face follower and room-loudness program stop when their input goes silent.
+
+Try Knock for a thought on `lm sim`. With the program running, send a knock from a second terminal:
+
+```sh
+lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+```
+
+Other sharp sounds can count as knocks. The light gives way to the lamp's conversation.
+If think fast fails or takes more than five seconds, it uses a short fallback line.
 
 ## Check locally
 
