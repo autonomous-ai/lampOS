@@ -65,6 +65,7 @@ pub mod quality;
 pub mod recall_first;
 pub mod reminders;
 pub mod says_kept;
+pub mod speech_pairs;
 pub mod tools;
 pub mod when_asked;
 pub mod wire;

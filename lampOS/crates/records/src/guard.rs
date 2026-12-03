@@ -630,7 +630,7 @@ mod implementation {
             VoiceCommand::Serve => Some(3),
             VoiceCommand::Directed => Some(4),
             VoiceCommand::DirectedFixture => Some(5),
-            VoiceCommand::CameraInspect => Some(4),
+            VoiceCommand::CameraInspect | VoiceCommand::ProbeSpeechPairs => Some(4),
             VoiceCommand::ProviderCheck => None,
             // Read-only reports run by hand on a lamp: no output argument,
             // any session file they hold open still protected below.
