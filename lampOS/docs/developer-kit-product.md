@@ -137,6 +137,15 @@ they must use the shared Connect SDK check. Physical privacy, software mute,
 camera permits, and actuator safety remain authoritative. This lifecycle does
 not grant a camera permit or create a second camera owner.
 
+Skills from the kit: while Connect SDK is on, the skills manage helper also
+takes Bridge's three kit requests (install_kit, list_kit, remove_kit). It
+checks `lamp_msgs::kit::on()` at each request and refuses them while the kit is
+off. Bridge checks and packs a skill with exactly the environment of the
+product's lamp-skills.service and stages each package in
+/var/lib/lampos-bridge/skills. Kit skills stay installed and keep running when
+the kit goes off; the app removes them, as `lm skill rm` does while it is on.
+docs/skills.md, "Skills pushed from the developer kit", has the rules.
+
 No device timing, publication, socket readiness, or privacy-revocation result is
 claimed by host tests. The bridge's first cut does not implement `--version`.
 `memory/call` remains explicitly refused; its 0600 socket belongs to

@@ -128,6 +128,15 @@ triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riê
 quyền camera và giới hạn cơ cấu chấp hành vẫn có hiệu lực. Kit không tự cấp
 quyền camera hoặc tạo chủ sở hữu camera thứ hai.
 
+Skill từ kit: khi Connect SDK bật, helper quản lý skill (skills manage helper)
+cũng nhận ba yêu cầu kit của Bridge (install_kit, list_kit, remove_kit). Helper
+kiểm tra `lamp_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
+kiểm tra và đóng gói skill với đúng môi trường của lamp-skills.service sản phẩm,
+và đặt mỗi gói vào /var/lib/lampos-bridge/skills. Skill từ kit vẫn được cài và
+tiếp tục chạy khi tắt kit; ứng dụng gỡ được chúng, như `lm skill rm` khi kit
+đang bật. Quy tắc chi tiết ở docs/skills.md, mục "Skills pushed from the
+developer kit".
+
 Kiểm tra trên máy phát triển không chứng minh độ trễ, dữ liệu công bố, socket
 sẵn sàng hay thu hồi riêng tư trên thiết bị. Bridge bản đầu chưa hỗ trợ
 `--version`. `memory/call` vẫn bị từ chối rõ ràng; socket 0600 thuộc
