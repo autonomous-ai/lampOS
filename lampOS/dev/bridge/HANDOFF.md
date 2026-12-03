@@ -155,13 +155,23 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   that may wait for it`. A call holds one of its client's 16 places until its
   reply (or failure) is written, so a client that never reads has at most 16
   calls taken and the next refused (`16 calls are under way already`).
-- **Services** (ids 1 to 20, in this order): `voice/say`, `body/mood`,
+- **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
   `tasks/call` (lamp-tasks'
   `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
-  `apps/logs` (below), each with
+  `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
+  `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
+  packed by the lamp's own `lamp-skills` in the bridge's stage, with exactly
+  what the product's `lamp-skills.service` sets (`lamp-skills environment`
+  reads the unit and its drop-ins), then asked of
+  root's skills manage helper, which takes the bridge only while the kit is on
+  (the app's Connect SDK, as `lamp_msgs::kit` reads it);
+  `lampOS/dev/tutorials/skills/`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
+  `LAMP_BRIDGE_SKILLS_UNITS`, `LAMP_BRIDGE_SKILLS_STAGE` and
+  `LAMP_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
+  lamp's skills folder for a lamp on a desktop), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
   is the response, its own `error` included (a say the voice refused). When the

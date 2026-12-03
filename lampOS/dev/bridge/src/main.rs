@@ -25,7 +25,12 @@ can reach it: there is no pairing and no grant.
                 made 0700 on first use)
   --app-namespaces
                 run each deployed app in a user, mount and PID namespace of its own, with its
-                own /proc (/usr/bin/unshare); the product's unit gives it";
+                own /proc (/usr/bin/unshare); the product's unit gives it
+The kit's skills (skills/check, push, list, remove) run /opt/lampOS/skills/current/lamp-skills
+with what /etc/systemd/system/lamp-skills.service sets, stage in /var/lib/lampos-bridge/skills
+and check against /var/lib/lampOS/skills, unless LAMP_BRIDGE_SKILLS_PROGRAM,
+LAMP_BRIDGE_SKILLS_UNITS, LAMP_BRIDGE_SKILLS_STAGE or LAMP_BRIDGE_LAMP_SKILLS names another;
+the skills' manage helper is RUN/lampos-skills-manage/manage.sock.";
 
 /// The environment's say over the think socket, below the flag's.
 const THINK_FAST_ENVIRONMENT: &str = "LAMP_BRIDGE_THINK_FAST";
@@ -173,6 +178,8 @@ async fn run(options: Options) -> io::Result<()> {
     let mut config = Config::new(bus, sockets);
     config.apps.root = options.apps(|variable| env::var(variable).ok());
     config.apps.namespaces = options.app_namespaces;
+    config.skills =
+        lamp_bridge::skills::SkillsConfig::from_environment(|variable| env::var(variable).ok());
     eprintln!(
         "lamp-bridge: apps in {}{}{}",
         config.apps.root.display(),
