@@ -1955,7 +1955,7 @@ fn spawn_inside(
 /// The TLS side of the door, from its certificate.
 pub fn acceptor(identity: &Identity) -> std::io::Result<tokio_rustls::TlsAcceptor> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = rustls::ServerConfig::builder_with_provider(provider)
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(std::io::Error::other)?
         .with_no_client_auth()
@@ -1966,6 +1966,11 @@ pub fn acceptor(identity: &Identity) -> std::io::Result<tokio_rustls::TlsAccepto
             rustls::pki_types::PrivateKeyDer::Pkcs8(identity.key.clone().into()),
         )
         .map_err(std::io::Error::other)?;
+    // No session tickets: no client resumes a session with the door, and a
+    // ticket arriving right after the handshake can lose the upgrade request
+    // of a client that reads and writes one TLS connection from two threads
+    // (Python's websockets sync client).
+    config.send_tls13_tickets = 0;
     Ok(tokio_rustls::TlsAcceptor::from(Arc::new(config)))
 }
 
@@ -3770,6 +3775,15 @@ pub fn rfc3339_utc(at: std::time::SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_door_sends_no_tls_session_tickets() {
+        let dir = std::env::temp_dir().join(format!("door-tickets-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let identity = crate::cert::load_or_make(&dir, "lamp-test").unwrap();
+        assert_eq!(acceptor(&identity).unwrap().config().send_tls13_tickets, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// 64 KiB for every frame on every door, but a `pose` said after hello
     /// on a door that takes one, to 256 KiB; the remote door reads 64 KiB
