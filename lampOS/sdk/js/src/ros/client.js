@@ -445,6 +445,9 @@ export class Ros {
     if (this.channelOf.get(channel.topic) === id) this.channelOf.delete(channel.topic);
     const state = this.topics_.get(channel.topic);
     if (state?.sub != null) { this.subs.delete(state.sub); state.sub = null; }    // subscribed again if it comes back
+    // Its kept value went with it: a topic back again keeps only what it says from then on (the bridge sends that on the new subscription),
+    // so a listener that joins later is never given the old one (the Reviewer's second HOLD on #9545).
+    if (state) state.last = null;
   }
 
   onBinary(frame) {
