@@ -393,7 +393,7 @@ builder's privacy read and the ROW) inside `LAMP_STORE_APPS`. **`apps.context`
 is built** too (lamp-control's `app_context.rs`, the voice's `app_context.rs`),
 behind the same two switches and, at the voice, `LAMP_APP_MEMORY`.
 
-- **The grant.** `remember` is an app's own grant, beside the door's 14 and
+- **The grant.** `remember` is an app's own grant, beside the door's 16 and
   never a computer's: a manifest may ask it (`lamp_skills::app_package::GRANTS`,
   `REMEMBER_GRANT`; the apps helper's `APP_GRANTS`), and it is granted at
   install with nothing more asked, as every grant is (the owner's 18 Nov rule).
