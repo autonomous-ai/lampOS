@@ -15,7 +15,7 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
-On `lm sim`, Mirror is a placeholder. To print the address without opening a browser:
+On `lm sim`, it shows the simulated lamp. To print the address without opening a browser:
 
 ```sh
 lm mirror --no-open

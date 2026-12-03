@@ -37,7 +37,7 @@ It prints:
 {"ready": true}
 ```
 
-Find `demo/team` in Mirror's topic list. On `lm sim`, Mirror is a placeholder: the echo is your check.
+Find `demo/team` in Mirror's topic list.
 
 For an event, first run `lm echo demo/team_event` in a second terminal. It waits for the topic.
 Publish twice: the first publish makes the topic, and the listener may miss it.

@@ -30,6 +30,7 @@ sent: true
 played nod
 ```
 
-`sent: true`: the body took the request. `played nod`: the nod finished.
+`sent: true`: the bridge sent the request. `played nod`: the nod finished.
+Ctrl-C stops the wait, not the nod.
 
 Next → [Publish your own topic](04-your-topic.md)
