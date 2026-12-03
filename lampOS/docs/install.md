@@ -1134,11 +1134,22 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
      (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
-     a test holds it so), and timesyncd's own. Nothing is written or run,
-     except on a lamp no longer placed in China: the `CN` line goes back to
+     a test holds it so), and timesyncd's own. Nothing more is written or run
+     for the region (the options below apply to every lamp), except on a
+     lamp no longer placed in China: the `CN` line goes back to
      the image's and the drop-in is removed, each followed by its refresh.
      A lamp outside China never sends a lookup its router misses, or a time
      query, to Alibaba or Tencent (the Reviewer-lead's privacy HOLD on #6386).
+   - **Every lamp, in any region.** `/etc/resolvconf.conf` also keeps
+     `resolv_conf_options="timeout:1 attempts:2 rotate"` (`RESOLV_OPTIONS`,
+     in place of any other `resolv_conf_options` line, else last), then
+     `resolvconf -u`. With it, glibc waits 1 s on a name server, not its own
+     5 s, and each lookup starts at the next server. So a dead first server,
+     as a home router may hand out, costs a lookup about a second, not the
+     voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
+     a dead DHCP server made 29 of 44 lines go unanswered, and none did with
+     these options. A new image writes the line too
+     (`scripts/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that
