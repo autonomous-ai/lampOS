@@ -130,6 +130,7 @@ class FakeBridge:
         self.front_page: str | None = None  # else what a plain GET of / answers
         self.lock = threading.RLock()
         self._ids = itertools.count(1)
+        self._own_ids = itertools.count(1000)  # demo/ and app/ topics, as the lamp's door numbers them
         self.channels: dict[int, dict[str, Any]] = {}
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
@@ -175,7 +176,7 @@ class FakeBridge:
         without one, as a bridge before it."""
         with self.lock:
             channel = {
-                "id": next(self._ids),
+                "id": next(self._own_ids if topic.startswith(("demo/", "app/")) else self._ids),
                 "topic": topic,
                 "encoding": "json",
                 "schemaName": schema_name,

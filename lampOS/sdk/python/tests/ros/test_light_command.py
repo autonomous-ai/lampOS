@@ -16,7 +16,7 @@ import pytest
 from lampos import Keyring
 from lampos.client import Lamp as DoorLamp
 from lampos.testing import FakeLamp
-from lampos.ros import door
+from lampos.ros import ServiceError, door
 
 _REAL_OPEN_DOOR = door.open_door  # captured before conftest's autouse fixture ever monkeypatches it
 
@@ -68,7 +68,7 @@ def test_light_request_service_answers_sent_true():
                 conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
                 try:
                     answer = await asyncio.to_thread(
-                        conn.call, "light/request", {"colour": "orange", "level": 3, "for_ms": 5000}
+                        conn.call, "light/request", {"light": {"on": True, "colour": "orange", "level": 3}, "for_ms": 5000}
                     )
                     assert answer == {"sent": True}
                     deadline = time.monotonic() + 5
@@ -79,6 +79,35 @@ def test_light_request_service_answers_sent_true():
                             break
                         await asyncio.sleep(0.05)
                     assert drawn == {"on": True, "colour": "orange", "level": 3}, drawn
+                finally:
+                    await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_light_request_service_refuses_the_flat_form_as_the_door_does():
+    """The door's parser (services.rs `light_op`) takes `light` {on, colour, level}, never a flat
+    colour and level: the flat form fails the call with the door's own words (the Reviewer's HOLD on #9546: the fake once took it, so a fake-only run passed a call the lamp
+    refuses). An off light and a light with no colour fail the same way; the connection stays."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
+            with tempfile.TemporaryDirectory() as folder:
+                ring = await _paired_keyring(fake, folder)
+                conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+                try:
+                    for request, words in (
+                        ({"colour": "warm", "level": 1, "for_ms": 500}, "light is {on, colour, level}"),
+                        ({"light": {"on": False, "colour": "warm"}}, "lapses by itself"),
+                        ({"light": {"on": True, "level": 2}}, "light.colour is one of the ten colours"),
+                    ):
+                        with pytest.raises(ServiceError) as failed:
+                            await asyncio.to_thread(conn.call, "light/request", request)
+                        assert words in str(failed.value), (request, str(failed.value))
+                    answer = await asyncio.to_thread(
+                        conn.call, "light/request", {"light": {"on": True, "colour": "warm", "level": 1}, "for_ms": 500}
+                    )
+                    assert answer == {"sent": True}
                 finally:
                     await asyncio.to_thread(conn.close)
 
@@ -96,7 +125,7 @@ def test_light_request_service_refused_while_private():
                 conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
                 try:
                     fake.state["lamp"]["private"] = True
-                    answer = await asyncio.to_thread(conn.call, "light/request", {"colour": "orange", "level": 3})
+                    answer = await asyncio.to_thread(conn.call, "light/request", {"light": {"on": True, "colour": "orange", "level": 3}})
                     assert answer["sent"] is False
                     assert "private" in answer.get("why", "")
                     assert isinstance(conn.topics(), list)  # the connection stays
@@ -124,6 +153,41 @@ def test_light_request_claim_shows_on_light_drawn():
                             break
                         await asyncio.sleep(0.05)
                     assert drawn == claim["light"], drawn
+                finally:
+                    await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
+def test_an_off_light_gives_the_claim_back_as_the_door_does():
+    """The door's claim_to_light gives a claim back when its light is off (as when its time is
+    past): the ring shows the person's own light again, never a dark ring held for the claim's time."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
+            with tempfile.TemporaryDirectory() as folder:
+                ring = await _paired_keyring(fake, folder)
+                conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+
+                async def drawn_becomes(want: dict) -> None:
+                    deadline, drawn = time.monotonic() + 5, None
+                    while time.monotonic() < deadline:
+                        drawn = await asyncio.to_thread(conn.latest, "light/drawn", timeout=1)
+                        if drawn == want:
+                            return
+                        await asyncio.sleep(0.05)
+                    assert drawn == want, drawn
+
+                try:
+                    base = dict(fake.state.get("light") or {})
+                    claim = _claim(fake)
+                    claim["light"] = {"on": True, "colour": "red", "level": 5}
+                    assert claim["light"] != base
+                    await asyncio.to_thread(conn.publish, "light/request", claim)
+                    await drawn_becomes(claim["light"])
+                    off = dict(claim, light={"on": False, "colour": "red", "level": 5})
+                    await asyncio.to_thread(conn.publish, "light/request", off)
+                    await drawn_becomes(base)
                 finally:
                     await asyncio.to_thread(conn.close)
 

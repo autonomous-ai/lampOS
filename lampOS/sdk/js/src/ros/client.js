@@ -226,6 +226,10 @@ export class Ros {
     }
     let state = this.topics_.get(topic);
     if (!state) { state = { inboxes: new Set(), sub: null, last: null }; this.topics_.set(topic, state); }
+    // A topic already listened to here has had its kept value given to the first listener; a latest topic gives it to this one too, first
+    // (the bridge sends it once per subscription, and this one is shared). Never an event topic's last message: old events are not replayed.
+    // Only while subscribed: a topic gone and back is subscribed again, and the bridge sends its kept value afresh.
+    if (state.last && state.sub !== null && this.kindOf(topic) === 'latest') inbox.offer(state.last.value);
     state.inboxes.add(inbox);
     this.sync(topic);
   }
@@ -298,6 +302,11 @@ export class Ros {
     const why = topicProblem(topic);
     if (why !== null) throw new RangeError(why);
     const payload = encode(msg, 'the message');
+    // The door's limit on demo/ and app/ topics: it refuses a larger one with a status that names no topic, so it is said here, before sending.
+    const bytes = Buffer.byteLength(payload);
+    if ((topic.startsWith('demo/') || topic.startsWith('app/')) && bytes > MOST_PROGRAM_MESSAGE_BYTES) {
+      throw new RangeError(`${topic}: a message of ${bytes} bytes: ${MOST_PROGRAM_MESSAGE_BYTES} at most on demo/ and app/ topics`);
+    }
     this.checkOpen();
     let channel = this.publishing.get(topic);
     if (channel !== undefined && (this.latestKind.get(topic) ?? false) !== latest) {
@@ -441,6 +450,9 @@ export class Ros {
     if (this.channelOf.get(channel.topic) === id) this.channelOf.delete(channel.topic);
     const state = this.topics_.get(channel.topic);
     if (state?.sub != null) { this.subs.delete(state.sub); state.sub = null; }    // subscribed again if it comes back
+    // Its kept value went with it: a topic back again keeps only what it says from then on (the bridge sends that on the new subscription),
+    // so a listener that joins later is never given the old one (the Reviewer's second HOLD on #9545).
+    if (state) state.last = null;
   }
 
   onBinary(frame) {
@@ -472,6 +484,9 @@ export class Ros {
     this.openFailed?.(why);
   }
 }
+
+// The door's limit on a client's message on its own topics (docs/ros-door.md): demo/ and app/<id>/.
+export const MOST_PROGRAM_MESSAGE_BYTES = 16384;
 
 function encode(value, what) {
   let text;

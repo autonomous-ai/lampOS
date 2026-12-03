@@ -261,6 +261,9 @@ async fn an_app_publishes_under_its_own_id_and_not_another_apps() {
         serde_json::from_slice::<Value>(&kept.payload).unwrap(),
         json!({"n": 7})
     );
+    // The app was told of its own topic.
+    let told = next(&mut socket).await.expect("its own topic");
+    assert_eq!(told["channels"][0]["topic"], mine.as_str(), "{told}");
     // Another app's namespace, and a topic the lamp has: refused with a status error.
     for (id, topic) in [
         (2, format!("app/{}/x", app_socket::app_client("plain"))),

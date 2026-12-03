@@ -401,8 +401,9 @@ def _hz(args: argparse.Namespace) -> int:
 
 def _pub(args: argparse.Namespace) -> int:
     # The protocol never confirms a message: it is "sent" once it has gone out whole. A connection
-    # that fails first fails the command; so does a refusal the bridge says in a status (one
-    # naming the topic, within a moment).
+    # that fails first fails the command; so does a refusal the bridge says in a status within a
+    # moment: any warning or error, as this connection does nothing else (the door's refusals of
+    # a rate, a count or a size name no topic: sim-2's run of sync9 saw "sent" after one).
     message = _json_arg(args.message, "the message")
     why = client.topic_problem(args.topic)
     if why is not None:
@@ -414,7 +415,7 @@ def _pub(args: argparse.Namespace) -> int:
         refused: list[str] = []
         deadline = time.monotonic() + _REFUSAL_WITHIN
         while time.monotonic() < deadline and not refused:
-            refused = [text for text in lamp._said_since(sent_at) if args.topic in text or "not advertised" in text]
+            refused = lamp._said_since(sent_at)
             time.sleep(0.02)
     if refused:
         return _fail(FAILED, f"the bridge refused it: {refused[0]}", args.json)

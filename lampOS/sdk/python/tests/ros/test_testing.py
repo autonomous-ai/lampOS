@@ -17,6 +17,7 @@ import types
 from pathlib import Path
 
 import pytest
+import websockets
 
 import lampos.ros as lamp
 import lampos.ros.testing
@@ -80,7 +81,13 @@ def test_a_plain_tcp_probe_is_no_fault_of_the_fake(caplog):
                 time.sleep(0.02)
     finally:
         bridge.close()
-    assert [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING] == ["opening handshake failed"]
+    warned = [record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING]
+    if int(websockets.__version__.split(".")[0]) >= 16:
+        # websockets 16 and later say a request that is no HTTP only at DEBUG ("no valid HTTP
+        # request"), never as a warning, and the filter has nothing to keep (17.4, 3 Dec).
+        assert warned == [], warned
+    else:
+        assert warned == ["opening handshake failed"]
 
 
 

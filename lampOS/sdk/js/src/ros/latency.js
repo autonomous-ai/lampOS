@@ -132,7 +132,9 @@ export async function measure(options = {}) {
     for (const service of services) {
       if (!offered.has(service)) { skipped.push(`${service}: not a service on this lamp's bus`); continue; }
       progress(`call ${service}`);
-      const request = service === 'voice/say' ? { text: options.say ?? 'ok' } : {};
+      // What the door can read (services.rs): a look at no face sends nothing and moves nothing; a half-second warm glow at level 1.
+      const request = { 'voice/say': { text: options.say ?? 'ok' }, 'body/gaze': { face: null },
+        'light/request': { light: { on: true, colour: 'warm', level: 1 }, for_ms: 500 } }[service] ?? {};
       const times = [];
       let failed = 0;
       for (let i = 0; i < runs; i += 1) {

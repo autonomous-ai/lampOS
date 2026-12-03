@@ -1283,7 +1283,7 @@ export class Lamp {
   // After it the connection carries Foxglove's WebSocket frames and no door op, so this `Lamp` is not used for door
   // ops again (open a second connection for them). Needs bus, which only the owner gives in the app (an app's
   // manifest asks it). Refused `no_grant` without it, `off` unless the lamp has LAMP_CONTROL_ROS=on, `rate` with a
-  // `retry_ms` when this pairing already holds 4 ros connections.
+  // `retry_ms` when this pairing already holds as many ros connections as the door allows one computer (16).
   async ros() {
     const reply = await this.act('ros', {});
     return { ...(reply.ros ?? {}) };

@@ -70,13 +70,13 @@ test('listen() with seconds ends by itself; with timeout it raises Timeout when 
 
 test('a topic not there yet is waited for, and an unknown one with a timeout is UnknownTopic', async (t) => {
   const { fake, ros } = await start(t);
-  await assert.rejects(ros.listen('app/later/x', { timeout: 80 }), UnknownTopic);
-  const waiting = await ros.listen('app/later/x');
+  await assert.rejects(ros.listen('demo/later/x', { timeout: 80 }), UnknownTopic);
+  const waiting = await ros.listen('demo/later/x');
   const next = waiting.next();
   await sleep(40);
-  fake.ros.addTopic('app/later/x', 'json', 'event');
+  fake.ros.addTopic('demo/later/x', 'json', 'event');
   await subscribed(fake);
-  fake.ros.publish('app/later/x', { n: 7 });
+  fake.ros.publish('demo/later/x', { n: 7 });
   assert.deepEqual((await next).value, { n: 7 });
   waiting.close();
 });
@@ -119,15 +119,15 @@ test('a slow reader drops the oldest, and counts them', async (t) => {
 
 test('publish() queues in order; flush() waits; the topic is on the bus; latest keeps its newest', async (t) => {
   const { fake, ros } = await start(t);
-  ros.publish('app/demo/count', { n: 1 }, { latest: true });
-  ros.publish('app/demo/count', { n: 2 }, { latest: true });
+  ros.publish('demo/count', { n: 1 }, { latest: true });
+  ros.publish('demo/count', { n: 2 }, { latest: true });
   await ros.flush();
-  await until(() => fake.ros.heard('app/demo/count').length === 2, 'both heard');
-  assert.deepEqual(fake.ros.heard('app/demo/count'), [{ n: 1 }, { n: 2 }]);
+  await until(() => fake.ros.heard('demo/count').length === 2, 'both heard');
+  assert.deepEqual(fake.ros.heard('demo/count'), [{ n: 1 }, { n: 2 }]);
   const other = await fake.connectRos();
   t.after(() => other.close());
-  assert.deepEqual(await other.latest('app/demo/count'), { n: 2 });
-  assert.throws(() => ros.publish('app/demo/count', { n: 3 }), /as a latest topic/);
+  assert.deepEqual(await other.latest('demo/count'), { n: 2 });
+  assert.throws(() => ros.publish('demo/count', { n: 3 }), /as a latest topic/);
   assert.throws(() => ros.publish('Bad/Topic', {}), RangeError);
   assert.throws(() => ros.publish('app/x/latest', {}), /is not a topic/);
   assert.throws(() => ros.publish('app/y', 1n), TypeError);
@@ -138,8 +138,22 @@ test('a publish the bridge refuses comes back as a status, and is never publishe
   ros.publish('body/joint_states', { name: [], position: [] });
   await ros.flush();
   await until(() => ros.statuses().length > 0, 'a status');
-  assert.match(ros.statuses()[0].text, /a program may use only app\//);
+  assert.match(ros.statuses()[0].text, /a client may publish only under app\/c_\w+\/ or demo\//);
   assert.deepEqual(fake.ros.heard('body/joint_states'), []);
+});
+
+test('light/request is read as the door reads it: the flat colour and level fail the call with its words, the nested light is sent', async (t) => {
+  // The Reviewer's HOLD on #9546: the fake once answered any light request, so a fake-only run passed the flat form the lamp refuses.
+  const { ros } = await start(t);
+  for (const [request, words] of [
+    [{ colour: 'warm', level: 1, for_ms: 500 }, 'light is {on, colour, level}'],
+    [{ light: { on: false, colour: 'warm' } }, 'a light is asked for with a colour and a level, and lapses by itself'],
+    [{ light: { on: true, level: 2 } }, 'light.colour is one of the ten colours'],
+  ]) {
+    await assert.rejects(ros.call('light/request', request), (e) => e instanceof ServiceError && e.why === words);
+  }
+  assert.deepEqual(await ros.call('light/request', { light: { on: true, colour: 'warm', level: 1 }, for_ms: 500 }), { sent: true });
+  assert.deepEqual(await ros.call('light/request', { pixels: [[255, 128, 0]] }), { sent: true });
 });
 
 test('call() returns the reply; a failure is ServiceError; an unknown service is UnknownService; a slow one Timeout', async (t) => {

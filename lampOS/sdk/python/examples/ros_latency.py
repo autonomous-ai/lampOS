@@ -30,7 +30,7 @@ from typing import Any
 
 import lampos.ros as lamp
 
-QUIET_GLOW = {"colour": "warm", "level": 1, "for_ms": 500}
+QUIET_GLOW = {"light": {"on": True, "colour": "warm", "level": 1}, "for_ms": 500}
 PROBE_TOPIC = "demo/latency/probe"
 METRICS = ("connect", "first_msg", "gap_max", "service", "say", "readback")
 

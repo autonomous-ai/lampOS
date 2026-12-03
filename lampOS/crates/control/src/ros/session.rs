@@ -12,6 +12,7 @@ use super::allow::Allow;
 use super::channels::{self, Channels};
 use super::feeds::{Feeds, Private, Subscription, Update};
 use super::publish;
+use super::shared;
 use super::wire::{self, Binary, ClientChannel, ClientOp};
 use super::writer::{self, Budget, Heard, Limits, Out};
 use crate::protocol::Grant;
@@ -109,6 +110,11 @@ struct Session {
     /// The client's own topics (`publish.rs`: its namespace, 20 messages a
     /// second for the pairing, its caps), one place for every rule.
     own: publish::Client,
+    /// Every connection's advertised topics, `own`'s among them.
+    publish: Arc<publish::Publish>,
+    /// The channel of each client-namespace topic listed so far: it keeps
+    /// its id for as long as the connection lasts.
+    shared_ids: HashMap<String, u32>,
     /// The command channels a client advertised: channel id and topic.
     commands: HashMap<u32, String>,
     calls: Arc<Semaphore>,
@@ -131,58 +137,44 @@ where
     let warning = Message::text(wire::status(wire::WARNING, DROPPING).to_string());
     let write = writer::write(sink, queue, budget.clone(), warning, heard.clone(), limits);
     tokio::pin!(write);
-    let private = (ctx.private)();
+    let publish = publish::Publish::shared(ctx.bus.clone());
     let reread = ctx.reread;
     let mut session = Session {
         wire_grants: ctx.grants.iter().map(|grant| grant.wire()).collect(),
-        channels: Channels::read(allow, &ctx.grants, private),
+        channels: Channels::default(),
         services: channels::services(allow, &ctx.grants).0,
         allow,
         out: out.clone(),
         budget,
         tasks: JoinSet::new(),
         subscriptions: HashMap::new(),
-        own: publish::Publish::shared(ctx.bus.clone()).client(&ctx.client, &ctx.client),
+        own: publish.client(&ctx.client, &ctx.client),
+        publish,
+        shared_ids: HashMap::new(),
         commands: HashMap::new(),
         calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
         ctx,
     };
-    let mut again = tokio::time::interval(reread);
-    again.tick().await;
-    if session.hello().await.is_ok() {
-        loop {
-            tokio::select! {
-                _ = &mut write => break,
-                incoming = stream.next() => {
-                    heard.touch();
-                    let sent = match incoming {
-                        Some(Ok(Message::Text(text))) => session.text(text.as_str()).await,
-                        Some(Ok(Message::Binary(data))) => session.binary(&data).await,
-                        Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                        Some(Ok(_)) => Ok(()),
-                    };
-                    if sent.is_err() {
-                        break;
-                    }
-                }
-                _ = again.tick() => {
-                    if session.read_again().await.is_err() {
-                        break;
-                    }
-                }
-            }
-            while session.tasks.try_join_next().is_some() {}
+    // The writer is polled beside the reading, never only between two of its
+    // steps: a step that waits for room in the queue (a status for each of
+    // thousands of entries) is waiting on the writer.
+    let written = {
+        let read = session.serve(&mut stream, &heard, reread);
+        tokio::pin!(read);
+        tokio::select! {
+            _ = &mut write => true,
+            () = &mut read => false,
         }
-    }
+    };
     // Every subscription, call and publisher ends with the connection.
     session.tasks.abort_all();
     drop(session);
     drop(out);
-    if tokio::time::timeout(DRAIN_WITHIN, &mut write)
-        .await
-        .is_err()
-    {
-        // The writer is dropped with the sink: the socket closes.
+    // A writer that has ended is never polled again; one that has not is
+    // given a moment to write what waits. Past it, it is dropped with the
+    // sink: the socket closes.
+    if !written {
+        let _ = tokio::time::timeout(DRAIN_WITHIN, &mut write).await;
     }
 }
 
@@ -199,6 +191,43 @@ impl Session {
 
     async fn status(&self, level: u8, message: &str) -> Result<(), Ended> {
         self.protocol(wire::status(level, message)).await
+    }
+
+    /// `hello`, then what the client says and the list read again, until the
+    /// client or the queue is gone.
+    async fn serve<R>(&mut self, stream: &mut R, heard: &Heard, reread: Duration)
+    where
+        R: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+            + Unpin,
+    {
+        self.channels = self.list();
+        let mut again = tokio::time::interval(reread);
+        again.tick().await;
+        if self.hello().await.is_err() {
+            return;
+        }
+        loop {
+            tokio::select! {
+                incoming = stream.next() => {
+                    heard.touch();
+                    let sent = match incoming {
+                        Some(Ok(Message::Text(text))) => self.text(text.as_str()).await,
+                        Some(Ok(Message::Binary(data))) => self.binary(&data).await,
+                        Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                        Some(Ok(_)) => Ok(()),
+                    };
+                    if sent.is_err() {
+                        return;
+                    }
+                }
+                _ = again.tick() => {
+                    if self.read_again().await.is_err() {
+                        return;
+                    }
+                }
+            }
+            while self.tasks.try_join_next().is_some() {}
+        }
     }
 
     /// `serverInfo`, then every channel and service this client's grants list.
@@ -220,9 +249,25 @@ impl Session {
             .await
     }
 
-    /// The list read again: a sensor out while private, back when not.
+    /// What this connection is listed now: the allow-list's topics for its
+    /// grants, then the client-namespace topics it may read.
+    fn list(&mut self) -> Channels {
+        let mut channels = Channels::read(self.allow, &self.ctx.grants, (self.ctx.private)());
+        let Some(bus) = &self.ctx.bus else {
+            return channels;
+        };
+        for topic in shared::read(self.allow, bus, &self.publish, &self.ctx.client) {
+            let next = shared::FIRST_ID + self.shared_ids.len() as u32;
+            let id = *self.shared_ids.entry(topic.name.clone()).or_insert(next);
+            channels.add(id, topic);
+        }
+        channels
+    }
+
+    /// The list read again: a sensor out while private, back when not; a
+    /// client's topic as it comes and goes.
     async fn read_again(&mut self) -> Result<(), Ended> {
-        let newer = Channels::read(self.allow, &self.ctx.grants, (self.ctx.private)());
+        let newer = self.list();
         for told in self.channels.changes(&newer) {
             self.protocol(told).await?;
         }
@@ -266,8 +311,9 @@ impl Session {
                     if self.commands.remove(&id).is_some() {
                         continue;
                     }
-                    if let Err(refused) = self.own.unadvertise(id) {
-                        self.status(wire::ERROR, &refused.to_string()).await?;
+                    match self.own.unadvertise(id) {
+                        Ok(()) => self.read_again().await?,
+                        Err(refused) => self.status(wire::ERROR, &refused.to_string()).await?,
                     }
                 }
             }
@@ -286,11 +332,12 @@ impl Session {
                 .status(wire::ERROR, &format!("subscription {id} is held already"))
                 .await;
         }
-        let Some(topic) = self.channels.topic(channel).map(|topic| topic.name.clone()) else {
+        let Some(listed) = self.channels.topic(channel).cloned() else {
             return self
                 .status(wire::ERROR, &format!("there is no channel {channel}"))
                 .await;
         };
+        let topic = listed.name.clone();
         if topic == super::services::EVENTS_TOPIC {
             return self.subscribe_news(id, channel).await;
         }
@@ -299,11 +346,14 @@ impl Session {
                 .status(wire::ERROR, &format!("{topic}: the bus is not open"))
                 .await;
         };
-        match self
-            .ctx
-            .feeds
-            .subscribe(&bus, &self.ctx.client, &self.wire_grants, &topic)
-        {
+        let (feeds, client) = (&self.ctx.feeds, &self.ctx.client);
+        let subscribed = if self.allow.topic(&topic).is_some() {
+            feeds.subscribe(&bus, client, &self.wire_grants, &topic)
+        } else {
+            let rule = shared::rule(&listed);
+            feeds.subscribe_by(&bus, client, &self.wire_grants, rule)
+        };
+        match subscribed {
             Ok(subscription) => {
                 let (out, budget) = (self.out.clone(), self.budget.clone());
                 let task = self.tasks.spawn(forward(id, subscription, out, budget));
@@ -394,7 +444,9 @@ impl Session {
             }
         };
         match self.own.advertise(channel.id, &channel.topic, wanted) {
-            Ok(()) => Ok(()),
+            // Its advertiser is told of it at once, the others at their
+            // next reading.
+            Ok(()) => self.read_again().await,
             Err(refused) => self.status(wire::ERROR, &refused.to_string()).await,
         }
     }
@@ -431,7 +483,13 @@ impl Session {
         }
         match self.own.publish(channel, payload) {
             Ok(()) => Ok(()),
-            Err(refused) => self.status(wire::WARNING, &refused.to_string()).await,
+            Err(refused) => {
+                let level = match refused {
+                    publish::Refused::TooBig(_) => wire::ERROR,
+                    _ => wire::WARNING,
+                };
+                self.status(level, &refused.to_string()).await
+            }
         }
     }
 
@@ -605,8 +663,14 @@ mod tests {
         let (near, far) = tokio::io::duplex(1 << 20);
         let mut server = WebSocketStream::from_raw_socket(near, Role::Server, None).await;
         let client = WebSocketStream::from_raw_socket(far, Role::Client, None).await;
+        let ctx = ctx(grants, private, router);
+        let task = tokio::spawn(async move { run(&mut server, ctx).await });
+        (client, task)
+    }
+
+    fn ctx(grants: &[&str], private: Arc<AtomicBool>, router: Says) -> Ctx {
         let flag = private.clone();
-        let ctx = Ctx {
+        Ctx {
             client: "clap".into(),
             grants: grants
                 .iter()
@@ -623,9 +687,7 @@ mod tests {
             )),
             bus: None,
             reread: Duration::from_millis(40),
-        };
-        let task = tokio::spawn(async move { run(&mut server, ctx).await });
-        (client, task)
+        }
     }
 
     async fn frame(client: &mut Client) -> Message {
@@ -650,6 +712,41 @@ mod tests {
             .iter()
             .map(|c| c["topic"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    /// One frame asking more than the queue holds (a refusal for each
+    /// entry) is answered whole to a client that reads.
+    #[tokio::test]
+    async fn more_refusals_than_the_queue_holds_all_reach_a_client_that_reads() {
+        let (mut client, _task) = start(&[], Arc::default()).await;
+        for _ in 0..3 {
+            frame(&mut client).await;
+        }
+        let asked = writer::QUEUED + 76;
+        let subscriptions: Vec<Value> = (0..asked)
+            .map(|id| json!({"id": id, "channelId": 999_999}))
+            .collect();
+        let ask = json!({"op": "subscribe", "subscriptions": subscriptions});
+        client.send(Message::text(ask.to_string())).await.unwrap();
+        for _ in 0..asked {
+            assert_eq!(json_frame(&mut client).await["op"], "status");
+        }
+    }
+
+    /// A client that takes nothing: the writer's timeout ends the session,
+    /// which returns without polling the finished writer again. Waits the
+    /// door's own [`writer::WRITE_TIMEOUT`].
+    #[tokio::test]
+    async fn a_writer_that_times_out_ends_the_session_without_a_panic() {
+        let (near, far) = tokio::io::duplex(64);
+        let mut server = WebSocketStream::from_raw_socket(near, Role::Server, None).await;
+        let ctx = ctx(&[], Arc::default(), Says::default());
+        let task = tokio::spawn(async move { run(&mut server, ctx).await });
+        tokio::time::timeout(writer::WRITE_TIMEOUT + Duration::from_secs(5), task)
+            .await
+            .expect("the session ends")
+            .expect("and does not panic");
+        drop(far);
     }
 
     #[tokio::test]

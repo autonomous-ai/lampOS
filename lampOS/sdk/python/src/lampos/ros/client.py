@@ -148,6 +148,23 @@ _MOST_MOVE_NAMES = 64
 _MANY_MOVE_NAMES = (9, _MOST_MOVE_NAMES)
 _move_names: set[str] = set()  # the names this program has sent moves of
 _move_names_lock = threading.Lock()
+
+
+def _forked() -> None:
+    """In a child of os.fork (multiprocessing's fork): its own run and light numbers, no light
+    owners and no locks of its parent's. Copied, the child named its lights as its parent and its
+    siblings did, and one's give-back ended another's light (the Reviewer's HOLD on #9545 at
+    b5ca25d3e2, as the kit's own on #9583). A Lamp opened before the fork stays its parent's."""
+    global _RUN, _glow_numbers, _LAMPS, _SOURCES, _move_names_lock
+    _RUN = secrets.token_hex(3)
+    _glow_numbers = itertools.count(1)
+    _LAMPS = weakref.WeakSet()
+    _SOURCES = threading.Lock()
+    _move_names_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):  # not on Windows, which has no fork
+    os.register_at_fork(after_in_child=_forked)
 _NAME_IS_KEPT = (
     "a move's name is like a file name: reuse it; changing the frames under the same name replaces "
     "the move"
@@ -410,8 +427,10 @@ class Lamp:
         connection publishes a topic as one kind. A topic programs made goes away about 10 s after
         none publishes it any more (each has ended, or let it go), and comes back with the next.
         It is queued and goes out in order; a connection that fails as it goes out ends, and the
-        next call says why (NotConnected). The protocol never confirms a message: one the bridge
-        refuses comes back as a status, logged on the ``lamp`` logger.
+        next call says why (NotConnected). A message on a ``demo/`` or ``app/`` topic is at most
+        16384 bytes as JSON, the door's limit: ValueError here for a larger one. The protocol never
+        confirms a message: one the bridge refuses comes back as a status, logged on the ``lamp``
+        logger.
         """
         self._publish(topic, msg, latest=latest)
 
@@ -422,6 +441,9 @@ class Lamp:
         if why is not None:
             raise ValueError(why)
         payload = _encode(msg, "the message")
+        if topic.startswith(_PROGRAM_SPACES) and len(payload) > MOST_PROGRAM_MESSAGE_BYTES:
+            # The door refuses it with a status that names no topic; said here, before it is sent.
+            raise ValueError(f"{topic}: a message of {len(payload)} bytes: {MOST_PROGRAM_MESSAGE_BYTES} at most on demo/ and app/ topics")
         with self._cond:
             self._check_open()
             self._require("clientPublish", "takes no messages from clients")
@@ -2866,6 +2888,11 @@ def _is_ip(text: str, version: int) -> bool:
 
 def _is_port(text: str) -> bool:
     return text.isdigit() and 0 < int(text) < 65536
+
+
+# The door's limit on a client's message on its own topics (docs/ros-door.md): demo/ and app/<id>/.
+MOST_PROGRAM_MESSAGE_BYTES = 16384
+_PROGRAM_SPACES = ("demo/", "app/")
 
 
 def _encode(value: Any, what: str) -> bytes:

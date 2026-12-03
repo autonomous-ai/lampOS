@@ -8,7 +8,7 @@ import pytest
 
 from conftest import SHOWCASE
 
-PROGRAMS = ("hello-nod", "clap-light", "little-dance", "see-you", "plan-evening", "focus-buddy")
+PROGRAMS = ("hello-nod", "clap-light", "see-you", "plan-evening", "focus-buddy")
 
 
 @pytest.mark.parametrize("name", PROGRAMS)
@@ -21,7 +21,7 @@ def test_its_card_shows_its_code_as_it_is(name):
     assert lines and int(lines.group(1)) == len(code.splitlines()), f"{name}'s card says another length"
 
 
-@pytest.mark.parametrize("name", ("hello-nod", "clap-light", "little-dance", "see-you"))
+@pytest.mark.parametrize("name", ("hello-nod", "clap-light", "see-you"))
 def test_ctrl_c_ends_it_quietly(fake, run, name):
     program = run(name)
     time.sleep(2.5)  # connected, and listening

@@ -8,6 +8,7 @@ takes a lamp's time, as lm sim does; a test marked ``fast`` has it take none."""
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import signal
@@ -97,7 +98,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "fast: the fake lamp's gestures, moves and says take no time")
 
 
-GRANTS = ["bus", "look", "hear", "body", "light", "speak", "air", "sound"]  # what the programs' topics and services need
+GRANTS = ["bus", "look", "hear", "body", "light", "speak", "air", "sound", "agent"]  # what the programs' topics and services need
 
 
 @pytest.fixture
@@ -112,8 +113,17 @@ def fake(request, tmp_path, monkeypatch):
     def on_loop(coroutine):
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result(30)
 
-    monkeypatch.setattr(door_testing, "_ros_fake_bridge", lambda: lamp)
+    monkeypatch.setattr(door_testing, "_ros_fake_bridge", lambda fake=None: lamp)
     doors = door_testing.FakeLamp(ros=True, grants=GRANTS)
+    # The door turns a publish on light/request into its own light call, never passing it to the bridge:
+    # keep each claim here too, so a test reads what a program asked (published(fake, "light/request")).
+    claim = doors._ros_light_claim
+
+    async def claimed(ws, payload):
+        lamp.published.append(("light/request", json.loads(payload)))
+        await claim(ws, payload)
+
+    doors._ros_light_claim = claimed
     on_loop(doors.__aenter__())
     lamp.home = tmp_path / "lampos-home"
     lamp.home.mkdir()
