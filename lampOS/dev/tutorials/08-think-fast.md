@@ -16,7 +16,7 @@ The first-release helper uses the lamp’s character by default and adds your `s
 
 Finish [Services](03-services.md). The lamp must have its fast model configured and available. An advertised service can still be unavailable. Automated verification uses a fake model.
 
-The tested RC2 reported `no-fast-socket`; it did not pass this live-model lesson. Ask the organizer to confirm readiness on the lamp you are using. Installing 0.1.32 on your laptop alone does not create the lamp-side endpoint.
+The tested RC2 reported `no-fast-socket`; a later [RC3 run](VERIFICATION.md) with client 0.1.34 returned a nonempty answer in 1.18 seconds. That is one observation, not a latency guarantee. Ask the organizer to confirm readiness on the lamp you are using. Installing the laptop library alone does not create the lamp-side endpoint.
 
 ## Tasks
 
