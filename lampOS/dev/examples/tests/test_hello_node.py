@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -40,3 +41,29 @@ def test_hello_says_so_when_no_lamp_answers():
     run = subprocess.run([node, str(HELLO)], env={"LAMP": "127.0.0.1:1"}, capture_output=True, text=True, timeout=20)
     assert run.returncode == 1
     assert run.stderr == "no lamp at ws://127.0.0.1:1: run lm doctor\n"
+
+
+@pytest.mark.skipif(not node or node_major() < 22, reason="needs Node 22 or newer")
+def test_hello_fails_when_the_lamp_closes_before_answering():
+    # Tests' HOLD on #9519 (3 Dec): a bridge that took the say and closed, normally, before its
+    # answer left hello.mjs exiting 0, its say, publish and readback never done.
+    from websockets.sync.server import serve
+
+    def peer(ws):
+        ws.send(json.dumps({"op": "serverInfo", "name": "closing", "capabilities": ["services", "clientPublish"],
+                            "supportedEncodings": ["json"]}))
+        ws.send(json.dumps({"op": "advertise", "channels": [
+            {"id": 1, "topic": "room/presence", "encoding": "json", "schemaName": "json"}]}))
+        ws.send(json.dumps({"op": "advertiseServices", "services": [{"id": 1, "name": "voice/say", "type": "voice/say"}]}))
+        for message in ws:
+            if isinstance(message, bytes):  # the say's call: closed before any answer
+                ws.close(1000, "bridge restarting before reply")
+                return
+
+    with serve(peer, "127.0.0.1", 0, subprotocols=["foxglove.websocket.v1"]) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.socket.getsockname()[1]
+        run = subprocess.run([node, str(HELLO)], env={"LAMP": f"127.0.0.1:{port}"}, capture_output=True, text=True, timeout=20)
+    assert run.returncode == 1, run
+    assert run.stdout.splitlines() == ["topics: room/presence", "services: voice/say"]
+    assert run.stderr == "the connection closed before the program was done: bridge restarting before reply\n"
