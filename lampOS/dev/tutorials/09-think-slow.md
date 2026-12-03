@@ -43,7 +43,6 @@ Final: <final answer>
 `lm sim` prints three steps, then `Final: Sunny tomorrow, 24 C.`
 A shipped lamp sends no steps: you see only `Final:`.
 Add `say=True` to have the lamp say it, at a quiet moment with someone there.
-A lamp from before the 3 Dec evening build says it anyway; the library warns first (`lamp.LampWarning`).
 Ctrl-C or the timeout ends your wait, not the agent's task.
 
 Next → [Part 4: Build full programs](../README.md#part-4-build-full-programs)
