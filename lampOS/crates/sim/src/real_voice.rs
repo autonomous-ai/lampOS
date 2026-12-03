@@ -443,6 +443,16 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // No LAMP_RING_EYE: the voice's ring worker (the eye's breath and blink) writes only to the ring's SPI device
+        // (ring/src/linux.rs), never to lamp-sim's ring, and starts only with --ring-channel-ceiling, which lamp-sim
+        // never passes: on a machine with that device it would drive real hardware (the Reviewer's P2 on #9288).
+        // The voice's moods (listening, thinking, speaking) to the sim's lamp-body, as the product unit routes them to
+        // /run/lampos-body/mood.sock: without it the body never listens or speaks, so its gaze never turns (the
+        // Reviewer's P2 on #9288).
+        (
+            "LAMP_BODY_MOOD_SOCKET".to_owned(),
+            setup.dir.join("mood.sock").display().to_string(),
+        ),
     ];
     set.extend(extra);
     Launch {
@@ -1612,6 +1622,10 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                (
+                    "LAMP_BODY_MOOD_SOCKET".to_owned(),
+                    dir.join("mood.sock").display().to_string()
+                ),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.
@@ -1623,9 +1637,15 @@ mod tests {
             "--end-silence-ms",
             "--failure-notice-dir",
             "--pins",
+            // Never: the voice's ring worker would open the ring's SPI device, real hardware on a machine that has one.
+            "--ring-channel-ceiling",
         ] {
             assert!(!launch.args.iter().any(|a| a == left_out), "{left_out}");
         }
+        assert!(
+            !launch.set.iter().any(|(name, _)| name == "LAMP_RING_EYE"),
+            "LAMP_RING_EYE does nothing without the ring worker"
+        );
         let names: Vec<&str> = launch.set.iter().map(|(n, _)| n.as_str()).collect();
         for switch in [
             "LAMP_SAY",
