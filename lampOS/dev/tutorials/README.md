@@ -5,17 +5,16 @@ use one Python environment and one file per lesson. Start with a terminal,
 a browser and Python; the lessons walk you through the setup.
 
 This path covers the **first release**: the developer bridge, Mirror and
-`lampos-kit` 0.1.36, including topics, services, completion-aware moves and
+`lampos-kit`, including topics, services, completion-aware moves and
 gestures, temporary light, and think fast/slow. These lesson programs run on
 your laptop. Deployment onto the lamp and the generated reference are also in
 the first release; neither is a prerequisite for these lessons.
 **COMING LATER:** the skills framework and simulator. These lessons require a lamp.
 
-Install the 0.1.36 GitHub release wheel with the command in
-[lesson 1](01-connect.md#2-make-one-environment-and-install-once), using the same
-`.venv` for every lesson. The wheel must be published before that step can
-succeed; if it is not available yet, ask the organizer when the release will
-be ready. A forwarded lamp address changes `LAMP` and Mirror, not the wheel URL.
+Install the library with the one line in [the start page](../README.md#1-set-up).
+[Lesson 1](01-connect.md#2-make-one-environment-and-install-once) shows how to use
+that line in the same `.venv` for every lesson. A forwarded lamp address changes
+`LAMP` and Mirror, not the library download.
 
 | Order | Lesson | What you get | Budget |
 |---|---|---|---|
@@ -55,7 +54,7 @@ their own checks, including page 4's fresh readback and page 8's model answer.
 Page 5 requested a nod after a reported presence transition, but that nod was
 dropped as page 6 began; no human arrival was independently verified. The raw
 delivery checks in pages 3 and 5 do not report completed motion. This run does
-not qualify the documented 0.1.36 client, every browser step or physical outcome.
+not qualify a newer client release, every browser step or physical outcome.
 
 ## Verify the pages
 
