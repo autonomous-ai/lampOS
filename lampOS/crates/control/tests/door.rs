@@ -5093,3 +5093,75 @@ async fn a_pairing_holds_its_ros_connections_and_the_next_waits_for_a_place() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
+
+/// Parts whose `say` is taken and finishes at once, as a voice that has
+/// nothing to wait for does: its `done` is told through the server's own events.
+struct SaysAtOnce(lamp_control::parts::Events);
+
+impl session::Parts for SaysAtOnce {
+    fn act(
+        &mut self,
+        client: &str,
+        re: u64,
+        op: &lamp_control::protocol::Op,
+        _: u64,
+    ) -> Result<Value, lamp_control::protocol::Error> {
+        if let lamp_control::protocol::Op::Say { .. } = op {
+            (self.0)(client, json!({"ev": "done", "re": re, "how": "finished"}));
+        }
+        Ok(json!({"to": "voice"}))
+    }
+    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+        Value::Null
+    }
+    fn stop(&mut self, _: &str, _: u64) {}
+}
+
+/// The ROS-style session's service calls (`ros_door::ConnOps`): door ops run
+/// AS the session's client through the door's own gates, the reply without
+/// `re`, a `say`'s `done` merged into it, no `hello`, `pair` or `ros` on it,
+/// and the events taken once.
+#[tokio::test]
+async fn a_ros_sessions_door_ops_run_as_its_client_through_the_doors_own_gates() {
+    use lamp_control::ros_door::DoorOps as _;
+    let lamp = lamp_made(
+        "ros-ops",
+        |events| Box::new(SaysAtOnce(events)),
+        |door, _| door.with_ros(true),
+    )
+    .await;
+    // `speak` and `bus`, not `body`.
+    let _held = paired(&lamp, json!(["bus", "speak"]), 51).await;
+    let keys = Ed25519KeyPair::from_seed_unchecked(&[51; 32]).unwrap();
+    let key: [u8; 32] = keys.public_key().as_ref().try_into().unwrap();
+    let client = pairing::client_id(&key);
+    let ops = lamp
+        .shared
+        .conn_ops(&client, None, false)
+        .await
+        .expect("an in-process connection");
+    // A say is taken and its done is merged; the reply has no `re`.
+    let said = ops.op(json!({"op": "say", "text": "hello"})).await;
+    assert_eq!(said["ok"], true, "{said}");
+    assert!(said.get("re").is_none(), "{said}");
+    assert_eq!(said["done"]["how"], "finished", "{said}");
+    // Without the grant the door's own gate refuses, as an object.
+    let refused = ops.op(json!({"op": "gesture", "name": "nod"})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+    // This connection never takes hello, pair or ros of its own.
+    let again = ops.op(json!({"op": "ros"})).await;
+    assert_eq!(again["error"]["code"], "bad_request", "{again}");
+    // Two calls at once each get their own answer.
+    let (first, second) = tokio::join!(
+        ops.op(json!({"op": "say", "text": "one"})),
+        ops.op(json!({"op": "say", "text": "two"}))
+    );
+    assert_eq!(first["done"]["how"], "finished", "{first}");
+    assert_eq!(second["done"]["how"], "finished", "{second}");
+    // Its events are taken once.
+    let mut events = ops.events();
+    assert!(events.try_recv().is_err());
+    let mut taken_again = ops.events();
+    assert!(taken_again.recv().await.is_none());
+}
