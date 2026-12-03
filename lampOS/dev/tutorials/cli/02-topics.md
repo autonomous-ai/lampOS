@@ -25,7 +25,7 @@ Measure how often the joints report, each second for 3 seconds:
 lm hz body/joint_states --seconds 3
 ```
 
-It prints one line a second, like:
+It prints:
 
 ```text
 average rate: 12.50 a second (window: 13)
