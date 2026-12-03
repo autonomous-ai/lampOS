@@ -23,6 +23,12 @@ IP="$(hostname -i | awk '{print $1}')"
 # --remote on. Nothing beyond this computer's loopback can reach the door (the launcher publishes it on 127.0.0.1 only), and the camera and the
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
+# The ROS-style layer (docs/ros-door.md), off on a real lamp by default: on here, so a pairing
+# with the `bus` grant (PAIR_GRANTS below, virtual-lamp.js) can try it against the virtual lamp,
+# not only the fake (blue's item 6: the virtual lamp could not be used with it at all before).
+# Needs #9543 (the door op and the bus grant) to do anything: without it the lamp does not know
+# the bus grant at all, so this switch alone changes nothing on this base yet.
+export LAMP_CONTROL_ROS=on
 SIM=/opt/lampos/lampOS/sdk/js/examples/twin
 # The lamp's memory (what it keeps from one day to the next), when a folder is mounted at /memory (tools/virtual-lamp-docker.sh mounts ~/.lampos-virtual/memory, 0700):
 # the product's own lamp-memory service runs here unmodified, with the product unit's flags (deploy/product/lamp-memory.service), its records in /memory; the voice

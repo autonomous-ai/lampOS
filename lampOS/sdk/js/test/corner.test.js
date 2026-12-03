@@ -91,7 +91,7 @@ test('with the camera on, a picture is drawn', async () => {
 
 test('a code from "add a computer" says what it gives and how to ask for the camera, microphone or speaker', () => {
   const note = grantsNote(PAIR_GRANTS);
-  assert.match(note, /^It gives body, light, speak, speech, look, hear, sound, air, device, notes, skills\./);
+  assert.match(note, /^It gives body, light, speak, speech, look, hear, sound, air, device, notes, skills, bus\./);
   assert.match(note, /No camera, microphone or speaker/);
   assert.match(note, /pair --grants body,light,camera/);
   assert.match(grantsNote(undefined), /^It gives the default grants\./);
