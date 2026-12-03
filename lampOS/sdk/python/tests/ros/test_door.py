@@ -84,7 +84,7 @@ def test_ros_switches_a_paired_connection_to_the_kit_style_calls(tmp_path):
     there."""
 
     async def go():
-        async with FakeLamp(ros=True, grants=["bus", "body", "light", "speak"]) as fake:
+        async with FakeLamp(ros=True, grants=["bus", "body", "light", "speak", "look"]) as fake:
             ring = await _paired_keyring(fake, tmp_path)
             conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
             try:

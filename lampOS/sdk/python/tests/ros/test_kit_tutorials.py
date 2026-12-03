@@ -23,7 +23,7 @@ from lampos.ros.testing import FakeAgent, FakeBody, lamp_bridge
 from lampos.testing import FakeLamp
 
 PROGRAMS = Path(__file__).parent / "kit_tutorials"
-GRANTS = ["bus", "look", "body", "light", "speak", "camera", "microphone", "hear", "air"]
+GRANTS = ["bus", "look", "body", "light", "speak", "camera", "microphone", "hear", "air", "agent"]
 
 
 def kit_bridge():
