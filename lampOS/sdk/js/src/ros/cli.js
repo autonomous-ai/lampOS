@@ -374,6 +374,7 @@ async function hz(context) {
     const messages = await ros.listen(args.topic, { timeout: 200, queueSize: 10_000 });
     try {
       let report = Date.now() + 1000;
+      if (end !== null) report = Math.min(report, end);   // a bounded run says its rate by its end at the latest, however late it began to listen
       let fresh = 0;
       while (end === null || Date.now() < end) {
         try {
