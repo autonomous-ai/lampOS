@@ -166,17 +166,17 @@ while True:
 Copies and starts a file, or a folder with `main.py`; `--entry`/`--name` override defaults. Maximum 5 MiB. `--timeout` budgets each answer after upload. A reported failed start exits nonzero; inspect `lm apps` and logs for current process state. **Fake capture.**
 
 With the restart policy in bridge `bc96d910ed` (#9447), a program that ends
-with exit 0 is **finished**: it is not started again until `lm start` or a
-redeploy, including when the lamp restarts. A one-shot program (ask, speak,
-exit) therefore runs once. One that fails (a nonzero exit code or a crash)
+with exit 0 is **finished** and stops automatic restarts in the current bridge
+session. Once the bridge saves its finished record, that state survives restart
+until `lm start` or redeploy. If saving fails or shutdown interrupts it, the
+program may start again. One that fails (a nonzero exit code or a crash)
 starts again after 1 second, then 2, 4, and so on up to 30 seconds. A run of
 at least 30 seconds resets that backoff to 1 second. Older bridges may restart
 successful exits too; this policy requires the updated bridge.
 
-For a program that should restart even after exit 0, the upcoming library
-batch adds `lm deploy --always`. **Kit 0.1.28 does not yet accept this flag.**
-The bridge's `always` restart policy is already in #9447; use the CLI option
-only after upgrading to a library that lists it in `lm deploy --help`.
+For a program that should restart even after exit 0, use
+`lm deploy heartbeat.py --always`. The release library supports this flag;
+the historical kit 0.1.28 captures below predate it.
 The launcher sets `LAMP_APP` to the deployed program's name; in Python,
 `lamp.deployed()` returns it.
 
