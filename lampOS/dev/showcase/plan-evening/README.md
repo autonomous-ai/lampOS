@@ -14,7 +14,13 @@ Ask, and the lamp thinks where you can see it: its light glows warm and its head
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py  # Or: python main.py "Give me tomorrow's weather in one sentence"
+python main.py
+```
+
+Or give it your own task:
+
+```sh
+python main.py "Give me tomorrow's weather in one sentence"
 ```
 
 ## The code
