@@ -138,6 +138,21 @@ $ lm mirror
 http://192.168.1.42:8765/
 ```
 
+## `forward` · Reach the lamp through this computer
+
+In a terminal allowed macOS Local Network access, run:
+
+```sh
+lm forward lamp-1a2b.local
+```
+
+Keep it running. Copy its printed `export LAMP=127.0.0.1:<port>` into the terminal
+where Python cannot reach the lamp directly. Use that address for Mirror too.
+`--port 18765` chooses the local port; otherwise a free port is used. Without a target,
+`forward` uses `--lamp` or `LAMP`. It listens only on this computer’s loopback address.
+Ctrl-C closes the listener. Available in library 0.1.40; this is a local TCP forward,
+not a change to the lamp or its permissions.
+
 ## `doctor` · Check the connection path
 
 Checks Python/dependencies, address resolution, TCP and the bridge handshake. **Historical real-lamp excerpt; exit 0, with topic/service counts shown as placeholders.** Counts vary as running programs add topics such as `demo/*` and `tutorial/*`; use `lm ls` to see the current set. A healthy handshake does not test motors, speech or model services. This historical excerpt predates the `lampos-kit 0.1.17` version label and available lamp-version/sleep notes; do not expect identical fields today.
@@ -151,6 +166,16 @@ ok    127.0.0.1:18765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, <topic count> topics, <service count> services
 all good: lm ls lists what the lamp has
 ```
+
+With library 0.1.40, also inspect the bridge’s advertised capabilities:
+
+```sh
+lm doctor --features
+```
+
+It lists feature names and notes missing capabilities the guide relies on. Older bridges
+may report features unknown. These notes alone do not fail the check; advertised features
+are not proof that a physical action works.
 
 ## `deploy` · Put a program on the lamp
 
