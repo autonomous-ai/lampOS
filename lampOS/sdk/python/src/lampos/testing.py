@@ -2670,7 +2670,7 @@ class FakeLamp:
         """`light/request`'s publish (docs/ros-door.md "One command topic"): `{"claim": {"source",
         "priority", "clock_id", "until_us"}, "light": {...}, "pattern"?}`, turned into the fake's own
         light op/claim, never just recorded. `for_ms` is `until_us` minus now, at most 30000; an
-        `until_us` already past gives it back (no claim shown). A refusal (private, asleep, the
+        `until_us` already past or `light.on` false gives it back (no claim shown). A refusal (private, asleep, the
         pattern's own least level) is a `status` frame; the connection stays. What shows, claimed or
         given back, is visible through `light/drawn`, as the door's own light is. Not modelled here:
         quiet hours and the claim's own rate limit (the fake has neither today)."""
@@ -2687,25 +2687,26 @@ class FakeLamp:
             with contextlib.suppress(ConnectionClosed):
                 await ws.send(json.dumps({"op": "status", "level": 2, "message": f"light/request: {why}"}))
 
+        if not isinstance(claim, dict) or not isinstance(light, dict):
+            await refuse("claim and light are objects")
+            return
+        until_us = claim.get("until_us", 0)
+        now_us = int(self.clock() * 1_000_000)
+        if not isinstance(until_us, (int, float)) or until_us <= now_us or light.get("on") is False:
+            # Given back, as the door's claim_to_light does for a claim past its time or an off
+            # light (never a dark ring), before any refusal: the ring shows the person's own light.
+            base = dict(self.state.get("light") or {})
+            self.ros_bridge.emit("light/drawn", base, keep=True)
+            return
         if self.state["lamp"]["private"]:
             await refuse("the lamp is private")
             return
         if self.state["lamp"]["asleep"]:
             await refuse("the lamp is asleep")
             return
-        if not isinstance(claim, dict) or not isinstance(light, dict):
-            await refuse("claim and light are objects")
-            return
         least, why = PATTERN_LEAST_LEVEL.get(pattern, (1, ""))
         if light.get("level", least) < least:
             await refuse(why)
-            return
-        until_us = claim.get("until_us", 0)
-        now_us = int(self.clock() * 1_000_000)
-        if not isinstance(until_us, (int, float)) or until_us <= now_us:
-            # Given back: the ring shows the person's own light again.
-            base = dict(self.state.get("light") or {})
-            self.ros_bridge.emit("light/drawn", base, keep=True)
             return
         # for_ms (until_us minus now, at most 30000 per the spec): this fake does not schedule the
         # claim's own expiry or give-back, only what light/drawn shows while it is asked for.

@@ -773,7 +773,7 @@ export class FakeLamp {
   // A publish on the bus's command topic `light/request` (docs/ros-door.md, "One command topic"): `{ claim: { source, priority, clock_id,
   // until_us }, light: { on, colour, level }, pattern? }` is turned into the `light` op: colour, level, pattern, `for_ms` = until_us less the
   // lamp's now (the bus's expression/state stamp if it has one, else this computer's clock), 30 s at most; an until_us already past
-  // gives the claim back. Refused as the op is (no `light` grant, a refusal queued by `refuseNext('light')` or `refuses.light`, private,
+  // gives the claim back, and so does `light.on` false. Refused as the op is (no `light` grant, a refusal queued by `refuseNext('light')` or `refuses.light`, private,
   // asleep, the pattern's least level, the schema's limits): the text said to the client as an error `status`, the connection staying.
   // Taken, it is in `asked('light')` as an op is, and the ring's word on it is on `light/drawn`, as the lamp's ring says it. Null or why not.
   lightClaim(ws, message) {
@@ -788,7 +788,9 @@ export class FakeLamp {
     const stamp = this.ros.channels.get('expression/state')?.kept?.stamp;
     const nowUs = stamp && stamp.clock_id === claim.clock_id ? stamp.at_us : Date.now() * 1000;
     const forMs = Math.min(30_000, Math.trunc((claim.until_us - nowUs) / 1000));
-    if (forMs <= 0) {          // already past: the claim is given back, and the ring says what it shows now
+    // Already past, or an off light: the claim is given back (as the door's claim_to_light: an off light is a release, never a dark ring),
+    // and the ring says what it shows now.
+    if (forMs <= 0 || light.on === false) {
       if (this.claim?.source === claim.source) this.releaseClaim();
       return null;
     }
@@ -797,12 +799,6 @@ export class FakeLamp {
     if ('light' in this.refuses) return this.refuses.light;
     if (this.state.lamp.private) return 'the lamp is private';
     if (this.state.lamp.asleep) return 'the lamp is asleep';
-    if (light.on === false) {   // an off light is the colour at nothing: the claim holds the ring dark for its time
-      this.claim = { source: claim.source, light: { on: false, colour: light.colour, level: light.level } };
-      this.requests.push({ op: 'light', id: null, claim: true, colour: light.colour, level: light.level, for_ms: forMs });
-      this.drawClaim(this.claim.light, forMs);
-      return null;
-    }
     const request = { op: 'light', id: null, colour: light.colour, level: light.level, for_ms: forMs, ...(claim.pattern || message.pattern ? { pattern: message.pattern ?? claim.pattern } : {}) };
     const why = lightRefusal(request) ?? this.lightColour(client, request);
     if (why) return why;

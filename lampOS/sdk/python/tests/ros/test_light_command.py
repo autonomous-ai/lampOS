@@ -159,6 +159,41 @@ def test_light_request_claim_shows_on_light_drawn():
     run(go())
 
 
+def test_an_off_light_gives_the_claim_back_as_the_door_does():
+    """The door's claim_to_light gives a claim back when its light is off (as when its time is
+    past): the ring shows the person's own light again, never a dark ring held for the claim's time."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
+            with tempfile.TemporaryDirectory() as folder:
+                ring = await _paired_keyring(fake, folder)
+                conn = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+
+                async def drawn_becomes(want: dict) -> None:
+                    deadline, drawn = time.monotonic() + 5, None
+                    while time.monotonic() < deadline:
+                        drawn = await asyncio.to_thread(conn.latest, "light/drawn", timeout=1)
+                        if drawn == want:
+                            return
+                        await asyncio.sleep(0.05)
+                    assert drawn == want, drawn
+
+                try:
+                    base = dict(fake.state.get("light") or {})
+                    claim = _claim(fake)
+                    claim["light"] = {"on": True, "colour": "red", "level": 5}
+                    assert claim["light"] != base
+                    await asyncio.to_thread(conn.publish, "light/request", claim)
+                    await drawn_becomes(claim["light"])
+                    off = dict(claim, light={"on": False, "colour": "red", "level": 5})
+                    await asyncio.to_thread(conn.publish, "light/request", off)
+                    await drawn_becomes(base)
+                finally:
+                    await asyncio.to_thread(conn.close)
+
+    run(go())
+
+
 def test_light_request_is_refused_while_private_and_the_connection_stays():
     async def go():
         async with FakeLamp(ros=True, grants=["bus", "body", "light"]) as fake:
