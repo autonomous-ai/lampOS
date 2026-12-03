@@ -63,8 +63,8 @@ InaccessiblePaths=-/run/lampos-attachments -/run/lampos-eyes-kept -/run/lampos-e
 InaccessiblePaths=-/run/lampos-app-make -/run/lampos-locks
 # Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (lamp-tasks is held at 2.1 GB, the
 # Store's apps at 256 MB), 512 tasks as lamp-tasks (the bridge's up to 256 topic threads and its apps), and two of the
-# lamp's 8 cores. A deployed program past the memory is killed alone and started again by the bridge, which goes on
-# (OOMPolicy=continue); the bridge itself killed is started again by Restart=.
+# lamp's 8 cores. OOMPolicy=continue leaves surviving processes running after an OOM kill; it does not
+# select which process is killed or give each app a separate budget. Restart= covers the bridge itself.
 MemoryMax=1G
 OOMPolicy=continue
 TasksMax=512
