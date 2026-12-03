@@ -127,6 +127,8 @@ Parts: `body` (grant body), `light` (light), `voice` (speak). `for_ms` up to
 | end the turn you started | `await lamp.end_turn()` | `lamp.endTurn()` | `lamp_end_turn()` | speak |
 | your mute on, off | `await lamp.set_listening(False)`, `set_listening(True)` | `lamp.setListening(false)` | `lamp_set_listening(on)` | hear |
 | a task for the lamp's own agent (OpenClaw only; off unless the lamp has `LAMP_TASKS_COMPUTER_TASKS` on; one a minute, 20 a day) | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
+| a short answer from the lamp's chat model (off unless lamp-tasks has `LAMP_TASKS_THINK` on; 6 a minute, 200 a day) | `await lamp.think_fast("What is one and one?")` | `lamp.thinkFast('What is one and one?')` | none | agent (only the owner gives it, in the app) |
+| switch this connection to the lamp's ROS-style session (Foxglove frames after the ok, no door op; off unless the lamp has `LAMP_CONTROL_ROS` on; as many per pairing as the door holds of one computer) | `await lamp.ros()` | `lamp.ros()` | none (an MCP connection keeps door ops) | bus (only the owner gives it, in the app) |
 | stop everything of mine | `await lamp.stop()` | `lamp.stop()` | `lamp_stop()` | none |
 
 Ranges, from lamp-control and the body:
