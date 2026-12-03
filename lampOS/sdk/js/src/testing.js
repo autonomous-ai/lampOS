@@ -20,6 +20,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocketServer } from './ws.js';
+import { RosBridge } from './ros/fake.js';
 import * as schema from './schema.js';
 
 // The lamp's own words for a call with no answer of the app's (lamp_msgs::AppCalled::LAMP_WORDS).
@@ -447,7 +448,9 @@ export class FakeLamp {
   // no `done` follows them.
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
-  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true } = {}) {
+  constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
+    // The kit-style bus bridge a paired connection switches to with op `ros` (src/ros/fake.js): `fake.ros.publish`, `.service`, `.calls`.
+    this.ros = new RosBridge(ros);
     // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
@@ -997,6 +1000,7 @@ export class FakeLamp {
     ws.on('ping', () => { this.pings += 1; });
     ws.send(JSON.stringify({ ev: 'welcome', at: now(), nonce: b64(nonce), lamp: this.lamp }));
     ws.on('close', () => {
+      this.ros.detach(ws);
       this.subscribed.delete(ws);
       this.following.delete(ws);
       // A computer gone lifts its mute: its last connection closed.
@@ -1009,6 +1013,8 @@ export class FakeLamp {
       for (const [lease, held] of this.leases) if (held.ws === ws) this.leases.delete(lease);
     });
     ws.on('message', (data, isBinary) => {
+      // After op `ros` the connection speaks Foxglove v1 (src/ros/wire.js), text and binary, never the control protocol.
+      if (this.ros.has(ws)) return this.ros.message(ws, data, isBinary);
       // A speaker stream's frame: binary, never a request.
       if (isBinary) return this.speakerFrame(ws, data);
       let request;
@@ -1016,7 +1022,7 @@ export class FakeLamp {
       this.received.push(request);
       const id = Number.isInteger(request.id) && request.id >= 0 ? request.id : null;
       const appOp = schema.appOps.includes(request.op);
-      if (id === null || (!schema.ops.includes(request.op) && !appOp)) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
+      if (id === null || (!schema.ops.includes(request.op) && !appOp && request.op !== 'ros')) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
       // An app's own ops: only on an app's socket.
       if (appOp && !this.appWs.has(ws)) return this.refuse(ws, id, 'bad_request', `${request.op}: only on an app's socket`);
       // As lamp-control's protocol.rs, before grants or leases: a move it won't
@@ -1039,6 +1045,15 @@ export class FakeLamp {
       if (request.op === 'light') {
         const refusal = lightRefusal(request);
         if (refusal) return this.refuse(ws, id, 'bad_request', refusal);
+      }
+      // `ros`: after a proven hello, the switch to the bus (the answer is the last control frame on this connection).
+      if (request.op === 'ros') {
+        if (!client) return this.refuse(ws, id, 'no_hello', 'hello first');
+        if (id === null) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
+        this.requests.push(request);
+        this.ok(ws, id, { protocol: 'foxglove.websocket.v1' });
+        this.ros.attach(ws);
+        return undefined;
       }
       if (request.op === 'pair' && this.appWs.has(ws)) return this.refuse(ws, id, 'bad_request', "this socket is not for pairing: it is an app's");
       if (request.op === 'pair' && this.localWs.has(ws)) return this.refuse(ws, id, 'bad_request', "this socket is not for pairing: it is a skill run's");
