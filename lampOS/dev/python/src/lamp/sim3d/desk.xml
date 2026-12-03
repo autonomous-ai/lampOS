@@ -1,0 +1,109 @@
+<!-- Kinematics, actuator parameters and head camera from tools/mujoco/lamp; desk from tools/mujoco/world. -->
+<mujoco model="autonomous_lamp">
+  <compiler angle="radian" autolimits="true" />
+  <option timestep="0.002" gravity="0 0 -9.81" />
+  <visual>
+    <global offwidth="640" offheight="480" />
+    <quality shadowsize="1024" offsamples="2" />
+    <map shadowclip="1.5" shadowscale="0.6" />
+    <headlight ambient="0.28 0.28 0.28" diffuse="0.25 0.25 0.25" specular="0 0 0" />
+  </visual>
+  <asset>
+    <material name="matte" rgba="1 1 1 1" specular="0.05" shininess="0.05" reflectance="0" />
+    <texture name="floor" type="2d" builtin="checker" rgb1="0.55 0.5 0.45" rgb2="0.5 0.45 0.4" width="256" height="256" />
+    <material name="floor" texture="floor" texrepeat="6 6" />
+    <material name="wood" rgba="0.55 0.38 0.24 1" />
+    <material name="wall" rgba="0.86 0.85 0.8 1" />
+    <material name="glow" rgba="1 0.83 0.67 1" emission="1" />
+  </asset>
+  <worldbody>
+    <light name="key" directional="true" pos="0.5 -0.5 1" dir="-0.4 0.4 -1" diffuse="0.75 0.7 0.62" specular="0.1 0.1 0.1" castshadow="true" />
+    <light name="fill" directional="true" pos="-0.5 0.5 0.5" dir="0.6 -0.5 -0.4" diffuse="0.22 0.25 0.3" specular="0 0 0" castshadow="false" />
+    <light pos="0.5 -1.5 2.6" dir="-0.2 0.6 -1" diffuse="0.8 0.8 0.75" castshadow="true" />
+    <geom name="floor" type="plane" size="3.5 3.5 0.1" material="floor" />
+    <geom name="wall_back" type="box" size="3 0.02 1.4" pos="0 1.2 1.4" material="wall" />
+    <geom name="wall_left" type="box" size="0.02 3 1.4" pos="-2.6 0 1.4" material="wall" />
+    <geom name="wall_right" type="box" size="0.02 3 1.4" pos="2.6 0 1.4" material="wall" />
+    <geom name="wall_front" type="box" size="3 0.02 1.4" pos="0 -3 1.4" material="wall" />
+    <geom name="ceiling" group="4" type="box" size="3 3 0.02" pos="0 0 2.8" material="wall" />
+    <body name="desk" pos="0 0.35 0">
+      <geom type="box" size="0.6 0.35 0.02" pos="0 0 0.73" material="wood" />
+      <geom type="box" size="0.03 0.03 0.355" pos="-0.55 -0.3 0.355" material="wood" />
+      <geom type="box" size="0.03 0.03 0.355" pos="0.55 -0.3 0.355" material="wood" />
+      <geom type="box" size="0.03 0.03 0.355" pos="-0.55 0.3 0.355" material="wood" />
+      <geom type="box" size="0.03 0.03 0.355" pos="0.55 0.3 0.355" material="wood" />
+      <geom name="mug" type="cylinder" size="0.04 0.05" pos="0.3 -0.12 0.8" rgba="0.2 0.45 0.7 1" />
+      <geom name="book" type="box" size="0.11 0.15 0.02" pos="-0.32 -0.05 0.77" euler="0 0 0.26" rgba="0.7 0.2 0.2 1" />
+    </body>
+    <body name="lamp_place" pos="0.0 0.45 0.75" euler="0 0 -1.5708">
+      <body name="lamp_base" pos="0 0 0" quat="0.70710678 0.70710678 0 0">
+        <inertial pos="0 0 0" mass="0.9" diaginertia="9e-5 9e-5 9e-5" />
+        <geom name="base_foot" type="box" size="0.06 0.012 0.06" pos="0 0.012 0" rgba="1 1 1 0" group="3" />
+        <body name="swivel" pos="0.0003 0.0495 0" quat="0.707107 0.000300003 0.707107 0.000300003">
+          <inertial pos="0 0 0" mass="0.12" diaginertia="1.2e-05 1.2e-05 1.2e-05" />
+          <joint name="base_yaw" type="hinge" axis="-0 -1 -0" ref="0" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+          <body name="lower_arm" pos="0 0.0471 0" quat="0.927306 -0.374303 -0.000300002 -0.000400003">
+            <inertial pos="0 0 0" mass="0.1" diaginertia="1e-05 1e-05 1e-05" />
+            <joint name="base_pitch" type="hinge" axis="1 0 0" ref="0.89461759" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+            <body name="upper_arm" pos="0 0.137 0" quat="0.708105 0.706105 -0.000400003 0.00200001">
+              <inertial pos="0 0 0" mass="0.14" diaginertia="1.4e-05 1.4e-05 1.4e-05" />
+              <joint name="elbow_pitch" type="hinge" axis="-1 -0 -0" ref="0.68034459" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+              <body name="neck" pos="0 0.0982 0" quat="0.999972 -0.00489986 0.000599983 -0.00569984">
+                <inertial pos="0 0 0" mass="0.05" diaginertia="5e-06 5e-06 5e-06" />
+                <joint name="wrist_pitch" type="hinge" axis="-1 -0 -0" ref="0" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+                <body name="head" pos="0 0.056 -0.0029" quat="0.700721 0.713422 0.00180005 0.00400012">
+                  <inertial pos="0 0 0" mass="0.18" diaginertia="1.8e-05 1.8e-05 1.8e-05" />
+                  <joint name="wrist_roll" type="hinge" axis="0 0 1" ref="0" range="-1.5708 1.5708" damping="0.05" armature="0.01" frictionloss="0.01" />
+                  <camera name="head_cam" pos="0 0.068 -0.017" xyaxes="-1 0 0 -0 -0.636276 -0.771461" fovy="60" />
+                  <site name="head_cam_site" pos="0 0.068 -0.017" size="0.003" />
+                  <!-- The ring, seen from outside: behind the head camera, in no picture of its own. -->
+                  <geom name="ring_glow" type="cylinder" fromto="0 0.036 -0.004 0 0.052 -0.008" size="0.027" material="glow" contype="0" conaffinity="0" />
+                  <light name="ring_light" pos="0 0.072 -0.017" dir="0 1 0" cutoff="75" exponent="4" diffuse="0.6 0.5 0.4" specular="0 0 0" castshadow="false" />
+                </body>
+                <geom type="capsule" fromto="0 0 0 0 0.056 -0.0029" size="0.012" rgba="0.78 0.76 0.70 1" contype="0" conaffinity="0" />
+              </body>
+              <geom type="capsule" fromto="0 0 0 0 0.0982 0" size="0.012" rgba="0.78 0.76 0.70 1" contype="0" conaffinity="0" />
+            </body>
+            <geom type="capsule" fromto="0 0 0 0 0.137 0" size="0.012" rgba="0.78 0.76 0.70 1" contype="0" conaffinity="0" />
+          </body>
+          <geom type="capsule" fromto="0 0 0 0 0.0471 0" size="0.012" rgba="0.78 0.76 0.70 1" contype="0" conaffinity="0" />
+        </body>
+        <geom type="capsule" fromto="0 0 0 0.0003 0.0495 0" size="0.012" rgba="0.78 0.76 0.70 1" contype="0" conaffinity="0" />
+      </body>
+    </body>
+    <body name="person" mocap="true" pos="2.4 -2.5 0">
+      <geom type="capsule" fromto="0 0 0.15 0 0 1.22" size="0.16" rgba="0.35 0.5 0.4 1" contype="0" conaffinity="0" />
+      <geom type="sphere" size="0.11" pos="0 0 1.45" rgba="0.85 0.7 0.6 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="view_target" pos="-0.15 -0.1 0.96" />
+    <camera name="view" mode="targetbody" target="view_target" pos="0.74 1.1 1.25" fovy="54" />
+  </worldbody>
+  <actuator>
+    <position name="act_base_yaw" joint="base_yaw" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3" />
+    <position name="act_base_pitch" joint="base_pitch" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3" />
+    <position name="act_elbow_pitch" joint="elbow_pitch" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3" />
+    <position name="act_wrist_pitch" joint="wrist_pitch" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3" />
+    <position name="act_wrist_roll" joint="wrist_roll" kp="30" kv="1.5" ctrlrange="-1.5708 1.5708" forcerange="-3 3" />
+  </actuator>
+  <sensor>
+    <jointpos name="pos_base_yaw" joint="base_yaw" />
+    <jointvel name="vel_base_yaw" joint="base_yaw" />
+    <actuatorfrc name="frc_base_yaw" actuator="act_base_yaw" />
+    <jointpos name="pos_base_pitch" joint="base_pitch" />
+    <jointvel name="vel_base_pitch" joint="base_pitch" />
+    <actuatorfrc name="frc_base_pitch" actuator="act_base_pitch" />
+    <jointpos name="pos_elbow_pitch" joint="elbow_pitch" />
+    <jointvel name="vel_elbow_pitch" joint="elbow_pitch" />
+    <actuatorfrc name="frc_elbow_pitch" actuator="act_elbow_pitch" />
+    <jointpos name="pos_wrist_pitch" joint="wrist_pitch" />
+    <jointvel name="vel_wrist_pitch" joint="wrist_pitch" />
+    <actuatorfrc name="frc_wrist_pitch" actuator="act_wrist_pitch" />
+    <jointpos name="pos_wrist_roll" joint="wrist_roll" />
+    <jointvel name="vel_wrist_roll" joint="wrist_roll" />
+    <actuatorfrc name="frc_wrist_roll" actuator="act_wrist_roll" />
+  </sensor>
+  <keyframe>
+    <key name="home" qpos="0 0 0 0 0" ctrl="0 0 0 0 0" />
+    <key name="stand" qpos="0 0.90965061 0.81454380 0 0" ctrl="0 0.90965061 0.81454380 0 0" />
+  </keyframe>
+</mujoco>

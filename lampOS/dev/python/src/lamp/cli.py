@@ -5,6 +5,7 @@ same command by a longer name).
     lm doctor                                     check the way to your lamp; say how to fix it
     lm mirror                                     open Mirror in your browser
     lm sim                                        no lamp yet: the simulated lamp here; export LAMP as it says
+    lm sim --3d                                   the same with a body: MuJoCo physics and a 3D view (lampos-kit[sim3d])
     lm ls [--topics | --services]                 every topic (with its type) and service
     lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
     lm hz body/joint_states                       how often a topic says something
@@ -151,6 +152,10 @@ def _parser(json_errors: bool = False) -> argparse.ArgumentParser:
     sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
     sim.add_argument("--port", type=int, default=0, help="its port (default: a free one)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
+    sim.add_argument("--3d", dest="three_d", action="store_true",
+                     help="with a body: MuJoCo physics, the real joint limits and a 3D view in your browser (pip install 'lampos-kit[sim3d]')")
+    sim.add_argument("--no-open", action="store_true", help="with --3d: print the 3D view's address without opening a browser")
+    sim.add_argument("--speak", action="store_true", help="with --3d: say voice/say's lines with this computer's voice")
     mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
     ls = command("ls", _ls, "every topic, with its type, and every service")
@@ -609,6 +614,8 @@ def _sim(args: argparse.Namespace) -> int:
     each taking a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
     points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
+    if args.three_d:
+        return _sim_3d(args)
     from . import testing  # websockets' server: only here
 
     try:
@@ -634,6 +641,39 @@ def _sim(args: argparse.Namespace) -> int:
         return OK
     finally:
         bridge.close()
+
+
+def _sim_3d(args: argparse.Namespace) -> int:
+    """lm sim --3d: the same simulated lamp with a body, lamp.sim3d's: MuJoCo plays each gesture
+    and move under the lamp's joint limits and says the joints it reaches, and a page on its
+    port shows it. It answers as lm sim does, so a program runs on either unchanged. Its extra
+    packages (MuJoCo, NumPy, Pillow) come with pip install 'lampos-kit[sim3d]', never with the
+    plain install."""
+    try:
+        from .sim3d import server  # MuJoCo, NumPy and Pillow: only here
+    except ImportError as error:
+        return _fail(FAILED, f"lm sim --3d needs MuJoCo ({error}): pip install 'lampos-kit[sim3d]', "
+                             "or lm sim without --3d", args.json)
+
+    def started(port: int) -> None:
+        at, view = f"127.0.0.1:{port}", f"http://127.0.0.1:{port}/"
+        if args.json:
+            _print_json({"lamp": at, "view": view})
+        else:
+            print(f"export LAMP={at}", flush=True)
+            print(f"{_name()}: the simulated lamp in 3D at {at}: lm sim's topics and services, with a body in "
+                  "MuJoCo (physics, the lamp's joint limits), a scripted room, a camera and deploy; "
+                  f"its 3D view: {view} . Ctrl-C ends it", file=sys.stderr, flush=True)
+        if not args.no_open:
+            import webbrowser
+
+            webbrowser.open(view)
+
+    try:
+        server.start(args.port, fast=args.fast, speak=args.speak, started=started)
+    except OSError as error:
+        return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}", args.json)
+    return OK
 
 
 def _mirror(args: argparse.Namespace) -> int:

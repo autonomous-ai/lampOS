@@ -58,6 +58,16 @@ reference are Builder #3's.
     Ctrl-C and prints `export LAMP=127.0.0.1:PORT` (`--json`: `{"lamp"}`); it waits in quarter seconds, since macOS
     may hand Ctrl-C's SIGINT to any of its threads and Python acts on it only when the main
     thread runs (an hour's sleep didn't end). `import lamp` never loads it.
+  - `src/lamp/sim3d/` (0.1.40): `lm sim --3d [--port] [--fast] [--no-open] [--speak]`, the
+    paused MuJoCo lamp (third/sim-rc2-contracts at 684d767560, #9489's `dev/sim`) moved into the
+    wheel and made to answer as `lm sim` does: think slow and its events, actions/call's
+    light_colour, the ring's light/reached and light/outranked, think fast's `invalid_request`,
+    a say's and a gesture's time, body/joint_states whole at 12.5 a second, lm sim's kept topics,
+    and the library's version in serverInfo. Its page (`/`, `view.html`) shows the lamp from a
+    camera that orbits it. MuJoCo, NumPy and Pillow come only with the extra
+    (`pip install 'lampos-kit[sim3d]'`); `import lamp` and `lm sim` never load it. Its page for
+    people is `sim/README.md`; `tests/sim3d/` runs only with the extra, and
+    `test_lm_sim_3d.py` there runs each check against both sims.
   - `tests/`: what the library is tested on, from `lamp.testing`, with the bridge's apps/*
     services in `conftest.py`; a deployed program run as the bridge would run it. Kept for what
     loads them from elsewhere: `fake_bridge.py`, a shim (the showcase's and the examples' tests),

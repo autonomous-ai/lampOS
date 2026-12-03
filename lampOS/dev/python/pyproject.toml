@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 name = "lampos-kit"
 # 0.1.<n>: each change to the library takes the next n, here and in src/lamp/_version.py (the
 # lamp's bridge reads it here; tests/test_version.py checks the two agree, and that it moves).
-version = "0.1.39"
+version = "0.1.40"
 description = "Develop for your lamp from your laptop: list, listen, publish and call over the lamp's bridge (Foxglove WebSocket protocol v1, JSON)"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -19,6 +19,14 @@ dependencies = ["websockets>=15,<17"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+# lm sim --3d: the simulated lamp with a body (lamp.sim3d). Never needed by the library, lm or
+# lm sim, so the plain install stays one dependency. Intel macOS has no MuJoCo wheel past 3.2.7.
+sim3d = [
+    "mujoco==3.2.7; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "mujoco>=3.2,<4; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "numpy>=1.26",
+    "Pillow>=10",
+]
 
 # The command, short like ls and cd; lampctl is the same by a longer name. Never `lamp`: the old
 # SDK (lampOS/sdk/python) installs a command of that name.
@@ -34,6 +42,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 lamp = ["py.typed"]
+"lamp.sim3d" = ["desk.xml", "camera-schema.json", "view.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -12,7 +12,7 @@ Make your lamp sense, move, light up, talk and think, with a few lines of code.
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.39/lampos_kit-0.1.39-py3-none-any.whl
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/lampos_kit-0.1.40-py3-none-any.whl
 ```
 
 **3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
@@ -24,13 +24,13 @@ Settings > Privacy & Security > Local Network, then quit and reopen it.
 ```console
 $ export LAMP=lamp-1a2b.local
 $ lm doctor
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.39
+ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.40
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
 ok    192.168.1.42:8765 takes connections
 ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
 ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.39 here, as on your lamp
+ok    lampos-kit 0.1.40 here, as on your lamp
 all good: lm ls lists what the lamp has
 ```
 
@@ -120,7 +120,8 @@ Six complete programs, simple to advanced. Read them, run them, change them.
 
 - **Run it on the lamp:** save the [first program](python/README.md#a-first-program) as `hello.py`,
   then `lm deploy hello.py` ([deploy and its apps](cli.md#deploy--put-a-program-on-the-lamp)).
-- **No lamp yet?** Run `lm sim`.
+- **No lamp yet?** Run `lm sim`. With a body you can watch, physics and the real joint limits:
+  [`lm sim --3d`](sim/README.md).
 
 ## How-to guides
 

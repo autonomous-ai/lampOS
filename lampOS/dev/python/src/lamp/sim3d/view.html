@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulated lamp</title>
+<style>
+  :root { color-scheme: light dark; --ground: #f4f2ee; --ink: #26241f; --quiet: #6d6a62; }
+  @media (prefers-color-scheme: dark) { :root { --ground: #191816; --ink: #ece9e2; --quiet: #9c988e; } }
+  body { margin: 0; padding: 16px; background: var(--ground); color: var(--ink);
+         font: 15px/1.5 system-ui, sans-serif; display: grid; justify-items: center; gap: 10px; }
+  img { width: min(100%, 960px); aspect-ratio: 4 / 3; border-radius: 10px; background: #000;
+        cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; }
+  p { margin: 0; color: var(--quiet); text-align: center; max-width: 60ch; }
+  code { color: var(--ink); }
+</style>
+<img id="lamp" alt="The simulated lamp on its desk" draggable="false">
+<p>The simulated lamp (<code>lm sim --3d</code>). Drag to look around, scroll to zoom.
+  Point programs at it with <code id="at"></code></p>
+<p id="note" role="status"></p>
+<script>
+  const img = document.getElementById("lamp"), note = document.getElementById("note");
+  document.getElementById("at").textContent = "export LAMP=" + location.host;
+  let az = 60, el = -12, d = 0.8, held = null;
+  const next = () => { img.src = `view.jpg?az=${az.toFixed(1)}&el=${el.toFixed(1)}&d=${d.toFixed(2)}&t=${Date.now()}`; };
+  img.onload = () => { note.textContent = ""; next(); };
+  img.onerror = () => { note.textContent = "No picture: the simulator stopped, or its renderer did."; setTimeout(next, 1000); };
+  img.onpointerdown = e => { held = [e.clientX, e.clientY]; img.setPointerCapture(e.pointerId); };
+  img.onpointerup = () => { held = null; };
+  img.onpointermove = e => {
+    if (!held) return;
+    az -= (e.clientX - held[0]) * 0.4;
+    el = Math.max(-89, Math.min(30, el - (e.clientY - held[1]) * 0.3));
+    held = [e.clientX, e.clientY];
+  };
+  img.onwheel = e => { e.preventDefault(); d = Math.max(0.3, Math.min(3, d * (e.deltaY > 0 ? 1.1 : 0.9))); };
+  next();
+</script>

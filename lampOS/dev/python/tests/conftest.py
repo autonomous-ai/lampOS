@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import itertools
 import re
 import sys
@@ -32,6 +33,12 @@ from lamp.testing import (  # noqa: F401
     expression,
 )
 from lamp.testing import lamp_bridge as _lamp_bridge
+
+
+# lm sim --3d's tests (tests/sim3d) need its extra, pip install -e '.[sim3d,test]': without MuJoCo,
+# NumPy and Pillow they are left out, and the library's own tests run as before.
+if any(importlib.util.find_spec(module) is None for module in ("mujoco", "numpy", "PIL")):
+    collect_ignore = ["sim3d"]
 
 
 def lamp_bridge(**options: Any) -> FakeBridge:
