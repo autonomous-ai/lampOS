@@ -4,5 +4,7 @@
 //! bridge's open accept and its `Origin` check are not copied: no frame is
 //! read here before the pairing proof.
 pub mod allow;
+pub mod channels;
+pub mod feeds;
 pub mod wire;
 pub mod writer;

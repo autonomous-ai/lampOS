@@ -43,9 +43,9 @@ pub const PING_EVERY: Duration = Duration::from_secs(20);
 /// How long one message may take to be written before the client is let go.
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a client may say nothing at all (a pong to the ping counts, so
-/// a client that is merely listening is not idle) before it is let go: three
-/// pings.
-pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// a client that is merely listening is not idle) before it is let go: six
+/// pings, 2 minutes (docs/ros-door.md, Limits).
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Connections of one pairing at once; the next is refused. The door's own
 /// per-peer number ([`crate::server::PER_PEER_MAX`]), not a second one.
 pub const MOST_PER_PAIRING: usize = crate::server::PER_PEER_MAX;
