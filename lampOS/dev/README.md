@@ -6,7 +6,8 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**1. Python 3.10 or newer** (`python3 --version`; on a Mac, `brew install python@3.12`).
+**1. Python 3.10 or newer** (`python3 --version`; on a Mac, `brew install python@3.12`, then
+write `python3.12` for `python3` below).
 
 **2. Install,** in a fresh environment:
 
