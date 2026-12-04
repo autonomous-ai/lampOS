@@ -36,6 +36,8 @@ Environment=LAMP_PRIVACY_CONTROLS=on
 Environment=LAMP_HEAD_PET=on
 # On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
 Environment=LAMP_SHUTDOWN=on
+# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
+Environment=LAMP_RESET_OPENS_SETUP=on
 ExecStart=/opt/lampOS/controls/current/lamp-controls serve --touch --config /etc/lampOS/controls/controls.json --pins /etc/lampOS/controls/controls-pins.json --bus-root /run/lampos-bus --enable
 Restart=on-failure
 RestartSec=5s

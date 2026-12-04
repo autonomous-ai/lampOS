@@ -407,6 +407,10 @@ pub enum TouchIntent {
     /// lamp off. Never with the mute. Controls then asks on
     /// [`crate::ShutdownRequest::TOPIC`], which setup's watcher acts on.
     Shutdown,
+    /// The reset pinhole let go after a short press ([`crate::setup_press`]),
+    /// only with [`crate::SETUP_PRESS_SWITCH`] on: open setup's hotspot so
+    /// the Wi-Fi can be set again, nothing wiped. Setup's watcher acts on it.
+    OpenSetup,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -515,6 +519,12 @@ impl TouchEvent {
                     && self.released_us == Some(self.observed_us)
                     && age >= 5_000_000
             }
+            (TouchSource::Reset, TouchGesture::Tap) => {
+                pair == (TouchIntent::OpenSetup, TouchIntent::OpenSetup)
+                    && self.active_mask == 0
+                    && self.released_us == Some(self.observed_us)
+                    && crate::setup_press(age)
+            }
             // The head (#711, `docs/creature.md` "Touch"): a touch stops the
             // lamp talking at once; only a tap, let go under the stroke's
             // second (#3747), asks it to listen; a hand kept there is
@@ -577,6 +587,7 @@ impl TouchEvent {
             (TouchSource::Primary, TouchGesture::Tap) => Some(TouchIntent::Stop),
             (TouchSource::Primary, TouchGesture::Hold) => Some(self.when_quiet),
             (TouchSource::Reset, TouchGesture::Hold) => Some(TouchIntent::FactoryReset),
+            (TouchSource::Reset, TouchGesture::Tap) => Some(TouchIntent::OpenSetup),
             // Asleep, a tap or a hand kept a second on the head wakes it,
             // never its first touch alone: a lone edge is noise (#3747).
             (TouchSource::Head, TouchGesture::Tap | TouchGesture::Stroke)

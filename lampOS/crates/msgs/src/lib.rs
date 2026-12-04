@@ -59,6 +59,8 @@ mod controls;
 pub use controls::*;
 mod shutdown;
 pub use shutdown::*;
+mod setup_press;
+pub use setup_press::*;
 mod ears;
 pub use ears::*;
 mod app_triggers;
