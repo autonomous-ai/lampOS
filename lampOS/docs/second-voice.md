@@ -6534,6 +6534,36 @@ after a take-over, but now for every turn:
         (LAMP_SIMPLE_CALL_NEAR_HEY)`.
       - Test: `simple_call_a_near_hearing_and_hey_lamp_in_its_words_is_the_call`
         (both signs, on against off, and the eight held cases).
+    - **A near "Hey Lamp" only with a face turned to the lamp, with
+      `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK=on`** (off unless set; only with
+      `LAMP_SIMPLE_CALL_NEAR_HEY`): a line that rule would make the call is
+      the call only when the eyes saw a face turned to the lamp speaking
+      while it faced it (pitch inside `said_to_me::PITCH_DEG`, not looking
+      away) in at least one look from 0.3 s before the line's first sound to
+      1.3 s after it, the near hearing's own span
+      (`worker::facing_at_the_start`,
+      `SpeakingFaces::turned_speaking_facing_looks`, the count
+      `LAMP_SAID_TO_ME` journals as "seen speaking facing"). The switch opens
+      the eyes' speaking faces for it (`Heeding::opening_the_eyes`). With no
+      eyes, no look there (the camera closed for privacy forgets the looks;
+      the eyes stopped), no face, or a face turned away, the line stays
+      held. A call lamp-name heard at 0.9 or more needs no look.
+      - Why: on a lamp A/B (#9391), the near rescue let in 8 more of 62
+        calls (45 to 53) but also 4 more of 33 non-calls (17 to 21: "Hey
+        Lamont, …", "Hey Lance, …"), and no word or score guard told them
+        apart. Someone greeting a person across the desk faces that person,
+        not the lamp.
+      - The journal says `request N: its words open "Hey Lamp" and
+        lamp-name heard the name near, at S, by its start, but no face
+        turned to the lamp was seen speaking facing it over its start: held
+        (LAMP_SIMPLE_CALL_NEAR_HEY_LOOK)`; let in, `request N: a face turned
+        to the lamp was seen speaking facing it in K looks over its start
+        (LAMP_SIMPLE_CALL_NEAR_HEY_LOOK)` and then the near call's line.
+      - Test: `simple_call_a_near_hey_is_the_call_only_with_a_face_turned_to_the_lamp`
+        (a turned face lets it in; no eyes, no face or a face turned away
+        holds it; the look switch off rescues it with no look; the near
+        switch off, the look switch does nothing; a call heard at 0.9 needs
+        no look).
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A

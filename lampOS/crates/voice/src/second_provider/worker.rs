@@ -1944,6 +1944,33 @@ pub(crate) fn near_hey_calls(heard: &str, near: Option<f32>) -> Option<f32> {
     })
 }
 
+/// `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK` (#9391): how many of the eyes' looks over
+/// a line's start, from [`NEAR_BEFORE_US`] before `began_us` to
+/// [`crate::attention::NAME_AT_THE_START_US`] after it (the near hearing's
+/// own span, [`Heeding::near_name`]), read a face turned to the lamp speaking
+/// while it faced the lamp
+/// ([`crate::speaking_faces::SpeakingFaces::turned_speaking_facing_looks`],
+/// as `LAMP_SAID_TO_ME` counts them). None without eyes, or with no look
+/// there: the camera closed for privacy (its looks forgotten), the eyes
+/// stopped. A near "Hey Lamp" to "Lamont" or "Lance" across the desk, the
+/// speaker facing them and not the lamp, then stays held (the lamp A/B on
+/// #9391: 4 more of 33 non-calls answered with the near rescue).
+pub(crate) fn facing_at_the_start(
+    eyes: Option<&(
+        Arc<crate::speaking_faces::SpeakingFaces>,
+        Option<crate::speaking_faces::Reader>,
+    )>,
+    began_us: u64,
+) -> usize {
+    let start = line_between(
+        began_us.saturating_sub(NEAR_BEFORE_US),
+        began_us.saturating_add(crate::attention::NAME_AT_THE_START_US),
+    );
+    eyes.zip(start).map_or(0, |((eyes, _), (from, to))| {
+        eyes.turned_speaking_facing_looks(from, to)
+    })
+}
+
 /// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
 /// end of the lamp's last words.
 pub(crate) const SIMPLE_GOING_ON: &str =
@@ -6021,6 +6048,26 @@ pub fn serve(
                 );
             }
         }
+        // A near "Hey Lamp" is the call only with a face seen turned to the
+        // lamp, speaking facing it, over the line's start
+        // (`LAMP_SIMPLE_CALL_NEAR_HEY_LOOK=on`, #9391): only with
+        // `LAMP_SIMPLE_CALL_NEAR_HEY`. With no eyes to read, no near "Hey
+        // Lamp" is the call; one heard at 0.9 or more is as before.
+        if std::env::var(crate::second_provider::SIMPLE_CALL_NEAR_HEY_LOOK_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+            && let Ok(mut heeding) = heeding.lock()
+        {
+            heeding.opening_the_eyes(files.bus_root.as_deref());
+            eprintln!(
+                "lamp-voice second: a near \"Hey Lamp\" is the call only when the eyes saw a face turned to the lamp speaking facing it over the line's start; {} (LAMP_SIMPLE_CALL_NEAR_HEY_LOOK)",
+                match (heeding.near_hey, heeding.eyes.is_some()) {
+                    (false, _) => "LAMP_SIMPLE_CALL_NEAR_HEY is off, so it acts on nothing",
+                    (true, true) => "the eyes are read",
+                    (true, false) => "no eyes are read, so no near \"Hey Lamp\" is the call",
+                }
+            );
+            heeding.calling_on_a_near_hey_only_with_a_look();
+        }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
         if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
@@ -9420,6 +9467,10 @@ pub(crate) struct Heeding {
     /// `LAMP_SIMPLE_CALL_NEAR_HEY=on` ([`Self::calling_on_a_near_hey`]), only
     /// with `simple_call` and a reader of near hearings (`LAMP_NAME_NEAR`).
     near_hey: bool,
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK=on`
+    /// ([`Self::calling_on_a_near_hey_only_with_a_look`]), only with
+    /// `near_hey`.
+    near_hey_look: bool,
     /// With it, the hearings not placed yet, the lines judged lately and the
     /// call no line took ([`HeardCalls`]).
     heard_calls: HeardCalls,
@@ -10920,6 +10971,7 @@ impl Heeding {
             simple_call: false,
             heard_call_takes_next: false,
             near_hey: false,
+            near_hey_look: false,
             heard_calls: HeardCalls::default(),
             heard_call_for: None,
             policy_ask: None,
@@ -11418,6 +11470,17 @@ impl Heeding {
     /// detector's 0.9, 14 of them heard near (0.5 to 0.9).
     pub(crate) fn calling_on_a_near_hey(&mut self) {
         self.near_hey = true;
+    }
+
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK=on` (#9391): with
+    /// [`Self::calling_on_a_near_hey`], a near "Hey Lamp" is the call only
+    /// when the eyes saw a face turned to the lamp speaking facing it over
+    /// the line's start ([`facing_at_the_start`]); no eyes, no look: held.
+    /// On the lamp A/B on #9391 the near rescue answered 8 more of 62 calls
+    /// and 4 more of 33 non-calls ("Hey Lamont, …", "Hey Lance, …"), and no
+    /// word or score told them apart.
+    pub(crate) fn calling_on_a_near_hey_only_with_a_look(&mut self) {
+        self.near_hey_look = true;
     }
 
     /// With [`Self::taking_simple_calls`], put each line's verdict beside
@@ -15053,13 +15116,29 @@ impl Heeding {
             }
             // `LAMP_SIMPLE_CALL_NEAR_HEY` (#9391): "Hey Lamp" in its words and
             // the name heard near by its start, both, is the call.
+            // With `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK`, only with a face seen
+            // turned to the lamp over its start (#9391).
             if own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
                 && let Some(score) = near_hey
             {
-                eprintln!(
-                    "lamp-voice second: request {request}: its words open \"Hey Lamp\" and lamp-name heard the name near, at {score:.2}, by its start: the call (LAMP_SIMPLE_CALL_NEAR_HEY)"
-                );
-                own = crate::attention::Verdict::Play(SIMPLE_NEAR_HEY);
+                let looks = self
+                    .near_hey_look
+                    .then(|| facing_at_the_start(self.eyes.as_ref(), seen.began_us));
+                if looks == Some(0) {
+                    eprintln!(
+                        "lamp-voice second: request {request}: its words open \"Hey Lamp\" and lamp-name heard the name near, at {score:.2}, by its start, but no face turned to the lamp was seen speaking facing it over its start: held (LAMP_SIMPLE_CALL_NEAR_HEY_LOOK)"
+                    );
+                } else {
+                    if let Some(looks) = looks {
+                        eprintln!(
+                            "lamp-voice second: request {request}: a face turned to the lamp was seen speaking facing it in {looks} looks over its start (LAMP_SIMPLE_CALL_NEAR_HEY_LOOK)"
+                        );
+                    }
+                    eprintln!(
+                        "lamp-voice second: request {request}: its words open \"Hey Lamp\" and lamp-name heard the name near, at {score:.2}, by its start: the call (LAMP_SIMPLE_CALL_NEAR_HEY)"
+                    );
+                    own = crate::attention::Verdict::Play(SIMPLE_NEAR_HEY);
+                }
             }
             // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
             // beside the policy's own decision on the same line, in the
@@ -34769,6 +34848,159 @@ mod tests {
             ),
             held,
             "a hearing outside the line's start"
+        );
+    }
+
+    /// `LAMP_SIMPLE_CALL_NEAR_HEY_LOOK` (#9391): on the lamp A/B the near
+    /// rescue answered 4 more of 33 non-calls ("Hey Lamont, …", "Hey
+    /// Lance, …"), and no word or score told them from the calls. With both
+    /// switches a near "Hey Lamp" is the call only when the eyes saw a face
+    /// turned to the lamp speaking facing it over the line's start: no eyes,
+    /// no face, or a face turned away, held. The look switch off: rescued
+    /// with no look, as before. The near switch off: the look switch does
+    /// nothing, held as before. A call lamp-name heard at 0.9 or more needs
+    /// no look.
+    #[test]
+    fn simple_call_a_near_hey_is_the_call_only_with_a_face_turned_to_the_lamp() {
+        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
+        let _clock = clock_with_history();
+        let _one = crate::provider_worker::tests::one_thread();
+        // The eyes: none, no face in their looks, or one face speaking,
+        // turned to the lamp (`Some(true)`) or not, over the line's start.
+        #[derive(Clone, Copy)]
+        enum Eyes {
+            None,
+            NoFace,
+            Face(bool),
+        }
+        let run = |n: u32, near_hey: bool, look: bool, eyes: Eyes, heard_at: Option<f32>| {
+            let root = std::path::PathBuf::from(format!("/tmp/lnhl-{}-{n}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let mut heeding = Heeding::new(true, false, Some(&root), None);
+            heeding.as_the_only_voice(false, true, false);
+            heeding.hearing_only_said_to_me();
+            heeding.taking_simple_calls();
+            assert!(heeding.hearing_near());
+            if near_hey {
+                heeding.calling_on_a_near_hey();
+            }
+            if look {
+                heeding.calling_on_a_near_hey_only_with_a_look();
+            }
+            if let Eyes::NoFace | Eyes::Face(_) = eyes {
+                let seen = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+                let now = Instant::now();
+                for (i, ago_ms) in [500u64, 300, 100].into_iter().enumerate() {
+                    let faces = Faces {
+                        faces: match eyes {
+                            Eyes::Face(turned) => vec![Face {
+                                pitch: Some(0.05),
+                                looking: Some(turned),
+                                id: "f1".into(),
+                                xmin: 0.4,
+                                ymin: 0.3,
+                                xmax: 0.5,
+                                ymax: 0.45,
+                                confidence: 1.0,
+                                yaw: Some(if turned { 0.1 } else { 1.2 }),
+                                facing: Some(turned),
+                                speaking: Some(Speaking {
+                                    state: SpeakingState::Yes,
+                                    score: 0.0,
+                                    from: None,
+                                }),
+                                follows: None,
+                            }],
+                            _ => vec![],
+                        },
+                    };
+                    seen.look(
+                        now.checked_sub(Duration::from_millis(ago_ms)).unwrap(),
+                        Some((("b", i as u64 + 1), &faces)),
+                    );
+                }
+                heeding.seeing_speaking_faces(seen, None);
+            }
+            let mut near = bus
+                .publisher_declared(
+                    lamp_msgs::NameHeard::NEAR_TOPIC,
+                    &lamp_msgs::NameHeard::declaration(),
+                    "name",
+                )
+                .unwrap();
+            near.publish_json(
+                monotonic_us(),
+                &lamp_msgs::NameHeard {
+                    score: 0.7,
+                    ago_ms: 0,
+                },
+            )
+            .unwrap();
+            let began = monotonic_us().saturating_sub(300_000);
+            let signs = Signs {
+                room: crate::room_told::Room::Unknown,
+                going_on: false,
+                lamp_asked: false,
+                turned: None,
+                names: heard_at.map_or_else(Vec::new, |score| vec![(began + 100_000, score)]),
+                near: false,
+                continues_from: None,
+                soft_lead_us: 0,
+            };
+            let verdict = heeding.heed_signs(
+                9,
+                (began, began + 2_200_000),
+                "Hey Lamp, what time is it?",
+                signs,
+            );
+            *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+            let _ = std::fs::remove_dir_all(&root);
+            verdict
+        };
+        let held = Some(crate::second_provider::SIMPLE_HELD);
+        // (a) Both switches, a face turned to the lamp over the start: the call.
+        assert_eq!(
+            run(1, true, true, Eyes::Face(true), None),
+            None,
+            "a turned face"
+        );
+        // (b) Both switches, no look: held.
+        assert_eq!(run(2, true, true, Eyes::None, None), held, "no eyes");
+        assert_eq!(run(3, true, true, Eyes::NoFace, None), held, "no face");
+        assert_eq!(
+            run(4, true, true, Eyes::Face(false), None),
+            held,
+            "a face turned away"
+        );
+        // (c) The look switch off: rescued with no look, as #9448 has it.
+        assert_eq!(
+            run(5, true, false, Eyes::None, None),
+            None,
+            "look off, no eyes"
+        );
+        assert_eq!(
+            run(6, true, false, Eyes::Face(false), None),
+            None,
+            "look off, a face turned away"
+        );
+        // (d) The near switch off: the look switch does nothing.
+        assert_eq!(
+            run(7, false, true, Eyes::Face(true), None),
+            held,
+            "near off, a turned face"
+        );
+        assert_eq!(
+            run(8, false, true, Eyes::None, None),
+            held,
+            "near off, no eyes"
+        );
+        // A call lamp-name heard at 0.9 or more needs no look.
+        assert_eq!(
+            run(9, true, true, Eyes::None, Some(0.99)),
+            None,
+            "heard at 0.99, no eyes"
         );
     }
 

@@ -1184,6 +1184,11 @@ pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_
 /// call on "Hey Lamp" in its words and the name heard near by its start
 /// (#9391, [`worker::near_hey_calls`]); off unless `on`.
 pub const SIMPLE_CALL_NEAR_HEY_ENVIRONMENT: &str = "LAMP_SIMPLE_CALL_NEAR_HEY";
+/// Where the worker reads whether a near "Hey Lamp"
+/// ([`SIMPLE_CALL_NEAR_HEY_ENVIRONMENT`]) is the call only with a face seen
+/// turned to the lamp, speaking facing it, over the line's start (#9391,
+/// [`worker::facing_at_the_start`]); off unless `on`.
+pub const SIMPLE_CALL_NEAR_HEY_LOOK_ENVIRONMENT: &str = "LAMP_SIMPLE_CALL_NEAR_HEY_LOOK";
 
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
