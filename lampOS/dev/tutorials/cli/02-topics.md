@@ -7,8 +7,13 @@ an **event** topic keeps no history, so listen before the event happens.
 
 Read one presence report. This is an example; your values will differ:
 
-```console
-$ lm echo room/presence --once --timeout 2 --json
+```sh
+lm echo room/presence --once --timeout 2 --json
+```
+
+It prints:
+
+```text
 {"someone": false, "nobody_s": 4410}
 ```
 
@@ -17,8 +22,13 @@ To watch continuously, run `lm echo room/presence` and press Ctrl-C to stop.
 
 Measure incoming joint reports:
 
-```console
-$ lm hz body/joint_states --seconds 3
+```sh
+lm hz body/joint_states --seconds 3
+```
+
+It prints:
+
+```text
 average rate: 12.50 a second (window: 13)
 ```
 

@@ -66,6 +66,8 @@ impl Jobs {
 #[serde(deny_unknown_fields)]
 struct Request {
     task: String,
+    #[serde(default)]
+    say: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,8 +91,8 @@ impl Task {
 /// Called from a bridge connection. The independent bounded worker keeps
 /// tracking a confirmation whose response races the connection closing.
 pub(crate) async fn service(shared: &Arc<Shared>, req: Value) -> Result<Value, String> {
-    let request: Request =
-        serde_json::from_value(req).map_err(|_| "expected {task: string}".to_owned())?;
+    let request: Request = serde_json::from_value(req)
+        .map_err(|_| "expected {task: string, say?: boolean}".to_owned())?;
     if request.task.trim().is_empty()
         || request.task.len() > MOST_TASK_BYTES
         || request
@@ -136,7 +138,7 @@ pub(crate) async fn service(shared: &Arc<Shared>, req: Value) -> Result<Value, S
         }
         let admission = tokio::select! {
             _ = stopping.changed() => return,
-            result = admit(&directory, &request.task, &nonce) => result,
+            result = admit(&directory, &request.task, &nonce, request.say) => result,
         };
         match admission {
             Ok((task, uncertain)) => {
@@ -212,8 +214,9 @@ async fn ask(path: &Path, value: &Value) -> Value {
 /// Only an explicit revision conflict is retried with a fresh guard, and a
 /// confirm Tasks answers `uncertain` is sent again unchanged. A missing
 /// mutation response never leads to another prepare or confirm being sent
-/// blindly.
-async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), String> {
+/// blindly. An older Tasks parser's exact refusal permits one prepare
+/// without no_news only when speech was requested; it never reached the owner.
+async fn admit(dir: &Path, text: &str, nonce: &str, say: bool) -> Result<(Task, bool), String> {
     let public = dir.join("request.sock");
     let trusted = dir.join("voice.sock");
     let mut status = checked(ask(&public, &json!({"op":"status"})).await)?;
@@ -230,13 +233,37 @@ async fn admit(dir: &Path, text: &str, nonce: &str) -> Result<(Task, bool), Stri
         if status["store_id"] != store || status["summary"]["session_id"] != session {
             return Err("tasks restarted before preparation".to_owned());
         }
-        let reply = ask(
-            &trusted,
-            &json!({"op":"prepare", "guard":guard(&status, &format!("{nonce}-prepare"))?,
-            "target":"lamp", "text":text}),
-        )
-        .await;
-        if reply["ok"] == false && reply["error"] == "conflict" && attempt + 1 < GUARD_TRIES {
+        let mut request = json!({"op":"prepare", "guard":guard(&status, &format!("{nonce}-prepare"))?,
+            "target":"lamp", "text":text, "no_news":!say});
+        let mut reply = ask(&trusted, &request).await;
+        // runtime::serve_client emits exactly this before queuing any Work
+        // when Request::parse rejects an unknown field. Other bad_request
+        // messages, transport failures and uncertain outcomes are not proof
+        // of non-admission and never authorize this compatibility resend.
+        let legacy = reply
+            == json!({"ok":false,"error":"bad_request",
+            "message":"Send one bounded JSON object with recognized fields."});
+        if legacy {
+            if !say {
+                return Err("Tasks cannot keep this job text-only; update Tasks and Voice before submitting it".to_owned());
+            }
+            eprintln!(
+                "lamp-bridge: Tasks refused the extended prepare schema; retrying once without no_news; requested product task news may repeat"
+            );
+            request
+                .as_object_mut()
+                .expect("prepare object")
+                .remove("no_news");
+            reply = ask(&trusted, &request).await;
+        }
+        // The compatibility path gets exactly one legacy request, including
+        // when it is refused or its response is lost. Normal revision-conflict
+        // retries remain available before taking that path.
+        if !legacy
+            && reply["ok"] == false
+            && reply["error"] == "conflict"
+            && attempt + 1 < GUARD_TRIES
+        {
             status = checked(ask(&public, &json!({"op":"status"})).await)?;
             continue;
         }
@@ -613,6 +640,7 @@ mod tests {
                 "prepare" => {
                     assert!(trusted);
                     assert_eq!(request["target"], "lamp");
+                    assert_eq!(request["no_news"], true);
                     assert_eq!(request["text"], "Check tomorrow's weather");
                     assert_eq!(request["guard"]["store_id"], STORE);
                     assert_eq!(request["guard"]["revision"], 0);
@@ -630,12 +658,204 @@ mod tests {
             }
         })
         .await;
-        let (found, uncertain) = admit(&mock.dir, "Check tomorrow's weather", "bridge-first")
+        let (found, uncertain) =
+            admit(&mock.dir, "Check tomorrow's weather", "bridge-first", false)
+                .await
+                .unwrap();
+        assert_eq!(found, task());
+        assert!(!uncertain);
+        assert_eq!(calls.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn old_tasks_parser_gets_one_legacy_prepare_and_one_confirmation() {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct OldPrepare {
+            op: String,
+            guard: Value,
+            target: String,
+            text: String,
+        }
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let seen = calls.clone();
+        let mock = sockets(move |trusted, request| {
+            seen.lock().unwrap().push(request.clone());
+            match request["op"].as_str().unwrap() {
+                "status" => status(),
+                "prepare" => {
+                    assert!(trusted);
+                    match serde_json::from_value::<OldPrepare>(request.clone()) {
+                        Err(_) => json!({"ok":false,"error":"bad_request",
+                            "message":"Send one bounded JSON object with recognized fields."}),
+                        Ok(old) => {
+                            assert_eq!(old.op, "prepare");
+                            assert_eq!(old.guard["store_id"], STORE);
+                            assert_eq!(old.target, "lamp");
+                            assert_eq!(old.text, "Plan my evening.");
+                            prepared()
+                        }
+                    }
+                }
+                "confirm" => {
+                    assert!(trusted);
+                    confirmed()
+                }
+                other => panic!("unexpected {other}"),
+            }
+        })
+        .await;
+        let (found, uncertain) = admit(&mock.dir, "Plan my evening.", "old-tasks", true)
             .await
             .unwrap();
         assert_eq!(found, task());
         assert!(!uncertain);
-        assert_eq!(calls.lock().unwrap().len(), 3);
+        let calls = calls.lock().unwrap();
+        assert_eq!(
+            calls
+                .iter()
+                .map(|c| c["op"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["status", "prepare", "prepare", "confirm"]
+        );
+        let mut first = calls[1].clone();
+        assert_eq!(
+            first.as_object_mut().unwrap().remove("no_news"),
+            Some(json!(false))
+        );
+        assert_eq!(first, calls[2], "only no_news may change on fallback");
+    }
+
+    #[tokio::test]
+    async fn silent_jobs_refuse_old_tasks_without_retrying_or_confirming() {
+        for request in [json!({"task":"test"}), json!({"task":"test","say":false})] {
+            let calls = Arc::new(Mutex::new(Vec::new()));
+            let seen = calls.clone();
+            let mock = sockets(move |_, request| {
+                seen.lock().unwrap().push(request.clone());
+                match request["op"].as_str().unwrap() {
+                    "status" => status(),
+                    "prepare" => {
+                        assert_eq!(request["no_news"], true);
+                        json!({"ok":false,"error":"bad_request",
+                            "message":"Send one bounded JSON object with recognized fields."})
+                    }
+                    _ => panic!("a text-only job must never be downgraded or confirmed"),
+                }
+            })
+            .await;
+            let shared = shared_at(&mock.dir);
+            assert!(
+                service(&shared, request)
+                    .await
+                    .unwrap_err()
+                    .contains("text-only")
+            );
+            shared.slow.stop().await;
+            shared.feeds.stop_all(Duration::from_secs(1)).await;
+            assert_eq!(calls.lock().unwrap().len(), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn say_is_a_strict_opt_in_and_invalid_values_never_reach_tasks() {
+        let prepared_flags = Arc::new(Mutex::new(Vec::new()));
+        let seen = prepared_flags.clone();
+        let mock = sockets(move |_, request| match request["op"].as_str().unwrap() {
+            "status" => status(),
+            "prepare" => {
+                seen.lock().unwrap().push(request["no_news"].clone());
+                prepared()
+            }
+            "confirm" => confirmed(),
+            "get_task" => detail("working"),
+            _ => panic!(),
+        })
+        .await;
+        let shared = shared_at(&mock.dir);
+        for say in [Value::Null, json!("true"), json!(0), json!([]), json!({})] {
+            assert!(
+                service(&shared, json!({"task":"test","say":say}))
+                    .await
+                    .unwrap_err()
+                    .contains("boolean")
+            );
+        }
+        assert!(prepared_flags.lock().unwrap().is_empty());
+        for request in [
+            json!({"task":"test"}),
+            json!({"task":"test","say":false}),
+            json!({"task":"test","say":true}),
+        ] {
+            assert_eq!(
+                service(&shared, request).await.unwrap(),
+                json!({"task_id":"42","store":STORE})
+            );
+        }
+        shared.slow.stop().await;
+        shared.feeds.stop_all(Duration::from_secs(1)).await;
+        assert_eq!(
+            *prepared_flags.lock().unwrap(),
+            [json!(true), json!(true), json!(false)]
+        );
+    }
+
+    #[tokio::test]
+    async fn legacy_prepare_is_never_repeated_and_other_failures_never_downgrade() {
+        let parser_refusal = json!({"ok":false,"error":"bad_request",
+            "message":"Send one bounded JSON object with recognized fields."});
+        for failure in [
+            Value::Null,
+            json!({"ok":false,"error":"uncertain"}),
+            json!({"ok":false,"error":"conflict"}),
+            parser_refusal.clone(),
+            json!({"ok":false,"error":"bad_request","message":"Send one JSON line of at most 8192 bytes."}),
+        ] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let seen = count.clone();
+            let refusal = parser_refusal.clone();
+            let mock = sockets(move |_, request| match request["op"].as_str().unwrap() {
+                "status" => status(),
+                "prepare" => {
+                    let n = seen.fetch_add(1, Ordering::Relaxed);
+                    if n == 0 {
+                        refusal.clone()
+                    } else {
+                        failure.clone()
+                    }
+                }
+                "confirm" => panic!("a failed prepare must not be confirmed"),
+                _ => panic!(),
+            })
+            .await;
+            assert!(admit(&mock.dir, "test", "legacy-once", true).await.is_err());
+            assert_eq!(count.load(Ordering::Relaxed), 2);
+        }
+        for failure in [
+            Value::Null,
+            json!({"ok":false,"error":"uncertain"}),
+            json!({"ok":false,"error":"bad_request"}),
+            json!({"ok":false,"error":"bad_request","message":"Send one JSON line of at most 8192 bytes."}),
+        ] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let seen = count.clone();
+            let mock = sockets(move |_, request| match request["op"].as_str().unwrap() {
+                "status" => status(),
+                "prepare" => {
+                    seen.fetch_add(1, Ordering::Relaxed);
+                    failure.clone()
+                }
+                "confirm" => panic!("a failed prepare must not be confirmed"),
+                _ => panic!(),
+            })
+            .await;
+            assert!(
+                admit(&mock.dir, "test", "no-downgrade", true)
+                    .await
+                    .is_err()
+            );
+            assert_eq!(count.load(Ordering::Relaxed), 1);
+        }
     }
 
     #[tokio::test]
@@ -653,7 +873,9 @@ mod tests {
         })
         .await;
         assert_eq!(
-            admit(&mock.dir, "task", "bridge-uncertain").await.unwrap(),
+            admit(&mock.dir, "task", "bridge-uncertain", false)
+                .await
+                .unwrap(),
             (task(), true)
         );
         assert_eq!(confirms.load(Ordering::Relaxed), 1);
@@ -685,7 +907,12 @@ mod tests {
             _ => panic!(),
         })
         .await;
-        assert!(!admit(&mock.dir, "task", "bridge-conflict").await.unwrap().1);
+        assert!(
+            !admit(&mock.dir, "task", "bridge-conflict", false)
+                .await
+                .unwrap()
+                .1
+        );
         assert_eq!(confirms.load(Ordering::Relaxed), 2);
         let mock = sockets(|_, request| match request["op"].as_str().unwrap() {
             "status" => status(),
@@ -699,7 +926,7 @@ mod tests {
         })
         .await;
         assert!(
-            admit(&mock.dir, "task", "bridge-reset")
+            admit(&mock.dir, "task", "bridge-reset", false)
                 .await
                 .unwrap_err()
                 .contains("store changed")

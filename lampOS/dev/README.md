@@ -12,9 +12,11 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 **2. Install,** in a fresh environment:
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate     # Windows: py -m venv .venv, then .venv\Scripts\activate
+python3 -m venv .venv && . .venv/bin/activate
 pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
 ```
+
+On Windows, make and enter the environment with `py -m venv .venv`, then `.venv\Scripts\activate`.
 
 **3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
 
@@ -22,9 +24,14 @@ pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit
 Settings > Privacy & Security > Local Network, then quit and reopen it.
 
 <!-- checked: read-only -->
-```console
-$ export LAMP=lamp-1a2b.local
-$ lm doctor
+```sh
+export LAMP=lamp-1a2b.local
+lm doctor
+```
+
+It prints:
+
+```text
 ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
 ok    the lamp: lamp-1a2b.local
 ok    lamp-1a2b.local is 192.168.1.42
@@ -37,7 +44,7 @@ all good: lm ls lists what the lamp has
 
 **No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
 line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills; the rest of this guide works on it.
+microphone or Physical Skills. Parts 1 and 3 work on it; Part 2 needs a lamp.
 
 ## How your lamp works
 
@@ -130,8 +137,10 @@ page, or get them all (about 10 MB; a full clone is about 1 GB):
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev    # showcase/ and examples/
+cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev
 ```
+
+You end up in `lampOS/dev`, with the programs in `showcase/` and `examples/`.
 
 Stand the lamp fully (100% in the app) first: a partly standing
 lamp drops moves. On `lm sim` you play the room yourself
@@ -149,6 +158,8 @@ there: they need a lamp.
 9. [A little dance](showcase/little-dance/README.md): music plays, it sways in time, then listens.
 10. [Plan my evening](showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
 11. [Focus buddy](showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+
+**Looking for an idea?** [20 things to build](ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
 ## Deploy on your lamp
 

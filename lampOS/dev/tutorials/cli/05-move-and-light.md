@@ -9,22 +9,50 @@ Stand the lamp fully (100% in the app) and clear its surroundings. Lesson 3's `b
 call plays `nod`; `body/limits` lists available gestures and joint reach.
 Try a small turn and return:
 
-```console
-$ lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```sh
+lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```
+
+It prints:
+
+```text
 played team-turn
 ```
 
-Each frame is degrees from standing: **head pitch, head roll, base yaw, shoulder, elbow**.
-The base reaches about ±22°; head pitch is limited, and roll is fixed. Reuse `team-turn`
-like a filename: new frames replace it. The body has room for 64 custom move names.
-A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
+Each frame is five joints' degrees from standing:
+
+```text
+  [ head pitch, head roll, base yaw, shoulder, elbow ]
+
+              elbow ●─────────● head    head pitch  + looks up (about 13°), − down (about 1°)
+                   ╱                    head roll   fixed
+                  ╱                     base yaw    + turns to the lamp's right, − its left (about 22°)
+       shoulder  ●                      shoulder    + lifts the lower arm, − lowers it
+              ═══╧═══ base              elbow       + lifts the upper arm, − lowers it
+```
+
+Reuse `team-turn` like a filename: new frames replace it. The body has room for 64 custom move
+names. A refusal gives a reason; do not loop or retry automatically, especially after unfolding.
 
 Change the saved light colour. It is the person's own setting, so note it first:
 
-```console
-$ lm echo light/state --once --timeout 2 --json
+```sh
+lm echo light/state --once --timeout 2 --json
+```
+
+It prints:
+
+```text
 {"on": false, "colour": "warm", "level": 1}
-$ lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+It prints:
+
+```text
 {"ok": true, "result": {"result": "My light is blue now."}}
 ```
 
@@ -33,10 +61,23 @@ This changes the person's base setting, not a temporary flash, and turns the lig
 was off. Inspect `light/drawn` in Mirror for the visible ring; `light/state` describes the
 base setting. When finished, put back what you noted: its colour, then `light_off` if it was off.
 
-```console
-$ lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```
+
+It prints:
+
+```text
 {"ok": true, "result": {"result": "My light is warm white now."}}
-$ lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+```sh
+lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+It prints:
+
+```text
 {"ok": true, "result": {"result": "My light is off."}}
 ```
 

@@ -51,10 +51,23 @@ rest = { op = "rest", during = { from = "22:30", to = "06:30" } }
 
 Check and push it:
 
-```console
-$ lm skill check goodnight
+```sh
+lm skill check goodnight
+```
+
+It prints:
+
+```text
 goodnight 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
-$ lm skill push goodnight
+```
+
+```sh
+lm skill push goodnight
+```
+
+It prints:
+
+```text
 pushed goodnight 1.0.0 (on)
   it moves the lamp's body; changes the light
 ```

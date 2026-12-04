@@ -14,7 +14,13 @@ When you stand up to leave after half an hour or more at the desk, the lamp turn
 
 ```sh
 export LAMP=lamp-xxxx.local
-python main.py  # Or: python main.py --now
+python main.py
+```
+
+To see it at once, without waiting for you to leave after a long sitting:
+
+```sh
+python main.py --now
 ```
 
 ## The code

@@ -55,20 +55,48 @@ body = { gesture = "nod" }
 light = { colour = "warm", level = 3, for = "20s" }
 ```
 
+How it starts itself: each part in turn, or nothing happens.
+
+```text
+  room/presence ──▶ [[trigger]]   someone appears after 5 minutes or more away,
+                      │           at most once in 30 minutes (cooldown)
+                      ▼
+                    [[while]]     voice/state is resting: nobody is talking with the lamp
+                      │
+                      ▼
+                    [ask]         the lamp may still hold back what it starts itself
+                      │
+                      ▼
+                    [[do]]        a nod and a warm glow, all at once
+```
+
 Check and push it:
 
-```console
-$ lm skill check back-at-desk
+```sh
+lm skill check back-at-desk
+```
+
+It prints:
+
+```text
 back-at-desk 1.0.0: ready to push. It may use: reads room/presence, voice/state; light, body. Its triggers start it: the voice's model has no function for it.
-$ lm skill push back-at-desk
+```
+
+```sh
+lm skill push back-at-desk
+```
+
+It prints:
+
+```text
 pushed back-at-desk 1.0.0 (on)
   it moves the lamp's body; changes the light
 ```
 
 Watch what it listens to, then leave your desk for five minutes and come back:
 
-```console
-$ lm echo room/presence
+```sh
+lm echo room/presence
 ```
 
 You'll see `someone: false` with `nobody_s` counting up while you're away, then `someone: true`

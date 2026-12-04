@@ -181,6 +181,14 @@ only by the lamp's own skills today. Each is checked by the part that reads
 it, and the schema doesn't look inside them. They aren't part of the public
 format.
 
+On the second voice route, the lamp sends the loaded skills’ declared ask phrases as speech-to-text
+key terms on each new connection. Its existing terms have priority within the provider budget.
+A short line can start a skill by a near match to a whole declared ask. A leading address such as
+“Hey Lamp” or “A lamp” can drop away. Only the opening word can differ in spelling. Every following ask word must match exactly and
+in order, with at most one extra internal filler and an exact identifying word. For example, “play in my evening” can
+match “plan my evening”. If two skills fit, neither starts by this rule. Names keep their existing
+matching rules. Set `LAMP_SKILL_ASK_SPEECH=off` to use the earlier exact matcher and STT terms.
+
 ### Triggers: the events
 
 A trigger names a bus topic and a test of it. The topics a public skill

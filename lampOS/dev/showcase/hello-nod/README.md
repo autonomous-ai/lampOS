@@ -51,7 +51,7 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 ## Try changing
 
 - A welcome that grows with the time away: the nod after a few minutes, `lamp.gesture("greeting")` after an hour.
-- A nod the body dropped (the `except`): try once more two seconds later.
+- A glow in your own colour: `lamp.light("blue", 3, seconds=10, wait=False)`, or another of the ring's ten.
 
 *The lamp's own Welcome back says hello after 5 minutes away; this nod is the quiet one, for short trips too. A busy body may drop a nod; `lamp.gesture` says why.*
 

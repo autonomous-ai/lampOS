@@ -8,7 +8,7 @@ From a 15-line reflex to a program that lives on the lamp all day. Each folder h
 | 2 · Simple+ · a reflex with sound and light | [Clap twice for light](clap-light/README.md) | Two claps within an arm's length (or knocks on the desk beside it) switch the light, in your own colour. |
 | 3 · Intermediate · `lamp.move` | [A little dance](little-dance/README.md) | Music plays: it sways in time, a few bars, then listens. |
 | 4 · Intermediate · think fast | [See you](see-you/README.md) | You leave after a long sitting: it turns your way, one warm line. |
-| 5 · Advanced · think slow with the lamp's agent (OpenClaw) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
+| 5 · Advanced · think slow with the lamp's agent (OpenClaw or Hermes) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
 | 6 · Advanced · deploy: it runs on the lamp all day | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro that lives on the lamp: stretch, break, pride. |
 
 [Set up](../README.md#1-set-up), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
