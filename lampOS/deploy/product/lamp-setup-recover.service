@@ -16,6 +16,9 @@ User=root
 # On in the product (#5758, the first builder's yes 11 Nov): a lamp whose network is gone opens setup's
 # hotspot instead of needing a reset.
 Environment=LAMP_WIFI_RECOVERY=on
+# On in the product (Queue #9075, the person's ask, 4 Dec): a lost network never opens the hotspot; the lamp keeps
+# trying its saved network, and the hotspot opens only for the reset pinhole's short press (docs/setup.md).
+Environment=LAMP_WIFI_KEEP_TRYING=on
 # /run/lampos-setup-recover/on while it runs with its switch on: lamp-cloud reads it for system.info's recovery.
 RuntimeDirectory=lampos-setup-recover
 RuntimeDirectoryMode=0755
