@@ -1434,9 +1434,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // Said once, so a trial can tell the switch took.
     if let Some(gate) = who.as_ref().and_then(|who| who.mismatch.gate) {
         eprintln!(
-            "lamp-eyes: {} clear prints in a row under {} to the one held let them go; a print scored under {}, eyes under {} px apart, turned over {} deg or tilted over {} deg is not counted either way (LAMP_FACE_MISMATCH_LETS_GO)",
+            "lamp-eyes: {} clear prints in a row under {} to the one held let them go, or {} of any score from whole faces scored {} or more; a print scored under {}, eyes under {} px apart, turned over {} deg, tilted over {} deg or cut off at the picture's edge is not clear (LAMP_FACE_MISMATCH_LETS_GO)",
             gate.after,
             gate.below,
+            gate.after_any,
+            gate.least_any_score,
             gate.least_score,
             gate.least_eyes_px,
             gate.most_turned_deg,
