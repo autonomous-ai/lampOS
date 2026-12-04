@@ -134,9 +134,12 @@ with `StateDirectory=lampos-bridge`, mode 0700, and sets
 
 Bridge-bearing releases require updater level 14, since older compiled product
 lists do not include Bridge. Kit implementation lives under `dev/`: `bridge`,
-`mirror`, and this `product` lifecycle helper. Camera publication, Tasks'
-think/fast endpoint, and the skills helper are separate implementation cuts;
-they must use the shared Connect SDK check. Physical privacy, software mute,
+`mirror`, and this `product` lifecycle helper. Eyes now uses the shared check
+for live `camera/image` publication (#9511), with the explicit off-device
+`LAMP_EYES_CAMERA_IMAGE=on` override retained; this override does not enable
+Bridge. See [the camera stream](eyes.md#the-camera-stream-cameraimage-connect-sdk-9416-9511).
+Tasks' think/fast endpoint and the skills helper are separate implementation cuts
+and must use the shared Connect SDK check. Physical privacy, software mute,
 camera permits, and actuator safety remain authoritative. This lifecycle does
 not grant a camera permit or create a second camera owner.
 

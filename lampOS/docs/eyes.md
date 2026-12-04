@@ -240,7 +240,7 @@ sees" with what has and has not been shown of it.
   share of the picture's. `turned` is how far its nose is from the point
   between its eyes, in eye distances: about 0 for a face turned to the
   camera.
-- Without `--sight-file` (and without `LAMP_EYES_CAMERA_IMAGE=on`, "The
+- Without `--sight-file` (and with Connect SDK and `LAMP_EYES_CAMERA_IMAGE` off, "The
   camera stream" below) no frame is written anywhere, kept between looks
   or sent anywhere. With it, the newest frame and no other is kept in that
   one file ("What the model sees", below). A line in the journal every ten
@@ -2861,16 +2861,34 @@ the full seems read as before. With the switch off and no yes, no read
 runs, as before. Every other face, or no read, leaves it out: unknown,
 not away.
 
-### The camera stream: `camera/image` (`LAMP_EYES_CAMERA_IMAGE=on`, #9416)
+### The camera stream: `camera/image` (Connect SDK, #9416, #9511)
 
-So that any program on the lamp can follow what the camera sees, the way a
-ROS program follows an image topic, without opening the camera the eyes
-own: a new vision program, a recorder, or the developer kit's bridge (to
-come), which streams the file to a laptop as `camera/jpeg`. Off unless set, and no
-product unit sets it: a developer turns it on with a drop-in on the eyes'
-unit. It needs `LAMP_BUS=on` too (every eyes unit sets it); without the
-bus the journal says so once and nothing is written. Code:
-`crates/eyes/src/camera_image.rs`.
+Any program on the lamp can follow frame paths and metadata without opening
+the camera owned by Eyes. The app's existing **Connect SDK** developer choice
+turns this stream on through the shared `lamp_msgs::kit` reader from #9438.
+`LAMP_EYES_CAMERA_IMAGE=on` remains an explicit off-device opt-in; it is ORed
+with that choice. `LAMP_BUS=on` is also required (the product already sets it).
+Missing, invalid or untrusted developer flags mean Off. With both opt-ins Off
+at startup, there is no publisher or frame file created for this stream.
+Code: `crates/eyes/src/camera_image.rs` and `camera_image/stream.rs`.
+
+The running eyes check the choice every 250 ms of their loop, with no restart
+or extra worker. Switching Off closes the writer and removes its file; failed
+removal is retried every eyes turn, including between switch polls. The topic's
+last message can remain until its existing 2 s expiry, but its frame file is
+removed. The flag is also checked at the existing write, rename and publication
+boundaries, together with the camera grant. This choice never opens a camera
+that privacy or its current permission has closed. Failed bus initialization
+is retried at most four times a second, with one diagnostic until recovery.
+
+Target: with an already-producing camera, first-frame publication within
+500 ms of On; Off cleanup at the next 250 ms check, subject to the eyes loop
+and successful file removal. These are design bounds, not device measurements.
+A blocked camera/look can delay that loop. No cloud or inference work is added:
+the extra cost is bounded local flag reads and the existing JPEG file write.
+`camera/jpeg` remains independent: the bridge reads the sight file for that
+stream, so it does not require this metadata topic. See also the
+[Vietnamese note](vi/camera-image_vi.md).
 
 - **The file.** While the camera is open, its newest frame, as the camera
   made it (MJPEG, never decoded or encoded for this), replaces

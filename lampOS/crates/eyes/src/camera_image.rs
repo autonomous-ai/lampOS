@@ -1,6 +1,7 @@
 //! The camera stream for any program on the lamp, as a ROS image topic
-//! (`camera/image`, #9416): with `LAMP_EYES_CAMERA_IMAGE=on` and the bus on
-//! (`LAMP_BUS=on`); off unless set, and no product unit sets it.
+//! (`camera/image`, #9416): with Connect SDK developer mode or the explicit
+//! off-device `LAMP_EYES_CAMERA_IMAGE=on` opt-in, and `LAMP_BUS=on`.
+//! [`Stream`] follows the shared kit reader live; both opt-ins default Off.
 //!
 //! The eyes own the camera, and a frame is too large for a bus message
 //! (docs/bus.md, "A camera frame stays off the bus"), so the topic names a
@@ -25,6 +26,9 @@
 //! ended stays. A frame written in part, or not put in place, is removed
 //! from beside the file at once, and at a close; a removal that fails is
 //! tried again at every turn of the eyes until it works.
+mod stream;
+pub use stream::Stream;
+
 use crate::kept::Kept;
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::ImageRef;
