@@ -2,31 +2,35 @@
 
 ## Background
 
-Mirror is the lamp's browser page: a live body view, camera, microphone readings,
-topics and service calls. It uses the same bridge as `lm` and Python.
+Mirror shows the lamp live in your browser: body, camera, microphone, topics and services.
+It uses the same bridge as `lm` and Python.
 
-```console
-$ lm mirror
+```sh
+lm mirror
+```
+
+It prints:
+
+```text
 http://192.168.1.42:8765/
 ```
 
-Expected: your lamp's address and a browser opening it. If none opens, copy the address.
-`lm sim` shows a placeholder page: Mirror comes with a real lamp. To print the address only:
+On `lm sim`, it shows the simulated lamp. To print the address without opening a browser:
 
-```console
-$ lm mirror --no-open
+```sh
+lm mirror --no-open
+```
+
+It prints:
+
+```text
 http://192.168.1.42:8765/
 ```
 
-Find `demo/team` from lesson 4, publish another value from your terminal, and watch it
-change. Inspect `body/joint_states` and `light/drawn` beside the body and ring views.
-Stand the lamp before a gesture or gaze request; do not turn it by hand to test the drawing.
+Find `demo/team` from lesson 4. Publish a new value and watch it change.
+Don't turn the lamp by hand to test the body view.
+On a Mac, the browser needs Local Network permission too.
 
-A missing camera image or quiet topic does not by itself mean the connection failed.
-Run `lm doctor` to check the terminal's route. On macOS, your browser and terminal each
-need Local Network permission; either can work while the other is blocked.
+All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../reference/README.md).
 
-For all flags, see [the command reference](../../cli.md). For message fields, see
-[topics and services](../../reference/README.md).
-
-Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md)
+Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md); no lamp? [Part 3: Code your lamp](../01-connect.md)

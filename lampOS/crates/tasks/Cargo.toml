@@ -43,6 +43,9 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [dev-dependencies]
 tempfile = "3"
+# The direct path's tests against the real Hermes adapter and its scripted
+# API server (`lamp_agent_gateway::hermes::fake`).
+lamp-agent-gateway = { path = "../agent-gateway", features = ["test-fake"] }
 
 [[bin]]
 name = "lamp-tasks-harness-fixture"

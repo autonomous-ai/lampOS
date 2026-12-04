@@ -1,12 +1,20 @@
 # Think slow: an agent job from the developer bridge
 
-Verified locally on 2 December 2026; real lamp/model timing remains unmeasured.
+Updated 3 December 2026; real lamp/model timing remains unmeasured.
 
 Subscribe to `think/slow/events` before calling `think/slow` with one object:
 
 ```json
 {"task":"Check tomorrow’s weather"}
 ```
+
+`say` is an optional JSON boolean, default `false`. Omitted or false returns
+text/events without unsolicited Task news. To permit the lamp's normal spoken
+news, send `{"task":"Check tomorrow’s weather","say":true}`. This is an opt-in
+to the existing quiet/presence and other Task news gates, not a guarantee that
+speech will play. It never calls `voice/say` directly. The lamp's working pose
+and lights are unchanged. Null, strings and other non-boolean values are refused
+before admission, as are unknown fields.
 
 Admission errors use the bridge’s `serviceCallFailure` message.
 Successful admission returns `{"task_id":"42","store":"<32-hex store id>"}`. Match
@@ -38,7 +46,32 @@ The bridge reuses the lamp’s existing Tasks protocol: `status` on
 choice, not a remote computer or a separate dispatcher. The bridge runs as the
 same `lampos` user. `--run` relocates these sockets for local fixtures.
 There is no new slow socket, agent transport, credential read, Tasks mutation
-API, or change to `tasks/step` and `tasks/status` on the bus.
+operation, or change to `tasks/step` and `tasks/status` on the bus.
+
+The bridge prepares each new task with `no_news: !say` (TEAM-2, #9419). Tasks
+persists this immutable presentation choice and returns it in list/get-task
+metadata. When `no_news` is true, Voice skips unsolicited joined/checking/
+failure/completion and progress news: the program owns whether and when to say the result. Ordinary
+requests omit the flag (default false), retaining product task news. Stored
+answers, bridge events, on-demand reads and execution remain available.
+A completed text-only kit task can release the lamp's agent pane as soon as
+its final observation is stored, without the ordinary 60-second untold-answer wait.
+The lamp-owned task's agent may close then too; the answer remains readable,
+including after the next spoken task joins the pane. This does not mark speech
+as played, cancel working tasks or shorten ordinary spoken tasks' telling wait.
+The flag survives Tasks restart and remains set if the program disconnects;
+there is no unsolicited speech fallback. Existing tasks without it are not
+reclassified.
+A kit bridge can also run against an older product. Only an explicit `say:true`
+request may use the compatibility resend: the exact Tasks parser refusal
+(`bad_request`, `Send one bounded JSON object with recognized fields.`) permits
+one resend with `no_news` removed and the same guard/request ID. The refusal
+occurs before the task owner receives work. The bridge logs that requested
+product news may repeat. The legacy attempt is never retried, even on conflict
+or a lost reply; other errors and uncertain responses never trigger downgrade.
+For omitted/false `say`, that refusal fails admission without resending or
+confirming; update Tasks and Voice rather than silently starting a spoken job.
+Updated Tasks and Voice are both required for the text-only contract.
 
 Final words come from `get_task` → the exact newest `get_observation` →
 `get_task` again. Store, task, observation identity and digest must agree, and
@@ -47,7 +80,8 @@ the agent working again suppresses an earlier idle answer. Failed/stopped/
 needs-input observations never produce a finished answer. Missing or invalid
 proof is not replaced with bus step words.
 
-Only explicit revision conflicts retry with a fresh guard, at most three
+Apart from the single old-parser compatibility resend, only explicit revision
+conflicts retry with a fresh guard, at most three
 attempts per phase. A confirmation Tasks answers `uncertain` (its store’s
 receipt was late, so it may have committed) is sent again unchanged within
 those three, as Voice does, so Tasks gives back the original result if it
@@ -77,13 +111,19 @@ can be recovered from the newest Tasks observation while the watcher is alive.
 Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
-watchers. Developer mode owns the product listener; normal customer operation
-keeps the kit off. See the developer lifecycle and fast endpoint docs for their
-separate switches.
+watchers. The existing Connect SDK developer setting enables the kit listener
+on customer and developer lamps alike. See the shared developer lifecycle and
+fast endpoint docs for that same setting.
 
 ## Latency and verification
 
-The target for warm service admission is below 250 ms, measured from WebSocket
+Voice checks no-news metadata before every unsolicited offer, including fixed
+still-working beats. Each due beat reads get_task once using the existing
+1.5-second socket deadline on the progress reader; no worker or polling loop is
+added, and voice intake does not wait for that reader. Missing or mismatched
+metadata suppresses the beat. The explicit-speech older-parser fallback adds
+one prepare exchange with the existing 2 s deadline. The target for warm service
+admission remains below 250 ms, measured from WebSocket
 request to durable-confirmation response; agent execution is separate. Host
 fixtures measure first/repeated Unix admission and a full WebSocket call, with
 local fake Tasks sockets. They cover store changes, explicit conflicts, lost

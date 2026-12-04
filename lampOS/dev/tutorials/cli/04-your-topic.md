@@ -2,36 +2,66 @@
 
 ## Background
 
-Your program can add topics to the same bus. Use your own prefix, such as `demo/team`,
-and choose retained state (`--latest`) or a one-time event (the default).
+Add your own topics under a prefix of yours, such as `demo/team`.
+`--latest` keeps the last value for late listeners. Without it, a message is a one-time event.
 
-Open Mirror, then publish a value:
+Open Mirror, publish a value, then read it back:
 
-```console
-$ lm mirror
+```sh
+lm mirror
+```
+
+It prints:
+
+```text
 http://192.168.1.42:8765/
-$ lm pub demo/team '{"ready":true}' --latest
+```
+
+```sh
+lm pub demo/team '{"ready":true}' --latest
+```
+
+It prints:
+
+```text
 sent on demo/team
-$ lm echo demo/team --once --timeout 2 --json
+```
+
+```sh
+lm echo demo/team --once --timeout 2 --json
+```
+
+It prints:
+
+```text
 {"ready": true}
 ```
 
-Mirror's URL uses your lamp's address. Find `demo/team` in its topic list and watch
-`ready`. Publish `{"ready":false}` to the same topic to update it.
-`sent on` confirms transmission; the echo or Mirror checks what a listener receives.
+Find `demo/team` in Mirror's topic list.
 
-For an event, start `lm echo demo/team_event` in a second connected terminal first, then
-publish twice: the first makes the topic, and a listener may miss it.
+For an event, first run `lm echo demo/team_event` in a second terminal. It waits for the topic.
+Publish twice: the first publish makes the topic, and the listener may miss it.
 
-```console
-$ lm pub demo/team_event '{"button":"pressed"}'
-sent on demo/team_event
-$ lm pub demo/team_event '{"button":"pressed"}'
+```sh
+lm pub demo/team_event '{"button":"pressed"}'
+```
+
+It prints:
+
+```text
 sent on demo/team_event
 ```
 
-Expected in the listener: `button: pressed`, then `---`. Stop it with Ctrl-C.
-A client-created event topic leaves the list about 10 seconds after its last publisher
-leaves. A latest topic keeps its value after the publisher leaves; it is not disk storage.
+```sh
+lm pub demo/team_event '{"button":"pressed"}'
+```
+
+It prints:
+
+```text
+sent on demo/team_event
+```
+
+The listener prints `button: pressed`, then `---`. Ctrl-C stops it.
 
 Next → [Move and light](05-move-and-light.md)

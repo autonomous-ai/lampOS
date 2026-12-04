@@ -82,6 +82,7 @@ impl ActionServer {
                 "session",
                 "forget_sessions",
                 "cancel",
+                "stop",
                 "observe",
                 "claim_speech",
                 "ack_speech",

@@ -3,7 +3,7 @@
 ## Background
 
 `lamp.think_fast` asks the lamp's chat model for one quick answer, in the lamp's character.
-You get text back: nothing is spoken, and no tools are used.
+It returns text. With `say=True`, the lamp says it too.
 
 ## Before you start
 
@@ -33,8 +33,9 @@ with lamp.connect(timeout=5):
 Answer: Hello
 ```
 
-A real model may word it differently; `lm sim` always answers `Time for a short walk.`
-Add `persona=False` for a plain model answer. With think fast off, the call raises `ServiceError`.
-An answer takes about a second: keep it out of a loop that handles every message.
+On `lm sim` it prints `Answer: Time for a short walk.`
+Add `persona=False` for a plain model answer.
+`lm sim` answers at once. A lamp needs time for the model. Ask for light first with
+`lamp.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.
 
 Next → [Think slow](09-think-slow.md)

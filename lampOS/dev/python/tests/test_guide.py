@@ -41,27 +41,33 @@ def first_program() -> str:
     return found.group(1)
 
 
+FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
+
+
 def console_steps(page: Path) -> list[tuple[str, str, str]]:
-    """Each `$ command` in the page's console blocks: (how it is checked, command, its output)."""
-    steps: list[list[str]] = []
-    check, in_block = "", False
-    for line in page.read_text().splitlines():
-        stripped = line.strip()
-        if not in_block:
-            marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", stripped)
-            if marker:
-                check = marker.group(1)
-            elif stripped == "```console":
-                assert check, f"a console block in {page.name} says nothing of how it is checked"
-                in_block = True
+    """Each command in the page's checked ```sh blocks: (how it is checked, command, its output).
+
+    A checked block has `<!-- checked: fake -->` or `<!-- checked: read-only -->` on the line
+    before it. Its commands run in order, and the ```text block after its "It prints:" line, if
+    any, is its last command's output; so a reader copies an ```sh block and pastes it as it
+    stands, and sees which block is the answer."""
+    text = page.read_text()
+    fences = list(FENCE.finditer(text))
+    steps: list[tuple[str, str, str]] = []
+    for i, fence in enumerate(fences):
+        if fence.group(1) != "sh":
             continue
-        if stripped == "```":
-            in_block, check = False, ""
-        elif line.startswith("$ "):
-            steps.append([check, line[2:], ""])
-        else:
-            steps[-1][2] += line + "\n"
-    return [(check, command, output) for check, command, output in steps]
+        before = text[: fence.start()].rstrip().splitlines()
+        marker = re.fullmatch(r"<!-- checked: (fake|read-only) -->", before[-1].strip()) if before else None
+        after = fences[i + 1] if i + 1 < len(fences) else None
+        shown = after is not None and after.group(1) == "text" and text[fence.end():after.start()].strip() == "It prints:"
+        if not marker:
+            assert not shown, f"a command block with output in {page.name} says nothing of how it is checked"
+            continue
+        lines = [line for line in fence.group(2).splitlines() if line.strip()]
+        for j, line in enumerate(lines):
+            steps.append((marker.group(1), line, after.group(2) if shown and j == len(lines) - 1 else ""))
+    return steps
 
 
 def guide_bridge() -> tuple[FakeBridge, threading.Event]:
@@ -117,7 +123,38 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
     # Advance this pin with the guide only after that release's install has been verified.
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [line for block in blocks for line in block.splitlines() if line.startswith("pip install")]
-    assert lines == [_version.install_line("0.1.45")]
+    assert lines == [_version.install_line("0.1.51")]
+
+
+def test_every_output_block_says_it_is_what_the_command_prints():
+    # The owner, 3 Dec: an output block right under a command block looked like one more command.
+    # Each one now follows an "It prints:" line, on every page of the guide.
+    unlabelled = []
+    for page in sorted(GUIDE.parent.rglob("*.md")):
+        if "vendor" in page.parts:
+            continue
+        text = page.read_text()
+        fences = list(FENCE.finditer(text))
+        for block, after in zip(fences, fences[1:]):
+            if block.group(1) == "sh" and after.group(1) == "text" and not text[block.end():after.start()].strip():
+                unlabelled.append(f"{page.relative_to(GUIDE.parent)}: {block.group(2).splitlines()[-1]}")
+    assert not unlabelled, unlabelled
+
+
+def test_the_repository_front_page_is_this_start_page():
+    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the lamp's video.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
+    front = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(front)
+    page = (GUIDE.parents[2] / "README.md").read_text()
+    assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 lampOS/dev/root_readme.py"
+    # The banner: a GIF in the repository, which plays by itself.
+    assert page.startswith(f"![The lamp, moving and lighting up]({front.GIF})")
+    assert (GUIDE.parents[2] / front.GIF).stat().st_size < 10_000_000
+    for target in re.findall(r"\]\((lampOS/dev/[^)#]*)", page):
+        assert (GUIDE.parents[2] / target).exists(), target
 
 
 def test_every_console_block_says_how_it_is_checked():
@@ -222,6 +259,22 @@ def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monk
         bridge.close()
     assert str(ended.value.code).startswith("no hello: ")
     assert [service for service, _ in bridge.calls] == ["body/mood"]  # no hello
+
+
+def test_the_ideas_page_is_linked_once_and_names_only_what_the_lamp_has():
+    # The 4 Dec hackathon's 20 ideas (lampOS/dev/ideas.md): one line on the start page leads
+    # there; each idea's page or program to start from is in the kit, and each topic or service an
+    # idea names is one the reference lists, so no team starts from a name the lamp hasn't.
+    ideas = GUIDE.parent / "ideas.md"
+    assert GUIDE.read_text().count("](ideas.md)") == 1
+    text = ideas.read_text()
+    assert len(re.findall(r"^\d+\. \*\*", text, re.M)) == 20
+    for target in re.findall(r"\]\(([^)#\s]+)", text):
+        assert (ideas.parent / target).exists(), target
+    reference = GUIDE.parent / "reference"
+    listed = set(re.findall(r"^#{2,3} `([^`]+)`", (reference / "topics.md").read_text() + (reference / "services.md").read_text(), re.M))
+    named = set(re.findall(r"`([a-z0-9_]+(?:/[a-z0-9_]+)+)`", text))
+    assert named and named <= listed, sorted(named - listed)
 
 
 if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts

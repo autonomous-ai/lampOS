@@ -2,13 +2,12 @@
 
 ## Background
 
-`lamp.move` plays your own frames, in degrees from standing, and waits until the body says it is done.
-All zeros is standing; the body still keeps its own limits of reach and speed.
+`lamp.move` plays your frames and waits until the body is done.
+Frames are in degrees from standing. All zeros is standing.
 
 ## Before you start
 
-Finish [A reflex](05-reflex.md) and let its nod end. Stand the lamp fully (100% in the app) with
-clear space around it: a partly standing lamp drops moves.
+Finish [A reflex](05-reflex.md). Stand the lamp fully (100% in the app), with clear space around it.
 
 ## Turn three degrees and back
 
@@ -35,13 +34,9 @@ with lamp.connect(timeout=5):
 Body reported tutorial-turn complete
 ```
 
-- **A frame** is `[head pitch, head roll, base yaw, shoulder, elbow]`: positive pitch is up,
-  positive yaw is the lamp's right.
-- **A move** starts and ends at zero and lasts 1.5 to 10 seconds.
-- **The name** works like a filename: new frames under `tutorial-turn` replace the old ones.
-- **A drop** raises `ServiceError` with the body's reason; no answer in time raises `Timeout`.
-  Don't send it again by itself.
-
-`lamp.gesture("nod")` waits the same way for a named gesture.
+- **A frame** is `[head pitch, head roll, base yaw, shoulder, elbow]`. Positive pitch is up.
+  Positive yaw is the lamp's right.
+- **A move** starts and ends at all zeros, and lasts 1.5 to 10 seconds.
+- **The name** works like a filename: new frames under it replace the old move.
 
 Next → [Camera and microphone](07-camera-and-mic.md)

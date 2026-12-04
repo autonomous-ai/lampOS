@@ -88,6 +88,45 @@ pub fn second_wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG_SECOND)
 }
 
+/// `--region CN`: the lamp is placed in mainland China, as the backend's ping places a customer lamp there (lamp-cloud keeps the
+/// answer in `/var/lib/lampos-cloud/region`; the voice reads it once at its second route's start). `CN` is the one value the
+/// voice acts on (longer first-round limits), so it is the one taken.
+pub const FLAG_REGION: &str = "--region";
+
+/// The region given with `--region CN` or `--region=CN`: `Ok(None)` without the flag; an error, said before anything starts,
+/// for any other value, for no value, or for the flag without `--real-voice=second` (nothing else reads the region).
+pub fn region_wanted(args: &[String]) -> Result<Option<&'static str>, String> {
+    let equals = format!("{FLAG_REGION}=");
+    let given = args.iter().enumerate().find_map(|(at, arg)| {
+        if arg == FLAG_REGION {
+            Some(args.get(at + 1).map(String::as_str))
+        } else {
+            arg.strip_prefix(&equals).map(Some)
+        }
+    });
+    let Some(value) = given else {
+        return Ok(None);
+    };
+    if value != Some("CN") {
+        return Err(format!(
+            "{FLAG_REGION} takes CN (a lamp the backend places in mainland China), the one region the voice acts on; got {}",
+            value.map_or_else(|| "nothing".to_owned(), |value| format!("{value:?}"))
+        ));
+    }
+    if !second_wanted(args) {
+        return Err(format!(
+            "{FLAG_REGION} CN needs {FLAG_SECOND}: the region changes the second route's limits (the Live route has no standby to fall back to)"
+        ));
+    }
+    Ok(Some("CN"))
+}
+
+/// The region file the voice reads (`LAMP_REGION_FILE`, `DIR/voice/region`), written after the voice's folder is made new: a
+/// start or a restart makes the folder again and removes the file, so this runs after every preparation, before the voice starts.
+pub fn write_region(dir: &Path, region: &str) -> io::Result<()> {
+    write_private(&dir.join("voice"), "region", &format!("{region}\n")).map(|_| ())
+}
+
 /// Why the real voice is refused off Linux, said as one line. Not a claim that macOS has no
 /// lamp-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
 fn refused_off_linux() -> String {
@@ -3458,5 +3497,58 @@ mod tests {
         );
         assert_eq!(set[1].0, "LAMP_TASKS_NEEDS");
         assert_eq!(set.len(), TASKS_SWITCHES.len() + 3);
+    }
+
+    fn arguments(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    #[test]
+    fn region_cn_is_taken_with_the_second_route_in_either_spelling() {
+        for spelling in [
+            &["--real-voice=second", "--page-audio", "--region", "CN"][..],
+            &["--region=CN", "--real-voice=second", "--page-audio"][..],
+        ] {
+            assert_eq!(region_wanted(&arguments(spelling)), Ok(Some("CN")));
+        }
+        assert_eq!(
+            region_wanted(&arguments(&["--real-voice=second", "--page-audio"])),
+            Ok(None),
+            "no flag, no region"
+        );
+    }
+
+    #[test]
+    fn a_region_the_voice_does_not_act_on_is_refused_before_anything_starts() {
+        for refused in [
+            &["--real-voice=second", "--region", "VN"][..],
+            &["--real-voice=second", "--region", "cn"][..],
+            &["--real-voice=second", "--region"][..],
+            &["--real-voice=second", "--region="][..],
+            &["--region", "CN"][..],
+            &["--page-audio", "--region=CN"][..],
+            &["--real-voice", "--page-audio", "--region", "CN"][..],
+        ] {
+            let said = region_wanted(&arguments(refused)).expect_err(&format!("{refused:?}"));
+            assert!(said.contains("--region"), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_region_file_is_private_and_written_again_after_every_fresh_voice_folder() {
+        let dir = folder("region-file");
+        let voice = dir.join("voice");
+        fresh_voice_folder(&voice).unwrap();
+        write_region(&dir, "CN").unwrap();
+        let file = voice.join("region");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o600);
+        // A restart makes the folder new: the file is gone with it (what a kill-and-rewrite loop had to work around) and is
+        // written again, the same, by the next preparation.
+        fresh_voice_folder(&voice).unwrap();
+        assert!(!file.exists(), "a new folder keeps no region");
+        write_region(&dir, "CN").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

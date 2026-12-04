@@ -1,25 +1,56 @@
 # Focus buddy
 
-**Level 6 · Advanced · deploy: it runs on the lamp all day** · `focus-buddy/main.py`, 147 lines
+**Level 6 · Advanced · deploy** · `focus-buddy/main.py`, 147 lines
 
 ## What you'll see the lamp do
 
-Sit down and settle: its light softens a moment, once. After 25 minutes it stretches itself, looking up, and its light lifts a moment: your cue for a break. Take one and come back: a small, proud wiggle and a warm glow. It never speaks, and never nags: no break taken, it lets it be.
+Sit down: after 2 minutes its light softens a moment. After 25 minutes of focus it stretches and its light lifts: time for a break. Come back from the break: a small, proud wiggle and a warm glow. It never speaks or nags.
 
 ## Features it uses
 
-`lm deploy`, `lm apps`, `lm logs -f`, `lm stop`, `lm rm`; topics of its own (`focus/state` it tells, `focus/start` it takes, checked); `room/activity`, `lamp.light` (a level under or over your light for a few seconds, given back by itself), moves asked as a skill's with `lamp.move` (waited for; a drop is said, with why).
+`lm deploy`, `lm apps`, `lm logs -f`, `lm stop`, `lm rm`; its own topics `focus/state` and `focus/start`; `room/activity`, `lamp.light`, `lamp.move`.
 
 ## Run it
 
+From the repository root, put it on the lamp and follow its log. Ctrl-C stops following, not the program.
+
 ```sh
-export LAMP=lamp-xxxx.local
-# From the repository root:
 lm deploy lampOS/dev/showcase/focus-buddy && lm apps && lm logs focus-buddy -f
-lm pub focus/start '{"minutes": 25}'      # a round now
-lm echo focus/state                         # what it is doing
-lm stop focus-buddy; lm rm focus-buddy
 ```
+
+In another terminal (venv on, same `LAMP`), start a round now and watch its state:
+
+```sh
+lm pub focus/start '{"minutes": 25}'
+lm echo focus/state
+```
+
+To stop it and take it off the lamp:
+
+```sh
+lm stop focus-buddy
+lm rm focus-buddy
+```
+
+On `lm sim`, try a six-second round:
+
+```sh
+lm pub focus/start '{"minutes": 0.1}'
+```
+
+At `break time`, say you have left:
+
+```sh
+lm pub room/presence '{"someone": false}' --latest
+```
+
+Wait two minutes for `on break`. Then return:
+
+```sh
+lm pub room/presence '{"someone": true}' --latest
+```
+
+The simulator repeats the latest presence. After a few seconds, the program starts a new round.
 
 ## The code
 
@@ -175,13 +206,11 @@ sys.exit(3)                                               # the lamp starts a de
 
 ## How it works
 
-1. A small state machine over `room/activity`: away, settling (2 min), focus (25), break time, on break, back.
-2. Each change goes on its own topic `focus/state` (Mirror and `lm echo` show it); `focus/start` starts a round from your laptop: 0.1 to 180 minutes, the newest asked wins, anything else is said and let go.
-3. Deployed, the lamp runs it supervised (started again if it ends), and its prints are what `lm logs` shows. When the connection to the lamp is lost (the bridge restarting, the network gone), it says so and ends with exit code 3: started again, not left running blind. Ctrl-C ends it quietly.
+- A state machine over `room/activity`: away, settling (2 min), focus (25), break time, on break, back.
+- Each change goes out on `focus/state`. `focus/start` starts a round of 0.1 to 180 minutes.
+- Deployed, the lamp restarts it when it ends. A lost connection ends it with exit code 3. `lm logs` shows its prints.
 
 ## Try changing
 
-- Longer rounds: `FOCUS_MIN = 50` (default 25). A break counts once you've been away `BREAK_MIN` minutes (default 2): the lamp doesn't time your break, it waits for you to come back.
-- Tell another program: a second program that listens to `focus/state` and keeps your day's count.
-
-Its tests, on the kit's fake bridge: `../tests/test_focus_buddy.py` (`pytest tests` in the showcase folder).
+- Longer rounds: `FOCUS_MIN = 50`. A break counts after `BREAK_MIN` minutes away (default 2).
+- A second program that counts your day's rounds from `focus/state`.

@@ -2,13 +2,12 @@
 
 ## Background
 
-Your program reaches the lamp through its bridge, as `lm` and Mirror do.
-`lamp.connect()` opens the connection; `LAMP` says which lamp.
+`lamp.connect()` connects your program to the lamp's bridge.
+`LAMP` names the lamp.
 
 ## Before you start
 
-[Set up](../README.md#1-set-up) as the start page says. Keep that environment active and `LAMP`
-set in each terminal. The package is `lampos-kit`; you import it as `lamp`.
+[Set up](../README.md#1-set-up). Keep its environment active and `LAMP` set in this terminal.
 
 ## Your first program
 
@@ -32,7 +31,5 @@ Topics: <topic count>
 Services: <service count>
 Closed
 ```
-
-Counts vary by lamp. `Connected` means the bridge answered, not that every sensor works.
 
 Next → [Topics](02-topics.md)
