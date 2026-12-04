@@ -4618,6 +4618,18 @@ row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
 such run was 4 on five recordings; the live session's third fake, missed
 by the clear rule at 0.87, ran 13.
 
+**`LAMP_FACE_STRICT_MATCH=on`** (off unless set; switches.md): a check
+names someone only at a likeness of 0.45 or more (`identity::STRICT_SAME`,
+`identity::Bars::STRICT`), not 0.363, and a miss still like the one held
+needs 0.36 (`identity::STRICT_HOLD`): the hold's bar without the sticky
+hold (`Held::holds_at`) and LAMP_FACE_MISMATCH_LETS_GO's bar
+(`identity::Gate::of`). T7's rematch, the sticky hold, the gap's
+same-face check, remembering and the faces from photos keep today's
+values. Read once at start (`identity::strict_on`) and said in the
+journal when on. Checked on the replay of a held-out exam recording
+([vision-eval.md](vision-eval.md), "The strict match switch"); not yet on
+a lamp.
+
 `lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
 steps on a laptop, in the loop's order: decode, detect, the passing ids
 (`bus_out::Ids`) and the sitter's judge as `BusOut::saw` keeps them, the
