@@ -502,8 +502,9 @@ export class Lamp {
     // Whether the lamp sends this app the model's tool calls (`app.call`): an app socket's hello says `tools: true` only
     // with LAMP_APP_TOOLS on (#8406); false otherwise, and from a lamp built before it.
     this.tools = hello.tools === true;
-    // This connection's client id, the one lamp-control names its `app/<id>/` bus topics with: a pairing's own id
-    // (set by `connect`), an app's or a run's as the lamp makes it from its name; null for the local agent.
+    // This connection's client id, the one lamp-control names its `app/<id>/` bus topics with: as hello says it (a
+    // lamp since 4 Dec says it for every connection); from a lamp whose hello says none, a pairing's own id (set by
+    // `connect`), an app's or a run's by lamp-control's rule for its name, else null (the local agent).
     this.clientId = hello.client ?? (this.app !== null ? appClient(this.app) : this.run !== null ? runClient(this.run) : null);
     this.nextId = 1;
     // The hand this connection's head follows, if any (`followHand`).

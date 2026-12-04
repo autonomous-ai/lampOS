@@ -176,8 +176,8 @@ export class Ros {
   get closed() { return this.gone !== null || this.closing; }
   get serverInfo() { return this.info; }
   // This connection's client id (`c_` and 16 hex): what the lamp names its own topics with, so `app/${ros.clientId}/...`
-  // is this program's. A pairing's own id, an app's or a skill run's as the lamp makes it; null where the SDK can't know
-  // it (the local agent, or a bridge reached without the door).
+  // is this program's. As the lamp's hello says it; from an older lamp, a pairing's own id or an app's or a skill run's
+  // by lamp-control's rule; null where neither says (the local agent on an older lamp).
   get clientId() { return this.lamp?.clientId ?? null; }
   get protocol() { return wire.SUBPROTOCOL; }
 

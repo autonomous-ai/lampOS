@@ -307,8 +307,9 @@ class Lamp:
     @property
     def client_id(self) -> str | None:
         """This connection's client id (``c_`` and 16 hex): what the lamp names its own topics with, so
-        ``f"app/{lamp.client_id}/..."`` is this program's. A pairing's own id, or an app's as the lamp makes it from
-        its name; None where it can't be known (a bridge reached without the door, ``connect(host)``)."""
+        ``f"app/{lamp.client_id}/..."`` is this program's. As the lamp's hello says it; from an older lamp whose hello
+        says none, a pairing's own id or an app's by lamp-control's rule for its name; None for a bridge reached
+        without the door (``connect(host)``)."""
         return self._client_id
 
     @property

@@ -457,7 +457,7 @@ export class FakeLamp {
   // no `done` follows them.
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
-  constructor({ code = '12345678', grants = ['body', 'light', 'speak', 'bus'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
+  constructor({ code = '12345678', grants = ['body', 'light', 'speak', 'bus'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, saysClient = true, panelRateS = 60, storeApps = true, appsHelper = true, ros = {} } = {}) {
     // The kit-style bus bridge a paired connection switches to with op `ros` (src/ros/fake.js): `fake.ros.publish`, `.service`, `.calls`.
     this.ros = new RosBridge(ros);
     this.ros.command('light/request', (message, { ws }) => this.lightClaim(ws, message));
@@ -477,6 +477,10 @@ export class FakeLamp {
     // and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as the voice would
     // be told it (`{ result }`, or `{ error }` with the app's words or the lamp's).
     this.appTools = appTools;
+    // `saysClient`: hello's ok says the connection's own client id, as lamp-control does since 4 Dec (a pairing's, an
+    // app's, a run's); false is a lamp before it, which says none; a string is said instead (a test's own id, to show a
+    // client takes the lamp's word over its own rule).
+    this.saysClient = saysClient;
     this.appCalls = new Map();
     this.appAnswers = new Map();
     this.callN = 0;
@@ -1288,8 +1292,14 @@ export class FakeLamp {
       return null;
     }
     const limits = this.motionDone ? { ...LIMITS, motion_done: true } : LIMITS;
-    this.ok(ws, request.id, { lamp: { ...this.lamp, ...(this.build === null ? {} : { build: this.build }) }, grants: paired.grants, limits });
+    this.ok(ws, request.id, { ...this.saidClient(request.client), lamp: { ...this.lamp, ...(this.build === null ? {} : { build: this.build }) }, grants: paired.grants, limits });
     return request.client;
+  }
+
+  // hello's `client` field, as `saysClient` has it: the connection's own id, none, or a test's.
+  saidClient(client) {
+    if (this.saysClient === false) return {};
+    return { client: this.saysClient === true ? client : String(this.saysClient) };
   }
 
   // A hello on an app's socket (#7415): client c_0 and a zero signature, as the agent socket's, and no token; the app
@@ -1304,7 +1314,7 @@ export class FakeLamp {
     const client = doorClient(`app:${this.appName}`);
     this.clients.set(client, { key: Buffer.alloc(0), name: `app ${this.appName}`, grants: [...this.appGrants] });
     const limits = this.motionDone ? { ...LIMITS, motion_done: true } : LIMITS;
-    this.ok(ws, request.id, { lamp: this.lamp, grants: [...this.appGrants], limits, app: this.appName, version: this.appVersion, ...(this.appTools ? { tools: true } : {}) });
+    this.ok(ws, request.id, { ...this.saidClient(client), lamp: this.lamp, grants: [...this.appGrants], limits, app: this.appName, version: this.appVersion, ...(this.appTools ? { tools: true } : {}) });
     return client;
   }
 
@@ -1331,7 +1341,7 @@ export class FakeLamp {
     const client = doorClient(`skill-run:${held.run}`);
     this.clients.set(client, { key: Buffer.alloc(0), name: `skill (run ${held.run})`, grants: held.grants });
     const limits = this.motionDone ? { ...LIMITS, motion_done: true } : LIMITS;
-    this.ok(ws, request.id, { lamp: this.lamp, grants: held.grants, limits, run: held.run, skill: held.skill });
+    this.ok(ws, request.id, { ...this.saidClient(client), lamp: this.lamp, grants: held.grants, limits, run: held.run, skill: held.skill });
     return client;
   }
 

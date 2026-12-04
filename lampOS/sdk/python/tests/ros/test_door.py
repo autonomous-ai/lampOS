@@ -454,3 +454,43 @@ def test_ros_an_apps_client_id_is_lamp_controls_for_its_name(tmp_path):
                 await asyncio.to_thread(conn.close)
 
     run(go())
+
+
+_SAID = "c_00000000000000aa"  # a test's own id, said by the fake's hello, to show whose word is taken
+
+
+def test_ros_client_id_is_what_hello_says_first(tmp_path):
+    """The lamp's hello says the connection's id (lamp-control since 4 Dec): taken over the SDK's own rule."""
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"], app=True, app_grants=["bus"], says_client=_SAID) as fake:
+            ring = await _paired_keyring(fake, tmp_path)
+            paired = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+            app = await asyncio.to_thread(door.open_app, fake.app_path)
+            try:
+                assert paired.client_id == _SAID
+                assert app.client_id == _SAID
+            finally:
+                await asyncio.to_thread(paired.close)
+                await asyncio.to_thread(app.close)
+
+    run(go())
+
+
+def test_ros_client_id_from_a_lamp_whose_hello_says_none_is_the_rule(tmp_path):
+    """A lamp before 4 Dec says no client: a pairing's own id, and lamp-control's rule for an app's name."""
+    from lampos.client import app_client
+
+    async def go():
+        async with FakeLamp(ros=True, grants=["bus"], app=True, app_grants=["bus"], says_client=False) as fake:
+            ring, me = await _pairing(fake, tmp_path)
+            paired = await asyncio.to_thread(door.open_door, None, host=fake.host, port=fake.port, keyring=ring)
+            app = await asyncio.to_thread(door.open_app, fake.app_path)
+            try:
+                assert paired.client_id == me
+                assert app.client_id == app_client("fake-app")
+            finally:
+                await asyncio.to_thread(paired.close)
+                await asyncio.to_thread(app.close)
+
+    run(go())

@@ -62,3 +62,35 @@ test('a skill run\'s lamp.clientId is lamp-control\'s id for the run', async (t)
   assert.equal(lamp.run, 'run-7');
   assert.equal(lamp.clientId, runClient('run-7'));
 });
+
+// The lamp's hello says the id (lamp-control since 4 Dec): taken first, over the SDK's own rule. A test's own id, said by
+// the fake, shows whose word it is.
+const SAID = 'c_00000000000000aa';
+
+test('hello\'s client is taken first: a pairing, an app and a run each get the id the lamp said', async (t) => {
+  const fake = await FakeLamp.start({ app: true, local: true, saysClient: SAID });
+  t.after(() => fake.stop());
+  assert.equal((await fake.connect()).clientId, SAID);
+  const app = await Lamp.connectApp({ path: fake.appPath });
+  t.after(() => app.close());
+  assert.equal(app.clientId, SAID);
+  const run = await Lamp.local(fake.mintToken(['speak'], 'run-8'), { path: fake.localPath });
+  t.after(() => run.close());
+  assert.equal(run.clientId, SAID);
+});
+
+test('a lamp whose hello says no client (before 4 Dec): the pairing\'s own id, and lamp-control\'s rule for an app and a run', async (t) => {
+  const fake = await FakeLamp.start({ app: true, local: true, saysClient: false, appGrants: ['speak', 'bus'] });
+  t.after(() => fake.stop());
+  const ros = await fake.connectRos();
+  t.after(() => ros.close());
+  assert.equal(ros.clientId, [...fake.clients.keys()].at(-1));
+  const app = await Lamp.connectApp({ path: fake.appPath });
+  assert.equal(app.clientId, appClient('fake-app'));
+  const appRos = await connect(app);
+  t.after(() => appRos.close());
+  assert.equal(appRos.clientId, appClient('fake-app'));
+  const run = await Lamp.local(fake.mintToken(['speak'], 'run-9'), { path: fake.localPath });
+  t.after(() => run.close());
+  assert.equal(run.clientId, runClient('run-9'));
+});

@@ -787,6 +787,7 @@ class FakeLamp:
         apps_helper: bool = True,
         ros: bool = False,
         ros_namespace: bool = True,
+        says_client: bool | str = True,
     ):
         # `app`: also serve an installed app's socket (a unix socket, `app_path`, what LAMP_APP_SOCKET names on the lamp)
         # for `Lamp.connect_app`: no token and no key, the kernel's word on who connects is the trust, so a connection
@@ -801,6 +802,10 @@ class FakeLamp:
         # `app.call`, and `app.answer` is taken (refused `off` without it). The calls in flight, and each call's end as
         # the voice would be told it (`{"result": ...}`, or `{"error": ...}` with the app's words or the lamp's).
         self.app_tools = app_tools
+        # `says_client`: hello's ok says the connection's own client id, as lamp-control does since 4 Dec (a pairing's,
+        # an app's, a run's); False is a lamp before it, which says none; a string is said instead (a test's own id,
+        # to show a client takes the lamp's word over its own rule).
+        self.says_client = says_client
         self.app_calls: dict[str, dict[str, Any]] = {}
         self.app_answers: dict[str, dict[str, Any]] = {}
         self._call_n = 0
@@ -1603,8 +1608,14 @@ class FakeLamp:
             await ws.close()
             return None
         limits = {**LIMITS, "motion_done": True} if self.motion_done else LIMITS
-        await self._ok(ws, request["id"], lamp=self._lamp_known(), grants=paired["grants"], limits=limits)
+        await self._ok(ws, request["id"], lamp=self._lamp_known(), grants=paired["grants"], limits=limits, **self._said_client(request["client"]))
         return request["client"]
+
+    def _said_client(self, client: str) -> dict[str, str]:
+        """hello's `client` field, as `says_client` has it: the connection's own id, none, or a test's."""
+        if self.says_client is False:
+            return {}
+        return {"client": client if self.says_client is True else str(self.says_client)}
 
     async def _hello_app(self, ws, request: dict) -> str | None:
         """A hello on an app's socket (#7415): client c_0 and a zero signature, as the agent socket's, and no token;
@@ -1620,7 +1631,7 @@ class FakeLamp:
         said: dict[str, Any] = {"app": self.app_name, "version": self.app_version}
         if self.app_tools:
             said["tools"] = True
-        await self._ok(ws, request["id"], lamp=self.lamp, grants=list(self.app_grants), limits=limits, **said)
+        await self._ok(ws, request["id"], lamp=self.lamp, grants=list(self.app_grants), limits=limits, **said, **self._said_client(client))
         return client
 
     async def _hello_token(self, ws, request: dict) -> str | None:
@@ -1643,7 +1654,7 @@ class FakeLamp:
         client = _door_client(f"skill-run:{held['run']}")
         self.clients[client] = {"key": b"", "name": f"skill (run {held['run']})", "grants": held["grants"]}
         limits = {**LIMITS, "motion_done": True} if self.motion_done else LIMITS
-        await self._ok(ws, request["id"], lamp=self.lamp, grants=held["grants"], limits=limits, run=held["run"], skill=held["skill"])
+        await self._ok(ws, request["id"], lamp=self.lamp, grants=held["grants"], limits=limits, run=held["run"], skill=held["skill"], **self._said_client(client))
         return client
 
     # The grant each event and state needs, as lamp-control's own (#3736).
