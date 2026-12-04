@@ -8,6 +8,7 @@
 //! `LAMP_NPU=on`.
 pub mod apps;
 pub mod engine;
+pub mod faces;
 pub mod head;
 pub mod image;
 pub mod model;
