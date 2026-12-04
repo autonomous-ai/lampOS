@@ -22,21 +22,74 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// The lamp's quiet hours, 22:00 to 07:00 local (`docs/control.md`,
-/// "Limits, rates and quiet hours"): the one definition every part that
-/// holds a computer to them reads (Fourteen and Nine on #3504), until the
-/// app has an owner's setting.
+/// The window the app offers when the owner turns quiet hours on, 22:00 to
+/// 07:00 local (`docs/control.md`, "Limits, rates and quiet hours"). It is
+/// no longer kept by default: the lamp's quiet hours are off unless the
+/// owner sets them in the app ([`QUIET_HOURS_FILE`]).
 pub const QUIET_FROM_MINUTE: u16 = 22 * 60;
 pub const QUIET_TO_MINUTE: u16 = 7 * 60;
 
-/// Whether the local `minute_of_day` (0 to 1439) is in the quiet hours.
+/// The owner's quiet hours, set in the app (`quiet.set`, kept by setup's
+/// change helper): one line, `HH:MM-HH:MM`, root's, 0644, there only while
+/// they are on. Absent, or anything else, and the lamp has none. A reset
+/// wipes it.
+pub const QUIET_HOURS_FILE: &str = "/etc/lampOS/setup/quiet-hours";
+
+/// The most a kept window's file is read: one short line.
+const QUIET_FILE_MOST: u64 = 64;
+
+/// The owner's quiet hours kept in `path`: the window while they are on,
+/// none while off (no file) and for a file that does not hold one window.
+pub fn quiet_window_in(path: &Path) -> Option<QuietWindow> {
+    let mut text = String::new();
+    File::open(path)
+        .and_then(|file| file.take(QUIET_FILE_MOST).read_to_string(&mut text))
+        .ok()?;
+    QuietWindow::parse(&text).ok().flatten()
+}
+
+std::thread_local! {
+    /// A test's own setting for this thread ([`hold_quiet_window`]).
+    static HELD: std::cell::Cell<Option<Option<QuietWindow>>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// The lamp's quiet hours now: the owner's setting ([`QUIET_HOURS_FILE`]),
+/// read again at each call so a change in the app counts at once, with no
+/// restart; none (off) unless set.
+pub fn quiet_window() -> Option<QuietWindow> {
+    HELD.with(std::cell::Cell::get)
+        .unwrap_or_else(|| quiet_window_in(Path::new(QUIET_HOURS_FILE)))
+}
+
+/// Whether the local `minute_of_day` (0 to 1439) is in the lamp's quiet
+/// hours: never while the owner has none set (the default).
 pub fn quiet_hours(minute_of_day: u16) -> bool {
-    QuietWindow::DEFAULT.contains(minute_of_day)
+    quiet_window().is_some_and(|window| window.contains(minute_of_day))
+}
+
+/// For tests: this thread reads `window` as the owner's setting until the
+/// returned guard is dropped, whatever the lamp's file holds.
+#[doc(hidden)]
+pub fn hold_quiet_window(window: Option<QuietWindow>) -> HeldQuietWindow {
+    let before = HELD.with(|held| held.replace(Some(window)));
+    HeldQuietWindow(before)
+}
+
+/// [`hold_quiet_window`]'s guard: dropped, the thread reads as before.
+#[doc(hidden)]
+pub struct HeldQuietWindow(Option<Option<QuietWindow>>);
+
+impl Drop for HeldQuietWindow {
+    fn drop(&mut self) {
+        HELD.with(|held| held.set(self.0));
+    }
 }
 
 /// A lamp's own quiet hours, local minutes from `from` up to `to`, across
-/// midnight when `to` comes first: lamp-control's `--quiet-hours`, read
-/// once at its start. [`QuietWindow::DEFAULT`] is the one above.
+/// midnight when `to` comes first: the owner's setting ([`quiet_window`])
+/// and lamp-control's `--quiet-hours`. [`QuietWindow::DEFAULT`] is the one
+/// the app offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuietWindow {
     pub from: u16,
@@ -56,6 +109,21 @@ impl QuietWindow {
         } else {
             !(self.to..self.from).contains(&minute_of_day)
         }
+    }
+
+    /// The window as [`QuietWindow::parse`] reads it, `HH:MM-HH:MM`.
+    pub fn setting(&self) -> String {
+        format!("{}-{}", hhmm(self.from), hhmm(self.to))
+    }
+
+    /// Its start, `HH:MM`.
+    pub fn from_hhmm(&self) -> String {
+        hhmm(self.from)
+    }
+
+    /// Its end, `HH:MM`.
+    pub fn to_hhmm(&self) -> String {
+        hhmm(self.to)
     }
 
     /// `HH:MM-HH:MM` as a window, or `off` as none; anything else, or a
@@ -94,9 +162,13 @@ impl QuietWindow {
 impl std::fmt::Display for QuietWindow {
     /// "22:00 to 07:00".
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let hhmm = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
         write!(f, "{} to {}", hhmm(self.from), hhmm(self.to))
     }
+}
+
+/// A local minute of the day as `HH:MM`.
+fn hhmm(minute: u16) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
 /// The system's zone file, or a link to one.

@@ -7514,14 +7514,18 @@ impl lamp_skills::service_read::Room for LampRoom {
             .flatten()
             .and_then(|message| message.parse::<Pause>().ok())
             .is_some_and(|pause| pause.paused);
-        // The lamp's quiet hours and the skill's own; not known, quiet.
-        let quiet = self.local_time.as_ref().is_none_or(|local| {
-            let minute = local.minute_of_day(now_ms);
-            lamp_local_time::quiet_hours(minute)
-                || self.quiet.is_some_and(|(from, to)| {
-                    lamp_local_time::QuietWindow { from, to }.contains(minute)
-                })
-        });
+        // The lamp's quiet hours (the owner's setting, off unless set) and
+        // the skill's own; the time not known, quiet while either is set.
+        let quiet = self.local_time.as_ref().map_or_else(
+            || lamp_local_time::quiet_window().is_some() || self.quiet.is_some(),
+            |local| {
+                let minute = local.minute_of_day(now_ms);
+                lamp_local_time::quiet_hours(minute)
+                    || self.quiet.is_some_and(|(from, to)| {
+                        lamp_local_time::QuietWindow { from, to }.contains(minute)
+                    })
+            },
+        );
         let quiet = lamp_voice::told_when_asked::quiet_holds(quiet, self.quiet_lifted, now_ms);
         lamp_skills::service_read::Seen {
             owner_known: self.owner.is_some() && self.known_file.is_some(),

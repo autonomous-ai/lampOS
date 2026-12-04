@@ -465,16 +465,13 @@ impl Quiet {
 
     /// Why a skill run's say or sound is refused at `wall_s`, if it is
     /// (#7625): the lamp's quiet hours exactly as lamp-skills and the told
-    /// path read them (`lamp_local_time::quiet_hours`, today
-    /// [`lamp_local_time::QuietWindow::DEFAULT`]; no owner's setting yet),
-    /// never a window of lamp-control's own, nor the paired computers'
-    /// `--quiet-hours`.
+    /// path read them (`lamp_local_time::quiet_window`, the owner's setting
+    /// from the app, off unless set: never refused then), never a window of
+    /// lamp-control's own, nor the paired computers' `--quiet-hours`.
     fn refuses_run(&mut self, client: &str, wall_s: u64) -> Option<String> {
-        let label = format!(
-            "{} local, a skill's run",
-            lamp_local_time::QuietWindow::DEFAULT
-        );
-        self.refuses_in(client, wall_s, &label, lamp_local_time::quiet_hours)
+        let window = lamp_local_time::quiet_window()?;
+        let label = format!("{window} local, a skill's run");
+        self.refuses_in(client, wall_s, &label, |minute| window.contains(minute))
     }
 
     /// Why `client`'s say or sound is refused at `wall_s` by the quiet
@@ -689,7 +686,7 @@ impl Door {
     /// runs are held, else this lamp's setting for computers.
     fn run_quiet_window(&self) -> Option<lamp_local_time::QuietWindow> {
         if self.quiet_runs {
-            Some(lamp_local_time::QuietWindow::DEFAULT)
+            lamp_local_time::quiet_window()
         } else {
             self.quiet.as_ref().and_then(|quiet| quiet.window)
         }
@@ -3604,9 +3601,13 @@ mod tests {
     /// computers. A run's say, sound and turn meet the lamp's quiet hours
     /// whatever the computers' setting, and while the lamp's time is
     /// unknown; by day they go; a paired computer is as before; and with
-    /// `LAMP_CONTROL_QUIET_RUNS=off` a run is as before too.
+    /// `LAMP_CONTROL_QUIET_RUNS=off` a run is as before too. The lamp's
+    /// quiet hours are the owner's setting: here 22:00 to 07:00, held for
+    /// this test's thread.
     #[test]
     fn a_skill_runs_say_is_held_in_the_lamps_quiet_hours_and_a_computers_is_not() {
+        let _owner =
+            lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow::DEFAULT));
         let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
         const MIDNIGHT_UTC: u64 = 1_793_145_600;
         let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
@@ -3696,6 +3697,53 @@ mod tests {
             .with_quiet_runs(false);
         assert_eq!(
             reply(&door.handle(&mut session, say, &mut fake, 2 * S, at(23)))["ok"],
+            true
+        );
+    }
+
+    /// The owner's quiet hours off (the default, nothing set in the app): a
+    /// skill's run says it at any hour, and with the lamp's time unknown;
+    /// its hello says "off".
+    #[test]
+    fn a_skill_runs_say_goes_at_night_while_the_owner_has_no_quiet_hours() {
+        let _owner = lamp_local_time::hold_quiet_window(None);
+        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        const MIDNIGHT_UTC: u64 = 1_793_145_600;
+        let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
+        let say = r#"{"id":3,"op":"say","text":"Here is your plan."}"#;
+        let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
+        let mut door = door
+            .with_quiet_hours(Quiet::new(Some(utc7)))
+            .with_quiet_runs(true);
+        for (n, hour) in [22u64, 23, 0, 3, 6, 12].into_iter().enumerate() {
+            let said = door.handle(
+                &mut session,
+                say,
+                &mut fake,
+                (2 + 70 * n as u64) * S,
+                at(hour),
+            );
+            assert_eq!(reply(&said)["ok"], true, "{hour}: {said:?}");
+        }
+        let unknown = door.handle(&mut session, say, &mut fake, 500 * S, 1_000);
+        assert_eq!(reply(&unknown)["ok"], true, "{unknown:?}");
+        let held =
+            Door::new("lamp-75c9", "Lamp", PIN, Clients::default(), None).with_quiet_runs(true);
+        assert_eq!(held.run_quiet_window(), None);
+        // Set in the app, 13:00 to 14:00: the run is held then, and said
+        // that window.
+        let _owner = lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow {
+            from: 780,
+            to: 840,
+        }));
+        let refused = door.handle(&mut session, say, &mut fake, 600 * S, at(13));
+        assert_eq!(code_of(&refused), Some("quiet_hours"));
+        assert_eq!(
+            reply(&refused)["error"]["why"],
+            "quiet hours: 13:00 to 14:00 local, a skill's run"
+        );
+        assert_eq!(
+            reply(&door.handle(&mut session, say, &mut fake, 700 * S, at(23)))["ok"],
             true
         );
     }

@@ -174,6 +174,10 @@ pub enum Change {
     /// The owner's Auto update (#8769): on removes the off mark, off writes
     /// it. Nothing restarts: lamp-update reads it at its next round.
     AutoUpdate(bool),
+    /// The owner's quiet hours from the app: a window kept, or `None` for
+    /// off, the file removed. Nothing restarts: every part reads it at
+    /// each check (`lamp_local_time::quiet_window`).
+    QuietHours(Option<lamp_local_time::QuietWindow>),
     /// The owner's chosen voice's name; `None` goes back to the default.
     Voice(Option<String>),
     /// The owner's words for the character; `None` clears them, and the
@@ -240,6 +244,18 @@ pub fn privacy_light_refused(
 
 /// The privacy light's refusal for a look it does not know.
 pub const PRIVACY_LIGHT_REFUSED: &str = "look must be red, dim or off";
+
+/// The quiet hours' refusal for anything but a window or `off`.
+pub const QUIET_HOURS_REFUSED: &str =
+    "quiet_hours must be HH:MM-HH:MM with two different times, such as 22:00-07:00, or off";
+
+/// The owner's quiet hours as the app reads them, `{"on", "from", "to"}`:
+/// off says the window the app offers (22:00 to 07:00), so a switch turned
+/// on starts there.
+pub fn quiet_hours_data(window: Option<lamp_local_time::QuietWindow>) -> Value {
+    let shown = window.unwrap_or(lamp_local_time::QuietWindow::DEFAULT);
+    json!({"on": window.is_some(), "from": shown.from_hhmm(), "to": shown.to_hhmm()})
+}
 
 /// A desk noticing yes whose `request_id` is not above the mark: sent
 /// before the lamp's last change, or resent.
@@ -410,6 +426,10 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         "auto_update" => Ok(Change::AutoUpdate(
             given.as_bool().ok_or("auto_update must be true or false")?,
         )),
+        // Checked again here, whatever lamp-cloud sent.
+        "quiet_hours" => lamp_local_time::QuietWindow::parse(text.ok_or(QUIET_HOURS_REFUSED)?)
+            .map(Change::QuietHours)
+            .map_err(|_| QUIET_HOURS_REFUSED.into()),
         // Checked again here, whatever lamp-cloud sent (#5500).
         "consent" => {
             let why = "consent holds one of face_expressions, room_sounds or seen_activity, true or false";
@@ -682,6 +702,23 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 said: format!(
                     "Auto update is {}{}",
                     if *on { "on" } else { "off" },
+                    if changed { "" } else { " already" }
+                ),
+            })
+        }
+        Change::QuietHours(window) => {
+            let setting = window.map(|window| window.setting());
+            let changed = keep_line(&config.quiet_hours, setting.as_deref())?;
+            Ok(Done {
+                data: quiet_hours_data(*window),
+                restart_schedule: false,
+                restart_voice: false,
+                restart_control: false,
+                restart_ears: false,
+                restart_peek: false,
+                said: format!(
+                    "quiet hours are {}{}",
+                    window.map_or_else(|| "off".to_owned(), |window| format!("{window} local")),
                     if changed { "" } else { " already" }
                 ),
             })
