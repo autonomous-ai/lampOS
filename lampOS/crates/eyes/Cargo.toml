@@ -6,8 +6,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 # Where a face is, for the body to look at. A camera frame is decoded and
-# searched in this separate process only; nothing but the face's place in the
-# picture leaves it, and no frame is stored.
+# searched in this separate process only (with LAMP_EYES_NPU, also by
+# lamp-npu's `faces`, which keeps nothing past the ask); nothing but the
+# face's place in the picture leaves it, and no frame is stored.
 [[bin]]
 name = "lamp-eyes"
 path = "src/main.rs"

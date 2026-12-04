@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Inputs for, and outputs from, the exported .nb run on Vivante's simulator.
+
+prep:    each picture's .npy (1x3x256x320 float, whole numbers 0..255) as the
+         raw u8 planar bytes the .nb takes (<dir>/<name>.dat).
+collect: the simulator app's output<i>_<dims>.dat files (raw, in each
+         output's own dtype) dequantised with nbg_meta.json (dynamic fixed
+         point q / 2^fl, affine (q - zero_point) * scale) into <name>.npz
+         with the twelve YuNet output names.
+meta:    the .nb's input and output tensors as JSON (shapes, dtypes,
+         quantisation, byte sizes).
+
+Usage:
+  nbg_io.py prep <dataset.txt> <host prefix for /work> <out dir>
+  nbg_io.py collect <nbg_meta.json> <runs dir> <out dir>
+  nbg_io.py meta <nbg_meta.json> <network_binary.nb> <out.json>
+"""
+import glob
+import hashlib
+import json
+import os
+import sys
+
+import numpy as np
+
+OUTPUTS = ["cls_8", "cls_16", "cls_32", "obj_8", "obj_16", "obj_32",
+           "bbox_8", "bbox_16", "bbox_32", "kps_8", "kps_16", "kps_32"]
+DTYPES = {"i16": np.int16, "u8": np.uint8, "i8": np.int8, "uint8": np.uint8, "int8": np.int8,
+          "int16": np.int16}
+
+
+def ports(meta, which):
+    """The meta's ports in .nb order, each with its YuNet name."""
+    out = []
+    for key, p in meta[which].items():
+        name = p["name"]
+        short = name.split("/")[0].replace("attach_", "") if which == "Outputs" else "input"
+        out.append((short, p))
+    return out
+
+
+def dtype_of(p):
+    if "quantize" in p:
+        return p["quantize"]["qtype"]
+    return p.get("dtype", "float32")
+
+
+def dequant(raw, p):
+    q = p.get("quantize", {})
+    if p.get("quantizer") == "dynamic_fixed_point":
+        return raw.astype(np.float64) / 2.0 ** q["fl"]
+    if p.get("quantizer") == "asymmetric_affine":
+        return (raw.astype(np.float64) - q["zero_point"]) * q["scale"]
+    return raw.astype(np.float64)
+
+
+def prep(dataset, prefix, out):
+    os.makedirs(out, exist_ok=True)
+    for line in open(dataset):
+        line = line.strip()
+        if not line:
+            continue
+        x = np.load(line.replace("/work", prefix, 1))
+        u8 = x.astype(np.uint8)
+        assert np.array_equal(u8.astype(np.float32), x), line
+        u8.tofile(os.path.join(out, os.path.splitext(os.path.basename(line))[0] + ".dat"))
+
+
+def collect(meta_path, runs, out):
+    meta = json.load(open(meta_path))
+    outs = ports(meta, "Outputs")
+    assert [n for n, _ in outs] == OUTPUTS, [n for n, _ in outs]
+    os.makedirs(out, exist_ok=True)
+    n = 0
+    for d in sorted(glob.glob(os.path.join(runs, "*"))):
+        if not os.path.isdir(d):
+            continue
+        arrays = {}
+        for i, (name, p) in enumerate(outs):
+            f = glob.glob(os.path.join(d, f"output{i}_*.dat"))
+            if len(f) != 1:
+                sys.exit(f"{d}: no output {i}")
+            raw = np.fromfile(f[0], dtype=DTYPES[dtype_of(p)])
+            arrays[name] = dequant(raw, p).astype(np.float32).reshape(p["shape"])
+        np.savez(os.path.join(out, os.path.basename(d) + ".npz"), **arrays)
+        n += 1
+    print(f"{n} simulator runs collected")
+
+
+def describe(meta_path, nb, out):
+    meta = json.load(open(meta_path))
+    blob = open(nb, "rb").read()
+
+    def port(name, p):
+        dt = dtype_of(p)
+        q = p.get("quantize", {})
+        d = {"name": name, "acuity_name": p["name"], "shape_nchw": p["shape"],
+             "viplite_sizes_innermost_first": list(reversed(p["shape"])),
+             "dtype": {"i16": "int16", "u8": "uint8", "i8": "int8"}.get(dt, dt),
+             "bytes": int(np.prod(p["shape"])) * np.dtype(DTYPES.get(dt, np.float32)).itemsize}
+        if p.get("quantizer") == "dynamic_fixed_point":
+            d["quantisation"] = {"kind": "dynamic_fixed_point", "fl": q["fl"],
+                                 "real": f"q / 2^{q['fl']}"}
+        elif p.get("quantizer") == "asymmetric_affine":
+            d["quantisation"] = {"kind": "asymmetric_affine_per_tensor", "scale": q["scale"],
+                                 "zero_point": q["zero_point"],
+                                 "real": f"(q - {q['zero_point']}) * {q['scale']!r}"}
+        else:
+            d["quantisation"] = {"kind": "none (raw bytes)"}
+        if "min_value" in q:
+            d["calibrated_range"] = [q["min_value"], q["max_value"]]
+        return d
+
+    ins = ports(meta, "Inputs")
+    assert len(ins) == 1
+    desc = {
+        "file": os.path.basename(nb), "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest(),
+        "input": dict(port("input", ins[0][1]),
+                      layout="planar NCHW bytes, planes B, G, R (OpenCV order), 0..255; a 320x240 "
+                             "camera frame fills rows 0..239, rows 240..255 are black (eyes picture.rs)"),
+        "outputs": [dict(port(n, p), layout="NCHW; cell (row, col) of channel c at "
+                                          "[c * H * W + row * W + col]")
+                    for n, p in ports(meta, "Outputs")],
+    }
+    with open(out, "w") as f:
+        json.dump(desc, f, indent=1)
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "prep":
+        prep(*sys.argv[2:5])
+    elif cmd == "collect":
+        collect(*sys.argv[2:5])
+    elif cmd == "meta":
+        describe(*sys.argv[2:5])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
