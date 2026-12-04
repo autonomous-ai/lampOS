@@ -22,6 +22,9 @@ use std::time::Duration;
 const WAIT: Duration = Duration::from_secs(2);
 /// The most an answer may be.
 const ANSWER_MOST: u64 = 64 * 1024;
+/// The most bytes of a `task.done`'s `result`, the agent's last words
+/// (`lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES`, as a reply step's text).
+const RESULT_MOST: usize = lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES;
 /// The lamp's own target in lamp-tasks (`lamp_tasks::runtime::LAMP_TARGET`).
 const LAMP_TARGET: &str = "lamp";
 /// lamp-tasks' sockets' folder in the product (`--tasks-dir`).
@@ -180,6 +183,37 @@ impl AgentTasks {
         Ok(json!({"task": task, "engine": ENGINE}))
     }
 
+    /// The agent's last words on `task`, which ended: lamp-tasks' newest
+    /// observation of it, `get_observation`'s `data.answer` (its route reads
+    /// only a task this door confirmed), cut to [`RESULT_MOST`] bytes on a
+    /// whole character. None with no answer, or when lamp-tasks can't be
+    /// asked. Untrusted text, the agent's own.
+    fn final_answer(&self, store: &str, task: u64) -> Option<String> {
+        let app = self.dir.join("app.sock");
+        let seen = ask(&app, &json!({"op": "get_task", "id": task})).ok()?;
+        // Task numbers are per store: after a store replacement the same
+        // number is another computer's task, so an answer from any store but
+        // the one that settled this task is none (the Reviewer's P2).
+        if seen["store_id"] != store {
+            return None;
+        }
+        let newest = seen["observations"]
+            .as_array()?
+            .iter()
+            .filter_map(|observation| observation["id"].as_u64())
+            .max()?;
+        let seen = ask(
+            &app,
+            &json!({"op": "get_observation", "id": task, "observation_id": newest}),
+        )
+        .ok()?;
+        if seen["ok"] == false || seen["store_id"] != store {
+            return None;
+        }
+        let answer = seen["data"]["answer"].as_str()?.trim();
+        (!answer.is_empty()).then(|| lamp_msgs::cut_whole_chars(answer, RESULT_MOST).to_owned())
+    }
+
     fn owned(&self, store: &str, task: u64, client: &str) {
         let mut owners = self.owners.lock().expect("owners");
         owners.store_is(store);
@@ -230,17 +264,43 @@ impl AgentTasks {
                     return out;
                 };
                 owners.store_is(store);
+                // The tasks of ours that ended now: the agent's last words
+                // are asked of lamp-tasks without the lock held (two round
+                // trips), only for one that finished.
+                let mut ended = Vec::new();
                 for settled in payload["settled"].as_array().into_iter().flatten() {
                     let Some(task) = settled["task"].as_u64() else {
                         continue;
                     };
+                    let key = (store.to_owned(), task);
+                    if owners.by_task.contains_key(&key) && !owners.done.contains(&key) {
+                        ended.push((task, settled));
+                    }
+                }
+                drop(owners);
+                let answers: Vec<Option<String>> = ended
+                    .iter()
+                    .map(|(task, settled)| {
+                        (settled["state"] == "idle")
+                            .then(|| self.final_answer(store, *task))
+                            .flatten()
+                    })
+                    .collect();
+                let mut owners = self.owners.lock().expect("owners");
+                for ((task, settled), answer) in ended.into_iter().zip(answers) {
                     let key = (store.to_owned(), task);
                     let Some(client) = owners.by_task.get(&key).cloned() else {
                         continue;
                     };
                     if owners.done.insert(key.clone()) {
                         let mut event = done(task, settled, at);
-                        if let Some(result) = owners.last_reply.get(&key) {
+                        // lamp-tasks' answer is the agent's last words; the
+                        // reply step seen on the bus (with no words since
+                        // #9211, so none on a real brain) only if it gave none.
+                        // Only a task that finished has a result.
+                        if event["state"] == "finished"
+                            && let Some(result) = answer.as_ref().or(owners.last_reply.get(&key))
+                        {
                             event["result"] = json!(result);
                         }
                         out.push((client, event));
@@ -594,6 +654,126 @@ mod tests {
         release_tx.send(()).unwrap();
         assert_eq!(asked_rx.recv_timeout(WAIT).unwrap(), "confirm");
         assert_eq!(starting.join().unwrap().unwrap()["task"], 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A real brain's steps come on the bus with no words (#9211), so the
+    /// agent's last words are asked of lamp-tasks when the task ends: its
+    /// newest observation's answer is the `task.done`'s `result`, cut to
+    /// 4096 bytes on a whole character; with no answer (or no lamp-tasks) the
+    /// event has no `result`, as before.
+    #[test]
+    fn a_finished_tasks_done_carries_the_agents_last_words_from_lamp_tasks() {
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("agent-answer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = UnixListener::bind(dir.join("app.sock")).unwrap();
+        let long = "\u{e9}".repeat(3000);
+        let reply = long.clone();
+        std::thread::spawn(move || {
+            for stream in app.incoming().flatten() {
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let Ok(asked) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let answer = match (asked["op"].as_str(), asked["id"].as_u64()) {
+                    (Some("get_task"), Some(7)) => json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "working"}, {"id": 2, "state": "idle"}]}),
+                    (Some("get_observation"), Some(7)) if asked["observation_id"] == 2 => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": format!("  {reply}  ")}})
+                    }
+                    (Some("get_task"), Some(8)) => json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}]}),
+                    (Some("get_observation"), Some(8)) => {
+                        json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": " "}})
+                    }
+                    // The Reviewer's repro: lamp-tasks now holds a replaced
+                    // store, where task 12 is another computer's.
+                    (Some("get_task"), Some(12)) => json!({"ok": true, "store_id": "new",
+                        "observations": [{"id": 1, "state": "idle"}]}),
+                    (Some("get_observation"), Some(12)) => {
+                        json!({"ok": true, "store_id": "new", "data": {"state": "idle", "answer": "ANOTHER COMPUTER'S ANSWER"}})
+                    }
+                    // A store that changes between the two reads.
+                    (Some("get_task"), Some(13)) => json!({"ok": true, "store_id": "s",
+                        "observations": [{"id": 1, "state": "idle"}]}),
+                    (Some("get_observation"), Some(13)) => {
+                        json!({"ok": true, "store_id": "new", "data": {"state": "idle", "answer": "ANOTHER COMPUTER'S ANSWER"}})
+                    }
+                    _ => json!({"ok": false, "error": "not_on_this_route", "message": "no"}),
+                };
+                writeln!(&stream, "{answer}").unwrap();
+            }
+        });
+        let tasks = AgentTasks::new(dir.clone());
+        tasks.owned("s", 7, "c_aa");
+        tasks.owned("s", 8, "c_aa");
+        tasks.owned("s", 9, "c_aa");
+        let at = "2026-12-01T12:00:00Z";
+        let settled = |task: u64, state: &str| {
+            json!({"store_id": "s", "run": 1, "tasks": [], "unread": [],
+                "settled": [{"task": task, "engine": "openclaw", "state": state, "settled": true, "at_unix_ms": 5}]})
+        };
+        let told = tasks.told("tasks/status", &settled(7, "idle"), at);
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].0, "c_aa");
+        let result = told[0].1["result"].as_str().unwrap();
+        assert!(
+            result.len() <= RESULT_MOST && result.len() >= RESULT_MOST - 1,
+            "{}",
+            result.len()
+        );
+        assert!(
+            result.chars().all(|c| c == '\u{e9}'),
+            "cut on a whole character, trimmed"
+        );
+        // Told once.
+        assert!(
+            tasks
+                .told("tasks/status", &settled(7, "idle"), at)
+                .is_empty()
+        );
+        // A blank answer, or one lamp-tasks refuses: no `result`.
+        let told = tasks.told("tasks/status", &settled(8, "idle"), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 8, "state": "finished"})
+        );
+        let told = tasks.told("tasks/status", &settled(9, "idle"), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 9, "state": "finished"})
+        );
+        // A delayed completion of the old store, read after lamp-tasks holds
+        // a replaced one (on the first read, or between the two): the answer
+        // is another computer's, so none.
+        for task in [12, 13] {
+            tasks.owned("s", task, "c_aa");
+            let told = tasks.told("tasks/status", &settled(task, "idle"), at);
+            assert_eq!(
+                told[0].1,
+                json!({"ev": "task.done", "at": at, "task": task, "state": "finished"})
+            );
+        }
+        // A task that did not finish has no result, even with a reply step seen.
+        tasks.owned("s", 11, "c_aa");
+        let step = json!({"task": 11, "engine": "openclaw", "n": 1, "at_unix_ms": 1, "kind": "reply",
+            "tool": "", "args": "", "result": "half an answer", "store_id": "s"});
+        tasks.told("tasks/step", &step, at);
+        let told = tasks.told("tasks/status", &settled(11, "failed"), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 11, "state": "failed"})
+        );
+        // A task that did not finish is not asked: its words are not an answer.
+        tasks.owned("s", 10, "c_aa");
+        let told = tasks.told("tasks/status", &settled(10, "failed"), at);
+        assert_eq!(
+            told[0].1,
+            json!({"ev": "task.done", "at": at, "task": 10, "state": "failed"})
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

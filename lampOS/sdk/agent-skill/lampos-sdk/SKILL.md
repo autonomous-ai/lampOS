@@ -84,6 +84,7 @@ owner for the grants your program needs, by what it does:
 ```sh
 lamp pair CODE --pin PIN --host lamp-xxxx.local --name my-laptop
 lamp hello                 # connects, says this computer's grants
+lamp unpair [LAMP_ID]      # forgets this computer's pairing (the lamp still lists it until its owner removes it in the app)
 python scripts/check_pairing.py   # this skill's check: grants, limits, what each refusal means
 ```
 

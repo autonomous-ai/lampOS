@@ -35,8 +35,17 @@ nix = { version = "=0.29.0", default-features = false, features = ["net"] }
 # A made skill's skill.toml read for its tried run (#8157, `make_try`).
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
+# The developer think lane uses the existing locked async HTTP client.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# Explicit private TLS provider keeps reqwest safe under workspace feature unification.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+
 [dev-dependencies]
 tempfile = "3"
+# The direct path's tests against the real Hermes adapter and its scripted
+# API server (`lamp_agent_gateway::hermes::fake`).
+lamp-agent-gateway = { path = "../agent-gateway", features = ["test-fake"] }
 
 [[bin]]
 name = "lamp-tasks-harness-fixture"

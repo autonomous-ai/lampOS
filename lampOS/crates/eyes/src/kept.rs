@@ -9,18 +9,28 @@
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::PathBuf,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
 };
 
 /// A frame larger than this is not kept: the voice service would refuse it.
 pub const MOST_BYTES: usize = 64 * 1024;
 
+/// A kept file's mode: its owner's alone.
+const PRIVATE: u32 = 0o600;
+/// A shared one's ([`Kept::shared`]): its group may read it too.
+const SHARED: u32 = 0o640;
+
 pub struct Kept {
     path: PathBuf,
     writing: PathBuf,
+    /// A frame may be in the file's place: until a removal of it works.
     present: bool,
+    /// A frame may be beside it, written in part or not yet put in place:
+    /// until it is renamed into place or a removal of it works (#9426).
+    staged: bool,
     most: usize,
+    mode: u32,
     /// What the keeps cost since the last [`Kept::take_cost`]: the check,
     /// the open and write, and the rename, and the bytes written (#1441:
     /// a third of each look on lamp-4ace went to the sight file).
@@ -87,14 +97,36 @@ impl Kept {
             path,
             writing: writing.into(),
             present: false,
+            staged: false,
             most,
+            mode: PRIVATE,
             cost: KeepCost::default(),
         }
     }
 
+    /// The same file readable by its owner's group too (0640, whatever the
+    /// umask): the camera stream any lamp program may follow
+    /// (`camera_image`, `LAMP_EYES_CAMERA_IMAGE`, #9416). Every other kept
+    /// file stays its owner's alone.
+    pub fn shared(mut self) -> Self {
+        self.mode = SHARED;
+        self
+    }
+
     /// Put this frame in the file's place. A reader sees the frame before or
-    /// this one, never part of either.
+    /// this one, never part of either. A frame that could not be written or
+    /// put in place is removed from beside the file at once (#9426).
     pub fn keep(&mut self, frame: &[u8]) -> io::Result<()> {
+        self.keep_while(frame, &|| true).map(|_| ())
+    }
+
+    /// [`Kept::keep`], only while `still()` says the frame may be kept: it
+    /// is asked before the frame is written, and again once it is written,
+    /// just before it is put in place. A frame no longer to be kept is
+    /// removed from beside the file, never put in place, and nothing else is
+    /// touched: the caller forgets what is in place. Whether it was put in
+    /// place.
+    pub fn keep_while(&mut self, frame: &[u8], still: &dyn Fn() -> bool) -> io::Result<bool> {
         let began = std::time::Instant::now();
         let whole = frame.len() <= self.most && whole_jpeg(frame);
         let checked = std::time::Instant::now();
@@ -105,30 +137,87 @@ impl Kept {
                 "not a whole JPEG of the file's size at most",
             ));
         }
+        if !still() {
+            return Ok(false);
+        }
+        // From the open until a rename or a removal works, a frame may be
+        // beside the file.
+        self.staged = true;
+        let placed = match self.write_beside(frame) {
+            Ok(()) => {
+                let written = std::time::Instant::now();
+                self.cost.write += written - checked;
+                if still() {
+                    fs::rename(&self.writing, &self.path).map(|()| {
+                        self.cost.rename += written.elapsed();
+                        true
+                    })
+                } else {
+                    Ok(false)
+                }
+            }
+            Err(error) => Err(error),
+        };
+        if let Ok(true) = placed {
+            (self.staged, self.present) = (false, true);
+            self.cost.keeps += 1;
+            self.cost.bytes += frame.len() as u64;
+        } else {
+            // Not written whole, not put in place, or no longer to be kept:
+            // nothing of it stays beside the file.
+            self.unstage();
+        }
+        placed
+    }
+
+    /// The frame written whole beside the file, in the file's mode.
+    fn write_beside(&self, frame: &[u8]) -> io::Result<()> {
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
+            .mode(self.mode)
             .open(&self.writing)?;
-        file.write_all(frame)?;
-        drop(file);
-        let written = std::time::Instant::now();
-        self.cost.write += written - checked;
-        fs::rename(&self.writing, &self.path)?;
-        self.cost.rename += written.elapsed();
-        self.cost.keeps += 1;
-        self.cost.bytes += frame.len() as u64;
-        self.present = true;
-        Ok(())
+        // A shared file is for its group to read: set whatever the umask,
+        // and over a half-written one an earlier run left.
+        if self.mode != PRIVATE {
+            file.set_permissions(fs::Permissions::from_mode(self.mode))?;
+        }
+        file.write_all(frame)
     }
 
-    /// The camera closed: there is nothing to see.
+    /// Whatever may be beside the file removed, the frame in place left: a
+    /// frame written in part or never put in place is never kept. A removal
+    /// that fails is tried again at the next call, or [`Kept::forget`].
+    /// Costs nothing when nothing is beside the file.
+    pub fn unstage(&mut self) {
+        if self.staged && removed(&self.writing) {
+            self.staged = false;
+        }
+    }
+
+    /// The camera closed: there is nothing to see. The frame in place and
+    /// anything beside it are removed; one whose removal fails is tried
+    /// again at the next call (#9426), so a caller calls this until
+    /// [`Kept::pending`] says nothing is left.
     pub fn forget(&mut self) {
-        if self.present {
-            let _ = fs::remove_file(&self.path);
+        if self.present && removed(&self.path) {
             self.present = false;
         }
+        self.unstage();
+    }
+
+    /// Whether a frame may still be in place or beside it.
+    pub fn pending(&self) -> bool {
+        self.present || self.staged
+    }
+}
+
+/// `path` removed, or not there to remove.
+fn removed(path: &Path) -> bool {
+    match fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
     }
 }
 
@@ -245,6 +334,102 @@ mod tests {
         assert!(cost.line().starts_with("; sight file: "), "{}", cost.line());
         assert_eq!(kept.cost, KeepCost::default());
         assert_eq!(KeepCost::default().line(), "");
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A folder of its own for one test.
+    fn folder(name: &str) -> PathBuf {
+        let directory = std::env::temp_dir().join(format!(
+            "lamp-eyes-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    /// Reviewer-three's probe on #9426: a rename that fails after the frame
+    /// was written (a folder in the file's place) leaves nothing beside the
+    /// file, private or shared, at once: no forget is needed for it.
+    #[test]
+    fn a_failed_rename_leaves_nothing_beside_the_file() {
+        let directory = folder("failed-rename");
+        for shared in [false, true] {
+            let path = directory.join(format!("camera-{shared}.jpg"));
+            fs::create_dir(&path).unwrap();
+            let kept = Kept::up_to(path.clone(), MOST_BYTES);
+            let mut kept = if shared { kept.shared() } else { kept };
+            assert!(kept.keep(&frame(true, 10)).is_err());
+            let mut beside = path.clone().into_os_string();
+            beside.push(".new");
+            assert!(!PathBuf::from(beside).exists(), "shared {shared}");
+            assert!(!kept.pending(), "shared {shared}");
+            kept.forget();
+            assert!(path.is_dir(), "a forget removes only files it kept");
+        }
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// `keep_while` asks before the write and before the rename: no, at
+    /// either, leaves nothing beside the file and the frame before in place
+    /// (the caller forgets it); yes at both puts the frame in place.
+    #[test]
+    fn a_frame_no_longer_to_be_kept_is_never_put_in_place() {
+        let directory = folder("keep-while");
+        let path = directory.join("camera.jpg");
+        let mut kept = Kept::up_to(path.clone(), MOST_BYTES).shared();
+        let (first, second) = (frame(true, 10), frame(true, 20));
+        assert!(kept.keep_while(&first, &|| true).unwrap());
+        for yes in 0..2 {
+            let asked = std::cell::Cell::new(0);
+            let still = || {
+                asked.set(asked.get() + 1);
+                asked.get() <= yes
+            };
+            assert!(!kept.keep_while(&second, &still).unwrap());
+            assert_eq!(asked.get(), yes + 1);
+            assert_eq!(fs::read(&path).unwrap(), first, "the frame before stays");
+            assert_eq!(
+                fs::read_dir(&directory).unwrap().count(),
+                1,
+                "nothing beside"
+            );
+        }
+        kept.forget();
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+        assert!(!kept.pending());
+        fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A removal that fails, of the frame in place or of one left beside it,
+    /// is tried again at the next forget (#9426): the folder can't be
+    /// written to for a while.
+    #[test]
+    fn a_removal_that_fails_is_tried_again_at_the_next_forget() {
+        let directory = folder("forget-again");
+        let path = directory.join("camera.jpg");
+        let mut kept = Kept::up_to(path.clone(), MOST_BYTES).shared();
+        kept.keep(&frame(true, 10)).unwrap();
+        // A frame beside it too, as a removal that failed after a failed
+        // write would leave it.
+        let mut beside = path.clone().into_os_string();
+        beside.push(".new");
+        let beside = PathBuf::from(beside);
+        fs::write(&beside, frame(true, 10)).unwrap();
+        kept.staged = true;
+        let mode = |mode| fs::set_permissions(&directory, fs::Permissions::from_mode(mode));
+        mode(0o500).unwrap();
+        kept.forget();
+        // Root removes them at once; anyone else can't until it opens.
+        if !rustix::process::geteuid().is_root() {
+            assert!(path.exists() && beside.exists() && kept.pending());
+            kept.forget();
+            assert!(path.exists() && beside.exists() && kept.pending());
+        }
+        mode(0o700).unwrap();
+        kept.forget();
+        assert!(!path.exists() && !beside.exists() && !kept.pending());
         fs::remove_dir_all(&directory).unwrap();
     }
 

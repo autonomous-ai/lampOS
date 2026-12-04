@@ -1,0 +1,83 @@
+# Move and light
+
+## Background
+
+The body plays named gestures and your own moves.
+The ring shows the person's saved light. Programs can borrow it for a while.
+
+With the lamp standing fully, turn a little and back:
+
+```sh
+lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+```
+
+It prints:
+
+```text
+played team-turn
+```
+
+Each frame is five joints' degrees from standing:
+
+```text
+  [ head pitch, head roll, base yaw, shoulder, elbow ]
+
+              elbow ●─────────● head    head pitch  + looks up (about 13°), − down (about 1°)
+                   ╱                    head roll   fixed
+                  ╱                     base yaw    + turns to the lamp's right, − its left (about 22°)
+       shoulder  ●                      shoulder    + lifts the lower arm, − lowers it
+              ═══╧═══ base              elbow       + lifts the upper arm, − lowers it
+```
+
+[Moves and gestures](../../python/README.md#moves-and-gestures) lists the gestures `body/mood` plays.
+Reuse a move's name: new frames replace it. The body keeps only 64 names.
+
+Change the saved light colour. It is the person's own setting, so note it first:
+
+```sh
+lm echo light/state --once --timeout 2 --json
+```
+
+It prints:
+
+```text
+{"on": false, "colour": "warm", "level": 1}
+```
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+```
+
+It prints:
+
+```text
+{"ok": true, "result": {"result": "My light is blue now."}}
+```
+
+This also turns the light on. Put back what you noted: its colour (in place of `warm` below),
+then `light_off` only if it was off.
+On `lm sim` it was on and `orange`: put back `orange` and skip `light_off`.
+
+```sh
+lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+```
+
+It prints:
+
+```text
+{"ok": true, "result": {"result": "My light is warm white now."}}
+```
+
+```sh
+lm call actions/call '{"name":"light_off","args":{}}' --json
+```
+
+It prints:
+
+```text
+{"ok": true, "result": {"result": "My light is off. The faint glow that is left shows I am still listening."}}
+```
+
+To borrow the ring, use Python's `lamp.light`: it gives the ring back by itself.
+
+Next → [Think fast](06-think-fast.md)
