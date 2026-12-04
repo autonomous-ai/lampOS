@@ -43,7 +43,7 @@ face_recognition_sface_2021dec.onnx. --unit is the eyes' unit file whose Environ
 set the switches the decision reads (LAMP_FACE_STICKY and the rest); without it they are read
 from this process's environment, as the eyes read them. --gate turns LAMP_FACE_MISMATCH_LETS_GO
 on with other limits than the product's, for tuning: after=K,below=L,score=S,eyes=PX,turn=DEG,
-tilt=DEG, each optional. Writes looks.jsonl, one line per look in the recording's format,
+tilt=DEG,any=N (the slow rule's count, 0 never),anyscore=S (its score floor), each optional. Writes looks.jsonl, one line per look in the recording's format,
 checks.jsonl, one line per check with the near face's score, eye distance, turn and tilt, its
 likeness and path, a copy of timeline.jsonl and of the people file, in --out (DIR/replay by
 default, made new).";
@@ -193,6 +193,12 @@ fn gate(text: &str) -> Result<identity::Gate, String> {
             "eyes" => gate.least_eyes_px = number()?,
             "turn" => gate.most_turned_deg = number()?,
             "tilt" => gate.most_tilted_deg = number()?,
+            "anyscore" => gate.least_any_score = number()?,
+            "any" => {
+                gate.after_any = value
+                    .parse()
+                    .map_err(|_| format!("--gate: any={value} is not a count"))?;
+            }
             _ => return Err(format!("--gate: {key} is not known")),
         }
     }
@@ -518,7 +524,8 @@ impl<'a> Replay<'a> {
                 .filter_map(|name| people.likeness_to(&name, print).map(|how| (name, how)))
                 .collect()
         });
-        let seen = near.map(|(_, (face, _))| identity::near(face, near_id.as_deref()));
+        let seen =
+            near.map(|(_, (face, _))| identity::near(face, picture.filled, near_id.as_deref()));
         let measures = serde_json::json!({
             "look": recorded.look,
             "at_unix_ms": recorded.at_unix_ms,
@@ -612,7 +619,8 @@ mod tests {
 
     #[test]
     fn the_gate_takes_limits_over_the_products() {
-        let limits = gate("after=2,below=0.25,score=0.8,eyes=6,turn=35,tilt=20").unwrap();
+        let limits = gate("after=2,below=0.25,score=0.8,eyes=6,turn=35,tilt=20,any=7").unwrap();
+        assert_eq!(limits.after_any, 7);
         assert_eq!(
             (
                 limits.after,
