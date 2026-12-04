@@ -4397,12 +4397,14 @@ away), a *clear* print whose likeness to the held person is under
 clear mismatch; 3 in a row, with no clear print at or over 0.30 between
 them, let the held person go at once (path `mismatched`, written and told
 as a let-go). Another enrolled person matching keeps T4's two-look rule. A
-print is clear when the detector scored the near face at least 0.87, its
+print is clear when the detector scored the near face at least 0.80, its
 eyes' marks are at least 8 of the picture's pixels apart, it is turned at
 most 30 degrees and tilted at most 10 (`identity::Gate::PRODUCT`,
 `identity::near`); a print not clear neither adds to the run nor ends it,
 and is decided as before. The limits come from the replay of the solo
-session and the dry run ([vision-eval.md](vision-eval.md), "The mismatch
+session and the dry run; the live session on lamp-6baf (4 Dec) lowered the
+score from 0.87 to 0.80, a printed face scored 0.73 to 0.86 having kept the
+name ([vision-eval.md](vision-eval.md), "The mismatch
 switch"): tuning data, not yet an exam. Said once at start when on.
 
 `lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
