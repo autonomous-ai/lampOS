@@ -68,6 +68,7 @@ impl Root {
             "monitor_dropin": self.0.join("etc/systemd/system/lamp-peek.service.d/monitor.conf"),
             "monitor_kept": self.0.join("var/lib/lampos-peek/turns.jsonl"),
             "auto_update_off": self.0.join("etc/lampOS/setup/auto-update-off"),
+            "quiet_hours": self.0.join("etc/lampOS/setup/quiet-hours"),
             "consent": self.0.join("var/lib/lampOS/consent"),
             "privacy_light": self.0.join("var/lib/lampOS/light/privacy.json"),
         }))

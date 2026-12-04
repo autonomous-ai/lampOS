@@ -748,6 +748,85 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
     );
 }
 
+/// The owner's quiet hours (`quiet.set`): a window kept as one line, 0644,
+/// where every part reads it; off removes it; nothing restarts; a bad
+/// window refused with nothing written; the product's path is the one the
+/// parts read, and the reset forgets it.
+#[test]
+fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
+    let root = Root::new();
+    let config = root.config();
+    let file = &config.quiet_hours;
+    let (reply, done) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "from": "22:00", "to": "07:00"}})
+    );
+    assert_eq!(done.unwrap().said, "quiet hours are off already");
+    assert!(!file.exists());
+    let (reply, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"on": true, "from": "23:30", "to": "06:15"}})
+    );
+    let done = done.unwrap();
+    assert_eq!(done.said, "quiet hours are 23:30 to 06:15 local");
+    assert!(
+        !done.restart_voice
+            && !done.restart_control
+            && !done.restart_peek
+            && !done.restart_schedule
+            && !done.restart_ears
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
+    assert_eq!(mode(file), 0o644);
+    assert_eq!(
+        lamp_local_time::quiet_window_in(file),
+        Some(lamp_local_time::QuietWindow {
+            from: 1410,
+            to: 375
+        })
+    );
+    let (_, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
+    assert_eq!(
+        done.unwrap().said,
+        "quiet hours are 23:30 to 06:15 local already"
+    );
+    for line in [
+        r#"{"quiet_hours": "22:00-22:00"}"#,
+        r#"{"quiet_hours": "10pm-7am"}"#,
+        r#"{"quiet_hours": true}"#,
+        r#"{"quiet_hours": null}"#,
+    ] {
+        let (reply, done) = answer(line, &config, true);
+        assert_eq!(
+            reply,
+            json!({"refused": change::QUIET_HOURS_REFUSED}),
+            "{line}"
+        );
+        assert!(done.is_none());
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
+    let (reply, _) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
+    assert_eq!(reply["done"]["on"], json!(false));
+    assert!(!file.exists());
+    let own: Config =
+        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(
+        own.quiet_hours,
+        std::path::Path::new(lamp_local_time::QUIET_HOURS_FILE)
+    );
+    let plan: Value =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    assert!(
+        plan["wipe"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w == lamp_local_time::QUIET_HOURS_FILE)
+    );
+}
+
 #[test]
 fn the_lamps_name_in_the_app_is_kept_readable_and_never_empty() {
     let root = Root::new();

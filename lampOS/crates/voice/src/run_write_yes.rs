@@ -222,14 +222,16 @@ pub fn written_with(on: bool, request: u64, text: &str, now: Instant) -> bool {
 }
 
 /// Whether the lamp's quiet hours hold now (`lamp_local_time::quiet_hours`,
-/// the one definition skills keep): a local time not known is quiet, as a
-/// skill's is.
+/// the one definition skills keep, the owner's setting, off unless set): a
+/// local time not known is quiet while the owner has them set, as a skill's is.
 pub fn quiet_hours_now() -> bool {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
-    crate::local_time::system()
-        .is_none_or(|zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)))
+    crate::local_time::system().map_or_else(
+        || lamp_local_time::quiet_window().is_some(),
+        |zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)),
+    )
 }
 
 /// Whether a run's write may be read back now, as `LAMP_PRIVATE_ROOM`

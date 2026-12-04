@@ -450,7 +450,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 96] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -506,6 +506,8 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::settings::KINDS[4], SETTINGS),
     (crate::settings::KINDS[5], SETTINGS),
     (crate::settings::KINDS[6], SETTINGS),
+    (crate::settings::KINDS[7], SETTINGS),
+    (crate::settings::QUIET_GET_KIND, SETTINGS),
     (crate::settings::PLACE_KINDS[0], PLACE),
     (crate::settings::PLACE_KINDS[1], PLACE),
     (crate::settings::VOICE_KINDS[0], VOICE),
@@ -929,6 +931,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         }
         // What the lamp keeps now (#5394's follow-up), read where the
         // helper writes it, as the language is: nothing is asked of it.
+        // The owner's quiet hours, read where the helper writes them, as
+        // the parts read them: nothing is asked of it.
+        crate::settings::QUIET_GET_KIND if on(lamp, kind) => Ok(Some(crate::settings::quiet_now(
+            std::path::Path::new(lamp_local_time::QUIET_HOURS_FILE),
+        ))),
         crate::settings::VOICE_GET_KIND if on(lamp, kind) => {
             let file = std::path::Path::new(lamp_msgs::chosen_voice::VOICE_FILE);
             let dir = file.parent().ok_or_else(|| not_here(kind))?;
@@ -2651,7 +2658,17 @@ pub mod tests {
             (
                 "settings",
                 |f| f.changes = changes_of(false, false),
-                &crate::settings::KINDS,
+                &[
+                    "timezone.set",
+                    "person.name.set",
+                    "device.rename",
+                    "language.set",
+                    "control.set",
+                    "control.set_agent",
+                    "update.auto",
+                    "quiet.set",
+                    "quiet.get",
+                ],
             ),
             (
                 "wifi",
@@ -2664,6 +2681,8 @@ pub mod tests {
                     "control.set",
                     "control.set_agent",
                     "update.auto",
+                    "quiet.set",
+                    "quiet.get",
                     "wifi.set",
                     "wifi.confirm",
                 ],
@@ -2679,6 +2698,8 @@ pub mod tests {
                     "control.set",
                     "control.set_agent",
                     "update.auto",
+                    "quiet.set",
+                    "quiet.get",
                     "keys.set",
                     "keys.remove",
                     "keys.get",
@@ -2698,6 +2719,8 @@ pub mod tests {
                     "control.set",
                     "control.set_agent",
                     "update.auto",
+                    "quiet.set",
+                    "quiet.get",
                     "owner.place",
                     "owner.place.clear",
                 ],
@@ -2716,6 +2739,8 @@ pub mod tests {
                     "control.set",
                     "control.set_agent",
                     "update.auto",
+                    "quiet.set",
+                    "quiet.get",
                     "voice.set",
                     "character.set",
                     "voice.get",

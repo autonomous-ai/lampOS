@@ -247,8 +247,8 @@ file only, never waiting on a render, so a line rendered after the
 conversation started plays at the next hold; with an owner's language
 other than English, the line in that language when kept, the English
 otherwise (#4473 (c), second-voice.md, "The fixed lines"). In the quiet
-hours (22:00 to 07:00 local, `lamp_local_time::quiet_hours`, the one
-definition skills keep too) the breath plays in its place, and the asleep
+hours (the owner's setting from the app, off by default,
+`lamp_local_time::quiet_hours`, the one definition skills keep too) the breath plays in its place, and the asleep
 face alone shows the sleep (#6028); a local time it cannot read is not quiet.
 The journal says "a hand's hold in the quiet hours: the breath plays, not the
 sleep line". The line is a sound turn of its own, not a line in the chat's
@@ -908,8 +908,8 @@ a release after 2 s (2 to 5 s with `LAMP_SHUTDOWN=on`) is the sleep a hand's
 `HandControls::land_owed_sleep`): in a conversation with `LAMP_SLEEP_LINE=on`
 (on in the product unit) the lamp says the sleep line, "Going to sleep. Tap
 my head to wake me.", and sleeps once it has played (the record stays open
-while it sounds, as for a hand's hold); in the quiet hours (22:00 to 07:00
-local, #6028) or with the line not kept yet, the breath plays in its place,
+while it sounds, as for a hand's hold); in the owner's quiet hours (off
+by default, #6028) or with the line not kept yet, the breath plays in its place,
 by the same rule as a hand's hold (`sleep_line_now`), and the sleep still
 comes once it has played (trace basis `button_sleep_line` or
 `button_sleep_breath`; tests `by_day_the_buttons_hold_says_the_sleep_line_and_sleeps`,

@@ -1856,8 +1856,8 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   updater, is not), by day the new build's voice says "I'm back. The update
   is done." once, in the owner's language, and the ring is back to normal.
   A done line not said within 5 minutes, or by the quiet hours, is dropped.
-  In the lamp's quiet hours (22:00 to 07:00 local,
-  `lamp_local_time::quiet_hours`) nothing is said before or after and the
+  In the lamp's quiet hours (the owner's setting from the app, off by
+  default, `lamp_local_time::quiet_hours`) nothing is said before or after and the
   ring shows nothing; only someone who speaks during the round (a turn
   under way, or speech since the voice saw the round) is told it is
   updating, and a line heard during the give-way is answered with the same
