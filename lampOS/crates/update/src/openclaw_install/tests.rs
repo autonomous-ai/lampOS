@@ -475,6 +475,42 @@ const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-openclaw 
      OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state \
      PATH=/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin SHELL=/bin/sh ";
 
+/// #9210 (Seventh's HOLD on #9578): OpenClaw's command there, an older
+/// build's or one an install left part way (not [`present`]), never
+/// changes the record: `absent` at start and at a round, one whose window
+/// is closed and one that waits for Harness alike, so the app's tap is
+/// taken. Whether it runs is told from its gateway (`engines::runs`).
+#[test]
+fn openclaws_command_alone_never_records_it_installed() {
+    let lamp = Lamp::new();
+    at_start(lamp.root(), &lamp.records(), true, sk(true), 1);
+    assert_eq!(lamp.said().unwrap().install, "absent");
+    fs::remove_file(lamp.records().join(RECORD)).unwrap();
+    let command = lamp.at(OPENCLAW);
+    fs::create_dir_all(command.parent().unwrap()).unwrap();
+    fs::write(&command, "").unwrap();
+    assert!(!present(lamp.root(), sk(true)));
+    at_start(lamp.root(), &lamp.records(), true, sk(true), 2);
+    let said = lamp.said().unwrap();
+    assert_eq!((said.install.as_str(), said.version), ("absent", None));
+    write(&lamp.records(), OpenclawInstall::new("absent", None, 3));
+    let runs = Runs::new(&lamp);
+    after_round(
+        lamp.root(),
+        &lamp.records(),
+        sk(true),
+        &mut Fake::default(),
+        &mut runs.runner(),
+        4,
+        Err("not its window".to_owned()),
+        &mut quiet(),
+    );
+    assert_eq!(lamp.said().unwrap().install, "absent", "window closed");
+    write(&lamp.records(), OpenclawInstall::new("absent", None, 5));
+    round(&lamp, &mut Fake::default(), true, 6);
+    assert_eq!(lamp.said().unwrap().install, "absent", "no Harness");
+}
+
 /// On by default on a product lamp, as Hermes, with the names the contract
 /// fixes; the skills switch the same. `serve` with it off takes an earlier
 /// record and ask away; no ask, nothing runs.
@@ -1236,6 +1272,20 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
             "{error}: {lines:#?}"
         );
     }
+
+    // #9210 (Seventh's P2): under the round's own `installing`, with the
+    // command placed already, the record goes back to `absent`, never an
+    // `installed` with no version that would refuse the app's tap.
+    let lamp = set_up();
+    write(&lamp.records(), OpenclawInstall::new("installing", None, 1));
+    let runs = Runs {
+        fail_on: Some("config validate --json"),
+        error: leak(format!("{check}: Killed")),
+        ..Runs::new(&lamp)
+    };
+    let said = install(&lamp, &runs, 7).unwrap();
+    assert!(lamp.at(OPENCLAW).is_file());
+    assert_eq!((said.install.as_str(), said.version), ("absent", None));
 
     // With no usable previous command, OpenClaw's own refusal still
     // fails the install and takes its entry points out.

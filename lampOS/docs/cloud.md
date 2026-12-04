@@ -141,13 +141,24 @@ against lamp-06c1.
   broker; with the switch off or unset the key is left out and the body is
   as before (#6031). With `LAMP_BEAT_ENGINES=on` (off unless set; on in
   the product's lamp-cloud, #8881; its row in [switches.md](switches.md))
-  the body also says `engines.openclaw`, `engines.hermes` and `harness`,
-  each `{"version", "installed"}` with `version` left out unless known,
-  taken at each ping from lamp-update's kept `update/status` (the one
-  `update.status` answers from) only while it is fresh; versions and
-  `installed` only, never a path or another field. With the switch off, or
-  no or a stale status, each is left out and the body is byte for byte as
-  before. With the switch on, the journal says those two fields of the body
+  the body also says `engines.openclaw` and `engines.hermes`, each the
+  agent's whole install state as `update.status` gives it (`{"state",
+  "version"?, "reason"?, "at_unix_ms"?}`, "The lamp's agents" below) with
+  `"installed"` beside it (true only for `installed`, kept for #8881's
+  readers; #9210), and `harness`, `{"version", "installed"}` with `version`
+  left out unless known, taken at each ping from lamp-update's kept
+  `update/status` (the one `update.status` answers from) only while it is
+  fresh; never a path or another field. `engines` also carries the default
+  agent's `gateway`, `gateway_reason` and `gateway_at_unix_ms` as
+  `update.status` does ("The default agent's gateway" below; lamp-tasks
+  asked on a blocking thread, the ping awaiting it within 2 s, left out
+  when it can't be reached). Once said, `engines` is never left out: while lamp-update's
+  status is stale or gone (a restart, a round), the last agents said go
+  again with `"stale": true`, so an app never reads a missing `engines` as
+  "not installed" (#9210); `harness` is then left out. With the switch
+  off, or no fresh status since lamp-cloud started, `engines` and
+  `harness` are left out and the body is byte for byte as before. With
+  the switch on, the journal says those two fields of the body
   sent, `lamp-cloud: the heartbeat says {"engines":…,"harness":…}`, at the
   first ping and again only when they change. A reply that carries a different
   broker (`mqtt_server`, `mqtt_port`, `mqtt_usr`, `mqtt_pwd` and the
@@ -236,12 +247,12 @@ lamp says so.
 | `face.list` | with `LAMP_FACES_PAGE=on` (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | with `LAMP_FACES_PAGE=on`: the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
 | `schedule.list` (`{"after_id"?: n}`), `schedule.cancel` (`{"id": n}`) | with `LAMP_APP_SCHEDULE=on` (#2195, "The lamp's timers and reminders" below): the list is a page of at most eight, `{"items": [{"id", "kind": "timer"\|"reminder", "text", "state", "local", "due_unix_ms", "repeat", "snoozed", "late"}], "next_after_id", "complete"}`, each as lamp-schedule keeps it; a cancel is `{"cancelled": true, "id": n}`, the timer or the whole reminder series. A refusal is the reminder client's fixed sentence: no longer active, changed meanwhile (list again), or not confirmed (it may have happened). A bad `after_id` or an `id` that isn't a whole number above 0 is refused before lamp-schedule is asked. Without the switch, V1's "not on this lamp" |
-| `update.status` | with `LAMP_APP_UPDATE=on` (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with `LAMP_APP_ENGINES=on` here and in lamp-update, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from lamp-tasks, left out when it is not reached, "The lamp's default agent" below). Without the switch, V1's "not on this lamp" |
+| `update.status` | with `LAMP_APP_UPDATE=on` (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with `LAMP_APP_ENGINES=on` here and in lamp-update, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL, "gateway"?: "switching"\|"ready"\|"failed", "gateway_reason"?: "not_installed"\|"gateway_failed", "gateway_at_unix_ms"?}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from lamp-tasks, left out when it is not reached, "The lamp's default agent" below; `gateway` and its fields, "The default agent's gateway" below). Without the switch, V1's "not on this lamp" |
 | `update.check` (`{}`, or `{"retry": SEQUENCE}` for a refused build, #6266) | with `LAMP_APP_UPDATE=on` (#4153, "Check for update" below): asks `lamp-update serve` for its next round now; a `retry` drops that build's refusal before the round, with the first update after setup on or off (#6800: with it on, the retry was heard and its refusal kept). `update.status`'s object with `"check": "started"`, or `failure` with `a round is running` (`now` is not `idle` or `unknown`), `asked less than a minute ago`, or `lamp-update is not listening for a check`. Without the switch, V1's "not on this lamp" |
 | `update.auto` (`{"on": bool}`, #8769) | with `LAMP_SETTINGS_CHANGE=on`, as the other settings changes: the owner's Auto update, on by default. Answered `starting`, then setup's change helper keeps it (`{"auto_update": bool}`: off writes `/etc/lampOS/setup/auto-update-off`, on removes it) and its result follows, `{"on": bool}`; anything but one boolean `on` is refused with nothing asked. `update.status` says it as `auto` (true unless the mark is there), and, off with a newer build waiting for Update now, `available` `{"sequence"}` for the app's banner. lamp-update reads it at its next round (updates.md, "Auto update") |
 | `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` and `LAMP_APP_UPDATE=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.install` (`{"engine": "hermes"}` or `"openclaw"`) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on` (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes and OpenClaw), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
-| `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on`, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to lamp-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true}`, or `failure` with lamp-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before lamp-tasks is asked, or a name lamp-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (lamp-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
+| `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | with `LAMP_APP_UPDATE=on` and `LAMP_APP_ENGINES=on`, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to lamp-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true, "gateway"?, "gateway_reason"?, "gateway_at_unix_ms"?}` (the gateway's fields as `update.status` gives them, #9210), or `failure` with lamp-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before lamp-tasks is asked, or a name lamp-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (lamp-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
 | `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): lamp-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only lamp-cloud may ask it: the voice takes `skill: "app"` only from a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `lampos` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
 | `keys.set` (`{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "openai_compatible", "key"?, "base_url"?, "voice_id"?, "model"?, "request_id"?}`, `key` absent only for ElevenLabs' voice alone, #8367; `base_url` and `model` both needed for `openai_compatible`, #8362; `openrouter`, `gemini` and `anthropic` too, with `model` needed and any `base_url` refused by the helper, #8420; `gemini_voice` as `elevenlabs`, a key and a Gemini voice name in `voice_id`, or the voice alone, #8754), `keys.remove` (`{"service", "request_id"?}`), `keys.get` (`{"request_id"?}`) | with `LAMP_OWN_KEYS=on` beside `LAMP_SETTINGS_CHANGE=on` (#2094, [own-keys.md](own-keys.md), the contract on #2094 at 11:13 and its additions after): `starting` at once (with `data.request_id`), then `success` with `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735) (the answer names where the person's data goes), `{"service", "uses": "lamp"}` or `{"deepseek": "own" \| "lamp", "deepgram": …, "elevenlabs": …, "since": {"deepseek", "deepgram", "elevenlabs"}, "deepseek_host", "voice_id": {"elevenlabs", "gemini_voice"}, "openai_compatible": …, "openrouter": …, "gemini": …, "anthropic": …, "gemini_voice": …, "openai_compatible_host", "model": {…}, "checked": {…}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers"}` (#8362; `agent` in `in_use` and each offer, #8735; #8754), or `failure` with `error` and `data.code`: `refused`, `voice_refused`, `unreached`, `not_kept`, `bad_field`, `busy`, `not_allowed` or `unavailable`. `request_id` is said back on every reply. The key is in no reply. Without the switch, V1's "not on this lamp" at once |
@@ -899,6 +910,20 @@ lamp's own machine has (below; no fixed list, the lead's rule of 12 Nov:
 
 `at_unix_ms` is the record's, absent with `off` and with no record.
 
+A running agent is never said `not_installed` (#9210; lamp-update's
+`engines::runs`): with no record, an `absent` or a `failed` one, Hermes's
+or OpenClaw's command there (`/var/lib/lampos-hermes/.local/bin/hermes`,
+`/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw`, at any
+version: an older build's, the one its gateway runs) with its gateway unit
+(`lamp-hermes-gateway`, `lamp-openclaw-gateway`) active as well
+(`systemctl is-active`, within 2 s, asked only then) makes it
+`installed`, with no `version`, even while a tap waits. A command alone
+is not enough: an install that stopped part way (npm placed the command,
+its config check never finished) is told as its record says, so the app
+still offers the install (Seventh's HOLD on #9578). The record itself
+is never changed by the command: it stays `absent` until this build's
+install writes its own (`docs/install.md`).
+
 `openclaw` is said as `hermes` is, always (#6240; V2's ask of 12 Nov,
 since OpenClaw's installer #6226 landed): from OpenClaw's own install
 record, `openclaw-install.json` in lamp-update's records (Hermes's shape,
@@ -1008,7 +1033,9 @@ lamp-tasks is not asked. Any other name, trimmed, goes to lamp-tasks' route for 
 sign-in) as one line, `{"op":"app_engine_default","engine":"hermes"}`.
 lamp-tasks decides whether that engine is on the lamp, and keeps the
 choice; its answer is the reply:
-`{"default": "hermes", "chosen_in_app": true}`. Its refusal's code is the
+`{"default": "hermes", "chosen_in_app": true, "gateway": "switching",
+"gateway_at_unix_ms": 1796007879145}` (the gateway's fields below, so the
+app shows the switch at once). Its refusal's code is the
 call's `error` as it is (`engine_unknown`, `engine_not_installed`,
 `engine_default_unsaved`, or `unreachable` when lamp-tasks does not answer), with a short `message` the
 app shows ("That engine isn't installed on the lamp.").
@@ -1026,13 +1053,43 @@ not asked.
 "engines": {
   "hermes": {"state": "installed", "version": "0.22.2", "at_unix_ms": 1762850000000},
   "default": "hermes",
-  "default_chosen_in_app": true
+  "default_chosen_in_app": true,
+  "gateway": "ready"
 }
 ```
 
+#### The default agent's gateway (#9210)
+
+The contract agreed with App Only on #9210 (SubDarren's c7298991796 as
+amended by c7300023080; the app's side is ecm-sds-mobile #470). Beside the
+default, `update.status`'s `engines`, the `engines.default` reply and the
+heartbeat's `engines` say the default agent's gateway
+(`engine_default::gateway_of`):
+
+| `gateway` | When | With |
+|---|---|---|
+| `switching` | lamp-tasks says it (`direct::gateway_said`): from the switch until the default's gateway answers, and also whenever that gateway is down or still starting with no switch (a crash and its restart, a try again, lamp-tasks' own start) | `gateway_at_unix_ms`: since when, as lamp-tasks gives it (the switch's start, or when the gateway was found down), left out before lamp-tasks' first look at it |
+| `ready` | the default's gateway answers, or the default has no direct session here (Harness's path waits on its own) | nothing |
+| `failed` | lamp-tasks says `switching`, and: the default's own install `state` is `not_installed` or `failed`; or its gateway unit (`lamp-openclaw-gateway.service`, `lamp-hermes-gateway.service`) is `failed` in systemd, past its start limit of 5 in 600 s (`systemctl is-failed`, within 2 s, asked only then) | `gateway_reason`: `not_installed`, or `gateway_failed` |
+
+All three are left out when lamp-tasks can't be reached or says no
+`gateway`; the app then shows no switch line. The lamp keeps no timer of
+its own: a gateway that runs but never answers stays `switching`, and the
+app's own bound (about 10 min, then "Couldn't switch") covers it. An
+engine with no gateway unit here (any but OpenClaw and Hermes) is never
+`gateway_failed`. The lamp says no line for a switch (lamp-voice, #9210).
+
 Tests: `engine_default.rs`'s
-`the_default_is_handed_to_lamp_tasks_and_its_refusals_passed_on` and
-`the_default_joins_the_engines_only_when_lamp_tasks_says_one`,
+`the_default_is_handed_to_lamp_tasks_and_its_refusals_passed_on`,
+`the_gateway_and_its_time_join_the_status_and_the_reply`,
+`a_switch_that_cannot_end_is_said_failed_with_its_reason` and
+`the_default_joins_the_engines_only_when_lamp_tasks_says_one`, `ping.rs`'s
+`the_beat_says_each_agents_whole_install_state`,
+`a_stale_status_sends_the_last_agents_said_marked_stale` and
+`the_gateway_joins_the_beats_engines_only`, lamp-tasks' `direct` tests
+`the_gateway_says_switching_until_the_new_defaults_gateway_answers` and
+`the_gateway_says_switching_while_the_defaults_gateway_is_down_with_no_switch`,
+lamp-update's `a_running_agent_is_never_told_not_installed`,
 `answer.rs`'s `the_app_chooses_the_default_agent_through_lamp_tasks`, the
 `engines` row of the `can` test, and `app_contract.rs`'s
 `the_lamps_agents_are_answered_and_a_missing_one_installed` (an empty name

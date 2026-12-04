@@ -1187,6 +1187,13 @@ pub fn present(root: &Path, shown: Shown) -> bool {
         && agent_ns::hook_shim_there(root)
 }
 
+/// Hermes's command there under `root`, at any commit (#9210): a Hermes
+/// the lamp has, maybe an older build's, the one a running gateway runs,
+/// though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, HERMES).is_file()
+}
+
 /// When `serve` starts: off, an earlier record and ask are taken away; on
 /// with Hermes missing (as `shown` says, [`SKILLS_SWITCH`] and
 /// [`TASKS_SWITCH`]) and no record, `absent`.

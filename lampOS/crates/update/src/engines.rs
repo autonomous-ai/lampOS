@@ -34,6 +34,12 @@
 //! `not_installed`. A look that fails keeps the last good one. Only Hermes
 //! and OpenClaw can be installed from the app, as only they have an
 //! installer in this build ([`INSTALLABLE`]).
+//!
+//! A running agent is never told as `not_installed` (#9210, [`runs`]):
+//! Hermes or OpenClaw with no record or an `absent` one, over its command
+//! there, is `installed`; with a `failed` one, only with its gateway unit
+//! active too. The round repairs the record itself
+//! (`hermes_install::missing`, `openclaw_install::missing`).
 use crate::hermes_install::{self, HermesInstall};
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{EngineInstall, EngineInstallAsk};
@@ -455,10 +461,52 @@ pub fn hermes(
     }
 }
 
+/// Whether the lamp itself runs an agent its record (`install`, none for
+/// no record) does not say installed (#9210): a missing, `absent` or
+/// `failed` record over the agent's command there (`command`) with its
+/// gateway unit active as well (`gateway`, asked only then). A command
+/// alone is not enough: an install that stopped part way (npm placed it,
+/// its check never finished) or failed may leave one behind, and the app
+/// must still be offered the install (Seventh's HOLD on #9578). Any other
+/// record says it itself.
+pub fn runs(install: Option<&str>, command: bool, gateway: impl FnOnce() -> bool) -> bool {
+    match install.unwrap_or("absent") {
+        "absent" | "failed" => command && gateway(),
+        _ => false,
+    }
+}
+
+/// `told` as the app is told an agent that [`runs`]: `installed`, with no
+/// version (the record has none to give) and the record's time.
+fn installed_as_running(told: EngineInstall) -> EngineInstall {
+    EngineInstall {
+        state: "installed".to_owned(),
+        version: None,
+        reason: None,
+        ..told
+    }
+}
+
+/// Whether systemd says `unit` is active, within [`UNIT_LOOK_WITHIN`]: the
+/// status thread's look never waits on a hung systemd.
+fn unit_active(unit: &str) -> bool {
+    crate::install::output_of_within(
+        &["systemctl", "is-active", "--quiet", unit].map(str::to_owned),
+        UNIT_LOOK_WITHIN,
+    )
+    .is_ok()
+}
+
+/// How long [`unit_active`] waits for systemd.
+const UNIT_LOOK_WITHIN: Duration = Duration::from_secs(2);
+
 /// What `update/status`'s `engines` is read from, shared by the status
 /// thread, the round's Hermes step and the app's asks.
 #[derive(Clone, Debug, Default)]
 pub struct Engines {
+    /// The lamp's root, where each agent's command is looked for
+    /// ([`runs`], #9210).
+    pub root: PathBuf,
     /// Hermes is on for this `serve` (its switch and Harness's).
     pub hermes_on: bool,
     /// Set by the install's watch while it holds the one-shot frozen
@@ -479,24 +527,52 @@ impl Engines {
     /// Each engine now, by name: Hermes and OpenClaw from their records,
     /// then every other engine the lamp's Harness last said it has.
     pub fn read(&self, records: &Path) -> BTreeMap<String, EngineInstall> {
-        let mut engines = BTreeMap::from([(
-            HERMES.to_owned(),
-            hermes(
-                self.hermes_on,
-                hermes_install::record(records).as_ref(),
-                self.frozen.load(Ordering::Relaxed),
-                self.pending(),
-            ),
-        )]);
-        engines.insert(
-            OPENCLAW.to_owned(),
-            openclaw(
-                self.openclaw_on,
-                openclaw_record(records).as_ref(),
-                self.frozen.load(Ordering::Relaxed),
-                self.openclaw_pending(),
-            ),
+        self.read_with(records, &unit_active)
+    }
+
+    /// [`Engines::read`], with `active` saying whether a gateway unit is
+    /// active ([`runs`]).
+    fn read_with(
+        &self,
+        records: &Path,
+        active: &dyn Fn(&str) -> bool,
+    ) -> BTreeMap<String, EngineInstall> {
+        let hermes_record = hermes_install::record(records);
+        let mut hermes_told = hermes(
+            self.hermes_on,
+            hermes_record.as_ref(),
+            self.frozen.load(Ordering::Relaxed),
+            self.pending(),
         );
+        if self.hermes_on
+            && runs(
+                hermes_record.as_ref().map(|record| record.install.as_str()),
+                hermes_install::command_there(&self.root),
+                || active(crate::hermes_gateway::UNIT),
+            )
+        {
+            hermes_told = installed_as_running(hermes_told);
+        }
+        let openclaw_record = openclaw_record(records);
+        let mut openclaw_told = openclaw(
+            self.openclaw_on,
+            openclaw_record.as_ref(),
+            self.frozen.load(Ordering::Relaxed),
+            self.openclaw_pending(),
+        );
+        if self.openclaw_on
+            && runs(
+                openclaw_record
+                    .as_ref()
+                    .map(|record| record.install.as_str()),
+                crate::openclaw_install::command_there(&self.root),
+                || active(crate::openclaw_install::UNIT),
+            )
+        {
+            openclaw_told = installed_as_running(openclaw_told);
+        }
+        let mut engines = BTreeMap::from([(HERMES.to_owned(), hermes_told)]);
+        engines.insert(OPENCLAW.to_owned(), openclaw_told);
         let harness = self.harness.lock().unwrap_or_else(|e| e.into_inner());
         for (name, engine) in &harness.engines {
             engines
@@ -970,6 +1046,86 @@ mod tests {
             serde_json::to_vec(record).unwrap(),
         )
         .unwrap();
+    }
+
+    /// #9210: a running agent is never told `not_installed`: no record, an
+    /// `absent` or a `failed` one over its command there (an older build's,
+    /// not this build's pins) with its gateway unit active is `installed`,
+    /// with no version and the record's time, a tap waiting on it too. A
+    /// command with no active gateway (an install stopped part way) is told
+    /// as its record says, so the app's tap is still offered (Seventh's
+    /// HOLD on #9578); off stays `off`. Nothing there: as before.
+    #[test]
+    fn a_running_agent_is_never_told_not_installed() {
+        let root = tempfile::tempdir().unwrap();
+        let records = tempfile::tempdir().unwrap();
+        let engines = Engines {
+            root: root.path().to_owned(),
+            hermes_on: true,
+            openclaw_on: true,
+            ..Engines::default()
+        };
+        let never = |_: &str| false;
+        let told = engines.read_with(records.path(), &never);
+        assert_eq!(
+            (told[HERMES].state.as_str(), told[OPENCLAW].state.as_str()),
+            ("not_installed", "not_installed")
+        );
+        for command in [crate::openclaw_install::OPENCLAW, hermes_install::HERMES] {
+            let at = root.path().join(command.trim_start_matches('/'));
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, "").unwrap();
+        }
+        let installed = |at_unix_ms: Option<u64>| EngineInstall {
+            state: "installed".into(),
+            version: None,
+            reason: None,
+            at_unix_ms,
+        };
+        let told = engines.read_with(records.path(), &never);
+        assert_eq!(
+            (told[HERMES].state.as_str(), told[OPENCLAW].state.as_str()),
+            ("not_installed", "not_installed")
+        );
+        let up = |_: &str| true;
+        let told = engines.read_with(records.path(), &up);
+        assert_eq!(told[HERMES], installed(None));
+        assert_eq!(told[OPENCLAW], installed(None));
+        write_record(records.path(), &record("absent", None));
+        assert_eq!(
+            engines.read_with(records.path(), &never)[HERMES].state,
+            "not_installed"
+        );
+        engines.pending.store(true, Ordering::Relaxed);
+        assert_eq!(
+            engines.read_with(records.path(), &up)[HERMES],
+            installed(Some(42))
+        );
+        engines.pending.store(false, Ordering::Relaxed);
+        write_record(records.path(), &record("failed", Some("no_space")));
+        assert_eq!(
+            engines.read_with(records.path(), &never)[HERMES].state,
+            "failed"
+        );
+        let asked = std::cell::RefCell::new(Vec::new());
+        let active = |unit: &str| {
+            asked.borrow_mut().push(unit.to_owned());
+            true
+        };
+        assert_eq!(
+            engines.read_with(records.path(), &active)[HERMES],
+            installed(Some(42))
+        );
+        // OpenClaw has no record (`absent`), so its gateway is asked too.
+        assert_eq!(
+            *asked.borrow(),
+            [crate::hermes_gateway::UNIT, crate::openclaw_install::UNIT]
+        );
+        let off = Engines {
+            hermes_on: false,
+            ..engines.clone()
+        };
+        assert_eq!(off.read_with(records.path(), &active)[HERMES].state, "off");
     }
 
     /// The tap is taken up once the record left `absent` and `failed`.

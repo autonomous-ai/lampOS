@@ -975,6 +975,13 @@ pub fn present(root: &Path, shown: Shown) -> bool {
     setup_due(root, shown).is_none()
 }
 
+/// OpenClaw's command there under `root`, at any version (#9210): an
+/// OpenClaw the lamp has, maybe an older build's, the one a running
+/// gateway runs, though not [`present`] as this build puts it.
+pub fn command_there(root: &Path) -> bool {
+    on(root, OPENCLAW).is_file()
+}
+
 fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
     if !on(root, OPENCLAW).is_file() {
         Some("the OpenClaw command is missing")
