@@ -837,6 +837,9 @@ pub struct TouchEngine {
     /// [`lamp_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
     /// more asks to turn the lamp off, not for the mute ([`Self::set_shutdown`]).
     shutdown: bool,
+    /// [`lamp_msgs::SETUP_PRESS_SWITCH`] on: the reset pinhole let go after 1
+    /// to 4 s asks for setup's hotspot ([`Self::set_setup_press`]).
+    setup_press: bool,
     head_evidence: lamp_ipc::action_evidence::Reporter,
     strip_evidence: lamp_ipc::action_evidence::Reporter,
 }
@@ -901,6 +904,7 @@ impl TouchEngine {
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
+            setup_press: false,
             head_evidence: Default::default(),
             strip_evidence: Default::default(),
         })
@@ -912,6 +916,14 @@ impl TouchEngine {
     /// the mute, as with the switch off.
     pub fn set_shutdown(&mut self, on: bool) {
         self.shutdown = on;
+    }
+    /// With the setup press's switch on (`docs/setup.md`), the reset pinhole
+    /// let go after [`lamp_msgs::SETUP_PRESS_FROM_US`], before
+    /// [`lamp_msgs::SETUP_PRESS_UNDER_US`], asks for
+    /// [`TouchIntent::OpenSetup`]: a tap of the reset. Off, as any release
+    /// under 5 s, it asks for nothing.
+    pub fn set_setup_press(&mut self, on: bool) {
+        self.setup_press = on;
     }
     /// Whether the body feels the head being pushed by hand now. A head
     /// contact that overlaps a push asks for nothing more (#711).
@@ -1081,17 +1093,24 @@ impl TouchEngine {
                 && let Some(contact) = button.observe(active, at)?
             {
                 let held = at - contact.began;
-                if source == TouchSource::Reset && held < RESET_HOLD_US {
+                let setup_press = source == TouchSource::Reset
+                    && self.setup_press
+                    && lamp_msgs::setup_press(held);
+                if source == TouchSource::Reset && held < RESET_HOLD_US && !setup_press {
                     continue;
                 }
                 let mut event = self.event_for(source, contact, at, now);
                 event.released_us = Some(at);
-                event.gesture = if source == TouchSource::Reset || held >= PRIMARY_HOLD_US {
+                event.gesture = if setup_press {
+                    TouchGesture::Tap
+                } else if source == TouchSource::Reset || held >= PRIMARY_HOLD_US {
                     TouchGesture::Hold
                 } else {
                     TouchGesture::Tap
                 };
-                let intent = if source == TouchSource::Reset {
+                let intent = if setup_press {
+                    TouchIntent::OpenSetup
+                } else if source == TouchSource::Reset {
                     TouchIntent::FactoryReset
                 } else if self.shutdown && held >= lamp_msgs::SHUTDOWN_HOLD_US {
                     if !lamp_msgs::shutdown_hold(held) {

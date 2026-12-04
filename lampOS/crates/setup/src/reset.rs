@@ -308,6 +308,29 @@ pub fn accept(event: &TouchEvent, clock_id: &str, now_us: u64) -> Result<(), &'s
     {
         return Err("not the reset button held");
     }
+    fresh(event, clock_id, now_us)
+}
+
+/// Whether a `controls/touch` event asks for setup's hotspot now
+/// (`docs/setup.md`, "Setting the Wi-Fi again"): the reset pinhole let go
+/// after 1 to 4 s ([`lamp_msgs::setup_press`]), held to the same as
+/// [`accept`]: an enabled Controls, this boot's clock, fresh.
+pub fn accept_setup_press(
+    event: &TouchEvent,
+    clock_id: &str,
+    now_us: u64,
+) -> Result<(), &'static str> {
+    event.check().map_err(|_| "invalid touch event")?;
+    if event.source != TouchSource::Reset
+        || event.gesture != TouchGesture::Tap
+        || event.when_quiet != TouchIntent::OpenSetup
+    {
+        return Err("not the reset pinhole's short press");
+    }
+    fresh(event, clock_id, now_us)
+}
+
+fn fresh(event: &TouchEvent, clock_id: &str, now_us: u64) -> Result<(), &'static str> {
     if !event.enabled {
         return Err("controls is in shadow");
     }

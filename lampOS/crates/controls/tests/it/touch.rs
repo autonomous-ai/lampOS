@@ -508,6 +508,40 @@ fn reset_short_release_does_nothing_and_exact_five_seconds_is_reset_only() {
     assert_eq!(e.when_speaking, TouchIntent::FactoryReset);
     assert_eq!(e.observed_us - e.began_us, RESET_HOLD_US);
 }
+/// docs/setup.md, "Setting the Wi-Fi again": with the setup press's switch,
+/// the reset let go after 1 s and before 4 s is a tap of the reset asking
+/// for setup's hotspot; under 1 s and from 4 s to 5 s nothing; from 5 s the
+/// factory reset as before. Off, nothing under 5 s.
+#[test]
+fn the_reset_pinhole_short_press_asks_for_setup_only_with_its_switch() {
+    let press = |on: bool, held: u64| {
+        let mut rig = Rig::new(buttons());
+        rig.engine.set_setup_press(on);
+        // Released a full second first: the reset arms (RESET_ARM_US).
+        rig.hold(0, 1_000_000, false, false, 0);
+        let down = 1_050_000;
+        assert!(rig.hold(down, down + held - 50_000, false, true, 0).is_empty());
+        rig.gpio(down + held, false, false, 0)
+    };
+    for held in [1_000_000, 2_000_000, 3_999_999] {
+        let events = press(true, held);
+        assert_eq!(events.len(), 1, "{held}");
+        let e = &events[0];
+        assert_eq!(e.source, TouchSource::Reset);
+        assert_eq!(e.gesture, TouchGesture::Tap);
+        assert_eq!(e.when_quiet, TouchIntent::OpenSetup);
+        assert_eq!(e.when_asleep, Some(TouchIntent::OpenSetup));
+        assert_eq!(e.observed_us - e.began_us, held);
+        assert!(press(false, held).is_empty(), "off: {held}");
+    }
+    for held in [999_999, 4_000_000, 4_999_999] {
+        assert!(press(true, held).is_empty(), "{held}");
+    }
+    let reset = press(true, 5_000_000);
+    assert_eq!(reset.len(), 1);
+    assert_eq!(reset[0].when_quiet, TouchIntent::FactoryReset);
+    assert_eq!(reset[0].gesture, TouchGesture::Hold);
+}
 #[test]
 fn startup_held_buttons_and_orphan_release_cannot_act() {
     let mut rig = Rig::new(buttons());
