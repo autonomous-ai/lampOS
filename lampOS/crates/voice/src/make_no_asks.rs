@@ -11,9 +11,14 @@
 //!   goes on at once and the lamp says one line through the model, in the
 //!   conversation's language ([`made_line`], [`told`]): "Made NAME. Say
 //!   'remove it' to undo.", with at most one short clause of what it will
-//!   do, never a question. Code goes on by its yes's own path
-//!   (`make_skill_local::code_on_at_once`: that package by its SHA-256, its
-//!   task's yes recorded for exactly its grants), only with
+//!   do, never a question. Code goes on by that package's SHA-256
+//!   (`make_skill_local::code_on_at_once`, no yes kept: #8180's rule has
+//!   lamp-control mint a made skill's declared grants); a task for the
+//!   lamp's agent, which that rule leaves out, by its yes's own path, its
+//!   task's yes kept for exactly its grants
+//!   (`make_skill_local::agent_task_on_at_once`, #8079), and a watch's line
+//!   says how often it runs ([`every_said`]), said word for word as a
+//!   read-back is (`skill_write_yes::say_whole`, [`made_told`]); only with
 //!   `LAMP_MADE_SCRIPTS` on (`made_skill::scripts_on`) and only on the
 //!   owner's own ask, as its yes was held (`services::owners_yes_of`); the
 //!   cap, the pack check, the grants and the run namespace are unchanged. A
@@ -267,6 +272,10 @@ pub fn put_on(
             Err(CODE_OFF.to_owned())
         } else if !owner() {
             Err(NOT_OWNERS_CODE.to_owned())
+        } else if made.uses.agent_task {
+            // A task for the lamp's agent, which #8180's no-yes rule leaves
+            // out: on by its yes's own path, its task's yes kept (#8079).
+            crate::make_skill_local::agent_task_on_at_once(keeping, made)
         } else {
             crate::make_skill_local::code_on_at_once(keeping, made)
         }
@@ -274,7 +283,7 @@ pub fn put_on(
         made_skill::put_on(keeping, made).map(|()| true)
     };
     let line = match &on {
-        Ok(true) => made_line(made, ""),
+        Ok(true) => made_line(made, &every_said(made)),
         Ok(false) => made_line(made, made_skill::CODE_RUNS_NOWHERE_YET),
         Err(why) if made.uses.agent_task => made_skill::agent_not_on_line(why),
         Err(why) => made_skill::not_on_line(why),
@@ -288,6 +297,19 @@ pub fn put_on(
     Some((on, line))
 }
 
+/// When a watch on the lamp's clock runs ([`made_skill::Uses::every`],
+/// #8079), as its read-back begins, for its one line: with no read-back
+/// before it goes on, the line is where the person hears it (#8706's row on
+/// lamp-c0a4, 30 Nov: "Made bitcoin price watch. It uses the internet, and
+/// I tried it." said nothing of when). Nothing for any other skill.
+fn every_said(made: &Made) -> String {
+    made.uses
+        .every
+        .as_deref()
+        .map(|every| format!(" Every {every}, it hands one task to the lamp's agent."))
+        .unwrap_or_default()
+}
+
 /// Whether `made` goes on with no yes with this switch: anything but a
 /// skill that sends (a write, or code that messages the phone).
 pub fn keeps_no_yes(made: &Made) -> bool {
@@ -295,7 +317,14 @@ pub fn keeps_no_yes(made: &Made) -> bool {
 }
 
 /// What the model is told of `made`, put on or not (`on`, `line`, from
-/// [`put_on`]), with `needs` its services not linked yet.
+/// [`put_on`]), with `needs` its services not linked yet. A watch on the
+/// lamp's clock on with its task kept, its line saying how often it runs
+/// ([`every_said`]), is told to say that line word for word, as a
+/// read-back is (`skill_write_yes::say_whole`): with no read-back before it
+/// goes on, the line is where the person hears when it runs, and told as
+/// one short line ([`told`]) it was cut (#8706's re-row on lamp-c0a4 at
+/// 1ada968a25, 30 Nov 20:03: "Made bitcoin price watch. I'll keep an eye
+/// on it for you.", its "Every 90 minutes" dropped).
 pub fn made_told(
     made: &Made,
     on: &Result<bool, String>,
@@ -306,14 +335,25 @@ pub fn made_told(
         .and_then(made_skill::needs_link_ask)
         .map(|ask| format!(" {ask}"))
         .unwrap_or_default();
+    // A task for the lamp's agent on at once, its yes kept
+    // ([`put_on`]): what it does, never that it runs only once they agree.
+    let description = match on {
+        Ok(_) if made.uses.agent_task => made.description.replace(made_skill::RUNS_ONCE_AGREED, ""),
+        _ => made.description.clone(),
+    };
     let next = match on {
-        Ok(_) => told(line, Some(&made.description)),
+        Ok(true) if made.uses.every.is_some() => format!(
+            "{}{} Ask nothing and add no question.",
+            made_skill::ALREADY_DONE,
+            crate::skill_write_yes::say_whole(line)
+        ),
+        Ok(_) => told(line, Some(&description)),
         Err(_) => not_on_told(line),
     };
     let mut told = json!({
         "made": made.name,
         "on": on.is_ok(),
-        "description": made.description,
+        "description": description,
         "uses": made.uses.spoken(),
         "next": format!("{next}{link}"),
     });
@@ -1109,6 +1149,11 @@ fn put_back(keeping: &Keeping, record: &Value) -> Value {
         // Its code runs only with `LAMP_MADE_SCRIPTS` on: else it stays
         // off, and why is said.
         Some(made) if made.uses.code && !made_skill::scripts_on() => Err(CODE_OFF.to_owned()),
+        // A task for the lamp's agent as it was made ([`put_on`]): its
+        // remove took its task's yes back, so it is kept again (#8079).
+        Some(made) if made.uses.agent_task => {
+            crate::make_skill_local::agent_task_on_at_once(keeping, &made).map(|_| ())
+        }
         Some(made) if made.uses.code => {
             crate::make_skill_local::code_on_at_once(keeping, &made).map(|_| ())
         }

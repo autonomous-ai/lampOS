@@ -7543,8 +7543,10 @@ the same code for both writers.
     topics and `[trigger]`, `[ask]` a nudge, and one `do.task` whose `run`
     is the lamp's own `scripts/agent.py`, which only tells the agent the task
     is its to do, only while that file is the lamp's own script byte for
-    byte (`made_skill::agent_script_only`; model-written code at that path
-    is said and kept as the model's code). It goes through the same checks, keeping and packing as
+    byte (`made_skill::agent_script_only`: `make_no_cannot::SCRIPT`, or the
+    text it had before #8079, `SCRIPT_BEFORE_8079`, which a task kept
+    before then still carries; model-written code at that path is said and
+    kept as the model's code). It goes through the same checks, keeping and packing as
     any made skill with code (`LAMP_MADE_SCRIPTS` and `LAMP_SKILL_TASKS`
     needed), and is said back at once, never as made: "I can have the
     lamp's agent do that, as plant check: every day at 08:00, it hands one
@@ -7828,6 +7830,310 @@ the same code for both writers.
   kept as a daily task), and after a true judgement each DeepSeek repair is
   held to `quick_reaction` too, one that is none going to the middle form
   (the Reviewer-lead's two P2s on #7764).
+  **A watch asked in plain words reaches `make_skill` (#8079).** On lamp-9adf
+  (2 Dec, row-8706, 0/4) "tell me when Bitcoin drops under ninety thousand",
+  heard whole, was answered "I can't watch a price": `make_skill` was offered
+  and never called, since nothing told the model a watch is a skill. With
+  `LAMP_SKILL_RECURRING_TOLD` on, `make_skill`'s `request` says so beside the
+  repeat (`skill_recurring::REQUEST_TOLD`, 190 bytes, so the product's
+  parameters stay within 3,750): the lamp acting when a web value passes a
+  mark is a skill, not a reminder or a read now. The model judges the
+  meaning; nothing matches the person's words, so "how much is Bitcoin
+  now?" stays a read. Off, as before.
+  **A watch on outside data is a clock task, never a reminder (#8079).**
+  On lamp-9adf (20 Nov) "Lamp, if Bitcoin goes under ninety thousand
+  dollars, tell me right away." was put on a topic `price/bitcoin` the lamp
+  doesn't have, then answered `cannot:` as a reminder and refused as the
+  lamp's timer. The watch rule is the middle form's own, live whenever
+  `LAMP_MAKE_NO_CANNOT` is on (`make_no_cannot::watch_taught`; on in the
+  product), whatever the reactions switch, which the product doesn't set
+  (the lead's read on #8079): the one more call is told a watch
+  (`make_no_cannot::WATCH`, after the reminder's refusal when reactions are
+  on, after the grants otherwise, with a whole answer for "if it starts
+  raining in Hanoi, tell me"): what only the internet tells, with no topic
+  of the lamp's (a price, the weather, a web page, a count on a service),
+  runs on lamp-skills' own clock every while, `clock/local`, `known`,
+  `true`, `cooldown = "90m"` (never under 90 minutes,
+  `made_skill::LEAST_WATCH_SECS`: 16 runs a day stay under lamp-skills'
+  `task::PER_SKILL` of 20 task runs per skill in 24 hours, whose floor is
+  72 minutes; a 15-minute watch would hand over its 20 in five hours and
+  then stop for the day), no `rearm`, `during` or `days`, `net`
+  among its grants; its one task checks the condition at each run and
+  speaks only when it holds. The model judges by meaning which a request
+  is; the lamp holds no list of words (the example answers grant `net`
+  alone: a task a trigger starts speaks through the lamp's told answer,
+  #8651). Two structural repairs back it: a trigger on a topic no part of
+  the lamp carries (`made_skill::topic_lamp_lacks`) is refused with the
+  check's lines and `WATCH_REPAIR`, which is conditional in words the
+  model judges: if only the internet can tell it, it runs on the clock,
+  the check inside the task, never `cannot:`; otherwise (a sensor or a
+  device the lamp doesn't have, "tell me when my phone battery is low",
+  `phone/battery`) the answer is `needs:` as before, so no clock watch is
+  kept for what no run could ever check, and the person hears the check's
+  own line; and a `cannot:` reminder after such a trigger of the model's
+  own is asked again once as a watch (journal: `the model's cannot was a
+  reminder after its trigger on what the lamp has no topic for: asked
+  again as a watch on the clock`), refused as the lamp's timer only when
+  answered so again. A `cannot:` reminder with no such trigger before it
+  ("remind me at 5 pm to call the bakery") is the lamp's own timer exactly
+  as before. **Both web prompts tell the watch itself (#8079, 3 Dec).** On
+  lamp-b028 (Hermes) and lamp-9adf (OpenClaw), 17889, "tell me when <coin>
+  drops under <mark>" came back from DeepSeek as no web watch (no skill
+  files, or a trigger with no `net` and no fetch), so the make fell back to
+  the agent's own skill. The web prompts named a price but not a watch on
+  it. `make_skill_local::net_told` now asks for a watch as a skill on a
+  clock trigger that repeats it, whose script only prints its `internet:`
+  line with the mark (`print("internet: the Bitcoin price, under 90000")`),
+  never the one line alone: that shape is held as DeepSeek's watch on the
+  web (`web_watch`), so the middle form is told the request runs on its own
+  (`make_no_cannot::ON_ITS_OWN`), where a plain `internet:` line would be
+  made only asked for (30 Nov, C3; Sixth's P2 on #8706). `net_code_told`
+  asks for a skill on a clock trigger whose script fetches the value,
+  compares it with the mark and prints a line only once it has passed it.
+  **A watch whose task says its `internet:` line is held the same (#8079,
+  4 Dec).** On lamp-b028 (Hermes) at 43d97d4047, DeepSeek answered the ask
+  on the clock with the line as a `[[do]]` task's words (`task = { task =
+  "internet: the Bitcoin price, under 90000", run = "scripts/main.py" }`)
+  and a script that said nothing, and it was kept as made, no web watch.
+  `web_watch` and `web_task_for_agent` now read a task's words as they read
+  a script's (`task_says_internet_line`), so it is held as the watch.
+  **DeepSeek's watch written as code is its `internet:` line
+  (lamp-c0a4, 30 Nov).** On the product, every switch on and Hermes the
+  lamp's agent, DeepSeek's first answer to the same ask, though told to
+  answer `internet:`, was a whole skill 3 of 3: a `[trigger]` on
+  `room/presence`, its script fetching the price and saying it with
+  `lamp.say`. Refused as code that would speak on its own
+  (`made_skill::SPEAKS_ON_ITS_OWN`), it went to Hermes, which kept a
+  presence-held repeat every 10 to 15 minutes with no told-once (a Hermes
+  task of about 150k prompt tokens each run, its alert said again each
+  time), so the watch above never ran. Now, with the watch taught and the
+  `internet:` make on (`make_no_cannot::net_by_agent`), DeepSeek's answer
+  that is a watch on the web (`make_skill_local::web_watch`: a `[trigger]`
+  but a touch or a press, `made_skill::trigger_starts`, as
+  `SPEAKS_ON_ITS_OWN` reads a time, an event or a repeat; and `net` among
+  its grants, a `.py` script that fetches (`fetches_web`: its code alone,
+  outside comments and strings, uses `urllib.request` or `http.client`,
+  imports `requests` or calls it for a fetch, `requests.get(…)`, or
+  imports `request` from `urllib` or `client` from `http`; a URL in a
+  comment or a string, a line it says and `urllib.parse` alone fetch
+  nothing; Twelve's P3 on #8706), or a script that says its `internet:`
+  line (`says_internet_line`: the first string of one of its lines is it,
+  the test #7742's `web_task_for_agent` uses; #8706's re-row on lamp-c0a4,
+  30 Nov 18:37, Hermes the agent: "Check the Bitcoin price this morning
+  and turn blue if under 90000" was answered on the clock at 08:00 with
+  `grants = []`, a light and a script only `print("internet: the current
+  Bitcoin price")`, and kept as made, never able to fetch it)) is taken as
+  its `internet:`
+  line, held as `NEEDS_NET_HELD`. On a Hermes lamp, one with no agent, or
+  any whose agent doesn't write a web make as code, it is then made by the
+  internet's route (`net_made`), never handed to the agent to write, so
+  the middle form, taught the watch, keeps one task on the lamp's clock
+  every 90 minutes, told once while it holds, granted `net`. **The held
+  watch is made to run on the clock (#8706's re-row on lamp-c0a4 at
+  1ada968a25, 30 Nov 20:03, C3, Hermes the agent):** DeepSeek's draft, on
+  the lamp's clock with a script that said its `internet:` line and a
+  grant the lamp doesn't know, was held, and the middle form, given the
+  request alone, answered it only asked for (`asks:`, granted `net` and
+  `speak`), kept so: a watch that never watched. Now `kept_by` marks a
+  hold that is DeepSeek's watch on the web (`needs_net_watch`; never an
+  `internet:` line nor #7742's web task), `net_made` hands it on, and
+  `agent_task` passes it to the middle form (`make_no_cannot::made`'s
+  `on_its_own`, kept only with the watch taught): each of its briefs
+  carries `make_no_cannot::ON_ITS_OWN` after the request ("This request
+  runs on its own on the lamp's clock, never only when the person asks
+  for it, …: a watch or a report every while, as told, or at a time the
+  request names"). An answer only asked for (a line `asks:`, no block)
+  whose grants are covered is refused once and asked again with why
+  (`ASKED_ONLY`; journal `the one more call answered only asked for what
+  runs on its own: asked again for its trigger (#8079)`), while a round
+  and the make's time still fit; the answer then goes through the middle
+  form's usual reading and checks, so a clock watch is kept as above
+  (told once while it holds only when that answer has the line `tell:`).
+  Answered only asked for again, or with no round or time left to ask
+  again, it is read as before: kept only asked for, said back as a task
+  that runs only when the person asks for it, and, once kept, journaled
+  `… kept only asked for, as before: it runs only when the person asks
+  for it (#8079)`. A plain `internet:` line (DeepSeek's or the agent's),
+  #7742's web task, the model's `cannot:` and a make judged no quick
+  reaction reach the middle form told nothing more and are never asked
+  again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
+  lamp whose agent does write a web make
+  as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
+  on, as in the product), the watch rule doesn't hold today (Twelve's P3
+  on #8706): #7742's route stands, the held answer handed to OpenClaw to
+  write as code granted `net`, with no DeepSeek repair after it (only
+  OpenClaw's own) and no middle-form watch, pinned by
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
+  (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
+  and `net_made` takes it to the middle form, told it runs on its own);
+  whether the rule should hold there too is asked of #8706's readers.
+  DeepSeek's first answer and each of its repairs
+  are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
+  its missing trigger, repaired into a `room/presence` skill whose script
+  fetched the price and said it, was refused as code that would speak on
+  its own and handed to the agent, which brought back the presence
+  repeat), but for its one try on a make that went straight to the agent
+  (a linked-service ask, or `LAMP_MAKE_AGENT_FIRST`), asked only when the
+  agent gave no answer and read as before; never the middle form's own
+  answer, itself a clock watch
+  granted `net` kept through the same check, which held would be taken as
+  an `internet:` line again and never kept. A first answer is held before
+  any repair round: `NEEDS_NET_HELD` carries no check lines, so the 2
+  repairs a refused draft gets before the agent (`REPAIRS_BEFORE_AGENT`,
+  #9052) never run on it and never turn it into a presence-held repeat; a
+  repair's answer held ends the repairs. Either is a hand-off as its
+  `internet:` line, not a fault. The agent's answers are never read so; a
+  web skill only its asks, a touch or a press starts is none; with
+  `LAMP_MAKE_NO_CANNOT` or the `internet:` make off, the make is byte for
+  byte as before. The journal
+  names its shape alone: `a skill made here: DeepSeek's answer is a watch
+  on the web (a trigger on room/presence, a script that fetches, grants
+  net, speak): made as its internet: line (#8079)`; the re-row's draft is
+  `(a trigger on clock/local, a script that says its internet: line, no
+  grants)`. Such a clock watch is
+  said "Every 90 minutes, …"; it is said
+  (and kept) only with the same switch, `LAMP_MAKE_NO_CANNOT`
+  (`made_skill::watch_here` is `make_no_cannot::watch_taught`; on the
+  net-only path, `LAMP_TASK_NET` alone, a clock trigger every while is
+  refused as before), only for a task for the lamp's agent made here
+  (`made_skill::clock_watch`), and only with `net` among its grants
+  (`watch_said`): a DeepSeek draft polling on the clock, or a clock task
+  without `net` ("every 2 hours remind me to stretch", `speak` alone), is
+  no watch and is read exactly as before: refused as no daily time, or,
+  with `LAMP_MADE_SKILL_LOOSE` on as the product runs, kept said in
+  general words ("When its moment comes, …", `plainly_as`), never "Every
+  2 hours" (`a_clock_trigger_limited_or_held_is_no_watch`: one with
+  `during`, `days`, `rearm`, `for`, `when`, `absent_for` or `wait` is
+  never said "Every 90 minutes"). The brief every agent task runs
+  (`make_no_cannot::SCRIPT`, `scripts/agent.py`) now ends "…, or, when the
+  task is only for when something holds and it doesn't now, answer only a
+  dash (-), never words", which says nothing (words such as "No rain now."
+  would be read as holding). A task made before this change keeps the
+  older text, without the dash (`make_no_cannot::SCRIPT_BEFORE_8079`,
+  `SCRIPT` as lamp-voice had it from #7234 to c6e59f704a), and its runs
+  say every run's words as before. It is still the lamp's own script:
+  `made_skill::agent_script_only` knows both texts byte for byte and
+  nothing looser, so the manage helper's check (`put_on_cap`,
+  `put_on_scripts`) lets a package the voice kept before the update (to
+  put on, or to put back) granted `net` on again on the net-only path
+  (`LAMP_TASK_NET` and what it needs on, `LAMP_MAKE_NO_CANNOT` and
+  `LAMP_TASK_NET_GATEWAY` off), never refusing it as the internet for code
+  of its own (Reviewer-four's P2 on #8706); a script one byte off both is
+  the model's code there, refused `net`
+  (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **Told once until it stops holding
+  (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
+  as words, silent (a lone dash or none) or failed (`task::ran`). Only a
+  watch made to speak when something holds is told once (the second
+  reader's must-check on #8089): the model judges, by meaning, a watch
+  ("if Bitcoin goes under 90k, tell me") from a plain report every while
+  ("every 2 hours, tell me the headlines", a second example in the
+  prompt, `make_no_cannot::REPORT_EXAMPLE`) and writes the line `tell:
+  once_while_holding` for a watch alone (`make_no_cannot::tells_once`);
+  on a clock watch the lamp keeps it in the task step, `task = { task,
+  run, tell = "once_while_holding" }` (`make_no_cannot::TELL_ONCE`; on any
+  other trigger it is left out and journaled), said back ", telling you
+  once each time it holds", and lamp-skills takes no other `tell`
+  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). lamp-control
+  loads the folder with the same loader to mint its runs, so it must come
+  from a build that knows `tell` (#8706's row, 30 Nov: with lamp-control
+  left at stable 16102, which refuses the key, each made watch's run was
+  refused `no_token`). A report
+  keeps no `tell` and says every run's words, said back "Every 2 hours,
+  …". For a marked watch's run nobody asked by voice now, lamp-skills
+  keeps a told mark per skill and folder sha256 in `--state-dir`'s
+  `task-watch-told.json` (`task::watch_tells`): the first holding run is
+  told, and marked only once its telling ended told (`watch_told`, after
+  `tell_its_run`'s outcome reads Told, `answer_news`; the second read's
+  P2 on #8079): a telling nobody was there for within its hour is dropped
+  unsaid, and one a restart lost never began, so neither marks it and the
+  next holding run says it again (journal `its watch holds, but its
+  telling ended …: not marked, said again next time`); while marked, a
+  holding run says nothing (journal `its
+  watch still holds, told already: not said again`); a silent run clears
+  it, so it is told again only once it stopped holding and holds again; a
+  failed run changes nothing; a watch made again starts unmarked. The
+  state is the lamp's, not the agent's, which keeps none between runs.
+  **The version a run ran (Reviewer-four's P2 on #8706):** the mark is
+  the skill and the folder's sha256 its run was handed over with: the
+  hand-over line's `sha256`, as `task::hand` hashed the folder, read back
+  by `task::handed_sha256`, never the folder as it is when the run
+  returns (replacing a skill swaps its folder at the same path, and a run
+  of the old one may still be under way). As a mark is read or set
+  (`watch_tells`, `watch_told`), the folder is hashed again under the
+  list's lock; a run whose version is no longer the folder's, replaced
+  while it ran or while its telling waited, is superseded and sets or
+  clears no mark, holding or silent (`task::Watch::Superseded`; journal
+  `its run was of the skill before it was replaced: no told mark changed,
+  …`, or `… but the skill was replaced since its run: no told mark
+  changed` for a telling told after it). Whether a superseded run speaks
+  is unchanged: its words are said when the folder as it is now isn't
+  marked told, as every run's were before, and its telling is told or
+  dropped as any run's; so the replacement's first holding run is still
+  told (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
+  `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
+  `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
+  `a_runs_version_is_the_one_its_hand_over_line_carries`).
+  **A no-net refusal once a day:** on a lamp whose agent can't reach the
+  internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
+  for a run nobody asked by voice (`task::refusal_said_today`, kept in
+  `task-refusals-said.json`); a run asked by voice now is always answered.
+  One held back is still a refusal: it holds back the run's failed line
+  too, so a later no-net run that day tells nothing, never "… didn't
+  finish this time." as news (Seventh's P2 on #8706,
+  `a_no_net_run_whose_refusal_was_said_today_tells_nothing`).
+  **Both lists stay readable (Reviewer-four's P3 on #8706):**
+  `task-watch-told.json` and `task-refusals-said.json` are the two lists
+  `task::ledger_change` keeps, read up to 64 KiB
+  (`task::MOST_LEDGER_BYTES`). Each keeps its newest 256 records
+  (`task::MOST_LEDGER_RECORDS`), the oldest dropped first: 256 marks of the
+  longest name a skill may have (64 bytes, `MOST_NAME_BYTES`, the loader's
+  `plain_name`) with a sha256 are 34,817 bytes, and as many refusals 23,041
+  (`a_ledger_at_its_bound_is_always_read_whole`). Before, a mark was kept
+  for every skill ever marked: 800 marks of ten-character names were
+  65,601 bytes, past the read, so every holding run was told. A list that
+  can't be parsed, or a file past 64 KiB (an older build's), starts again
+  empty and is written back (journal `lamp-skills: <file>: …: started
+  again empty`): a watch already told is told once more at its next
+  holding run, then marked again, and a no-net refusal may be said once
+  more that day (`the_told_ledger_stays_readable_past_the_reviewers_size`,
+  `a_ledger_past_its_read_heals`).
+  With `LAMP_MADE_SKILL_LOOSE` on, as the product runs, no `most_a_day` or
+  `[budget]` caps it, and its 90-minute floor keeps it within
+  `task::PER_SKILL` all day (lamp-skills'
+  `a_made_watch_fits_the_task_runs_a_day` holds the two together). All
+  skills' task runs share `task::ALL_SKILLS`, 100 in any 24 hours: about
+  six watches at 16 a day fill it beside nothing else, and a run past it is
+  not handed over, with only a journal line. Tests:
+  `a_watch_tells_once_until_it_stops_holding`,
+  `only_a_watch_made_to_speak_when_it_holds_is_told_once`,
+  `a_task_is_told_once_only_with_the_lamps_own_tell`,
+  `only_a_watch_the_model_marked_is_told_once`,
+  `with_the_switch_a_report_every_while_keeps_no_tell_once`,
+  `a_no_net_refusal_is_said_once_a_day_unless_asked_by_voice`,
+  `with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock`,
+  `a_reminder_after_a_trigger_on_what_no_topic_carries_is_asked_again_as_a_watch`,
+  `a_reminder_with_no_watch_before_it_is_still_the_lamps_timer`,
+  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`,
+  `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; for
+  DeepSeek's watch written as code,
+  `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
+  `a_script_fetches_only_by_code_that_fetches`,
+  `with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch`,
+  `with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch`,
+  `with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before`,
+  `a_web_watch_skips_the_repair_rounds_before_the_agent`,
+  `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
+  `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
+  `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `the_same_draft_printing_anything_else_is_still_kept_as_made`,
+  `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock`,
+  `a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for`,
+  `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
+  `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
+  and `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   With no agent on the lamp at all (#7375's `missing`), "this lamp has no
   agent set up to make it"; with the agent not known (lamp-tasks' targets
   unread, or an engine no make run takes), no judgement and DeepSeek's as
@@ -9902,10 +10208,31 @@ reset still ask. On (`crate::make_no_asks`):
   on at once and the voice model is told to say one short line in the
   conversation's language, the skill's name as written, with at most one
   short clause of what it will do, and no question: "Made evening dim. Say
-  'remove it' to undo." Code goes on by its yes's own path
-  (`make_skill_local::code_on_at_once`: that package by its SHA-256, its
-  task's yes recorded for exactly the grants its code holds), whatever the
-  grants, but only with `LAMP_MADE_SCRIPTS=on` and only on the owner's own
+  'remove it' to undo." (a watch's line, its task kept, is told word for
+  word instead, below). Code goes on by that package's SHA-256
+  (`make_skill_local::code_on_at_once`; no yes kept since #8180, lamp-control
+  minting a made skill's declared grants), whatever the grants. A task for
+  the lamp's agent, which #8180's rule leaves out
+  (`made_skill::code_goes_on_at_once`), goes on by its yes's own path, its
+  task's yes kept for exactly its grants, `net` among them
+  (`make_skill_local::agent_task_on_at_once`, #8079; put back alike), its
+  told never saying it runs only once they agree; a watch's line says how
+  often it runs ("Made bitcoin watch. Every 90 minutes, it hands one task to
+  the lamp's agent. Say 'remove it' to undo.", `make_no_asks::every_said`,
+  from `made_skill::Uses::every`; #8706's row, 30 Nov, heard only "Made
+  bitcoin price watch. It uses the internet, and I tried it."). In a voice
+  make's answer that line, its task kept, is told word for word as a
+  read-back is, never as one short line (`make_no_asks::made_told` with
+  `skill_write_yes::say_whole`: "Say this word for word as written,
+  leaving nothing out: …", then in the conversation's language too when it
+  is another): told as one short line with a clause of what it will do,
+  the conversation's model cut it to "Made bitcoin price watch. I'll keep
+  an eye on it for you." (#8706's re-row on lamp-c0a4 at 1ada968a25, 30
+  Nov 20:03, C2). Tests:
+  `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
+  `a_watchs_line_on_at_once_is_said_word_for_word`,
+  `an_agent_task_put_back_keeps_its_tasks_yes_again`. All of it only with
+  `LAMP_MADE_SCRIPTS=on` and only on the owner's own
   ask, held as its spoken yes was (`services::owners_yes_of`); anyone
   else's code make is kept and not on, said so with why. The cap, the pack
   check, the grants, `LAMP_TASK_NET` and the run namespace are unchanged.
