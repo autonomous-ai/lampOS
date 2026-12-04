@@ -942,6 +942,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// `LAMP_FACE_MISMATCH_LETS_GO=on`: clear prints not like the one
         /// held let them go; a print not clear enough counts neither way.
         mismatch: lamp_eyes::identity::Mismatch,
+        /// The bars a check matches at: the product's, or with
+        /// `LAMP_FACE_STRICT_MATCH=on` the strict ones.
+        bars: lamp_eyes::identity::Bars,
     }
     /// A held check keeps the known file as it was, its time renewed; with
     /// the hold carried to a followed passing id by its print (`who::Held::carry`,
@@ -1339,6 +1342,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     // Resolve once, outside the camera loop. Missing lampos fails closed.
     let cloud_uid = lamp_ipc::caller::uid_named("lampos");
+    // `LAMP_FACE_STRICT_MATCH=on`: the stricter match and hold bars.
+    let strict = lamp_eyes::identity::strict_on();
     let mut who = match &arguments.who {
         Some((model, people_path, socket)) => {
             let recogniser = Recogniser::load(model)?;
@@ -1425,14 +1430,27 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 .holds_on_id(lamp_eyes::who::known_on_id_on())
                 .sticky(lamp_eyes::who::sticky_on())
                 .follows_near(lamp_eyes::who::follow_near_new_id_on())
-                .follows_within_gap(lamp_eyes::who::session_person_on()),
+                .follows_within_gap(lamp_eyes::who::session_person_on())
+                .holds_at(if strict {
+                    lamp_eyes::identity::STRICT_HOLD
+                } else {
+                    lamp_eyes::who::HOLD_LIKENESS
+                }),
                 takeover: lamp_eyes::who::Takeover::default(),
                 recent: lamp_eyes::who::Recent::default(),
                 mismatch: lamp_eyes::identity::Mismatch::from_environment(),
+                bars: lamp_eyes::identity::Bars::of(strict),
             })
         }
         None => None,
     };
+    if strict && who.is_some() {
+        eprintln!(
+            "lamp-eyes: a match needs {}, a miss still like the one held {} (LAMP_FACE_STRICT_MATCH)",
+            lamp_eyes::identity::STRICT_SAME,
+            lamp_eyes::identity::STRICT_HOLD
+        );
+    }
     // Said once, so a trial can tell the switch took.
     if let Some(gate) = who.as_ref().and_then(|who| who.mismatch.gate) {
         eprintln!(
@@ -3627,7 +3645,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         }),
                                         now: checked,
                                         takeover_score: lamp_eyes::who::takeover_score_on(),
-                                        bars: lamp_eyes::identity::Bars::PRODUCT,
+                                        bars: who.bars,
                                     },
                                     |print| {
                                         who.unconfirmed
