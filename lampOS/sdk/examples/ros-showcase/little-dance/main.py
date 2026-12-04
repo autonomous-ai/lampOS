@@ -60,8 +60,8 @@ def dance_when_it_fits():
     try:
         lamp.subscribe("ears/level", hear, timeout=3)
         lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.5)))
-    except lamp.UnknownTopic:                        # our door gives no room sound: nothing to dance to
-        print("this lamp gives no room sound (ears/level, ears/classes): it cannot hear music, so no dance")
+    except lamp.UnknownTopic:                        # no room sound (no `sound` grant): nothing to dance to
+        print("no room sound here (ears/level, ears/classes need the sound grant): it cannot hear music, so no dance")
         return 1
     lamp.subscribe("room/presence", lambda m: seen.update(presence=(m, time.monotonic())))
     lamp.subscribe("lamp/state", lambda m: seen.update(lamp=(m, time.monotonic())))

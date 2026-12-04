@@ -1,5 +1,6 @@
-"""hello-nod and clap-light on the fake lamp: the nod, its glow and a nod the body drops; claps in pairs,
-heard as ears/sudden says them (a loud clap, a knock, lm sim's)."""
+"""hello-nod and clap-light on the fake lamp: the nod, its glow and a nod the body drops; claps in pairs, heard
+as ears/sudden says them (a loud clap, a knock, lm sim's) and in the room's level, where talk and the lamp's own
+voice are no claps, and a clap heard both ways counts once."""
 
 import time
 
@@ -89,12 +90,60 @@ def test_clap_light_toggles_on_a_pair_of_sudden_claps_only(fake, run):
     assert program.said("light dim") and program.said("light bright")
 
 
-def test_one_loud_clap_alone_or_two_too_far_apart_switch_nothing(fake, run):
+def test_clap_light_hears_claps_in_the_rooms_level(fake, run):
+    # The lead's walk on a real lamp, 3 Dec: claps beside it never reached ears/sudden's 30 dB in 20 ms. In the
+    # room's level, 10 a second, a clap is a tenth well over the quiet with quiet on both sides.
+    program = run("clap-light")
+    time.sleep(2)  # listening
+    fake.clap_level(18)
+    time.sleep(0.5)
+    fake.clap_level(14, tenths=2)  # a softer one, across two tenths
+    program.wait_for(lambda: published(fake, "light/request"), timeout=3, what="the light")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")] == ["dim"]
+    time.sleep(1.5)
+    fake.clap_level(20)
+    time.sleep(0.6)
+    fake.clap_level(20)
+    program.wait_for(lambda: "bright" in [dim_or_bright(c) for c in published(fake, "light/request")], timeout=3, what="the light back")
+    assert [dim_or_bright(c) for c in published(fake, "light/request")][:2] == ["dim", "bright"]
+
+
+def test_talk_the_lamps_own_voice_and_lone_or_soft_claps_switch_nothing(fake, run):
     program = run("clap-light")
     time.sleep(2)
-    fake.clap()
+    fake.talk(5)  # five seconds of talk beside the lamp: loud tenths, never quiet between them
+    time.sleep(5.5)
+    fake.talk(3, own_voice=True)  # the lamp's own voice, louder
+    time.sleep(3.5)
+    for _ in range(2):  # clap-like tenths in the lamp's own voice
+        fake.clap_level(22, own_voice=True)
+        time.sleep(0.5)
+    time.sleep(1)
+    for _ in range(2):  # too soft: under 13 dB over the quiet
+        fake.clap_level(10)
+        time.sleep(0.5)
+    time.sleep(1)
+    fake.clap_level(18, tenths=3)  # three loud tenths: no clap is that long
+    time.sleep(0.5)
+    fake.clap_level(18, tenths=3)
+    time.sleep(1)
+    fake.clap_level(18)  # two claps too far apart
     time.sleep(2)
-    fake.clap()
+    fake.clap_level(18)
     time.sleep(1.5)
     assert published(fake, "light/request") == [], program.lines
     assert program.alive()
+
+
+def test_a_loud_clap_heard_both_ways_counts_once(fake, run):
+    program = run("clap-light")
+    time.sleep(2)
+    fake.loud_clap()  # in the level, and as ears/sudden 300 ms after it began: one clap, not a pair
+    time.sleep(2)
+    assert published(fake, "light/request") == [], program.lines
+    fake.loud_clap()
+    time.sleep(0.5)
+    fake.loud_clap()
+    program.wait_for(lambda: published(fake, "light/request"), timeout=3, what="the light")
+    time.sleep(1.5)
+    assert [dim_or_bright(c) for c in published(fake, "light/request")] == ["dim"]  # once, not twice

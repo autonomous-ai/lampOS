@@ -22,7 +22,6 @@ def body_said(fake, program):
     program.wait_for(lambda: {"over", "dropped"} & set(states(fake, "little-dance")), timeout=15, what="the body's word")
 
 
-@pytest.mark.kit_ears
 def test_it_dances_in_time_with_a_half_second_beat(fake, run):
     program = dance_once(fake, run, 0.5)
     body_said(fake, program)
@@ -35,7 +34,6 @@ def test_it_dances_in_time_with_a_half_second_beat(fake, run):
     program.wait_for(lambda: program.said("  danced"), timeout=3, what="the dance waited for to its end")
 
 
-@pytest.mark.kit_ears
 def test_it_finds_a_slower_beat(fake, run):
     program = dance_once(fake, run, 0.8)
     body_said(fake, program)
@@ -44,7 +42,6 @@ def test_it_finds_a_slower_beat(fake, run):
     assert "dropped" not in states(fake, "little-dance")
 
 
-@pytest.mark.kit_ears
 def test_a_dance_gives_way_the_moment_someone_talks(fake, run):
     program = dance_once(fake, run, 0.6)
     request = requests(fake, "little-dance")[0]
@@ -63,7 +60,6 @@ def test_a_dance_gives_way_the_moment_someone_talks(fake, run):
     assert program.alive()
 
 
-@pytest.mark.kit_ears
 def test_it_rests_between_bars(fake, run):
     program = dance_once(fake, run, 0.6)
     time.sleep(12)  # the first move lasts under 10 s; then a rest of 15 to 35 s
@@ -71,7 +67,6 @@ def test_it_rests_between_bars(fake, run):
     assert program.alive()
 
 
-@pytest.mark.kit_ears
 def test_no_dance_without_music_someone_or_quiet(fake, run):
     fake.arrive("face")
     program = run("little-dance")
@@ -85,7 +80,6 @@ def test_no_dance_without_music_someone_or_quiet(fake, run):
     assert program.alive()
 
 
-@pytest.mark.kit_ears
 def test_no_dance_on_stale_music_or_presence(fake, run):
     # The reviewer's case: 8.8 s of music and presence while the voice is busy, then the ears and eyes stop
     # for 4 s, and only voice=resting comes. What was heard and seen before is no reason to dance now.
@@ -104,7 +98,8 @@ def test_no_dance_on_stale_music_or_presence(fake, run):
     program.wait_for(lambda: moves(fake, "little-dance"), timeout=20, what="a dance on fresh music")
 
 
-def test_on_our_door_it_says_it_cannot_hear_music_and_ends(fake, run):
+@pytest.mark.no_sound
+def test_without_the_sound_grant_it_says_it_cannot_hear_music_and_ends(fake, run):
     program = run("little-dance")
     assert program.ends(20) == 1, program.lines
     assert program.said("no dance") and moves(fake, "little-dance") == []
