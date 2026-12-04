@@ -399,3 +399,58 @@ fn with_the_switch_off_no_ring_is_opened() {
     thread::sleep(Duration::from_millis(200));
     assert!(!opened.load(Ordering::SeqCst));
 }
+
+/// The primary button held in the shutdown's window before setup
+/// (`docs/shutdown.md`): the whole ring shows the shutdown's warning, the
+/// steady amber the voice's ring worker shows after setup, in place of the
+/// breath; let go of the warning, the breath is back. A ring let go before
+/// the marker shows no warning.
+#[test]
+fn a_shutdown_hold_shows_the_warning_in_place_of_the_breath() {
+    use lamp_ring::setup::{SetupLook, setup_pixels};
+    let warning = setup_pixels(SetupLook::Failed, SetupLook::Failed, 1.0, 1.0)[0];
+    let seen: Seens = Arc::default();
+    let status = Arc::new(Mutex::new(Status::new("lamp-test".into())));
+    let clock = Fast::new();
+    let light = Light::spawn_with_clock(
+        Arc::clone(&status),
+        {
+            let seen = Arc::clone(&seen);
+            move || SetupRing::new(Sink(Arc::clone(&seen)))
+        },
+        |line| panic!("nothing should be said: {line}"),
+        RETRY,
+        clock.clone(),
+    );
+    assert!(shows(&seen, white), "{:?}", seen.lock().unwrap().last());
+    light.warn(true);
+    clock.wait(FRAME * 2);
+    assert_eq!(
+        seen.lock().unwrap().last(),
+        Some(&Seen::Frame(warning)),
+        "the warning, steady and whole"
+    );
+    // It stays steady: no breath under it.
+    clock.wait(Duration::from_secs(3));
+    assert_eq!(seen.lock().unwrap().last(), Some(&Seen::Frame(warning)));
+    light.warn(false);
+    assert!(shows(&seen, white), "{:?}", seen.lock().unwrap().last());
+
+    // Let go before the marker: a warning shows nothing.
+    set(&status, Phase::Connecting, 1);
+    assert!(shows(&seen, blue), "{:?}", seen.lock().unwrap().last());
+    let mut save = ReleasingSave {
+        save: Marker(Arc::clone(&seen)),
+        light: Some(&light),
+    };
+    save.marker().unwrap();
+    light.warn(true);
+    let count = seen.lock().unwrap().len();
+    clock.wait(Duration::from_millis(300));
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        count,
+        "nothing after the marker"
+    );
+    assert!(light.stop());
+}

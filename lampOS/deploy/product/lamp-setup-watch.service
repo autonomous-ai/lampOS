@@ -1,0 +1,29 @@
+# Setup's watcher before setup (docs/shutdown.md): lamp-setup-reset.service's watch-reset, while the lamp waits on
+# its setup hotspot, so the primary button's request to turn off, from lamp-controls-setup.service, is acted on
+# there too, and the lamp turns off with its chime and green light. The reset button held 5 s starts setup again,
+# as after setup. When setup ends, lampos.target's lamp-setup-reset.service conflicts with this one and takes over.
+[Unit]
+Description=lampOS setup's watcher before setup: the buttons' power-off and reset
+ConditionPathExists=!/var/lib/lampos-setup/done
+ConditionPathExists=/etc/lampOS/setup/reset-plan.json
+Conflicts=lamp-setup-reset.service
+Before=lamp-setup-reset.service
+After=lamp-controls-setup.service
+
+[Service]
+Type=simple
+# Root, as lamp-setup-reset.service: the shutdown and the reset are each handed to a unit of their own.
+User=root
+Environment=LAMP_SHUTDOWN=on
+ExecStart=/opt/lampOS/setup/current/lamp-setup watch-reset --plan /etc/lampOS/setup/reset-plan.json --bus-root /run/lampos-bus --enable
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+# At boot, and when a reset starts setup again in place.
+WantedBy=multi-user.target lamp-setup.service

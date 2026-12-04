@@ -36,11 +36,12 @@ shutdown: ...`) and one JSON line of the steps at the end:
 |---|---|---|
 | Refused | While `lamp-update` holds its lock (an update installs), or the lock cannot be checked, nothing is done: `{"refused": ...}`, exit 1. Otherwise the lock is held to the end, so no update starts under the shutdown. | waited for up to 5 s (`LOCK_WAIT`), as the change helper lets it go; the helper's own take doesn't wait |
 | Say | The lamp says `shutdown::GOING_TO_SLEEP`, "Going to sleep now. Unplug me when my light turns green.", through the voice's say service (`LAMP_SAY_SOCKET`, `/run/lampos-say/say.sock`; speaking-first.md, "the say service"), from the skill `shutdown` at priority 9. First as `text` with `"cache": true` (speaking-first.md, "A cached line"): played from the voice's speech cache, the line rendered once in the lamp's own speech voice and kept on the lamp, keyed by the SHA-256 of voice, model, language and these words (the text is `lamp_msgs::GOING_TO_SLEEP`, one source for both), and rendered by the voice at its start, so it needs no model and no network at the shutdown: on lamp-52e6 a `text` say answered `dropped: no_audio_answer` after 3 s, a voice restarted 2 min before, and the lamp powered off silently. The skill `shutdown` is root's alone, and its say is the lamp's last words (speaking-first.md, "The shutdown's last words"): taken before any other, held by no quiet, rarity, listening or speaking gate, the lamp's own speech cut for it, so a shutdown asked right after a turn or while the lamp speaks is still said; only the keeper's pause and the privacy switch keep it silent (`the lamp is muted`). Not played (no cache: `the speech cache is off`; never rendered and offline), the same words follow as `text` for the voice's model, in the time left. Either way it waits for `{"outcome":"spoken"}`, played whole. Neither: said as "not said (the cached line: ...; the words: ...)", and the shutdown goes on. A dry run says it too, so that it can be heard. | 10 s (`SAY_WITHIN`), the cached line and the words together |
+| Chime | Only on a lamp not set up yet (no `/var/lib/lampos-setup/done`), whose say was not played: before setup no voice runs, and a silent shutdown reads wrong. The lamp's own chime (`shutdown::chime`), two soft falling notes, G5 then C5, each ringing out as a small bell does, about 1.4 s, no sample past -20 dBFS (`CHIME_PEAK`), 16-bit mono at 24 kHz, played by `aplay` onto `plug:device_speaker`, the board's speaker as the voice names it (`CHIME_PLAYER`). After setup a say that failed plays no chime: the voice's mute and volume are not gone around (`a_set_up_lamp_never_chimes`). A chime that fails is said and the shutdown goes on. | 5 s (`CHIME_WITHIN`), then the player is ended |
 | Pause | `lamp-keeper pause`: each part that honours `lamp/pause` takes no new work, and the body goes to rest, folding if it stands. A product lamp has no keeper (lamp-52e6 on 7071): that is said as "no keeper on this lamp: the body rests as it stops", and no resume is asked; any other failed pause is said too. Either way the body's own stop folds it. | one command |
-| Rest | The body's `body/joint_states`, fresh, every 100 ms: every joint still within 0.01 rad (about 6 counts) for 2 s (`STILL_FOR`, HAL-4.12's two seconds). | 15 s (`REST_WITHIN`): a standing lamp folds over its 6 s stand time and is then still for 2 s. After it the shutdown goes on and says so. |
+| Rest | The body's `body/joint_states`, fresh, every 100 ms: every joint still within 0.01 rad (about 6 counts) for 2 s (`STILL_FOR`, HAL-4.12's two seconds). Not waited for when the body's service is not active (`systemctl is-active lamp-body.service`, `BODY_RUNNING`), as before setup, when it never started: said as "no body runs on this lamp: nothing to rest" (`no_body`). | 15 s (`REST_WITHIN`): a standing lamp folds over its 6 s stand time and is then still for 2 s. After it the shutdown goes on and says so. |
 | Stop | `systemctl stop lampos.target` with every part named and each read back `inactive` or `failed`, and the reset's starters and writers stopped with it (`reset::stop_and_wait`). The body folds on its stop and keeps its torque. Stopped, the pause is cleared, so a lamp started again without a power-up is not left paused. The voice is stopped on its own first, with `lampos-setup-done.path`, which would otherwise start the target, and with it the voice, again while it stops (lamp-52e6, 28 Oct: the voice back for 6 s between the two stops) (`VOICE_FIRST`; a dry run starts the path again with the rest): a voice that loses the privacy switch while it stops counts it a fault, so its restart guard muted lamp-52e6 at each next power-on (27 Oct). Every other stop of the target is voice-first by the units themselves: the product's `lamp-voice.service` is `After=lamp-controls.service` and lamp-controls is no longer after the voice, so `systemctl stop lampos.target`, the reset's `reset::stop_and_wait` and the keeper's `stop lamp` and `restart` (the app's restart) stop the voice before Controls. `VOICE_FIRST` stays for a lamp whose units are older. | each part's own `TimeoutStopSec` (the body's 25 s) |
 | Let go | 0.4 s after the stop (`LET_GO_AFTER`, HAL-4.12), `lamp-body-measure let-go` as the body's user (`setpriv --reuid=lampos --regid=lampos --groups=dialout`; the servo port's owner refuses root): it takes the port and its lock as the body does, reads each joint, and only for a lamp that is down, the head within 20 counts of `lamp.env`'s `--home` and the arm within 20 of its `--folded-arm` (a seated lamp has none, and its arm is not judged), writes torque off to all five and reads each joint's torque back. One JSON line, each joint with where it was and its torque. A lamp found up keeps its torque: let go, it would fall. | the port's own read deadlines, well under a second |
-| Light | Only after a let-go whose report says so, `"let_go": {"let_go": true, …}` under the port's report: the setup light's ring writer (`lamp_ring::linux::open_setup`, which the voice has let go with its stop) shows the whole ring in soft green, steady (`SetupLook::Unplug`), and is left with that frame on. A lamp not let go (found up, `"let_go": false`, or a let-go that failed) is never lit green, since green is the "Unplug me" the lamp just said and an arm held up by its torque would fall: `not_lit` "not let go: keep it plugged in" (`NOT_LET_GO`; `a_lamp_not_let_go_never_turns_the_ring_green`). | one frame |
+| Light | Only after a let-go whose report says so, `"let_go": {"let_go": true, …}` under the port's report, or one whose five joints all read back with torque off (`"torque": 0`): a body that never ran, as before setup, holds nothing, and its let-go finds the arm where a hand left it, says it is not down and writes nothing, yet no joint is up on its torque (lamp-4ace on its hotspot, 4 Dec: all five read 0 and the ring stayed dark; `only_all_five_read_back_off_count_as_let_go_when_not_down`). Then the setup light's ring writer (`lamp_ring::linux::open_setup`, which the voice has let go with its stop) shows the whole ring in soft green, steady (`SetupLook::Unplug`), and is left with that frame on. A lamp not let go (found up, `"let_go": false`, or a let-go that failed) is never lit green, since green is the "Unplug me" the lamp just said and an arm held up by its torque would fall: `not_lit` "not let go: keep it plugged in" (`NOT_LET_GO`; `a_lamp_not_let_go_never_turns_the_ring_green`). | one frame |
 | Sync | `sync`. | |
 | Power off | `systemctl poweroff`; one that fails is forced once synced, as the reset forces its reboot. With `--dry-run`: not run, and `dry run: would run /usr/bin/systemctl poweroff` said instead. | |
 
@@ -143,6 +144,34 @@ reads the button for that cue with the switch off too.
 (`ConditionPathExists=/etc/lampOS/setup/reset-plan.json`); without it the
 button's request is not heard.
 
+### Before setup
+
+On its setup hotspot a lamp runs neither `lampos.target`'s Controls nor its
+watcher: both wait for setup's marker. Before this, the button held 5 to 15 s
+did nothing there (lamp-4ace, 4 Dec). Two units of their own run the same
+commands only while the marker is missing, each enabled for
+`multi-user.target` and for `lamp-setup.service`, so a reset that starts setup
+again in place starts them too:
+
+- `lamp-controls-setup.service`: Controls as `lamp-controls.service` runs it
+  (`--touch`, `LAMP_PRIVACY_CONTROLS=on`, `LAMP_SHUTDOWN=on`).
+  `Conflicts=lamp-controls.service`: when the marker starts the target, it
+  stops first and the GPIO lines are free.
+- `lamp-setup-watch.service`: `lamp-setup watch-reset` as
+  `lamp-setup-reset.service` runs it, which starts the shutdown on the
+  button's request. `Conflicts=lamp-setup-reset.service`. The reset button
+  held 5 s resets as after setup.
+
+No voice runs before setup, so the warning while held is setup's own light
+(`lamp-setup serve`, the only writer of the ring then, with
+`LAMP_SHUTDOWN=on` in `lamp-setup.service`): it reads the button's
+`held_us` from `controls/touch_state` every 50 ms (`light::primary_held`,
+the ring worker's own rule) and shows the same steady amber
+(`light::WARNING`) in place of its breath while the hold is in the window,
+the breath coming back past 15 s. The lamp's words are its chime instead
+(the steps above), the rest is not waited for, and the ring turns green once
+the let-go reads all five off.
+
 ## The ways a person asks
 
 1. **The app** (Mobile's off button, #3698): `system.shutdown` to
@@ -188,8 +217,12 @@ change helper's answer under a held update lock, `lamp-body`'s let-go against
 simulated servos, `lamp-cloud`'s `system.shutdown` against a stand-in helper
 answering with the helper's own code, Controls' holds of 1, 3, 6 and 20 s with
 the switch on and off, the ring's warning window). Not seen on a lamp: the
-button held 6 s turning a lamp off, the amber while held, and how soon after
-the release the runner starts. On a lamp still to see: the app's `success`
+amber while held on a set-up lamp, and how soon after the release the runner
+starts. Seen on lamp-4ace before setup, 4 Dec, with the two units alone: the
+button held 7.0 s, the request taken, the runner started in the same second,
+and the lamp off 17 s later, silent and dark (no voice, a 15 s wait for a body
+that was not running, and no green); the chime, the warning and the green
+light were added for that. On a lamp still to see: the app's `success`
 before the lamp goes down, and the helper's `systemd-run` from its sandboxed
 unit; the rest proof on a standing lamp;
 the let-go's per-joint read-back; whether the ring keeps its frame after the

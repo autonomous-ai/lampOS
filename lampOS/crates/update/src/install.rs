@@ -257,6 +257,17 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-setup-reset.service",
         include_str!("../../../deploy/product/lamp-setup-reset.service"),
     ),
+    // Before setup, the primary button's power-off (docs/shutdown.md): its
+    // Controls and setup's watcher, each until setup's marker, when
+    // lampos.target's own conflict with them and take over.
+    (
+        "lamp-controls-setup.service",
+        include_str!("../../../deploy/product/lamp-controls-setup.service"),
+    ),
+    (
+        "lamp-setup-watch.service",
+        include_str!("../../../deploy/product/lamp-setup-watch.service"),
+    ),
     (
         "lampos-setup-done.path",
         include_str!("../../../deploy/product/lampos-setup-done.path"),
@@ -365,6 +376,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-bridge.service",
     "lamp-cloud.service",
     "lamp-control.service",
+    "lamp-controls-setup.service",
     "lamp-controls.service",
     "lamp-ears.service",
     "lamp-expression.service",
@@ -389,6 +401,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-setup-keys@.service",
     "lamp-setup-recover.service",
     "lamp-setup-reset.service",
+    "lamp-setup-watch.service",
     "lamp-setup-wifi-restore.service",
     "lamp-setup-wifi@.service",
     "lamp-setup.service",
@@ -4168,9 +4181,10 @@ mod tests {
         for (name, text) in PRODUCT.iter().filter(|(name, _)| linked(name)) {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
-        // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's four helpers (the names', the Wi-Fi's and its boot
-        // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
+        // Setup, its reset, its watcher before setup, the waking face, its
+        // recovery (#3020) and setup's four helpers (the names', the Wi-Fi's
+        // and its boot restore, and the own keys', #8367) share one binary,
+        // and so do Controls and Controls before setup, the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
@@ -4178,7 +4192,7 @@ mod tests {
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 16,
+            services - 18,
             "every product service is a part"
         );
         for part in &parts {

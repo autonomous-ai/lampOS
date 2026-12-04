@@ -6,6 +6,12 @@
 //! that failed, until the next try. It follows the setup status, and lets
 //! the ring go just before the marker is written ([`ReleasingSave`]): the
 //! marker starts the lamp, and the voice must find the ring free.
+//!
+//! While the primary button is held in the shutdown's window ([`Light::warn`],
+//! `docs/shutdown.md`), the whole ring shows the shutdown's warning in place
+//! of the breath: the same steady amber the voice's ring worker shows after
+//! setup, so a hold reads the same before setup and after. Let go there, the
+//! lamp turns off; held past it, the breath comes back.
 
 use crate::serve::{Phase, Save, Status};
 use lamp_ring::{
@@ -71,6 +77,47 @@ pub fn breath(look: SetupLook) -> Duration {
         SetupLook::Waiting | SetupLook::Failed | SetupLook::Unplug => Duration::from_secs(6),
         SetupLook::Joining => Duration::from_secs(3),
     }
+}
+
+/// The shutdown's warning while the primary button is held in its window:
+/// the whole ring in the setup light's amber, steady and at its top, as
+/// `lamp_voice::ring_worker::shutdown_warning` draws it after setup.
+pub const WARNING: Paint = Paint::Show {
+    from: SetupLook::Failed,
+    to: SetupLook::Failed,
+    share: 1.0,
+    level: 1.0,
+};
+
+/// How often setup looks on the bus for the primary button's hold: Controls
+/// says a held button's time at most every 20 ms (#1469), inside the 300 ms
+/// it lasts, as the voice's ring worker reads it after setup.
+pub const HOLD_LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// The primary button's held time in a fresh, valid, enabled state from
+/// Controls (`controls/touch_state`), and until when that state holds on
+/// the monotonic clock: the voice's ring worker's own rule
+/// (`lamp_voice::ring_head::held_of`).
+pub fn primary_held(message: &lamp_bus::Message) -> Option<(u64, u64)> {
+    use lamp_msgs::{TOUCH_STATE_TTL_US, TouchSource, TouchState};
+    if message.expired || message.header.source != "controls" {
+        return None;
+    }
+    let state = message.parse::<TouchState>().ok()?;
+    (state.check().is_ok() && state.enabled).then_some(())?;
+    let held = state
+        .sources
+        .iter()
+        .find(|found| found.source == TouchSource::Primary)?
+        .held_us?;
+    Some((held, state.stamp.at_us.saturating_add(TOUCH_STATE_TTL_US)))
+}
+
+/// Whether the shutdown's warning is due at `now_us`: the primary button's
+/// time, as Controls last said it ([`primary_held`]) and still fresh, is in
+/// the shutdown's window ([`lamp_msgs::shutdown_hold`]).
+pub fn warning_due(held: Option<(u64, u64)>, now_us: u64) -> bool {
+    held.is_some_and(|(held, until)| now_us < until && lamp_msgs::shutdown_hold(held))
 }
 
 /// What to put on the ring now.
@@ -164,6 +211,8 @@ struct State {
     closed: bool,
     /// The painter has ended.
     ended: bool,
+    /// The primary button is held in the shutdown's window ([`Light::warn`]).
+    warning: bool,
 }
 
 /// The setup light's painter, running on a thread of its own.
@@ -265,6 +314,14 @@ impl Light {
         closed
     }
 
+    /// Show the shutdown's [`WARNING`] in place of the breath while `on`,
+    /// from the next frame: the primary button is held in the shutdown's
+    /// window. Nothing shows it while the ring is let go or fading out.
+    pub fn warn(&self, on: bool) {
+        let (state, _) = &*self.state;
+        state.lock().unwrap_or_else(PoisonError::into_inner).warning = on;
+    }
+
     /// Fade out, black, and end. Waits at most [`RELEASE_WAIT`].
     pub fn stop(&self) -> bool {
         let (state, changed) = &*self.state;
@@ -302,7 +359,15 @@ fn paint<S: FrameSink>(
         }
         let let_go = held.stop || held.released;
         let wanted = if let_go { None } else { look(phase) };
-        match painter.step(clock.now().saturating_duration_since(start), wanted) {
+        // The painter runs on under a warning, so the breath comes back
+        // where it would have been.
+        let paint = painter.step(clock.now().saturating_duration_since(start), wanted);
+        let paint = if held.warning && wanted.is_some() {
+            WARNING
+        } else {
+            paint
+        };
+        match paint {
             Paint::Show {
                 from,
                 to,

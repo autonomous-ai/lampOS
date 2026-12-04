@@ -1252,6 +1252,59 @@ impl lamp_setup::shutdown::Host for Shutdown {
         let socket = lamp_setup::wifi_change::SayService::product().socket;
         lamp_setup::shutdown::say_through(&socket, line, within)
     }
+    fn before_setup(&mut self) -> bool {
+        !Path::new(lamp_keeper::profile::SETUP_MARKER).exists()
+    }
+    /// `CHIME_PLAYER` with the chime on its input, waited for at most
+    /// `CHIME_WITHIN`; one still playing then is ended.
+    fn chime(&mut self) -> io::Result<()> {
+        use lamp_setup::shutdown::{CHIME_PLAYER, CHIME_WITHIN, chime};
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let [program, arguments @ ..] = CHIME_PLAYER;
+        let mut player = Command::new(program)
+            .args(arguments)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let bytes: Vec<u8> = chime()
+            .iter()
+            .flat_map(|sample| sample.to_le_bytes())
+            .collect();
+        // Its input closed when written, so the player ends with the sound.
+        let written = player
+            .stdin
+            .take()
+            .ok_or_else(|| io::Error::other("the player took no input"))
+            .and_then(|mut input| input.write_all(&bytes));
+        let until = Instant::now() + CHIME_WITHIN;
+        let status = loop {
+            if let Some(status) = player.try_wait()? {
+                break status;
+            }
+            if Instant::now() >= until {
+                let _ = player.kill();
+                let _ = player.wait();
+                return Err(io::Error::other(format!(
+                    "the player did not end within {} s",
+                    CHIME_WITHIN.as_secs()
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        written?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("{program} ended with {status}")))
+        }
+    }
+    fn body_running(&mut self) -> bool {
+        System
+            .run(&lamp_setup::shutdown::BODY_RUNNING.map(str::to_owned))
+            .is_ok()
+    }
     fn now(&self) -> Duration {
         self.started.elapsed()
     }
@@ -1436,6 +1489,9 @@ fn serve(
     // voice is not running, and a dark, silent lamp looks broken.
     let status = Arc::new(Mutex::new(Status::new(String::new())));
     let light = setup_light(config.light, &status).map(Arc::new);
+    if let Some(light) = &light {
+        watch_hold(Arc::clone(light));
+    }
     let served = answer(
         config,
         seconds,
@@ -1468,6 +1524,39 @@ fn setup_light(on: bool, _: &Arc<Mutex<Status>>) -> Option<Light> {
         eprintln!("lamp-setup: the setup light needs a lamp's ring, and there is none here");
     }
     None
+}
+
+/// The shutdown's warning on the setup light while the primary button is
+/// held in its window (`lamp_setup::light::warning_due`), with the
+/// shutdown's switch on, as the voice's ring worker shows it after setup:
+/// Controls' state on the bus, looked at by a thread of its own, so a slow
+/// bus never holds up the light. A bus that cannot be read is no hold.
+fn watch_hold(light: Arc<Light>) {
+    if !lamp_msgs::shutdown_switched_on() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("setup-hold".into())
+        .spawn(move || {
+            let mut bus: Option<Bus> = None;
+            loop {
+                if bus.is_none() {
+                    bus = Bus::from_environment().ok();
+                }
+                let held = bus
+                    .as_ref()
+                    .and_then(|bus| bus.latest(lamp_msgs::TouchState::TOPIC).ok().flatten())
+                    .and_then(|message| lamp_setup::light::primary_held(&message));
+                light.warn(lamp_setup::light::warning_due(
+                    held,
+                    lamp_ipc::monotonic_us(),
+                ));
+                std::thread::sleep(lamp_setup::light::HOLD_LOOK_EVERY);
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("lamp-setup: the shutdown's warning is not shown: {error}");
+    }
 }
 
 /// `wake`: the waking face until the voice asks for the ring

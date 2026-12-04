@@ -31,6 +31,9 @@ Environment=LAMP_FIRST_VOLUME=on
 # LAMP_OWN_KEYS: #2094, #8367, a person's own model, hearing and voice keys from the app; on in the product by the first
 # builder's DEFAULT-ON (#8367); its rules are its row in docs/switches.md and docs/own-keys.md.
 Environment=LAMP_OWN_KEYS=on
+# The shutdown's warning before setup (docs/shutdown.md): while the primary button is held 5 to 15 s, the setup
+# light shows the steady amber the voice's ring shows after setup. With lamp-controls-setup's and lamp-setup-watch's.
+Environment=LAMP_SHUTDOWN=on
 # However it ends, V1's nginx does not stay on.
 ExecStopPost=/usr/bin/systemctl stop nginx
 Restart=on-failure

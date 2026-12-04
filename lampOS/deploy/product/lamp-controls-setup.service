@@ -1,0 +1,39 @@
+# lampOS controls before setup (docs/shutdown.md): lamp-controls.service's Controls, while the lamp waits on its
+# setup hotspot. lamp-controls.service runs only once setup's marker is written, so before it nothing read the
+# buttons, and the primary button held 5 to 15 s did nothing (lamp-4ace on its hotspot, 4 Dec). Its request to
+# turn off is acted on by lamp-setup-watch.service; its hold is shown by setup's light (lamp-setup.service).
+# When setup ends, the marker starts lampos.target, whose lamp-controls.service conflicts with this one: this
+# one stops first, and the GPIO lines are free for it.
+[Unit]
+Description=lampOS controls before setup (the button's power-off)
+ConditionPathExists=!/var/lib/lampos-setup/done
+ConditionPathExists=/etc/lampOS/controls/controls-pins.json
+Conflicts=lamp-controls.service
+Before=lamp-controls.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lampos
+Group=lampos
+# The pins file has the privacy switch's section, which Controls takes only with its route on, as in
+# lamp-controls.service; without it Controls refuses to start (lamp-4ace, 4 Dec).
+Environment=LAMP_PRIVACY_CONTROLS=on
+Environment=LAMP_SHUTDOWN=on
+ExecStart=/opt/lampOS/controls/current/lamp-controls serve --touch --config /etc/lampOS/controls/controls.json --pins /etc/lampOS/controls/controls-pins.json --bus-root /run/lampos-bus --enable
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-controls-setup
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+# At boot, and when a reset starts setup again in place.
+WantedBy=multi-user.target lamp-setup.service
