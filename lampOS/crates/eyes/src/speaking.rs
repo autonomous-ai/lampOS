@@ -90,6 +90,168 @@ pub const LEAST_HELD_PAIRS: usize = 2;
 /// held-pair counts and no still face read `yes` on any set. 3 gave the same
 /// counts with a margin of only 0.0127 on that step (#4585).
 pub const LEAST_HELD_PAIRS_YES: usize = 4;
+/// With `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` too, `on`: while the voice
+/// says it is hearing a line (`voice/state` `listening`, [`Listening`]), a
+/// meshed face's window reaches back no further than its last look before
+/// the line began ([`Mouths::set_line`]), so the line's first looks are not
+/// read `no` on the silence before it, and a followed face is looked at as
+/// often as the look allows ([`HEARD_LOOK_EVERY_MS`]). On lamp-6baf (4 Dec,
+/// build 17853) a short line was seen spoken by its face in 4 of 10 (#7876).
+/// Off: as before.
+pub const ON_HEARD_FAST_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ON_HEARD_FAST";
+/// With [`ON_HEARD_FAST_ENVIRONMENT`], the least time between two looks while
+/// a line is heard and a face is followed, instead of the 250 ms the eyes
+/// keep otherwise (`main.rs` `LOOK_EVERY`): the look's own work (197 to
+/// 257 ms on lamp-6baf with the mesh, 4 Dec) is then what spaces them.
+pub const HEARD_LOOK_EVERY_MS: u64 = 100;
+/// With [`ON_HEARD_FAST_ENVIRONMENT`], the looks a window cut at a line's
+/// start needs before it says anything: two look-to-look pairs, judged as a
+/// window with pairs left out ([`LEAST_HELD_PAIRS`], [`LEAST_HELD_PAIRS_YES`]).
+pub const LEAST_LINE_LOOKS: usize = 3;
+/// How often the loop reads `voice/state` for [`Listening`], as
+/// [`JOINT_READ_EVERY_US`] reads the joints: a read on every ~5 ms pass of
+/// the loop costs a core's share for nothing.
+pub const VOICE_READ_EVERY_US: u64 = 40_000;
+/// A `voice/state` older than this says nothing: the voice says it on each
+/// change and once a second (`crate::answered::VOICE_FRESH_US`).
+pub const VOICE_FRESH_US: u64 = crate::answered::VOICE_FRESH_US;
+
+/// Whether [`ON_HEARD_FAST_ENVIRONMENT`] is `on`, and nothing else.
+pub fn on_heard_fast_from_environment() -> bool {
+    std::env::var(ON_HEARD_FAST_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
+/// With [`ON_HEARD_FAST_ENVIRONMENT`]: whether the voice is hearing a line,
+/// and since when, from `voice/state`. The voice says `listening` from its
+/// detector's start of a line it shows (a line within 20 s of the lamp's
+/// words, or after a call), and `thinking` at its end: the same span the
+/// voice reads its looks over for who said the line
+/// (`speaking_faces::SpeakingFaces::speakers_with_boot`). A cold line the
+/// voice shows only at the call says `listening` from the call on.
+#[derive(Debug, Default)]
+pub struct Listening {
+    since_us: Option<u64>,
+    read_at_us: Option<u64>,
+}
+
+impl Listening {
+    /// Whether the loop should read `voice/state` now, at monotonic
+    /// `now_us`: at most once every [`VOICE_READ_EVERY_US`].
+    pub fn read_due(&mut self, now_us: u64) -> bool {
+        if self
+            .read_at_us
+            .is_some_and(|at| now_us.saturating_sub(at) < VOICE_READ_EVERY_US)
+        {
+            return false;
+        }
+        self.read_at_us = Some(now_us);
+        true
+    }
+
+    /// The newest `voice/state` read: its state and when it was said
+    /// (monotonic), or none. A state older than [`VOICE_FRESH_US`] is none:
+    /// the voice gone says nothing is heard. The line's start is the stamp
+    /// of the first `listening` read after any other state, never later
+    /// than now. True when this read ended a line.
+    pub fn told(&mut self, state: Option<(lamp_msgs::Voice, u64)>, now_us: u64) -> bool {
+        match state {
+            Some((lamp_msgs::Voice::Listening, at_us))
+                if now_us.saturating_sub(at_us) <= VOICE_FRESH_US =>
+            {
+                self.since_us.get_or_insert(at_us.min(now_us));
+                false
+            }
+            _ => self.since_us.take().is_some(),
+        }
+    }
+
+    /// When the line being heard began, if one is.
+    pub fn since(&self) -> Option<u64> {
+        self.since_us
+    }
+}
+
+/// With [`ON_HEARD_FAST_ENVIRONMENT`], one journal line for each line the
+/// voice heard while the camera looked: how many looks fell in it, how far
+/// apart, and what the near face (the largest, the one meshed) read in them.
+/// Counts only: no id, no word, no picture.
+#[derive(Debug, Default)]
+pub struct LineTally {
+    line: Option<Tally>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Tally {
+    since_us: u64,
+    first_us: u64,
+    last_us: u64,
+    looks: usize,
+    near: usize,
+    meshed: usize,
+    yes: usize,
+    no: usize,
+}
+
+impl LineTally {
+    /// One look at `now_us` in the line that began at `since_us`, with the
+    /// near face's mouth, if a face was there: whether the mesh read it and
+    /// what it read. Returns the journal line of an earlier line not yet
+    /// said ([`Self::end`]).
+    pub fn look(
+        &mut self,
+        since_us: u64,
+        now_us: u64,
+        near: Option<(bool, SpeakingState)>,
+    ) -> Option<String> {
+        let earlier = self
+            .line
+            .filter(|tally| tally.since_us != since_us)
+            .and_then(|_| self.end(now_us));
+        let tally = self.line.get_or_insert(Tally {
+            since_us,
+            first_us: now_us,
+            last_us: now_us,
+            looks: 0,
+            near: 0,
+            meshed: 0,
+            yes: 0,
+            no: 0,
+        });
+        tally.last_us = now_us;
+        tally.looks += 1;
+        if let Some((meshed, state)) = near {
+            tally.near += 1;
+            tally.meshed += usize::from(meshed);
+            tally.yes += usize::from(state == SpeakingState::Yes);
+            tally.no += usize::from(state == SpeakingState::No);
+        }
+        earlier
+    }
+
+    /// The line heard ended at `ended_us` ([`Listening::told`]): its
+    /// journal line, if any look fell in it.
+    pub fn end(&mut self, ended_us: u64) -> Option<String> {
+        self.line.take().map(|tally| tally.said(ended_us))
+    }
+}
+
+impl Tally {
+    fn said(&self, ended_us: u64) -> String {
+        let apart = (self.last_us - self.first_us) / 1_000 / (self.looks.max(2) as u64 - 1);
+        format!(
+            "a line heard for {:.1} s: {} looks in it, {} ms apart, the near face in {}, meshed in {}, read speaking in {}, still in {}, unknown in {} ({ON_HEARD_FAST_ENVIRONMENT})",
+            ended_us.saturating_sub(self.since_us) as f64 / 1e6,
+            self.looks,
+            apart,
+            self.near,
+            self.meshed,
+            self.yes,
+            self.no,
+            self.near - self.yes - self.no,
+        )
+    }
+}
+
 /// How far back a face's mouth is read: five to eight looks at the eyes'
 /// pace while they follow a face (250 ms, up to 350 ms on a 10 fps camera,
 /// `main.rs`). With `--steady-rate` a still face is looked at 500 to 600 ms
@@ -270,6 +432,8 @@ pub struct Mouths {
     /// [`Mouths::set_head_moved`]: the head as read at this look's frame and
     /// that frame's age at the look, for the diagnostic; `None` until set.
     head_at_frame: Option<(HeadAtFrame, u64)>,
+    /// [`Mouths::set_line`]: when the line being heard began, if one is.
+    line_from_us: Option<u64>,
 }
 
 /// The head at a look's frame, as [`Mouths::set_head_moved`] was told.
@@ -336,6 +500,10 @@ pub struct MouthDiagnostic {
     pub frame_age_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub head: Option<HeadAtFrame>,
+    /// With [`ON_HEARD_FAST_ENVIRONMENT`], the window was cut at the start
+    /// of the line being heard ([`Mouths::set_line`]); absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cut_at_line: bool,
 }
 
 impl Mouths {
@@ -363,6 +531,19 @@ impl Mouths {
             None => HeadAtFrame::Unknown,
         };
         self.head_at_frame = Some((head, frame_age_ms));
+    }
+
+    /// With [`ON_HEARD_FAST_ENVIRONMENT`], when the line the voice is hearing
+    /// began (monotonic, [`Listening::since`]), or `None` when none is. Set
+    /// once a look, before its faces are judged. While one is, a face's
+    /// window starts at its last look before the line began, if that leaves
+    /// out older looks and every look left was meshed: the pair across the
+    /// line's start is kept, and the silence before it is not judged with
+    /// the line. Such a window is judged as one with pairs left out
+    /// ([`LEAST_HELD_PAIRS`], [`LEAST_HELD_PAIRS_YES`]) from
+    /// [`LEAST_LINE_LOOKS`] looks. Never set, or `None`: as before.
+    pub fn set_line(&mut self, from_us: Option<u64>) {
+        self.line_from_us = from_us;
     }
 
     /// This look of the face `id`: its marks in the detector's pixels, how
@@ -403,6 +584,7 @@ impl Mouths {
             speaking: UNKNOWN,
             frame_age_ms: self.head_at_frame.map(|(_, age)| age),
             head: self.head_at_frame.map(|(head, _)| head),
+            cut_at_line: false,
         };
         let result = self.judge_observed(id, marks, turn_deg, open, now_us, Some(&mut diagnostic));
         diagnostic.speaking = result;
@@ -442,18 +624,28 @@ impl Mouths {
         {
             mouth.looks.pop_front();
         }
+        // With LAMP_EYES_SPEAKING_ON_HEARD_FAST, while the voice hears a
+        // line: the window from this face's last look before the line
+        // began, if the mesh read every look from it, so the line's first
+        // looks are judged on the line and not on the silence before it
+        // (#7876). With none, or no line, the whole window, as before.
+        let anchor = self
+            .line_from_us
+            .and_then(|line| mouth.looks.iter().rposition(|look| look.0 < line))
+            .filter(|&at| mouth.looks.range(at..).all(|look| look.4.is_some()));
+        let cut = anchor.is_some();
+        let window: Vec<Look> = mouth.looks.range(anchor.unwrap_or(0)..).copied().collect();
         // With the switch, a look whose eye distance is off the window's
         // median by OUTLIER_SHARE or more is left out; off, none is.
         let median = self.drop_outliers.then(|| {
-            let mut eyes: Vec<f32> = mouth.looks.iter().map(|look| look.2).collect();
+            let mut eyes: Vec<f32> = window.iter().map(|look| look.2).collect();
             eyes.sort_by(f32::total_cmp);
             eyes[eyes.len() / 2]
         });
         // In window order, a dropped look left as a gap: movement is only
         // measured between looks that were next to each other, never joined
         // across a dropped one as if 500 ms were one 250 ms step.
-        let kept: Vec<_> = mouth
-            .looks
+        let kept: Vec<_> = window
             .iter()
             .map(|&look| {
                 median
@@ -462,7 +654,7 @@ impl Mouths {
             })
             .collect();
         let looks: Vec<_> = kept.iter().flatten().copied().collect();
-        let outliers = mouth.looks.len() - looks.len();
+        let outliers = window.len() - looks.len();
         // A window the mesh read on every look is judged by the mesh, so
         // its eyes are counted in the pixels the mesh saw; any other, by the
         // corners, in the detector's.
@@ -489,11 +681,12 @@ impl Mouths {
         if let Some(detail) = diagnostic.as_deref_mut() {
             detail.eyes_px = Some(eyes);
             detail.window_mean_eyes_px = Some(mean_eyes);
-            detail.window_looks = Some(mouth.looks.len());
+            detail.window_looks = Some(window.len());
             detail.window_span_us =
-                Some(now_us.saturating_sub(mouth.looks.front().map_or(now_us, |look| look.0)));
+                Some(now_us.saturating_sub(window.first().map_or(now_us, |look| look.0)));
             detail.window_reset = mouth.looks.len() == 1;
             detail.mesh_window_looks = Some(looks.iter().filter(|look| look.4.is_some()).count());
+            detail.cut_at_line = cut;
         }
         let refusal = if turned {
             Some(if turn_deg.is_none() {
@@ -505,7 +698,7 @@ impl Mouths {
             Some(Reason::Small)
         } else if outliers > MOST_OUTLIERS {
             Some(Reason::Outliers)
-        } else if looks.len() < LEAST_LOOKS {
+        } else if looks.len() < if cut { LEAST_LINE_LOOKS } else { LEAST_LOOKS } {
             Some(Reason::TooFewLooks)
         } else {
             None
@@ -595,8 +788,9 @@ impl Mouths {
             }
             // Only a window with pairs left out is held to that count, so a
             // still one, and every window with the switch off, is judged as
-            // before.
-            let dropped = held.len() < pairs.len();
+            // before. A window cut at a line's start is held to it too: two
+            // to four pairs, one jumpy pair must not carry it (#7876).
+            let dropped = held.len() < pairs.len() || cut;
             if dropped && held.len() < LEAST_HELD_PAIRS {
                 if let Some(detail) = diagnostic {
                     detail.reason = Reason::FewSteadyPairs;
@@ -614,17 +808,32 @@ impl Mouths {
             // 0.011 over four, #4585). `no` stands on the held pairs; a
             // window between the two is `unknown`.
             let whole = (squares / held.len().max(LEAST_HELD_PAIRS_YES) as f32).sqrt();
-            let state =
-                if !dropped && score >= MESH_SPEAKING_AT || dropped && whole >= MESH_SPEAKING_AT {
-                    SpeakingState::Yes
-                } else if score < MESH_SPEAKING_AT {
-                    SpeakingState::No
-                } else {
-                    if let Some(detail) = diagnostic {
-                        detail.reason = Reason::FewSteadyPairs;
-                    }
-                    return UNKNOWN;
-                };
+            // A window cut at a line's start says `yes` only on lips that
+            // moved more than once: two held pairs over the bar, not side by
+            // side. One opening and closing (a swallow, the box flipping for
+            // a look as the line begins) is two such pairs side by side, and
+            // over two to four pairs it would carry the window (#7876).
+            let big: Vec<usize> = held
+                .iter()
+                .enumerate()
+                .filter_map(|(at, (a, b))| ((b.4? - a.4?).abs() >= MESH_SPEAKING_AT).then_some(at))
+                .collect();
+            let more_than_once = big
+                .first()
+                .zip(big.last())
+                .is_some_and(|(first, last)| last - first >= 2);
+            let state = if !dropped && score >= MESH_SPEAKING_AT
+                || dropped && whole >= MESH_SPEAKING_AT && (!cut || more_than_once)
+            {
+                SpeakingState::Yes
+            } else if score < MESH_SPEAKING_AT {
+                SpeakingState::No
+            } else {
+                if let Some(detail) = diagnostic {
+                    detail.reason = Reason::FewSteadyPairs;
+                }
+                return UNKNOWN;
+            };
             return Speaking {
                 state,
                 score,
@@ -2216,5 +2425,441 @@ mod steady_tests {
             reason = detail.reason;
         }
         assert_eq!(reason, Reason::FewSteadyPairs);
+    }
+}
+
+#[cfg(test)]
+mod line_tests {
+    //! `LAMP_EYES_SPEAKING_ON_HEARD_FAST` (#7876): while the voice hears a
+    //! line, a meshed face's window starts at its last look before the line.
+    use super::*;
+
+    const LOOK_US: u64 = 250_000;
+
+    fn marks() -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (30.0, 0.0),
+            (15.0, 10.0),
+            (0.0, 20.0),
+            (30.0, 20.0),
+        ]
+    }
+
+    fn steady() -> Mouths {
+        Mouths {
+            steady: true,
+            ..Mouths::default()
+        }
+    }
+
+    /// Every verdict over the looks of `open` (`None`: not meshed), 250 ms
+    /// apart, the head still, with a line heard from look `line` on, if any:
+    /// what the eyes say with the switch, which sets it each look.
+    fn each(mouths: &mut Mouths, open: &[Option<f32>], line: Option<usize>) -> Vec<Speaking> {
+        (0..open.len())
+            .map(|look| {
+                let now_us = look as u64 * LOOK_US;
+                mouths.set_head_moved(Some(false), 0);
+                let from = line
+                    .filter(|line| look >= *line)
+                    .map(|line| line as u64 * LOOK_US - 10_000);
+                mouths.set_line(from);
+                mouths.judge(1, &marks(), Some(0.0), open[look], now_us)
+            })
+            .collect()
+    }
+
+    /// Ten still looks, then talk from look 10: the inner lips stepping
+    /// 0.02 each look, about what a talking face at the desk steps.
+    fn talk_after_silence() -> Vec<Option<f32>> {
+        (0..20)
+            .map(|look| {
+                Some(if look >= 10 && look % 2 == 0 {
+                    0.030
+                } else {
+                    0.010
+                })
+            })
+            .collect()
+    }
+
+    fn states(said: &[Speaking]) -> Vec<SpeakingState> {
+        said.iter().map(|speaking| speaking.state).collect()
+    }
+
+    #[test]
+    fn with_no_line_heard_every_verdict_is_as_before() {
+        // The switch off never sets a line; on, between lines it sets none.
+        let open = talk_after_silence();
+        let before = {
+            let mut mouths = steady();
+            (0..open.len())
+                .map(|look| {
+                    mouths.set_head_moved(Some(false), 0);
+                    mouths.judge(1, &marks(), Some(0.0), open[look], look as u64 * LOOK_US)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(each(&mut steady(), &open, None), before);
+        // A line that began before the face's first look leaves nothing out.
+        let mut early = steady();
+        let said: Vec<_> = (0..open.len())
+            .map(|look| {
+                early.set_head_moved(Some(false), 0);
+                early.set_line(Some(0));
+                early.judge(1, &marks(), Some(0.0), open[look], look as u64 * LOOK_US)
+            })
+            .collect();
+        assert_eq!(said, before);
+    }
+
+    #[test]
+    fn a_lines_first_looks_are_judged_on_the_line_not_the_silence_before() {
+        let open = talk_after_silence();
+        let without = states(&each(&mut steady(), &open, None));
+        let with = states(&each(&mut steady(), &open, Some(10)));
+        // Without it, the 2 s window holds the silence before the line: the
+        // line's first looks read still (#7876: 4 of 10 short lines seen).
+        assert_eq!(&without[10..13], [SpeakingState::No; 3]);
+        // With it: too few pairs, then two of 0.02 (under four pairs' worth),
+        // then the third pair's look reads speaking.
+        assert_eq!(
+            &with[10..13],
+            [
+                SpeakingState::Unknown,
+                SpeakingState::Unknown,
+                SpeakingState::Yes
+            ]
+        );
+        assert!(with[12..].iter().all(|state| *state == SpeakingState::Yes));
+        // Before the line, the same.
+        assert_eq!(with[..10], without[..10]);
+    }
+
+    #[test]
+    fn two_seconds_into_a_line_the_window_is_as_before() {
+        let open = talk_after_silence();
+        let without = each(&mut steady(), &open, None);
+        let with = each(&mut steady(), &open, Some(10));
+        // From the look whose 2 s window no longer reaches before the line.
+        assert_eq!(with[19..], without[19..]);
+    }
+
+    #[test]
+    fn a_still_face_through_a_line_is_never_speaking() {
+        // The marks' and the mesh's own jitter on a still mouth, and a hand
+        // held over it: the gap barely moves.
+        for jitter in [0.001_f32, 0.004] {
+            let open: Vec<_> = (0..20)
+                .map(|look| Some(0.010 + if look % 2 == 0 { jitter } else { -jitter }))
+                .collect();
+            for line in [None, Some(10), Some(4)] {
+                let said = states(&each(&mut steady(), &open, line));
+                assert!(
+                    !said.contains(&SpeakingState::Yes),
+                    "{jitter} {line:?} {said:?}"
+                );
+            }
+            let said = states(&each(&mut steady(), &open, Some(10)));
+            // Two still pairs in the line are enough to say still.
+            assert_eq!(said[11], SpeakingState::No);
+        }
+    }
+
+    #[test]
+    fn one_opening_at_the_lines_start_does_not_carry_it() {
+        // A still mouth opens and shuts once as the line begins (0.022 up
+        // and down, as #4585's step): its two steps side by side, scored
+        // over four pairs, reach the bar (0.0156), but it moved only once.
+        let mut open: Vec<_> = (0..14).map(|_| Some(0.010)).collect();
+        open[10] = Some(0.032);
+        let said = states(&each(&mut steady(), &open, Some(10)));
+        assert!(!said.contains(&SpeakingState::Yes), "{said:?}");
+    }
+
+    #[test]
+    fn a_line_with_a_look_the_mesh_missed_is_judged_as_before() {
+        let mut open = talk_after_silence();
+        open[11] = None;
+        let without = each(&mut steady(), &open, None);
+        let with = each(&mut steady(), &open, Some(10));
+        // Every look whose window holds the miss, as with no line.
+        assert_eq!(with[11..], without[11..]);
+    }
+
+    #[test]
+    fn the_diagnostic_says_the_cut_only_when_there_is_one() {
+        let open = talk_after_silence();
+        let mut mouths = steady();
+        let mut texts = Vec::new();
+        for (look, open) in open.iter().enumerate().take(13) {
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_line((look >= 10).then_some(10 * LOOK_US - 10_000));
+            let (_, detail) =
+                mouths.judge_with_diagnostics(1, &marks(), Some(0.0), *open, look as u64 * LOOK_US);
+            texts.push(serde_json::to_string(&detail).unwrap());
+        }
+        assert!(texts[..10].iter().all(|text| !text.contains("cut_at_line")));
+        assert!(
+            texts[10..]
+                .iter()
+                .all(|text| text.contains("\"cut_at_line\":true"))
+        );
+    }
+
+    #[test]
+    fn listening_begins_at_its_stamp_and_ends_with_any_other_state() {
+        use lamp_msgs::Voice;
+        let mut listening = Listening::default();
+        assert!(!listening.told(Some((Voice::Resting, 1_000_000)), 1_000_000));
+        assert_eq!(listening.since(), None);
+        assert!(!listening.told(Some((Voice::Listening, 2_000_000)), 2_030_000));
+        assert_eq!(listening.since(), Some(2_000_000));
+        // Said again a second later: the same line.
+        assert!(!listening.told(Some((Voice::Listening, 3_000_000)), 3_010_000));
+        assert_eq!(listening.since(), Some(2_000_000));
+        assert!(listening.told(Some((Voice::Thinking, 3_400_000)), 3_420_000));
+        assert_eq!(listening.since(), None);
+        assert!(!listening.told(Some((Voice::Thinking, 3_400_000)), 3_460_000));
+        // A stamp from the future is now; a stale one, or none, is no line.
+        listening.told(Some((Voice::Listening, 9_000_000)), 8_000_000);
+        assert_eq!(listening.since(), Some(8_000_000));
+        assert!(listening.told(
+            Some((Voice::Listening, 8_000_000)),
+            8_000_000 + VOICE_FRESH_US + 1
+        ));
+        listening.told(Some((Voice::Listening, 20_000_000)), 20_000_000);
+        assert!(listening.told(None, 20_100_000));
+    }
+
+    #[test]
+    fn voice_state_is_read_at_most_every_40_ms() {
+        let mut listening = Listening::default();
+        assert!(listening.read_due(1_000_000));
+        assert!(!listening.read_due(1_000_000 + VOICE_READ_EVERY_US - 1));
+        assert!(listening.read_due(1_000_000 + VOICE_READ_EVERY_US));
+    }
+
+    #[test]
+    fn each_line_says_its_looks_in_counts_only() {
+        let mut tally = LineTally::default();
+        let near = |state| Some((true, state));
+        assert_eq!(
+            tally.look(1_000_000, 1_100_000, near(SpeakingState::No)),
+            None
+        );
+        assert_eq!(tally.look(1_000_000, 1_330_000, None), None);
+        assert_eq!(
+            tally.look(1_000_000, 1_560_000, near(SpeakingState::Yes)),
+            None
+        );
+        assert_eq!(
+            tally.look(1_000_000, 1_790_000, Some((false, SpeakingState::Unknown))),
+            None
+        );
+        assert_eq!(
+            tally.end(3_000_000).as_deref(),
+            Some(
+                "a line heard for 2.0 s: 4 looks in it, 230 ms apart, the near face in 3, meshed in 2, read speaking in 1, still in 1, unknown in 1 (LAMP_EYES_SPEAKING_ON_HEARD_FAST)"
+            )
+        );
+        assert_eq!(tally.end(3_100_000), None);
+        // A line begun before the last one's end was read says the last.
+        tally.look(4_000_000, 4_100_000, near(SpeakingState::Yes));
+        let said = tally.look(5_000_000, 5_100_000, near(SpeakingState::Yes));
+        assert!(
+            said.unwrap()
+                .starts_with("a line heard for 1.1 s: 1 looks in it")
+        );
+    }
+
+    #[test]
+    fn the_switch_is_on_only_when_it_says_on() {
+        // The process environment is shared by tests: this reads only its
+        // own name, which no other test sets.
+        assert_eq!(
+            ON_HEARD_FAST_ENVIRONMENT,
+            "LAMP_EYES_SPEAKING_ON_HEARD_FAST"
+        );
+        assert!(!on_heard_fast_from_environment());
+    }
+}
+
+#[cfg(test)]
+mod line_replay {
+    //! `LAMP_EYES_SPEAKING_ON_HEARD_FAST` (#7876) offline, on the mouths
+    //! lamp-52e6 measured on 19 Oct (`docs/verification/mouth-real-lamp-52e6-20261019`,
+    //! the mesh's `mouth_open` and eye distance each look, about 250 ms apart:
+    //! 122 looks reading aloud at about 23 px, 164 still). Each line is a
+    //! call (0.6 s of talk), a pause (0.2 to 1 s) and a question (0.9 to
+    //! 1.6 s), as "Hey Lamp, what time is it?" on lamp-6baf (2.2 to 3.7 s
+    //! lines), cut from the talk at a turning offset and set in the still
+    //! looks; the eyes look every 280 ms (lamp-6baf, 4 Dec), the voice reads
+    //! a look 280 ms after its frame, begins its line 80 ms into the talk
+    //! and ends it 600 ms after, says `listening` 50 ms after it begins, and
+    //! counts a face as `LAMP_SPEAKING_READ_LOOKS` does (`yes` in at least
+    //! half the looks its mouth was read in, three looks at least). A still
+    //! face is the same lines with no talk. `cargo test -p lamp-eyes
+    //! line_replay -- --nocapture` prints the counts.
+    use super::*;
+
+    const READING: &str = include_str!(
+        "../../../docs/verification/mouth-real-lamp-52e6-20261019/close-control-reading-journal.txt"
+    );
+    const STILL: [&str; 2] = [
+        include_str!(
+            "../../../docs/verification/mouth-real-lamp-52e6-20261019/near-closed-journal.txt"
+        ),
+        include_str!(
+            "../../../docs/verification/mouth-real-lamp-52e6-20261019/close-control-closed-journal.txt"
+        ),
+    ];
+
+    /// Each look's `mouth_open` and eye distance in px.
+    fn looks(journal: &str) -> Vec<(f32, f32)> {
+        journal
+            .lines()
+            .filter_map(|line| {
+                let open = line
+                    .split("mouth open ")
+                    .nth(1)?
+                    .split(' ')
+                    .next()?
+                    .parse()
+                    .ok()?;
+                let eyes = line
+                    .split(" eyes ")
+                    .nth(1)?
+                    .split(' ')
+                    .next()?
+                    .parse()
+                    .ok()?;
+                Some((open, eyes))
+            })
+            .collect()
+    }
+
+    fn marks(eyes: f32) -> [(f32, f32); 5] {
+        [
+            (0.0, 0.0),
+            (eyes, 0.0),
+            (eyes / 2.0, 0.4 * eyes),
+            (0.1 * eyes, 0.8 * eyes),
+            (0.9 * eyes, 0.8 * eyes),
+        ]
+    }
+
+    /// Whether the voice's count gives the line to this face, by trial `n`,
+    /// the looks `heard_us` apart while the line is heard and a face is
+    /// followed.
+    fn seen(n: u64, talk: &[(f32, f32)], still: &[(f32, f32)], cut: bool, heard_us: u64) -> bool {
+        const PERIOD_US: u64 = 280_000;
+        const LAG_US: u64 = 280_000;
+        const BEFORE_US: u64 = 4_000_000;
+        // A small fixed scramble, so trials differ without a random crate.
+        let pick = |salt: u64, below: u64| (n.wrapping_mul(2_654_435_761) ^ salt) % below;
+        let pause_us = 200_000 + pick(17, 800_001);
+        let question_us = 900_000 + pick(29, 700_001);
+        let talk_at = [
+            (BEFORE_US, BEFORE_US + 600_000),
+            (
+                BEFORE_US + 600_000 + pause_us,
+                BEFORE_US + 600_000 + pause_us + question_us,
+            ),
+        ];
+        let begun = BEFORE_US + 80_000;
+        let finishing = talk_at[1].1 + 600_000;
+        let listening = begun + 50_000;
+        let mut mouths = Mouths {
+            steady: true,
+            ..Mouths::default()
+        };
+        let (mut talked, mut stood) = (pick(3, talk.len() as u64) as usize, n as usize);
+        let (mut yes, mut no, mut unread) = (0, 0, 0);
+        let first = pick(41, PERIOD_US);
+        let mut captured = first;
+        while captured < finishing + 1_000_000 {
+            let talking = talk_at
+                .iter()
+                .any(|(from, to)| (*from..*to).contains(&captured));
+            let (open, eyes) = if talking {
+                talked += 1;
+                talk[talked % talk.len()]
+            } else {
+                stood += 1;
+                still[stood % still.len()]
+            };
+            let now_us = captured + LAG_US;
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_line((cut && now_us >= listening).then_some(listening));
+            let said = mouths.judge(1, &marks(eyes), Some(0.0), Some(open), now_us);
+            if (begun..=finishing).contains(&now_us) {
+                match said.state {
+                    SpeakingState::Yes => yes += 1,
+                    SpeakingState::No => no += 1,
+                    SpeakingState::Unknown => unread += 1,
+                }
+            }
+            captured += if now_us >= listening && now_us <= finishing {
+                heard_us
+            } else {
+                PERIOD_US
+            };
+        }
+        let looks = yes + no + unread;
+        looks >= 3 && yes > 0 && yes * 2 >= looks - unread
+    }
+
+    #[test]
+    fn recorded_short_lines_are_seen_more_often_and_still_faces_no_more() {
+        let talk = looks(READING);
+        // The still faces were further off (14 to 17 px, under the mesh's
+        // 16 px floor): set to the talking face's size, their jitter scaled
+        // with it, so their mouths are judged.
+        let still: Vec<(f32, f32)> = STILL.iter().flat_map(|journal| looks(journal)).collect();
+        let median = |set: &[(f32, f32)]| {
+            let mut eyes: Vec<f32> = set.iter().map(|look| look.1).collect();
+            eyes.sort_by(f32::total_cmp);
+            eyes[eyes.len() / 2]
+        };
+        let scale = median(&talk) / median(&still);
+        let still: Vec<(f32, f32)> = still
+            .iter()
+            .map(|(open, eyes)| (*open, eyes * scale))
+            .collect();
+        assert!(talk.len() >= 120 && still.len() >= 160);
+        const TRIALS: u64 = 600;
+        let count = |set: &[(f32, f32)], cut: bool, heard_us: u64| {
+            (0..TRIALS)
+                .filter(|n| seen(*n, set, &still, cut, heard_us))
+                .count()
+        };
+        // Before: 280 ms apart throughout. With the switch: back to back
+        // while a line is heard (the look's own 230 ms on lamp-6baf), and,
+        // only as a guide (these steps were measured 250 ms apart), 140 ms,
+        // as a look with the mesh under ONNX Runtime might take.
+        let talking = [
+            (false, 280_000),
+            (true, 280_000),
+            (true, 230_000),
+            (true, 140_000),
+        ]
+        .map(|(cut, heard_us)| count(&talk, cut, heard_us));
+        let still_faces = [
+            (false, 280_000),
+            (true, 280_000),
+            (true, 230_000),
+            (true, 140_000),
+        ]
+        .map(|(cut, heard_us)| count(&still, cut, heard_us));
+        println!(
+            "of {TRIALS} short lines, before / cut at 280 ms / cut at 230 ms / cut at 140 ms: the talking face seen in {talking:?}, a still face given the line in {still_faces:?}"
+        );
+        // The cut: more lines to their face, none more to a still one. The
+        // faster looks are printed only: sampling these 250 ms steps more
+        // often is no measure of a faster look's lips.
+        assert!(talking[1] > talking[0], "{talking:?}");
+        assert!(still_faces[1] <= still_faces[0], "{still_faces:?}");
     }
 }

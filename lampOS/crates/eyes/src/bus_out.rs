@@ -98,6 +98,9 @@ pub struct Ids {
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
+    /// The last look's largest face's mouth, while speaking is judged:
+    /// whether the mesh read it, and what it read ([`BusOut::near_mouth`]).
+    near_mouth: Option<(bool, lamp_msgs::SpeakingState)>,
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
     /// only with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
@@ -296,17 +299,18 @@ fn message_observed(
     now_us: u64,
     mut diagnostic: Option<&mut Option<MouthObservation>>,
 ) -> Faces {
-    let largest = diagnostic.as_ref().and_then(|_| {
-        found
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
-            .map(|(index, _)| index)
-    });
+    // The largest face: the one the mesh reads (`mesh::meshed_order`).
+    let nearest = found
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
+        .map(|(index, _)| index);
+    let largest = diagnostic.as_ref().and(nearest);
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
     ids.talking.clear();
+    ids.near_mouth = None;
     let faces = found
         .iter()
         .zip(&boxes)
@@ -342,6 +346,12 @@ fn message_observed(
             });
             if speaking.is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes) {
                 ids.talking.push(id);
+            }
+            if nearest == Some(index)
+                && let Some(speaking) = speaking
+            {
+                let meshed = opens.get(index).copied().flatten().is_some();
+                ids.near_mouth = Some((meshed, speaking.state));
             }
             let pitch = (ids.pitch_gaze && measured)
                 .then(|| facing::pitch_deg(&face.marks))
@@ -740,6 +750,20 @@ impl BusOut {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_head_moved(moved, frame_age_ms);
         }
+    }
+
+    /// When the line the voice is hearing began, if one is
+    /// (`speaking::Mouths::set_line`, `LAMP_EYES_SPEAKING_ON_HEARD_FAST`).
+    pub fn set_line(&mut self, from_us: Option<u64>) {
+        if let Some(mouths) = self.ids.mouths.as_mut() {
+            mouths.set_line(from_us);
+        }
+    }
+
+    /// The last look's largest face's mouth, while speaking is judged:
+    /// whether the mesh read it, and what it read (`speaking::LineTally`).
+    pub fn near_mouth(&self) -> Option<(bool, lamp_msgs::SpeakingState)> {
+        self.ids.near_mouth
     }
 
     /// One look: what the detector found in it.
@@ -1881,6 +1905,54 @@ mod tests {
                 began.elapsed().as_secs_f64() * 1e6 / n as f64
             );
         }
+    }
+
+    /// `LAMP_EYES_SPEAKING_ON_HEARD_FAST` off never sets a line, and on it
+    /// sets none between lines: `humans/faces/tracked` is byte for byte as
+    /// before. With a line heard, the near face's window starts at it.
+    #[test]
+    fn faces_are_said_as_before_with_no_line_heard() {
+        let looks = [
+            face(240.0, 120.0, 160.0, 200.0, 0.0),
+            face(40.0, 100.0, 120.0, 150.0, 0.0),
+        ];
+        let open = |look: u64| {
+            Some(if look >= 10 && look.is_multiple_of(2) {
+                0.03
+            } else {
+                0.01
+            })
+        };
+        let steady = || Ids {
+            mouths: Some(speaking::Mouths::default()),
+            ..Ids::default()
+        };
+        let (mut before, mut between, mut heard) = (steady(), steady(), steady());
+        let mut changed = 0;
+        for look in 0..16u64 {
+            let opens = [open(look), None];
+            let now_us = look * 250_000;
+            let text = |ids: &mut Ids| {
+                serde_json::to_string(&message(&looks, &opens, PICTURE, ids, now_us)).unwrap()
+            };
+            between.mouths.as_mut().unwrap().set_line(None);
+            let said = text(&mut before);
+            assert_eq!(text(&mut between), said, "look {look}");
+            heard
+                .mouths
+                .as_mut()
+                .unwrap()
+                .set_line((look >= 10).then_some(10 * 250_000 - 10_000));
+            changed += usize::from(text(&mut heard) != said);
+            // The near face is the largest, meshed; the other is not.
+            let near = heard.near_mouth.expect("a face");
+            assert!(near.0);
+            if look < 10 {
+                assert_eq!(Some(near), before.near_mouth);
+            }
+        }
+        // Only the line's looks: the near face read on the line.
+        assert!(changed > 0 && changed <= 6, "{changed}");
     }
 
     #[test]
