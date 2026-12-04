@@ -491,8 +491,8 @@ mod tests {
             assert_eq!(topic.grant, Some(Grant::Sound), "{name}");
             assert!(topic.sensor, "{name}");
         }
-        // Published 10 and 2 times a second; a program is sent at most 2.
-        assert_eq!(list.topic("ears/level").unwrap().max_hz, 2);
+        // Published 10 and 2 times a second: a program is sent no more than that.
+        assert_eq!(list.topic("ears/level").unwrap().max_hz, 10);
         assert_eq!(list.topic("ears/classes").unwrap().max_hz, 2);
         assert_eq!(list.topic("ears/level").unwrap().kind, Kind::Latest);
         assert_eq!(

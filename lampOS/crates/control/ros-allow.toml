@@ -78,7 +78,7 @@ name = "ears/level"
 type = "lamp_msgs/RoomSound"
 kind = "latest"
 grant = "sound"
-max_hz = 2          # published 10/s; a program sees at most 2 a second
+max_hz = 10         # as published (10/s): a clap or a beat is one tenth, so fewer would hide it
 sensor = true
 
 # What kind of sound it is, as scores for fixed labels only (speech, music, laughter, door, footsteps); never any sound or words.
