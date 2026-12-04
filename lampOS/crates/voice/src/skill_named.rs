@@ -171,7 +171,7 @@ fn loose_ask(ask: &str) -> String {
 
 /// Words that, anywhere in an ask, make it a no or a refusal: what is said
 /// to refuse is the model's, never a skill's run.
-const NEGATIONS: &[&str] = &[
+pub(crate) const NEGATIONS: &[&str] = &[
     "no",
     "not",
     "never",
