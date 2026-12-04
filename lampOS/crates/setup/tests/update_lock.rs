@@ -866,6 +866,38 @@ fn a_room_sounds_yes_restarts_ears_once_unlocked() {
     let _ = fs::remove_dir_all(folder);
 }
 
+/// The Loudness boost: answered with the drop-in written, then, under
+/// lamp-update's lock, `daemon-reload` and a `start` of the speaker's unit,
+/// so its pins run again with the boost's.
+#[test]
+fn the_loudness_boost_runs_the_speakers_pins_once_unlocked() {
+    let root = Root::new();
+    let config = root.config();
+    let (folder, records) = records_folder("speaker-boost");
+    let (reply, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
+    assert_eq!(reply, json!({"done": {"on": true}}));
+    assert!(done.unwrap().restart_speaker);
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(|_| Vec::new()),
+    };
+    let mut units = Units {
+        records: &records,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let said = change::follow_speaker_boost_when_unlocked(&mut ears, &records, &mut units);
+    assert_eq!(said, "the speaker's level follows the Loudness boost");
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".to_owned(), true),
+            ("start lamp-cmedia-speaker.service".to_owned(), true)
+        ]
+    );
+    let _ = fs::remove_dir_all(folder);
+}
+
 /// #5883: the dev monitor goes the way developer access does, for
 /// lamp-peek. On is answered with the drop-in written, then lamp-peek is
 /// restarted under lamp-update's lock; off with the drop-in there stops

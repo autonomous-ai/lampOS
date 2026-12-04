@@ -859,6 +859,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         eprintln!("lamp-setup: change: {said}");
     }
+    // The Loudness boost turned on or off: the speaker's pins run again,
+    // no quiet, only no update at work, as lamp-control.
+    if done.as_ref().is_some_and(|done| done.restart_speaker) {
+        let said = change::follow_speaker_boost_when_unlocked(
+            &mut change::Clock::default(),
+            &records,
+            &mut change::Systemctl,
+        );
+        eprintln!("lamp-setup: change: {said}");
+    }
     // A new room sounds yes from the app (#5500): lamp-ears reads it only
     // at its start. No quiet, only no update at work, as lamp-control.
     if done.as_ref().is_some_and(|done| done.restart_ears) {

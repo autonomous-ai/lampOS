@@ -2063,6 +2063,33 @@ impl UpdateStatus {
 /// and after a reset, Auto update is on.
 pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
 
+/// The owner's Loudness boost (the app's Advanced, `speaker.boost`): while
+/// it is on, setup's change helper keeps [`speaker_boost::DROPIN`] on the
+/// image's `lamp-cmedia-speaker.service`, which pins the C-Media card's
+/// hardware "Speaker" at each boot and each return of the card; absent (a
+/// new lamp, a reset, or off), the pin is the image's or the factory's, as
+/// before.
+pub mod speaker_boost {
+    /// The switch in `lamp-cloud`: the app's kinds are offered only with
+    /// it `on`, beside `LAMP_SETTINGS_CHANGE=on`.
+    pub const ENVIRONMENT: &str = "LAMP_SPEAKER_BOOST";
+    /// The unit whose pin the drop-in raises.
+    pub const UNIT: &str = "lamp-cmedia-speaker.service";
+    /// The drop-in. Named to sort before the factory's
+    /// `zz-factory-speaker.conf`, whose `ExecStart=` clears it: a lamp the
+    /// factory set louder keeps the factory's level, so the boost never
+    /// makes a lamp quieter.
+    pub const DROPIN: &str =
+        "/etc/systemd/system/lamp-cmedia-speaker.service.d/50-loudness-boost.conf";
+    /// The hardware level while boosted: 75 % of the card's range, -9 dB,
+    /// the level `factory-run.sh` set from 3 to 23 Nov, against the image's
+    /// step 9 (-28 dB). To be measured on a lamp before it is a default.
+    pub const LEVEL: &str = "75%";
+    /// What the drop-in holds, exactly: one more `ExecStart`, run after the
+    /// image's pin and its first open of the speaker.
+    pub const DROPIN_TEXT: &str = "# The owner's Loudness boost (the app's Advanced): removed when it is off.\n[Service]\nExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker 75%\n";
+}
+
 /// A round under way (#5473): when it began (its `checking`), when the step
 /// `now` names began, and the build it is going to, once the round has read
 /// it from the channel and found it newer (absent before, and in a round
@@ -2907,6 +2934,27 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    /// The boost's drop-in adds one pin at its level, after the image's,
+    /// and sorts before the factory's drop-in, which clears it.
+    #[test]
+    fn the_loudness_boost_adds_one_pin_at_its_level_before_the_factorys() {
+        use super::speaker_boost::{DROPIN, DROPIN_TEXT, LEVEL, UNIT};
+        let pins: Vec<&str> = DROPIN_TEXT
+            .lines()
+            .filter(|line| line.starts_with("ExecStart"))
+            .collect();
+        assert_eq!(
+            pins,
+            [
+                format!("ExecStart=/usr/bin/amixer -q -c device_cmedia sset Speaker {LEVEL}")
+                    .as_str()
+            ]
+        );
+        assert!(DROPIN.starts_with(&format!("/etc/systemd/system/{UNIT}.d/")));
+        let name = DROPIN.rsplit('/').next().unwrap();
+        assert!(name < "zz-factory-speaker.conf");
+    }
+
     #[test]
     fn what_stays_on_the_lamp_is_the_body_sounds_and_what_the_lamp_did() {
         assert_eq!(

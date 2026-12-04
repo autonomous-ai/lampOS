@@ -450,7 +450,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 97] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -512,6 +512,11 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::settings::VOICE_KINDS[1], VOICE),
     (crate::settings::VOICE_GET_KIND, VOICE),
     (crate::settings::PREVIEW_KIND, VOICE),
+    // The owner's Loudness boost and the app's test sound, from Advanced:
+    // with LAMP_SPEAKER_BOOST=on beside the settings switch.
+    (crate::settings::SPEAKER_KINDS[0], SPEAKER),
+    (crate::settings::SPEAKER_KINDS[1], SPEAKER),
+    (crate::settings::SPEAKER_KINDS[2], SPEAKER),
     ("faces.add_photo", |lamp| lamp.photos().is_some()),
     ("face.list", |lamp| lamp.faces().is_some()),
     ("face.remove", |lamp| lamp.faces().is_some()),
@@ -601,6 +606,7 @@ const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
 const SETTINGS: Switch = |lamp| lamp.changes().is_some();
 const PLACE: Switch = |lamp| lamp.changes().is_some_and(|c| c.place_on());
 const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
+const SPEAKER: Switch = |lamp| lamp.changes().is_some_and(|c| c.speaker_on());
 /// The switch, and lamp-services there to ask.
 const SERVICES: Switch = |lamp| lamp.services().is_some_and(|s| s.here());
 /// The switch (`LAMP_STORE_APPS=on`).
@@ -925,6 +931,27 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_preview(data)?;
+            Ok(None)
+        }
+        // The owner's Loudness boost: checked here, then to root's helper,
+        // which writes or removes the speaker unit's drop-in and runs it.
+        crate::settings::SPEAKER_BOOST_KIND if on(lamp, kind) => {
+            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
+            let line = crate::settings::speaker_boost_line(data)?;
+            changes.start(kind, line, None);
+            Ok(None)
+        }
+        // Read where the helper writes it: nothing is asked of it.
+        crate::settings::SPEAKER_BOOST_GET_KIND if on(lamp, kind) => {
+            Ok(Some(crate::settings::speaker_boost_now(
+                std::path::Path::new(lamp_msgs::speaker_boost::DROPIN),
+            )))
+        }
+        // The app's "Play test sound": said by the voice's say service as
+        // a preview is, one at a time.
+        crate::settings::SPEAKER_TEST_KIND if on(lamp, kind) => {
+            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
+            changes.start_speaker_test(data)?;
             Ok(None)
         }
         // What the lamp keeps now (#5394's follow-up), read where the
