@@ -4,7 +4,7 @@
 //! while the lamp is private. Without its two flags nothing of it runs.
 use lamp_msgs::HeatLevel;
 use lamp_npu::{
-    engine::{Fake, Format, Input, Quant, Tensor},
+    engine::{Backend, Fake, Format, Input, LoadError, Net, Quant, Tensor},
     faces::{self, Config, FRAME_BYTES, Faces, Settings},
     service::Conditions,
 };
@@ -120,14 +120,26 @@ fn anyone() -> faces::May {
 
 #[test]
 fn without_its_two_flags_nothing_of_faces_runs() {
-    assert_eq!(Settings::from_flags(None, None), Ok(None));
-    assert!(Settings::from_flags(Some("/run/x.sock"), None).is_err());
-    assert!(Settings::from_flags(None, Some("/opt/m.nb")).is_err());
+    assert_eq!(Settings::from_flags(None, None, None), Ok(None));
+    assert!(Settings::from_flags(Some("/run/x.sock"), None, None).is_err());
+    assert!(Settings::from_flags(None, Some("/opt/m.nb"), None).is_err());
+    // The mesh's model alone, or without both of the others, is refused.
+    assert!(Settings::from_flags(None, None, Some("/opt/mesh.nb")).is_err());
+    assert!(Settings::from_flags(Some("/run/x.sock"), None, Some("/opt/mesh.nb")).is_err());
     assert_eq!(
-        Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb")),
+        Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), None),
         Ok(Some(Settings {
             socket: "/run/x.sock".into(),
-            model: "/opt/m.nb".into()
+            model: "/opt/m.nb".into(),
+            mesh_model: None,
+        }))
+    );
+    assert_eq!(
+        Settings::from_flags(Some("/run/x.sock"), Some("/opt/m.nb"), Some("/opt/mesh.nb")),
+        Ok(Some(Settings {
+            socket: "/run/x.sock".into(),
+            model: "/opt/m.nb".into(),
+            mesh_model: Some("/opt/mesh.nb".into()),
         }))
     );
 }
@@ -401,4 +413,196 @@ fn a_slow_asker_is_let_go_at_the_deadline_and_the_socket_serves_on() {
     assert_eq!(answer["ok"], true, "{answer}");
     assert_eq!(fake.runs.load(Ordering::SeqCst), 1);
     drop(slow);
+}
+
+/// The mesh's one output as the int16 model gives it: `[1, 1434, 1, 1]`,
+/// fixed point at fl 7, each value its index.
+fn mesh_outputs() -> Vec<Tensor> {
+    vec![Tensor {
+        dims: vec![1, 1434, 1, 1],
+        format: Format::I16,
+        quant: Quant::Dfp { pos: 7 },
+        data: (0..1434i16).flat_map(|value| value.to_le_bytes()).collect(),
+    }]
+}
+
+const MESH_INPUT: Input = Input {
+    width: 256,
+    height: 256,
+    planar: false,
+};
+
+/// Each model file loads as its own stand-in net.
+struct ByPath(Vec<(PathBuf, Fake)>);
+
+impl Backend for ByPath {
+    fn load(&self, model: &Path) -> Result<Box<dyn Net>, LoadError> {
+        match self.0.iter().find(|(path, _)| path == model) {
+            Some((_, fake)) => fake.load(model),
+            None => Err(LoadError::Failed(format!(
+                "{} is no model here",
+                model.display()
+            ))),
+        }
+    }
+}
+
+/// Both models with their own pins, stand-ins for both nets.
+fn both(dir: &Path, mesh_input: Input) -> (Arc<Faces>, Fake, Fake) {
+    let (path, config) = model(dir);
+    let mesh_path = dir.join("mesh.nb");
+    let bytes = b"a stand-in for the converted face mesh".to_vec();
+    std::fs::write(&mesh_path, &bytes).unwrap();
+    let config = Config {
+        mesh_bytes: bytes.len() as u64,
+        mesh_sha256: Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        ..config
+    };
+    let (detector, mesh) = (fake(), Fake::new(mesh_input, mesh_outputs()));
+    let faces = Faces::with_mesh(
+        config,
+        path.clone(),
+        Some(mesh_path.clone()),
+        Box::new(ByPath(vec![
+            (path, detector.clone()),
+            (mesh_path, mesh.clone()),
+        ])),
+    );
+    (faces, detector, mesh)
+}
+
+fn crop() -> Vec<u8> {
+    (0..faces::MESH_BYTES)
+        .map(|index| (index % 253) as u8)
+        .collect()
+}
+
+#[test]
+fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_socket() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, detector, mesh) = both(dir.path(), MESH_INPUT);
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    assert_eq!(
+        faces::mesh_ask_line(),
+        json!({"op": "mesh", "width": 256, "height": 256, "layout": "rgb_interleaved", "bytes": 196_608})
+    );
+    let (line, bytes) = ask(&socket, &faces::mesh_ask_line(), &crop()).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "mesh");
+    assert_eq!(
+        line["tensors"],
+        json!([{"dims": [1, 1434, 1, 1], "format": "i16", "quant": {"dfp": 7}}])
+    );
+    assert_eq!(bytes, mesh_outputs()[0].data);
+    // The detector answers on the same socket, as before.
+    let (line, _) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+    assert_eq!(line["op"], "faces");
+    assert_eq!(
+        (
+            detector.runs.load(Ordering::SeqCst),
+            mesh.runs.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+}
+
+#[test]
+fn without_its_model_mesh_is_refused_unrun() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let (answer, bytes) = ask(&socket, &faces::mesh_ask_line(), &[]).unwrap();
+    assert_eq!(answer["code"], "bad_request");
+    assert!(
+        answer["why"].as_str().unwrap().contains("not served here"),
+        "{answer}"
+    );
+    assert!(bytes.is_empty());
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    // A mesh ask of another shape, where the mesh is served, is refused too.
+    let other = tempfile::tempdir().unwrap();
+    let (faces, _, mesh) = both(other.path(), MESH_INPUT);
+    let mut line = faces::mesh_ask_line();
+    line["layout"] = json!("rgb_planar");
+    let refused = faces
+        .ask(&line, &crop(), Instant::now(), &|| OPEN)
+        .unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+    assert_eq!(mesh.runs.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn the_mesh_has_its_own_heat_budget_twenty_eight_and_two_a_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, _) = both(dir.path(), MESH_INPUT);
+    let at = Instant::now();
+    let heat = |level| {
+        move || Conditions {
+            private: false,
+            heat: level,
+        }
+    };
+    let mesh = |when, level| faces.ask(&faces::mesh_ask_line(), &crop(), when, &heat(level));
+    // A detection just before does not use the mesh's budget, nor the reverse.
+    assert!(
+        faces
+            .ask(&faces::ask_line(), &frame(), at, &heat(HeatLevel::Ok))
+            .is_ok()
+    );
+    assert!(mesh(at, HeatLevel::Ok).is_ok());
+    assert_eq!(
+        mesh(at + Duration::from_millis(40), HeatLevel::Ok)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    assert!(mesh(at + Duration::from_millis(50), HeatLevel::Ok).is_ok());
+    let warm = at + Duration::from_millis(50);
+    assert_eq!(
+        mesh(warm + Duration::from_millis(100), HeatLevel::Warm)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    assert!(mesh(warm + Duration::from_millis(125), HeatLevel::Warm).is_ok());
+    let hot = warm + Duration::from_millis(125);
+    assert_eq!(
+        mesh(hot + Duration::from_millis(400), HeatLevel::Hot)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    assert!(mesh(hot + Duration::from_millis(500), HeatLevel::Hot).is_ok());
+}
+
+#[test]
+fn the_mesh_is_refused_while_private_and_a_mesh_model_of_another_input_never_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, mesh) = both(dir.path(), MESH_INPUT);
+    let private = Conditions {
+        private: true,
+        heat: HeatLevel::Ok,
+    };
+    let refused = faces
+        .ask(&faces::mesh_ask_line(), &crop(), Instant::now(), &|| {
+            private
+        })
+        .unwrap_err();
+    assert_eq!(refused.code, "private");
+    assert_eq!(mesh.runs.load(Ordering::SeqCst), 0);
+    let other = tempfile::tempdir().unwrap();
+    let (faces, _, mesh) = both(other.path(), INPUT);
+    let refused = faces
+        .ask(&faces::mesh_ask_line(), &crop(), Instant::now(), &|| OPEN)
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
+    assert_eq!(mesh.runs.load(Ordering::SeqCst), 0);
+    // The shipped pin is the hard-calibrated int16 mesh's.
+    assert_eq!(faces::MESH_MODEL_BYTES, 2_087_360);
+    assert_eq!(faces::MESH_MODEL_FILE, "face_mesh_v2_256_int16_hard.nb");
 }

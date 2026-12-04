@@ -11,9 +11,9 @@ meta:    the .nb's input and output tensors as JSON (shapes, dtypes,
          quantisation, byte sizes).
 
 Usage:
-  nbg_io.py prep <dataset.txt> <host prefix for /work> <out dir>
-  nbg_io.py collect <nbg_meta.json> <runs dir> <out dir>
-  nbg_io.py meta <nbg_meta.json> <network_binary.nb> <out.json>
+  nbg_io.py prep <dataset.txt> <host prefix for /work> <out dir> [--hwc]
+  nbg_io.py collect <nbg_meta.json> <runs dir> <out dir> [--names a,b]
+  nbg_io.py meta <nbg_meta.json> <network_binary.nb> <out.json> [--mesh]
 """
 import glob
 import hashlib
@@ -54,22 +54,25 @@ def dequant(raw, p):
     return raw.astype(np.float64)
 
 
-def prep(dataset, prefix, out):
+def prep(dataset, prefix, out, hwc=False):
+    """`hwc`: a [1, 3, H, W] .npy written interleaved, [1, H, W, 3]."""
     os.makedirs(out, exist_ok=True)
     for line in open(dataset):
         line = line.strip()
         if not line:
             continue
         x = np.load(line.replace("/work", prefix, 1))
+        if hwc:
+            x = x.transpose(0, 2, 3, 1)
         u8 = x.astype(np.uint8)
         assert np.array_equal(u8.astype(np.float32), x), line
         u8.tofile(os.path.join(out, os.path.splitext(os.path.basename(line))[0] + ".dat"))
 
 
-def collect(meta_path, runs, out):
+def collect(meta_path, runs, out, names=None):
     meta = json.load(open(meta_path))
     outs = ports(meta, "Outputs")
-    assert [n for n, _ in outs] == OUTPUTS, [n for n, _ in outs]
+    assert [n for n, _ in outs] == (names or OUTPUTS), [n for n, _ in outs]
     os.makedirs(out, exist_ok=True)
     n = 0
     for d in sorted(glob.glob(os.path.join(runs, "*"))):
@@ -87,7 +90,7 @@ def collect(meta_path, runs, out):
     print(f"{n} simulator runs collected")
 
 
-def describe(meta_path, nb, out):
+def describe(meta_path, nb, out, mesh=False):
     meta = json.load(open(meta_path))
     blob = open(nb, "rb").read()
 
@@ -116,10 +119,15 @@ def describe(meta_path, nb, out):
     desc = {
         "file": os.path.basename(nb), "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest(),
         "input": dict(port("input", ins[0][1]),
-                      layout="planar NCHW bytes, planes B, G, R (OpenCV order), 0..255; a 320x240 "
-                             "camera frame fills rows 0..239, rows 240..255 are black (eyes picture.rs)"),
-        "outputs": [dict(port(n, p), layout="NCHW; cell (row, col) of channel c at "
-                                          "[c * H * W + row * W + col]")
+                      layout=("interleaved NHWC bytes, R, G, B: the eyes' mesh crop (mesh.rs `crop`), "
+                              "each value * 255 rounded; the model's own scale 1/255 is inside")
+                      if mesh else
+                      "planar NCHW bytes, planes B, G, R (OpenCV order), 0..255; a 320x240 "
+                      "camera frame fills rows 0..239, rows 240..255 are black (eyes picture.rs)"),
+        "outputs": [dict(port(n, p), layout=("[1, 1434, 1, 1]: 478 points' x, y, z, point by point, "
+                                             "in the crop's 256 pixels")
+                         if mesh else
+                         "NCHW; cell (row, col) of channel c at [c * H * W + row * W + col]")
                     for n, p in ports(meta, "Outputs")],
     }
     with open(out, "w") as f:
@@ -129,11 +137,12 @@ def describe(meta_path, nb, out):
 def main():
     cmd = sys.argv[1]
     if cmd == "prep":
-        prep(*sys.argv[2:5])
+        prep(*sys.argv[2:5], hwc="--hwc" in sys.argv)
     elif cmd == "collect":
-        collect(*sys.argv[2:5])
+        names = sys.argv[sys.argv.index("--names") + 1].split(",") if "--names" in sys.argv else None
+        collect(*sys.argv[2:5], names=names)
     elif cmd == "meta":
-        describe(*sys.argv[2:5])
+        describe(*sys.argv[2:5], mesh="--mesh" in sys.argv)
     else:
         sys.exit(__doc__)
 
