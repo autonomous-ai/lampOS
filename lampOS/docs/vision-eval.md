@@ -458,6 +458,13 @@ and a stranger named from 1,755 s to 307 s, PA's rows unchanged. The
 exam's a-files' remaining names came while the generated face sat in the
 seat (291 s) or on the empty seat (50 s), never on PA.
 
+**Re-measured on 4 December** under `LAMP_FACE_MISMATCH_LETS_GO` as it is
+now (clear prints at 0.80, cut-off faces left out, the slow rule at 6):
+on the exam today's bars let all three fakes go at once and leave PA named
+a stranger 31 s (b-files) and a stranger named 1,220 s (a-files); the
+strict switch takes those to 0 and 341 s. On the tuning data, 577 s to 46
+s and 1,754 s to 275 s. PA's rows unchanged in both.
+
 **What it costs:** PA's prints at or over the bar fell 7 points on the
 exam (85.5 to 78.4 %), against 1 to 3 points on the tuning day. No row of
 PA's moved, because a name once matched is kept by the sticky hold and no
