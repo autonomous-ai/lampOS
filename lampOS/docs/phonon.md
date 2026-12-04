@@ -46,7 +46,9 @@ but with no key and no check against a service:
 - **One own voice at a time:** choosing Phonon removes a person's own
   ElevenLabs or Gemini key and voice, and keeping either of those removes
   Phonon's choice and restarts `lamp-phonon.service`, which then stays
-  stopped. A refused key keeps Phonon. `keys.get` says `in_use.voice`
+  stopped. A refused key keeps Phonon. Choosing Phonon removes the
+  other voices first and writes its choice last, so a removal that fails
+  is refused with the old voice left and never both voices chosen. `keys.get` says `in_use.voice`
   `"phonon"` while it is chosen on a lamp where it speaks.
 - After a change the helper waits for a quiet moment, restarts
   `lamp-phonon.service` (which starts only while the choice exists), then
@@ -80,8 +82,12 @@ comes.
   time, the journal says so once. The next sentence asks Phonon again.
 - **One sentence at a time:** `lamp-phonon` makes one sentence at a time
   for every asker, the speech cache's lines (below) included. A reply's
-  piece waits for the piece before it at most 10 s
-  (`PHONON_TURN_WITHIN`), then Phonon has 1.5 s for its first sound
+  piece waits for the sentences ahead of it as long as they take at
+  Phonon's pace: 1.5 s for each one's first sound and 1 s for each started
+  12 characters of their words, at least 10 s and at most 30 s
+  (`turn_within`). Before, the wait was a fixed 10 s, and two long
+  sentences ahead of a piece outran it on a healthy Phonon, so the reply
+  ended in the lamp's voice. Then Phonon has 1.5 s for its first sound
   (`FIRST_WITHIN`, within a 2 s bound on the whole start). If either runs
   out (another asker's sentence still being made, or sound sent slowly),
   the lamp's one voice says the piece, with its own full 4 s window. Before,
@@ -90,12 +96,21 @@ comes.
 - **Not English:** with the lamp in another language, the voice journals
   that Phonon is chosen but speaks English only, and uses the lamp's one
   voice.
+- **Another script:** a reply's sentence with any letter of another script
+  (a name in Chinese, Japanese, Korean, Cyrillic and so on) is never asked
+  of Phonon: the lamp's one voice says it, with no notice and no wait for
+  Phonon's turn, and the next sentence asks Phonon again. Say lines follow
+  the same rule (below).
 - Phonon is never "near" and never at another address. While Phonon
   speaks, the lamp's one voice is not warmed: neither its connection as a
   line begins (`LAMP_SECOND_SPEECH_WARM`) nor its socket as an answer
   begins (`LAMP_SECOND_SPEECH_SOCKET`). Before, a test lamp on #8768
   journalled "the speech connection opened ahead" at every line, a request
-  to the lamp's ElevenLabs voice that Phonon never needed.
+  to the lamp's ElevenLabs voice that Phonon never needed. While Phonon is
+  chosen but not up (its socket not there: stopped, or fetching or loading
+  its model; or its last connection refused, after a crash), the lamp's
+  one voice says every sentence, so it is warmed both ways again, and a
+  fallback no longer pays a cold connection (about 400 ms on a lamp).
 - **Every other line the lamp says itself** (the test lamp's row on #8768):
   the say service's lines (`/run/lampos-say/say.sock`: a Store app's or a
   paired computer's exact words, a notice) and the cached fixed lines
@@ -106,7 +121,19 @@ comes.
   English), so while Phonon is chosen it asks `lamp-phonon` on its socket
   for them too; one journal line, "the speech cache keeps its lines in
   Phonon on the lamp, voice <name>". Before, every such line was the
-  lamp's own ElevenLabs voice. Their key names the voice:
+  lamp's own ElevenLabs voice. A say line plays as Phonon makes it, frame
+  by frame, as a reply's sentence does: its first sound is due within
+  Phonon's 1.5 s first-sound bound, each later read within its 4 s stall
+  bound, and the whole line has no bound of its own, since Phonon makes
+  speech at about the speed it plays (the real-time factor below). A long
+  line is asked in its pieces, each once the one before it began to play.
+  Before, a say line was made whole first, within a bound that assumed a
+  render at twice the speed it plays: a line of more than about 6 s of
+  speech missed it every time, 5 to 6 s of silence and then the lamp's
+  own voice. The lines kept on the lamp (the fixed lines, the warmed
+  ones, the offline rings' clips) are still made whole, now within a bound
+  sized from Phonon's pace (`phonon_render_within`): 2 s, then 1 s for
+  each started 12 characters, at least 5 s and at most 20 s. Their key names the voice:
   `phonon:<voice>` with the model `phonon-31m-en`, never the lamp's lines
   or a person's ElevenLabs voice's. A line Phonon can't say (not serving
   yet, stopped, a failure, no sound within the render's bound) is said in
@@ -116,8 +143,12 @@ comes.
   busy or failing `lamp-phonon` costs at most two lines their whole bound;
   one journal line, "Phonon on the lamp failed two lines in a row (<why>);
   the lamp's own voice for the next 600 s, then it again". Only a
-  `lamp-phonon` that answered counts here: a refusal, no first sound in
-  time, a stall or a break mid-answer. One not up yet, its socket not there
+  `lamp-phonon` that answered and then failed counts here: a refusal, a
+  stall or a break mid-answer. No first sound within 1.5 s means
+  `lamp-phonon` is busy making another asker's sentence (a reply's; it
+  makes one at a time): the line is said in the lamp's own voice, counts
+  as no failure, and the next line asks Phonon again, so replies and say
+  lines close together never give way for ten minutes. One not up yet, its socket not there
   or the connection refused, counts as no failure: `lamp-phonon` and the
   voice start together and Phonon loads its model (about 1.7 s on a lamp)
   before it serves, so the lines in those seconds are said in the lamp's
@@ -129,13 +160,18 @@ comes.
   (`NOT_UP_EVERY`) for two minutes, then a minute later and twice as long
   each time, at most hourly, as any other line not warmed yet. A line kept
   in Phonon's voice already still plays it in that time; past it Phonon is
-  asked again, and a line it says starts the count over. A long say line
-  rendered piece by piece as it plays stays in the lamp's voice from the
-  first piece Phonon fails to its end, never back to Phonon in the middle.
+  asked again, and a line it says starts the count over. A say line stays
+  in the lamp's voice from the first piece Phonon fails to its end, never
+  back to Phonon in the middle. A line Phonon breaks off after some of its
+  sound (a stall or a failure mid-answer) counts as a failure, and the
+  lamp's voice says the piece it broke off again from its start, so no
+  word is lost, then the rest of the line.
   A line said in the lamp's voice in Phonon's place is never kept under
   Phonon's key: a warmed fixed line is kept under the lamp's key and
   warmed in Phonon's voice on a later try, and an offline reminder's clip
-  is not kept and is rendered again after the clips' backoff. A say line
+  is not kept and is rendered again after the clips' backoff, or in 5 s
+  (`NOT_UP_EVERY`, for two minutes, as the warming) while Phonon is not
+  up yet. A say line
   with any letter of another script (Japanese, Chinese, Korean, Cyrillic
   and so on) is never asked of Phonon, whose model speaks English only:
   the lamp's own voice says it, and it is no failure. Lines in other
@@ -257,11 +293,22 @@ it tests the voice's path as the app would use it.
   services the worker builds (`worker::services`) said by Phonon with the
   lamp's voice neither asked nor warmed
   (`a_reply_from_the_services_the_worker_builds_is_said_by_phonon_when_chosen`);
+  a reply's piece in another script said by the lamp's voice
+  (`a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons`);
+  a piece behind two long sentences waiting as long as they take
+  (`a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take`);
+  the lamp's voice warmed ahead only while Phonon is not up
+  (`the_lamps_voice_is_warmed_ahead_while_phonon_is_not_up`);
   the speech cache's say lines and fixed lines said by Phonon, the lamp's
   voice for a line it can't say, never the voice preview
   (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,
   `a_line_phonon_cannot_say_is_said_in_the_lamps_own_and_phonon_is_asked_again`,
+  `a_say_line_of_7_s_is_said_by_phonon_as_its_sound_comes`,
+  `a_say_line_phonon_breaks_off_is_the_lamps_to_its_end`,
+  `a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure`,
+  `a_line_phonon_makes_whole_is_given_time_at_its_pace`,
   `the_voice_preview_is_never_phonons`,
+  `ring_clips.rs`: `a_clip_pass_while_phonon_is_not_up_asks_again_in_seconds`,
   `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
   and the pin
   `the_lamps_voice_and_the_persons_elevenlabs_voice_render_as_before`).
@@ -270,6 +317,7 @@ it tests the voice's path as the app would use it.
   ElevenLabs files untouched), chosen without a key, one own voice at a
   time with ElevenLabs and with Gemini both ways
   (`choosing_phonon_turns_off_a_kept_gemini_voice`,
+  `a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone`,
   `saving_a_gemini_voice_turns_off_phonon`), refusals keeping nothing, and
   removal.
 - `-p lamp-cloud keys`: `keys.set` passes a voice name and refuses a key.

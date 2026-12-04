@@ -1126,14 +1126,27 @@ impl Voice {
             // #8754: Phonon says it if it can start; else the lamp's one
             // voice does, with no notice (the model may still be fetching).
             // Phonon makes one sentence at a time: a piece waits for its
-            // turn, at most PHONON_TURN_WITHIN (the Reviewer-lead's P3 1 on
-            // #8754's pull request), and its first sound is due within
+            // turn, as long as the sentences ahead of it take at Phonon's
+            // pace, within bounds (net::phonon_tts::turn_within; the
+            // Reviewer-lead's P3 1 on #8754's and on #8768's pull requests),
+            // and its first sound is due within
             // net::PHONON_FIRST_WITHIN of it. A failure at either step,
             // `lamp-phonon` busy with another asker included (the speech
             // cache's line, P2), leaves the lamp's one voice its whole
             // START_WITHIN for the piece.
             Self::Phonon(phonon, lamps) => {
-                let said = match tokio::time::timeout(PHONON_TURN_WITHIN, phonon.turn()).await {
+                // Phonon's model speaks English only: a piece with a letter
+                // of another script is the lamp's one voice's, as a say line
+                // is (Fifth's P3 2 on #8768's pull request), with no notice
+                // and no wait for Phonon's turn.
+                if crate::not_speech::in_another_script(text) {
+                    return tokio::time::timeout(START_WITHIN, Box::pin(lamps.first(text, turn)))
+                        .await
+                        .unwrap_or(Err(net::Error::Timeout("speech's first sound")));
+                }
+                let queued = phonon.queue(text);
+                let within = queued.within();
+                let said = match tokio::time::timeout(within, phonon.turn_for(queued)).await {
                     Ok(held) => {
                         tokio::time::timeout(PHONON_START_WITHIN, phonon.speak_in_turn(text, held))
                             .await
@@ -1258,14 +1271,6 @@ pub(crate) fn unsaid(error: &net::Error) -> bool {
 /// (#1844's C): a host that never answers costs 4 s, not the connection's
 /// 10 s plus its response's.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
-
-/// How long a piece waits for Phonon's turn ([`net::PhononTts::turn`]) while
-/// another piece's sentence is being made (the Reviewer-lead's P3 1 on
-/// #8754's pull request): past it, the lamp's one voice says the piece, so
-/// a `lamp-phonon` sending its sound slowly holds back no piece longer.
-/// Long enough for the two sentences the reply asks ahead to be made at
-/// Phonon's measured pace (`docs/phonon.md`).
-const PHONON_TURN_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long Phonon has for a piece's first sound once its turn comes: its
 /// own first-sound bound ([`net::PHONON_FIRST_WITHIN`]) and the connection,
@@ -1454,6 +1459,12 @@ impl Net {
     /// The turn's voice, and the same at its own address when that one is
     /// near (#2882). The person's own Gemini voice is never near: their key
     /// goes to Google alone (#8754).
+    /// Whether Phonon is chosen but not up ([`net::PhononTts::down`]): the
+    /// lamp's one voice says every piece then, and is warmed ahead.
+    fn phonon_down(&self) -> bool {
+        self.phonon.as_ref().is_some_and(|phonon| phonon.down())
+    }
+
     fn turn_voice(&self) -> (Voice, Option<(Voice, Taken, Service)>) {
         // Phonon is on the lamp, and the person's own Gemini voice goes to
         // Google alone: neither is near, nor at another address.
@@ -1658,11 +1669,14 @@ impl Services for Net {
 
     fn open_speech_ahead(&self, request: u64) {
         // The configured voice only when it is the lamp's one voice, and
-        // not while the person's Gemini voice or Phonon speaks (#8754).
+        // not while the person's Gemini voice or Phonon speaks (#8754); with
+        // Phonon chosen but not up, the lamp's voice says every piece, so
+        // its socket is opened ahead (the Reviewer-lead's P3 2 on #8768's
+        // pull request).
         if !self.speech_socket
             || self.gemini_tts.is_some()
             || self.speaks_the_persons_gemini()
-            || self.phonon.is_some()
+            || (self.phonon.is_some() && !self.phonon_down())
         {
             return;
         }
@@ -1717,9 +1731,13 @@ impl Services for Net {
         });
         // The configured voice only when it is the lamp's one voice, and
         // not while Phonon speaks (#8754, the test lamp on #8768: it was
-        // opened ahead at every line, though Phonon said every piece).
-        let configured = (self.warm_speech && gemini.is_none() && self.phonon.is_none())
-            .then(|| self.turn_tts());
+        // opened ahead at every line, though Phonon said every piece). With
+        // Phonon chosen but not up (stopped, crashed, fetching its model),
+        // the lamp's voice says every piece, so it is warmed ahead (the
+        // Reviewer-lead's P3 2 on #8768's pull request).
+        let phonon_speaks = self.phonon.is_some() && !self.phonon_down();
+        let configured =
+            (self.warm_speech && gemini.is_none() && !phonon_speaks).then(|| self.turn_tts());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -2804,8 +2822,9 @@ pub(crate) mod tests {
 
     /// The Reviewer-lead's P3 1 on #8754's pull request: a piece waited for
     /// Phonon's turn with no bound, so a `lamp-phonon` sending a sentence's
-    /// sound slowly held back every piece after it. A piece waits at most
-    /// [`PHONON_TURN_WITHIN`], then the lamp's voice says it.
+    /// sound slowly held back every piece after it. A piece with one short
+    /// sentence ahead waits at most [`net::PHONON_TURN_LEAST`], then the
+    /// lamp's voice says it.
     #[tokio::test]
     async fn a_piece_waits_for_phonons_turn_no_longer_than_its_bound() {
         let folder = one_at_a_time_service("First", 10, 1_500).await;
@@ -2843,11 +2862,106 @@ pub(crate) mod tests {
         );
         let waited = started.elapsed();
         assert!(
-            waited >= PHONON_TURN_WITHIN
-                && waited < PHONON_TURN_WITHIN + std::time::Duration::from_secs(2),
+            waited >= net::PHONON_TURN_LEAST
+                && waited < net::PHONON_TURN_LEAST + std::time::Duration::from_secs(2),
             "{waited:?}"
         );
         assert_eq!(texts(&lamps_asked), ["Second sentence."]);
+    }
+
+    /// Fifth's P3 2 on #8768's pull request: Phonon's model speaks English
+    /// only, and the say path keeps a line in another script from it, but a
+    /// reply's piece with a name in another script went to Phonon. Such a
+    /// piece is the lamp's one voice's, Phonon never asked; the next English
+    /// piece is Phonon's again.
+    #[tokio::test]
+    async fn a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons() {
+        let (folder, asked) = phonon_service(vec![3, 4]).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        assert_eq!(
+            spoken(in_one_voice(
+                voice.clone(),
+                "Message from 李明.".into(),
+                turn_of(8768)
+            ))
+            .await,
+            Ok(vec![10, 12]),
+            "said in the lamp's voice"
+        );
+        assert_eq!(texts(&lamps_asked), ["Message from 李明."]);
+        assert!(asked.lock().unwrap().is_empty(), "Phonon never asked");
+        assert_eq!(
+            spoken(in_one_voice(voice, "Hello there.".into(), turn_of(8768))).await,
+            Ok(vec![3, 4])
+        );
+        assert_eq!(asked.lock().unwrap().len(), 1);
+    }
+
+    /// The Reviewer-lead's P3 1 on #8768's pull request: a piece waited for
+    /// Phonon's turn at most a fixed 10 s, and the turn comes back only once
+    /// the sentence before it is made. With two long sentences ahead, made
+    /// at a healthy pace in 14 s together, the third piece ran out its wait
+    /// and the reply ended in the lamp's voice. The wait is bounded by the
+    /// sentences actually ahead of the piece, so it is Phonon's.
+    #[tokio::test]
+    async fn a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take() {
+        let folder = one_at_a_time_service("long", 7, 1_000).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        let long = |name: &str| {
+            format!(
+                "{name} is a long sentence of the reply, the kind a story has, that runs on for about seven seconds."
+            )
+        };
+        let mut first = in_one_voice(voice.clone(), long("First"), turn_of(8768));
+        assert_eq!(
+            first.next().await.unwrap().unwrap(),
+            vec![1; net::PACKET_SAMPLES],
+            "Phonon's"
+        );
+        let started = std::time::Instant::now();
+        let second = in_one_voice(voice.clone(), long("Second"), turn_of(8768));
+        let third = in_one_voice(voice, "The end.".into(), turn_of(8768));
+        let (_, second, third) = tokio::join!(spoken(first), spoken(second), spoken(third));
+        assert!(second.is_ok());
+        assert_eq!(
+            third,
+            Ok(vec![1; net::PACKET_SAMPLES]),
+            "Phonon's, not the lamp's"
+        );
+        assert!(
+            started.elapsed() > std::time::Duration::from_secs(10),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(lamps_asked.lock().unwrap().is_empty());
     }
 
     /// #8754: with no service (not ready yet, stopped, crashed), a sentence
@@ -2982,6 +3096,46 @@ pub(crate) mod tests {
             ]
         );
         assert!(lamps_asked.lock().unwrap().is_empty());
+    }
+
+    /// The Reviewer-lead's P3 2 on #8768's pull request: with Phonon chosen
+    /// but not up (stopped, crashed, fetching its model the first time),
+    /// every piece falls back to the lamp's voice, and nothing warmed it, so
+    /// each paid a cold connection (about 400 ms on a lamp). While Phonon is
+    /// not up the lamp's voice is warmed ahead as a line begins; once it
+    /// serves, it is not.
+    #[tokio::test]
+    async fn the_lamps_voice_is_warmed_ahead_while_phonon_is_not_up() {
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 0),
+            Vec::new(),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let config = config_at("phonon-down-warm", LAMPS_KEY, &lamps_url, &lamps_url);
+        let folder = PhononFolder::new();
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_on_the_lamp_at(&folder.socket())
+            .warming_the_speech(true);
+        assert!(net.phonon_down(), "no socket: not up");
+        net.warm().await;
+        assert_eq!(lamps_asked.lock().unwrap().len(), 1, "warmed ahead");
+
+        let (up, _asked) = phonon_service(vec![3]).await;
+        let config = config_at("phonon-up-warm", LAMPS_KEY, &lamps_url, &lamps_url);
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_on_the_lamp_at(&up.socket())
+            .warming_the_speech(true);
+        assert!(!net.phonon_down());
+        net.warm().await;
+        assert_eq!(
+            lamps_asked.lock().unwrap().len(),
+            1,
+            "not warmed while it serves"
+        );
     }
 
     /// #8754: Phonon is the turn's voice at its own socket, never a near
