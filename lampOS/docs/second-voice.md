@@ -8379,7 +8379,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   after a later one was given it still spends it. A written turn, the
   lamp's own, never is. The journal, at that first audio: `request N is told the air is stuffy`. Its room
   is the one this route keeps (`room/state`); the room's quiet or busy is
-  in each turn's system message with `LAMP_ROOM_FACTS`, as before.
+  in each turn's system message with `LAMP_ROOM_FACTS`, as before. Since
+  #9608 every spoken request is also told, in one line, how the air is now
+  in V1's bands (`AirTold::now_line`, `worker::with_air_now`, beside the
+  once note): stuffy (CO2 over 1,000 ppm), dusty (PM2.5 over 35 µg/m³) or
+  fine, with no numbers; "can't feel the air right now" when no reading is
+  fresher than 15 s; "this lamp has no air sensor" when `lamp/health`'s air
+  item says not fitted. Temperature and humidity are left out.
 - **How a known person seems (`LAMP_SECOND_SEEMS=on`, #1671):** off, and
   stays off until the reads' measure passes (#2733's labelled session).
   With `LAMP_BUS=on`, `humans/seems` is read every second

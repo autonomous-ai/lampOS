@@ -1948,8 +1948,9 @@ mod tests {
     }
 
     /// #9608: the app's air readout from the newest `air/state`, in V1's
-    /// shape; before any reading, and on a lamp with no sensor, V1's
-    /// snapshot with every value null.
+    /// shape; before any reading, V1's snapshot with every value null (a
+    /// lamp with no sensor answers V1's `environment capability not
+    /// declared` instead: `crate::air::NO_SENSOR`, tested in `air.rs`).
     #[test]
     fn the_apps_air_readout_is_the_newest_air_state_in_v1s_shape() {
         let (places, root) = places("air-readout");
