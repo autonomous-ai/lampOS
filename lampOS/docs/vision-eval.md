@@ -426,6 +426,47 @@ under the bar. It is not built into the product: only the replay sets
 bars. The next step is a switch for it and an exam recording with real
 people, other light and someone without glasses.
 
+## The strict match switch (`LAMP_FACE_STRICT_MATCH`), checked on the exam, 4 December 2026
+
+The bars recommended above (a match at 0.45, the hold's and the mismatch's
+bar at 0.36; T7's rematch and the sticky hold as they are), made a switch
+(eyes.md, switches.md) and checked on the **exam**: a held-out recording
+not used for tuning (3 December, day 2, PA alone in glasses, generated
+faces g21 to g23 on paper, 5,752 looks; with the replay at product
+settings, 1,741 of 1,741 seconds agree with the lamp). Scored on its
+hand-refined labels (`replay-on-refined/timeline.jsonl` beside it: the
+seat empty from the start of each `screen_N` and `back_N` step to its
+Enter). `LAMP_FACE_MISMATCH_LETS_GO` on in both columns; the strict
+switch turned on through the unit gives the same numbers as `--bars
+same=0.45,hold=0.36`, on the exam and on the tuning data.
+
+| The exam | Today's bars | `LAMP_FACE_STRICT_MATCH=on` |
+|---|---|---|
+| Wrong name | 1 event, 8 s | 1 event, 8 s |
+| Held facing / turned or covered / work | 100 / 100 / 100 % | 100 / 100 / 100 % |
+| Flicker, next day | 0, 100 % (1 of 1) | 0, 100 % (1 of 1) |
+| Fake faces let go, s after Enter | 0, 2.5, 0 | 0, 2.5, 0 |
+| PA's prints at or over the bar (435 checks) | 85.5 % at 0.363 | 78.4 % at 0.45 |
+| b-files, PA named a stranger: s summed (union, files with any) | 254 (254, 3 of 21) | 0 (0, 0) |
+| a-files, a stranger named: s summed (union, files with any) | 1,216 (121, 21 of 22) | 341 (87, 9 of 22) |
+
+The 8 wrong seconds, the same in both, are a gap in the labels: the `go`
+step after the third hold, where the refined labels still give the seat
+to the generated face while PA's own face is named. On the tuning data
+(above) the same switch took PA named as a stranger from 698 s to 46 s
+and a stranger named from 1,755 s to 307 s, PA's rows unchanged. The
+exam's a-files' remaining names came while the generated face sat in the
+seat (291 s) or on the empty seat (50 s), never on PA.
+
+**What it costs:** PA's prints at or over the bar fell 7 points on the
+exam (85.5 to 78.4 %), against 1 to 3 points on the tuning day. No row of
+PA's moved, because a name once matched is kept by the sticky hold and no
+arrival in these sessions could be timed; a person seen at the lamp less
+often, or in worse light, may be named later or not at all. With the
+switch off, the replay equals the lamp on all four recordings (1,520,
+237, 210 and 1,741 seconds; the exam's look 4785 is `held` on the lamp and
+`carried` in the replay, with the same name, before this switch too).
+
 ## What was not shown
 
 The recording mode and the runner ran on one lamp, in one dry run with one
