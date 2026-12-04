@@ -1,0 +1,3 @@
+# The fake bridge's packages (dev/fake_bridge.py), for Python 3.12: the WebSocket server, and Pillow for its test camera.
+websockets==15.0.1
+pillow==11.3.0

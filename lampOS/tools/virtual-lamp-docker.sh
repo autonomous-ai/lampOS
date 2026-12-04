@@ -2,7 +2,7 @@
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
 #   tools/virtual-lamp-docker.sh [--build]
-#   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys)
+#   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys; `keys set relay --stdin` takes one line piped in)
 #
 # Starts the image (lampOS/tools/virtual-lamp/Dockerfile): the lamp, its 3D page and a door for a program of your own. It prints ONE
 # page address (the token in it is the key; Ctrl-C stops and removes the container). Both ports are published on this computer's
@@ -44,7 +44,9 @@ if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user 
 tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 # The keys store (lamp-sim keys ...): a folder of yours, 0700, outside any git tree, mounted where lamp-sim looks for it.
 if [ "${1:-}" = keys ]; then
-  exec docker run --rm -it ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
+  # -t only when this terminal is one: `keys set relay --stdin` with one line piped in (a setup script that read the key from a file) is refused by Docker under -t.
+  tty=(); [ -t 0 ] && tty=(-t)
+  exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
 exec docker run --rm --init --name lampos-virtual ${user[@]+"${user[@]}"} "${tmp[@]}" \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" \

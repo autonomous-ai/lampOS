@@ -410,8 +410,12 @@ pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
 pub const DISPLAY_NAME: &str = "/etc/lampOS/setup/display-name";
 
 /// How long the helper is waited on: it writes a few small files and
-/// answers before anything it restarts later.
+/// answers before anything it restarts later, except the developer lifecycle
+/// (which uses [`DEVELOPER_WAIT`]).
 pub const WAIT: Duration = Duration::from_secs(10);
+/// Developer mode applies several services before reporting success. A timeout
+/// is still failure, never an assertion that the kit is closed or ready.
+pub const DEVELOPER_WAIT: Duration = Duration::from_secs(120);
 
 /// The longest text taken for a name or a zone, in bytes: the helper's own
 /// bound (64 characters) fits in it.
@@ -1449,7 +1453,12 @@ impl Changes {
     /// Asks the helper for `line` on a thread of its own; its result is
     /// kept for [`Self::take`], with the app's `request_id` if it gave one.
     pub fn start(&self, kind: &str, line: String, request_id: Option<String>) {
-        let (socket, wait, done) = (self.socket.clone(), self.wait, self.done.clone());
+        let wait = if kind == CONTROL_KIND {
+            self.wait.max(DEVELOPER_WAIT)
+        } else {
+            self.wait
+        };
+        let (socket, done) = (self.socket.clone(), self.done.clone());
         let kind = kind.to_owned();
         std::thread::spawn(move || {
             let result = ask(&socket, &line, wait);

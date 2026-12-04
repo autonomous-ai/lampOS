@@ -346,6 +346,7 @@ fn a_tasks_card_lists_its_agents_steps_as_its_turn_card_does() {
         args: args.into(),
         result: result.into(),
         ok: Some(true),
+        store_id: None,
     };
     let agent = Agent {
         steps: vec![

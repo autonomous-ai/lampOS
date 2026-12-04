@@ -141,6 +141,7 @@ const PARTS: &[&str] = &[
     "lamp-apps-start",
     "lamp-body",
     "lamp-body-port",
+    "lamp-bridge",
     "lamp-cloud",
     "lamp-control",
     "lamp-controls",
@@ -1472,6 +1473,12 @@ mod tests {
                 at(6),
             ),
             journal_line(
+                "lamp-bridge",
+                &format!("program said {}", SECRETS[0]),
+                wall(6),
+                at(6),
+            ),
+            journal_line(
                 "lamp-body",
                 &format!("step 1 gesture {}", SECRETS[4]),
                 wall(6),
@@ -1650,6 +1657,7 @@ mod tests {
         assert_eq!(left["voice_lines_unreadable"], 1);
         assert_eq!(left["journal_lines_by_part"]["lamp-eyes"], 1);
         assert_eq!(left["journal_lines_by_part"]["lamp-skills"], 1);
+        assert_eq!(left["journal_lines_by_part"]["lamp-bridge"], 1);
         // Another program's tag is never a key: its line is `other`.
         assert_eq!(left["journal_lines_by_part"]["other"], 1);
         assert!(left["journal_lines_by_part"].get(SECRETS[1]).is_none());

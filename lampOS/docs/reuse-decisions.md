@@ -1,5 +1,18 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Developer fast completion reuses the local cloud forwarder (#9419, 2026-12-02)
+
+Reuse Tasks' existing `hermes_config::TOKEN_PATH`, token validation and private
+Unix-socket binding; reuse lamp-cloud's authenticated loopback DeepSeek route
+and its own-key/relay choice. The bridge has no credential file access.
+The V1/old SDK dispatcher is not a dependency of this owner-approved separate
+LAN kit. Existing locked reqwest/Tokio provide cancellation, bounded async I/O
+and deadlines; no new dependency versions or model backend are introduced.
+Off does no setup. The fixed `deepseek-flash` path accepts no alternate URL or
+model. Four in-flight clients and no queue preserve normal Tasks intake; RAII
+joins the worker on shutdown. Host stub tests cover bounds and failure paths;
+real model/lamp latency remains unverified. See [think fast](../dev/think-fast.md).
+
 ## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
 
 Reuse Mobile's walk instead of a second setup engine. The inspected phase-1

@@ -24,4 +24,5 @@ grep -q -- '--user' "$T/docker.log" && fail "a Mac launch must not pass --user: 
 : > "$T/docker.log"
 run keys set relay >"$T/out2" 2>&1 || fail "keys path died under Bash $v: $(tail -n 3 "$T/out2")"
 grep -q -- ' keys set relay' "$T/docker.log" || fail "keys path did not hand 'keys set relay' to docker: $(cat "$T/docker.log")"
+grep -q -- 'run --rm -i ' "$T/docker.log" && ! grep -q -- ' -t ' "$T/docker.log" || fail "keys path without a terminal must pass -i and no -t (a piped --stdin key): $(cat "$T/docker.log")"
 echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"

@@ -2874,6 +2874,7 @@ fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep 
         args: String::new(),
         result: String::new(),
         ok: None,
+        store_id: None,
     }
 }
 

@@ -63,7 +63,7 @@ record says `installed` at the end of `steps()`, after `Cut::resume` started the
 | `Hermes's settings merged by lamp-tasks in <ms> ms: ...` / `... not merged by lamp-tasks in 20 s: ...` | one-shot, `await_merge` |
 | `lamp-hermes-gateway.service started after the swap: it ran before it` | one-shot, `start` |
 | `lamp-hermes-gateway.service left stopped ...` / `... not started after the swap: ...` | one-shot, `finish`/`start` |
-| `lamp-hermes-gateway.service started: Hermes is the lamp's agent` | keeper, `gateway_on` |
+| `lamp-hermes-gateway.service started: Hermes is the lamp's agent` / `... start asked: ...` / `... start skipped: ...` (#9170) | keeper, `gateway_on` |
 
 PASS only if: (1) the staged-and-verified line comes before systemd's stop of the gateway, which comes before the
 stop line (at most 30 s; `Cut::stop` says it once `systemctl stop` returned), the swap line after the stop line, the

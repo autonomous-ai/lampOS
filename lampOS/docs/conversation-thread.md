@@ -397,6 +397,16 @@ note of each scope's conversation:
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.
 
+With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set; beside
+`LAMP_MEMORY_OBSERVE`; #9399), each batch's exchanges also go once to the
+memory's observation pass as the batch is handed on
+(`crate::remember::folded`): the memory writer's thread sends those of its
+conversation going on not observed before, at most one call a batch and 6 a
+conversation, and the conversation's end sends only the rest
+([memory.md](memory.md), "Kept without being asked"). A held or carried line
+is never in a batch, so never in one of these either; a forget said in the
+talk closes every job of it unsent, as the end's.
+
 ### Told once: after the note, not again as history (`LAMP_HISTORY_AFTER_NOTE`)
 
 With `LAMP_HISTORY_AFTER_NOTE=on` too (on in the product unit, beside

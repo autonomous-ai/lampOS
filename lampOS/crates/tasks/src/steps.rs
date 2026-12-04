@@ -222,6 +222,9 @@ struct Tail {
     /// within a read of it. An event that names no run, timed in one, is
     /// neither's.
     contested: Vec<(u64, u64)>,
+    /// Its store, as the watch named it when the task began here: each
+    /// step read for it says so (the Reviewer's P2 on #9130).
+    store_id: Option<String>,
 }
 
 /// A watched task's direct turn by its agent id ([`crate::direct`]);
@@ -310,6 +313,7 @@ impl Steps {
                 args: String::new(),
                 result: short(&words, TASK_STEP_MOST_ANSWER_BYTES),
                 ok: None,
+                store_id: (!task.store_id.is_empty()).then(|| task.store_id.clone()),
             });
         }
         out
@@ -425,6 +429,7 @@ impl Steps {
         let mut tail = Tail {
             agent: task.agent_id.clone(),
             since_unix_ms: task.accepted_ago_ms.map(|ago| wall_ms.saturating_sub(ago)),
+            store_id: (!task.store_id.is_empty()).then(|| task.store_id.clone()),
             ..Tail::default()
         };
         let Ok(found) = self.session_of(task) else {
@@ -1086,6 +1091,7 @@ fn steps_of(
                 },
             ),
             ok,
+            store_id: tail.store_id.clone(),
         });
         Some(n)
     };

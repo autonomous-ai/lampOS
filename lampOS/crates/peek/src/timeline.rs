@@ -1364,6 +1364,7 @@ mod tests {
                 args: String::new(),
                 result: String::new(),
                 ok: None,
+                store_id: None,
             });
         }
         assert!(!timeline.tasks.contains_key(&5));
@@ -1460,6 +1461,7 @@ mod tests {
             args: String::new(),
             result: result.into(),
             ok: None,
+            store_id: None,
         }
     }
 

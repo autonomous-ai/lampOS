@@ -7,6 +7,8 @@ const FIXTURE: &str = include_str!("../../tests/fixtures/openclaw-session-resear
 /// Harness's agent ids are uuids (`agent:main:harness-<uuid>` on 52e6).
 const AGENT: &str = "1ac58eb4-9d87-4b2a-8c1e-0f2d3c4b5a69";
 const TASK: u64 = 7;
+/// The watched task's store.
+const STORE: &str = "0123456789abcdef0123456789abcdef";
 /// Later than every event in the fixture.
 const WALL: u64 = 1_794_812_500_000;
 
@@ -91,6 +93,7 @@ fn task(task_id: u64, accepted_ago_ms: Option<u64>) -> Watched {
         agent_id: AGENT.into(),
         engine: "openclaw".into(),
         accepted_ago_ms,
+        store_id: STORE.into(),
     }
 }
 
@@ -136,6 +139,13 @@ fn the_fixtures_tool_calls_give_that_many_steps_with_their_tools() {
         .collect();
     let tools: Vec<&str> = calls.iter().map(|step| step.tool.as_str()).collect();
     assert_eq!(tools, ["web_search", "exec", "web_fetch"]);
+    // The Reviewer's P2 on #9130: each step names its task's store.
+    assert!(
+        steps
+            .iter()
+            .all(|step| step.store_id.as_deref() == Some(STORE)),
+        "{steps:?}"
+    );
     assert_eq!(
         calls[0].args,
         r#"{"query":"desk lamp posture tracking paper 2026"}"#
@@ -816,6 +826,7 @@ fn a_work_record_gets_its_step_and_the_bus_the_whole_step() {
             session: None,
             started_ago_ms: None,
             ended_ago_ms: None,
+            reason: None,
         }],
         |_| None,
         WALL,

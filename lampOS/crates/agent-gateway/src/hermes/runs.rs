@@ -29,7 +29,12 @@ pub(crate) const TERMINAL: [&str; 4] = ["completed", "failed", "cancelled", "int
 enum Closed {
     Answered(String),
     Failed(String),
+    /// The server said so: `run.cancelled`, status `cancelled`, or no
+    /// such run any more.
     Aborted,
+    /// Ended here with no end from the server (a reset that stopped
+    /// following it): it may still run there.
+    Abandoned,
 }
 
 /// A run's terminal `usage` (`_USAGE_FIELDS`).
@@ -324,12 +329,28 @@ impl Runs {
                 why: why.clone(),
                 progress,
             },
-            Closed::Aborted => Outcome::Aborted { progress },
+            Closed::Aborted => Outcome::Aborted {
+                progress,
+                confirmed: true,
+            },
+            Closed::Abandoned => Outcome::Aborted {
+                progress,
+                confirmed: false,
+            },
         })
     }
 
     pub(crate) fn progress(&self, id: &RunId) -> Option<Progress> {
         self.get(id).map(|r| r.p.clone())
+    }
+
+    /// The newest run kept for `task_id`, ended or not.
+    pub(crate) fn known(&self, task_id: &str) -> Option<RunId> {
+        self.list
+            .iter()
+            .rev()
+            .find(|r| r.p.task_id == task_id)
+            .map(|r| r.id.clone())
     }
 
     pub(crate) fn running(&self) -> Vec<Progress> {
@@ -348,11 +369,20 @@ impl Runs {
             .collect()
     }
 
-    pub(crate) fn abort(&mut self, id: &RunId) {
+    /// Ends `id` here, aborted: `confirmed` when the server said it has
+    /// no such run any more, else abandoned ([`Closed::Abandoned`]).
+    pub(crate) fn abort(&mut self, id: &RunId, confirmed: bool) {
         if let Some(run) = self.get_mut(id)
             && run.closed.is_none()
         {
-            close(run, Closed::Aborted);
+            close(
+                run,
+                if confirmed {
+                    Closed::Aborted
+                } else {
+                    Closed::Abandoned
+                },
+            );
         }
         self.prune();
     }
@@ -412,7 +442,7 @@ fn close(run: &mut Run, how: Closed) {
     run.p.phase = match &how {
         Closed::Answered(_) => Phase::Done,
         Closed::Failed(why) => Phase::Failed { why: why.clone() },
-        Closed::Aborted => Phase::Aborted,
+        Closed::Aborted | Closed::Abandoned => Phase::Aborted,
     };
     if let Some(step) = run.p.last_tool.as_mut() {
         step.running = false;

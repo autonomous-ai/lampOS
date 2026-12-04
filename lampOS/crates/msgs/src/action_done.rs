@@ -82,6 +82,7 @@ impl ActionServer {
                 "session",
                 "forget_sessions",
                 "cancel",
+                "stop",
                 "observe",
                 "claim_speech",
                 "ack_speech",
@@ -162,6 +163,7 @@ impl ActionServer {
                 "service.read",
                 "service.write",
                 "speaker.stream",
+                "agent.task",
             ],
             Self::Controls | Self::Voice => &[],
         };

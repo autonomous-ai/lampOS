@@ -13,8 +13,10 @@
 //! `weekly_apply` checks the one chapter it proposes and keeps it or counts
 //! why not. At most one chapter a person a week. Only a known person's own
 //! scope: the room, a rules scope and an unknown speaker are `bad_person`.
-//! A chapter is never in the session note; `chapters` finds a person's
-//! chapters of a span for a recall. No model is called here and nothing
+//! A chapter is never in the session note, except as the summary of a
+//! `rich` one (`Days::session_open_rich`, #9389, off unless the voice sets
+//! `LAMP_MEMORY_NOTE_RICH`); `chapters` finds a person's chapters of a span
+//! for a recall. No model is called here and nothing
 //! is spoken or shown. The contract is `docs/memory-days.md`, "Weekly
 //! chapters".
 use crate::{
@@ -698,6 +700,46 @@ mod tests {
         assert_eq!(active(&s, items[0]), 1);
         let found = s.chapters(MAI, WEEK, "2026-10-11", NOW + 50);
         assert_eq!(found["chapters"], json!([]));
+    }
+
+    /// #9389, `rich`: a known person's note tells their latest chapter as
+    /// its summary, never as a fact; without `rich` it is never in the
+    /// note. A forget under the chapter takes it: the open notes are
+    /// invalidated, and a new one has no summary.
+    #[test]
+    fn a_rich_note_tells_the_latest_chapter_until_a_forget_takes_it() {
+        let mut s = Scratch::new("rich-note");
+        let (chapter, _, lines) = chaptered(&mut s);
+        let open = |s: &mut Scratch, session: &str, rich: bool| {
+            let mut open = json!({"op":"session_open","person":MAI,"session":session});
+            if rich {
+                open["rich"] = json!(true);
+            }
+            let got = s.ask(open, NOW + 30);
+            assert_eq!(got["ok"], true, "{got}");
+            got["snapshot"].clone()
+        };
+        let quoted = |snapshot: &Value| -> Value {
+            serde_json::from_str(snapshot["note"].as_str().unwrap()).unwrap()
+        };
+        let rich = open(&mut s, "rich", true);
+        assert_eq!(quoted(&rich)["summary"], GOOD, "{rich}");
+        assert!(
+            !rich["source_ids"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(chapter))
+        );
+        let off = open(&mut s, "off", false);
+        assert!(!off["note"].as_str().unwrap().contains("library"), "{off}");
+        s.ask(json!({"op":"forget","person":MAI,"id":lines[2]}), NOW + 40);
+        assert_eq!(open(&mut s, "rich", true)["invalidated"], true);
+        let fresh = open(&mut s, "fresh", true);
+        assert!(quoted(&fresh).get("summary").is_none(), "{fresh}");
+        assert!(
+            !fresh["note"].as_str().unwrap().contains("library"),
+            "{fresh}"
+        );
     }
 
     #[test]

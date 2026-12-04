@@ -40,7 +40,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, Receiver, SyncSender, TrySendError},
     },
     thread,
@@ -50,6 +50,50 @@ use std::{
 pub const READ_DEADLINE: Duration = Duration::from_millis(300);
 pub const REQUEST_DEADLINE: Duration = Duration::from_millis(1100);
 pub const CLIENT_DEADLINE: Duration = Duration::from_millis(1200);
+/// A `stop`'s bound on the request socket, in place of [`REQUEST_DEADLINE`]:
+/// it waits up to [`crate::direct::STOP_CONFIRM_MOST`] for the engine's
+/// confirmation, and a little more for its reply.
+pub const STOP_REQUEST_DEADLINE: Duration =
+    Duration::from_secs(crate::direct::STOP_CONFIRM_MOST.as_secs() + 2);
+/// The most `stop` replies awaited at once, each on a thread of its own
+/// ([`serve_client`]): a stop never holds one of the [`WORKERS`] for its
+/// wait (the Reviewer-lead's P2 on #8996), and past this a stop is refused
+/// `busy` at once, so the threads stay few.
+pub const MOST_STOP_REPLIES: usize = 4;
+/// The `stop` replies awaited now ([`MOST_STOP_REPLIES`]).
+static STOP_REPLIES: AtomicUsize = AtomicUsize::new(0);
+
+/// One of the [`MOST_STOP_REPLIES`], let go when its reply is written (or
+/// its thread never started).
+struct StopReply;
+
+impl StopReply {
+    fn take() -> Option<Self> {
+        STOP_REPLIES
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |now| {
+                (now < MOST_STOP_REPLIES).then_some(now + 1)
+            })
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for StopReply {
+    fn drop(&mut self) {
+        STOP_REPLIES.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+/// How long the request socket waits on the owner for `request`'s answer:
+/// a person's stop waits for its engine's confirmation
+/// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
+/// [`REQUEST_DEADLINE`].
+fn request_bound(request: &Request) -> Duration {
+    if matches!(request, Request::Stop { .. }) {
+        STOP_REQUEST_DEADLINE
+    } else {
+        REQUEST_DEADLINE
+    }
+}
 pub const STALE_AFTER: Duration = Duration::from_millis(1500);
 /// How often the part says how it is on `diagnostics` while nothing changes
 /// ([`Config::report_every`] on a lamp).
@@ -1960,6 +2004,108 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
 /// under a running gateway.
 pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
 
+/// The switch that lets a paired computer start a task on the lamp's own
+/// agent through lamp-control (`agent.task`, the hackathon's brain op):
+/// `on` exactly; anything else, unset too, is off and the route is not
+/// there.
+pub const COMPUTER_TASKS: &str = "LAMP_TASKS_COMPUTER_TASKS";
+
+/// Whether a value of [`COMPUTER_TASKS`] turns it on.
+pub fn computer_tasks_on(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// A virtual lamp on a developer's desk (lamp-sim's `--tasks`): lamp-control runs there as the developer, in no
+/// systemd unit of its own, so `same-user` takes any caller run as lamp-tasks' own user. The product's unit never sets it.
+pub const COMPUTER_CALLER: &str = "LAMP_TASKS_COMPUTER_CALLER";
+
+/// The one unit that may start a computer's task (`agent.task`).
+pub const COMPUTER_CALLER_UNIT: &str = "lamp-control.service";
+
+/// Whether a caller the kernel named is lamp-control's door: run as
+/// `own_uid` (lamp-tasks' own user, `lampos`) and [`COMPUTER_CALLER_UNIT`].
+/// lamp-control checks the computer's `agent` grant before it asks.
+pub fn computer_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
+    caller.is_some_and(|caller| {
+        caller.uid == own_uid && caller.unit.as_deref() == Some(COMPUTER_CALLER_UNIT)
+    })
+}
+
+/// What lamp-control's route may ask: the reads a start needs, `prepare`,
+/// and `confirm` of what it prepared (the engine's own checks: the exact
+/// digest, this session, not expired). Nothing of the voice's or the app's.
+pub fn computer_may(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::Status {}
+            | Request::Targets {}
+            | Request::GetTask { .. }
+            | Request::GetObservation { .. }
+            | Request::GetProgress { .. }
+            | Request::Prepare { .. }
+            | Request::Confirm { .. }
+    )
+}
+
+/// The most tasks lamp-control's route prepared and may still confirm.
+const COMPUTER_PREPARED_MOST: usize = 64;
+/// The most tasks it confirmed whose observations it may still read.
+const COMPUTER_STARTED_MOST: usize = 256;
+
+/// The tasks lamp-control's route prepared and has not confirmed, the
+/// newest [`COMPUTER_PREPARED_MOST`]: its trusted `confirm` is taken only
+/// for one of them, never for a spoken task or a skill's awaiting the
+/// person's yes (Seventh's P3 on #9130). The tasks it confirmed are kept
+/// too, the newest [`COMPUTER_STARTED_MOST`]: it reads an observation (the
+/// agent's final reply, for the computer's `task.done`) only of those,
+/// never of a spoken task's or a skill's.
+#[derive(Default)]
+pub struct ComputerPrepared(
+    std::collections::VecDeque<u64>,
+    std::collections::VecDeque<u64>,
+);
+
+impl ComputerPrepared {
+    /// Whether lamp-control's route may ask `request`: a `confirm` only of
+    /// a task it prepared, an observation only of one it confirmed.
+    pub fn may(&self, request: &Request) -> bool {
+        match request {
+            Request::Confirm { id, .. } => self.0.contains(id),
+            Request::GetObservation { id, .. } => self.1.contains(id),
+            _ => true,
+        }
+    }
+
+    /// The engine's answer to lamp-control's `request`: a task it prepared
+    /// is kept, a confirmed one let go. A `replayed` request (the last
+    /// mutation's exact retry, [`crate::engine::Engine::replays`]) prepared
+    /// nothing here: its receipt may be the voice's prepare, which this
+    /// route never confirms (the Reviewer's P3 on #9130).
+    pub fn answered<E>(&mut self, request: &Request, answer: &Result<Value, E>, replayed: bool) {
+        match (request, answer) {
+            (Request::Prepare { .. }, Ok(_)) if replayed => {}
+            (Request::Prepare { .. }, Ok(with)) => {
+                if let Some(id) = with["id"].as_u64() {
+                    self.0.push_back(id);
+                    while self.0.len() > COMPUTER_PREPARED_MOST {
+                        self.0.pop_front();
+                    }
+                }
+            }
+            (Request::Confirm { id, .. }, Ok(_)) => {
+                self.0.retain(|kept| kept != id);
+                if !self.1.contains(id) {
+                    self.1.push_back(*id);
+                    while self.1.len() > COMPUTER_STARTED_MOST {
+                        self.1.pop_front();
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Whether a caller the kernel named is lamp-update (#8105): root, and one
 /// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
 /// lamp's default engine (`app_engine_default_state`), never the app's
@@ -2011,6 +2157,12 @@ enum Route {
     /// lamp-update's read of the lamp's default engine on the app's socket
     /// (#8105, [`update_caller_may`]): `app_engine_default_state` alone.
     UpdateRead,
+    /// lamp-control's door on the app's socket, for a paired computer the
+    /// owner granted `agent` (`LAMP_TASKS_COMPUTER_TASKS=on`,
+    /// [`computer_caller_may`]): a task prepared on it may be confirmed
+    /// there, the owner's grant standing for the spoken yes; nothing else
+    /// trusted ([`computer_may`]).
+    Computer,
 }
 
 struct Work {
@@ -2440,6 +2592,9 @@ fn owner<C: Clock>(
     ): Switches,
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
+    // The direct tasks whose person's stop is under way, by task id: one
+    // stop per task in flight (the Reviewer-lead's P2 on #8996).
+    let stopping: Arc<Mutex<BTreeSet<u64>>> = Arc::new(Mutex::new(BTreeSet::new()));
     // The owner's last "forget everything" (#7930), kept beside the store:
     // the tasks it held are never on the work records again.
     let forgotten_file = session_index.with_file_name(crate::works::FORGOTTEN_FILE);
@@ -2481,6 +2636,7 @@ fn owner<C: Clock>(
         lamp_target_defaulted(&later.targets, side);
     }
     let mut requests = 0u64;
+    let mut computer_prepared = ComputerPrepared::default();
     let mut busy = false;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
@@ -3146,6 +3302,23 @@ fn owner<C: Clock>(
                         code: "not_on_this_route",
                         message: "lamp-update's route reads only the lamp's default engine.",
                     }));
+                } else if work.route == Route::Computer && !computer_may(&work.request) {
+                    // lamp-control's route starts a computer's task alone.
+                    let _ = work.response.try_send(Err(EngineError {
+                        code: "not_on_this_route",
+                        message: "lamp-control's route only starts a computer's task.",
+                    }));
+                } else if work.route == Route::Computer && !computer_prepared.may(&work.request) {
+                    // Its trusted confirm: only of a task it prepared itself;
+                    // an observation: only of a task it confirmed itself.
+                    let _ = work.response.try_send(Err(EngineError {
+                        code: "not_on_this_route",
+                        message: if matches!(work.request, Request::GetObservation { .. }) {
+                            "lamp-control's route reads an observation only of a task it confirmed."
+                        } else {
+                            "lamp-control's route confirms only a task it prepared."
+                        },
+                    }));
                 } else if work.route == Route::App && !work.request.app() {
                     // The app's route takes the app's sign-in alone: never a
                     // hand-over's confirm, nor the voice's sign-in.
@@ -3397,8 +3570,26 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    let answer =
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
+                    // Whether it is the last mutation's retry, read before
+                    // the engine answers it from that receipt.
+                    let replayed = engine.replays(&work.request);
+                    let answer = engine.handle(
+                        &work.request,
+                        &clock.sample()?,
+                        work.route == Route::Voice
+                            || (work.route == Route::Computer
+                                && matches!(work.request, Request::Confirm { .. })),
+                    );
+                    if work.route == Route::Computer {
+                        computer_prepared.answered(&work.request, &answer, replayed);
+                    }
+                    if work.route == Route::Computer
+                        && let (Request::Confirm { id, .. }, Ok(_)) = (&work.request, &answer)
+                    {
+                        eprintln!(
+                            "tasks: task {id} confirmed by a paired computer through lamp-control (the owner's agent grant, no spoken yes)"
+                        );
+                    }
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -3426,7 +3617,48 @@ fn owner<C: Clock>(
                         machines_due = Instant::now();
                     }
                     requests = requests.saturating_add(1);
-                    let _ = work.response.try_send(answer);
+                    match answer {
+                        // A person's stop of a direct task at work: the
+                        // wait for its engine's confirmation (up to
+                        // `direct::STOP_CONFIRM_MOST`) runs on a thread of
+                        // its own, never on this loop.
+                        // One stop per task in flight: another of the same
+                        // task meanwhile answers `unconfirmed` at once (its
+                        // stop was asked and is not confirmed yet), with no
+                        // thread or abort of its own.
+                        Ok(body)
+                            if body["stop"] == crate::direct::STOPPING
+                                && !begin_stop(&stopping, &body) =>
+                        {
+                            let _ = work.response.try_send(Ok(stop_in_flight(body)));
+                        }
+                        Ok(body) if body["stop"] == crate::direct::STOPPING => {
+                            let response = work.response.clone();
+                            let id = body["id"].as_u64();
+                            let flying = stopping.clone();
+                            let spawned =
+                                thread::Builder::new()
+                                    .name("tasks-stop".into())
+                                    .spawn(move || {
+                                        let _ = response.try_send(Ok(crate::direct::stop_finish(
+                                            body,
+                                            crate::direct::STOP_CONFIRM_MOST,
+                                        )));
+                                        end_stop(&flying, id);
+                                    });
+                            if let Err(error) = spawned {
+                                end_stop(&stopping, work_stop_id(&work.request));
+                                eprintln!("tasks: the person's stop not started: {error}");
+                                let _ = work.response.try_send(Err(EngineError {
+                                    code: "busy",
+                                    message: "The stop could not be started; ask again.",
+                                }));
+                            }
+                        }
+                        answer => {
+                            let _ = work.response.try_send(answer);
+                        }
+                    }
                     if engine.failed() {
                         return Err(io::Error::other("Tasks storage failed; restart required"));
                     }
@@ -5441,6 +5673,49 @@ fn request_call(reporter: &Reporter, route: Route, stream: &UnixStream) -> Call 
     }
 }
 
+/// Whether the person's stop `body` ([`crate::direct::STOPPING`]) of its
+/// task may go: none of that task is under way in `stopping`, which now
+/// holds it.
+fn begin_stop(stopping: &Mutex<BTreeSet<u64>>, body: &Value) -> bool {
+    let Some(id) = body["id"].as_u64() else {
+        return true;
+    };
+    stopping
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id)
+}
+
+/// Task `id`'s stop is no longer under way.
+fn end_stop(stopping: &Mutex<BTreeSet<u64>>, id: Option<u64>) {
+    if let Some(id) = id {
+        stopping
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
+    }
+}
+
+/// The task id a `stop` request names.
+fn work_stop_id(request: &Request) -> Option<u64> {
+    match request {
+        Request::Stop { id, .. } => Some(*id),
+        _ => None,
+    }
+}
+
+/// The reply to a stop of a task whose stop is already under way: the
+/// first's outcome is not known yet, so `unconfirmed`, never `busy` (which
+/// the voice says as a task being handed over).
+fn stop_in_flight(mut body: Value) -> Value {
+    if let Some(object) = body.as_object_mut() {
+        object.remove("agent");
+    }
+    body["stop"] = "unconfirmed".into();
+    body["data"]["stop"] = "unconfirmed".into();
+    body
+}
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -5453,36 +5728,57 @@ fn serve_client(
         call.finish(ActionOutcome::Failed, Some(ActionReason::Io));
         return;
     }
+    // The reply's write bound: past a `stop`'s longer wait too.
+    let mut write_by = accepted + CLIENT_DEADLINE;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
                 call.operation(request.name());
+                // A person's stop may wait 32 s for its engine: its reply
+                // is awaited on a thread of its own, so this worker serves
+                // the next client at once (the Reviewer-lead's P2 on #8996).
+                let stop = matches!(request, Request::Stop { .. });
+                let slot = if stop { StopReply::take() } else { None };
                 let (tx, rx) = mpsc::sync_channel(1);
-                let deadline = accepted + REQUEST_DEADLINE;
-                match owner.try_send(Work {
-                    request,
-                    route,
-                    deadline,
-                    response: tx,
-                }) {
-                    Ok(()) => match remaining(deadline)
-                        .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                    {
-                        Ok(Ok(value)) => value,
-                        Ok(Err(error)) => refusal(error.code, error.message),
-                        Err(_) => refusal(
-                            "uncertain",
-                            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
-                        ),
-                    },
-                    Err(TrySendError::Full(_)) => refusal(
+                let deadline = accepted + request_bound(&request);
+                write_by = deadline + (CLIENT_DEADLINE - REQUEST_DEADLINE);
+                if stop && slot.is_none() {
+                    refusal(
                         "busy",
-                        "Tasks request queue is full; this request did not start.",
-                    ),
-                    Err(TrySendError::Disconnected(_)) => refusal(
-                        "unavailable",
-                        "Tasks owner is unavailable; this request did not start.",
-                    ),
+                        "Too many stops are awaiting their engines; this one did not start.",
+                    )
+                } else {
+                    match owner.try_send(Work {
+                        request,
+                        route,
+                        deadline,
+                        response: tx,
+                    }) {
+                        Ok(()) => {
+                            if let Some(slot) = slot {
+                                // A thread that cannot start drops the
+                                // stream: the client reads no answer, which
+                                // it takes as a stop not confirmed.
+                                let _ = thread::Builder::new()
+                                    .name("tasks-stop-reply".into())
+                                    .spawn(move || {
+                                        let reply = awaited(&rx, deadline);
+                                        write_reply(&mut stream, &reply, write_by, call);
+                                        drop(slot);
+                                    });
+                                return;
+                            }
+                            awaited(&rx, deadline)
+                        }
+                        Err(TrySendError::Full(_)) => refusal(
+                            "busy",
+                            "Tasks request queue is full; this request did not start.",
+                        ),
+                        Err(TrySendError::Disconnected(_)) => refusal(
+                            "unavailable",
+                            "Tasks owner is unavailable; this request did not start.",
+                        ),
+                    }
                 }
             }
             Err(_) => refusal(
@@ -5498,15 +5794,33 @@ fn serve_client(
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    let (mut outcome, mut reason) = action_result(&reply);
-    if let Ok(mut bytes) = serde_json::to_vec(&reply) {
+    write_reply(&mut stream, &reply, write_by, call);
+}
+
+/// The owner's answer on `rx`, waited for until `deadline`.
+fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -> Value {
+    match remaining(deadline).and_then(|left| rx.recv_timeout(left).map_err(io::Error::other)) {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => refusal(error.code, error.message),
+        Err(_) => refusal(
+            "uncertain",
+            "No receipt arrived. Read status; retry only the exact guarded request because it may have committed.",
+        ),
+    }
+}
+
+/// Writes `reply` on `stream` as one bounded line, by `write_by`, and
+/// finishes `call` with its outcome.
+fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+    let (mut outcome, mut reason) = action_result(reply);
+    if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
             bytes = b"{\"ok\":false,\"error\":\"reply_bound\"}".to_vec();
             outcome = ActionOutcome::Failed;
             reason = Some(ActionReason::Limit);
         }
         bytes.push(b'\n');
-        if write_bytes(&mut stream, &bytes, accepted + CLIENT_DEADLINE).is_err() {
+        if write_bytes(stream, &bytes, write_by).is_err() {
             outcome = ActionOutcome::Failed;
             reason = Some(ActionReason::Io);
         }
@@ -5776,6 +6090,14 @@ pub fn serve<C: Clock>(
     switches: HarnessSwitches,
     stop: Arc<AtomicBool>,
 ) -> io::Result<()> {
+    // A separate bounded lane; its guard joins on every exit, including errors.
+    let _think = match crate::think::start_lamp(config.enabled, stop.clone()) {
+        Ok(running) => running,
+        Err(_) => {
+            eprintln!("tasks: think unavailable");
+            None
+        }
+    };
     let cancelled = stop.clone();
     // A skill's `do.task` (#6306), off unless `LAMP_SKILL_TASKS=on`: off,
     // nothing is bound. A socket that can't be bound or no home leaves
@@ -6577,6 +6899,8 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| began.elapsed() < limit)
     {
+        let computer_tasks = computer_tasks_on(std::env::var(COMPUTER_TASKS).ok().as_deref());
+        let desk_caller = std::env::var(COMPUTER_CALLER).as_deref() == Ok("same-user");
         let listeners = [
             Some((&public, Route::Public)),
             Some((&trusted, Route::Voice)),
@@ -6596,6 +6920,16 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                             let caller = lamp_ipc::caller::of_stream(&stream);
                             if update_caller_may(caller.as_ref()) {
                                 route = Route::UpdateRead;
+                            } else if computer_tasks
+                                && (computer_caller_may(
+                                    caller.as_ref(),
+                                    rustix::process::geteuid().as_raw(),
+                                ) || (desk_caller
+                                    && caller.as_ref().is_some_and(|caller| {
+                                        caller.uid == rustix::process::geteuid().as_raw()
+                                    })))
+                            {
+                                route = Route::Computer;
                             } else if !(config.app_caller)(caller.as_ref()) {
                                 eprintln!(
                                     "tasks: the app's route refused {}",
@@ -7067,6 +7401,132 @@ mod tests {
     }
 
     use super::*;
+
+    /// A person's stop waits on the owner up to its own bound; every other
+    /// op keeps the usual 1.1 s, so no slow op holds a client 32 s.
+    #[test]
+    fn only_a_stop_waits_past_the_usual_request_deadline() {
+        assert_eq!(REQUEST_DEADLINE, Duration::from_millis(1100));
+        assert!(STOP_REQUEST_DEADLINE > crate::direct::STOP_CONFIRM_MOST);
+        let guard = crate::protocol::Guard {
+            store_id: "s".into(),
+            revision: 0,
+            request_id: "r".into(),
+        };
+        let stop = Request::Stop {
+            guard: guard.clone(),
+            id: 1,
+        };
+        assert_eq!(request_bound(&stop), STOP_REQUEST_DEADLINE);
+        for other in [
+            Request::Cancel { guard, id: 1 },
+            Request::TasksNow {},
+            Request::parse(br#"{"op":"status"}"#).unwrap(),
+        ] {
+            assert_eq!(request_bound(&other), REQUEST_DEADLINE, "{}", other.name());
+        }
+    }
+    /// The Reviewer-lead's P2 on #8996: a stop awaiting its engine never
+    /// holds a worker. One worker serves more stops than may be awaited
+    /// at once, none answered by the owner, and then a `status` and a
+    /// `tasks_now`: each is served at once. The stop past
+    /// [`MOST_STOP_REPLIES`] is refused `busy` at once; the others are
+    /// answered on their own threads when the owner answers.
+    #[test]
+    fn stops_awaiting_their_engines_never_hold_a_worker() {
+        use std::io::{BufRead, BufReader};
+        let (owner_tx, owner_rx) = mpsc::sync_channel::<Work>(REQUEST_QUEUE);
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let keep = held.clone();
+        let owner = thread::spawn(move || {
+            for work in owner_rx {
+                if matches!(work.request, Request::Stop { .. }) {
+                    keep.lock().unwrap().push(work.response);
+                } else {
+                    let _ = work
+                        .response
+                        .try_send(Ok(json!({"ok":true,"op":work.request.name()})));
+                }
+            }
+        });
+        let line = |client: &UnixStream| -> Value {
+            let mut text = String::new();
+            BufReader::new(client).read_line(&mut text).unwrap();
+            serde_json::from_str(&text).unwrap()
+        };
+        let ask = |text: &str| -> UnixStream {
+            let (mut client, server) = UnixStream::pair().unwrap();
+            // Set before the reply: macOS refuses it once the peer closed.
+            client
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            client.write_all(text.as_bytes()).unwrap();
+            client.write_all(b"\n").unwrap();
+            let served = Instant::now();
+            let call = Reporter::default().begin_stream(&server, "unknown");
+            serve_client(server, served, Route::Voice, &owner_tx, call);
+            // Never held for the owner's answer.
+            assert!(
+                served.elapsed() < Duration::from_millis(500),
+                "{text}: held {:?}",
+                served.elapsed()
+            );
+            client
+        };
+        let began = Instant::now();
+        let mut stops: Vec<UnixStream> = (0..=MOST_STOP_REPLIES)
+            .map(|id| {
+                ask(&format!(
+                    r#"{{"op":"stop","guard":{{"store_id":"s","revision":0,"request_id":"r{id}"}},"id":{id}}}"#
+                ))
+            })
+            .collect();
+        for op in ["status", "tasks_now"] {
+            let client = ask(&format!(r#"{{"op":"{op}"}}"#));
+            assert_eq!(line(&client)["op"], op);
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        let over = stops.pop().unwrap();
+        assert_eq!(line(&over)["error"], "busy");
+        let waiting: Vec<_> = held.lock().unwrap().drain(..).collect();
+        assert_eq!(waiting.len(), MOST_STOP_REPLIES);
+        for response in waiting {
+            response
+                .try_send(Ok(json!({"ok":true,"stop":"stopped"})))
+                .unwrap();
+        }
+        for client in &stops {
+            assert_eq!(line(client)["stop"], "stopped");
+        }
+        drop(owner_tx);
+        owner.join().unwrap();
+    }
+
+    /// One person's stop per task under way: another of the same task
+    /// meanwhile is `unconfirmed` at once, never `busy` and never a second
+    /// abort; another task's goes; once ended, the task's goes again.
+    #[test]
+    fn one_stop_per_task_is_under_way() {
+        let stopping = Mutex::new(BTreeSet::new());
+        let body = |id: u64| {
+            json!({"ok":true,"id":id,"stop":crate::direct::STOPPING,"agent":"a",
+                "data":{"id":id,"stop":crate::direct::STOPPING}})
+        };
+        assert!(begin_stop(&stopping, &body(7)));
+        assert!(!begin_stop(&stopping, &body(7)));
+        assert!(begin_stop(&stopping, &body(8)));
+        let again = stop_in_flight(body(7));
+        assert_eq!(again["stop"], "unconfirmed");
+        assert_eq!(again["data"]["stop"], "unconfirmed");
+        assert!(again.get("agent").is_none(), "{again}");
+        end_stop(&stopping, Some(7));
+        assert!(begin_stop(&stopping, &body(7)));
+    }
+
     use std::os::unix::fs::symlink;
 
     /// #8105: lamp-update, root in its own unit, may read the lamp's
@@ -7116,6 +7576,219 @@ mod tests {
     /// selection stayed unknown and a running OpenClaw lamp never took a new
     /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
     /// same read and nothing more; the unit as another user does not.
+    /// `agent.task` (the hackathon's brain op): only lamp-control's door, run as lamp-tasks' own user, may start a computer's
+    /// task, only with `LAMP_TASKS_COMPUTER_TASKS=on` exactly, and its route asks only the reads, `prepare` and `confirm`.
+    #[test]
+    fn only_lamp_controls_door_may_start_a_computers_task_with_the_switch_on() {
+        let caller = |unit: Option<&str>, uid| Caller {
+            pid: 7,
+            uid,
+            unit: unit.map(str::to_owned),
+        };
+        assert!(computer_caller_may(
+            Some(&caller(Some("lamp-control.service"), 990)),
+            990
+        ));
+        assert!(!computer_caller_may(
+            Some(&caller(Some("lamp-control.service"), 0)),
+            990
+        ));
+        assert!(!computer_caller_may(
+            Some(&caller(Some("lamp-cloud.service"), 990)),
+            990
+        ));
+        assert!(!computer_caller_may(Some(&caller(None, 990)), 990));
+        assert!(!computer_caller_may(None, 990));
+        assert!(computer_tasks_on(Some("on")));
+        for off in [None, Some(""), Some("1"), Some("ON"), Some("true")] {
+            assert!(!computer_tasks_on(off), "{off:?}");
+        }
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        for may in [
+            r#"{"op":"status"}"#.to_owned(),
+            r#"{"op":"targets"}"#.to_owned(),
+            format!(r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#),
+            format!(r#"{{"op":"confirm",{guard},"id":3,"prepared_digest":"d","session_id":"s"}}"#),
+        ] {
+            assert!(computer_may(&request(&may)), "{may}");
+        }
+        for may_not in [
+            format!(r#"{{"op":"cancel",{guard},"id":3}}"#),
+            format!(
+                r#"{{"op":"claim_speech",{guard},"id":3,"observation_id":1,"text":"x","session_id":"s"}}"#
+            ),
+            r#"{"op":"forget_sessions"}"#.to_owned(),
+        ] {
+            assert!(!computer_may(&request(&may_not)), "{may_not}");
+        }
+    }
+
+    /// Seventh's P3 on #9130: lamp-control's trusted confirm is only of a
+    /// task its own route prepared, never a spoken task's waiting for the
+    /// person's yes, and each prepared task is confirmed once.
+    #[test]
+    fn lamp_controls_route_confirms_only_a_task_it_prepared() {
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        let confirm = |id: u64| {
+            request(&format!(
+                r#"{{"op":"confirm",{guard},"id":{id},"prepared_digest":"d","session_id":"s"}}"#
+            ))
+        };
+        let prepare = request(&format!(
+            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
+        ));
+        let mut prepared = ComputerPrepared::default();
+        // A task the voice prepared (3): not this route's to confirm.
+        assert!(!prepared.may(&confirm(3)));
+        assert!(prepared.may(&prepare));
+        assert!(prepared.may(&request(r#"{"op":"status"}"#)));
+        prepared.answered(
+            &prepare,
+            &Ok::<_, ()>(json!({"id": 4, "prepared_digest": "d"})),
+            false,
+        );
+        assert!(prepared.may(&confirm(4)));
+        assert!(!prepared.may(&confirm(3)));
+        // A refused confirm keeps it; a confirmed one is let go.
+        prepared.answered(&confirm(4), &Err::<Value, _>(()), false);
+        assert!(prepared.may(&confirm(4)));
+        prepared.answered(
+            &confirm(4),
+            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
+            false,
+        );
+        assert!(!prepared.may(&confirm(4)));
+        // Only the newest are kept.
+        for id in 10..10 + COMPUTER_PREPARED_MOST as u64 + 1 {
+            prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": id})), false);
+        }
+        assert!(!prepared.may(&confirm(10)));
+        assert!(prepared.may(&confirm(11)));
+    }
+
+    /// The agent's final reply, for a computer's `task.done`: lamp-control's
+    /// route reads an observation only of a task it confirmed itself, never
+    /// of a spoken task's or one it only prepared.
+    #[test]
+    fn lamp_controls_route_reads_an_observation_only_of_a_task_it_confirmed() {
+        let request = |line: &str| serde_json::from_str::<Request>(line).unwrap();
+        let guard = r#""guard":{"store_id":"0123456789abcdef0123456789abcdef","revision":1,"request_id":"c-1"}"#;
+        let confirm = request(&format!(
+            r#"{{"op":"confirm",{guard},"id":4,"prepared_digest":"d","session_id":"s"}}"#
+        ));
+        let prepare = request(&format!(
+            r#"{{"op":"prepare",{guard},"text":"tidy my notes","target":"lamp"}}"#
+        ));
+        let observation = |id: u64| {
+            request(&format!(
+                r#"{{"op":"get_observation","id":{id},"observation_id":1}}"#
+            ))
+        };
+        assert!(computer_may(&observation(4)), "the route may ask it at all");
+        let mut prepared = ComputerPrepared::default();
+        assert!(!prepared.may(&observation(4)), "nothing confirmed yet");
+        prepared.answered(&prepare, &Ok::<_, ()>(json!({"id": 4})), false);
+        assert!(!prepared.may(&observation(4)), "prepared is not confirmed");
+        prepared.answered(&confirm, &Err::<Value, _>(()), false);
+        assert!(
+            !prepared.may(&observation(4)),
+            "a refused confirm is not a start"
+        );
+        prepared.answered(
+            &confirm,
+            &Ok::<_, ()>(json!({"id": 4, "queued": true})),
+            false,
+        );
+        assert!(prepared.may(&observation(4)));
+        assert!(
+            !prepared.may(&observation(3)),
+            "a spoken task's observation is never read here"
+        );
+    }
+
+    /// The Reviewer's P3 on #9130: the voice's prepare is the engine's last
+    /// receipt; the same request asked again on lamp-control's route gets
+    /// that receipt back, the voice's task's id with it, and its route still
+    /// may not confirm that task. As the loop does: `replays` read before
+    /// `handle`, then `answered`.
+    #[test]
+    fn a_voice_prepare_replayed_on_lamp_controls_route_is_not_its_to_confirm() {
+        use crate::protocol::Guard;
+        let root = tempfile::tempdir().unwrap();
+        let clock = |monotonic_ms| ClockSample {
+            boot_id: "test-boot".into(),
+            monotonic_ms,
+        };
+        let targets = BTreeMap::from([(
+            LAMP_TARGET.to_owned(),
+            Target {
+                machine_id: PANE_MACHINE.into(),
+                project: "lamp".into(),
+                engine: EngineKind::Openclaw,
+            },
+        )]);
+        let mut engine = Engine::open(
+            Store::open(&root.path().join("private")).unwrap(),
+            targets,
+            &"1".repeat(32),
+            &"2".repeat(32),
+            &clock(0),
+        )
+        .unwrap();
+        let guard = |engine: &Engine<Store>, what: &str| Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: format!("{what}-{}", engine.revision()),
+        };
+        let spoken = Request::Prepare {
+            guard: guard(&engine, "voice-prepare"),
+            text: "What's on my calendar?".into(),
+            target: LAMP_TARGET.into(),
+            session: None,
+            no_news: false,
+            engine: None,
+        };
+        let voice = engine.handle(&spoken, &clock(0), true).unwrap();
+        let id = voice["id"].as_u64().unwrap();
+        // The same request on lamp-control's route.
+        let mut prepared = ComputerPrepared::default();
+        let replayed = engine.replays(&spoken);
+        let answer = engine.handle(&spoken, &clock(1), false);
+        assert_eq!(answer.as_ref().ok(), Some(&voice), "the receipt again");
+        prepared.answered(&spoken, &answer, replayed);
+        let confirm = Request::Confirm {
+            guard: guard(&engine, "confirm"),
+            id,
+            prepared_digest: voice["prepared_digest"].as_str().unwrap().into(),
+            session_id: engine.session_id().into(),
+        };
+        assert!(
+            !prepared.may(&confirm),
+            "the voice's task became lamp-control's to confirm"
+        );
+        // Its own fresh prepare is its own.
+        let own = Request::Prepare {
+            guard: guard(&engine, "control-prepare"),
+            text: "Tidy my notes.".into(),
+            target: LAMP_TARGET.into(),
+            session: None,
+            no_news: false,
+            engine: None,
+        };
+        let replayed = engine.replays(&own);
+        let answer = engine.handle(&own, &clock(2), false);
+        prepared.answered(&own, &answer, replayed);
+        let own_id = answer.unwrap()["id"].as_u64().unwrap();
+        assert!(prepared.may(&Request::Confirm {
+            guard: guard(&engine, "confirm"),
+            id: own_id,
+            prepared_digest: String::new(),
+            session_id: String::new(),
+        }));
+    }
+
     #[test]
     fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
         let caller = |unit: Option<&str>, uid| Caller {
@@ -7332,6 +8005,7 @@ mod tests {
                 agent_id: (*agent).into(),
                 engine: "claude".into(),
                 accepted_ago_ms: Some(0),
+                store_id: String::new(),
             })
             .collect()
     }
@@ -9292,6 +9966,7 @@ mod tests {
                     text: "What's on my calendar?".into(),
                     target: LAMP_TARGET.into(),
                     session: None,
+                    no_news: false,
                     engine: None,
                 },
                 &clock(0),
@@ -9364,6 +10039,149 @@ mod tests {
         assert_eq!(pane.closes.load(Ordering::Acquire), 1);
         assert_eq!(deleted.load(Ordering::Acquire), 1);
         assert_eq!(one.spoken_holder(), None);
+    }
+
+    /// #9461's HOLD (P2): a kit program's task (`no_news`) is never told by
+    /// the voice, so the pane it holds is let go as soon as its answer is
+    /// read, not [`crate::engine::UNTOLD_CLOSE_MS`] after: a person's spoken
+    /// task asked right after a kit answer is not held. Once it joins the
+    /// pane, the kit answer is still kept for the program to read. An
+    /// ordinary spoken task still holds the pane until its answer is told.
+    #[test]
+    fn a_spoken_task_right_after_a_kit_answer_is_not_held_for_a_telling() {
+        use crate::protocol::Guard;
+        const AGENT: &str = "00000001-1111-4111-8111-111111111111";
+        let clock = |monotonic_ms| ClockSample {
+            boot_id: "test-boot".into(),
+            monotonic_ms,
+        };
+        let guard = |engine: &Engine<Store>, what: &str| Guard {
+            store_id: engine.store_id().into(),
+            revision: engine.revision(),
+            request_id: format!("{what}-{}", engine.revision()),
+        };
+        // A task for the lamp prepared and confirmed at `at`: queued.
+        let queue = |engine: &mut Engine<Store>, text: &str, no_news: bool, at: u64| {
+            let prepared = engine
+                .handle(
+                    &Request::Prepare {
+                        guard: guard(engine, "prepare"),
+                        text: text.into(),
+                        target: LAMP_TARGET.into(),
+                        session: None,
+                        no_news,
+                        engine: None,
+                    },
+                    &clock(at),
+                    false,
+                )
+                .unwrap();
+            let id = prepared["id"].as_u64().unwrap();
+            let confirm = Request::Confirm {
+                guard: guard(engine, "confirm"),
+                id,
+                prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
+                session_id: engine.session_id().into(),
+            };
+            engine.handle(&confirm, &clock(at), true).unwrap();
+            id
+        };
+        let joined = || LaunchOutcome::Joined {
+            agent_id: AGENT.into(),
+            session: None,
+        };
+        for no_news in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let targets = BTreeMap::from([(
+                LAMP_TARGET.to_owned(),
+                Target {
+                    machine_id: PANE_MACHINE.into(),
+                    project: "lamp".into(),
+                    engine: EngineKind::Openclaw,
+                },
+            )]);
+            let mut engine = Engine::open(
+                Store::open(&root.path().join("private")).unwrap(),
+                targets,
+                &"1".repeat(32),
+                &"2".repeat(32),
+                &clock(0),
+            )
+            .unwrap();
+            // As `serve` runs on the lamp: `--close-told`, one session.
+            engine.close_told(true);
+            engine.keep_untold(true);
+            let first = queue(&mut engine, "Check tomorrow's weather.", no_news, 0);
+            let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
+            let one = lamp_one();
+            let pane = Pane::default();
+            one.open_if_due(&pane, &pane_place());
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine.finish_launch(first, joined(), &clock(1)).unwrap();
+            assert_eq!(
+                one.spoken_holder().as_deref(),
+                Some(job.launch.name.as_str())
+            );
+            // Its answer is read at 10 s, and the person asks next.
+            let observe = Request::Observe {
+                guard: guard(&engine, "observe"),
+                id: first,
+            };
+            engine.handle(&observe, &clock(10_000), false).unwrap();
+            let read = engine.begin_observation(&clock(10_000)).unwrap().unwrap();
+            let answer = Observation {
+                agent_id: AGENT.into(),
+                state: "idle".into(),
+                ask: None,
+                answer: "Sunny, 24 degrees.".into(),
+                truncated: false,
+                tools: 1,
+            };
+            engine
+                .finish_observation(&read, answer, &clock(10_000))
+                .unwrap();
+            let next = queue(&mut engine, "What's on my calendar?", false, 10_001);
+            let held = one_session_holds(&one, &engine, None, false, &clock(10_002));
+            if !no_news {
+                assert!(held, "an ordinary answer still waits for its telling");
+                assert!(one.spoken_holder().is_some());
+                continue;
+            }
+            assert!(!held, "the spoken task after a kit answer is not held");
+            assert_eq!(one.spoken_holder(), None);
+            let job = engine.begin_launch(&clock(10_002)).unwrap().unwrap();
+            assert_eq!(job.task_id, next);
+            let outcome = crate::one_session::spoken_launch(&one, &pane, &job.launch).unwrap();
+            assert!(
+                matches!(outcome, LaunchOutcome::Joined { .. }),
+                "{outcome:?}"
+            );
+            engine
+                .finish_launch(next, joined(), &clock(10_003))
+                .unwrap();
+            // The kit answer is kept, still readable as the bridge reads it
+            // (an idle observation with its words), after that join.
+            let kept = engine
+                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .unwrap();
+            let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
+            let read = engine
+                .handle(
+                    &Request::GetObservation {
+                        id: first,
+                        observation_id,
+                    },
+                    &clock(10_004),
+                    false,
+                )
+                .unwrap();
+            assert_eq!(read["data"]["state"], "idle");
+            assert_eq!(read["data"]["answer"], "Sunny, 24 degrees.");
+        }
     }
 
     /// The Reviewer-lead's #3 on #7258 (#7246): with no pane open, a spoken
@@ -9845,6 +10663,7 @@ mod tests {
                         text,
                         target: LAMP_TARGET.into(),
                         session: None,
+                        no_news: false,
                         engine: None,
                     },
                     &boot(0),

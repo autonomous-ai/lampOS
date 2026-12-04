@@ -88,6 +88,45 @@ pub fn second_wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG_SECOND)
 }
 
+/// `--region CN`: the lamp is placed in mainland China, as the backend's ping places a customer lamp there (lamp-cloud keeps the
+/// answer in `/var/lib/lampos-cloud/region`; the voice reads it once at its second route's start). `CN` is the one value the
+/// voice acts on (longer first-round limits), so it is the one taken.
+pub const FLAG_REGION: &str = "--region";
+
+/// The region given with `--region CN` or `--region=CN`: `Ok(None)` without the flag; an error, said before anything starts,
+/// for any other value, for no value, or for the flag without `--real-voice=second` (nothing else reads the region).
+pub fn region_wanted(args: &[String]) -> Result<Option<&'static str>, String> {
+    let equals = format!("{FLAG_REGION}=");
+    let given = args.iter().enumerate().find_map(|(at, arg)| {
+        if arg == FLAG_REGION {
+            Some(args.get(at + 1).map(String::as_str))
+        } else {
+            arg.strip_prefix(&equals).map(Some)
+        }
+    });
+    let Some(value) = given else {
+        return Ok(None);
+    };
+    if value != Some("CN") {
+        return Err(format!(
+            "{FLAG_REGION} takes CN (a lamp the backend places in mainland China), the one region the voice acts on; got {}",
+            value.map_or_else(|| "nothing".to_owned(), |value| format!("{value:?}"))
+        ));
+    }
+    if !second_wanted(args) {
+        return Err(format!(
+            "{FLAG_REGION} CN needs {FLAG_SECOND}: the region changes the second route's limits (the Live route has no standby to fall back to)"
+        ));
+    }
+    Ok(Some("CN"))
+}
+
+/// The region file the voice reads (`LAMP_REGION_FILE`, `DIR/voice/region`), written after the voice's folder is made new: a
+/// start or a restart makes the folder again and removes the file, so this runs after every preparation, before the voice starts.
+pub fn write_region(dir: &Path, region: &str) -> io::Result<()> {
+    write_private(&dir.join("voice"), "region", &format!("{region}\n")).map(|_| ())
+}
+
 /// Why the real voice is refused off Linux, said as one line. Not a claim that macOS has no
 /// lamp-voice: it builds there and takes `bus:` devices; what it waits for is the Mac privacy rule.
 fn refused_off_linux() -> String {
@@ -948,12 +987,21 @@ fn end_group(group: rustix::process::Pid) -> bool {
 pub const TRIES: u32 = 3;
 /// An end this soon after the start is a failed start (the voice's own start race on a desktop, see below).
 pub const EARLY: std::time::Duration = std::time::Duration::from_secs(10);
+/// A voice that ran past [`EARLY`] and then ended (a desktop under load starves its capture: `ReferenceBacklog` after 25 s was seen
+/// with MuJoCo's physics beside it) is started again after this long, then twice as long each time it ends again within [`STEADY`],
+/// to [`RESTART_MOST`]; the lamp says each end and each start.
+pub const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest wait before a started-again voice.
+pub const RESTART_MOST: std::time::Duration = std::time::Duration::from_secs(60);
+/// A run this long counts as steady: the wait before the next restart starts over at [`RESTART_AFTER`].
+pub const STEADY: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The real voice with a few tries at starting it. On a desktop the voice's start can fail by luck: its capture worker must deliver
 /// a block within about 80 ms of its speaker's clock starting, and lamp-controls must keep its 50 ms privacy reading, which the
 /// product guarantees with real-time scheduling a desktop does not have (measured: about 4 starts in 10 on an idle laptop). So a
 /// voice that ends within [`EARLY`] of its start is started again, at most [`TRIES`] times in all, with a line each; then it
-/// stops, loudly. It hides nothing: every try says its last fault line, and a voice that ran past [`EARLY`] and ended is not retried.
+/// stops, loudly. It hides nothing: every try says its last fault line. A voice that ran past [`EARLY`] and then ended is said and
+/// started again after a growing wait ([`RESTART_AFTER`] to [`RESTART_MOST`]): a lamp's voice does not stay dead.
 pub struct Voice<'a> {
     spawn: Box<dyn FnMut() -> io::Result<std::process::Child> + 'a>,
     child: Option<std::process::Child>,
@@ -970,6 +1018,13 @@ pub struct Voice<'a> {
     stuck: Option<rustix::process::Pid>,
     /// Ends a group and says whether it is confirmed gone ([`end_group`]; a test's can be told otherwise).
     end: fn(rustix::process::Pid) -> bool,
+    /// When a voice that ended late is started again.
+    restart_at: Option<std::time::Instant>,
+    /// Late ends in a row that were not steady runs: the wait doubles with each.
+    late_ends: u32,
+    early: std::time::Duration,
+    restart_after: std::time::Duration,
+    steady: std::time::Duration,
 }
 
 /// What a look at the voice found.
@@ -996,7 +1051,22 @@ impl<'a> Voice<'a> {
     /// Starts it. `spawn` makes a fresh one each time (the key's copy is written again: the watcher removes it when the voice ends);
     /// the child's standard error must be piped, which `Voice` reads, says and keeps the last fault line of.
     pub fn start(spawn: impl FnMut() -> io::Result<std::process::Child> + 'a) -> io::Result<Self> {
+        Self::start_timed(spawn, EARLY, RESTART_AFTER, STEADY)
+    }
+
+    /// [`Voice::start`] with its three times given (a test's).
+    pub fn start_timed(
+        spawn: impl FnMut() -> io::Result<std::process::Child> + 'a,
+        early: std::time::Duration,
+        restart_after: std::time::Duration,
+        steady: std::time::Duration,
+    ) -> io::Result<Self> {
         let mut voice = Voice {
+            restart_at: None,
+            late_ends: 0,
+            early,
+            restart_after,
+            steady,
             child: None,
             started: std::time::Instant::now(),
             tries: 1,
@@ -1087,10 +1157,26 @@ impl<'a> Voice<'a> {
                 return Poll::Running;
             }
             self.stuck = None;
+            if self.restart_at.is_none() {
+                return match self.launch() {
+                    Ok(()) => Poll::Again(
+                        "the real voice's old process group is gone; it is started again"
+                            .to_owned(),
+                    ),
+                    Err(error) => Poll::Gone(format!(
+                        "the real voice could not be started again: {error}"
+                    )),
+                };
+            }
+            // A late end's planned wait still stands: the restart below happens when it is over.
+        }
+        if let Some(at) = self.restart_at
+            && std::time::Instant::now() >= at
+        {
+            self.restart_at = None;
+            self.tries = 1;
             return match self.launch() {
-                Ok(()) => Poll::Again(
-                    "the real voice's old process group is gone; it is started again".to_owned(),
-                ),
+                Ok(()) => Poll::Again("the real voice is started again".to_owned()),
                 Err(error) => Poll::Gone(format!(
                     "the real voice could not be started again: {error}"
                 )),
@@ -1115,10 +1201,27 @@ impl<'a> Voice<'a> {
         } else {
             ""
         };
-        if self.started.elapsed() >= EARLY {
-            return Poll::Gone(format!(
-                "the real voice ended ({status}) after running {} s{left}; the lamp stays up, its say and volume stand-ins still serve",
-                self.started.elapsed().as_secs()
+        if self.started.elapsed() >= self.early {
+            let ran = self.started.elapsed();
+            self.late_ends = if ran >= self.steady {
+                0
+            } else {
+                self.late_ends + 1
+            };
+            let wait = (self.restart_after * 2u32.saturating_pow(self.late_ends.saturating_sub(1)))
+                .min(RESTART_MOST.max(self.restart_after));
+            self.restart_at = Some(std::time::Instant::now() + wait);
+            // Not confirmed gone: the restart waits for it as well (`stuck`), said here once.
+            self.stuck = unconfirmed;
+            return Poll::Again(format!(
+                "the real voice ended ({status}) after running {} s (last: {said}){left}; its say and volume stand-ins serve meanwhile, and it is started again in {} s{}",
+                ran.as_secs(),
+                wait.as_secs(),
+                if unconfirmed.is_some() {
+                    " at the earliest"
+                } else {
+                    ""
+                }
             ));
         }
         if self.tries >= TRIES {
@@ -2566,6 +2669,51 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_that_ends_after_running_is_started_again_after_a_growing_wait() {
+        let starts = std::cell::Cell::new(0);
+        let mut voice = Voice::start_timed(
+            || {
+                starts.set(starts.get() + 1);
+                fake("sleep 0.3; echo 'lamp-voice: reference ReferenceBacklog: late' >&2; exit 1")
+            },
+            std::time::Duration::from_millis(100),
+            std::time::Duration::from_millis(200),
+            std::time::Duration::from_secs(60),
+        )
+        .unwrap();
+        let first = until_poll(&mut voice);
+        let Poll::Again(line) = first else {
+            panic!("{first:?}")
+        };
+        assert!(
+            line.contains("ReferenceBacklog: late") && line.contains("started again in 0 s"),
+            "{line}"
+        );
+        assert_eq!(starts.get(), 1, "not started before its wait");
+        let second = until_poll(&mut voice);
+        assert_eq!(
+            second,
+            Poll::Again("the real voice is started again".to_owned())
+        );
+        assert_eq!(starts.get(), 2);
+        // It ends late again: the wait doubled (400 ms, said as 0 s: whole seconds), and it is started a third time.
+        let third = until_poll(&mut voice);
+        assert!(
+            matches!(&third, Poll::Again(line) if line.contains("started again in")),
+            "{third:?}"
+        );
+        let fourth = until_poll(&mut voice);
+        assert_eq!(
+            fourth,
+            Poll::Again("the real voice is started again".to_owned())
+        );
+        assert_eq!(starts.get(), 3);
+        let mut child = voice.take_child().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
     fn a_spawn_that_fails_is_said_not_hidden() {
         assert!(Voice::start(|| Err(io::Error::other("no such voice"))).is_err());
     }
@@ -2779,7 +2927,7 @@ mod tests {
 
     #[test]
     fn a_watcher_that_ends_late_leaves_nothing_of_its_attempt_running_either() {
-        // A voice that ran past EARLY and ended is not retried, but its group is ended too.
+        // A voice that ran past EARLY and ended is started again later, not at once: its group is ended when it ends.
         let dir = folder("late-group");
         let pidfile = dir.join("pid");
         let mut voice = Voice::start(|| {
@@ -2810,7 +2958,7 @@ mod tests {
             rustix::process::Signal::KILL,
         )
         .unwrap();
-        assert!(matches!(until_poll(&mut voice), Poll::Gone(_)));
+        assert!(matches!(until_poll(&mut voice), Poll::Again(_)));
         assert!(!runs(background), "the old voice outlived its watcher");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2902,6 +3050,58 @@ mod tests {
         if let Some(mut child) = voice.take_child() {
             end_owned(&mut child);
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+    fn arguments(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    #[test]
+    fn region_cn_is_taken_with_the_second_route_in_either_spelling() {
+        for spelling in [
+            &["--real-voice=second", "--page-audio", "--region", "CN"][..],
+            &["--region=CN", "--real-voice=second", "--page-audio"][..],
+        ] {
+            assert_eq!(region_wanted(&arguments(spelling)), Ok(Some("CN")));
+        }
+        assert_eq!(
+            region_wanted(&arguments(&["--real-voice=second", "--page-audio"])),
+            Ok(None),
+            "no flag, no region"
+        );
+    }
+
+    #[test]
+    fn a_region_the_voice_does_not_act_on_is_refused_before_anything_starts() {
+        for refused in [
+            &["--real-voice=second", "--region", "VN"][..],
+            &["--real-voice=second", "--region", "cn"][..],
+            &["--real-voice=second", "--region"][..],
+            &["--real-voice=second", "--region="][..],
+            &["--region", "CN"][..],
+            &["--page-audio", "--region=CN"][..],
+            &["--real-voice", "--page-audio", "--region", "CN"][..],
+        ] {
+            let said = region_wanted(&arguments(refused)).expect_err(&format!("{refused:?}"));
+            assert!(said.contains("--region"), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_region_file_is_private_and_written_again_after_every_fresh_voice_folder() {
+        let dir = folder("region-file");
+        let voice = dir.join("voice");
+        fresh_voice_folder(&voice).unwrap();
+        write_region(&dir, "CN").unwrap();
+        let file = voice.join("region");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
+        assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o600);
+        // A restart makes the folder new: the file is gone with it (what a kill-and-rewrite loop had to work around) and is
+        // written again, the same, by the next preparation.
+        fresh_voice_folder(&voice).unwrap();
+        assert!(!file.exists(), "a new folder keeps no region");
+        write_region(&dir, "CN").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "CN\n");
         let _ = fs::remove_dir_all(&dir);
     }
 }

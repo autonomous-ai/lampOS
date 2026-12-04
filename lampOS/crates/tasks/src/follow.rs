@@ -431,6 +431,7 @@ mod tests {
                 agent_id: format!("agent-{id}"),
                 engine: "claude".into(),
                 accepted_ago_ms: None,
+                store_id: String::new(),
             })
             .collect()
     }
