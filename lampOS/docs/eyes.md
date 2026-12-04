@@ -3911,6 +3911,70 @@ with the known face's id the eyes keep beside the known file
   #4585 still face whose box flips for one look, the flipping box, and a
   still face with the desk window's eye jumps never `yes`. Not played on a
   lamp.
+- **A line's own looks (`LAMP_EYES_SPEAKING_ON_HEARD_FAST=on`, with
+  `LAMP_BUS=on` and `LAMP_EYES_SPEAKING=on`; off unless set, off in the
+  product, #7876).** The voice gives a line to the face it saw speaking it
+  when that face read `yes` in at least half of the line's read looks
+  (`speaking_faces::SpeakingFaces::speakers_with_boot`, with
+  `LAMP_SPEAKING_READ_LOOKS`). Each look's `yes` reads the 2 s before it,
+  so a line's first looks are judged mostly on the silence before the line
+  and read `no`, and the voice counts them against the face that spoke. On
+  lamp-6baf (4 Dec, build 17853, one person facing the lamp) a short line
+  ("Hey Lamp, what time is it?", 2.0 to 4.5 s) was seen spoken by its face
+  in 4 of 10, a long one (5.9 to 9.7 s) in 6 of 7; the eyes looked every
+  250 to 300 ms (33 to 38 looks in 10 s, 197 to 257 ms each).
+  On, the eyes read `voice/state` at most every 40 ms (`speaking::Listening`,
+  `VOICE_READ_EVERY_US`): the voice says `listening` from its detector's
+  start of a line it shows (one begun within 20 s of the lamp's words, or
+  after a call; a cold line from its call, `LAMP_SIMPLE_CALL`) to the line's
+  end, the span it reads its looks over. Its first stamp is the line's
+  start, and a state 3 s old (`VOICE_FRESH_US`), or none, is no line. While
+  it says so:
+  - **The window starts at the line.** A face's window starts at its last
+    look before the line began (`Mouths::set_line`), when the mesh read
+    every look from there; the pair across the line's start is kept, and
+    the looks before it are not judged with the line. Such a window is
+    judged from 3 looks (`LEAST_LINE_LOOKS`) as one with pairs left out:
+    `unknown` under two held pairs, `no` on the held pairs' score, `yes`
+    only over at least four pairs' worth (`LEAST_HELD_PAIRS_YES`) and only
+    on lips that moved more than once (two held pairs over 0.015 not side
+    by side): one opening and closing, a swallow or the box flipping for a
+    look as the line begins, is two such pairs side by side and would
+    otherwise carry two to four pairs. A window with a look the mesh
+    missed, or one past 2 s into the line (it no longer reaches before the
+    line), is judged exactly as before, and so is every face the mesh does
+    not read (corners only).
+  - **Looks as often as the look allows.** While a face is followed, the
+    least time between looks is 100 ms (`HEARD_LOOK_EVERY_MS`) instead of
+    250: the look's own work spaces them. On lamp-6baf a look took 197
+    to 257 ms with the mesh under tract, so this is about 4 looks a second
+    instead of 3.6, and only while a line is heard. A cheaper mesh
+    (`--mouth-runtime`, ONNX Runtime, 33 ms a face on lamp-52e6's big core
+    against tract's 85) would give more.
+  - **Each line's looks in the journal.** At the line's end, one line:
+    `lamp-eyes: a line heard for 2.4 s: 9 looks in it, 240 ms apart, the
+    near face in 9, meshed in 9, read speaking in 5, still in 1, unknown in
+    3 (LAMP_EYES_SPEAKING_ON_HEARD_FAST)`, the near face being the largest,
+    the one meshed. Counts only: no id, word or picture.
+
+  Offline (`speaking::line_replay`, `cargo test -p lamp-eyes line_replay --
+  --nocapture`): lamp-52e6's measured mouths of 19 Oct (the mesh's gap and
+  eye distance each look, 250 ms apart: 122 looks reading aloud at about
+  23 px, 164 still, set to the same size) through the real judge, in 600
+  lines shaped as lamp-6baf's (a 0.6 s call, a 0.2 to 1 s pause, a 0.9 to
+  1.6 s question), looked at every 280 ms, the voice's count as
+  `LAMP_SPEAKING_READ_LOOKS` has it. The talking face is seen in 375
+  instead of 351, a still face is given the line in 31 instead of 45. The
+  misses left are mostly lines in which no look's mouth moved enough to
+  read `yes` at all: more looks a line, or a larger mouth crop, not the
+  window, would move those. Sampled every 230 or 140 ms the same 250 ms
+  steps give 377 and 426 talking and 42 and 50 still, a guide only. Host
+  tests: a line's first looks read its talk where they read `no` off; a
+  still face, a hand-held mouth and one opening at the line's start never
+  `yes`; a look the mesh missed, and 2 s into a line, as before; with no
+  line, `humans/faces/tracked` byte for byte as before. Not played on a
+  lamp: its check is lamp-6baf's short lines facing the lamp seen speaking
+  in at least 90%, a hidden mouth never, and no other face given a line.
 - **The pace:** the eyes look every 250 ms while they follow a face, up to
   350 ms on the 10 fps camera (`main.rs`), so 2 s holds 5 to 8 looks. With
   `--steady-rate` a still face is looked at 500 to 600 ms apart, 4 looks a
