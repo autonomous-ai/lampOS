@@ -4306,13 +4306,23 @@ them, let the held person go at once (path `mismatched`, written and told
 as a let-go). Another enrolled person matching keeps T4's two-look rule. A
 print is clear when the detector scored the near face at least 0.80, its
 eyes' marks are at least 8 of the picture's pixels apart, it is turned at
-most 30 degrees and tilted at most 10 (`identity::Gate::PRODUCT`,
-`identity::near`); a print not clear neither adds to the run nor ends it,
+most 30 degrees and tilted at most 10, and its box is not cut off by the
+picture's edge (`identity::Gate::PRODUCT`, `identity::near`,
+`Near::at_edge`); a print not clear neither adds to the run nor ends it,
 and is decided as before. The limits come from the replay of the solo
 session and the dry run; the live session on lamp-6baf (4 Dec) lowered the
 score from 0.87 to 0.80, a printed face scored 0.73 to 0.86 having kept the
 name ([vision-eval.md](vision-eval.md), "The mismatch
 switch"): tuning data, not yet an exam. Said once at start when on.
+The slow rule beside it does not depend on the clear limits: 6 prints in a
+row under 0.30 of any score (`Gate::after_any`), with no print at or over
+0.30 between them, let go too (path `mismatched_slow`), about 12 s at the
+checks' 2 s. It counts only whole faces the detector scored 0.70 or more
+(`Gate::least_any_score`): a check with no print, a face cut off by the
+picture's edge (on the exam a face cut off at the top gave 16 prints in a
+row 0.01 to 0.17 alike) or a fainter one counts neither way. PA's longest
+such run was 4 on five recordings; the live session's third fake, missed
+by the clear rule at 0.87, ran 13.
 
 `lamp-eyes-replay` (`src/bin/replay.rs`) runs a recording through the same
 steps on a laptop, in the loop's order: decode, detect, the passing ids
