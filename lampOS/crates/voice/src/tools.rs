@@ -2500,9 +2500,11 @@ fn run_call_with_scope(
                         }
                         // Nor a correction of a kept thing (`replaces`): it
                         // retires the old fact, as a forget would (the
-                        // privacy read's P2 on #5592). A plain keep runs.
+                        // privacy read's P2 on #5592), on a line kept for
+                        // the owner away too (`LAMP_OWNER_AWAY_KEEP`,
+                        // Seventh's P2 on #9382). A plain keep runs.
                         if crate::remember::corrects(&model.name, &call.args)
-                            && lease.forgets_need_mouth()
+                            && lease.corrections_need_mouth()
                         {
                             eprintln!(
                                 "lamp-voice: request {request}: a correction on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
@@ -2522,9 +2524,12 @@ fn run_call_with_scope(
                         // thing, so it stays the room's (Thirteen's P2 on
                         // #5022).
                         let named = |key: &str| call.args.get(key).is_some_and(|v| !v.is_null());
+                        // Or the owner's, kept for them away from the eyes
+                        // (`LAMP_OWNER_AWAY_KEEP`, #9374): handled as a
+                        // one-face keep, its forget refused alike.
                         let reached = late
                             .is_none()
-                            .then(|| lease.reached_by_one_face(&model.name))
+                            .then(|| lease.keeps_for(&model.name))
                             .flatten();
                         // Except the keep their previous line just made: a
                         // bare "forget that" on the very next line, nothing
@@ -2681,7 +2686,8 @@ fn run_call_with_scope(
                                 if kept.0["remembered"] == true
                                     && kept.0.get("note").is_none()
                                     && kept.0.get("replaced").is_none()
-                                    && lease.kept_by_one_face().as_deref() == Some(person.as_str())
+                                    && lease.keeps_for(crate::remember::REMEMBER).as_deref()
+                                        == Some(person.as_str())
                                 {
                                     one_face_kept(lease.key(), person);
                                 }
@@ -8505,6 +8511,103 @@ mod tests {
                 crate::remember::named_forget(&bare, None, Some(&lease)).is_none(),
                 "{line} {args}: the refused forget was carried"
             );
+        }
+    }
+
+    /// `LAMP_OWNER_AWAY_KEEP` (#9374, Seventh's P2s on #9382): on a room's
+    /// line kept for the owner away, the memory route
+    /// (`ScopeLease::keeps_for`) asks the owner's scope for a plain keep, and
+    /// asks no memory for a correction, a forget by what or which, or a bare
+    /// forget: nothing saw the mouth say it.
+    #[test]
+    fn a_line_kept_for_the_owner_away_keeps_theirs_and_forgets_or_corrects_nothing() {
+        let owner = crate::remember::person_id("Owner Away Route");
+        for (at, name, args, note) in [
+            (
+                0u64,
+                crate::remember::REMEMBER,
+                json!({"text": "Flying to Tokyo next week."}),
+                None,
+            ),
+            (
+                1,
+                crate::remember::REMEMBER,
+                json!({"text": "Flying to Osaka next week.", "replaces": 3}),
+                Some(crate::second_provider::ONE_FACE_FORGET),
+            ),
+            (
+                2,
+                crate::remember::FORGET,
+                json!({"about": "the flight"}),
+                Some(ONE_FACE_NAMED_FORGET),
+            ),
+            (
+                3,
+                crate::remember::FORGET,
+                json!({"source_id": 3}),
+                Some(ONE_FACE_NAMED_FORGET),
+            ),
+            (
+                4,
+                crate::remember::FORGET,
+                json!({}),
+                Some(ONE_FACE_BARE_FORGET),
+            ),
+        ] {
+            let socket = std::env::temp_dir()
+                .join(format!("owner-away-route-{at}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            listener.set_nonblocking(note.is_some()).unwrap();
+            let unasked = listener.try_clone().unwrap();
+            let served = note.is_none().then(|| {
+                std::thread::spawn(move || {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut asked = String::new();
+                    BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut asked)
+                        .unwrap();
+                    stream.write_all(b"{\"ok\":true,\"id\":1}\n").unwrap();
+                    serde_json::from_str::<Value>(&asked).unwrap()
+                })
+            });
+            // A session of its own each, so no keep before is "just kept".
+            let request = 9_374_000 + at;
+            let room = crate::memory_scope::RequestScope::new(
+                crate::memory_scope::RequestKey {
+                    worker: lamp_turn_owner::BootId::new([0x93; 16]).unwrap(),
+                    session: at + 1,
+                    request,
+                },
+                crate::memory_scope::ScopeSnapshot::room(),
+            );
+            let lease = room.lease();
+            assert!(lease.keep_for_owner_away(&owner));
+            let settings = Settings {
+                memory: Some(socket.clone()),
+                ..Default::default()
+            };
+            let call = ToolCall {
+                id: "a9374".into(),
+                name: name.into(),
+                args: args.clone(),
+            };
+            let told = answer_scoped(&settings, &call, request, false, &lease);
+            match (served, note) {
+                (Some(served), _) => {
+                    let asked = served.join().unwrap();
+                    assert_eq!(asked["person"], json!(owner), "{name} {args}: {told}");
+                }
+                (None, Some(note)) => {
+                    assert!(
+                        unasked.accept().is_err(),
+                        "{name} {args}: the memory was asked: {told}"
+                    );
+                    assert_eq!(told["note"], json!(note), "{name} {args}: {told}");
+                }
+                (None, None) => unreachable!(),
+            }
+            std::fs::remove_file(socket).unwrap();
         }
     }
 
