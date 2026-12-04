@@ -96,6 +96,7 @@ class Program:
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "fast: the fake lamp's gestures, moves and says take no time")
+    config.addinivalue_line("markers", "kit_ears: also ears/level and ears/classes, the kit's, which our door does not give")
 
 
 GRANTS = ["bus", "look", "hear", "body", "light", "speak", "air", "sound", "agent"]  # what the programs' topics and services need
@@ -106,7 +107,8 @@ def fake(request, tmp_path, monkeypatch):
     """The showcase's fake lamp (fake_lamp.py, a kit FakeBridge with the lamp's topics and a body that keeps the
     rules) behind the fake door: lampos.testing.FakeLamp(ros=True) is paired from a keyring in ``fake.home``, and
     proxies every `ros` connection to this bridge (lampos.testing's own `_ros_fake_bridge` is swapped for it)."""
-    lamp = FakeLamp(fast=request.node.get_closest_marker("fast") is not None)
+    lamp = FakeLamp(fast=request.node.get_closest_marker("fast") is not None,
+                    kit_ears=request.node.get_closest_marker("kit_ears") is not None)
     loop = asyncio.new_event_loop()
     threading.Thread(target=loop.run_forever, daemon=True).start()
 

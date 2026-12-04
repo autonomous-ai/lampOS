@@ -13,12 +13,16 @@ and dipping 1), and a body that holds a request to the rules body.md gives:
 It says began / over / dropped on body/gesture. An exact say is no conversation (lamp/state's talking stays false), as on a lamp.
 Each takes a lamp's time, as lm sim's parts do: the body's own gestures lamp.testing.GESTURE_SECONDS, a move
 its frames, a say SAY_SECONDS and SAY_SECONDS_A_CHARACTER a character; none with ``fast``.
-It has only the topics our door's allow-list has. A test drives the room (presence,
-sound, air) and reads what a program did:
+It has only the topics our door's allow-list has; with ``kit_ears`` also the kit's, which our door does not give:
+the ears say the room's level every 100 ms (ears/level), its quiet as -55 dBFS;
+its music a beat in it. A test drives the room (presence,
+sound, music, air) and reads what a program did:
 ``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
 
 from __future__ import annotations
 
+import math
+import random
 import threading
 import time
 from typing import Any
@@ -38,7 +42,8 @@ TALKING = ("listening", "thinking", "speaking")
 class FakeLamp(FakeBridge):
     def __init__(self, *, fast: bool = False, think_fast_text: str = "Good work today. Rest well.",
                  slow_answer: str = "Cook something simple, take a short walk, then read for half an hour.",
-                 slow_delay: float = 2.0) -> None:
+                 slow_delay: float = 2.0, kit_ears: bool = False) -> None:
+        self.kit_ears = kit_ears  # the kit's ears/level and ears/classes: not on our door's allow-list
         super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
@@ -49,6 +54,7 @@ class FakeLamp(FakeBridge):
         self.sitting_since = None
         self.voice = "resting"
         self.light = {"on": True, "colour": "orange", "level": 2}
+        self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.co2 = 650
         self.senses_quiet = False  # a test stops the ears and the eyes publishing, as a stopped part does
         self._room = threading.RLock()  # the room's state and its kept snapshot change together
@@ -70,6 +76,9 @@ class FakeLamp(FakeBridge):
             "ears/sudden": "lamp_msgs/SuddenSound", "room/stood_up": "lamp_msgs/StoodUp",
             "body/gesture": "lamp_msgs/BodyGesture", "think/slow/events": "json",
         }
+        if kit_ears:
+            latest["ears/level"] = "lamp_msgs/RoomSound"
+            latest["ears/classes"] = "lamp_msgs/SoundClasses"
         for topic, schema in latest.items():
             self.add_topic(topic, schema, kind="latest")
         for topic, schema in events.items():
@@ -151,8 +160,10 @@ class FakeLamp(FakeBridge):
 
     def _tick(self) -> None:
         n = 0
+        start = time.monotonic()
         while not self._stop.wait(0.1):
             n += 1
+            now = time.monotonic()
             self._keep_all()
             if n % 2 == 0:
                 self.emit("expression/state", self.kept["expression/state"])
@@ -164,6 +175,18 @@ class FakeLamp(FakeBridge):
                 continue
             if n % 10 == 0:
                 self.emit("room/presence", self.kept["room/presence"])
+            if not self.kit_ears:
+                continue
+            t = now - start
+            if self.music:  # a beat: a rise of loud_db at each beat, falling off over it
+                phase = (t % self.beat_s) / self.beat_s
+                level = self.floor_db + self.loud_db * math.exp(-4 * phase) + random.uniform(-1, 1)
+            else:
+                level = self.floor_db + random.uniform(-1, 1)
+            self.emit("ears/level", {"level_db": level, "floor_db": self.floor_db, "own_voice": False}, keep=True)
+            if n % 5 == 0:
+                music = (0.9 if self.music else 0.01) + random.uniform(-0.05, 0.05)
+                self.emit("ears/classes", {"status": "scored", "scores": {"speech": 0.0, "music": music}, "own_voice": "unknown"}, keep=True)
 
     # The body: a gesture or a move, held to body.md's rules.
 

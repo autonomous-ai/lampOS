@@ -1,4 +1,4 @@
-# The lamp, five small programs
+# The lamp, six small programs
 
 From a 15-line reflex to a program that lives on the lamp all day. Each folder has `main.py` and its card.
 
@@ -6,9 +6,10 @@ From a 15-line reflex to a program that lives on the lamp all day. Each folder h
 |---|---|---|
 | 1 · Simple · a reflex, about 15 lines | [Hello nod](hello-nod/README.md) | Back at your desk: a small nod and a warm glow. |
 | 2 · Simple+ · a reflex with sound and light | [Clap twice for light](clap-light/README.md) | Two loud claps close by (or knocks on the desk beside it) switch the light between two warm looks. |
-| 3 · Intermediate · think fast | [See you](see-you/README.md) | You leave after a long sitting: it turns your way, one warm line. |
-| 4 · Advanced · think slow with the lamp's agent (OpenClaw) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
-| 5 · Advanced · deploy: it runs on the lamp all day | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro that lives on the lamp: stretch, break, pride. |
+| 3 · Intermediate · `lamp.move` | [A little dance](little-dance/README.md) | Music plays: it sways in time, a few bars, then listens. Kit only today: our door gives no room sound. |
+| 4 · Intermediate · think fast | [See you](see-you/README.md) | You leave after a long sitting: it turns your way, one warm line. |
+| 5 · Advanced · think slow with the lamp's agent (OpenClaw) | [Plan my evening](plan-evening/README.md) | Its agent plans your evening; you watch it think, then hear it. |
+| 6 · Advanced · deploy: it runs on the lamp all day | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro that lives on the lamp: stretch, break, pride. |
 
 [Set up](../../../docs/ros-app.md#from-the-first-line-to-the-store) (pair once, with the `bus` grant), then run any of them with `python main.py` in its folder. Ctrl-C ends each quietly.
 
@@ -20,6 +21,6 @@ The programs are the kit's, run over our door (`import lamp` became `import lamp
 
 - **focus-buddy:** its topics are `demo/focus/state` and `demo/focus/start` (the kit's: `focus/state`, `focus/start`). A program publishes only under `app/<id>/` or `demo/`. Its docstring and card say `lamp pub` / `lamp echo` and an installed app, not `lm deploy` / `lm apps` / `lm logs` (no `deploy` on our door).
 - **clap-light:** it toggles a dim and a bright warm look of its own with `lamp.light(...)` (a temporary claim as a skill's), where the kit's set your saved light by publishing `light/command`. That topic is an actuator, not publishable here: a kit program that sets the saved light cannot here, it asks a temporary light. Its test counts the claims it asks (level 1, then 5), not the saved light. Its card says `lamp pub` for the claps example.
-- **Topics our door does not give** (`ears/level`, `ears/classes`, `room/activity`, `voice/state`): clap-light hears `ears/sudden` alone (loud claps and knocks); focus-buddy takes `room/presence` and `lamp/state`. The kit's little-dance, which dances to music it hears on `ears/level` and `ears/classes`, is not here: it comes back when those two are on the door's allow-list.
+- **Topics our door does not give** (`ears/level`, `ears/classes`, `room/activity`, `voice/state`): clap-light hears `ears/sudden` alone (loud claps and knocks); focus-buddy takes `room/presence` and `lamp/state`; little-dance takes `lamp/state` for talk, and with no room sound to hear it says so and ends.
 - **hello-nod, see-you, plan-evening:** nothing changed in the code beyond the import. `lamp.light()` asks on `light/request`, the one topic outside `app/`/`demo/` our door takes a publish on (it turns it into its light service call: the door's command topic); the fake door does the same.
 - **Their tests:** run through the fake door (`FakeLamp(ros=True)`: pairing, then the kit's fake lamp behind it), each program in a subprocess with `LAMPOS_HOME` set and no `LAMP`; the namespace rule is on, as on a real door.
