@@ -2,8 +2,8 @@
 
 The lamp's NPU has one owner: `lamp-npu` (`crates/npu`), the only process that
 opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
-eyes' face detector (YuNet) for lamp-eyes alone ("`faces`: the eyes' face
-detector", below). SFace and later app models are meant to move onto the same
+eyes' face detector (YuNet) for lamp-eyes alone, and `mesh` beside it their
+face mesh ("`faces`: the eyes' face detector", below). SFace and later app models are meant to move onto the same
 service, so that two processes never fight over the NPU. Off unless `LAMP_NPU=on`
 (switches.md), which the product units set (the first builder's DEFAULT-ON
 of 20 Nov). Built for #7415 on the first builder's ruling of 16:48 on
@@ -152,6 +152,45 @@ lamp-6baf the same day, through drop-ins (eyes.md, "YuNet on the NPU"): in
 landmark drift 0.00 px mean, 0.05 px largest), 7.0 ms p50 against the
 CPU's 67 ms; in `on` it answered every look, 39 to 40 each 10 s, with no
 fallback.
+
+### `mesh`: the eyes' face mesh on the same socket (#8964, off unless set)
+
+With `--faces-mesh-model PATH` (beside `--faces-socket` and `--faces-model`;
+alone it is refused at start) the `faces` socket also answers `mesh`: Face
+Mesh V2, the eyes' `--mouth-model`, converted at its 256x256 input.
+
+- **The model, pinned:** `face_mesh_v2_256_int16_hard.nb`, 2,087,360 bytes,
+  SHA-256 `da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352`:
+  int16 dynamic fixed point, calibrated on 304 plain and 171 hard
+  non-personal crops (small, dim, tilted, turned, covered, blurred), cut to
+  its landmarks (`training/npu-yunet/README.md`, "The face mesh"). Checked at
+  each load as YuNet's is, loaded at start beside it, and kept.
+- **Its input:** one u8 tensor `[1, 256, 256, 3]`, the crop as
+  `lamp_eyes::mesh::crop` cuts it (the face turned level, its box widened by
+  a quarter, red, green and blue interleaved), each value times 255 and
+  rounded; a pre-process node inside the `.nb` divides by 255 and makes the
+  planes. A model of any other input is refused at its load.
+- **The ask and the answer:** one line,
+  `{"op":"mesh","width":256,"height":256,"layout":"rgb_interleaved","bytes":196608}`,
+  then the crop's bytes; the answer as `faces`' with one tensor,
+  `{"dims":[1,1434,1,1],"format":"i16","quant":{"dfp":7}}`: 478 points' x, y
+  and z in the crop's pixels, the same 1434 numbers in the same order as the
+  CPU's mesh gives them. Without `--faces-mesh-model`, `mesh` is refused
+  `bad_request` ("not served here").
+- **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
+  after the run, one thread and one frame in flight, the watchdog. **Its
+  own heat budget:** at most one crop each 50 ms at `ok`, 125 ms at `warm`
+  and 500 ms at `hot` (the eyes mesh up to three faces a look).
+- **Measured** on lamp-6baf, 4 Dec, by `vpm_run` with the vision builder's
+  pack of 252 face crops from a recorded session, cut by the eyes' own crop
+  code: 4.5 ms p50 a crop on the NPU (the CPU's mesh is about 150 ms a look).
+  Against the float model on the same crops, faces with their eyes 12 px or
+  more apart in the picture (131): landmarks 0.15 px mean and 0.33 px p95,
+  the worst step 0.75 px p95, `mouth_open` within 0.0036 of the CPU's, never
+  half the speaking bar (0.0075). Under 12 px, as far as 28 px off on single
+  points: there the CPU's own mesh moves as much for one level of camera
+  noise, and the eyes keep those faces on the CPU (eyes.md). `mesh` through
+  lamp-npu has not yet run on a lamp.
 
 ## Models and heads
 
@@ -314,8 +353,8 @@ on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is
 read from `…/pose/VIP9000NANODI_PID0X1000003B/` (`lamp-model.json`,
 `lamp-model.sig`, `movenet_lightning_i16.nb`). With `LAMP_NPU` unset (a
 drop-in that clears it), `serve` idles and touches nothing: no socket, no
-file, no NPU, no network. It runs no `faces`: neither of that op's two flags
-is on its line.
+file, no NPU, no network. It runs no `faces` and no `mesh`: none of their
+three flags is on its line.
 
 ## Measured
 

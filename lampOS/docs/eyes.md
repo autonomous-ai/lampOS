@@ -747,8 +747,45 @@ What goes and what comes back (`crates/eyes/src/npu.rs`):
   answered within 150 ms; in `shadow` the CPU still runs, so a look is the
   CPU's time plus the NPU's (about 3 ms).
 
-The model is the int16 conversion made by `training/npu-yunet/` and pinned by
-lamp-npu (npu.md, "faces"). In ACUITY's simulator and then on lamp-6baf, it
+**The face mesh too (`,mesh`).** With `shadow,mesh` or `on,mesh` (`,mesh`
+after `off`, or alone, is off and said), each face the look meshes (the
+largest, or up to three with `LAMP_EYES_SPEAKING_ALL_FACES`) is also asked of
+lamp-npu's `mesh` on the same socket (npu.md, "`mesh`"): its crop as
+`mesh::crop_of` cuts it, as bytes (each value times 255, rounded), and its
+1434 landmark numbers back, the same numbers in the same order as the CPU's
+mesh gives them, so `mouth_open`, the speaking read, Blendshape V2's points
+and everything after them take them unchanged.
+
+- **The eye gate:** only a face whose eyes are `MESH_LEAST_EYES_PX` (12) px
+  or more apart in the picture the detector ran on goes to the NPU; a
+  smaller one is meshed on the CPU, as before, and counted. On lamp-6baf's
+  pack of 252 crops from a recorded session (4 Dec), from 12 px the NPU's
+  landmarks were 0.15 px mean and 0.33 px p95 from the CPU's (every step's
+  p95 under 1 px, the worst 0.75 with the head down) and `mouth_open` within
+  0.0036; under 12 px, single points up to 28 px off. There the CPU's own
+  mesh moves as much for one level of camera noise (the float model's p95
+  5 to 11 px in the dim, head-down and working steps): the small faces are
+  not trusted to either path. The speaking read judges faces from 16 px
+  (`LEAST_MESHED_EYES_PX`), so every face it reads is on the NPU's side of
+  the gate; the seems read takes faces from 10 px (`READ_EYES_PX`), so its
+  10 to 12 px faces stay on the CPU's mesh.
+- **`shadow,mesh`:** the CPU's landmarks are used; the NPU's are compared,
+  and every minute the journal says, in one line: the faces compared, the
+  landmarks' mean and largest drift in the crop's pixels, `mouth_open`'s
+  mean and largest difference and how many reached half the speaking bar
+  (0.0075), both paths' p50 and p95, the faces under
+  `MESH_LEAST_EYES_PX` kept on the CPU, and the NPU's failures by why.
+- **`on,mesh`:** the NPU's landmarks are used; a face the NPU gives none for
+  (a refusal, no socket, an answer later than 150 ms or of the wrong shape)
+  is meshed by the CPU instead, and every minute the journal says how many
+  faces each meshed and why the NPU failed.
+- **What stays on the CPU:** the crop (the turn to the eye line and the
+  bilinear 256 square), `mouth_open` and everything after the landmarks,
+  the Blendshape V2 model (on its own thread; its input is 146 points, not
+  a frame), and the seems thread's own mesh of another face's crop.
+
+The models are the int16 conversions made by `training/npu-yunet/` and
+pinned by lamp-npu (npu.md, "faces" and "`mesh`"). In ACUITY's simulator and then on lamp-6baf, it
 matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
 pack of 150 frames from a recorded session) it found all 129 faces the
 float model found, with no misses or extras, a mean box IoU of 0.9988
@@ -762,7 +799,7 @@ all 2,666 faces of 2,647 looks, none missed or extra (IoU 0.9994 mean,
 in another, IoU 1.000 mean and least and landmark drift 0.00 px mean
 (0.05 px largest), 67 ms p50 on the CPU against 7.0 ms. In `on` the NPU
 answered every look, 39 to 40 each 10 s, with no fallback to the CPU, and
-lamp-eyes went from about 70 % of one core to 56 %.
+lamp-eyes went from about 70 % of one core to 56 %. `,mesh` has not yet run on a lamp.
 
 ### A face at a place where no person has been seen (#763)
 
