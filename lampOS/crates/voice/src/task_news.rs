@@ -25,6 +25,9 @@
 //! of this store and about the newest change on `tasks/status` is fetched
 //! (`get_progress`) and offered here like any other news, under the same
 //! gates.
+//!
+//! Tasks marked `no_news` stay available to explicit task reads and their
+//! delivery bridge, but never become unsolicited news here, including progress.
 use crate::skill_words::{NewsWords, fill};
 use lamp_bus::{Bus, Subscriber};
 use lamp_msgs::{AgentState, Decision, Sign, TaskStatus};
@@ -1989,6 +1992,12 @@ fn ask(socket: &Path, line: &Value) -> Option<Value> {
     .filter(|answer| answer["ok"] == json!(true))
 }
 
+/// Immutable task metadata, either a list item or a `get_task` answer.
+/// Older Tasks builds omit it; only an explicit boolean true opts out.
+fn no_news(task: &Value) -> bool {
+    task["no_news"].as_bool() == Some(true) || task["task"]["no_news"].as_bool() == Some(true)
+}
+
 /// Every piece of news there is now that has not been told or offered.
 fn read_once(
     socket: &Path,
@@ -2028,6 +2037,9 @@ fn read_once_with(
         };
         let store = page["store_id"].as_str().unwrap_or_default().to_owned();
         for item in page["items"].as_array().into_iter().flatten() {
+            if no_news(item) {
+                continue;
+            }
             let Some(id) = item["id"].as_u64() else {
                 continue;
             };
@@ -2050,6 +2062,7 @@ fn read_once_with(
                     && !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     && let Some(note) = note_joined(&words, &task, session)
                 {
                     news.push(News {
@@ -2072,6 +2085,7 @@ fn read_once_with(
                     && !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     && !crate::made_skill::is_brief(task["text"].as_str().unwrap_or_default())
                     && let Some(note) = note_checking(&words, &task)
                 {
@@ -2120,6 +2134,7 @@ fn read_once_with(
                 if !told.contains(&key)
                     && !offered.contains(&key)
                     && let Some(task) = ask(socket, &json!({"op":"get_task","id":id}))
+                    && !no_news(&task)
                     // A make handed to the lamp's agent
                     // (`LAMP_MAKE_SKILL_AGENT`): the voice says what became
                     // of it, never this news.
@@ -2144,6 +2159,9 @@ fn read_once_with(
             let Some(task) = ask(socket, &json!({"op":"get_task","id":id})) else {
                 continue;
             };
+            if no_news(&task) {
+                continue;
+            }
             let Some((observation_id, age_ms)) = newest_settled(&task, now) else {
                 continue;
             };
@@ -3438,8 +3456,9 @@ impl ProgressReader {
     }
 
     /// Offer each beat due now and not told, the agent's line and task
-    /// fetched only when the line changed since the last beat (`rose`):
-    /// false once nobody takes news.
+    /// fetched only when the line changed since the last beat (`rose`). Task
+    /// metadata is checked for every beat, including fixed words: a kit task
+    /// never produces unsolicited speech. False once nobody takes news.
     fn beat(
         &self,
         still: &Still,
@@ -3472,9 +3491,19 @@ impl ProgressReader {
             let about = progress
                 .as_ref()
                 .and_then(|progress| progress["progress"]["about"].as_str());
-            let task = about.and_then(|_| ask_for("get_task"));
+            // Even a fixed beat must prove this task allows product news.
+            // An unreadable task or a different store cannot establish that.
+            let Some(task) = ask_for("get_task").filter(|task| !no_news(task)) else {
+                continue;
+            };
             let words = NewsWords::installed();
-            let (note, about) = beat_words(&words, beat, still.most, task.as_ref().zip(about), at);
+            let (note, about) = beat_words(
+                &words,
+                beat,
+                still.most,
+                about.map(|about| (&task, about)),
+                at,
+            );
             let news = News {
                 key,
                 note,
@@ -3513,6 +3542,9 @@ impl ProgressReader {
             || task["store_id"].as_str() != Some(wanted.store.as_str())
         {
             return Err("other_store");
+        }
+        if no_news(&task) {
+            return Err("no_news");
         }
         if Instant::now() >= expires {
             return Err("stale");
@@ -4398,6 +4430,299 @@ mod tests {
             "{asking}"
         );
         assert!(!asking.contains("gist"), "{asking}");
+    }
+
+    /// A local Tasks stand-in with recorded reads and a joined worker on drop.
+    struct NoNewsSocket {
+        socket: PathBuf,
+        requests: Arc<Mutex<Vec<Value>>>,
+        worker: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl NoNewsSocket {
+        fn new(name: &str, reply: impl Fn(&Value) -> Value + Send + 'static) -> Self {
+            // Keep the Unix socket path short on macOS as well as Linux.
+            let socket = PathBuf::from(format!(
+                "/tmp/lv-no-news-{name}-{}.sock",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let requests = Arc::new(Mutex::new(Vec::new()));
+            let recorded = requests.clone();
+            let worker = std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let mut stream = stream.unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    if request["op"] == "fixture_stop" {
+                        writeln!(stream, "{{\"ok\":true}}").unwrap();
+                        return;
+                    }
+                    recorded.lock().unwrap().push(request.clone());
+                    writeln!(stream, "{}", reply(&request)).unwrap();
+                }
+            });
+            Self {
+                socket,
+                requests,
+                worker: Some(worker),
+            }
+        }
+    }
+
+    impl Drop for NoNewsSocket {
+        fn drop(&mut self) {
+            let _ = ask(&self.socket, &json!({"op":"fixture_stop"}));
+            let _ = self.worker.take().unwrap().join();
+            let _ = std::fs::remove_file(&self.socket);
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_every_kind_and_keeps_pagination_and_ordinary_news() {
+        // Each group contains joined + final, checking, failed hand-over,
+        // and each settled state. The first page is entirely suppressed;
+        // the following pages contain false and absent ordinary controls.
+        for list_marks_it in [true, false] {
+            let fixture = NoNewsSocket::new(
+                if list_marks_it { "list" } else { "detail" },
+                move |request| {
+                    let kind = |id: u64| (id - 1) % 7;
+                    let state = |id: u64| match kind(id) {
+                        4 => "needs-input",
+                        5 => "stopped",
+                        6 => "failed",
+                        _ => "idle",
+                    };
+                    let metadata = |id: u64| {
+                        let mut item = json!({"id":id,"observations":1,"dispatch":{
+                            "state":"accepted", "confirmed":{"boot_id":"boot-a"},
+                            "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 1_000}}});
+                        match kind(id) {
+                            0 => item["dispatch"]["joined"] = json!({"name":"Docs"}),
+                            1 => {
+                                item["dispatch"]["state"] = json!("uncertain");
+                                item["dispatch"]["code"] = json!("start_checking");
+                            }
+                            2 => item["dispatch"]["state"] = json!("not_sent"),
+                            _ => {}
+                        }
+                        if id <= 7 {
+                            item["no_news"] = json!(true);
+                        } else if id <= 14 {
+                            item["no_news"] = json!(false);
+                        }
+                        item
+                    };
+                    match request["op"].as_str().unwrap() {
+                        "list" => {
+                            let after = request["after_id"].as_u64().unwrap();
+                            let ids = (after + 1)..=(after + 7);
+                            let items: Vec<_> = ids
+                                .map(|id| {
+                                    let mut item = metadata(id);
+                                    if !list_marks_it {
+                                        item.as_object_mut().unwrap().remove("no_news");
+                                    }
+                                    item
+                                })
+                                .collect();
+                            json!({"ok":true,"store_id":"s1","items":items,
+                                "next_after_id":if after < 14 { json!(after + 7) } else { Value::Null }})
+                        }
+                        "get_task" => {
+                            let id = request["id"].as_u64().unwrap();
+                            let mut task =
+                                task("claude", json!([seen(1, state(id), "boot-a", NOW - 1_000)]));
+                            task["task"] = metadata(id);
+                            task
+                        }
+                        "get_observation" => {
+                            let id = request["id"].as_u64().unwrap();
+                            json!({"ok":true,"data":{"state":state(id),
+                                "answer":"Lumi, Sunny and Archie.","truncated":false}})
+                        }
+                        _ => panic!("unexpected request: {request}"),
+                    }
+                },
+            );
+            let news = read_once(&fixture.socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+            let keys: Vec<_> = news.iter().map(|news| news.key.as_str()).collect();
+            assert_eq!(
+                keys,
+                [
+                    "s1:8:joined",
+                    "s1:8:1",
+                    "s1:9:checking",
+                    "s1:10:hand-over",
+                    "s1:11:1",
+                    "s1:12:1",
+                    "s1:13:1",
+                    "s1:14:1",
+                    "s1:15:joined",
+                    "s1:15:1",
+                    "s1:16:checking",
+                    "s1:17:hand-over",
+                    "s1:18:1",
+                    "s1:19:1",
+                    "s1:20:1",
+                    "s1:21:1"
+                ],
+                "list_marks_it={list_marks_it}"
+            );
+            let requests = fixture.requests.lock().unwrap().clone();
+            let pages: Vec<_> = requests
+                .iter()
+                .filter(|request| request["op"] == "list")
+                .map(|request| request["after_id"].as_u64().unwrap())
+                .collect();
+            assert_eq!(pages, [0, 7, 14]);
+            assert!(!requests.iter().any(|request| {
+                request["id"].as_u64().is_some_and(|id| id <= 7)
+                    && (list_marks_it || request["op"] == "get_observation")
+            }));
+            // Suppression belongs to news, not the read protocol: the task
+            // and its answer remain available to explicit reads/the bridge.
+            let task = ask(&fixture.socket, &json!({"op":"get_task","id":1})).unwrap();
+            assert_eq!(task["task"]["no_news"], true);
+            assert!(task["text"].is_string());
+            let observation = ask(
+                &fixture.socket,
+                &json!({"op":"get_observation","id":1,"observation_id":1}),
+            )
+            .unwrap();
+            assert_eq!(observation["data"]["answer"], "Lumi, Sunny and Archie.");
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_changed_and_fixed_still_beats() {
+        for mode in ["silent", "ordinary", "legacy", "missing", "other-store"] {
+            for changes in [0, 1] {
+                let fixture =
+                    NoNewsSocket::new(&format!("beat-{mode}-{changes}"), move |request| {
+                        match request["op"].as_str().unwrap() {
+                            "get_progress" => json!({"ok":true,"store_id":"s1",
+                            "progress":{"state":"working","run":1,"changes":changes,
+                                "about":"Comparing the other laptops","signs_seen":[]}}),
+                            "get_task" => {
+                                let mut answer = json!({"ok":mode != "missing",
+                                "store_id":if mode == "other-store" { "s2" } else { "s1" },
+                                "task":{"id":2},"text":"Find a laptop",
+                                "target":{"engine":"openclaw"}});
+                                if mode == "silent" || mode == "ordinary" {
+                                    answer["task"]["no_news"] = json!(mode == "silent");
+                                }
+                                answer
+                            }
+                            _ => panic!("unexpected request: {request}"),
+                        }
+                    });
+                let (offer, offered) = mpsc::channel();
+                let reader = ProgressReader {
+                    socket: fixture.socket.clone(),
+                    offer,
+                    told: Arc::new(Mutex::new(BTreeSet::new())),
+                    stopping: Arc::new(AtomicBool::new(false)),
+                    status: Arc::new(Mutex::new(None)),
+                    still: Some(still()),
+                };
+                let status = status_of(AgentState::Working, changes, Some(0));
+                let mut beats = Beats::new();
+                beats.insert(
+                    ("s1".into(), 1, 2),
+                    (Instant::now() - Duration::from_secs(31), 0, 0),
+                );
+                assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
+                assert_eq!(
+                    offered.try_recv().is_ok(),
+                    mode == "ordinary" || mode == "legacy",
+                    "{mode}, changes={changes}"
+                );
+                assert_eq!(
+                    fixture
+                        .requests
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|request| request["op"] == "get_task")
+                        .count(),
+                    1,
+                    "fixed beats also check task metadata"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_news_suppresses_progress_without_consuming_signs_and_keeps_ordinary_progress() {
+        let fixture = NoNewsSocket::new("progress", |request| {
+            let id = request["id"].as_u64().unwrap();
+            match request["op"].as_str().unwrap() {
+                "get_progress" => json!({"ok":true,"store_id":STORE,
+                    "progress":{"state":"working","run":RUN,"changes":4,
+                        "about":"All tests pass","signs_seen":["tests_pass"]}}),
+                "get_task" => {
+                    let mut task = task("claude", json!([]));
+                    task["store_id"] = json!(STORE);
+                    task["task"] = json!({"id":id});
+                    match id {
+                        1 => task["task"]["no_news"] = json!(true),
+                        2 => task["task"]["no_news"] = json!(false),
+                        _ => {}
+                    }
+                    task
+                }
+                _ => panic!("unexpected request: {request}"),
+            }
+        });
+        let (offer, _offered) = mpsc::channel();
+        let reader = ProgressReader {
+            socket: fixture.socket.clone(),
+            offer,
+            told: Arc::new(Mutex::new(BTreeSet::new())),
+            stopping: Arc::new(AtomicBool::new(false)),
+            status: Arc::new(Mutex::new(None)),
+            still: None,
+        };
+        for id in 1..=3 {
+            let wanted = Wanted {
+                store: STORE.into(),
+                task: id,
+                change: 4,
+                run: RUN,
+                working_s: Some(600),
+            };
+            let mut said = BTreeSet::new();
+            let news = reader.news(&wanted, &mut said, Instant::now() + Duration::from_secs(60));
+            if id == 1 {
+                assert_eq!(news.unwrap_err(), "no_news");
+                assert!(said.is_empty());
+            } else {
+                let news = news.unwrap();
+                assert_eq!(news.key, wanted.key());
+                assert!(news.note.contains("All tests pass"));
+                assert_eq!(said, BTreeSet::from([Sign::TestsPass]));
+            }
+        }
+        let requests = fixture.requests.lock().unwrap();
+        let ops: Vec<_> = requests
+            .iter()
+            .map(|request| request["op"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                "get_progress",
+                "get_task",
+                "get_progress",
+                "get_task",
+                "get_progress",
+                "get_task"
+            ]
+        );
     }
 
     #[test]
@@ -7823,7 +8148,7 @@ mod tests {
     /// (`of`); lamp-tasks restarted, or another store, between the status
     /// and these replies may hand back a reused task id's words. Through
     /// `beat`, `waiting` and `tell`, as the lamp takes them.
-    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> String {
+    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> Option<String> {
         let root = std::env::temp_dir().join(format!("tn-8977-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -7860,33 +8185,31 @@ mod tests {
         let handed = Instant::now() - Duration::from_secs(31);
         beats.insert(("s1".into(), 1, 2), (handed, 0, 0));
         assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
-        let beat = offered.try_recv().expect("beat 0 offered");
-        let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
-        *news.status.lock().unwrap() = Some(status);
-        assert!(news.waiting().is_some());
-        let told = news.tell().expect("beat 0 told").note;
+        let told = offered.try_recv().ok().map(|beat| {
+            let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
+            *news.status.lock().unwrap() = Some(status);
+            assert!(news.waiting().is_some());
+            news.tell().expect("beat 0 told").note
+        });
         std::fs::remove_dir_all(root).unwrap();
         told
     }
 
     #[test]
     fn reviewer_8977_identity_matching_store_and_run_tells_the_agents_line() {
-        let told = reviewer_8977_told("same", "s1", 1);
+        let told = reviewer_8977_told("same", "s1", 1).expect("ordinary beat");
         assert!(told.contains("Comparing the other laptops"), "{told}");
         assert!(told.contains("Book the dentist"), "{told}");
     }
 
     #[test]
     fn reviewer_8977_identity_task_of_another_store_is_no_words() {
-        let told = reviewer_8977_told("store", "s2", 1);
-        assert!(!told.contains("Book the dentist"), "{told}");
-        assert!(!told.contains("Comparing the other laptops"), "{told}");
-        assert!(told.contains("Say only these words, once"), "{told}");
+        assert!(reviewer_8977_told("store", "s2", 1).is_none());
     }
 
     #[test]
     fn reviewer_8977_identity_progress_of_another_run_is_no_words() {
-        let told = reviewer_8977_told("run", "s1", 2);
+        let told = reviewer_8977_told("run", "s1", 2).expect("ordinary fixed beat");
         assert!(!told.contains("Comparing the other laptops"), "{told}");
         assert!(!told.contains("Book the dentist"), "{told}");
         assert!(told.contains("Say only these words, once"), "{told}");

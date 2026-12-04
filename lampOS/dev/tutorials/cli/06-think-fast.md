@@ -2,8 +2,8 @@
 
 ## Background
 
-Think fast asks the lamp's chat model for one quick line, in the lamp's character.
-You get text back: nothing is spoken, and no tools are used.
+Think fast gets one quick line from the lamp's chat model, in the lamp's character.
+Nothing is spoken, and no tools run.
 
 ```sh
 lm fast 'Give me one short desk-break tip.'
@@ -15,8 +15,7 @@ It prints:
 Time for a short walk.
 ```
 
-Expected: one line, here from `lm sim`; on a lamp the wording varies. Add `--no-persona`
-for a plain model answer instead of the lamp's character. `lm doctor` says whether think
-fast is on.
+`--say` has the lamp say it too. `--no-persona` drops the lamp's character.
+`lm doctor` says whether think fast is on.
 
 Next → [Think slow](07-think-slow.md)

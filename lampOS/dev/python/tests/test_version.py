@@ -18,14 +18,15 @@ from lamp import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.46", "5bdfc96c27967d4c")
+BUILD = ("0.1.51", "c1411181e9329039")
 
 
 def build_files() -> list[Path]:
     """What a build is made of: the library's own files (but _version.py, which names the build),
-    its pyproject.toml, and the websockets the lamp's bridge builds in beside it."""
-    found = [HERE / "pyproject.toml"]
-    for folder in (HERE / "src" / "lamp", HERE / "vendor"):
+    its pyproject.toml and setup.py, the websockets the lamp's bridge builds in beside it, and
+    Mirror's pages, which the wheel carries for lm sim."""
+    found = [HERE / "pyproject.toml", HERE / "setup.py"]
+    for folder in (HERE / "src" / "lamp", HERE / "vendor", HERE.parent / "mirror" / "dist"):
         found += [
             path
             for path in folder.rglob("*")
@@ -41,7 +42,7 @@ def digest() -> str:
     """The build's files' digest: their paths and their bytes, a checkout's line endings aside."""
     whole = hashlib.sha256()
     for path in build_files():
-        whole.update(path.relative_to(HERE).as_posix().encode() + b"\0")
+        whole.update(path.relative_to(HERE.parent).as_posix().encode() + b"\0")  # from dev/: Mirror's too
         whole.update(path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return whole.hexdigest()[:16]
 

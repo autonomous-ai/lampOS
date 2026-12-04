@@ -4,16 +4,17 @@
 
 ## What you'll see the lamp do
 
-Play music near the lamp: a laptop's speaker a metre away is enough. After about ten seconds it joins in: it sways side to side in time, 12 to 20 degrees, its head bobbing on each beat (on every second beat when the music is faster than 100 a minute), for a few bars; then it rests and listens, and dances again, a little bigger. Louder music, bigger moves. It starts a dance only when nobody is talking with the lamp; a dance under way gives way the moment someone starts talking to it, and otherwise plays to its end (9.5 s at most).
+Play music near the lamp; a laptop speaker a metre away is enough. After about 10 seconds it sways in time for a few bars, then rests and listens. Louder music, bigger moves. Talk to the lamp and the dance stops.
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/classes`, `ears/level`, `voice/state`), a move made for each song, asked as a skill's with `lamp.move` (it waits for the body's word: over, or dropped and why), a beat found in the room's loudness.
+`lamp.subscribe` (`ears/classes`, `ears/level`, `voice/state`), `lamp.move`.
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
 
@@ -113,16 +114,14 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `ears/classes` scores each half second for music: of the last 8 s, 40% must score 0.3 or more (a laptop's speaker a metre away scores about that, seldom 0.5), the newest under 1.5 s old, and the voice resting (a lamp whose voice has said nothing since its bridge began sends no `voice/state`: none is resting); a sense gone quiet ends the song.
-2. The beat is the lag (0.4 to 1 s) at which rises in `ears/level`'s loudness repeat best; the loudness over the room's quiet sets the size: 12 to 20 degrees side to side, the head lifting 8 to 13.
-3. The move reaches a side on each beat (on every second beat when a beat is under 0.6 s), 9.5 s at most, under one name, asked as a skill's (`source`, `priority`) with `lamp.move`, which waits until it has played: the moment someone starts talking to the lamp, the dance gives way, and `lamp.move` says why ("ended: by conversation").
+- It dances when `ears/classes` heard music in 40% of the last 8 s and the voice is resting.
+- The beat is how often loudness rises in `ears/level`. Louder music sways wider: 12 to 20 degrees.
+- Each dance is one `lamp.move` of 9.5 s at most, asked as a skill's (`source`, `priority`).
 
 ## Try changing
 
-- A style of your own: a shoulder bounce (the frames' last two numbers) instead of the sway.
-- A shy dancer: only after 20 s of music, and only the first song in an hour.
-- For company only: dance only when someone was seen at the desk in the last few seconds (`room/presence`).
+- Your own style: a shoulder bounce (the frames' last two numbers) instead of the sway.
+- A shy dancer: only after 20 s of music, once an hour.
+- Company only: dance when `room/presence` saw someone in the last few seconds.
 
-*Its moves lift the head on each beat and dip the arm: a standing lamp's head lifts about 13 degrees and dips only about 1 (its `body/limits`), so a bob down would hardly show.*
-
-Its tests, on the kit's fake bridge: `../tests/test_little_dance.py` (`pytest tests` in the showcase folder).
+*A standing lamp's head lifts about 13 degrees but dips only about 1 (`body/limits`). Bob it up, not down.*

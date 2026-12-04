@@ -1,21 +1,31 @@
 # Hello nod
 
-**Level 1 · Simple · a reflex, about 15 lines** · `hello-nod/main.py`, 20 lines
+**Level 1 · Simple · a reflex** · `hello-nod/main.py`, 20 lines
 
 ## What you'll see the lamp do
 
-Come back to your desk after a minute or more, and the lamp gives you a small nod while its light glows warm for ten seconds, then gives you your own light back. A short trip, or a voice in the room, gets nothing.
+Come back to your desk after a minute or more. The lamp nods and glows warm for 10 seconds, then gives your light back. It must see your face.
 
 ## Features it uses
 
-`lamp.listen` (`room/presence`), `lamp.light` (a warm glow for 10 s that gives your light back by itself), `lamp.gesture` (the body's own nod, asked as a skill's so it gives way when someone talks; it waits for the body's word, and says why when the body drops it).
+`lamp.listen` (`room/presence`), `lamp.light`, `lamp.gesture`.
 
 ## Run it
 
+Save the code below as `main.py`, then:
+
 ```sh
-export LAMP=lamp-xxxx.local
 python main.py
 ```
+
+On `lm sim`, send these from another terminal (venv on, same `LAMP`) while the program runs:
+
+```sh
+lm pub room/presence '{"someone": false, "nobody_s": 90}'
+lm pub room/presence '{"someone": true, "nobody_s": 0, "by": "face"}'
+```
+
+The return needs `"by": "face"` to trigger a nod.
 
 ## The code
 
@@ -44,15 +54,11 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 ## How it works
 
-1. `room/presence` says about once a second whether someone is at the desk, and how long nobody was.
-2. When a face is back after 60 s or more, it asks the ring for a warm light that lapses by itself 10 s later (`lamp.light`, timed on the lamp's own clock, so your light setting never changes), and the body for its built-in nod, as a skill (`source`, `priority`): if someone starts talking to the lamp, the nod gives way.
-3. `lamp.gesture` waits for the body's word on the nod: over, or dropped with why (the lamp asleep, someone talking), which it raises as a `lamp.LampError` and the program prints. Ctrl-C ends it quietly.
+- `room/presence` comes about once a second. `nobody_s` says how long the desk was empty.
+- `lamp.light(..., seconds=10)` lapses by itself. Your light setting never changes.
+- The nod is asked as a skill's (`source`, `priority`): it gives way when someone talks to the lamp.
 
 ## Try changing
 
-- A welcome that grows with the time away: the nod after a few minutes, `lamp.gesture("greeting")` after an hour.
-- A glow in your own colour: `lamp.light("blue", 3, seconds=10, wait=False)`, or another of the ring's ten.
-
-*The lamp's own Welcome back says hello after 5 minutes away; this nod is the quiet one, for short trips too. A busy body may drop a nod; `lamp.gesture` says why.*
-
-Its tests, on the kit's fake bridge: `../tests/test_reflexes.py` (`pytest tests` in the showcase folder).
+- A bigger welcome after an hour away: `lamp.gesture("greeting")`.
+- Another colour: `lamp.light("blue", 3, seconds=10, wait=False)`. The ring has ten.

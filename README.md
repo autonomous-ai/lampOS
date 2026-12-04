@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/8b132388-2f1a-4ca9-93d6-d4011f4acace
+![The lamp, moving and lighting up](lampOS/dev/media/banner.gif)
 
 # Build for your lamp
 
@@ -8,50 +8,41 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 
 ## Set up (5 minutes)
 
-**1. Python 3.10 or newer** (`python3 --version`; on a Mac, `brew install python@3.12`, then
-`python3.12` for `python3` below).
-
-**2. Install,** in a fresh environment:
+**1. Install** (Python 3.10 or newer). If `python3 --version` is older, as on a stock Mac,
+run `brew install python@3.12` and use `python3.12` below.
 
 ```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.46/lampos_kit-0.1.46-py3-none-any.whl
+python3 -m venv --clear .venv && . .venv/bin/activate
+pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.51/lampos_kit-0.1.51-py3-none-any.whl
 ```
 
-On Windows, make and enter the environment with `py -m venv .venv`, then `.venv\Scripts\activate`.
+**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
 
-**3. Turn the kit on:** in the app, open your lamp → `</>` → **Connect SDK**, on.
-
-**4. Check:** your lamp's name is on its label. On a Mac, first allow your terminal under System
-Settings > Privacy & Security > Local Network, then quit and reopen it.
+**3. Find your lamp** by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
 export LAMP=lamp-1a2b.local
-lm doctor
+lm find lamp-1a2b
 ```
 
 It prints:
 
 ```text
-ok    python 3.12.10, websockets 16.1.1, lampos-kit 0.1.46
-ok    the lamp: lamp-1a2b.local
-ok    lamp-1a2b.local is 192.168.1.42
-ok    192.168.1.42:8765 takes connections
-ok    the bridge answers: lamp-bridge, foxglove.websocket.v1, 118 topics, 20 services
-ok    think fast is on: lm fast, lamp.think_fast
-ok    lampos-kit 0.1.46 here, as on your lamp
-all good: lm ls lists what the lamp has
+lamp-1a2b.local  192.168.1.42
 ```
 
-**No lamp yet?** Skip 3 and 4: run `lm sim` in a second terminal and paste the `export LAMP=…`
-line it prints. It is a simulated lamp: nothing moves or speaks, and it has no camera,
-microphone or Physical Skills. Parts 1 and 3 work on it; Part 2 needs a lamp.
+Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
+then reopen it.
+
+**No lamp?** In a second terminal, in the same folder, run `. .venv/bin/activate && lm sim`.
+Paste the `export LAMP=…` line it prints into your first terminal.
+`lm mirror` shows it in 3D. Parts 1 and 3 work on it, except Part 3's step 7. Part 2 needs a lamp.
 
 ## How your lamp works
 
-Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears` hears,
-`lamp-voice` talks, `lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk in two ways:
+Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
+`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk two ways:
 
 ```text
   TOPICS: one program tells, any program listens
@@ -79,21 +70,17 @@ Your lamp is a set of programs, each with one job: `lamp-eyes` sees, `lamp-ears`
                      your program then runs on the lamp, no laptop needed
 ```
 
-Build on your laptop: run your program, explore with `lm`, watch in Mirror, all through the lamp's
-bridge over Wi-Fi. When it works, `lm deploy` puts it on the lamp.
-
 - **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
 - **Moves and gestures:** the body plays them and says when each is done.
 - **Light:** borrow the ring for a while, then give it back.
 - **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent, OpenClaw or Hermes; you follow its states, then get its answer.
-  By voice, the lamp can also hand work to Claude Code, Codex or OpenCode on your computer.
+- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
 
 More in [Concepts](lampOS/dev/concepts.md).
 
 ## Part 1: CLI
 
-The easiest way to learn how your lamp works, with no coding: the `lm` command, about 5 minutes a step.
+No code: the `lm` command, about 5 minutes a step.
 
 1. [At a glance](lampOS/dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
 2. [Topics](lampOS/dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
@@ -106,9 +93,8 @@ The easiest way to learn how your lamp works, with no coding: the `lm` command, 
 
 ## Part 2: Physical Skills
 
-Most agents' skills are digital: email, files, the web. Your lamp is a physical agent: its Physical
-Skills move, light up and speak in the room. Make one with two small files and no code: describe
-it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't run skills yet.
+Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
+two small files, no code. Needs a real lamp.
 
 1. [Physical Skills on your lamp](lampOS/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](lampOS/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -119,8 +105,7 @@ it, push it, and it runs on the lamp. Part 2 needs a real lamp: `lm sim` doesn't
 
 ## Part 3: Code your lamp
 
-Each step does in code what its CLI twin did. They're in Python, but programs can be written in any
-language: others talk to the lamp's bridge directly ([WebSocket, JSON](lampOS/dev/reference/wire.md)).
+Each step does in Python what its Part 1 twin did. [Other languages](lampOS/dev/reference/wire.md) talk to the bridge directly.
 
 1. [Connect](lampOS/dev/tutorials/01-connect.md): your first program.
 2. [Topics](lampOS/dev/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -134,20 +119,9 @@ language: others talk to the lamp's bridge directly ([WebSocket, JSON](lampOS/de
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced. Read them, run them, change them: copy a program from its
-page, or get them all (about 10 MB; a full clone is about 1 GB):
-
-```sh
-git clone --depth 1 --filter=blob:none --sparse https://github.com/autonomous-ai/lampOS
-cd lampOS && git sparse-checkout set lampOS/dev && cd lampOS/dev
-```
-
-You end up in `lampOS/dev`, with the programs in `showcase/` and `examples/`.
-
-Stand the lamp fully (100% in the app) first: a partly standing
-lamp drops moves. On `lm sim` you play the room yourself
-([how](lampOS/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim)); 5, 6, 7 and 9 have nothing to sense
-there: they need a lamp.
+Complete programs, simple to advanced, in [showcase/](lampOS/dev/showcase/) and [examples/](lampOS/dev/examples/).
+Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
+[play the room yourself](lampOS/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
 1. [Hello nod](lampOS/dev/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](lampOS/dev/examples/new_gesture.py): a gesture of your own.
@@ -165,22 +139,22 @@ there: they need a lamp.
 
 ## Deploy on your lamp
 
-When it works, put it on the lamp: it runs there, no laptop needed.
+It runs on the lamp, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** `lm deploy hello.py` ([deploy, apps and logs](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp)).
-3. **On the simulated lamp:** no lamp yet? Run `lm sim`, then `lm deploy` to it the same way (programs only: it doesn't run skills yet).
+2. **A program:** save [heartbeat.py](lampOS/dev/cli.md#deploy--put-a-program-on-the-lamp), then
+   `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
+3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
 ## Concepts
 
-[How a lamp program fits together](lampOS/dev/concepts.md): body, senses and brains, topics and services,
-in depth.
+[How a lamp program fits together](lampOS/dev/concepts.md): body, senses, brains, topics and services.
 
 ## Reference
 
-- [The Python library](lampOS/dev/python/README.md): every call at a glance, what raises and what returns,
-  a first program.
+- [The Python library](lampOS/dev/python/README.md): every call.
 - [The `lm` command](lampOS/dev/cli.md): every command.
+- [For coding agents](lampOS/dev/AGENTS.md): one page for an AI coding agent.
 - [Topics and services](lampOS/dev/reference/): every one, with its fields and an example.
 - [Any language](lampOS/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
 

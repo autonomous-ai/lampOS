@@ -61,6 +61,10 @@ pub enum Request {
         guard: Guard,
         text: String,
         target: String,
+        /// The caller owns presentation (developer kit): suppress unsolicited
+        /// product task news without hiding results or changing execution.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_news: bool,
         /// The session the person named for the work, in their words
         /// (#5535): typed into that one with `serve --reply-named`, never a
         /// new one ([`crate::harness::Launch::session`]). Absent, as before.
@@ -477,6 +481,35 @@ mod tests {
         ] {
             assert_eq!(Request::parse(bytes), Err("bad_request"));
         }
+    }
+
+    #[test]
+    fn no_news_is_an_optional_strict_bool_on_prepare_only() {
+        let base = serde_json::json!({"op":"prepare", "guard":{"store_id":"s","revision":0,"request_id":"r"},"text":"t","target":"lamp"});
+        for value in [serde_json::json!(false), serde_json::json!(true)] {
+            let mut wire = base.clone();
+            wire["no_news"] = value.clone();
+            let request = Request::parse(&serde_json::to_vec(&wire).unwrap()).unwrap();
+            assert!(
+                matches!(request, Request::Prepare { no_news, .. } if no_news == value.as_bool().unwrap())
+            );
+        }
+        for value in [
+            serde_json::json!(null),
+            serde_json::json!("true"),
+            serde_json::json!(1),
+        ] {
+            let mut wire = base.clone();
+            wire["no_news"] = value;
+            assert_eq!(
+                Request::parse(&serde_json::to_vec(&wire).unwrap()),
+                Err("bad_request")
+            );
+        }
+        assert_eq!(
+            Request::parse(br#"{"op":"status","no_news":true}"#),
+            Err("bad_request")
+        );
     }
 
     /// #6492: a prepare may name an engine; absent it is None and not

@@ -13,6 +13,7 @@ import base64
 import collections
 import difflib
 import errno
+import functools
 import ipaddress
 import itertools
 import json
@@ -28,10 +29,11 @@ import sys
 import threading
 import time
 import unicodedata
+import warnings
 import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
@@ -39,7 +41,7 @@ from websockets.sync.client import connect as _ws_connect
 
 from . import wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
-from .errors import LampError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
+from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
 log = logging.getLogger("lamp")
 
@@ -76,6 +78,14 @@ _ROOM_WITHIN = 10.0
 _LEVELS = {0: logging.INFO, 1: logging.WARNING, 2: logging.ERROR}
 # The bridge's own channel of think slow's events (#9419), advertised from its start.
 _THINK_SLOW_EVENTS = "think/slow/events"
+# What a bridge from before think/slow's {task, say} answers a request with say (slow.rs: its
+# request is exactly {task: string}), and what a silent think slow says, before the task starts,
+# on such a bridge, whose lamp says every finished answer.
+_SLOW_SHAPE = "expected {task: string}"
+_SAYS_IT_ANYWAY = (
+    "this lamp is from before think slow's say (the 3 Dec evening build): it says every finished answer "
+    "aloud, so it will say this one too; the task goes to it as before"
+)
 # The states of a task on its way that think_slow() says as they change, and how often it says a
 # state again while the task stays in it (RD-8: a 168 s job said nothing).
 _PROGRESS_STATES = ("queued", "starting", "working")
@@ -128,18 +138,88 @@ _LIGHT = "light/request"
 _LIGHT_REACHED = "light/reached"
 _LIGHT_OUTRANKED = "light/outranked"
 _LIGHT_SEEN = 2.0
-# Each light this program asks for without a source is the next of these (skill:NAME, then
-# skill:NAME#2 ...): the ring keeps one light a source, so lights never share one by default.
-_glow_numbers = itertools.count(1)
-# This run of the program, at random: a light's claim on the ring is named for its owner, this run
-# and its number, so two programs, or two runs of one, never share one (Builder #4's P2 on #9506
-# at 3a32103ada: two processes both said skill:move, and one's give-back took the other's light).
-_RUN = secrets.token_hex(3)
-# This program's connections, for one owner of a light per program (Lamp._held_elsewhere), and
-# the lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2
-# on #9506 at 27b9bbe718: two connections both passed the check, and both held skill:shared).
-_LAMPS: weakref.WeakSet[Lamp] = weakref.WeakSet()
-_SOURCES = threading.Lock()
+
+
+class _Process:
+    """What the library keeps for one process, made there at its first use: this run's nonce, at
+    random, and its lights' numbers (a light's claim on the ring is named for its owner, this run
+    and its number, so two programs, or two runs of one, never share one: Builder #4's P2 on #9506
+    at 3a32103ada, two processes both said skill:move, and one's give-back took the other's light);
+    its open connections, for one owner of a light per program (Lamp._held_elsewhere), with the
+    lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2 on
+    #9506 at 27b9bbe718); and the lock lamp.connect() takes its default connection under.
+
+    A process forked from one that used the library makes its own at its first use, found by its
+    pid: a nonce of its own, its count from 1, and locks no other process ever held. So two
+    children of one parent never share a claim (Reviewer-three's hold on #9566: both said
+    skill:shared#1730d1-1), and neither waits on a lock its parent held as it forked. Nothing runs
+    at the fork itself: a fork callback could hang the child before fork() returned (their P2 on
+    #9548)."""
+
+    def __init__(self, pid: int, run: str | None = None) -> None:
+        self.pid = pid
+        self.run = secrets.token_hex(3) if run is None else run
+        self.numbers = itertools.count(1)
+        self.lamps: weakref.WeakSet[Lamp] = weakref.WeakSet()
+        self.sources = threading.Lock()
+        self.default_lock = threading.Lock()
+
+
+_processes: dict[int, _Process] = {}
+
+
+def _this_process() -> _Process:
+    """This process's _Process, made at its first use here: dict.setdefault keeps the first made,
+    whichever thread made it, so a process has one."""
+    pid = os.getpid()
+    here = _processes.get(pid)
+    return here if here is not None else _processes.setdefault(pid, _Process(pid))
+
+
+def _here_first(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def here_first(self: Any, *args: Any, **kwargs: Any) -> Any:
+        self._here()
+        return method(self, *args, **kwargs)
+
+    return here_first
+
+
+_Class = TypeVar("_Class", bound=type)
+
+
+def _this_process_only(cls: _Class) -> _Class:
+    """Each public method and property of ``cls`` (and its with, for and next) first asks _here()
+    whether the connection it belongs to was made in this process, before anything touches its
+    locks. In a process forked from the one that made it, the connection is that process's: its
+    threads aren't here, and its locks are as that process held them as it forked. A use there
+    fails at once, saying so (Reviewer-three's hold on #9566), and nothing is cleaned up in a fork
+    callback (their P2 on #9548). What a class names in _ITS_OWN sees to a forked process itself."""
+    own = getattr(cls, "_ITS_OWN", ())
+    for name, value in list(vars(cls).items()):
+        if name in own or (name.startswith("_") and name not in ("__enter__", "__iter__", "__next__")):
+            continue
+        if isinstance(value, property):
+            setattr(cls, name, property(_here_first(value.fget), value.fset, value.fdel, value.__doc__))  # type: ignore[arg-type]
+        elif callable(value) and not isinstance(value, (staticmethod, classmethod, type)):
+            setattr(cls, name, _here_first(value))
+    return cls
+
+
+def _warn(message: str) -> None:
+    """A LampWarning, said at the program's own line: the first frame outside this library."""
+    frame, level = sys._getframe(1), 2  # the caller's frame is stacklevel 2 from here
+    package = os.path.dirname(os.path.abspath(__file__))
+    while frame is not None and os.path.dirname(os.path.abspath(frame.f_code.co_filename)) == package:
+        frame, level = frame.f_back, level + 1
+    warnings.warn(message, LampWarning, stacklevel=level)
+
+
+def _not_here(what: str, pid: int) -> NotConnected:
+    return NotConnected(
+        f"{what} is the process's that made it (pid {pid}), not this one's (pid {os.getpid()}), forked from "
+        "it: connect again in this process, with lamp.connect() or lamp.Lamp(url)"
+    )
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
 # The body keeps one sent move a name, and 64 names at most until it restarts (docs/body.md, "The
@@ -160,6 +240,8 @@ _NAME_IS_KEPT = (
 _MOVE_WAY = (-1, 1, 1, 1, 1)
 # Degrees a count: a servo counts 4,096 to a turn.
 _DEGREES_A_COUNT = 360 / 4096
+# What the simulated lamp's bridge (lm sim, lamp.testing) calls itself in its serverInfo.
+SIMULATED_BRIDGE = "simulated lamp-bridge"
 
 # A message as it waits for its reader: (topic, encoding, payload).
 Item = tuple[str, str, bytes]
@@ -175,10 +257,18 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lam
     return Lamp(_url(host, port), timeout=timeout)
 
 
+@_this_process_only
 class Lamp:
-    """A connection to one lamp's bridge. Use it in a ``with`` block, or close() it when done."""
+    """A connection to one lamp's bridge. Use it in a ``with`` block, or close() it when done.
+
+    It is the process's that made it: in a process forked from that one, using it fails at once
+    (NotConnected, saying so; lamp.connect() there makes that process's own), ``closed`` is True,
+    and close() lets go of that process's copy of its socket only, sending nothing on it."""
+
+    _ITS_OWN = ("close", "closed")
 
     def __init__(self, url: str, *, timeout: float = 5.0) -> None:
+        self._pid = os.getpid()  # the process it is used in, checked first at each use (_here)
         self.url = url
         self._cond = threading.Condition()  # guards the state below; notified on every change
         self._open = True
@@ -274,13 +364,16 @@ class Lamp:
             )
             if not self._open:
                 raise self._gone()
-        _LAMPS.add(self)
+        _this_process().lamps.add(self)
 
     # What a developer calls.
 
     @property
     def closed(self) -> bool:
-        """Whether this connection has ended, closed here or lost."""
+        """Whether this connection has ended, closed here or lost; True in a process forked from the
+        one that made it, where it isn't open (it is that process's)."""
+        if self._pid != os.getpid():
+            return True
         with self._cond:
             return not self._open
 
@@ -324,7 +417,8 @@ class Lamp:
         warning, a name near it there is (a typo's likely fix); with one, up to it, never past
         ``seconds``, then UnknownTopic. A name no topic can
         have (a space, a capital) is a ValueError at once. At most ``queue_size`` messages wait
-        unread; past that the oldest are dropped and counted in ``.dropped``. Close it, or use
+        unread; past that the oldest are dropped and counted in ``.dropped``. The first drop logs
+        a warning, except with ``queue_size=1``, which asks for the newest only. Close it, or use
         it in a ``with`` block; one dropped in a ``for`` loop's ``break`` lets go at its next
         message.
         """
@@ -630,7 +724,9 @@ class Lamp:
             _check_source(source)
         # Its own claim on the ring, every light (the second reader's P2 on #9479; Builder #4's
         # P2s on #9506): the ring's words and a late give-back name one claim, never another's.
-        claimed = _claim_name(f"skill:{program_move_name()}" if source is None else source, next(_glow_numbers))
+        # This process's run and number: a forked process's own (#9566's hold), never its parent's.
+        here = _this_process()
+        claimed = _claim_name(f"skill:{program_move_name()}" if source is None else source, next(here.numbers), here.run)
         owner = claimed if source is None else source
         glow = Glow(self, {"source": claimed, "priority": priority}, {"on": True, "colour": colour, "level": level}, seconds, owner)
         with self._cond:
@@ -640,8 +736,8 @@ class Lamp:
         with self._replacing:
             # The owner checked and taken as one step, across this program's connections: this
             # glow is registered, so held, before another connection's check can look.
-            with _SOURCES:
-                self._held_elsewhere(owner)
+            with here.sources:
+                self._held_elsewhere(owner, here)
                 with self._glows_lock:
                     older = self._glows.get(owner)
                     self._glows = {each: kept for each, kept in self._glows.items() if kept.held}  # those over, forgotten
@@ -676,10 +772,11 @@ class Lamp:
                 self._detach(inbox)
         return glow
 
-    def _held_elsewhere(self, owner: str) -> None:
+    def _held_elsewhere(self, owner: str, here: _Process) -> None:
         """Refuse a light owner another open connection of this program holds a light of: one
-        owner of a light per program (an independent pre-read's P2). Under _SOURCES."""
-        for other in list(_LAMPS):
+        owner of a light per program (an independent pre-read's P2). Under ``here.sources``: this
+        process's connections only, never one a parent made before forking it."""
+        for other in list(here.lamps):
             if other is self or other.closed:
                 continue
             with other._glows_lock:
@@ -758,17 +855,28 @@ class Lamp:
         return answer
 
     def think_fast(
-        self, prompt: str, system: str | None = None, *, persona: bool = True, timeout: float | None = 30.0
+        self,
+        prompt: str,
+        system: str | None = None,
+        *,
+        persona: bool = True,
+        say: bool = False,
+        timeout: float | None = 30.0,
     ) -> str:
         """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast).
 
         It answers as the lamp: the lamp's own character first, then ``system`` (add your own
         instructions there), then the prompt. ``persona=False`` makes it a plain model call, for
-        JSON or labels: only ``system`` and the prompt.
+        JSON or labels: only ``system`` and the prompt. It returns the text and says nothing,
+        unless ``say=True``: then the lamp also says it, word for word, as say() does, before it
+        is returned; a say the lamp didn't make is logged as a warning, with why, and the text is
+        returned all the same.
         """
         _check_sentence(prompt, "a prompt", "A warm one-line hello")
         if not isinstance(persona, bool):
             raise TypeError(f"persona is True (answer as the lamp) or False (a plain model call), not {persona!r}")
+        if not isinstance(say, bool):
+            raise TypeError(f"say is True (the lamp says the answer too) or False (text only), not {say!r}")
         request: dict[str, Any] = {"prompt": prompt}
         if system is not None:
             request["system"] = system
@@ -779,6 +887,10 @@ class Lamp:
         if not isinstance(text, str):
             why = answer.get("error") if isinstance(answer, dict) else None
             raise ServiceError(f"think/fast: {why}" if why else f"think/fast answered no text: {answer!r}")
+        if say:
+            said = self.say(text) if text.strip() else {"outcome": "not said", "why": "the answer is empty"}
+            if not isinstance(said, dict) or said.get("outcome") != "spoken":
+                log.warning("lamp: think fast's answer wasn't said: %s", said)
         return text
 
     def think_slow(
@@ -789,6 +901,7 @@ class Lamp:
         on_state: Callable[[str, float], Any] | None = None,
         *,
         wait: bool = True,
+        say: bool = False,
     ) -> Any:
         """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
 
@@ -807,14 +920,20 @@ class Lamp:
         seconds since it was handed over: a job of minutes is never silent.
 
         The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
-        ``.store``. The lamp may also say a finished task's news by itself, aloud, unless the
-        kit's tasks are kept from its news (#9461).
+        ``.store``. ``say=True`` has the lamp say the finished answer aloud, as its own task news
+        says things (a quiet moment, someone in the room: the bridge's {task, say} of #9418, 3
+        Dec); by default it says nothing, and asks so (say false). A lamp from before that refuses
+        ``say`` either way, before anything is handed over, and says every answer anyway: the
+        task is then asked again without it, and when the answer wasn't to be said, a LampWarning
+        says first that this lamp will say it.
 
         ``wait=False`` returns once the agent has the task: a SlowTask, followed here as it goes,
         whose ``.status()`` is its state now and ``.answer()`` waits for its end. It has no
         cancel: a task handed over can't be stopped from here.
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
+        if not isinstance(say, bool):
+            raise TypeError(f"say is True (the lamp says the answer) or False (it doesn't), not {say!r}")
         deadline = None if timeout is None else time.monotonic() + timeout
         # Listen before the task is handed over: the events are a stream the bridge keeps nothing
         # of, and a task can be queued, or done, the moment it is taken. The bridge makes the
@@ -834,7 +953,22 @@ class Lamp:
             ) from None
         following = False
         try:
-            started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
+            # say, either way: a bridge before {task, say} refuses even say false, so a silent task
+            # is never handed, unsaid, to a lamp that says every answer (Tests' HOLD on #9566).
+            request: dict[str, Any] = {"task": task, "say": say}
+            try:
+                started = self.call("think/slow", request, timeout=max(0.0, _left(deadline, cap=30.0)))
+            except ServiceError as error:
+                # That bridge refuses the field before handing anything over, in its parser's own
+                # words (slow.rs: "expected {task: string}"), and its lamp says the answer anyway:
+                # asked again as {task}, as the product owner has it for now, and when the answer
+                # wasn't to be said, said first (a LampWarning, before the task starts). Anything
+                # else (no admission known, a newer bridge's refusal, Tasks away) is never resent.
+                if str(error) != f"think/slow failed: {_SLOW_SHAPE}":
+                    raise
+                if not say:
+                    _warn(_SAYS_IT_ANYWAY)
+                started = self.call("think/slow", {"task": task}, timeout=max(0.0, _left(deadline, cap=30.0)))
             task_id = started.get("task_id") if isinstance(started, dict) else None
             store = started.get("store") if isinstance(started, dict) else None
             if task_id is None or store is None:
@@ -1418,7 +1552,12 @@ class Lamp:
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail.
         Interrupted (Ctrl-C as it waits for what is published), it still ends the connection; and
-        called again, it does what was left undone."""
+        called again, it does what was left undone. In a process forked from the one that made it,
+        it lets go of this process's copy of the socket only: nothing is sent or shut down on it,
+        the connection staying that process's (Reviewer-three's P3 on #9548)."""
+        if self._pid != os.getpid():
+            self._let_go_here()
+            return
         with self._cond:
             if self._closed_whole:
                 return
@@ -1829,6 +1968,23 @@ class Lamp:
         if why is not None:
             log.warning("lamp: %s", why)
 
+    def _here(self) -> None:
+        """NotConnected, saying why, in a process forked from the one that made this connection:
+        it is that process's. Asked before anything of it is touched (_this_process_only)."""
+        if self._pid != os.getpid():
+            raise _not_here(f"this connection to {self.url}", self._pid)
+
+    def _let_go_here(self) -> None:
+        """In a process forked from the one that made this connection, close this process's copy of
+        its socket's descriptor, and nothing else: no close frame, no shutdown, no lock of it taken;
+        the other process's descriptor, and so the connection, stay open."""
+        sock = getattr(getattr(self, "_ws", None), "socket", None)
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
     def _check_open(self) -> None:
         if not self._open or self._closing:
             raise self._gone()
@@ -1858,8 +2014,14 @@ class Lamp:
         return ready()
 
 
+@_this_process_only
 class Listener:
     """The messages of one topic, oldest first: iterate it, and close it (or leave its ``with``)."""
+
+    _ITS_OWN = ("close",)
+
+    def _here(self) -> None:
+        self._lamp._here()
 
     def __init__(self, lamp: Lamp, inbox: _Inbox, timeout: float | None, until: float | None = None) -> None:
         self.topic = inbox.topics[0]
@@ -1901,7 +2063,10 @@ class Listener:
                 log.warning("lamp: %s", e)
 
     def close(self) -> None:
-        """Stop listening: the bridge stops sending once nothing here listens to the topic."""
+        """Stop listening: the bridge stops sending once nothing here listens to the topic. In a
+        process forked from the one that listens, nothing: the listening is that process's."""
+        if self._lamp._pid != os.getpid():
+            return
         self._lamp._detach(self._inbox)
 
     def __enter__(self) -> Listener:
@@ -1918,8 +2083,14 @@ class Listener:
             inbox.closed = True
 
 
+@_this_process_only
 class Subscription:
     """A function called with each message of one topic, on a thread of its own. close() stops it."""
+
+    _ITS_OWN = ("close",)
+
+    def _here(self) -> None:
+        self._lamp._here()
 
     def __init__(self, lamp: Lamp, topic: str, inbox: _Inbox, fn: Callable[[Any], Any]) -> None:
         self.topic = topic
@@ -1935,7 +2106,10 @@ class Subscription:
         return self._inbox.dropped
 
     def close(self) -> None:
-        """Stop: no new call starts once it returns, except one already taken from the queue."""
+        """Stop: no new call starts once it returns, except one already taken from the queue. In a
+        process forked from the one it calls in, nothing: its thread is that process's."""
+        if self._lamp._pid != os.getpid():
+            return
         self._lamp._detach(self._inbox)
 
     def __enter__(self) -> Subscription:
@@ -1999,7 +2173,7 @@ class _Inbox:
             if len(self._items) >= self._size:
                 self._items.popleft()
                 self.dropped += 1
-                if self.dropped == 1:
+                if self.dropped == 1 and self._size > 1:  # queue_size=1 asks for the newest only
                     log.warning(
                         "lamp: %s comes faster than it is read; the oldest messages are dropped "
                         "(queue_size=%d)",
@@ -2361,11 +2535,12 @@ def _same_light(said: Any, asked: dict[str, Any]) -> bool:
     return all(said.get(key) == asked.get(key) for key in ("on", "colour", "level", "pattern"))
 
 
-def _claim_name(base: str, number: int) -> str:
-    """A light's claim on the ring: ``base`` (its owner, or skill:NAME), this run's nonce and the
-    light's number, as skill:red#3fa9c1-2, within the body's Source bounds (crates/body moves.rs:
-    1 to 64 bytes, no control characters): the base cut at a character's edge to leave room."""
-    tail = f"#{_RUN}-{number}"
+def _claim_name(base: str, number: int, run: str | None = None) -> str:
+    """A light's claim on the ring: ``base`` (its owner, or skill:NAME), this run's nonce (``run``,
+    else this process's) and the light's number, as skill:red#3fa9c1-2, within the body's Source
+    bounds (crates/body moves.rs: 1 to 64 bytes, no control characters): the base cut at a
+    character's edge to leave room."""
+    tail = f"#{_this_process().run if run is None else run}-{number}"
     room = _MOST_SOURCE_BYTES - len(tail.encode())
     return base.encode()[:room].decode("utf-8", "ignore") + tail
 
@@ -2693,6 +2868,7 @@ class SlowAnswer(str):
         return answer
 
 
+@_this_process_only
 class SlowTask:
     """think_slow(wait=False)'s task: handed to the lamp's agent, and followed as it goes.
 
@@ -2704,6 +2880,7 @@ class SlowTask:
     already made by the time it answers)."""
 
     def __init__(self, task_id: str, store: str) -> None:
+        self._pid = os.getpid()  # followed by this process's reader: a forked one's has none
         self.task_id, self.store = task_id, store
         self._state = "queued"  # handed over: at least queued
         self._done = threading.Event()
@@ -2729,10 +2906,15 @@ class SlowTask:
         self._answer, self._error = answer, error
         self._done.set()
 
+    def _here(self) -> None:
+        if self._pid != os.getpid():
+            raise _not_here(f"think_slow's task {self.task_id}", self._pid)
+
     def __repr__(self) -> str:
         return f"<lamp.SlowTask {self.task_id} {self._state}>"
 
 
+@_this_process_only
 class Glow:
     """A light asked for with Lamp.light(): held (asked again while held) until its seconds are
     over, ``release()``, which gives the ring back to what it showed, or a newer light of its
@@ -2753,6 +2935,9 @@ class Glow:
         self._done = threading.Event()
         self._lock = threading.Lock()  # an asking again and the giving back, one at a time
         self._renewing: threading.Thread | None = None
+
+    def _here(self) -> None:
+        self._lamp._here()
 
     def _ask(self, marks: _SendMarks | None = None) -> None:
         """Ask for it until the earlier of its end and _LIGHT_HOLD from now; renewed while held.

@@ -110,7 +110,7 @@ def test_exact_program(page, bridge, capsys):
         assert output.count("joints: 5") == 3 and "Latest available: True" in output
     elif page.stem.startswith("03"):
         assert bridge.calls == [("voice/say", {"text": "Hello", "expires_in_ms": 5000}), ("body/mood", {"gesture": "nod"})]
-        assert "Speech outcome: spoken\nNod datagram sent: True" in output
+        assert "Speech outcome: spoken\nNod sent: True" in output
     elif page.stem.startswith("04"):
         assert len(bridge.published) == 2
         first, second = bridge.published

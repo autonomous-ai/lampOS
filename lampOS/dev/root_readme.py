@@ -11,8 +11,9 @@ from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
 ROOT = DEV.parents[1]
-# The banner video, uploaded to GitHub so the front page plays it (GitHub plays only its own uploads).
-VIDEO = "https://github.com/user-attachments/assets/8b132388-2f1a-4ca9-93d6-d4011f4acace"  # f-banner.mp4
+# The banner: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px, 18 fps). GitHub
+# plays a GIF by itself; a video waits for a click.
+GIF = "lampOS/dev/media/banner.gif"
 # The overview this page took over from, as it was (3 Dec 2026).
 BEFORE = "https://github.com/autonomous-ai/lampOS/blob/ad74973ba91725e5c41a35c4eef147ecf265e7cf/README.md"
 LINK = re.compile(r"\]\((?!https?://|#|mailto:|/)([^)]+)\)")
@@ -28,9 +29,9 @@ reference; V1's home is the [`main`](../../tree/main) branch. The overview this 
 
 
 def build(guide: str) -> str:
-    """The front page: the video, then the start page with its links made relative to the root."""
+    """The front page: the banner GIF, then the start page with its links made relative to the root."""
     body = LINK.sub(lambda match: f"](lampOS/dev/{match.group(1)})", guide)
-    return f"{VIDEO}\n\n{body.rstrip()}\n{ABOUT}"
+    return f"![The lamp, moving and lighting up]({GIF})\n\n{body.rstrip()}\n{ABOUT}"
 
 
 if __name__ == "__main__":

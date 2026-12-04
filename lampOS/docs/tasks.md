@@ -852,7 +852,7 @@ inspection evidence, not a playback grant.
 | `get_observation` | `id`, `observation_id` | One stored observation plus its speech record |
 | `get_progress` | `id` | With `serve --progress` only: the agent's progress line as last read, and what was read with it (["Progress on the bus"](#progress-on-the-bus-serve---progress-732)) |
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
-| `prepare` | `guard`, `text`, `target` alias | Immutable proposal; no CLI call |
+| `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` it may reopen a closed session named as it is (`LAMP_TASKS_RESUME_CLOSED`), never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
@@ -11884,3 +11884,32 @@ qualification. Source inspection and scripted tests do not establish installed
 completion, a new permission sandbox, exactly-once human hearing, real flash
 power-loss safety or lamp latency. Those gaps remain explicit; nothing here
 changes the running lamp until First opts into and qualifies the integration.
+
+## Kit tasks and product news (#9419, TEAM-2)
+
+Developer Bridge accepts an optional strict boolean `say` (default false) for
+`think/slow`, and prepares new slow jobs with `no_news: !say`. The flag is an
+immutable persisted task field, exposed only when true in `list` items and
+`get_task.task`. Missing/false preserves ordinary product news and legacy store
+behavior. It survives restart and participates in request-id replay equality;
+it does not alter the launch prompt, its prepared digest, agent selection,
+authority, observations or on-demand reads. A completed `no_news` task can give
+up the lamp's agent pane once its final observation is stored,
+without the ordinary 60-second untold-answer wait. Its lamp-owned agent may
+close then too. The answer remains readable after the next spoken task joins;
+no speech receipt is invented, and ordinary tasks still wait for their telling.
+Working tasks and needs-input observations do not gain an early pane release.
+Voice skips all unsolicited
+task-news paths for these tasks, including progress, so the program can present
+the answer once. Periodic still-working beats also check task metadata, even
+when progress has not changed and the beat would use fixed words. Missing or
+mismatched task metadata suppresses that beat; a valid older Tasks response
+without no_news retains ordinary behavior. See
+[the slow bridge contract](../dev/think-slow.md). Existing
+unmarked jobs are not migrated. `say:true` permits the ordinary quiet/presence
+and other Task news gates to speak; it does not bypass them or call `voice/say`,
+and does not guarantee playback. Working pose and light behavior are unchanged.
+Only `say:true` permits one retry without the flag on the exact old parser
+refusal, keeping its guard/request ID and logging that requested news may repeat.
+Omitted/false `say` refuses admission on that response without retry or confirm.
+Both Tasks and Voice must support the flag before text-only kit jobs are used.

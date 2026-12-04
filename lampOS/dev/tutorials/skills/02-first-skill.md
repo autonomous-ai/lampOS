@@ -2,13 +2,13 @@
 
 ## Background
 
-Say "Hey Lamp, give me a pep talk" and the lamp nods, warms its light and cheers you on, in its own
-words. A Physical Skill is a folder of two small files: `SKILL.md` says what it is and when to use
-it; `skill.toml` says how it starts and what it does.
+Say "Hey Lamp, give me a pep talk": the lamp nods, warms its light and cheers you on.
+A Physical Skill is a folder of two files. `SKILL.md` says what it is and when to use it.
+`skill.toml` says how it starts and what it does.
 
-**A real lamp:** every page in Part 2 needs one, with the kit on; the simulated lamp, `lm sim`, doesn't run skills yet.
+**A real lamp:** Part 2 needs one; the simulated lamp, `lm sim`, doesn't run skills yet.
 
-On your laptop, make a folder named `pep-talk` with these two files.
+Make a folder named `pep-talk` with these two files.
 
 `pep-talk/SKILL.md`:
 
@@ -44,7 +44,7 @@ light = { colour = "warm", level = 4, for = "30s" }
 say = "Give the person a short pep talk in your own words: two or three warm sentences about what they just told you, specific and sure of them. Then stop, with no question at the end."
 ```
 
-From the folder that holds `pep-talk`, check it on the lamp. Nothing goes on the lamp yet:
+From the folder that holds `pep-talk`, check and push it:
 
 ```sh
 lm skill check pep-talk
@@ -55,8 +55,6 @@ It prints:
 ```text
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
-
-If it isn't ready, `lm` says why and exits 1. Push it:
 
 ```sh
 lm skill push pep-talk
@@ -69,8 +67,7 @@ pushed pep-talk 1.0.0 (on)
   it moves the lamp's body; changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, give me a pep talk."** You'll see a nod and a warm light for half a minute, and
-hear two or three warm sentences. Change a file and push again: your new version replaces the old one.
+Say **"Hey Lamp, give me a pep talk."** To change it, edit a file and push again.
 
 A step can do one of these:
 
